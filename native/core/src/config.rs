@@ -338,8 +338,18 @@ pub fn validate_outbound(raw: &Value) -> Map<String, Value> {
     if !(0..=65535).contains(&ob["port"].as_i64().unwrap_or(-1)) {
         ob.insert("port".into(), json!(0));
     }
+    // a Block exit's way of refusing (Rust app only; "reject", the default, is left out): drop / close with FIN
+    if ob["type"] == json!("block")
+        && let Some(m) = raw.get("block_method").and_then(Value::as_str).filter(|m| BLOCK_METHODS.contains(m))
+    {
+        ob.insert("block_method".into(), json!(m));
+    }
     ob
 }
+
+/// how a Block exit refuses besides the default (TCP reset, UDP ICMP unreachable): no answer at all, or TCP closed
+/// with a FIN
+pub const BLOCK_METHODS: [&str; 2] = ["drop", "fin"];
 
 fn bool_or_false(r: &Map<String, Value>, key: &str) -> bool {
     r.get(key).and_then(Value::as_bool).unwrap_or(false)

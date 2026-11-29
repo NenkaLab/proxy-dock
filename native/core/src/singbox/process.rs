@@ -46,7 +46,9 @@ static AUTH_USER: LazyLock<Regex> =
 static OPEN_FAIL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^connection: open (?:packet )?connection to (\S+) using outbound/[\w-]+\[[^\]]*\]: (.*)$").unwrap()
 });
-static REJECT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^router: match\[(\d+)\].*=> reject$").unwrap());
+// (a refused connection: "=> reject", "=> reject(drop)"; one a Block exit closes with a FIN: "=> route(fin...)")
+static REJECT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^router: match\[(\d+)\].*=> (?:reject(?:\([^)]*\))?|route\(fin\b.*)$").unwrap());
 static ANSI: LazyLock<Regex> = LazyLock::new(|| Regex::new("\x1b\\[[0-9;]*m").unwrap());
 static SECRET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(password|secret)=\S+").unwrap());
 const BENIGN: [&str; 11] = [
@@ -179,6 +181,8 @@ struct State {
     tick_tags: HashMap<String, (f64, f64)>,
     /// outbound tag -> connections seen opening through it so far (the canvas's request dots)
     tag_conns: HashMap<String, u64>,
+    /// a Block exit's way (exit block, by a router rule) -> connections it refused so far (their dots too)
+    way_rejects: HashMap<(String, bool), u64>,
     raw_tail: VecDeque<String>,
     /// the latest connections' (client, destination, outbound tag), newest last: the way a log line's
     /// connection took (`Engine::route_of`); and the connection ids already in it
@@ -523,6 +527,7 @@ impl Engine {
                 live: HashMap::new(),
                 tag_bytes: HashMap::new(),
                 tag_conns: HashMap::new(),
+                way_rejects: HashMap::new(),
                 tick_tags: HashMap::new(),
                 raw_tail: VecDeque::new(),
                 routes: VecDeque::new(),
@@ -647,6 +652,9 @@ impl Engine {
             if let Some(way) = sbc::way_of_tag(&st.proxy, tag) {
                 out.entry(way).or_default()[2] += *n as f64;
             }
+        }
+        for (way, n) in &st.way_rejects {
+            out.entry(way.clone()).or_default()[2] += *n as f64;
         }
         out
     }
@@ -821,7 +829,25 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
             let mut st = shared.state.lock().unwrap();
             st.stats.blocked += 1;
             st.last_reason = "denied".into();
-            st.reasons.get(idx).cloned().flatten()
+            let reason = st.reasons.get(idx).cloned().flatten();
+            // a router rule's (or default's) Block exit: counted on its way, so its link shows the connection
+            if let Some(Reason::Rule(name)) = &reason {
+                let way = if name == "default" {
+                    st.proxy["exit"].as_str().map(|e| (e.to_string(), false))
+                } else {
+                    st.proxy["routes"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .find(|r| r["name"] == json!(name) && r["outbound"]["type"] == json!("block"))
+                        .and_then(|r| r["block"].as_str())
+                        .map(|b| (b.to_string(), true))
+                };
+                if let Some(w) = way {
+                    *st.way_rejects.entry(w).or_default() += 1;
+                }
+            }
+            reason
         };
         let text = match reason {
             Some(Reason::Allow) => {

@@ -1203,5 +1203,10 @@
  "Output ports": "出力ポート",
  "Order of the lanes on the block, top first": "ブロック上のレーンの順番 (上から)",
  "None yet: add one from the group's header": "まだありません。グループの見出しから追加してください",
- "Top first": "上から順に"
+ "Top first": "上から順に",
+ "How to refuse": "拒否のしかた",
+ "Refuse (reset / unreachable)": "拒否 (RST / ICMP)",
+ "Drop (no answer)": "破棄 (応答なし)",
+ "Close (TCP FIN)": "正常終了 (TCP FIN)",
+ "Refuse: TCP is reset, UDP gets 'port unreachable'. Drop: no answer at all, so the app waits until it gives up (with a TUN card; an HTTP / SOCKS card still ends the request at once). Close: TCP connections are accepted and closed at once, the polite way (a FIN); UDP is refused.": "拒否: TCP はリセット、UDP には「ポート到達不能」を返します。破棄: 何も応答せず、アプリが諦めるまで待たせます (TUN カードの場合。HTTP / SOCKS カードではリクエストはすぐ終わります)。正常終了: TCP 接続を受けてすぐ正常に閉じます (FIN)。UDP は拒否します。"
 }

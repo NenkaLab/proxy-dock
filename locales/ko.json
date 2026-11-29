@@ -1203,5 +1203,10 @@
  "Output ports": "출력 포트",
  "Order of the lanes on the block, top first": "블록에 보이는 레인 순서(위부터)",
  "None yet: add one from the group's header": "아직 없습니다. 그룹 머리글에서 추가하세요",
- "Top first": "위부터 순서대로"
+ "Top first": "위부터 순서대로",
+ "How to refuse": "차단 방식",
+ "Refuse (reset / unreachable)": "거부 (RST / ICMP)",
+ "Drop (no answer)": "버리기 (응답 없음)",
+ "Close (TCP FIN)": "정상 종료 (TCP FIN)",
+ "Refuse: TCP is reset, UDP gets 'port unreachable'. Drop: no answer at all, so the app waits until it gives up (with a TUN card; an HTTP / SOCKS card still ends the request at once). Close: TCP connections are accepted and closed at once, the polite way (a FIN); UDP is refused.": "거부: TCP는 RST로 끊고, UDP에는 '포트 도달 불가'로 답합니다. 버리기: 아무 응답도 하지 않아 앱이 포기할 때까지 기다립니다(TUN 카드일 때. HTTP / SOCKS 카드는 요청이 바로 끝납니다). 정상 종료: TCP 연결을 받은 뒤 곧바로 정상 종료(FIN)합니다. UDP는 거부합니다."
 }

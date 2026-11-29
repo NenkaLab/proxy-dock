@@ -1203,5 +1203,10 @@
  "Output ports": "輸出連接埠",
  "Order of the lanes on the block, top first": "方塊上通道的順序（由上而下）",
  "None yet: add one from the group's header": "還沒有：請從群組的標題列新增",
- "Top first": "由上而下"
+ "Top first": "由上而下",
+ "How to refuse": "拒絕方式",
+ "Refuse (reset / unreachable)": "拒絕 (RST / ICMP)",
+ "Drop (no answer)": "丟棄 (不回應)",
+ "Close (TCP FIN)": "正常關閉 (TCP FIN)",
+ "Refuse: TCP is reset, UDP gets 'port unreachable'. Drop: no answer at all, so the app waits until it gives up (with a TUN card; an HTTP / SOCKS card still ends the request at once). Close: TCP connections are accepted and closed at once, the polite way (a FIN); UDP is refused.": "拒絕：TCP 送出重設，UDP 回應「連接埠無法連線」。丟棄：完全不回應，應用程式會一直等到放棄（TUN 卡時；HTTP / SOCKS 卡的要求會立即結束）。正常關閉：接受 TCP 連線後立即正常關閉（FIN）；UDP 會被拒絕。"
 }

@@ -47,6 +47,48 @@ pub enum BuildError {
 type R<T> = Result<T, BuildError>;
 type Obj = Map<String, Value>;
 
+/// The outbound a Block exit set to "close with FIN" sends TCP to (with ProxyDock's sink as the address).
+pub const FIN_TAG: &str = "fin";
+
+/// A Block exit's route rules for `rule` (its conditions, no action yet): refuse (TCP reset, UDP ICMP unreachable),
+/// drop without an answer, or close TCP connections with a FIN (they go to ProxyDock's sink, which closes them at
+/// once; UDP is refused). Each is explained in the log as the rule that blocked it.
+fn block_rules(rule: Value, ob: &Value) -> Vec<Value> {
+    let with = |mut r: Value, kv: &[(&str, Value)]| {
+        for (k, v) in kv {
+            r[*k] = v.clone();
+        }
+        r
+    };
+    let reject = |r: Value| with(r, &[("action", json!("reject"))]);
+    match ob["block_method"].as_str() {
+        Some("drop") => vec![with(rule, &[("action", json!("reject")), ("method", json!("drop"))])],
+        Some("fin") => match super::finsink::port() {
+            Some(port) => {
+                let tcp = if rule.as_object().is_some_and(Map::is_empty) {
+                    json!({"network": "tcp"})
+                } else {
+                    json!({"type": "logical", "mode": "and", "rules": [rule.clone(), {"network": "tcp"}]})
+                };
+                vec![
+                    with(
+                        tcp,
+                        &[
+                            ("action", json!("route")),
+                            ("outbound", json!(FIN_TAG)),
+                            ("override_address", json!("127.0.0.1")),
+                            ("override_port", json!(port)),
+                        ],
+                    ),
+                    reject(rule),
+                ]
+            }
+            None => vec![reject(rule)],
+        },
+        _ => vec![reject(rule)],
+    }
+}
+
 /// What route rule i blocks: used to explain sing-box "router: match[n] => reject" log lines.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reason {
@@ -908,8 +950,9 @@ pub fn route(
     for r in &routes {
         let mut rule = route_rule(r["match"].as_array().map(Vec::as_slice).unwrap_or(&[]))?;
         if r["outbound"]["type"] == json!("block") {
-            rule["action"] = json!("reject");
-            add(rule, Some(Reason::Rule(st(&r["name"]).into())));
+            for x in block_rules(rule, &r["outbound"]) {
+                add(x, Some(Reason::Rule(st(&r["name"]).into())));
+            }
         } else {
             let block = st(&r["block"]);
             let prefix = &route_tags.iter().find(|(b, _)| b == block).ok_or(BuildError::Missing(block.into()))?.1;
@@ -920,7 +963,9 @@ pub fn route(
     }
     if ob["type"] == json!("block") {
         // the router's default is Block: refuse everything else
-        add(json!({"action": "reject"}), Some(Reason::Rule("default".into())));
+        for x in block_rules(json!({}), ob) {
+            add(x, Some(Reason::Rule("default".into())));
+        }
     }
     if race && ob["type"] == json!("direct") {
         // a Direct exit would look the name up with the main server only: resolved through the race first
@@ -994,6 +1039,10 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
         obs.push(json!({"type": "direct", "tag": TUN_DIRECT}));
     }
     let (mut r, mut reasons) = route(proxy, cfg, env.bans_path, env.rulesets, &route_tags, env.exclude_paths)?;
+    // a Block exit that closes with a FIN: the outbound its rule sends TCP to
+    if r["rules"].as_array().into_iter().flatten().any(|x| x["outbound"] == json!(FIN_TAG)) {
+        obs.push(json!({"type": "direct", "tag": FIN_TAG}));
+    }
     if env.app_switch.is_some()
         && let Some(rules) = r["rules"].as_array_mut()
     {
@@ -1039,6 +1088,24 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn block_exits_refuse_drop_or_close() {
+        let cond = json!({"domain_suffix": ["example.com"]});
+        let reject = block_rules(cond.clone(), &json!({"type": "block"}));
+        assert_eq!(reject, vec![json!({"domain_suffix": ["example.com"], "action": "reject"})]);
+        let drop = block_rules(json!({}), &json!({"type": "block", "block_method": "drop"}));
+        assert_eq!(drop, vec![json!({"action": "reject", "method": "drop"})]);
+        // FIN: TCP to ProxyDock's sink, UDP refused
+        let fin = block_rules(cond, &json!({"type": "block", "block_method": "fin"}));
+        assert_eq!(fin.len(), 2);
+        assert_eq!(fin[0]["outbound"], json!(FIN_TAG));
+        assert_eq!(fin[0]["rules"][1], json!({"network": "tcp"}));
+        assert_eq!(fin[0]["override_port"], json!(super::super::finsink::port().unwrap()));
+        assert_eq!(fin[1]["action"], json!("reject"));
+        let all = block_rules(json!({}), &json!({"type": "block", "block_method": "fin"}));
+        assert_eq!(all[0]["network"], json!("tcp"));
+    }
 
     #[test]
     fn bypass_exits() {

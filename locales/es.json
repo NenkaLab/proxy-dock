@@ -1203,5 +1203,10 @@
  "Output ports": "Puertos de salida",
  "Order of the lanes on the block, top first": "Orden de los carriles en el bloque, de arriba abajo",
  "None yet: add one from the group's header": "Ninguno aún: añade uno desde la cabecera del grupo",
- "Top first": "De arriba abajo"
+ "Top first": "De arriba abajo",
+ "How to refuse": "Cómo rechazar",
+ "Refuse (reset / unreachable)": "Rechazar (RST / ICMP)",
+ "Drop (no answer)": "Descartar (sin respuesta)",
+ "Close (TCP FIN)": "Cerrar (TCP FIN)",
+ "Refuse: TCP is reset, UDP gets 'port unreachable'. Drop: no answer at all, so the app waits until it gives up (with a TUN card; an HTTP / SOCKS card still ends the request at once). Close: TCP connections are accepted and closed at once, the polite way (a FIN); UDP is refused.": "Rechazar: TCP se reinicia, UDP recibe «puerto inalcanzable». Descartar: ninguna respuesta, la aplicación espera hasta rendirse (con una tarjeta TUN; una tarjeta HTTP / SOCKS termina la petición al momento). Cerrar: las conexiones TCP se aceptan y se cierran al instante de forma ordenada (FIN); UDP se rechaza."
 }

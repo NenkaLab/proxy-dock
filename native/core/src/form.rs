@@ -576,6 +576,18 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     )
     .rerender = true;
     b.push(field("link.paste", "Paste share link", "", Kind::Button, json!(null), true));
+    b.push(field(
+        "outbound.block_method",
+        "How to refuse",
+        "Refuse: TCP is reset, UDP gets 'port unreachable'. Drop: no answer at all, so the app waits until it gives up (with a TUN card; an HTTP / SOCKS card still ends the request at once). Close: TCP connections are accepted and closed at once, the polite way (a FIN); UDP is refused.",
+        choice(&[
+            ("reject", tr("Refuse (reset / unreachable)")),
+            ("drop", tr("Drop (no answer)")),
+            ("fin", tr("Close (TCP FIN)")),
+        ]),
+        json!(ob["block_method"].as_str().unwrap_or("reject")),
+        ot == "block",
+    ));
     b.add("host", "Server address · port", "", Kind::Text, remote);
     b.add("port", "", "", Kind::Int { min: 0, max: 65535 }, remote);
     // through another block
@@ -1365,6 +1377,14 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
             ["out", i, "target"] => {
                 if let Some(x) = i.parse::<usize>().ok().and_then(|i| n["outputs"].get_mut(i)) {
                     x["target"] = opt_id(v);
+                }
+            }
+            ["outbound", "block_method"] => {
+                let m = v.as_str().unwrap_or("");
+                if crate::config::BLOCK_METHODS.contains(&m) {
+                    n["outbound"]["block_method"] = json!(m);
+                } else if let Some(o) = n["outbound"].as_object_mut() {
+                    o.remove("block_method");
                 }
             }
             [section @ ("inbound" | "outbound"), k] => {
