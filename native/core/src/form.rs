@@ -1140,6 +1140,59 @@ pub fn relay_form(g: &Obj, node: &Value) -> Vec<Field> {
             }
         }
     }
+    if !wireless {
+        // each lane: move it up / down, remove it (a straight block's lanes go in pairs)
+        // a lane's row: its number, its name, and where it goes (an input lane of a routed block: which output)
+        let lane_name = |l: &Value, k: usize| {
+            let name = g.get("lane_names").and_then(|m| m.get(s(l, "id"))).and_then(Value::as_str);
+            let out_of = |oid: &str| outs.iter().position(|o| s(o, "id") == oid);
+            let goes = match l.get("out") {
+                Some(Value::String(o)) if routed => {
+                    out_of(o).map(|m| tr("→ output {n}").replace("{n}", &(m + 1).to_string()))
+                }
+                Some(_) if routed => Some(tr("(not wired)")),
+                _ => {
+                    // an output lane (or a straight lane: its output lane): the block behind it
+                    let o: Option<&Value> = if l.get("target").is_some() { Some(l) } else { outs.get(k).copied() };
+                    o.and_then(|o| o["target"].as_str()).map(|t| format!("→ {}", name_of(g, t)))
+                }
+            };
+            let mut text = (k + 1).to_string();
+            if let Some(n) = name {
+                text = format!("{text}. {n}");
+            }
+            if let Some(gz) = goes {
+                text = format!("{text}  {gz}");
+            }
+            text
+        };
+        let sides: Vec<(&str, &str, &Vec<&Value>)> = if routed {
+            vec![("inputs", "Inputs", &ins), ("outputs", "Outputs", &outs)]
+        } else {
+            vec![("inputs", "Lanes", &ins)]
+        };
+        for (side, head, lanes) in sides {
+            out.push(field("", head, "", Kind::Heading, json!(null), true));
+            for (k, l) in lanes.iter().enumerate() {
+                let mut buttons = vec![
+                    (format!("lane.up.{side}.{k}"), tr("Move up")),
+                    (format!("lane.down.{side}.{k}"), tr("Move down")),
+                ];
+                if lanes.len() > 1 {
+                    buttons.push((format!("lane.del.{side}.{k}"), tr("Remove")));
+                }
+                out.push(Field {
+                    key: format!("lane.{side}.{k}"),
+                    label: lane_name(l, k),
+                    desc: String::new(),
+                    kind: Kind::Item(buttons),
+                    value: json!(""),
+                    visible: true,
+                    rerender: false,
+                });
+            }
+        }
+    }
     let targets = router_targets(g, id);
     for (k, o) in outs.iter().enumerate() {
         let mut f =
@@ -1150,12 +1203,52 @@ pub fn relay_form(g: &Obj, node: &Value) -> Vec<Field> {
     out
 }
 
+/// A canvas group's settings: its name and the order of its ports (input ports on the left of its block, output
+/// ports on the right, top first). Ports are added from the group's header.
+pub fn group_form(g: &Obj, node: &Value) -> Vec<Field> {
+    let mut out = vec![field("name", "Name", "", Kind::Text, node["name"].clone(), true)];
+    for (side, head) in [("in", "Input ports"), ("out", "Output ports")] {
+        let ports: Vec<String> =
+            node["ports"][side].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(String::from)).collect();
+        out.push(field("", head, "", Kind::Heading, json!(null), true));
+        if ports.is_empty() {
+            out.push(Field {
+                key: format!("gport.{side}.none"),
+                label: tr("None yet: add one from the group's header"),
+                desc: String::new(),
+                kind: Kind::Item(vec![]),
+                value: json!(""),
+                visible: true,
+                rerender: false,
+            });
+        }
+        for (k, p) in ports.iter().enumerate() {
+            let name = graph::find(g, p).and_then(|(_, n)| n["name"].as_str().map(String::from)).unwrap_or_default();
+            out.push(Field {
+                key: format!("gport.{side}.{k}"),
+                label: format!("{}. {name}", k + 1),
+                desc: String::new(),
+                kind: Kind::Item(vec![
+                    (format!("gport.up.{side}.{k}"), tr("Move up")),
+                    (format!("gport.down.{side}.{k}"), tr("Move down")),
+                    (format!("gport.del.{side}.{k}"), tr("Remove")),
+                ]),
+                value: json!(""),
+                visible: true,
+                rerender: false,
+            });
+        }
+    }
+    out
+}
+
 /// The editor fields of a block of the given kind.
 pub fn form(g: &Obj, glob: &Map<String, Value>, kind: &str, node: &Value) -> Vec<Field> {
     match kind {
         "inbound" => inbound_form(g, glob, node),
         "outbound" => outbound_form(g, node),
         "router" => router_form(g, node),
+        "group" => group_form(g, node),
         _ => relay_form(g, node),
     }
 }
@@ -1348,6 +1441,10 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
         set_lane_count(&mut n, side, count);
     }
     match kind {
+        "group" => {
+            n["name"] = json!(crate::py::head(crate::py::strip(n["name"].as_str().unwrap_or("")), 60));
+            n
+        }
         "inbound" => {
             let ib_type = s(&n["inbound"], "type").to_string();
             if !matches!(ib_type.as_str(), "socks5" | "http" | "https") {
@@ -1621,6 +1718,50 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
                 }
             }
         }
+        // a pass-through's lane moved or removed (a straight block's input and output lane together)
+        ["lane", dir @ ("up" | "down" | "del"), side @ ("inputs" | "outputs"), i] => {
+            let routed = n["routed"] == json!(true);
+            let sides: Vec<&str> = if routed { vec![*side] } else { vec!["inputs", "outputs"] };
+            let Some(i) = idx(i) else { return Err(String::new()) };
+            let mut gone: Vec<Value> = vec![];
+            for sd in sides {
+                let Some(items) = n[sd].as_array_mut() else { continue };
+                if i >= items.len() {
+                    continue;
+                }
+                match *dir {
+                    "up" if i > 0 => items.swap(i, i - 1),
+                    "down" if i + 1 < items.len() => items.swap(i, i + 1),
+                    "del" if items.len() > 1 => {
+                        let l = items.remove(i);
+                        if sd == "outputs" {
+                            gone.push(l["id"].clone());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            // inputs wired to a removed output lane are left unwired
+            for x in n["inputs"].as_array_mut().into_iter().flatten() {
+                if gone.contains(&x["out"]) {
+                    x["out"] = Value::Null;
+                }
+            }
+        }
+        // a group's port moved or removed (removing it joins up what ran through it, on save)
+        ["gport", dir @ ("up" | "down" | "del"), side @ ("in" | "out"), i] => {
+            let Some(items) = n["ports"][*side].as_array_mut() else { return Err(String::new()) };
+            if let Some(i) = idx(i).filter(|i| *i < items.len()) {
+                match *dir {
+                    "up" if i > 0 => items.swap(i, i - 1),
+                    "down" if i + 1 < items.len() => items.swap(i, i + 1),
+                    "del" => {
+                        items.remove(i);
+                    }
+                    _ => {}
+                }
+            }
+        }
         [list @ ("member" | "rule"), dir @ ("up" | "down" | "del"), i] => {
             let key = if *list == "member" { "members" } else { "rules" };
             let items = n[key].as_array_mut().unwrap();
@@ -1668,6 +1809,28 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
 /// The graph with node replaced (same id).
 pub fn with_node(g: &Obj, kind: &str, node: &Value) -> Obj {
     let mut g = g.clone();
+    if kind == "group" {
+        let ports = |row: &Value| -> Vec<String> {
+            ["in", "out"]
+                .iter()
+                .flat_map(|k| row["ports"][k].as_array().cloned().unwrap_or_default())
+                .filter_map(|p| p.as_str().map(String::from))
+                .collect()
+        };
+        let mut dropped = vec![];
+        for x in g.get_mut("groups").and_then(Value::as_array_mut).into_iter().flatten() {
+            if x["id"] == node["id"] {
+                let kept = ports(node);
+                dropped = ports(x).into_iter().filter(|p| !kept.contains(p)).collect();
+                *x = node.clone();
+            }
+        }
+        for p in &dropped {
+            crate::edit::delete(&mut g, p);
+        }
+        graph::clean_groups(&mut g);
+        return g;
+    }
     if let Some(list) = g.get_mut(&format!("{kind}s")).and_then(Value::as_array_mut) {
         for x in list.iter_mut() {
             if x["id"] == node["id"] {
@@ -1742,6 +1905,9 @@ pub fn as_proxy(g: &Obj, kind: &str, node: &Value) -> Option<Value> {
 }
 
 fn errors_for(g: &Obj, kind: &str, node: &Value, for_check: bool) -> Vec<String> {
+    if kind == "group" {
+        return vec![];
+    }
     let g2 = with_node(g, kind, node);
     let id = s(node, "id");
     match kind {

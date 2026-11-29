@@ -1573,4 +1573,54 @@ mod tests {
         graph::clean_relay_ui(&mut g);
         assert!(!g.contains_key("lane_names") && !g.contains_key("relays_folded"));
     }
+
+    #[test]
+    fn lane_order_group_editor_and_lane_colours() {
+        use crate::form;
+        use serde_json::Map;
+        let mut g = sample();
+        let rl = graph::find(&g, "rl").unwrap().1.clone();
+        let (l1, l2) = (rl["inputs"][0]["id"].clone(), rl["inputs"][1]["id"].clone());
+        // straight: a lane moves with its output lane, the wiring stays lane i -> lane i
+        let n = form::act(&g, "relay", &rl, "lane.down.inputs.0", &Map::new()).unwrap().node;
+        assert_eq!((n["inputs"][0]["id"].clone(), n["inputs"][1]["id"].clone()), (l2.clone(), l1.clone()));
+        assert!(
+            n["inputs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .zip(n["outputs"].as_array().unwrap())
+                .all(|(i, o)| i["out"] == o["id"])
+        );
+        let n = form::act(&g, "relay", &n, "lane.del.inputs.1", &Map::new()).unwrap().node;
+        assert_eq!(n["inputs"].as_array().unwrap().len(), 1);
+        // the last lane stays
+        let n = form::act(&g, "relay", &n, "lane.del.inputs.0", &Map::new()).unwrap().node;
+        assert_eq!(n["inputs"].as_array().unwrap().len(), 1);
+        // a group's ports: reorder, and a removed port goes on save with what ran through it joined up
+        connect(&mut g, "a", 0, "h", 0).unwrap();
+        let gid = group_blocks(&mut g, &["h", "w"]).unwrap();
+        let p = add_group_port(&mut g, &gid, "in", 0.0, 0.0).unwrap();
+        let q = add_group_port(&mut g, &gid, "in", 0.0, 0.0).unwrap();
+        connect(&mut g, "a", 0, &p, 0).unwrap();
+        connect(&mut g, &p, 0, "h", 0).unwrap();
+        let row = g["groups"][0].clone();
+        let row = form::act(&g, "group", &row, "gport.down.in.0", &Map::new()).unwrap().node;
+        assert_eq!(row["ports"]["in"], json!([q, p]));
+        let row = form::act(&g, "group", &row, "gport.del.in.1", &Map::new()).unwrap().node;
+        assert!(form::errors(&g, "group", &row).is_empty());
+        let g2 = form::with_node(&g, "group", &row);
+        assert!(graph::find(&g2, &p).is_none());
+        assert_eq!(graph::find(&g2, "a").unwrap().1["target"], json!("h"));
+        assert_eq!(g2["groups"][0]["ports"]["in"], json!([q]));
+        // a lane's own wire colour, cleaned with the lane
+        let out0 = graph::find(&g, "rl").unwrap().1["outputs"][0]["id"].as_str().unwrap().to_string();
+        assert!(crate::colors::set_output_color(&mut g, "rl", &out0, "#e5534b"));
+        assert_eq!(crate::colors::output_color(&g, "rl", &out0), "#e5534b");
+        assert_eq!(crate::colors::wire_colors(&g)[&out0].0, "#e5534b");
+        assert!(!crate::colors::set_output_color(&mut g, "rl", "nope", "#e5534b"));
+        delete(&mut g, "rl");
+        graph::clean_relay_ui(&mut g);
+        assert!(!g.contains_key("lane_colors"));
+    }
 }

@@ -514,7 +514,7 @@ component ProxyNode inherits BaseNode {
         }
         Text {
             x: root.state != "" ? 34px : 20px; y: root.port ? (root.node-height - self.height) / 2 : 12px;
-            width: root.node-width - self.x - (root.state != "" ? 84px : root.relay ? 84px : root.kind <= 3 || root.kind == 5 ? 52px : 14px)
+            width: root.node-width - self.x - (root.state != "" ? 84px : root.relay ? 84px : root.kind <= 3 || root.kind == 5 ? 52px : root.port ? 42px : 14px)
                 - (root.kind <= 2 ? 28px : 0px) - (root.badge != "" ? badge-pill.width + 6px : 0px);
             text: root.title;
             font-size: 16px * Type.scale;
@@ -885,8 +885,11 @@ component ProxyNode inherits BaseNode {
         color: root.on-container.with-alpha(0.75);
         overflow: elide;
     }
-    for c[o] in root.kind == 1 ? root.out-colors : []: Rectangle {
-        x: root.node-width - 38px;
+    // an output's own wire colour (a router's outputs, a pass-through's output lanes, a group port): click for the
+    // palette; a ring when it follows what comes in
+    property <bool> out-dots: root.kind == 1 || root.relay || root.port;
+    for c[o] in root.out-dots ? root.out-colors : []: Rectangle {
+        x: root.box ? root.node-width - root.inset + 18px : root.node-width - 38px;
         y: root.lane-y(o) - 12px;
         width: 24px; height: 24px; border-radius: 12px;
         background: out-ta.has-hover ? root.on-container.with-alpha(0.14) : transparent;
@@ -910,7 +913,7 @@ component ProxyNode inherits BaseNode {
     for label[o] in root.box ? [] : root.out-labels: Text {
         x: root.node-width / 2 + 4px;
         y: root.lane-y(o) - self.height / 2;
-        width: root.node-width / 2 - (root.kind == 1 ? 42px : 20px);
+        width: root.node-width / 2 - (root.out-dots ? 42px : 20px);
         horizontal-alignment: right;
         text: label;
         font-size: 11px * Type.scale;
@@ -4283,6 +4286,8 @@ export component App inherits Window {
         // collapsed: only the stand-in block shows (it has the expand button), no band above it
         GroupStyleDefaults.collapsed-hidden = true;
         GroupStyleDefaults.collapse-icon = @image-url("icons/unfold_less.svg");
+        // a group's box is frosted glass over the canvas: the grid and wires under it only show faintly
+        GroupStyleDefaults.glass-base = root.canvas-bg;
     }
     // canvas
     in property <[NodeData]> nodes;
@@ -4500,6 +4505,9 @@ export component App inherits Window {
     callback log-route(string, string);
     // light / dark switched: the title bar colours follow
     callback theme-changed();
+    // the canvas board's colour (a group's glass is made from it)
+    property <color> canvas-bg: M3.dark ? #1a1a1a : M3.surface-container-low;
+    changed canvas-bg => { GroupStyleDefaults.glass-base = root.canvas-bg; }
     changed dark => {
         root.theme-changed();
         GroupStyleDefaults.sheet-color = M3.primary;
@@ -4816,7 +4824,7 @@ export component App inherits Window {
                             // the software renderer keeps rectangle sizes in i16: a smaller world than the default
                             world-content-size: 8000px;
                             // the canvas in the theme's colours: a dark board in dark mode, a light one in light mode
-                            background-color: M3.dark ? #1a1a1a : M3.surface-container-low;
+                            background-color: root.canvas-bg;
                             grid-color: M3.dark ? #404040 : M3.outline-variant.with-alpha(0.7);
                             max-zoom: 2.0;
                             // over their links, under the blocks

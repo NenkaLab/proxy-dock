@@ -1198,5 +1198,10 @@
  "Add input port": "新增輸入連接埠",
  "Add output port": "新增輸出連接埠",
  "Flow fins": "流量鰭",
- "Fins beside the canvas links show traffic going up (above) and coming down (below)": "在畫布連線旁用鰭顯示上行(上側)與下行(下側)流量"
+ "Fins beside the canvas links show traffic going up (above) and coming down (below)": "在畫布連線旁用鰭顯示上行(上側)與下行(下側)流量",
+ "Input ports": "輸入連接埠",
+ "Output ports": "輸出連接埠",
+ "Order of the lanes on the block, top first": "方塊上通道的順序（由上而下）",
+ "None yet: add one from the group's header": "還沒有：請從群組的標題列新增",
+ "Top first": "由上而下"
 }

@@ -177,6 +177,8 @@ export global NodeEditorEvents {
     callback group-collapse-requested(/* group-id */ int, /* collapsed */ bool);
     /// One of `GroupStyleDefaults.header-actions` was clicked on an expanded sheet's header.
     callback group-action-requested(/* group-id */ int, /* action index */ int);
+    /// One of `GroupStyleDefaults.menu-items` was chosen from a sheet's right-click menu.
+    callback group-menu-requested(/* group-id */ int, /* item index */ int);
 }
 
 /// Internal callback registry for BaseNode/Pin → Rust communication.
@@ -625,6 +627,15 @@ export global GroupStyleDefaults {
     /// Buttons on an expanded sheet's header, left of the collapse toggle (their text); a click is
     /// `NodeEditorEvents.group-action-requested(group, index)`.
     in-out property <[string]> header-actions;
+    /// Glass: when set (not transparent), a sheet's body is this colour (the canvas's) tinted with the
+    /// sheet's colour by `glass-tint`, at `glass-opacity`: what lies under the sheet only shows faintly
+    /// through it. Transparent keeps the plain translucent body (`body-opacity`).
+    in-out property <color> glass-base: transparent;
+    in-out property <float> glass-tint: 0.16;
+    in-out property <float> glass-opacity: 0.86;
+    /// A sheet's right-click menu (their titles); a choice is
+    /// `NodeEditorEvents.group-menu-requested(group, index)`. Empty: no menu.
+    in-out property <[string]> menu-items;
 }
 
 /// Minimap component for bird's-eye view of the node graph.
@@ -1686,7 +1697,10 @@ export component GroupSheet inherits BaseGroup {
     Rectangle {
         width: 100%;
         height: 100%;
-        background: root.effective-color.with-alpha(root.simplified ? GroupStyleDefaults.header-opacity : GroupStyleDefaults.body-opacity);
+        background: root.simplified ? root.effective-color.with-alpha(GroupStyleDefaults.header-opacity)
+            : GroupStyleDefaults.glass-base.alpha > 0
+                ? root.effective-color.mix(GroupStyleDefaults.glass-base, GroupStyleDefaults.glass-tint).with-alpha(GroupStyleDefaults.glass-opacity)
+                : root.effective-color.with-alpha(GroupStyleDefaults.body-opacity);
         border-radius: GroupStyleDefaults.border-radius;
         border-width: root.selected ? GroupStyleDefaults.border-width-selected : GroupStyleDefaults.border-width;
         border-color: root.selected ? GroupStyleDefaults.border-color-selected : root.effective-color.with-alpha(0.8);
@@ -1777,6 +1791,20 @@ export component GroupSheet inherits BaseGroup {
                 text: root.collapsed ? "▸" : "▾";
                 color: GroupStyleDefaults.title-color;
                 font-size: GroupStyleDefaults.title-font-size + 2px;
+            }
+        }
+    }
+
+    // the right-click menu (items from GroupStyleDefaults; none: no menu)
+    if GroupStyleDefaults.menu-items.length > 0: ContextMenuArea {
+        x: 0;
+        y: 0;
+        width: root.group-width;
+        height: root.displayed-height;
+        Menu {
+            for t[i] in GroupStyleDefaults.menu-items: MenuItem {
+                title: t;
+                activated => { NodeEditorEvents.group-menu-requested(root.group-id, i); }
             }
         }
     }

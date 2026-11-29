@@ -1198,5 +1198,10 @@
  "Add input port": "Añadir puerto de entrada",
  "Add output port": "Añadir puerto de salida",
  "Flow fins": "Aletas de flujo",
- "Fins beside the canvas links show traffic going up (above) and coming down (below)": "Aletas junto a los enlaces del lienzo muestran el tráfico de subida (arriba) y de bajada (abajo)"
+ "Fins beside the canvas links show traffic going up (above) and coming down (below)": "Aletas junto a los enlaces del lienzo muestran el tráfico de subida (arriba) y de bajada (abajo)",
+ "Input ports": "Puertos de entrada",
+ "Output ports": "Puertos de salida",
+ "Order of the lanes on the block, top first": "Orden de los carriles en el bloque, de arriba abajo",
+ "None yet: add one from the group's header": "Ninguno aún: añade uno desde la cabecera del grupo",
+ "Top first": "De arriba abajo"
 }

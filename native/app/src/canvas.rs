@@ -509,6 +509,23 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
                 })
                 .collect();
         }
+        // a pass-through (not a wireless half): each output lane's own colour and the colour its link has
+        if n.kind == 3
+            && n.detail.is_empty()
+            && let Some((_, r)) = proxydock_core::graph::find(g, &n.key)
+        {
+            n.out_colors = r["outputs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|o| o["id"].as_str().map(String::from))
+                .map(|k| {
+                    let own = proxydock_core::colors::output_color(g, &n.key, &k);
+                    let eff = wire(&k).0;
+                    (k, own, eff)
+                })
+                .collect();
+        }
     }
     let blocks: HashSet<String> = v.nodes.iter().map(|n| n.key.clone()).collect();
     // a link takes the colour of what leaves there: a block, a router output, a pass-through output lane

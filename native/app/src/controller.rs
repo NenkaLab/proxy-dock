@@ -1825,6 +1825,22 @@ impl Controller {
         let values = v["values"].as_object().cloned().unwrap_or_default();
         if cmd == "edit_open" {
             let key = v["id"].as_str().unwrap_or("");
+            // a canvas group ("group:<id>"): its row is the draft (name, the order of its ports)
+            if let Some(gid) = key.strip_prefix("group:") {
+                let Some(row) = self
+                    .graph
+                    .get("groups")
+                    .and_then(Value::as_array)
+                    .and_then(|a| a.iter().find(|x| x["id"] == json!(gid)))
+                    .cloned()
+                else {
+                    return;
+                };
+                self.drafts.insert(client, ("group", row));
+                self.probe_text.remove(&client);
+                self.send_form(client);
+                return;
+            }
             let id = key.strip_suffix("/out").unwrap_or(key).to_string();
             let Some((kind, node)) = graph::find(&self.graph, &id).map(|(k, n)| (k, n.clone())) else { return };
             if !matches!(kind, "inbound" | "outbound" | "router" | "relay") {
@@ -1943,8 +1959,11 @@ impl Controller {
                 j
             })
             .collect();
-        let title =
-            graph::find(&self.graph, &id).and_then(|(_, n)| n["name"].as_str().map(String::from)).unwrap_or_default();
+        let title = if kind == "group" {
+            node["name"].as_str().unwrap_or("").to_string()
+        } else {
+            graph::find(&self.graph, &id).and_then(|(_, n)| n["name"].as_str().map(String::from)).unwrap_or_default()
+        };
         let msg = json!({"ev": "form", "id": id, "kind": kind, "title": title, "fields": fields});
         self.send_to(client, &msg);
     }

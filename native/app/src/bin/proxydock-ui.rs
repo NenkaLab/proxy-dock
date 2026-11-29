@@ -794,6 +794,37 @@ fn apply_z(models: &Models) {
     }
 }
 
+/// A canvas group's menu (on its box, and on its block while collapsed): rename, colour, collapse / expand, its
+/// settings (name, the order of its ports), ungroup.
+fn group_menu(collapsed: bool) -> ModelRc<MenuLeaf> {
+    let leaf = |action: &str, title: &str| MenuLeaf { action: action.into(), title: tr(title).into(), checked: false };
+    ModelRc::new(VecModel::from(vec![
+        leaf("group.rename", "Rename"),
+        leaf("group.color", "Colour"),
+        if collapsed { leaf("group.expand", "Expand") } else { leaf("group.collapse", "Collapse") },
+        leaf("group.edit", "Settings"),
+        leaf("group.ungroup", "Ungroup"),
+    ]))
+}
+
+/// What a group menu entry does to group row `gid` (the group bar's actions, or its settings)
+fn group_menu_action(app: &App, gid: i32, action: &str) {
+    let collapsed = GROUPS.with(|g| g.borrow().get(gid as usize - 1).map(|x| x.2)).unwrap_or(false);
+    app.set_group_sel(gid);
+    app.set_group_sel_collapsed(collapsed);
+    match action {
+        "group.rename" => app.invoke_group_rename(),
+        "group.color" => {
+            let size = app.window().size().to_logical(app.window().scale_factor());
+            app.invoke_group_color(size.width / 2.0 - 150.0, size.height / 3.0);
+        }
+        "group.collapse" | "group.expand" => app.invoke_group_collapse(),
+        "group.ungroup" => app.invoke_ungroup(),
+        "group.edit" => app.invoke_edit_card(format!("group:{}", group_key(gid)).into()),
+        _ => {}
+    }
+}
+
 /// the core's id of group row `gid`
 fn group_key(gid: i32) -> String {
     GROUPS.with(|g| g.borrow().get((gid - 1).max(0) as usize).map(|x| x.0.clone()).unwrap_or_default())
@@ -1472,6 +1503,7 @@ impl Models {
                 lines: ModelRc::new(VecModel::from(lines)),
                 swatch: r.color,
                 fill: r.color,
+                menu: group_menu(true),
                 ..Default::default()
             });
             ids.insert(format!("group:{}", group_rows[gi].0), sid);
@@ -3241,6 +3273,17 @@ fn main() -> Result<(), slint::PlatformError> {
                 SharedString::from(tr("Add input port")),
                 SharedString::from(tr("Add output port")),
             ])));
+            // a sheet's right-click menu: the same entries as a collapsed group's block (but Collapse)
+            app.global::<GroupStyleDefaults>().set_menu_items(ModelRc::new(VecModel::from(
+                group_menu(false).iter().map(|l| l.title).collect::<Vec<_>>(),
+            )));
+            let weak_m = app.as_weak();
+            app.global::<NodeEditorEvents>().on_group_menu_requested(move |gid, i| {
+                let Some(a) = weak_m.upgrade() else { return };
+                if let Some(l) = group_menu(false).row_data(i as usize) {
+                    group_menu_action(&a, gid, &l.action);
+                }
+            });
             let (send_p, g3, models_p, key_of_p) = (send.clone(), groups.clone(), models.clone(), key_of.clone());
             app.global::<NodeEditorEvents>().on_group_action_requested(move |gid, i| {
                 let Some(row) = g3.iter().find(|g| g.id == gid) else { return };
@@ -3548,7 +3591,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let i = n.out_colors.iter().position(|c| c.key == out).unwrap_or(0);
                 let c = n.out_colors.row_data(i);
                 (
-                    n.out_labels.row_data(i).map(|s| s.to_string()).unwrap_or_default(),
+                    n.out_labels.row_data(i).map(|s| s.to_string()).unwrap_or_else(|| n.title.to_string()),
                     c.as_ref().map_or(WIRE, |c| c.color),
                     c.is_some_and(|c| c.own),
                 )
@@ -3564,7 +3607,7 @@ fn main() -> Result<(), slint::PlatformError> {
             a.set_palette_current(index);
             a.set_palette_auto_current(!own);
             // an output without its own colour uses the block's (an IF: the incoming links)
-            let auto = if out.is_empty() || n.detail == "IF" {
+            let auto = if out.is_empty() || n.detail == "IF" || n.kind == 3 || n.kind == 6 {
                 tr("Automatic (follow the incoming links)")
             } else {
                 tr("Same as the block")
@@ -3728,6 +3771,14 @@ fn main() -> Result<(), slint::PlatformError> {
                     a.set_palette_x(size.width / 2.0 - 150.0);
                     a.set_palette_y(size.height / 3.0);
                     a.set_palette_open(true);
+                }
+                // a collapsed group's block: its group's menu
+                a if a.starts_with("group.") && key.starts_with("group:") => {
+                    let Some(app) = weak7.upgrade() else { return };
+                    let core = &key["group:".len()..];
+                    if let Some(i) = GROUPS.with(|g| g.borrow().iter().position(|x| x.0 == core)) {
+                        group_menu_action(&app, i as i32 + 1, a);
+                    }
                 }
                 // "Group blocks": the selection, with this block
                 "group.make" => {

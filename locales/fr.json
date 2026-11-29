@@ -1198,5 +1198,10 @@
  "Add input port": "Ajouter un port d'entrée",
  "Add output port": "Ajouter un port de sortie",
  "Flow fins": "Ailerons de flux",
- "Fins beside the canvas links show traffic going up (above) and coming down (below)": "Des ailerons le long des liens du canevas montrent le trafic montant (au-dessus) et descendant (en dessous)"
+ "Fins beside the canvas links show traffic going up (above) and coming down (below)": "Des ailerons le long des liens du canevas montrent le trafic montant (au-dessus) et descendant (en dessous)",
+ "Input ports": "Ports d'entrée",
+ "Output ports": "Ports de sortie",
+ "Order of the lanes on the block, top first": "Ordre des voies sur le bloc, du haut vers le bas",
+ "None yet: add one from the group's header": "Aucun pour l'instant : ajoutez-en un depuis l'en-tête du groupe",
+ "Top first": "Du haut vers le bas"
 }

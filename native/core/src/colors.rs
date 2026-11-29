@@ -249,6 +249,8 @@ struct Ctx<'a> {
     /// output lane id -> its relay; input lane id -> output lane id it is wired to
     out_relay: HashMap<String, &'a Value>,
     rule_color: HashMap<String, (String, String)>,
+    /// a pass-through output lane's own colour
+    lane_color: HashMap<String, String>,
     memo: std::cell::RefCell<HashMap<String, Parts>>,
 }
 
@@ -302,6 +304,9 @@ impl Ctx<'_> {
     fn out(&self, oid: &str, busy: &HashSet<String>) -> Parts {
         if let Some(p) = self.memo.borrow().get(oid) {
             return p.clone();
+        }
+        if let Some(own) = self.lane_color.get(oid).filter(|c| !c.is_empty()) {
+            return [own.clone()].into();
         }
         if busy.contains(oid) {
             return Parts::new();
@@ -388,7 +393,14 @@ pub fn wire_colors(g: &Obj) -> HashMap<String, Wire> {
         }
         rule_color.insert(router_out_key(&rid, "default"), (s(r, "default_color"), rid.clone()));
     }
-    let ctx = Ctx { feeds, blocks, out_relay, rule_color, memo: Default::default() };
+    let lane_color: HashMap<String, String> = g
+        .get("lane_colors")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+        .collect();
+    let ctx = Ctx { feeds, blocks, out_relay, rule_color, lane_color, memo: Default::default() };
     let none = HashSet::new();
     let wire = |p: Parts, own: &str| (colour(&p, own), p.into_iter().collect::<Vec<_>>());
     let mut out = HashMap::new();
@@ -408,9 +420,13 @@ pub fn wire_colors(g: &Obj) -> HashMap<String, Wire> {
     out
 }
 
-/// own colour of router `bid`'s output `key` (rule id or "default"); "" for anything else
+/// own colour of router `bid`'s output `key` (rule id or "default"), or of pass-through `bid`'s output lane `key`;
+/// "" for anything else
 pub fn output_color(g: &Obj, bid: &str, key: &str) -> String {
     match graph::find(g, bid) {
+        Some(("relay", _)) => {
+            g.get("lane_colors").and_then(|m| m.get(key)).and_then(Value::as_str).unwrap_or("").into()
+        }
         Some(("router", n)) if key == "default" => n["default_color"].as_str().unwrap_or("").into(),
         Some(("router", n)) => n["rules"]
             .as_array()
@@ -427,6 +443,23 @@ pub fn output_color(g: &Obj, bid: &str, key: &str) -> String {
 /// Give output `key` of router `bid` its own colour ("" = none); false when there is no such output
 pub fn set_output_color(g: &mut Obj, bid: &str, key: &str, color: &str) -> bool {
     let color = graph::valid_color(Some(&json!(color)));
+    // a pass-through's output lane: its colour in "lane_colors" (Rust app only, like lane names)
+    if let Some(("relay", r)) = graph::find(g, bid) {
+        if !r["outputs"].as_array().is_some_and(|a| a.iter().any(|o| o["id"] == json!(key))) {
+            return false;
+        }
+        if !g.get("lane_colors").is_some_and(Value::is_object) {
+            g.insert("lane_colors".into(), json!({}));
+        }
+        let m = g.get_mut("lane_colors").and_then(Value::as_object_mut).unwrap();
+        if color.is_empty() {
+            m.remove(key);
+        } else {
+            m.insert(key.to_string(), json!(color));
+        }
+        graph::clean_relay_ui(g);
+        return true;
+    }
     let Some(r) =
         g.get_mut("routers").and_then(Value::as_array_mut).and_then(|a| a.iter_mut().find(|r| r["id"] == json!(bid)))
     else {

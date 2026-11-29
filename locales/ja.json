@@ -1198,5 +1198,10 @@
  "Add input port": "入力ポートを追加",
  "Add output port": "出力ポートを追加",
  "Flow fins": "フローフィン",
- "Fins beside the canvas links show traffic going up (above) and coming down (below)": "キャンバスの線の横のひれで、上り(上側)と下り(下側)の通信を表示します"
+ "Fins beside the canvas links show traffic going up (above) and coming down (below)": "キャンバスの線の横のひれで、上り(上側)と下り(下側)の通信を表示します",
+ "Input ports": "入力ポート",
+ "Output ports": "出力ポート",
+ "Order of the lanes on the block, top first": "ブロック上のレーンの順番 (上から)",
+ "None yet: add one from the group's header": "まだありません。グループの見出しから追加してください",
+ "Top first": "上から順に"
 }

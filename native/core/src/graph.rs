@@ -752,7 +752,7 @@ pub fn validate(raw: &Value) -> Obj {
         clean_fills(&mut g);
     }
     // pass-through boxes (Rust app only): lane names {lane id: name}, the folded ones [relay id]
-    for k in ["lane_names", "relays_folded"] {
+    for k in ["lane_names", "relays_folded", "lane_colors"] {
         if let Some(v) = r.get(k) {
             g.insert(k.into(), v.clone());
         }
@@ -786,6 +786,21 @@ pub fn clean_relay_ui(g: &mut Obj) {
         g.remove("lane_names");
     } else {
         g.insert("lane_names".into(), Value::Object(names));
+    }
+    // a lane's own wire colour (output lanes)
+    let colors: Obj = g
+        .get("lane_colors")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(k, _)| lanes.contains(k.as_str()))
+        .map(|(k, v)| (k.clone(), json!(valid_color(Some(v)))))
+        .filter(|(_, v)| v != &json!(""))
+        .collect();
+    if colors.is_empty() {
+        g.remove("lane_colors");
+    } else {
+        g.insert("lane_colors".into(), Value::Object(colors));
     }
     let ids: HashSet<&str> = relays.iter().filter_map(|r| r["id"].as_str()).collect();
     let mut seen = HashSet::new();

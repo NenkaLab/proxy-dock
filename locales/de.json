@@ -1198,5 +1198,10 @@
  "Add input port": "Eingang hinzufügen",
  "Add output port": "Ausgang hinzufügen",
  "Flow fins": "Flussflossen",
- "Fins beside the canvas links show traffic going up (above) and coming down (below)": "Flossen neben den Verbindungen im Canvas zeigen ausgehenden (oben) und eingehenden (unten) Verkehr"
+ "Fins beside the canvas links show traffic going up (above) and coming down (below)": "Flossen neben den Verbindungen im Canvas zeigen ausgehenden (oben) und eingehenden (unten) Verkehr",
+ "Input ports": "Eingänge",
+ "Output ports": "Ausgänge",
+ "Order of the lanes on the block, top first": "Reihenfolge der Spuren auf dem Block, oben zuerst",
+ "None yet: add one from the group's header": "Noch keiner: im Kopf der Gruppe hinzufügen",
+ "Top first": "Oben zuerst"
 }

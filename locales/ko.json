@@ -1198,5 +1198,10 @@
  "Add input port": "입력 포트 추가",
  "Add output port": "출력 포트 추가",
  "Flow fins": "흐름 지느러미",
- "Fins beside the canvas links show traffic going up (above) and coming down (below)": "캔버스 줄 옆의 지느러미로 올라가는 트래픽(위)과 내려오는 트래픽(아래)을 보여 줍니다"
+ "Fins beside the canvas links show traffic going up (above) and coming down (below)": "캔버스 줄 옆의 지느러미로 올라가는 트래픽(위)과 내려오는 트래픽(아래)을 보여 줍니다",
+ "Input ports": "입력 포트",
+ "Output ports": "출력 포트",
+ "Order of the lanes on the block, top first": "블록에 보이는 레인 순서(위부터)",
+ "None yet: add one from the group's header": "아직 없습니다. 그룹 머리글에서 추가하세요",
+ "Top first": "위부터 순서대로"
 }
