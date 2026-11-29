@@ -862,7 +862,7 @@ export component NodeEditor inherits FocusScope {
                 // (ProxyDock) a pressed link dragged a few pixels: picked up from its far end
                 if pressed-link >= 0 && !root.internal-is-creating-link
                     && (abs(self.mouse-x - press-x) > 6px || abs(self.mouse-y - press-y) > 6px) {
-                    let grab = NodeEditorInternalCallbacks.grab-link(pressed-link);
+                    let grab = NodeEditorInternalCallbacks.grab-link(pressed-link, press-x, press-y);
                     pressed-link = -1;
                     if grab.pin != 0 {
                         root.start-link-from-pin(grab.pin, grab.x, grab.y);

@@ -207,7 +207,7 @@ export global NodeEditorInternalCallbacks {
     callback grab-input-link(/* pin-id */ int) -> PinGrab;
     /// (ProxyDock) a link dragged by its line: that link is picked up from its far end, like grab-input-link
     /// (pin 0: it cannot be moved)
-    callback grab-link(/* link-id */ int) -> PinGrab;
+    callback grab-link(/* link-id */ int, /* press x */ length, /* press y */ length) -> PinGrab;
     /// Give the editor keyboard focus inside a pointer press. TouchAreas accept
     /// presses before the ancestor FocusScope can apply focus-on-click.
     /// This must be synchronous: a deferred changed watcher could steal focus

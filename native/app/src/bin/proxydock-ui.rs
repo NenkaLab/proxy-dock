@@ -3380,10 +3380,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 links_g.set_row_data(row, l);
                 PinGrab { pin: start, x: p.x * z + app.get_canvas_pan_x(), y: p.y * z + app.get_canvas_pan_y() }
             });
-            // a link dragged by its line (when several links meet at one pin, the one under the mouse): picked up
-            // the same way, from its source pin
+            // a link dragged by its line (when several links meet at one pin, the one under the mouse): picked up by
+            // the end nearer the press. Near its input: it hangs from its source pin and its input end follows the
+            // mouse; near its source: it hangs from its input pin and its source end follows, to another output
             let (links_l, ctl_l, weak_l) = (links.clone(), controller.clone(), app.as_weak());
-            app.global::<NodeEditorInternalCallbacks>().on_grab_link(move |id| {
+            app.global::<NodeEditorInternalCallbacks>().on_grab_link(move |id, px, py| {
                 let none = PinGrab { pin: 0, x: 0.0, y: 0.0 };
                 let Some(app) = weak_l.upgrade() else { return none };
                 let Some(row) = (0..links_l.row_count()).find(|&i| links_l.row_data(i).is_some_and(|l| l.id == id))
@@ -3392,13 +3393,18 @@ fn main() -> Result<(), slint::PlatformError> {
                 };
                 let mut l = links_l.row_data(row).unwrap();
                 let cache = ctl_l.cache();
-                let Some(p) = cache.borrow().get_absolute_pins().find(|p| p.id == l.start_pin_id) else { return none };
-                let z = app.get_canvas_zoom();
+                let (z, pan_x, pan_y) = (app.get_canvas_zoom(), app.get_canvas_pan_x(), app.get_canvas_pan_y());
+                let at = |pin: i32| {
+                    cache.borrow().get_absolute_pins().find(|p| p.id == pin).map(|p| (p.x * z + pan_x, p.y * z + pan_y))
+                };
+                let (Some(from), Some(to)) = (at(l.start_pin_id), at(l.end_pin_id)) else { return none };
+                let dist = |(x, y): (f32, f32)| (x - px).hypot(y - py);
+                // the end that stays put
+                let (anchor, (x, y)) = if dist(from) <= dist(to) { (l.end_pin_id, to) } else { (l.start_pin_id, from) };
                 GRAB.set(Some((l.start_pin_id, l.end_pin_id, row, l.color)));
-                let start = l.start_pin_id;
                 l.color = Color::from_argb_u8(0, 0, 0, 0);
                 links_l.set_row_data(row, l);
-                PinGrab { pin: start, x: p.x * z + app.get_canvas_pan_x(), y: p.y * z + app.get_canvas_pan_y() }
+                PinGrab { pin: anchor, x, y }
             });
             let (send_r, cmd_r, back_r) = (send.clone(), link_cmd.clone(), put_back.clone());
             app.on_link_requested(move |a, b| {
