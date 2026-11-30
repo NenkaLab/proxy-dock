@@ -361,6 +361,7 @@ fn summary_of(proxy: &Value, kind_: Kind) -> String {
         "wireguard" => "WireGuard".into(),
         "forward" => tr("Port forward"),
         "tun" => "TUN".into(),
+        "dns" => tr("DNS server"),
         other => other.into(),
     };
     let port = ib["port"].as_i64().unwrap_or(0);

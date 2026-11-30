@@ -2958,6 +2958,7 @@ fn labels(app: &App) {
         t.set_router(tr("Router (several rules)").into());
         t.set_if_block(tr("IF (one condition: then / else)").into());
         t.set_relay(tr("Pass-through (tidy up the wiring)").into());
+        t.set_dns(tr("DNS (servers, rules and records for the cards that pass it)").into());
         t.set_wireless(tr("Wireless pair (linked without a wire)").into());
         t.set_fit(tr("Fit").into());
         t.set_latency(tr("Test latency").into());

@@ -165,6 +165,7 @@ export global CanvasText {
     in property <string> router: "Router";
     in property <string> if-block: "IF";
     in property <string> relay: "Pass-through";
+    in property <string> dns: "DNS";
     in property <string> wireless: "Wireless pair";
     in property <string> fit: "Fit";
     in property <string> latency: "Test latency";
@@ -4817,6 +4818,10 @@ export component App inherits Window {
                                     MenuItem {
                                         title: CanvasText.relay;
                                         activated => { root.canvas-add("relay", ""); }
+                                    }
+                                    MenuItem {
+                                        title: CanvasText.dns;
+                                        activated => { root.canvas-add("dns", ""); }
                                     }
                                     MenuItem {
                                         title: CanvasText.wireless;

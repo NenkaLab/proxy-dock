@@ -99,7 +99,7 @@ fn transports(ib: &Value) -> Vec<&'static str> {
             "udp" => vec!["udp"],
             _ => vec!["tcp"],
         },
-        "socks5" | "shadowsocks" => vec!["tcp", "udp"],
+        "socks5" | "shadowsocks" | "dns" => vec!["tcp", "udp"],
         "hysteria2" | "wireguard" => vec!["udp"],
         _ => vec!["tcp"],
     }

@@ -55,6 +55,14 @@ pub fn needed(proxy: &Value) -> Vec<(String, String)> {
             }
         }
     }
+    // a DNS block's rules
+    for r in proxy["dns"]["rules"].as_array().into_iter().flatten() {
+        for x in r["match"]["geosite"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            if !out.iter().any(|(k, n)| k == "geosite" && n == x) {
+                out.push(("geosite".to_string(), x.to_string()));
+            }
+        }
+    }
     out
 }
 

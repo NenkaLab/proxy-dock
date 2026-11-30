@@ -362,9 +362,16 @@ pub fn validate_relay_node(raw: &Value) -> Obj {
     }
     let mut n = Obj::new();
     n.insert("id".into(), json!(id_or_new(r.get("id"))));
+    let dns = !wireless && r.get("dns").is_some_and(Value::is_object);
     n.insert(
         "name".into(),
-        json!(name(r.get("name"), || if wireless { tr("Wireless in") } else { tr("Pass-through") })),
+        json!(name(r.get("name"), || if wireless {
+            tr("Wireless in")
+        } else if dns {
+            "DNS".to_string()
+        } else {
+            tr("Pass-through")
+        })),
     );
     n.insert("routed".into(), json!(routed));
     n.insert("inputs".into(), Value::Null);
@@ -396,7 +403,75 @@ pub fn validate_relay_node(raw: &Value) -> Obj {
     }
     n.insert("inputs".into(), Value::Array(ins.into_iter().map(Value::Object).collect()));
     n.insert("outputs".into(), Value::Array(outs.into_iter().map(Value::Object).collect()));
+    if dns {
+        n.insert("dns".into(), crate::dns::validate(&r["dns"]));
+    }
     n
+}
+
+/// a DNS block (a pass-through with DNS settings)
+pub fn is_dns(n: &Value) -> bool {
+    n.get("dns").is_some_and(Value::is_object)
+}
+
+/// The DNS block a card's traffic passes right after leaving it, from the card's target `tid`: through
+/// pass-through lanes only (a DNS block behind a router or an outbound changes nothing).
+pub fn dns_of<'a>(g: &'a Obj, tid: Option<&str>) -> Option<&'a Value> {
+    let mut lane_of: HashMap<&str, (&Value, Option<&str>)> = HashMap::new();
+    for r in list(g, "relays") {
+        if r.get("broken").is_some_and(crate::secret::truthy) {
+            continue;
+        }
+        let outs: HashMap<&str, Option<&str>> = r["outputs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|o| Some((o["id"].as_str()?, o["target"].as_str())))
+            .collect();
+        for i in r["inputs"].as_array().into_iter().flatten() {
+            if let Some(id) = i["id"].as_str() {
+                lane_of.insert(id, (r, i["out"].as_str().and_then(|o| outs.get(o).copied().flatten())));
+            }
+        }
+    }
+    let mut cur = tid;
+    let mut seen = HashSet::new();
+    while let Some(t) = cur {
+        let (r, next) = lane_of.get(t)?;
+        if is_dns(r) {
+            return Some(r);
+        }
+        if !seen.insert(t) {
+            return None;
+        }
+        cur = *next;
+    }
+    None
+}
+
+/// the cards (ids) whose lookups DNS block `rid` answers
+pub fn dns_cards(g: &Obj, rid: &str) -> Vec<String> {
+    list(g, "inbounds")
+        .iter()
+        .filter(|n| dns_of(g, n["target"].as_str()).is_some_and(|r| r["id"].as_str() == Some(rid)))
+        .filter_map(|n| n["id"].as_str().map(String::from))
+        .collect()
+}
+
+/// A DNS block's settings for a compiled card: each server's outbound block resolved (its via chain), the block's
+/// id and name.
+fn compiled_dns(g: &Obj, r: &Value) -> Value {
+    let mut d = r["dns"].clone();
+    for s in d["servers"].as_array_mut().into_iter().flatten() {
+        let ob = match s["via"].as_str().and_then(|v| find(g, v)) {
+            Some(("outbound", n)) => resolve_outbound(g, n["id"].as_str().unwrap_or("")),
+            _ => Value::Null,
+        };
+        s["outbound"] = ob;
+    }
+    d["block"] = r["id"].clone();
+    d["name"] = r["name"].clone();
+    d
 }
 
 // --- lookups over a validated graph ---
@@ -1100,7 +1175,11 @@ pub fn compile(graph: &Obj) -> Vec<Obj> {
     let g = without_relays(graph);
     let mut out = vec![];
     for n in list(&g, "inbounds") {
-        let found = n["target"].as_str().and_then(|t| find(&g, t));
+        let dns_card = n["inbound"]["type"] == json!("dns");
+        // (the DNS block is found on the graph with its lanes; the card's target is followed through them)
+        let own = list(graph, "inbounds").iter().find(|x| x["id"] == n["id"]);
+        let dns = own.and_then(|x| dns_of(graph, x["target"].as_str())).map(|r| compiled_dns(graph, r));
+        let found = if dns_card { None } else { n["target"].as_str().and_then(|t| find(&g, t)) };
         let mut routes = vec![];
         let mut exit_id = Value::Null;
         let mut linked = found.is_some();
@@ -1131,7 +1210,8 @@ pub fn compile(graph: &Obj) -> Vec<Obj> {
                 chain_outbound(&t["inbound"])
             }
             _ => {
-                linked = false; // nothing to send to (a TUN card cannot be relayed into)
+                // nothing to send to (a TUN card cannot be relayed into); a DNS server card sends nothing on
+                linked = dns_card;
                 json!({"type": "direct"})
             }
         };
@@ -1150,6 +1230,9 @@ pub fn compile(graph: &Obj) -> Vec<Obj> {
         p.insert("exit".into(), exit_id);
         p.insert("target_name".into(), json!(target_label(&g, n)));
         p.insert("unlinked".into(), json!(!linked));
+        if let Some(d) = dns {
+            p.insert("dns".into(), d);
+        }
         out.push(p);
     }
     out

@@ -27,8 +27,9 @@ pub const OVERRIDABLE: [&str; 8] = [
 /// more DNS servers asked at the same time as dns_server (the first answer wins)
 pub const MAX_DNS_EXTRA: usize = 4;
 pub const VMESS_CIPHERS: [&str; 5] = ["auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"];
-pub const INBOUND_TYPES: [&str; 9] =
-    ["socks5", "socks4", "http", "https", "shadowsocks", "hysteria2", "wireguard", "forward", "tun"];
+/// ("dns", a DNS server for other devices: Rust app only)
+pub const INBOUND_TYPES: [&str; 10] =
+    ["socks5", "socks4", "http", "https", "shadowsocks", "hysteria2", "wireguard", "forward", "tun", "dns"];
 pub const OUTBOUND_TYPES: [&str; 15] = [
     "direct",
     "http",

@@ -352,6 +352,7 @@ fn inbound_types() -> Kind {
         ("wireguard", "WireGuard".into()),
         ("forward", tr("Port forward")),
         ("tun", "TUN".into()),
+        ("dns", tr("DNS server")),
     ])
 }
 
@@ -449,6 +450,14 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
         it == "tun",
     );
     b.add("tun_fakeip", "Fake-IP DNS", "Apps get placeholder addresses (198.18.x.x) at once and the real name is looked up where the traffic leaves (e.g. at the VPN server), so names do not leak to the local network. Needs the sing-box engine", Kind::Bool, it == "tun");
+    b.push(field(
+        "",
+        "DNS server",
+        "Other devices (or this PC) use this address as their DNS server. Link the card to a DNS block for its servers, rules and records; without one this PC's DNS answers. Port 53 is the usual one.",
+        Kind::Heading,
+        json!(null),
+        it == "dns",
+    ));
     b.add("fwd_host", "Forward to", "Every connection to this port goes to this address, through the outbound below (e.g. a remote desktop or SSH server behind the VPN)", Kind::Text, it == "forward");
     b.add("fwd_port", "", "", Kind::Int { min: 0, max: 65535 }, it == "forward");
     b.add(
@@ -1169,9 +1178,238 @@ pub fn router_form(g: &Obj, node: &Value) -> Vec<Field> {
     out
 }
 
+/// The fields of a DNS block: its servers, rules and records (a list each, a row per item with its settings
+/// under it), its lanes and where each goes, and the cards it answers for.
+pub fn dns_form(g: &Obj, node: &Value) -> Vec<Field> {
+    let id = s(node, "id");
+    let d = &node["dns"];
+    let lanes: Vec<&Value> = node["outputs"].as_array().into_iter().flatten().collect();
+    let servers: Vec<&Value> = d["servers"].as_array().into_iter().flatten().collect();
+    let mut out = vec![field("name", "Name", "", Kind::Text, node["name"].clone(), true)];
+    // the cards whose lookups it answers
+    let cards: Vec<String> = graph::dns_cards(g, id).iter().map(|c| name_of(g, c)).collect();
+    let mut f = field("", "Answers for", "", Kind::Heading, json!(null), true);
+    f.desc = if cards.is_empty() {
+        tr(
+            "No card yet: link a card (or a DNS server card) straight into it. Behind a router or an outbound it changes nothing.",
+        )
+    } else {
+        format!(
+            "{}\n{}",
+            cards.join(", "),
+            tr("Their lookups use this block instead of their DNS settings; their traffic passes straight through.")
+        )
+    };
+    out.push(f);
+    let row = |key: String, label: String, list: &str, i: usize, n: usize| {
+        let mut buttons = vec![];
+        if i > 0 {
+            buttons.push((format!("dns.{list}.up.{i}"), tr("Move up")));
+        }
+        if i + 1 < n {
+            buttons.push((format!("dns.{list}.down.{i}"), tr("Move down")));
+        }
+        buttons.push((format!("dns.{list}.del.{i}"), tr("Remove")));
+        Field {
+            key,
+            label,
+            desc: String::new(),
+            kind: Kind::Item(buttons),
+            value: json!(""),
+            visible: true,
+            rerender: false,
+        }
+    };
+    // servers
+    out.push(field(
+        "",
+        "Servers",
+        "Where names are asked: 1.1.1.1, tcp://1.1.1.1, tls://dns.google, https://dns.google/dns-query, quic://dns.adguard-dns.com, or local (this PC's DNS). Without servers this PC's DNS answers.",
+        Kind::Heading,
+        json!(null),
+        true,
+    ));
+    let mut vias = vec![(String::new(), tr("(directly)"))];
+    vias.extend(
+        list(g, "outbounds")
+            .filter(|x| x["outbound"]["type"] != json!("block"))
+            .map(|x| (s(x, "id").to_string(), s(x, "name").to_string())),
+    );
+    for (i, sv) in servers.iter().enumerate() {
+        let base = format!("dns.servers.{i}");
+        let label = match (s(sv, "name"), s(sv, "address")) {
+            ("", "") => format!("{}. {}", i + 1, tr("this PC's DNS")),
+            ("", a) => format!("{}. {a}", i + 1),
+            (n, _) => format!("{}. {n}", i + 1),
+        };
+        out.push(row(format!("dns.server.{i}"), label, "servers", i, servers.len()));
+        out.push(field(&format!("{base}.name"), "Name", "", Kind::Text, sv["name"].clone(), true));
+        out.push(field(&format!("{base}.address"), "Address", "", Kind::Text, sv["address"].clone(), true));
+        out.push(field(
+            &format!("{base}.via"),
+            "Through",
+            "Ask it through an outbound block (e.g. the company DNS through the company VPN)",
+            Kind::Choice(vias.clone()),
+            json!(sv["via"].as_str().unwrap_or("")),
+            true,
+        ));
+    }
+    out.push(field("dns.add.servers", "Add server", "", Kind::Button, json!(null), true));
+    let names: Vec<(String, String)> = servers
+        .iter()
+        .enumerate()
+        .map(|(i, sv)| {
+            let n = match (s(sv, "name"), s(sv, "address")) {
+                ("", "") => tr("this PC's DNS"),
+                ("", a) => a.to_string(),
+                (n, _) => n.to_string(),
+            };
+            (s(sv, "id").to_string(), format!("{}. {n}", i + 1))
+        })
+        .collect();
+    out.push(field(
+        "dns.final",
+        "Default server",
+        "Answers what no rule or record takes",
+        Kind::Choice(names.clone()),
+        json!(d["final"].as_str().or(names.first().map(|n| n.0.as_str())).unwrap_or("")),
+        servers.len() > 1,
+    ));
+    out.push(field(
+        "dns.race",
+        "Ask all servers at once",
+        "The first real answer is used (the fastest server wins); otherwise the default server answers",
+        Kind::Bool,
+        json!(d["race"] == json!(true)),
+        servers.len() > 1,
+    ));
+    out.push(field(
+        "dns.strategy",
+        "Addresses",
+        "Which addresses lookups give",
+        choice(&[
+            ("", tr("IPv4 and IPv6")),
+            ("ipv4_only", tr("IPv4 only")),
+            ("ipv6_only", tr("IPv6 only")),
+            ("prefer_ipv4", tr("IPv4 first")),
+            ("prefer_ipv6", tr("IPv6 first")),
+        ]),
+        json!(d["strategy"].as_str().unwrap_or("")),
+        true,
+    ));
+    // rules
+    out.push(field(
+        "",
+        "Rules",
+        "Checked from the top; the first match wins (records come first). Separate several values with commas.",
+        Kind::Heading,
+        json!(null),
+        true,
+    ));
+    let rules: Vec<&Value> = d["rules"].as_array().into_iter().flatten().collect();
+    for (i, r) in rules.iter().enumerate() {
+        let base = format!("dns.rules.{i}");
+        let name = s(r, "name");
+        let label =
+            if name.is_empty() { tr("Rule {n}").replace("{n}", &(i + 1).to_string()) } else { name.to_string() };
+        out.push(row(format!("dns.rule.{i}"), label, "rules", i, rules.len()));
+        out.push(field(&format!("{base}.name"), "Name", "", Kind::Text, r["name"].clone(), true));
+        for k in crate::dns::MATCH_KEYS {
+            let (_, label, example) = CONDS.iter().find(|c| c.0 == k).copied().unwrap();
+            let text = r["match"][k]
+                .as_array()
+                .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+                .unwrap_or_default();
+            out.push(Field {
+                key: format!("{base}.match.{k}"),
+                label: tr(label),
+                desc: example.into(),
+                kind: Kind::Text,
+                value: json!(text),
+                visible: true,
+                rerender: false,
+            });
+        }
+        let mut f = field(
+            &format!("{base}.action"),
+            "Then",
+            "",
+            choice(&[
+                ("server", tr("Ask a server")),
+                ("nxdomain", tr("No such name (NXDOMAIN)")),
+                ("null_ip", tr("Null address (0.0.0.0)")),
+            ]),
+            json!(s(r, "action")),
+            true,
+        );
+        f.rerender = true;
+        out.push(f);
+        out.push(field(
+            &format!("{base}.server"),
+            "Server",
+            "",
+            Kind::Choice(names.clone()),
+            json!(r["server"].as_str().unwrap_or("")),
+            s(r, "action") == "server",
+        ));
+    }
+    out.push(field("dns.add.rules", "Add rule", "", Kind::Button, json!(null), true));
+    // records
+    out.push(field(
+        "",
+        "Records",
+        "Fixed answers, like a hosts file (nas.home → 192.168.0.10). *.dev.test takes the names under dev.test. They count for every connection of the card, also through a tunnel.",
+        Kind::Heading,
+        json!(null),
+        true,
+    ));
+    let records: Vec<&Value> = d["records"].as_array().into_iter().flatten().collect();
+    for (i, r) in records.iter().enumerate() {
+        let base = format!("dns.records.{i}");
+        let label = match s(r, "name") {
+            "" => tr("Record {n}").replace("{n}", &(i + 1).to_string()),
+            n => format!("{n}  {}  {}", s(r, "type"), s(r, "value")),
+        };
+        out.push(row(format!("dns.record.{i}"), label, "records", i, records.len()));
+        out.push(field(&format!("{base}.name"), "Name", "nas.home, *.dev.test", Kind::Text, r["name"].clone(), true));
+        out.push(field(
+            &format!("{base}.type"),
+            "Type · value",
+            "",
+            plain(&crate::dns::RECORD_TYPES),
+            r["type"].clone(),
+            true,
+        ));
+        out.push(field(&format!("{base}.value"), "", "", Kind::Text, r["value"].clone(), true));
+    }
+    out.push(field("dns.add.records", "Add record", "", Kind::Button, json!(null), true));
+    // the lanes: traffic passes straight through
+    out.push(field("", "Lanes", "One lane per card that passes it", Kind::Heading, json!(null), true));
+    out.push(field(
+        "lanes_in",
+        "Lanes",
+        "",
+        Kind::Int { min: 1, max: graph::MAX_LANES as i64 },
+        json!(lanes.len()),
+        true,
+    ));
+    out.last_mut().unwrap().rerender = true;
+    let targets = router_targets(g, id);
+    for (k, o) in lanes.iter().enumerate() {
+        let mut f =
+            field(&format!("out.{k}.target"), "", "", targets.clone(), json!(o["target"].as_str().unwrap_or("")), true);
+        f.label = tr("Output {n}").replace("{n}", &(k + 1).to_string());
+        out.push(f);
+    }
+    out
+}
+
 /// The fields of a pass-through block (Python `RelaySection`): lanes, wiring and where each output goes; a
 /// wireless pair: its titles and number.
 pub fn relay_form(g: &Obj, node: &Value) -> Vec<Field> {
+    if graph::is_dns(node) {
+        return dns_form(g, node);
+    }
     let id = s(node, "id");
     let wireless = node["wireless"] == json!(true);
     let routed = node["routed"] == json!(true);
@@ -1525,6 +1763,17 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
                     _ => json!(truth(v)),
                 };
                 n["overrides"][*k] = value;
+            }
+            ["dns", k @ ("final" | "strategy")] => n["dns"][*k] = json!(v.as_str().unwrap_or("")),
+            ["dns", "race"] => n["dns"]["race"] = json!(truth(v)),
+            ["dns", list @ ("servers" | "rules" | "records"), i, rest @ ..] => {
+                let Some(x) = i.parse::<usize>().ok().and_then(|i| n["dns"][*list].get_mut(i)) else { continue };
+                match rest {
+                    [k @ ("via" | "server")] => x[*k] = opt_id(v),
+                    ["match", k] => x["match"][*k] = json!(crate::singbox::compile::split(v.as_str().unwrap_or(""))),
+                    [k] => x[*k] = json!(v.as_str().unwrap_or("").trim()),
+                    _ => {}
+                }
             }
             ["rules", i, "name"] => {
                 if let Some(r) = i.parse::<usize>().ok().and_then(|i| n["rules"].get_mut(i)) {
@@ -1900,6 +2149,34 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
                 }
             }
         }
+        ["dns", "add", list @ ("servers" | "rules" | "records")] => {
+            let k = n["dns"][*list].as_array().map_or(0, Vec::len);
+            let first_server = n["dns"]["servers"].get(0).and_then(|x| x["id"].as_str()).map(String::from);
+            let item = match *list {
+                "servers" => json!({"name": tr("Server {n}").replace("{n}", &(k + 1).to_string()), "address": ""}),
+                "rules" => json!({
+                    "name": tr("Rule {n}").replace("{n}", &(k + 1).to_string()), "match": {},
+                    "action": if first_server.is_some() { "server" } else { "nxdomain" }, "server": first_server,
+                }),
+                _ => json!({"name": "", "type": "A", "value": ""}),
+            };
+            if let Some(a) = n["dns"][*list].as_array_mut() {
+                a.push(item);
+            }
+        }
+        ["dns", list @ ("servers" | "rules" | "records"), dir @ ("up" | "down" | "del"), i] => {
+            let Some(items) = n["dns"][*list].as_array_mut() else { return Err(String::new()) };
+            if let Some(i) = idx(i).filter(|i| *i < items.len()) {
+                match *dir {
+                    "up" if i > 0 => items.swap(i, i - 1),
+                    "down" if i + 1 < items.len() => items.swap(i, i + 1),
+                    "del" => {
+                        items.remove(i);
+                    }
+                    _ => {}
+                }
+            }
+        }
         ["link", "paste"] => {
             notice = Some(paste_link(&mut n, values.get("clipboard").and_then(Value::as_str).unwrap_or("")));
         }
@@ -2134,6 +2411,9 @@ fn errors_for(g: &Obj, kind: &str, node: &Value, for_check: bool) -> Vec<String>
             if looped {
                 errs.push(tr("The links would go round in a circle"));
             }
+            if graph::is_dns(node) {
+                errs.extend(crate::dns::errors(&node["dns"]));
+            }
             errs
         }
     }
@@ -2324,5 +2604,69 @@ mod tests {
         assert_eq!(n["outputs"].as_array().unwrap().len(), 1);
         assert!(n["inputs"][2]["out"].is_null());
         assert!(errors(&g, "relay", &n).is_empty());
+    }
+
+    #[test]
+    fn dns_block_edits() {
+        let g = graph::validate(&json!({
+            "inbounds": [{"id": "c", "name": "web", "inbound": {"type": "socks5"}, "target": "L1"},
+                         {"id": "c2", "name": "late", "inbound": {"type": "socks5"}, "target": "r"}],
+            "routers": [{"id": "r", "name": "R", "rules": [], "default": "L2"}],
+            "relays": [{"id": "d", "inputs": [{"id": "L1", "out": "O1"}, {"id": "L2", "out": "O2"}],
+                        "outputs": [{"id": "O1", "target": "o"}, {"id": "O2", "target": "o"}],
+                        "dns": crate::dns::new_settings()}],
+            "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}],
+        }));
+        let id = "d".to_string();
+        assert_eq!(node(&g, &id)["name"], json!("DNS"));
+        // straight from a card it answers; behind a router it changes nothing
+        assert_eq!(graph::dns_cards(&g, &id), vec!["c".to_string()]);
+        let cards = graph::compile(&g);
+        assert_eq!(cards[0]["dns"]["block"], json!(id));
+        assert_eq!(cards[0]["exit"], json!("o"));
+        assert!(cards[1].get("dns").is_none());
+        let n = node(&g, &id);
+        let fs = form(&g, &Map::new(), "relay", &n);
+        assert_eq!(f(&fs, "dns.servers.0.address").value, json!("1.1.1.1"));
+        assert!(!f(&fs, "dns.final").visible, "one server: nothing to choose");
+        // add a rule, a record and a server; edit them; move and remove
+        let n = act(&g, "relay", &n, "dns.add.rules", &Map::new()).unwrap().node;
+        let n = act(&g, "relay", &n, "dns.add.records", &Map::new()).unwrap().node;
+        let n = act(&g, "relay", &n, "dns.add.servers", &Map::new()).unwrap().node;
+        assert_eq!(n["dns"]["rules"][0]["server"], n["dns"]["servers"][0]["id"]);
+        let n = apply(
+            "relay",
+            &n,
+            &vals(&[
+                ("dns.rules.0.match.domain_suffix", json!("Ads.com, ads.net")),
+                ("dns.rules.0.action", json!("nxdomain")),
+                ("dns.records.0.name", json!("NAS.home")),
+                ("dns.records.0.value", json!("192.168.0.10")),
+                ("dns.servers.1.address", json!("tls://dns.google")),
+                ("dns.servers.1.via", json!("o")),
+                ("dns.final", json!(n["dns"]["servers"][1]["id"].clone())),
+                ("dns.race", json!(true)),
+            ]),
+        );
+        assert_eq!(n["dns"]["rules"][0]["match"]["domain_suffix"], json!(["ads.com", "ads.net"]));
+        assert_eq!(n["dns"]["records"][0]["name"], json!("nas.home"));
+        assert_eq!(n["dns"]["servers"][1]["via"], json!("o"));
+        assert_eq!(n["dns"]["final"], n["dns"]["servers"][1]["id"]);
+        assert!(errors(&g, "relay", &n).is_empty(), "{:?}", errors(&g, "relay", &n));
+        let fs = form(&g, &Map::new(), "relay", &n);
+        assert!(!f(&fs, "dns.rules.0.server").visible, "a blocking rule asks no server");
+        assert!(f(&fs, "dns.final").visible);
+        let n = act(&g, "relay", &n, "dns.servers.up.1", &Map::new()).unwrap().node;
+        assert_eq!(n["dns"]["servers"][0]["address"], json!("tls://dns.google"));
+        let n = act(&g, "relay", &n, "dns.records.del.0", &Map::new()).unwrap().node;
+        assert_eq!(n["dns"]["records"], json!([]));
+        // a wrong record value is reported
+        let n = act(&g, "relay", &n, "dns.add.records", &Map::new()).unwrap().node;
+        let n = apply(
+            "relay",
+            &n,
+            &vals(&[("dns.records.0.name", json!("x.test")), ("dns.records.0.value", json!("nope"))]),
+        );
+        assert_eq!(errors(&g, "relay", &n).len(), 1);
     }
 }

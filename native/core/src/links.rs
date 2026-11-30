@@ -364,7 +364,7 @@ pub fn client_url(p: &Value, lan_ip: &str) -> String {
     let name = p.get("name").and_then(Value::as_str).unwrap_or("");
     match s("type") {
         "tun" => String::new(),
-        "forward" => crate::net::host_port(host, port),
+        "forward" | "dns" => crate::net::host_port(host, port),
         "wireguard" => {
             let peers = crate::singbox::compile::wg_peers(ib);
             match peers.first() {

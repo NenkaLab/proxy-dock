@@ -8,6 +8,7 @@ pub mod checks;
 pub mod clash;
 pub mod colors;
 pub mod config;
+pub mod dns;
 pub mod edit;
 pub mod form;
 pub mod graph;

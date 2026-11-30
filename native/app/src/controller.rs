@@ -2433,6 +2433,11 @@ impl Controller {
                 id
             }
             "relay" => edit::add_relay(&mut self.graph, x, y),
+            "dns" => {
+                let id = edit::add_dns(&mut self.graph, x, y);
+                open = Some(id.clone());
+                id
+            }
             // the list page's "New proxy": an inbound (and its outbound); the outbound opens, else the inbound
             "template" => {
                 let (id, fresh) = edit::add_template(&mut self.graph, v["index"].as_u64().unwrap_or(0) as usize)?;

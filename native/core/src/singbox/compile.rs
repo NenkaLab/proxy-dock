@@ -183,15 +183,6 @@ fn dns_blocks(proxy: &Value) -> Vec<(Value, Reason)> {
     out
 }
 
-/// What DNS rule i of a card blocks (its Block exits that answer lookups): used to explain sing-box
-/// "dns: match[n] => predefined" log lines.
-pub fn dns_reasons(proxy: &Value) -> Vec<Option<Reason>> {
-    if proxy["inbound"]["type"] != json!("tun") {
-        return vec![];
-    }
-    dns_blocks(proxy).into_iter().map(|(_, r)| Some(r)).collect()
-}
-
 /// What route rule i blocks: used to explain sing-box "router: match[n] => reject" log lines.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reason {
@@ -203,6 +194,8 @@ pub enum Reason {
     Rule(String),
     /// ProxyDock is switched off (the home page's switch): every connection is refused
     Off,
+    /// a DNS block's rule that answers lookups "no such name" / 0.0.0.0
+    DnsRule(String),
 }
 
 impl Reason {
@@ -216,6 +209,7 @@ impl Reason {
             Some(Reason::Private) => json!("private"),
             Some(Reason::Rule(n)) => json!(["rule", n]),
             Some(Reason::Off) => json!("off"),
+            Some(Reason::DnsRule(n)) => json!(["dns_rule", n]),
         }
     }
 }
@@ -347,6 +341,8 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
     };
     let users = || -> R<Value> { Ok(json!([{"username": get(ib, "username")?, "password": get(ib, "password")?}])) };
     match t {
+        // a DNS server: every query that comes is answered by the DNS section (route: hijack-dns)
+        "dns" => Ok(obj(base("direct")?)),
         "forward" => {
             let mut d = base("direct")?;
             let host = strip(st(get(ib, "fwd_host")?));
@@ -875,12 +871,29 @@ fn allow_rule(domains: &[String]) -> R<Value> {
 /// set; through the card's outbound if dns_via_outbound (not Direct / Block). A TUN card with Fake-IP answers
 /// apps' A / AAAA queries with fake addresses.
 pub fn dns(proxy: &Value, cfg: &Value) -> (Option<Value>, Option<String>) {
+    let (d, real, _) = dns_full(proxy, cfg);
+    (d, real)
+}
+
+/// What DNS rule i of a card blocks (its Block exits and DNS block rules that answer lookups): used to explain
+/// sing-box "dns: match[n] => predefined" log lines.
+pub fn dns_reasons(proxy: &Value, cfg: &Value) -> Vec<Option<Reason>> {
+    dns_full(proxy, cfg).2
+}
+
+/// (dns section, the server for real lookups, what each DNS rule blocks)
+fn dns_full(proxy: &Value, cfg: &Value) -> (Option<Value>, Option<String>, Vec<Option<Reason>>) {
+    if proxy["dns"].is_object() {
+        let (conf, real, reasons) = block_dns(proxy);
+        return (Some(conf), Some(real), reasons);
+    }
     let spec = dns_server_spec(cfg.get("dns_server").and_then(Value::as_str).unwrap_or("")).unwrap_or_default();
     let ib = &proxy["inbound"];
     let tun = ib["type"] == json!("tun");
     let fakeip = tun && ib.get("tun_fakeip").is_some_and(truthy);
-    if spec.is_empty() && !tun {
-        return (None, None);
+    // (a DNS server card answers with the PC's DNS when nothing else is set)
+    if spec.is_empty() && !tun && ib["type"] != json!("dns") {
+        return (None, None, vec![]);
     }
     let mut servers = vec![json!({"type": "local", "tag": LOCAL_DNS})];
     let mut real = LOCAL_DNS.to_string();
@@ -903,7 +916,9 @@ pub fn dns(proxy: &Value, cfg: &Value) -> (Option<Value>, Option<String>) {
     }
     let mut conf = json!({"servers": servers, "final": real});
     // a Block exit that answers lookups: first (before Fake-IP and the race), as dns_reasons counts them
-    let mut rules: Vec<Value> = if tun { dns_blocks(proxy).into_iter().map(|(x, _)| x).collect() } else { vec![] };
+    let blocks = if tun { dns_blocks(proxy) } else { vec![] };
+    let reasons: Vec<Option<Reason>> = blocks.iter().map(|(_, r)| Some(r.clone())).collect();
+    let mut rules: Vec<Value> = blocks.into_iter().map(|(x, _)| x).collect();
     if fakeip {
         conf["servers"]
             .as_array_mut()
@@ -929,7 +944,191 @@ pub fn dns(proxy: &Value, cfg: &Value) -> (Option<Value>, Option<String>) {
     if !rules.is_empty() {
         conf["rules"] = json!(rules);
     }
-    (Some(conf), Some(real))
+    (Some(conf), Some(real), reasons)
+}
+
+/// the sing-box tag of a DNS block's server k
+fn block_server_tag(k: usize) -> String {
+    format!("dnsb{k}")
+}
+
+/// the outbound tag prefix of the way a DNS block's server k is reached
+pub fn dns_detour_prefix(k: usize) -> String {
+    format!("d{k}_")
+}
+
+/// the way a DNS block's server is reached (None: straight from this PC)
+fn dns_detour(s: &Value) -> Option<&Value> {
+    let ob = s.get("outbound").filter(|o| o.is_object())?;
+    (!matches!(st(&ob["type"]), "direct" | "block")).then_some(ob)
+}
+
+/// a DNS block's usable servers: (index, sing-box server)
+fn block_servers(d: &Value) -> Vec<(usize, Value)> {
+    d["servers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(k, s)| {
+            let mut v = Value::Object(crate::dns::server_spec(st(&s["address"]))?);
+            v["tag"] = json!(block_server_tag(k));
+            if v["type"] != json!("local") {
+                if !is_ip_literal(st(&v["server"])) {
+                    v["domain_resolver"] = json!(LOCAL_DNS);
+                }
+                if dns_detour(s).is_some() {
+                    v["detour"] = json!(format!("{}0", dns_detour_prefix(k)));
+                }
+            }
+            Some((k, v))
+        })
+        .collect()
+}
+
+/// a record's (or a name list's) condition: "*.x" takes the names under x
+fn name_cond(name: &str) -> Value {
+    match name.strip_prefix("*.") {
+        Some(s) => json!({"domain_suffix": [s]}),
+        None => json!({"domain": [name]}),
+    }
+}
+
+/// A DNS block's records as DNS rules (answers for their names: "*." in an answer is the name asked). A name with
+/// addresses of one kind only answers the other kind empty, as a hosts file does.
+fn record_rules(d: &Value) -> Vec<Value> {
+    let mut names: Vec<String> = vec![];
+    let mut by: std::collections::HashMap<(String, String), Vec<String>> = std::collections::HashMap::new();
+    for r in d["records"].as_array().into_iter().flatten().filter(|r| crate::dns::record_error(r).is_none()) {
+        let (name, t) = (st(&r["name"]).to_string(), st(&r["type"]).to_string());
+        if !names.contains(&name) {
+            names.push(name.clone());
+        }
+        let value = st(&r["value"]);
+        let answer = match t.as_str() {
+            "CNAME" => format!("*. IN CNAME {}.", value.trim_end_matches('.')),
+            "TXT" => format!("*. IN TXT \"{value}\""),
+            _ => format!("*. IN {t} {value}"),
+        };
+        by.entry((name, t)).or_default().push(answer);
+    }
+    let mut out = vec![];
+    let predefined = |cond: Value, answers: Vec<String>| {
+        with(cond, &[("action", json!("predefined")), ("rcode", json!("NOERROR")), ("answer", json!(answers))])
+    };
+    for name in names {
+        let has = |t: &str| by.contains_key(&(name.clone(), t.to_string()));
+        if let Some(a) = by.get(&(name.clone(), "CNAME".into())) {
+            out.push(predefined(name_cond(&name), a.clone()));
+            continue;
+        }
+        for t in ["A", "AAAA", "TXT"] {
+            let typed = with(name_cond(&name), &[("query_type", json!([t]))]);
+            match by.get(&(name.clone(), t.to_string())) {
+                Some(a) => out.push(predefined(typed, a.clone())),
+                None if t != "TXT" && (has("A") || has("AAAA")) => out.push(predefined(typed, vec![])),
+                None => {}
+            }
+        }
+    }
+    out
+}
+
+/// a DNS block rule's condition (None: it has none)
+fn dns_rule_cond(r: &Value) -> Option<Value> {
+    r["match"].as_object().filter(|m| !m.is_empty())?;
+    match_fields(&r["match"]).ok()
+}
+
+/// The names a card with a DNS block resolves through its rules before connecting, whatever the exit: its
+/// records and the names its rules answer at once (so a tunnel connects to the record's address, and a blocked
+/// name fails). None: there are none.
+fn dns_names_resolved(d: &Value) -> Option<Value> {
+    let mut conds: Vec<Value> = vec![];
+    for r in d["records"].as_array().into_iter().flatten().filter(|r| crate::dns::record_error(r).is_none()) {
+        let c = name_cond(st(&r["name"]));
+        if !conds.contains(&c) {
+            conds.push(c);
+        }
+    }
+    for r in d["rules"].as_array().into_iter().flatten().filter(|r| r["action"] != json!("server")) {
+        conds.extend(dns_rule_cond(r));
+    }
+    match conds.len() {
+        0 => None,
+        1 => conds.pop(),
+        _ => Some(json!({"type": "logical", "mode": "or", "rules": conds})),
+    }
+}
+
+/// The dns section of a card with a DNS block: the PC's DNS (for servers' own names), the block's servers (each
+/// through its outbound if one is chosen), its records, the card's Block exits that answer lookups (a TUN card),
+/// the block's rules, Fake-IP (a TUN card set to it) and the race of all servers (if set). Returns it with the
+/// server real lookups end at and what each rule blocks.
+fn block_dns(proxy: &Value) -> (Value, String, Vec<Option<Reason>>) {
+    let d = &proxy["dns"];
+    let ib = &proxy["inbound"];
+    let tun = ib["type"] == json!("tun");
+    let fakeip = tun && ib.get("tun_fakeip").is_some_and(truthy);
+    let usable = block_servers(d);
+    let ids: Vec<&str> = d["servers"].as_array().into_iter().flatten().map(|s| st(&s["id"])).collect();
+    let tag_of = |id: &str| {
+        let k = ids.iter().position(|x| *x == id)?;
+        usable.iter().any(|(u, _)| *u == k).then(|| block_server_tag(k))
+    };
+    let real = d["final"]
+        .as_str()
+        .and_then(tag_of)
+        .or_else(|| usable.first().map(|(k, _)| block_server_tag(*k)))
+        .unwrap_or_else(|| LOCAL_DNS.to_string());
+    let mut servers = vec![json!({"type": "local", "tag": LOCAL_DNS})];
+    servers.extend(usable.iter().map(|(_, v)| v.clone()));
+    let mut rules: Vec<(Value, Option<Reason>)> = record_rules(d).into_iter().map(|x| (x, None)).collect();
+    if tun {
+        rules.extend(dns_blocks(proxy).into_iter().map(|(x, r)| (x, Some(r))));
+    }
+    for r in d["rules"].as_array().into_iter().flatten() {
+        let Some(cond) = dns_rule_cond(r) else { continue };
+        match st(&r["action"]) {
+            "server" => {
+                if let Some(tag) = r["server"].as_str().and_then(tag_of) {
+                    rules.push((with(cond, &[("action", json!("route")), ("server", json!(tag))]), None));
+                }
+            }
+            m => {
+                let why = Reason::DnsRule(st(&r["name"]).into());
+                rules.extend(dns_answers(cond, m).into_iter().map(|x| (x, Some(why.clone()))));
+            }
+        }
+    }
+    if fakeip {
+        servers.push(json!({"type": "fakeip", "tag": FAKEIP_TAG, "inet4_range": FAKEIP_V4, "inet6_range": FAKEIP_V6}));
+        rules.push((json!({"query_type": ["A", "AAAA"], "server": FAKEIP_TAG}), None));
+    }
+    if d["race"] == json!(true) && usable.len() > 1 {
+        // every server asked at the same time; the first real answer wins, else the default server is asked again
+        let tags: Vec<String> = usable.iter().map(|(k, _)| block_server_tag(*k)).collect();
+        for t in &tags {
+            rules.push((json!({"action": "evaluate", "server": t, "tag": format!("r_{t}")}), None));
+        }
+        for t in &tags {
+            for code in ["NOERROR", "NXDOMAIN"] {
+                rules.push((
+                    json!({"match_response": format!("r_{t}"), "response_rcode": code, "action": "respond", "race": true}),
+                    None,
+                ));
+            }
+        }
+        rules.push((json!({"action": "route", "server": real}), None));
+    }
+    let mut conf = json!({"servers": servers, "final": real});
+    if !rules.is_empty() {
+        conf["rules"] = json!(rules.iter().map(|(x, _)| x.clone()).collect::<Vec<_>>());
+    }
+    if let Some(s) = d["strategy"].as_str().filter(|s| !s.is_empty()) {
+        conf["strategy"] = json!(s);
+    }
+    (conf, real, rules.into_iter().map(|(_, r)| r).collect())
 }
 
 /// the extra DNS servers of the card's settings (they race the main one), as sing-box server fields
@@ -999,6 +1198,10 @@ pub fn route(
     // several DNS servers: lookups go through the DNS rules, where they race (not with Fake-IP: its rule would
     // answer with a fake address)
     let race = resolver.as_deref() == Some(DNS_TAG) && !dns_extra_specs(cfg).is_empty() && !fakeip;
+    // a DNS block: lookups go through its rules too (its records, its blocked names); a server named in `resolve`
+    // would be asked directly
+    let dns_block = proxy["dns"].is_object();
+    let race = race || dns_block;
     let resolve = match &resolver {
         Some(r) if !race => json!({"action": "resolve", "server": r}),
         _ => json!({"action": "resolve"}),
@@ -1017,7 +1220,11 @@ pub fn route(
     }
     add(json!({"action": "route-options", "udp_timeout": format!("{}s", py_str(get(cfg, "timeout")?))}), None);
     add(json!({"rule_set": BANS_TAG, "action": "reject"}), Some(Reason::Banned));
-    if !tun && ib["type"] != json!("wireguard") {
+    if ib["type"] == json!("dns") {
+        // a DNS server card: every query is answered by the DNS section
+        add(json!({"action": "hijack-dns"}), None);
+    }
+    if !tun && !matches!(ib["type"].as_str(), Some("wireguard" | "dns")) {
         // never connect to this proxy's own port (would loop forever)
         let host = st(&ib["host"]);
         let mut cidrs = vec![json!("127.0.0.0/8"), json!("::1/128")];
@@ -1043,6 +1250,10 @@ pub fn route(
         let extra: Vec<&str> = EXTRA_INTERNAL.iter().copied().filter(|x| !(fakeip && *x == FAKEIP_V4)).collect();
         add(json!({"ip_cidr": extra, "action": "reject"}), Some(Reason::Private));
     }
+    if let Some(c) = dns_block.then(|| dns_names_resolved(&proxy["dns"])).flatten() {
+        // a DNS block's records and blocked names: looked up here whatever the exit
+        add(with(c, &[("action", json!("resolve"))]), None);
+    }
     let routes: Vec<Value> = proxy.get("routes").and_then(Value::as_array).cloned().unwrap_or_default();
     let needs_ip = routes
         .iter()
@@ -1060,6 +1271,10 @@ pub fn route(
         } else {
             let block = st(&r["block"]);
             let prefix = &route_tags.iter().find(|(b, _)| b == block).ok_or(BuildError::Missing(block.into()))?.1;
+            if dns_block && r["outbound"]["type"] == json!("direct") {
+                // a Direct exit looks the name up with the DNS block's rules first
+                add(with(rule.clone(), &[("action", json!("resolve"))]), None);
+            }
             rule["action"] = json!("route");
             rule["outbound"] = json!(format!("{prefix}0"));
             add(rule, None);
@@ -1128,6 +1343,14 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
             && !obs.iter().any(|o| st(&o["tag"]).starts_with(prefix.as_str()))
         {
             obs.extend(outbounds(&r["outbound"], prefix)?);
+        }
+    }
+    // the outbound blocks a DNS block's servers are asked through
+    for (k, s) in proxy["dns"]["servers"].as_array().into_iter().flatten().enumerate() {
+        if let Some(ob) = dns_detour(s)
+            && crate::dns::server_spec(st(&s["address"])).is_some_and(|x| x["type"] != json!("local"))
+        {
+            obs.extend(outbounds(ob, &dns_detour_prefix(k))?);
         }
     }
     for name in crate::bypass::instances_in(proxy) {
@@ -1239,7 +1462,7 @@ mod tests {
             json!({"rule_set": ["geosite-category-ads"], "action": "predefined", "rcode": "NXDOMAIN"})
         );
         assert_eq!(rules[0].1, Reason::Rule("ads".into()));
-        assert_eq!(dns_reasons(&p), vec![Some(Reason::Rule("ads".into()))]);
+        assert_eq!(dns_reasons(&p, &json!({})), vec![Some(Reason::Rule("ads".into()))]);
         // 0.0.0.0 / :: for addresses, an empty answer for the rest
         let null_rule =
             json!({"name": "n", "block": "b", "match": [{"domain": ["a.com"]}], "outbound": block("null_ip")});
@@ -1267,7 +1490,7 @@ mod tests {
         assert!(dns_blocks(&proxy(json!([geo]), block("null_ip"))).is_empty());
         // not a TUN card: no lookups to answer
         let p = json!({"inbound": {"type": "socks5"}, "routes": [], "outbound": block("nxdomain")});
-        assert!(dns_reasons(&p).is_empty());
+        assert!(dns_reasons(&p, &json!({})).is_empty());
     }
 
     #[test]

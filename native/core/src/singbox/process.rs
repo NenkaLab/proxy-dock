@@ -517,6 +517,7 @@ impl Engine {
             (Proc::Local(child), n)
         };
         drop(line_tx);
+        let dns_reasons = sbc::dns_reasons(proxy, &cfg);
         let shared = Arc::new(Shared {
             id: id.clone(),
             hooks,
@@ -524,7 +525,7 @@ impl Engine {
                 proxy: proxy.clone(),
                 cfg,
                 reasons,
-                dns_reasons: sbc::dns_reasons(proxy),
+                dns_reasons,
                 stats: Stats::default(),
                 last_error: String::new(),
                 last_reason: String::new(),
@@ -875,6 +876,9 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
             Some(Reason::Banned) => Some(format!("{who} -> {target} {}", tr("blocked (temporarily banned IP)"))),
             Some(Reason::SelfPort) => Some(format!("{who} -> {target} {}", tr("blocked (this proxy's own port)"))),
             Some(Reason::Off) => Some(format!("{who} -> {target} {}", tr("blocked (ProxyDock is switched off)"))),
+            Some(Reason::DnsRule(name)) => {
+                Some(format!("{who} -> {target} {}", tr("blocked by DNS rule '{name}'").replace("{name}", &name)))
+            }
             Some(Reason::Rule(name)) => {
                 let name = if name == "default" { tr("default") } else { name };
                 Some(format!("{who} -> {target} {}", tr("blocked by router rule '{name}'").replace("{name}", &name)))

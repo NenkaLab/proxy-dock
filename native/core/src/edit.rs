@@ -833,6 +833,7 @@ pub fn inbound_label(t: &str) -> String {
         "wireguard" => "WireGuard".into(),
         "forward" => tr("Port forward"),
         "tun" => "TUN".into(),
+        "dns" => tr("DNS server"),
         other => other.into(),
     }
 }
@@ -848,6 +849,7 @@ fn default_port(t: &str) -> i64 {
         "wireguard" => 51820,
         "forward" => 2222,
         "tun" => 30300,
+        "dns" => 53,
         _ => 1080,
     }
 }
@@ -864,7 +866,7 @@ pub fn add_inbound(g: &mut Obj, t: &str, x: f64, y: f64) -> String {
     let used: std::collections::HashSet<i64> =
         arr(g, "inbounds").iter().filter_map(|n| n["inbound"]["port"].as_i64()).collect();
     let port = (default_port(t)..).find(|p| !used.contains(p)).unwrap();
-    let host = if matches!(t, "shadowsocks" | "hysteria2" | "wireguard") { "0.0.0.0" } else { "127.0.0.1" };
+    let host = if matches!(t, "shadowsocks" | "hysteria2" | "wireguard" | "dns") { "0.0.0.0" } else { "127.0.0.1" };
     let name = unique_name(g, &inbound_label(t));
     let n = graph::validate_inbound_node(&json!({
         "id": crate::ids::new_id(), "name": name, "inbound": {"type": t, "host": host, "port": port}, "pos": [x, y],
@@ -912,6 +914,15 @@ pub fn add_relay(g: &mut Obj, x: f64, y: f64) -> String {
     let name = unique_name(g, &tr("Pass-through"));
     let n =
         graph::validate_relay_node(&json!({"id": crate::ids::new_id(), "name": name, "pos": [x, y], "inputs": lanes}));
+    push(g, "relays", n)
+}
+
+/// A new DNS block with one lane at x, y (one server to start with)
+pub fn add_dns(g: &mut Obj, x: f64, y: f64) -> String {
+    let n = graph::validate_relay_node(&json!({
+        "id": crate::ids::new_id(), "name": unique_name(g, "DNS"), "pos": [x, y], "inputs": [graph::new_lane("out")],
+        "dns": crate::dns::new_settings(),
+    }));
     push(g, "relays", n)
 }
 

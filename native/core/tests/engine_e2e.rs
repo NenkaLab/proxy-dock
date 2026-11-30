@@ -710,3 +710,216 @@ fn tun_card_dns_answers_pass_sing_box_check() {
         assert!(out.status.success(), "{method}/{default}: {}\n{conf}", String::from_utf8_lossy(&out.stderr));
     }
 }
+
+/// a graph of a SOCKS card and a DNS server card, both through one DNS block (a record for nas.test, a rule that
+/// answers ads.test "no such name", the fake server for the rest), the SOCKS card going on to Direct
+fn dns_block_graph(socks: u16, dns_port: u16, server: u16) -> graph::Obj {
+    graph::validate(&json!({
+        "inbounds": [
+            {"id": "card1", "name": "web", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": socks}, "target": "L1"},
+            {"id": "card2", "name": "lan dns", "inbound": {"type": "dns", "host": "127.0.0.1", "port": dns_port}, "target": "L2"},
+        ],
+        "relays": [{"id": "dns1", "name": "DNS",
+            "inputs": [{"id": "L1", "out": "O1"}, {"id": "L2", "out": "O2"}],
+            "outputs": [{"id": "O1", "target": "out1"}, {"id": "O2", "target": null}],
+            "dns": {
+                "servers": [{"id": "s1", "name": "fake", "address": format!("127.0.0.1:{server}")}],
+                "rules": [{"name": "ads", "match": {"domain_suffix": ["ads.test"]}, "action": "nxdomain"}],
+                "records": [{"name": "nas.test", "type": "A", "value": "127.0.0.1"},
+                            {"name": "*.dev.test", "type": "A", "value": "127.0.0.1"}],
+                "final": "s1",
+            }}],
+        "outbounds": [{"id": "out1", "outbound": {"type": "direct"}}],
+    }))
+}
+
+/// (rcode, first IPv4 answer) of an A query for `name` to a DNS server on loopback
+fn dns_query(port: u16, name: &str) -> (u8, Option<std::net::Ipv4Addr>) {
+    let s = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut q = vec![0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+    for p in name.split('.') {
+        q.push(p.len() as u8);
+        q.extend_from_slice(p.as_bytes());
+    }
+    q.extend_from_slice(&[0, 0, 1, 0, 1]);
+    let mut buf = [0u8; 1500];
+    let mut n = 0;
+    for _ in 0..3 {
+        s.send_to(&q, ("127.0.0.1", port)).unwrap();
+        if let Ok((got, _)) = s.recv_from(&mut buf) {
+            n = got;
+            break;
+        }
+    }
+    assert!(n > 12, "no answer for {name}");
+    let r = &buf[..n];
+    let answers = u16::from_be_bytes([r[6], r[7]]);
+    // the answer after the question: a name pointer, type, class, TTL, length, data
+    let mut i = q.len();
+    let mut ip = None;
+    for _ in 0..answers {
+        let t = u16::from_be_bytes([r[i + 2], r[i + 3]]);
+        let len = u16::from_be_bytes([r[i + 10], r[i + 11]]) as usize;
+        if t == 1 && len == 4 && ip.is_none() {
+            ip = Some(std::net::Ipv4Addr::new(r[i + 12], r[i + 13], r[i + 14], r[i + 15]));
+        }
+        i += 12 + len;
+    }
+    (r[3] & 0x0f, ip)
+}
+
+#[test]
+fn dns_block_answers_a_cards_lookups() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let dir = temp_dir("dnsblock");
+    let (port, dns_port) = (free_port(), free_port());
+    let echo = echo_server();
+    let server = fake_dns("real.test");
+    let g = dns_block_graph(port, dns_port, server);
+    let cards = graph::compile(&g);
+    let p = Value::Object(cards[0].clone());
+    assert_eq!(p["dns"]["block"], json!("dns1"), "{p}");
+    let glob = config::validate_global(&json!({}));
+    let (hooks, log, _) = Log::hooks();
+    let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+    let talk = |host: &str| -> std::io::Result<Vec<u8>> {
+        let mut s = socks5_domain(port, host, echo)?;
+        s.write_all(b"hi")?;
+        let mut got = [0u8; 8];
+        s.read_exact(&mut got)?;
+        Ok(got.to_vec())
+    };
+    // a record, a name under a wildcard record, a name the server knows
+    for host in ["nas.test", "a.dev.test", "real.test"] {
+        assert_eq!(talk(host).unwrap_or_else(|e| panic!("{host}: {e}: {:?}", log.0.lock().unwrap())), b"echo: hi");
+    }
+    // a name the rule answers "no such name": the connection fails, counted and explained as blocked
+    assert!(talk("x.ads.test").is_err());
+    assert!(
+        log.wait_for(|(lv, m)| *lv == Level::Blocked && m.contains("DNS") && m.contains("ads"), 5),
+        "{:?}",
+        log.0.lock().unwrap()
+    );
+    engine.stop();
+}
+
+#[test]
+fn dns_server_card_answers_other_devices() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let dir = temp_dir("dnscard");
+    let (port, dns_port) = (free_port(), free_port());
+    let server = fake_dns("real.test");
+    let g = dns_block_graph(port, dns_port, server);
+    let cards = graph::compile(&g);
+    let p = Value::Object(cards[1].clone());
+    assert_eq!(p["unlinked"], json!(false), "a DNS server card needs no exit");
+    let glob = config::validate_global(&json!({}));
+    let (hooks, log, _) = Log::hooks();
+    let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+    let localhost = Some(std::net::Ipv4Addr::LOCALHOST);
+    assert_eq!(dns_query(dns_port, "nas.test"), (0, localhost), "{:?}", log.0.lock().unwrap());
+    assert_eq!(dns_query(dns_port, "b.dev.test"), (0, localhost));
+    assert_eq!(dns_query(dns_port, "real.test"), (0, localhost));
+    assert_eq!(dns_query(dns_port, "x.ads.test").0, 3, "NXDOMAIN");
+    assert!(
+        log.wait_for(|(lv, m)| *lv == Level::Blocked && m.contains("x.ads.test"), 5),
+        "{:?}",
+        log.0.lock().unwrap()
+    );
+    // a card without a DNS block answers with this PC's DNS (it starts)
+    let mut g2 = g.clone();
+    g2["inbounds"][1]["target"] = Value::Null;
+    let p2 = Value::Object(graph::compile(&g2).remove(1));
+    assert!(p2.get("dns").is_none());
+    engine.stop();
+    let (hooks, _, _) = Log::hooks();
+    let mut e2 = Engine::start(&p2, &glob, &env(&dir), hooks).expect("starts with this PC's DNS");
+    e2.stop();
+}
+
+#[test]
+fn dns_block_configs_pass_sing_box_check() {
+    let _serial = serial();
+    let Some(exe) = exe() else {
+        eprintln!("sing-box not found: skipped");
+        return;
+    };
+    let dir = temp_dir("dnscheck");
+    let _ = env(&dir);
+    guard::write_bans(true);
+    for (k, (inbound, race, strategy)) in [
+        (json!({"type": "tun", "tun_fakeip": true}), true, "ipv4_only"),
+        (json!({"type": "tun"}), false, ""),
+        (json!({"type": "http", "port": 18080}), true, "prefer_ipv6"),
+        (json!({"type": "dns", "port": 15353}), false, ""),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let g = graph::validate(&json!({
+            "inbounds": [{"id": "card1", "name": "c", "inbound": inbound, "target": "L1"}],
+            "relays": [{"id": "dns1", "inputs": [{"id": "L1", "out": "O1"}], "outputs": [{"id": "O1", "target": "r1"}],
+                "dns": {
+                    "servers": [
+                        {"id": "a", "name": "work", "address": "10.0.0.53", "via": "vpn"},
+                        {"id": "b", "address": "https://dns.google/dns-query"},
+                        {"id": "c", "address": "tls://1.1.1.1"},
+                        {"id": "d", "address": "local"},
+                    ],
+                    "rules": [
+                        {"name": "corp", "match": {"domain_suffix": ["corp.test"]}, "action": "server", "server": "a"},
+                        {"name": "ads", "match": {"domain_keyword": ["ads"]}, "action": "null_ip"},
+                    ],
+                    "records": [
+                        {"name": "nas.home", "type": "A", "value": "192.168.0.10"},
+                        {"name": "nas.home", "type": "AAAA", "value": "fd00::10"},
+                        {"name": "*.dev.test", "type": "CNAME", "value": "web.test"},
+                        {"name": "txt.test", "type": "TXT", "value": "hello world"},
+                    ],
+                    "final": "b", "race": race, "strategy": strategy,
+                }}],
+            "routers": [{"id": "r1", "name": "R", "rules": [
+                {"id": "x", "name": "lan", "match": {"domain_suffix": ["lan.test"]}, "target": "out1"},
+                {"id": "y", "name": "blocked", "match": {"domain_suffix": ["bad.test"]}, "target": "blk"},
+            ], "default": "vpn"}],
+            "outbounds": [
+                {"id": "out1", "outbound": {"type": "direct"}},
+                {"id": "vpn", "outbound": {"type": "socks5", "host": "127.0.0.1", "port": 1081}},
+                {"id": "blk", "outbound": {"type": "block", "block_method": "nxdomain"}},
+            ],
+        }));
+        let p = Value::Object(graph::compile(&g).remove(0));
+        assert!(p["dns"].is_object(), "{p}");
+        let cfg = Value::Object(config::resolve(&p, &config::validate_global(&json!({}))));
+        let bans = guard::bans_path().to_string_lossy().to_string();
+        let env = singbox::compile::BuildEnv {
+            bans_path: &bans,
+            api_port: 1,
+            api_secret: "s",
+            cert: None,
+            rulesets: &[],
+            exclude_paths: &[],
+            app_switch: Some(true),
+            bypass: &[],
+        };
+        let (conf, _) = singbox::compile::build(&p, &cfg, &env).unwrap();
+        // the work server is asked through the VPN block
+        let work =
+            conf["dns"]["servers"].as_array().unwrap().iter().find(|s| s["server"] == json!("10.0.0.53")).cloned();
+        assert_eq!(work.as_ref().map(|w| w["detour"].clone()), Some(json!("d0_0")), "{conf}");
+        assert!(conf["outbounds"].as_array().unwrap().iter().any(|o| o["tag"] == json!("d0_0")), "{conf}");
+        let path = dir.join(format!("dns{k}.json"));
+        std::fs::write(&path, serde_json::to_string_pretty(&conf).unwrap()).unwrap();
+        let out = std::process::Command::new(&exe).arg("check").arg("-c").arg(&path).output().unwrap();
+        assert!(out.status.success(), "case {k}: {}\n{conf}", String::from_utf8_lossy(&out.stderr));
+    }
+}

@@ -452,6 +452,19 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
         n.ins = ins.len();
         n.outs = outs.len();
         n.routed = b["routed"] == json!(true);
+        let dns = b.get("dns").filter(|d| d.is_object());
+        if let Some(d) = dns {
+            // a DNS block: drawn as a block (not a pass-through's box), its settings and the cards it answers for
+            n.detail = "DNS".into();
+            n.lines = vec![(proxydock_core::dns::summary(d), NORMAL)];
+            let cards: Vec<String> =
+                proxydock_core::graph::dns_cards(g, id).iter().filter_map(|c| name_of(g, c)).collect();
+            n.lines.push(if cards.is_empty() {
+                (tr("link a card straight into it"), WARN)
+            } else {
+                (format!("← {}", cards.join(", ")), MUTED)
+            });
+        }
         n.open = !g.get("relays_folded").and_then(Value::as_array).is_some_and(|f| f.iter().any(|x| x == id));
         // a lane's own name, else its number
         let lane_name = |l: &Obj, k: usize| {
