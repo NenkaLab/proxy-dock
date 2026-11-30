@@ -574,3 +574,139 @@ fn several_dns_servers_race() {
     assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
     engine.stop();
 }
+
+/// whether what came back (and whether the connection was closed) is the answer expected
+type Answer = Box<dyn Fn(&[u8], bool) -> bool>;
+
+/// what a Block exit's sink sent back to `send` through a SOCKS card (everything until it closed, or what came
+/// within the read timeout)
+fn through_block(port: u16, host: &str, dest: u16, send: &[u8]) -> (Vec<u8>, bool) {
+    let mut s = socks5_domain(port, host, dest).expect("the card accepts the connection");
+    s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    s.write_all(send).unwrap();
+    let mut got = vec![];
+    let mut buf = [0u8; 4096];
+    loop {
+        match s.read(&mut buf) {
+            Ok(0) => return (got, true),
+            Ok(n) => got.extend_from_slice(&buf[..n]),
+            Err(_) => return (got, false),
+        }
+    }
+}
+
+#[test]
+fn block_exits_answer_in_their_own_way() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let hello = [0x16, 0x03, 0x01, 0x00, 0x05, 1, 0, 0, 1, 0];
+    let get = b"GET /ad.js HTTP/1.1\r\nHost: blocked.test\r\n\r\n";
+    let cases: Vec<(Value, u16, &[u8], Answer)> = vec![
+        (
+            json!({"block_method": "http_status", "block_status": 451}),
+            80,
+            get,
+            Box::new(|b, closed| closed && b.starts_with(b"HTTP/1.1 451 ")),
+        ),
+        (
+            json!({"block_method": "http_empty"}),
+            80,
+            get,
+            Box::new(|b, closed| closed && b.starts_with(b"HTTP/1.1 200 OK\r\nContent-Length: 0")),
+        ),
+        (
+            json!({"block_method": "http_status"}),
+            443,
+            &hello,
+            Box::new(|b, closed| closed && b == [0x15, 3, 3, 0, 2, 2, 49]),
+        ),
+        (
+            json!({"block_method": "tls_alert", "block_alert": "unrecognized_name"}),
+            443,
+            &hello,
+            Box::new(|b, closed| closed && b == [0x15, 3, 3, 0, 2, 2, 112]),
+        ),
+        (json!({"block_method": "cert"}), 80, get, Box::new(|b, closed| closed && b.starts_with(b"HTTP/1.1 403 "))),
+        // a tarpit: open, nothing said
+        (json!({"block_method": "tarpit"}), 443, &hello, Box::new(|b, closed| !closed && b.is_empty())),
+    ];
+    for (i, (way, dest, send, ok)) in cases.into_iter().enumerate() {
+        let dir = temp_dir(&format!("block{i}"));
+        let port = free_port();
+        let mut ob = json!({"type": "block"});
+        ob.as_object_mut().unwrap().extend(way.as_object().unwrap().clone());
+        let p = card(json!({"type": "socks5", "host": "127.0.0.1", "port": port}), ob);
+        assert_eq!(p["outbound"]["block_method"], way["block_method"], "{p}");
+        let glob = config::validate_global(&json!({}));
+        let (hooks, log, _) = Log::hooks();
+        let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+        let (got, closed) = through_block(port, "blocked.test", dest, send);
+        assert!(ok(&got, closed), "{way}: {:?} closed={closed}", String::from_utf8_lossy(&got));
+        // counted as blocked, explained as the router's default
+        assert!(
+            log.wait_for(|(lv, m)| *lv == Level::Blocked && m.contains("blocked.test"), 5),
+            "{way}: {:?}",
+            log.0.lock().unwrap()
+        );
+        assert!(engine.stats().blocked >= 1);
+        engine.stop();
+    }
+}
+
+#[test]
+fn tun_card_dns_answers_pass_sing_box_check() {
+    let _serial = serial();
+    let Some(exe) = exe() else {
+        eprintln!("sing-box not found: skipped");
+        return;
+    };
+    let dir = temp_dir("blockdns");
+    let _ = env(&dir);
+    guard::write_bans(true);
+    for (method, default) in
+        [("nxdomain", "direct"), ("null_ip", "direct"), ("null_ip", "block"), ("nxdomain", "block")]
+    {
+        let block = json!({"type": "block", "block_method": method});
+        let g = graph::validate(&json!({
+            "inbounds": [{"id": "card1", "name": "t", "inbound": {"type": "tun"}, "target": "r1"}],
+            "routers": [{"id": "r1", "name": "R", "rules": [
+                {"id": "ads", "name": "ads", "match": {"domain_suffix": ["ads.test"]}, "target": "blk"},
+                {"id": "work", "name": "work", "match": {"domain": ["corp.test"]}, "target": "out1"},
+            ], "default": if default == "block" { "blk2" } else { "out1" }}],
+            "outbounds": [
+                {"id": "out1", "outbound": {"type": "direct"}},
+                {"id": "blk", "outbound": block},
+                {"id": "blk2", "outbound": block},
+            ],
+        }));
+        let p = Value::Object(graph::compile(&g).remove(0));
+        let cfg = Value::Object(config::resolve(&p, &config::validate_global(&json!({}))));
+        let bans = guard::bans_path().to_string_lossy().to_string();
+        let env = singbox::compile::BuildEnv {
+            bans_path: &bans,
+            api_port: 1,
+            api_secret: "s",
+            cert: None,
+            rulesets: &[],
+            exclude_paths: &[],
+            app_switch: Some(true),
+            bypass: &[],
+        };
+        let (conf, _) = singbox::compile::build(&p, &cfg, &env).unwrap();
+        let rules = conf["dns"]["rules"].as_array().cloned().unwrap_or_default();
+        assert!(rules.iter().any(|r| r["action"] == json!("predefined")), "{method}/{default}: {conf}");
+        if default == "block" {
+            assert!(
+                rules.iter().any(|r| r["invert"] == json!(true) || r["rules"][0]["invert"] == json!(true)),
+                "{conf}"
+            );
+        }
+        let path = dir.join(format!("{method}-{default}.json"));
+        std::fs::write(&path, serde_json::to_string_pretty(&conf).unwrap()).unwrap();
+        let out = std::process::Command::new(&exe).arg("check").arg("-c").arg(&path).output().unwrap();
+        assert!(out.status.success(), "{method}/{default}: {}\n{conf}", String::from_utf8_lossy(&out.stderr));
+    }
+}

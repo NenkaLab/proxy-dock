@@ -187,6 +187,55 @@ fn choice(pairs: &[(&str, String)]) -> Kind {
     Kind::Choice(pairs.iter().map(|(v, l)| (v.to_string(), l.clone())).collect())
 }
 
+/// a choice option whose value starts with this is a caption over the options that follow (not choosable)
+pub const CAPTION: char = '\u{0}';
+
+/// a choice in groups, each under a caption: (caption, [(value, label)]); captions and labels are translated
+fn grouped(groups: &[(&str, &[(&str, &str)])]) -> Kind {
+    let mut o = vec![];
+    for (caption, items) in groups {
+        o.push((format!("{CAPTION}{caption}"), tr(caption)));
+        o.extend(items.iter().map(|(v, l)| (v.to_string(), tr(l))));
+    }
+    Kind::Choice(o)
+}
+
+/// what a Block exit's way of refusing does (translated)
+fn block_method_desc(method: &str) -> String {
+    let text = match method {
+        "drop" => {
+            "No answer at all, so the app waits until it gives up (with a TUN card; an HTTP / SOCKS card still ends the request at once)."
+        }
+        "fin" => "TCP connections are accepted and closed at once, the polite way (a FIN); UDP is refused.",
+        "tarpit" => {
+            "TCP connections are accepted and then held without a word, so the app waits until it gives up (at most 15 minutes); UDP gets no answer."
+        }
+        "nxdomain" => "Lookups of the names this exit takes are answered 'no such name'.",
+        "null_ip" => {
+            "Lookups of the names this exit takes are answered with the address 0.0.0.0 (IPv6 ::), so the app cannot connect."
+        }
+        "tls_alert" => {
+            "A TLS connection (HTTPS) gets the TLS alert chosen below and is closed; other TCP connections are closed with a FIN. UDP is refused (a browser then tries again over TCP)."
+        }
+        "cert" => {
+            "A TLS connection (HTTPS) gets a certificate ProxyDock makes for the name asked, which the app does not trust: a browser shows a certificate error. Plain HTTP gets '403 Forbidden'. UDP is refused."
+        }
+        "http_status" => {
+            "Plain HTTP gets the status code chosen below with a short text. HTTPS cannot be answered without a certificate the app trusts: it gets the TLS alert 'access denied'. UDP is refused."
+        }
+        "http_empty" => {
+            "Plain HTTP gets an empty page (200, nothing in it): a blocked script or image simply loads empty. HTTPS gets the TLS alert 'access denied'. UDP is refused."
+        }
+        _ => "TCP is reset, UDP gets 'port unreachable'.",
+    };
+    let mut d = tr(text);
+    if matches!(method, "nxdomain" | "null_ip") {
+        d.push('\n');
+        d.push_str(&tr("Only a TUN card answers lookups, and only for name conditions (domain, geosite); the connections that still come are refused."));
+    }
+    d
+}
+
 fn plain(values: &[&str]) -> Kind {
     Kind::Choice(values.iter().map(|v| (v.to_string(), v.to_string())).collect())
 }
@@ -576,17 +625,52 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     )
     .rerender = true;
     b.push(field("link.paste", "Paste share link", "", Kind::Button, json!(null), true));
-    b.push(field(
+    // a Block exit: how it refuses (the explanation of the way chosen), with a way's own setting
+    let method = ob["block_method"].as_str().unwrap_or("reject");
+    let mut f = field(
         "outbound.block_method",
         "How to refuse",
-        "Refuse: TCP is reset, UDP gets 'port unreachable'. Drop: no answer at all, so the app waits until it gives up (with a TUN card; an HTTP / SOCKS card still ends the request at once). Close: TCP connections are accepted and closed at once, the polite way (a FIN); UDP is refused.",
-        choice(&[
-            ("reject", tr("Refuse (reset / unreachable)")),
-            ("drop", tr("Drop (no answer)")),
-            ("fin", tr("Close (TCP FIN)")),
+        "",
+        grouped(&[
+            (
+                "Connection",
+                &[
+                    ("reject", "Refuse (reset / unreachable)"),
+                    ("drop", "Drop (no answer)"),
+                    ("fin", "Close (TCP FIN)"),
+                    ("tarpit", "Hold open (tarpit)"),
+                ],
+            ),
+            ("DNS (TUN cards)", &[("nxdomain", "No such name (NXDOMAIN)"), ("null_ip", "Null address (0.0.0.0)")]),
+            ("TLS", &[("tls_alert", "TLS alert"), ("cert", "Own certificate (certificate error)")]),
+            ("HTTP", &[("http_status", "HTTP status code"), ("http_empty", "Empty page (200)")]),
         ]),
-        json!(ob["block_method"].as_str().unwrap_or("reject")),
+        json!(method),
         ot == "block",
+    );
+    f.desc = block_method_desc(method);
+    f.rerender = true;
+    b.push(f);
+    b.push(field(
+        "outbound.block_status",
+        "Status code",
+        "",
+        Kind::Choice(crate::config::BLOCK_STATUSES.iter().map(|(c, r)| (c.to_string(), format!("{c} {r}"))).collect()),
+        json!(ob["block_status"].as_u64().unwrap_or(403).to_string()),
+        ot == "block" && method == "http_status",
+    ));
+    b.push(field(
+        "outbound.block_alert",
+        "TLS alert",
+        "",
+        choice(&[
+            ("access_denied", format!("{} (49)", tr("Access denied"))),
+            ("handshake_failure", format!("{} (40)", tr("Handshake failure"))),
+            ("unrecognized_name", format!("{} (112)", tr("Unrecognized name"))),
+            ("internal_error", format!("{} (80)", tr("Internal error"))),
+        ]),
+        json!(ob["block_alert"].as_str().unwrap_or("access_denied")),
+        ot == "block" && method == "tls_alert",
     ));
     b.add("host", "Server address · port", "", Kind::Text, remote);
     b.add("port", "", "", Kind::Int { min: 0, max: 65535 }, remote);
@@ -1385,6 +1469,26 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
                     n["outbound"]["block_method"] = json!(m);
                 } else if let Some(o) = n["outbound"].as_object_mut() {
                     o.remove("block_method");
+                }
+            }
+            ["outbound", "block_status"] => {
+                let c =
+                    v.as_str().and_then(|t| t.parse::<u16>().ok()).or(v.as_u64().and_then(|c| u16::try_from(c).ok()));
+                match c.filter(|c| *c != 403 && crate::config::BLOCK_STATUSES.iter().any(|(s, _)| s == c)) {
+                    Some(c) => n["outbound"]["block_status"] = json!(c),
+                    None => {
+                        if let Some(o) = n["outbound"].as_object_mut() {
+                            o.remove("block_status");
+                        }
+                    }
+                }
+            }
+            ["outbound", "block_alert"] => {
+                let a = v.as_str().unwrap_or("");
+                if a != "access_denied" && crate::config::BLOCK_ALERTS.iter().any(|(n, _)| *n == a) {
+                    n["outbound"]["block_alert"] = json!(a);
+                } else if let Some(o) = n["outbound"].as_object_mut() {
+                    o.remove("block_alert");
                 }
             }
             [section @ ("inbound" | "outbound"), k] => {

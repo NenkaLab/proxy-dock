@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use proxydock::ipc;
+use proxydock_core::form::CAPTION;
 use proxydock_core::i18n::{set_language, tr};
 use proxydock_core::log::fmt_size;
 use serde_json::{Value, json};
@@ -1751,6 +1752,9 @@ fn field_rows(fields: &[Value]) -> Vec<FieldRow> {
                     other => other.to_string(),
                 };
                 let index = opts.iter().position(|(v, _)| *v == text).map_or(-1, |i| i as i32);
+                // a choice's captions over the options that follow (not choosable)
+                let heads: Vec<bool> = opts.iter().map(|(v, _)| v.starts_with(CAPTION)).collect();
+                let head_count = heads.iter().filter(|h| **h).count() as i32;
                 // an item's buttons: labels for the window, actions kept here
                 let buttons: Vec<SharedString> = if kind == "item" {
                     opts.iter().map(|(_, l)| SharedString::from(l.as_str())).collect()
@@ -1788,6 +1792,8 @@ fn field_rows(fields: &[Value]) -> Vec<FieldRow> {
                     kind: kind.into(),
                     text: text.into(),
                     checked: value == &json!(true),
+                    heads: ModelRc::new(VecModel::from(heads)),
+                    head_count,
                     options: ModelRc::new(VecModel::from(
                         opts.into_iter().map(|(_, l)| SharedString::from(l)).collect::<Vec<_>>(),
                     )),
@@ -5902,7 +5908,7 @@ fn bypass_labels(app: &App) {
         in_use: t("in use"),
         keep: t("Keep the VMs running"),
         vm_on: t("VM on"),
-        vm_on_desc: t("On: the VM starts now and cards can use it. Off: the VM stops, and so do the cards that use it"),
+        vm_on_desc: t("On: the VM starts now and cards can use it.\nOff: the VM stops, and so do the cards that use it"),
         running: t("running"),
         keep_desc: t("When off, a VM stops when the last card that uses it stops (it starts again in a few seconds)"),
         add_title: t("Add a VM"),

@@ -1,13 +1,13 @@
 //! Native engines (Python: `proxydock/singbox/`). Each running proxy card is one sing-box process.
 
 pub mod compile;
-pub mod finsink;
 pub mod guard;
 pub mod helper;
 pub mod hysteria;
 pub mod latest;
 pub mod process;
 pub mod rulesets;
+pub mod sink;
 pub mod version;
 
 use std::path::{Path, PathBuf};

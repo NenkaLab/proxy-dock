@@ -46,9 +46,13 @@ static AUTH_USER: LazyLock<Regex> =
 static OPEN_FAIL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^connection: open (?:packet )?connection to (\S+) using outbound/[\w-]+\[[^\]]*\]: (.*)$").unwrap()
 });
-// (a refused connection: "=> reject", "=> reject(drop)"; one a Block exit closes with a FIN: "=> route(fin...)")
+// (a refused connection: "=> reject", "=> reject(drop)"; one a Block exit answers in its own way (FIN, tarpit, TLS,
+// HTTP): "=> route(sink...)")
 static REJECT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^router: match\[(\d+)\].*=> (?:reject(?:\([^)]*\))?|route\(fin\b.*)$").unwrap());
+    LazyLock::new(|| Regex::new(r"^router: match\[(\d+)\].*=> (?:reject(?:\([^)]*\))?|route\(sink\b.*)$").unwrap());
+// a lookup (its name) and a Block exit's answer to it ("no such name" / 0.0.0.0)
+static DNS_ASK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^dns: exchange (\S+?)\.? IN \S+$").unwrap());
+static DNS_BLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^dns: match\[(\d+)\].*=> predefined\(").unwrap());
 static ANSI: LazyLock<Regex> = LazyLock::new(|| Regex::new("\x1b\\[[0-9;]*m").unwrap());
 static SECRET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(password|secret)=\S+").unwrap());
 const BENIGN: [&str; 11] = [
@@ -168,6 +172,8 @@ struct State {
     proxy: Value,
     cfg: Value,
     reasons: Vec<Option<Reason>>,
+    /// what each DNS rule blocks (a Block exit that answers lookups)
+    dns_reasons: Vec<Option<Reason>>,
     stats: Stats,
     last_error: String,
     last_reason: String,
@@ -518,6 +524,7 @@ impl Engine {
                 proxy: proxy.clone(),
                 cfg,
                 reasons,
+                dns_reasons: sbc::dns_reasons(proxy),
                 stats: Stats::default(),
                 last_error: String::new(),
                 last_reason: String::new(),
@@ -822,14 +829,23 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
         }
         return;
     }
+    if let Some(c) = DNS_ASK.captures(msg) {
+        // (the name a lookup asks for: what a Block exit's answer is about)
+        shared.state.lock().unwrap().targets.insert(cid, c[1].to_string());
+        return;
+    }
     let target = shared.state.lock().unwrap().targets.get(&cid).cloned().unwrap_or_else(|| "?".into());
-    if let Some(c) = REJECT.captures(msg) {
-        let idx: usize = c[1].parse().unwrap_or(usize::MAX);
+    let refused = REJECT.captures(msg).map(|c| (c[1].parse::<usize>().unwrap_or(usize::MAX), false));
+    let refused = refused.or_else(|| DNS_BLOCK.captures(msg).map(|c| (c[1].parse().unwrap_or(usize::MAX), true)));
+    if let Some((idx, dns)) = refused {
         let reason = {
             let mut st = shared.state.lock().unwrap();
+            let reason = if dns { &st.dns_reasons } else { &st.reasons }.get(idx).cloned().flatten();
+            if dns && reason.is_none() {
+                return;
+            }
             st.stats.blocked += 1;
             st.last_reason = "denied".into();
-            let reason = st.reasons.get(idx).cloned().flatten();
             // a router rule's (or default's) Block exit: counted on its way, so its link shows the connection
             if let Some(Reason::Rule(name)) = &reason {
                 let way = if name == "default" {
@@ -1128,6 +1144,11 @@ mod tests {
         assert_eq!(FROM.captures(&c[3]).unwrap()[1].to_string(), "127.0.0.1:51000");
         assert!(TO.is_match("inbound/socks[in]: inbound packet connection to 1.1.1.1:53"));
         assert!(REJECT.is_match("router: match[3] => reject"));
+        assert!(REJECT.is_match("router: match[5] network=tcp => route(sink, override_address=127.0.0.1)"));
+        assert_eq!(&DNS_ASK.captures("dns: exchange ads.example.com. IN AAAA").unwrap()[1], "ads.example.com");
+        let m = "dns: match[1] query_type=A domain_suffix=a.com => predefined(NOERROR,*.\t3600\tIN\tA\t0.0.0.0)";
+        assert_eq!(&DNS_BLOCK.captures(m).unwrap()[1], "1");
+        assert!(DNS_BLOCK.is_match("dns: match[0] domain_suffix=a.com => predefined(NXDOMAIN)"));
         let e = PROC_ERR.captures("inbound/socks[in]: process connection from 10.0.0.9:5000: socks5: authentication failed, username=bob, password=x").unwrap();
         assert_eq!(&e[1], "10.0.0.9:5000");
         assert_eq!(&AUTH_USER.captures(&e[2]).unwrap()[1], "bob");

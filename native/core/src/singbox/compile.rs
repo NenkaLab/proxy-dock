@@ -47,46 +47,149 @@ pub enum BuildError {
 type R<T> = Result<T, BuildError>;
 type Obj = Map<String, Value>;
 
-/// The outbound a Block exit set to "close with FIN" sends TCP to (with ProxyDock's sink as the address).
-pub const FIN_TAG: &str = "fin";
+/// The outbound a Block exit that answers in its own way (FIN, tarpit, TLS, HTTP) sends TCP to, with ProxyDock's
+/// sink for that way as the address.
+pub const SINK_TAG: &str = "sink";
+
+/// the sink way of a Block exit (None: sing-box refuses, drops or answers DNS itself)
+pub fn sink_mode(ob: &Value) -> Option<super::sink::Mode> {
+    use super::sink::Mode;
+    Some(match ob["block_method"].as_str()? {
+        "fin" => Mode::Fin,
+        "tarpit" => Mode::Tarpit,
+        "tls_alert" => {
+            let name = ob["block_alert"].as_str().unwrap_or("access_denied");
+            let code = crate::config::BLOCK_ALERTS.iter().find(|(n, _)| *n == name).map(|(_, c)| *c);
+            Mode::Alert(code.unwrap_or(super::sink::ACCESS_DENIED))
+        }
+        "cert" => Mode::Cert,
+        "http_status" => Mode::Http(ob["block_status"].as_u64().and_then(|c| u16::try_from(c).ok()).unwrap_or(403)),
+        "http_empty" => Mode::Http(200),
+        _ => return None,
+    })
+}
+
+/// a Block exit that answers DNS lookups ("nxdomain" / "null_ip"), in a TUN card
+fn dns_method(ob: &Value) -> Option<&str> {
+    if ob["type"] != json!("block") {
+        return None;
+    }
+    ob["block_method"].as_str().filter(|m| matches!(*m, "nxdomain" | "null_ip"))
+}
+
+fn with(mut r: Value, kv: &[(&str, Value)]) -> Value {
+    for (k, v) in kv {
+        r[*k] = v.clone();
+    }
+    r
+}
 
 /// A Block exit's route rules for `rule` (its conditions, no action yet): refuse (TCP reset, UDP ICMP unreachable),
-/// drop without an answer, or close TCP connections with a FIN (they go to ProxyDock's sink, which closes them at
-/// once; UDP is refused). Each is explained in the log as the rule that blocked it.
+/// drop without an answer, or send TCP to ProxyDock's sink for its way (FIN, tarpit, TLS alert, certificate, HTTP
+/// answer; UDP is refused, or dropped by a tarpit). A DNS way refuses the connections that still come (an app that
+/// connects by address). Each is explained in the log as the rule that blocked it.
 fn block_rules(rule: Value, ob: &Value) -> Vec<Value> {
-    let with = |mut r: Value, kv: &[(&str, Value)]| {
-        for (k, v) in kv {
-            r[*k] = v.clone();
-        }
-        r
-    };
     let reject = |r: Value| with(r, &[("action", json!("reject"))]);
-    match ob["block_method"].as_str() {
-        Some("drop") => vec![with(rule, &[("action", json!("reject")), ("method", json!("drop"))])],
-        Some("fin") => match super::finsink::port() {
-            Some(port) => {
-                let tcp = if rule.as_object().is_some_and(Map::is_empty) {
-                    json!({"network": "tcp"})
-                } else {
-                    json!({"type": "logical", "mode": "and", "rules": [rule.clone(), {"network": "tcp"}]})
-                };
-                vec![
-                    with(
-                        tcp,
-                        &[
-                            ("action", json!("route")),
-                            ("outbound", json!(FIN_TAG)),
-                            ("override_address", json!("127.0.0.1")),
-                            ("override_port", json!(port)),
-                        ],
-                    ),
-                    reject(rule),
-                ]
-            }
-            None => vec![reject(rule)],
-        },
-        _ => vec![reject(rule)],
+    let drop = |r: Value| with(r, &[("action", json!("reject")), ("method", json!("drop"))]);
+    if ob["block_method"] == json!("drop") {
+        return vec![drop(rule)];
     }
+    match sink_mode(ob).and_then(|m| super::sink::port(m).map(|p| (m, p))) {
+        Some((mode, port)) => {
+            let tcp = if rule.as_object().is_some_and(Map::is_empty) {
+                json!({"network": "tcp"})
+            } else {
+                json!({"type": "logical", "mode": "and", "rules": [rule.clone(), {"network": "tcp"}]})
+            };
+            let tcp = with(
+                tcp,
+                &[
+                    ("action", json!("route")),
+                    ("outbound", json!(SINK_TAG)),
+                    ("override_address", json!("127.0.0.1")),
+                    ("override_port", json!(port)),
+                ],
+            );
+            vec![tcp, if mode == super::sink::Mode::Tarpit { drop(rule) } else { reject(rule) }]
+        }
+        None => vec![reject(rule)],
+    }
+}
+
+/// a router rule's conditions as a DNS rule's (None: one needs the address, the port or the app, which a DNS
+/// lookup does not tell: on Windows the system's DNS client asks, not the app)
+fn dns_conditions(r: &Value) -> Option<Value> {
+    let conds = r["match"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let unknown = ["ip_cidr", "ip_private", "geoip", "port", "process_name"];
+    if conds.is_empty() || conds.iter().any(|m| unknown.iter().any(|k| opt(m, k).is_some())) {
+        return None;
+    }
+    route_rule(conds).ok()
+}
+
+/// the DNS rules that answer the lookups `cond` matches the DNS way `method`: "no such name", or 0.0.0.0 / ::
+/// (other query types get an empty answer)
+fn dns_answers(cond: Value, method: &str) -> Vec<Value> {
+    let predefined = |c: Value, kv: &[(&str, Value)]| with(with(c, &[("action", json!("predefined"))]), kv);
+    if method == "nxdomain" {
+        return vec![predefined(cond, &[("rcode", json!("NXDOMAIN"))])];
+    }
+    let of_type = |t: &str| match cond.as_object() {
+        Some(o) if !o.contains_key("type") && !o.contains_key("invert") => {
+            let mut o = o.clone();
+            o.insert("query_type".into(), json!([t]));
+            Value::Object(o)
+        }
+        _ => json!({"type": "logical", "mode": "and", "rules": [cond.clone(), {"query_type": [t]}]}),
+    };
+    vec![
+        predefined(of_type("A"), &[("answer", json!(["*. IN A 0.0.0.0"]))]),
+        predefined(of_type("AAAA"), &[("answer", json!(["*. IN AAAA ::"]))]),
+        predefined(cond, &[("rcode", json!("NOERROR"))]),
+    ]
+}
+
+/// The DNS rules of a TUN card's Block exits that answer lookups, with the rule each stands for. A router rule's
+/// exit answers the lookups its conditions match (when they can be told from the name). A router default's exit
+/// answers every lookup no other rule's exit takes, when all those rules can be told from the name (else the
+/// default refuses connections only: a lookup for an address rule must still get its real answer).
+fn dns_blocks(proxy: &Value) -> Vec<(Value, Reason)> {
+    let mut out = vec![];
+    let mut passing = vec![];
+    let mut whole = true;
+    for r in proxy.get("routes").and_then(Value::as_array).into_iter().flatten() {
+        let ob = &r["outbound"];
+        if let Some(m) = dns_method(ob) {
+            if let Some(c) = dns_conditions(r) {
+                out.extend(dns_answers(c, m).into_iter().map(|x| (x, Reason::Rule(st(&r["name"]).into()))));
+            }
+        } else if ob["type"] != json!("block") {
+            match dns_conditions(r) {
+                Some(c) => passing.push(c),
+                None => whole = false,
+            }
+        }
+    }
+    if let Some(m) = dns_method(&proxy["outbound"])
+        && whole
+    {
+        let cond = if passing.is_empty() {
+            json!({})
+        } else {
+            json!({"type": "logical", "mode": "or", "rules": passing, "invert": true})
+        };
+        out.extend(dns_answers(cond, m).into_iter().map(|x| (x, Reason::Rule("default".into()))));
+    }
+    out
+}
+
+/// What DNS rule i of a card blocks (its Block exits that answer lookups): used to explain sing-box
+/// "dns: match[n] => predefined" log lines.
+pub fn dns_reasons(proxy: &Value) -> Vec<Option<Reason>> {
+    if proxy["inbound"]["type"] != json!("tun") {
+        return vec![];
+    }
+    dns_blocks(proxy).into_iter().map(|(_, r)| Some(r)).collect()
 }
 
 /// What route rule i blocks: used to explain sing-box "router: match[n] => reject" log lines.
@@ -799,7 +902,8 @@ pub fn dns(proxy: &Value, cfg: &Value) -> (Option<Value>, Option<String>) {
         real = DNS_TAG.into();
     }
     let mut conf = json!({"servers": servers, "final": real});
-    let mut rules: Vec<Value> = vec![];
+    // a Block exit that answers lookups: first (before Fake-IP and the race), as dns_reasons counts them
+    let mut rules: Vec<Value> = if tun { dns_blocks(proxy).into_iter().map(|(x, _)| x).collect() } else { vec![] };
     if fakeip {
         conf["servers"]
             .as_array_mut()
@@ -1039,9 +1143,9 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
         obs.push(json!({"type": "direct", "tag": TUN_DIRECT}));
     }
     let (mut r, mut reasons) = route(proxy, cfg, env.bans_path, env.rulesets, &route_tags, env.exclude_paths)?;
-    // a Block exit that closes with a FIN: the outbound its rule sends TCP to
-    if r["rules"].as_array().into_iter().flatten().any(|x| x["outbound"] == json!(FIN_TAG)) {
-        obs.push(json!({"type": "direct", "tag": FIN_TAG}));
+    // a Block exit that answers in its own way: the outbound its rule sends TCP to
+    if r["rules"].as_array().into_iter().flatten().any(|x| x["outbound"] == json!(SINK_TAG)) {
+        obs.push(json!({"type": "direct", "tag": SINK_TAG}));
     }
     if env.app_switch.is_some()
         && let Some(rules) = r["rules"].as_array_mut()
@@ -1090,21 +1194,80 @@ mod tests {
     use super::*;
 
     #[test]
-    fn block_exits_refuse_drop_or_close() {
+    fn block_exits_refuse_drop_or_answer() {
+        use crate::singbox::sink::{self, Mode};
         let cond = json!({"domain_suffix": ["example.com"]});
         let reject = block_rules(cond.clone(), &json!({"type": "block"}));
         assert_eq!(reject, vec![json!({"domain_suffix": ["example.com"], "action": "reject"})]);
         let drop = block_rules(json!({}), &json!({"type": "block", "block_method": "drop"}));
         assert_eq!(drop, vec![json!({"action": "reject", "method": "drop"})]);
         // FIN: TCP to ProxyDock's sink, UDP refused
-        let fin = block_rules(cond, &json!({"type": "block", "block_method": "fin"}));
+        let fin = block_rules(cond.clone(), &json!({"type": "block", "block_method": "fin"}));
         assert_eq!(fin.len(), 2);
-        assert_eq!(fin[0]["outbound"], json!(FIN_TAG));
+        assert_eq!(fin[0]["outbound"], json!(SINK_TAG));
         assert_eq!(fin[0]["rules"][1], json!({"network": "tcp"}));
-        assert_eq!(fin[0]["override_port"], json!(super::super::finsink::port().unwrap()));
+        assert_eq!(fin[0]["override_port"], json!(sink::port(Mode::Fin).unwrap()));
         assert_eq!(fin[1]["action"], json!("reject"));
         let all = block_rules(json!({}), &json!({"type": "block", "block_method": "fin"}));
         assert_eq!(all[0]["network"], json!("tcp"));
+        // a tarpit drops UDP; each way (and each status / alert) has a sink of its own
+        let tar = block_rules(json!({}), &json!({"type": "block", "block_method": "tarpit"}));
+        assert_eq!(tar[1], json!({"action": "reject", "method": "drop"}));
+        let st =
+            |c| block_rules(json!({}), &json!({"type": "block", "block_method": "http_status", "block_status": c}));
+        assert_eq!(st(451)[0]["override_port"], json!(sink::port(Mode::Http(451)).unwrap()));
+        assert_ne!(st(451)[0]["override_port"], st(404)[0]["override_port"]);
+        let alert = json!({"type": "block", "block_method": "tls_alert", "block_alert": "unrecognized_name"});
+        assert_eq!(sink_mode(&alert), Some(Mode::Alert(112)));
+        assert_eq!(sink_mode(&json!({"type": "block", "block_method": "tls_alert"})), Some(Mode::Alert(49)));
+        assert_eq!(sink_mode(&json!({"type": "block", "block_method": "http_empty"})), Some(Mode::Http(200)));
+        // a DNS way refuses the connections themselves
+        let nx = block_rules(cond, &json!({"type": "block", "block_method": "nxdomain"}));
+        assert_eq!(nx, vec![json!({"domain_suffix": ["example.com"], "action": "reject"})]);
+    }
+
+    #[test]
+    fn block_exits_answer_lookups_in_a_tun_card() {
+        let block = |m: &str| json!({"type": "block", "block_method": m});
+        let proxy = |routes: Value, ob: Value| json!({"inbound": {"type": "tun"}, "routes": routes, "outbound": ob});
+        let ads = json!({"name": "ads", "block": "b", "match": [{"geosite": ["category-ads"]}], "outbound": block("nxdomain")});
+        let p = proxy(json!([ads]), json!({"type": "direct"}));
+        let rules = dns_blocks(&p);
+        assert_eq!(rules.len(), 1);
+        assert_eq!(
+            rules[0].0,
+            json!({"rule_set": ["geosite-category-ads"], "action": "predefined", "rcode": "NXDOMAIN"})
+        );
+        assert_eq!(rules[0].1, Reason::Rule("ads".into()));
+        assert_eq!(dns_reasons(&p), vec![Some(Reason::Rule("ads".into()))]);
+        // 0.0.0.0 / :: for addresses, an empty answer for the rest
+        let null_rule =
+            json!({"name": "n", "block": "b", "match": [{"domain": ["a.com"]}], "outbound": block("null_ip")});
+        let rules = dns_blocks(&proxy(json!([null_rule]), json!({"type": "direct"})));
+        assert_eq!(rules[0].0["query_type"], json!(["A"]));
+        assert_eq!(rules[0].0["answer"], json!(["*. IN A 0.0.0.0"]));
+        assert_eq!(rules[1].0["answer"], json!(["*. IN AAAA ::"]));
+        assert_eq!(rules[2].0, json!({"domain": ["a.com"], "action": "predefined", "rcode": "NOERROR"}));
+        // an address / app condition cannot be told from a lookup: connections refused only
+        let by_ip =
+            json!({"name": "ip", "block": "b", "match": [{"ip_cidr": ["1.2.3.0/24"]}], "outbound": block("nxdomain")});
+        assert!(dns_blocks(&proxy(json!([by_ip]), json!({"type": "direct"}))).is_empty());
+        // the default answers what the other rules' exits do not take...
+        let work = json!({"name": "w", "block": "o", "match": [{"domain_suffix": ["corp.com"]}], "outbound": {"type": "direct"}});
+        let rules = dns_blocks(&proxy(json!([work]), block("nxdomain")));
+        assert_eq!(rules[0].0["invert"], json!(true));
+        assert_eq!(rules[0].0["rules"], json!([{"domain_suffix": ["corp.com"]}]));
+        assert_eq!(rules[0].1, Reason::Rule("default".into()));
+        assert_eq!(
+            dns_blocks(&proxy(json!([]), block("nxdomain")))[0].0,
+            json!({"action": "predefined", "rcode": "NXDOMAIN"})
+        );
+        // ...unless one of them needs the address
+        let geo = json!({"name": "g", "block": "o", "match": [{"geoip": ["kr"]}], "outbound": {"type": "direct"}});
+        assert!(dns_blocks(&proxy(json!([geo]), block("null_ip"))).is_empty());
+        // not a TUN card: no lookups to answer
+        let p = json!({"inbound": {"type": "socks5"}, "routes": [], "outbound": block("nxdomain")});
+        assert!(dns_reasons(&p).is_empty());
     }
 
     #[test]

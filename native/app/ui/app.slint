@@ -211,6 +211,9 @@ export struct FieldRow {
     text: string,
     checked: bool,
     options: [string],
+    // an option that is a caption over the ones that follow (not choosable), and how many there are
+    heads: [bool],
+    head-count: int,
     index: int,
     visible: bool,
     // "item": the buttons' labels (their actions stay in the Rust side), and an icon that stands for a label
@@ -1115,11 +1118,24 @@ component ComboItem inherits Rectangle {
     // its own font ("" = the window's): a language's name in that language's font
     in property <string> font;
     in property <bool> current;
+    // a caption over the entries that follow: smaller, not choosable
+    in property <bool> head;
     callback picked();
-    height: 44px;
+    height: root.head ? 32px : 44px;
     border-radius: 12px;
-    background: root.current ? M3.secondary-container : item-ta.has-hover ? M3.on-surface.with-alpha(0.08) : transparent;
-    Text {
+    background: root.current ? M3.secondary-container
+        : item-ta.has-hover && !root.head ? M3.on-surface.with-alpha(0.08) : transparent;
+    if root.head: Text {
+        x: 14px;
+        y: parent.height - self.height - 4px;
+        width: parent.width - 28px;
+        text: root.text;
+        font-size: 12px * Type.scale;
+        font-weight: 600;
+        color: M3.primary;
+        overflow: elide;
+    }
+    if !root.head: Text {
         x: 14px;
         width: parent.width - 48px;
         text: root.text;
@@ -1136,7 +1152,10 @@ component ComboItem inherits Rectangle {
         source: @image-url("icons/check.svg");
         colorize: M3.on-secondary-container;
     }
-    item-ta := TouchArea { clicked => { root.picked(); } }
+    item-ta := TouchArea {
+        enabled: !root.head;
+        clicked => { root.picked(); }
+    }
 }
 
 // a drop-down list
@@ -1144,6 +1163,9 @@ component AppComboBox inherits Rectangle {
     in property <[string]> model;
     // a font per entry (optional)
     in property <[string]> fonts;
+    // the entries that are captions over the ones that follow (optional), and how many there are
+    in property <[bool]> heads;
+    in property <int> head-count;
     in-out property <int> current-index;
     in property <bool> enabled: true;
     callback selected(string);
@@ -1183,7 +1205,7 @@ component AppComboBox inherits Rectangle {
         width: root.width;
         // (Slint keeps it in the window, moved up if need be: no taller than the window, a longer list scrolls)
         height: min(self.full, 380px, Palette.window-height - 16px);
-        property <length> full: root.model.length * 44px + 16px;
+        property <length> full: (root.model.length - root.head-count) * 44px + root.head-count * 32px + 16px;
         property <bool> scrolls: self.full > self.height + 0.5px;
         Rectangle {
             border-radius: 16px;
@@ -1196,11 +1218,12 @@ component AppComboBox inherits Rectangle {
                 x: 8px;
                 y: 8px;
                 width: parent.width - 16px;
-                height: root.model.length * 44px;
+                height: (root.model.length - root.head-count) * 44px + root.head-count * 32px;
                 alignment: start;
                 for item[i] in root.model: ComboItem {
                     text: item;
                     font: i < root.fonts.length ? root.fonts[i] : "";
+                    head: i < root.heads.length && root.heads[i];
                     current: i == root.current-index;
                     picked => {
                         root.current-index = i;
@@ -1217,6 +1240,7 @@ component AppComboBox inherits Rectangle {
                     for item[i] in root.model: ComboItem {
                         text: item;
                         font: i < root.fonts.length ? root.fonts[i] : "";
+                        head: i < root.heads.length && root.heads[i];
                         current: i == root.current-index;
                         picked => {
                             root.current-index = i;
@@ -1472,6 +1496,8 @@ component FormRow inherits Rectangle {
                         if f.kind == "choice": AppComboBox {
                             width: 280px;
                             model: f.options;
+                            heads: f.heads;
+                            head-count: f.head-count;
                             current-index: f.index;
                             selected => { root.changed(f.key, self.current-index); }
                         }
@@ -1531,6 +1557,8 @@ component FormRow inherits Rectangle {
                 }
                 if !root.inline && f.kind == "choice": AppComboBox {
                     model: f.options;
+                    heads: f.heads;
+                    head-count: f.head-count;
                     current-index: f.index;
                     selected => { root.changed(f.key, self.current-index); }
                 }

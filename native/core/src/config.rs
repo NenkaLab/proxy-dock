@@ -338,18 +338,44 @@ pub fn validate_outbound(raw: &Value) -> Map<String, Value> {
     if !(0..=65535).contains(&ob["port"].as_i64().unwrap_or(-1)) {
         ob.insert("port".into(), json!(0));
     }
-    // a Block exit's way of refusing (Rust app only; "reject", the default, is left out): drop / close with FIN
-    if ob["type"] == json!("block")
-        && let Some(m) = raw.get("block_method").and_then(Value::as_str).filter(|m| BLOCK_METHODS.contains(m))
-    {
-        ob.insert("block_method".into(), json!(m));
+    // a Block exit's way of refusing (Rust app only; "reject", the default, is left out) and its settings
+    if ob["type"] == json!("block") {
+        if let Some(m) = raw.get("block_method").and_then(Value::as_str).filter(|m| BLOCK_METHODS.contains(m)) {
+            ob.insert("block_method".into(), json!(m));
+        }
+        if let Some(c) = raw.get("block_status").and_then(Value::as_u64).filter(|c| *c != 403)
+            && BLOCK_STATUSES.iter().any(|(s, _)| u64::from(*s) == c)
+        {
+            ob.insert("block_status".into(), json!(c));
+        }
+        if let Some(a) = raw.get("block_alert").and_then(Value::as_str).filter(|a| *a != "access_denied")
+            && BLOCK_ALERTS.iter().any(|(n, _)| n == &a)
+        {
+            ob.insert("block_alert".into(), json!(a));
+        }
     }
     ob
 }
 
-/// how a Block exit refuses besides the default (TCP reset, UDP ICMP unreachable): no answer at all, or TCP closed
-/// with a FIN
-pub const BLOCK_METHODS: [&str; 2] = ["drop", "fin"];
+/// how a Block exit refuses besides the default (TCP reset, UDP ICMP unreachable). Connection: no answer at all,
+/// TCP closed with a FIN, TCP held open without a word (tarpit). DNS (a TUN card's lookups): "no such name", or
+/// the address 0.0.0.0 / ::. TLS: a TLS alert, or a certificate of ProxyDock's own. HTTP: a status code, or an
+/// empty page.
+pub const BLOCK_METHODS: [&str; 9] =
+    ["drop", "fin", "tarpit", "nxdomain", "null_ip", "tls_alert", "cert", "http_status", "http_empty"];
+
+/// the status codes a Block exit can answer HTTP with (403, the default, is left out of the config)
+pub const BLOCK_STATUSES: [(u16, &str); 5] = [
+    (403, "Forbidden"),
+    (404, "Not Found"),
+    (410, "Gone"),
+    (451, "Unavailable For Legal Reasons"),
+    (503, "Service Unavailable"),
+];
+
+/// the TLS alerts a Block exit can answer with (name, alert number; access_denied, the default, is left out)
+pub const BLOCK_ALERTS: [(&str, u8); 4] =
+    [("access_denied", 49), ("handshake_failure", 40), ("unrecognized_name", 112), ("internal_error", 80)];
 
 fn bool_or_false(r: &Map<String, Value>, key: &str) -> bool {
     r.get(key).and_then(Value::as_bool).unwrap_or(false)
