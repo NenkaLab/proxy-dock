@@ -728,9 +728,11 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     b.push(field(
         "outbound.ip_version",
         "IP version",
-        "Which addresses of a site it connects to. Automatic: both, IPv4 first (no wait where the line has no IPv6, as a Direct line VM)",
+        "Which addresses of a site it connects to. Automatic: now and then ProxyDock measures each site over IPv4 and IPv6 through this exit and uses the faster one first (IPv4 until it knows; measured again when it fails or after a day)",
         choice(&[
-            ("auto", tr("Automatic (IPv4 first)")),
+            ("auto", tr("Automatic (measured per site)")),
+            ("prefer_ipv4", tr("IPv4 first")),
+            ("prefer_ipv6", tr("IPv6 first")),
             ("ipv4", tr("IPv4 only")),
             ("ipv6", tr("IPv6 only")),
         ]),

@@ -364,8 +364,9 @@ pub fn validate_outbound(raw: &Value) -> Map<String, Value> {
     ob
 }
 
-/// the IP versions a Direct exit connects with: "auto" (both, IPv4 first), IPv4 only, IPv6 only
-pub const IP_VERSIONS: [&str; 3] = ["auto", "ipv4", "ipv6"];
+/// the IP versions a Direct exit connects with: "auto" (both; per site the one measured faster, IPv4 until then),
+/// IPv4 first, IPv6 first, IPv4 only, IPv6 only
+pub const IP_VERSIONS: [&str; 5] = ["auto", "prefer_ipv4", "prefer_ipv6", "ipv4", "ipv6"];
 
 /// how a Block exit refuses besides the default (TCP reset, UDP ICMP unreachable). Connection: no answer at all,
 /// TCP closed with a FIN, TCP held open without a word (tarpit). DNS (a TUN card's lookups): "no such name", or

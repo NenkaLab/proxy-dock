@@ -15,6 +15,7 @@ pub mod graph;
 pub mod http;
 pub mod i18n;
 pub mod ids;
+pub mod ipver;
 pub mod links;
 pub mod log;
 pub mod manager;

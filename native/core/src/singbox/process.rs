@@ -194,6 +194,8 @@ struct State {
     /// connection took (`Engine::route_of`); and the connection ids already in it
     routes: VecDeque<(String, String, String)>,
     routed: HashSet<String>,
+    /// connection ids of the IP version probe (not the card's own: left out of the log and the counts)
+    probes: HashSet<String>,
 }
 
 struct Shared {
@@ -201,6 +203,19 @@ struct Shared {
     hooks: Hooks,
     state: Mutex<State>,
     stopping: AtomicBool,
+    /// the automatic IP version's measuring (a card with such Direct exits)
+    ipver: Mutex<Option<Arc<crate::ipver::Card>>>,
+}
+
+/// The measuring of a card being started: stopped (its rule-sets removed) unless the start goes through.
+struct IpGuard(Option<Arc<crate::ipver::Card>>);
+
+impl Drop for IpGuard {
+    fn drop(&mut self) {
+        if let Some(c) = self.0.take() {
+            c.stop();
+        }
+    }
 }
 
 impl Shared {
@@ -434,6 +449,19 @@ impl Engine {
         let port = free_port().map_err(|e| StartError::Other(e.to_string()))?;
         let secret = random_hex(16);
         let bans = env.bans_path.display().to_string();
+        // Direct exits with the automatic IP version: a probe inbound, and their rule-sets (written before sing-box
+        // reads them)
+        let auto_exits = sbc::auto_ip_exits(proxy);
+        let probe_secret = random_hex(12);
+        let run_dir = env.run_dir.display().to_string();
+        let mut ip_guard = IpGuard(None);
+        let ip_auto = if auto_exits.is_empty() {
+            None
+        } else {
+            let probe_port = free_port().map_err(|e| StartError::Other(e.to_string()))?;
+            ip_guard.0 = Some(crate::ipver::Card::start(&id, auto_exits, probe_port, &probe_secret, &env.run_dir));
+            Some(sbc::IpAutoEnv { probe_port, secret: &probe_secret, dir: &run_dir })
+        };
         let build_env = BuildEnv {
             bans_path: &bans,
             api_port: port,
@@ -443,6 +471,7 @@ impl Engine {
             exclude_paths: &env.exclude_paths,
             bypass: &env.bypass,
             app_switch: Some(env.app_on),
+            ip_auto,
         };
         let (conf, reasons) = match sbc::build(proxy, &cfg, &build_env) {
             Ok(x) => x,
@@ -540,8 +569,10 @@ impl Engine {
                 raw_tail: VecDeque::new(),
                 routes: VecDeque::new(),
                 routed: HashSet::new(),
+                probes: HashSet::new(),
             }),
             stopping: AtomicBool::new(false),
+            ipver: Mutex::new(None),
         });
         let child = Arc::new(Mutex::new(Some(proc_)));
         let (started_tx, started_rx) = mpsc::channel::<Result<(), StartError>>();
@@ -558,6 +589,7 @@ impl Engine {
             engine.stop();
             return Err(e);
         }
+        *engine.shared.ipver.lock().unwrap() = ip_guard.0.take();
         {
             let shared = engine.shared.clone();
             let (port, secret) = engine.api.clone();
@@ -680,6 +712,9 @@ impl Engine {
         if let Some(mut c) = proc_ {
             c.kill_and_wait();
         }
+        if let Some(c) = self.shared.ipver.lock().unwrap().take() {
+            c.stop();
+        }
         for t in self.threads.drain(..) {
             let _ = t.join();
         }
@@ -794,12 +829,20 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
     };
     if let Some(c) = FROM.captures(msg) {
         let mut st = shared.state.lock().unwrap();
+        if msg.starts_with(&format!("inbound/socks[{}]", sbc::PROBE_TAG)) {
+            st.probes.insert(cid);
+            return;
+        }
         st.clients.insert(cid, c[1].to_string());
         if st.clients.len() > 20000 {
             st.clients.clear();
             st.targets.clear();
             st.routed.clear();
+            st.probes.clear();
         }
+        return;
+    }
+    if shared.state.lock().unwrap().probes.contains(&cid) {
         return;
     }
     let who = shared.state.lock().unwrap().clients.get(&cid).cloned().unwrap_or_else(|| "?".into());
@@ -823,6 +866,9 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
         let mut st = shared.state.lock().unwrap();
         if st.routed.insert(cid.clone()) {
             let target = st.targets.get(&cid).cloned().unwrap_or_else(|| c[2].to_string());
+            if let Some(ip) = shared.ipver.lock().unwrap().as_ref() {
+                ip.seen(&c[1], &target);
+            }
             st.routes.push_back((who, target, c[1].to_string()));
             if st.routes.len() > ROUTES_KEPT {
                 st.routes.pop_front();
@@ -918,6 +964,11 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
         let (dest, tag, err) = (c[1].to_string(), c[2].to_string(), c[3].to_string());
         // (through a direct line VM: the watchdog counts what points at the VM, and says what it found)
         let vm = crate::bypass::health::instance_of_tag(&tag);
+        // (the state first, then the measuring: the order the "outbound" line takes them in)
+        let target = shared.state.lock().unwrap().targets.get(&cid).cloned();
+        if let (Some(t), Some(ip)) = (target, shared.ipver.lock().unwrap().as_ref()) {
+            ip.failed(&tag, &t);
+        }
         if let Some(n) = &vm
             && crate::bypass::health::is_vm_fault(&err)
         {
@@ -996,6 +1047,9 @@ fn track(st: &mut State, conns: &[Value], shared: &Shared) -> Vec<String> {
     let mut idle = vec![];
     for c in conns {
         let Some(cid) = c["id"].as_str().filter(|s| !s.is_empty()) else { continue };
+        if c["metadata"]["type"].as_str().is_some_and(|t| t.ends_with(&format!("/{}", sbc::PROBE_TAG))) {
+            continue;
+        }
         seen.insert(cid.to_string());
         let up = c["upload"].as_u64().unwrap_or(0);
         let down = c["download"].as_u64().unwrap_or(0);

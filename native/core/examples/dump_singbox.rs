@@ -93,6 +93,7 @@ fn main() {
             exclude_paths: &exclude,
             bypass: &[],
             app_switch: None,
+            ip_auto: None,
         };
         let entry = match sb::build(&p, &cfg, &env) {
             Ok((mut conf, reasons)) => {

@@ -1180,7 +1180,8 @@ pub fn way_of_tag(proxy: &Value, tag: &str) -> Option<(String, bool)> {
 }
 
 /// A Direct exit's IP version as a `resolve` strategy: the addresses its connections try (looked up again when
-/// already resolved, so an earlier lookup for IP rules does not decide it).
+/// already resolved, so an earlier lookup for IP rules does not decide it). Automatic = IPv4 first, and IPv6 first
+/// for the names ProxyDock measured faster over IPv6 ([`AutoExit`]).
 pub fn ip_strategy(ob: &Value) -> Option<&'static str> {
     if ob["type"] != json!("direct") {
         return None;
@@ -1188,8 +1189,93 @@ pub fn ip_strategy(ob: &Value) -> Option<&'static str> {
     Some(match ob["ip_version"].as_str() {
         Some("ipv4") => "ipv4_only",
         Some("ipv6") => "ipv6_only",
+        Some("prefer_ipv6") => "prefer_ipv6",
         _ => "prefer_ipv4",
     })
+}
+
+/// a Direct exit with the automatic IP version
+fn ip_auto(ob: &Value) -> bool {
+    ob["type"] == json!("direct")
+        && !ob["ip_version"].as_str().is_some_and(|v| crate::config::IP_VERSIONS[1..].contains(&v))
+}
+
+/// A Direct exit whose IP version is chosen by measuring ([`crate::ipver`]): the names faster over IPv6 are in a
+/// local rule-set the engine rewrites while it runs (sing-box reloads it), looked up IPv6 first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AutoExit {
+    /// the outbound its route rule (or the default) sends to: "out0", "r<i>_0"
+    pub tag: String,
+    /// the outbound sing-box names in its log for it ("bypass:<name>" for a Direct line VM)
+    pub leaf: String,
+    /// where it leaves (network interface, source address): the measurements are kept per way out
+    pub way: String,
+    /// its rule-set tag and the probe account that reaches it
+    pub set_tag: String,
+    pub user: String,
+}
+
+/// the Direct exits with the automatic IP version, the default exit first, each once
+pub fn auto_ip_exits(proxy: &Value) -> Vec<AutoExit> {
+    let mut exits: Vec<(String, &Value)> = vec![];
+    if ip_auto(&proxy["outbound"]) {
+        exits.push(("out0".into(), &proxy["outbound"]));
+    }
+    let tags = route_exit_tags(proxy);
+    for r in proxy.get("routes").and_then(Value::as_array).into_iter().flatten() {
+        if let Some((_, prefix)) = tags.iter().find(|(b, _)| b == st(&r["block"]))
+            && ip_auto(&r["outbound"])
+            && !exits.iter().any(|(t, _)| *t == format!("{prefix}0"))
+        {
+            exits.push((format!("{prefix}0"), &r["outbound"]));
+        }
+    }
+    exits
+        .into_iter()
+        .enumerate()
+        .map(|(i, (tag, ob))| {
+            let iface = st(&ob["interface"]);
+            let leaf = crate::bypass::instance_of(iface).map_or_else(|| tag.clone(), |n| crate::bypass::tag_for(&n));
+            AutoExit {
+                tag,
+                leaf,
+                way: format!("{iface}|{}", st(&ob["bind"])),
+                set_tag: format!("{IP6_PREFIX}{i}"),
+                user: format!("p{i}"),
+            }
+        })
+        .collect()
+}
+
+/// the rule-set tags of the names an automatic exit looks up IPv6 first; the probe inbound
+pub const IP6_PREFIX: &str = "ip6_";
+pub const PROBE_TAG: &str = "ipprobe";
+
+/// The rules that look a name up for a Direct exit: its IP version; automatic with the rule-sets on, IPv4 first
+/// then (a later resolve wins) IPv6 first for the names in its rule-set. `cond` = the route rule's conditions ({}:
+/// all), `base` = the resolve action (its server).
+fn ip_rules(cond: &Value, ob: &Value, base: &Value, exits: Option<&[AutoExit]>, tag: &str) -> Vec<Value> {
+    let Some(s) = ip_strategy(ob) else { return vec![] };
+    let mut v4 = cond.clone();
+    for (k, x) in base.as_object().into_iter().flatten() {
+        v4[k] = x.clone();
+    }
+    v4["strategy"] = json!(s);
+    let mut out = vec![v4.clone()];
+    if let Some(e) = exits.filter(|_| ip_auto(ob)).and_then(|e| e.iter().find(|e| e.tag == tag)) {
+        let set = json!({"rule_set": [e.set_tag]});
+        let mut v6 = if cond.as_object().is_some_and(|m| m.is_empty()) {
+            set
+        } else {
+            json!({"type": "logical", "mode": "and", "rules": [cond, set]})
+        };
+        for (k, x) in base.as_object().into_iter().flatten() {
+            v6[k] = x.clone();
+        }
+        v6["strategy"] = json!("prefer_ipv6");
+        out.push(v6);
+    }
+    out
 }
 
 /// (route section, reasons): reasons[i] says what rule i blocks.
@@ -1200,8 +1286,11 @@ pub fn route(
     rulesets: &[(String, String)],
     route_tags: &[(String, String)],
     exclude_paths: &[String],
+    ip_sets: bool,
 ) -> R<(Value, Vec<Option<Reason>>)> {
     let ib = &proxy["inbound"];
+    let auto_exits = auto_ip_exits(proxy);
+    let auto_exits = ip_sets.then_some(auto_exits.as_slice());
     let ob = &proxy["outbound"];
     let mut rules: Vec<Value> = vec![];
     let mut reasons: Vec<Option<Reason>> = vec![];
@@ -1284,12 +1373,12 @@ pub fn route(
         } else {
             let block = st(&r["block"]);
             let prefix = &route_tags.iter().find(|(b, _)| b == block).ok_or(BuildError::Missing(block.into()))?.1;
-            if let Some(s) = ip_strategy(&r["outbound"]) {
-                // a Direct exit looks the name up first: its IP version (and with a DNS block, its rules)
-                let mut x = with(rule.clone(), &[("action", json!("resolve")), ("strategy", json!(s))]);
-                if !dns_block && let Some(srv) = resolve.get("server") {
-                    x["server"] = srv.clone();
-                }
+            // a Direct exit looks the name up first: its IP version (and with a DNS block, its rules)
+            let mut base = json!({"action": "resolve"});
+            if !dns_block && let Some(srv) = resolve.get("server") {
+                base["server"] = srv.clone();
+            }
+            for x in ip_rules(&rule, &r["outbound"], &base, auto_exits, &format!("{prefix}0")) {
                 add(x, None);
             }
             rule["action"] = json!("route");
@@ -1303,10 +1392,10 @@ pub fn route(
             add(x, Some(Reason::Rule("default".into())));
         }
     }
-    if let Some(s) = ip_strategy(ob) {
-        // the Direct default exit: the name looked up with its IP version (and through the race when there is one,
-        // as it would ask the main server only)
-        add(with(resolve.clone(), &[("strategy", json!(s))]), None);
+    // the Direct default exit: the name looked up with its IP version (and through the race when there is one, as
+    // it would ask the main server only)
+    for x in ip_rules(&json!({}), ob, &resolve, auto_exits, "out0") {
+        add(x, None);
     }
     let mut sets = vec![json!({"type": "local", "tag": BANS_TAG, "format": "source", "path": bans_path})];
     let mut sorted = rulesets.to_vec();
@@ -1342,6 +1431,21 @@ pub struct BuildEnv<'a> {
     pub app_switch: Option<bool>,
     /// VPN bypass instance -> where its VM is reached (the card started them)
     pub bypass: &'a [(String, crate::bypass::hub::Endpoint)],
+    /// the automatic IP version's measuring ([`crate::ipver`]): its probe port and password, and the folder of the
+    /// rule-sets (None: automatic exits are IPv4 first, no probe)
+    pub ip_auto: Option<IpAutoEnv<'a>>,
+}
+
+#[derive(Clone, Copy)]
+pub struct IpAutoEnv<'a> {
+    pub probe_port: u16,
+    pub secret: &'a str,
+    pub dir: &'a str,
+}
+
+/// the rule-set file of an automatic exit (`dir`/<card>-<set tag>.json)
+pub fn ip6_set_path(dir: &str, card: &str, set_tag: &str) -> String {
+    std::path::Path::new(dir).join(format!("{card}-{set_tag}.json")).display().to_string()
 }
 
 /// Full sing-box config of a card. cfg = the card's effective proxy settings (config resolve). Returns the config
@@ -1383,7 +1487,10 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
     if tun {
         obs.push(json!({"type": "direct", "tag": TUN_DIRECT}));
     }
-    let (mut r, mut reasons) = route(proxy, cfg, env.bans_path, env.rulesets, &route_tags, env.exclude_paths)?;
+    let auto_exits = auto_ip_exits(proxy);
+    let ip_auto = env.ip_auto.filter(|_| !auto_exits.is_empty());
+    let (mut r, mut reasons) =
+        route(proxy, cfg, env.bans_path, env.rulesets, &route_tags, env.exclude_paths, ip_auto.is_some())?;
     // a Block exit that answers in its own way: the outbound its rule sends TCP to
     if r["rules"].as_array().into_iter().flatten().any(|x| x["outbound"] == json!(SINK_TAG)) {
         obs.push(json!({"type": "direct", "tag": SINK_TAG}));
@@ -1398,6 +1505,25 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
         reasons.insert(0, None);
         reasons.insert(0, Some(Reason::Off));
     }
+    if let Some(ia) = ip_auto {
+        // the measuring probe: each account goes out its exit, nothing else (first, before every other rule)
+        let rules = r["rules"].as_array_mut().unwrap();
+        rules.insert(0, json!({"inbound": [PROBE_TAG], "action": "reject"}));
+        reasons.insert(0, None);
+        for e in auto_exits.iter().rev() {
+            rules.insert(
+                0,
+                json!({"inbound": [PROBE_TAG], "auth_user": [e.user], "action": "route", "outbound": e.tag}),
+            );
+            reasons.insert(0, None);
+        }
+        let id = st(&proxy["id"]);
+        let sets = r["rule_set"].as_array_mut().unwrap();
+        for e in &auto_exits {
+            sets.push(json!({"type": "local", "tag": e.set_tag, "format": "source",
+                "path": ip6_set_path(ia.dir, id, &e.set_tag)}));
+        }
+    }
     let mut endpoints: Vec<Value> = obs.iter().filter(|o| o["type"] == json!("wireguard")).cloned().collect();
     let ib_conf = inbound(&proxy["inbound"], env.cert)?;
     let ib_is_wg = ib_conf["type"] == json!("wireguard");
@@ -1408,9 +1534,15 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
     if plain.is_empty() {
         plain.push(json!({"type": "direct", "tag": "direct"}));
     }
+    let mut inbounds = if ib_is_wg { vec![] } else { vec![ib_conf] };
+    if let Some(ia) = ip_auto {
+        let users: Vec<Value> = auto_exits.iter().map(|e| json!({"username": e.user, "password": ia.secret})).collect();
+        inbounds.push(json!({"type": "socks", "tag": PROBE_TAG, "listen": "127.0.0.1", "listen_port": ia.probe_port,
+            "users": users}));
+    }
     let mut conf = obj(vec![
         ("log", json!({"level": "debug", "timestamp": false})),
-        ("inbounds", if ib_is_wg { json!([]) } else { json!([ib_conf]) }),
+        ("inbounds", Value::Array(inbounds)),
         ("outbounds", Value::Array(plain)),
         ("route", r),
         (
@@ -1539,6 +1671,7 @@ mod tests {
             exclude_paths: &[],
             bypass: &eps,
             app_switch: None,
+            ip_auto: None,
         };
         let (conf, _) = build(&proxy, &cfg, &env).unwrap();
         let obs = conf["outbounds"].as_array().unwrap();
@@ -1588,7 +1721,7 @@ mod tests {
                         "outbound": ob(json!({"type": "direct", "ip_version": "ipv4"}))}],
         });
         let cfg = Value::Object(crate::config::resolve(&proxy, &crate::config::global_defaults()));
-        let (r, reasons) = route(&proxy, &cfg, "B", &[], &[("d".into(), "r0_".into())], &[]).unwrap();
+        let (r, reasons) = route(&proxy, &cfg, "B", &[], &[("d".into(), "r0_".into())], &[], false).unwrap();
         let rules = r["rules"].as_array().unwrap();
         assert_eq!(rules.len(), reasons.len());
         let at = rules.iter().position(|x| x["outbound"] == json!("r0_0")).unwrap();
@@ -1598,10 +1731,40 @@ mod tests {
         assert_eq!(rules[at - 1]["domain"], json!(["a.com"]));
         // the default exit (automatic): IPv4 first, last
         assert_eq!(rules.last().unwrap(), &json!({"action": "resolve", "strategy": "prefer_ipv4"}));
+        // automatic with the rule-sets: IPv4 first, then (a later resolve wins) IPv6 first for the names in its set
+        let mut auto = proxy.clone();
+        auto["routes"][0]["outbound"] = ob(json!({"type": "direct", "interface": "@bypass:vm"}));
+        let exits = auto_ip_exits(&auto);
+        assert_eq!(
+            exits.iter().map(|e| (e.tag.as_str(), e.leaf.as_str())).collect::<Vec<_>>(),
+            [("out0", "out0"), ("r0_0", "bypass:vm")]
+        );
+        assert_eq!(exits[1].way, "@bypass:vm|");
+        let (r3, _) = route(&auto, &cfg, "B", &[], &[("d".into(), "r0_".into())], &[], true).unwrap();
+        let rules = r3["rules"].as_array().unwrap();
+        let at = rules.iter().position(|x| x["outbound"] == json!("r0_0")).unwrap();
+        assert_eq!(
+            (rules[at - 2]["strategy"].clone(), rules[at - 2]["domain"].clone()),
+            (json!("prefer_ipv4"), json!(["a.com"]))
+        );
+        assert_eq!(rules[at - 1]["strategy"], json!("prefer_ipv6"));
+        assert_eq!(rules[at - 1]["rules"], json!([{"domain": ["a.com"]}, {"rule_set": ["ip6_1"]}]));
+        let n = rules.len();
+        assert_eq!(rules[n - 2], json!({"action": "resolve", "strategy": "prefer_ipv4"}));
+        assert_eq!(rules[n - 1], json!({"rule_set": ["ip6_0"], "action": "resolve", "strategy": "prefer_ipv6"}));
+        // fixed choices: no rule-set
+        let mut fixed = proxy.clone();
+        fixed["outbound"] = ob(json!({"type": "direct", "ip_version": "prefer_ipv6"}));
+        assert!(auto_ip_exits(&fixed).is_empty());
+        let (r4, _) = route(&fixed, &cfg, "B", &[], &[("d".into(), "r0_".into())], &[], true).unwrap();
+        assert_eq!(
+            r4["rules"].as_array().unwrap().last().unwrap(),
+            &json!({"action": "resolve", "strategy": "prefer_ipv6"})
+        );
         // a proxy exit: no lookup here
         let mut p2 = proxy.clone();
         p2["outbound"] = ob(json!({"type": "socks5", "host": "10.0.0.1", "port": 1}));
-        let (r2, _) = route(&p2, &cfg, "B", &[], &[("d".into(), "r0_".into())], &[]).unwrap();
+        let (r2, _) = route(&p2, &cfg, "B", &[], &[("d".into(), "r0_".into())], &[], false).unwrap();
         assert_ne!(r2["rules"].as_array().unwrap().last().unwrap()["action"], json!("resolve"));
     }
 

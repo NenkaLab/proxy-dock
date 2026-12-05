@@ -693,6 +693,7 @@ fn tun_card_dns_answers_pass_sing_box_check() {
             rulesets: &[],
             exclude_paths: &[],
             app_switch: Some(true),
+            ip_auto: None,
             bypass: &[],
         };
         let (conf, _) = singbox::compile::build(&p, &cfg, &env).unwrap();
@@ -909,6 +910,7 @@ fn dns_block_configs_pass_sing_box_check() {
             rulesets: &[],
             exclude_paths: &[],
             app_switch: Some(true),
+            ip_auto: None,
             bypass: &[],
         };
         let (conf, _) = singbox::compile::build(&p, &cfg, &env).unwrap();
@@ -922,4 +924,99 @@ fn dns_block_configs_pass_sing_box_check() {
         let out = std::process::Command::new(&exe).arg("check").arg("-c").arg(&path).output().unwrap();
         assert!(out.status.success(), "case {k}: {}\n{conf}", String::from_utf8_lossy(&out.stderr));
     }
+}
+
+/// A Direct exit with the automatic IP version: a site that answers on IPv6 only gets measured through the card's
+/// probe and goes into the exit's rule-set (IPv6 first); the probe's own connections stay out of the card's log;
+/// the results are kept hashed; stopping removes the rule-set.
+#[test]
+fn direct_auto_ip_version_measures_through_its_exit() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    // a server on ::1 only (127.0.0.1 refuses the same port)
+    let Ok(l6) = TcpListener::bind("[::1]:0") else {
+        eprintln!("no IPv6 loopback: skipped");
+        return;
+    };
+    let site = l6.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in l6.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut s = s;
+                let mut buf = [0u8; 64];
+                while let Ok(n) = s.read(&mut buf) {
+                    if n == 0 || s.write_all(&buf[..n]).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    if TcpStream::connect(("127.0.0.1", site)).is_ok() {
+        eprintln!("the IPv4 port is taken: skipped");
+        return;
+    }
+    use std::net::ToSocketAddrs;
+    if !("localhost", site).to_socket_addrs().is_ok_and(|mut a| a.any(|a| a.is_ipv6())) {
+        eprintln!("localhost has no IPv6 address here: skipped");
+        return;
+    }
+    let dir = temp_dir("ipver");
+    let port = free_port();
+    let p = card(json!({"type": "socks5", "host": "127.0.0.1", "port": port}), json!({"type": "direct"}));
+    let glob = config::validate_global(&json!({}));
+    let (hooks, log, _) = Log::hooks();
+    let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+    let set = dir.join("card1-ip6_0.json");
+    assert!(set.is_file(), "the rule-set is written before sing-box starts");
+    let conf: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("card1.json")).unwrap()).unwrap();
+    let probe = conf["inbounds"].as_array().unwrap().iter().find(|i| i["tag"] == json!("ipprobe")).cloned().unwrap();
+    assert_eq!(probe["listen"], json!("127.0.0.1"));
+    assert_eq!(probe["users"][0]["username"], json!("p0"));
+
+    // the card's own connection by name: it works (IPv4 first, then IPv6) and has the name measured
+    let mut s = socks5_domain(port, "localhost", site).expect("through the card");
+    s.write_all(b"hi").unwrap();
+    // (the reply's bound address may be IPv6: the helper read 10 bytes of it, the rest comes first)
+    let mut got = vec![];
+    let mut buf = [0u8; 64];
+    while !got.ends_with(b"hi") {
+        let n = s.read(&mut buf).unwrap();
+        assert!(n > 0 && got.len() < 64, "{got:?}");
+        got.extend_from_slice(&buf[..n]);
+    }
+    let until = Instant::now() + Duration::from_secs(30);
+    let names = || -> Value {
+        serde_json::from_str::<Value>(&std::fs::read_to_string(&set).unwrap_or_default()).unwrap_or(Value::Null)
+            ["rules"][0]["domain"]
+            .clone()
+    };
+    while names() != json!(["localhost"]) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(names(), json!(["localhost"]), "IPv6 won: the name is looked up IPv6 first now");
+    // the probe went to the addresses: none of that in the card's log
+    let lines = log.0.lock().unwrap().clone();
+    assert!(
+        !lines.iter().any(|(_, m)| m.contains(&format!("[::1]:{site}")) || m.contains(&format!("127.0.0.1:{site}"))),
+        "{lines:?}"
+    );
+    drop(s);
+    engine.stop();
+    assert!(!set.exists(), "the rule-set goes with the card");
+    // (next to the run folder of the first card that measured in this process: the temp folder here, never the
+    // user's settings folder)
+    let db = std::env::temp_dir().join("ipversion.json");
+    let saved = std::fs::read_to_string(&db).expect("results saved");
+    assert!(!saved.contains("localhost"), "only hashes are kept: {saved}");
+    let v: Value = serde_json::from_str(&saved).unwrap();
+    assert!(
+        v["sites"].as_object().unwrap().values().any(|r| r["p"] == json!(6) && r["a"].is_null() && r["b"].is_u64()),
+        "{saved}"
+    );
+    let _ = std::fs::remove_file(&db);
+    let _ = std::fs::remove_dir_all(&dir);
 }
