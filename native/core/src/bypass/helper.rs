@@ -9,6 +9,11 @@
 //!   its address, give its SOCKS5 server a new random account and open a 127.0.0.1 relay port to it
 //! * `stop {name}`, `status {name}`, `remove {name}` (also the switch when ProxyDock made it and nothing else uses
 //!   it), `quit`
+//! * `renew {name, net}`: set the running VM's address again (DHCP asks anew), relay and account unchanged
+//! * `restart {name, net}`: power the VM off and start it again on a fresh disk, keeping its relay port and account
+//!   (the cards that use it go on without a restart)
+//!
+//! While a request runs the helper may send `{"progress": "..."}` lines (what it is doing) before the reply.
 //!
 //! Everything goes through PowerShell's Hyper-V module with every value quoted as a PowerShell literal. When the
 //! connection closes (ProxyDock quit or crashed) the helper stops the VMs it started and exits.
@@ -17,7 +22,18 @@ use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
+
+/// where [`progress`] lines go (the connection to ProxyDock while a request runs)
+static PROGRESS: Mutex<Option<TcpStream>> = Mutex::new(None);
+
+/// Tell ProxyDock what the current request is doing (a `{"progress": ...}` line before its reply).
+pub fn progress(text: &str) {
+    if let Some(w) = PROGRESS.lock().unwrap().as_mut() {
+        let _ = w.write_all(format!("{}\n", json!({"progress": text})).as_bytes());
+    }
+}
 
 /// the first command line argument of the helper mode
 pub const ARG: &str = "--bypass-helper";
@@ -111,7 +127,10 @@ fn serve(sock: TcpStream, dir: PathBuf) {
         if req["op"] == json!("quit") {
             break;
         }
-        let reply = match h.handle(&req) {
+        *PROGRESS.lock().unwrap() = w.try_clone().ok();
+        let result = h.handle(&req);
+        *PROGRESS.lock().unwrap() = None;
+        let reply = match result {
             Ok(mut v) => {
                 v["ok"] = json!(true);
                 v
@@ -146,6 +165,10 @@ mod imp {
     struct Relay {
         port: u16,
         stop: Arc<AtomicBool>,
+        /// the VM it reaches and the account its SOCKS5 server asks for (kept over a renew or a restart)
+        vm_id: String,
+        user: String,
+        pass: String,
     }
 
     impl Drop for Relay {
@@ -181,6 +204,8 @@ mod imp {
                 }
                 "status" => self.status(&name),
                 "remove" => self.remove(&name),
+                "renew" => self.renew(&name, &req["net"]),
+                "restart" => self.restart(&name, &req["net"]),
                 op => Err(format!("unknown request {op:?}")),
             }
         }
@@ -247,6 +272,52 @@ Write-Output $sw.Name
         }
 
         fn start(&mut self, name: &str, net: &Value) -> Result<Value, String> {
+            let (id, status) = self.boot(name, net)?;
+            let user = crate::singbox::process::random_hex(12);
+            let pass = crate::singbox::process::random_hex(24);
+            set_auth(&id, &user, &pass)?;
+            self.started.remove(name);
+            let relay = relay(id.clone(), user.clone(), pass.clone())?;
+            let port = relay.port;
+            self.started.insert(name.to_string(), relay);
+            Ok(json!({"port": port, "user": user, "pass": pass, "vm_id": id, "status": status}))
+        }
+
+        /// The address again (`net`: DHCP asks anew; a fixed one is set again), the VM left running.
+        fn renew(&mut self, name: &str, net: &Value) -> Result<Value, String> {
+            let id = self.started.get(name).map(|r| r.vm_id.clone()).ok_or_else(|| tr("The VM is not running"))?;
+            super::progress(&tr("Asking for an address again..."));
+            let r = agent(&id, net)?;
+            if r["ok"] != json!(true) {
+                return Err(r["error"].as_str().unwrap_or("network").to_string());
+            }
+            let status = wait_address(&id, Duration::from_secs(30))?;
+            Ok(json!({"status": status}))
+        }
+
+        /// Off and on again on a fresh disk; the relay port and the account stay, so its cards go on as they were.
+        fn restart(&mut self, name: &str, net: &Value) -> Result<Value, String> {
+            let (old_id, user, pass) = match self.started.get(name) {
+                Some(r) => (r.vm_id.clone(), r.user.clone(), r.pass.clone()),
+                None => return Err(tr("The VM is not running")),
+            };
+            super::progress(&tr("Turning the VM off..."));
+            self.power_off(name);
+            let (id, status) = self.boot(name, net)?;
+            set_auth(&id, &user, &pass)?;
+            if id != old_id {
+                // (made anew meanwhile: the relay must reach the new one)
+                self.started.remove(name);
+                let relay = relay(id.clone(), user, pass)?;
+                self.started.insert(name.to_string(), relay);
+            }
+            let port = self.started.get(name).map(|r| r.port);
+            Ok(json!({"port": port, "status": status}))
+        }
+
+        /// Start the VM when it is not running (on a fresh disk), wait for pd-agent and give it its address;
+        /// returns its id and pd-agent's status.
+        fn boot(&mut self, name: &str, net: &Value) -> Result<(String, Value), String> {
             let Some((id, state)) = self.vm(name)? else {
                 return Err(tr("The direct line VM is not prepared yet (Settings > Direct line)"));
             };
@@ -254,6 +325,7 @@ Write-Output $sw.Name
                 if state != "Off" {
                     powershell(&format!("Stop-VM -Name {} -TurnOff -Force", q(&vm_name(name))))?;
                 }
+                super::progress(&tr("Starting the VM..."));
                 // a fresh differencing disk every start: the image is never written, and a newer image is picked
                 // up without anything left over from the old one
                 let disk = disk_path(&self.dir, name);
@@ -272,6 +344,7 @@ Start-VM -VM $vm
                     base = q(&base_path(&self.dir).display().to_string()),
                 ))?;
             }
+            super::progress(&tr("Waiting for the VM to answer..."));
             let until = Instant::now() + Duration::from_secs(60);
             loop {
                 let e = match agent(&id, &json!({"op": "status"})) {
@@ -289,51 +362,17 @@ Start-VM -VM $vm
                     return Err(r["error"].as_str().unwrap_or("network").to_string());
                 }
             }
-            // an address (DHCP may take a few seconds)
-            let until = Instant::now() + Duration::from_secs(40);
-            let status = loop {
-                let r = agent(&id, &json!({"op": "status"}))?;
-                if r["status"]["ip"].is_string()
-                    && r["status"]["gateway"].is_string()
-                    && r["status"]["singbox"] == json!(true)
-                {
-                    break r["status"].clone();
-                }
-                if Instant::now() > until {
-                    let why = r["status"]["error"].as_str().map(String::from).unwrap_or_else(|| {
-                        if r["status"]["link"] == json!(false) {
-                            tr("the network card has no connection")
-                        } else {
-                            tr("no address from DHCP")
-                        }
-                    });
-                    return Err(tr("The direct line VM got no network: {e}").replace("{e}", &why));
-                }
-                std::thread::sleep(Duration::from_millis(500));
-            };
-            let user = crate::singbox::process::random_hex(12);
-            let pass = crate::singbox::process::random_hex(24);
-            let r = agent(&id, &json!({"op": "socks_auth", "user": user, "pass": pass}))?;
-            if r["ok"] != json!(true) {
-                return Err(r["error"].as_str().unwrap_or("socks_auth").to_string());
-            }
-            // (sing-box in the VM restarts with the account: wait until it runs again)
-            let until = Instant::now() + Duration::from_secs(10);
-            while Instant::now() < until {
-                std::thread::sleep(Duration::from_millis(300));
-                if agent(&id, &json!({"op": "status"})).is_ok_and(|r| r["status"]["singbox"] == json!(true)) {
-                    break;
-                }
-            }
-            self.started.remove(name);
-            let relay = relay(id.clone())?;
-            let port = relay.port;
-            self.started.insert(name.to_string(), relay);
-            Ok(json!({"port": port, "user": user, "pass": pass, "vm_id": id, "status": status}))
+            let status = wait_address(&id, Duration::from_secs(40))?;
+            Ok((id, status))
         }
 
         fn stop(&mut self, name: &str) {
             self.started.remove(name);
+            self.power_off(name);
+        }
+
+        /// the VM off (pd-agent asked first, then turned off); its relay is left alone
+        fn power_off(&mut self, name: &str) {
             let Ok(Some((id, state))) = self.vm(name) else { return };
             if state == "Off" {
                 return;
@@ -391,6 +430,50 @@ if ($switch -and $switch.StartsWith('ProxyDock (')) {{
         }
     }
 
+    /// Wait until pd-agent has an address, a gateway and its SOCKS5 server (DHCP may take a few seconds).
+    fn wait_address(id: &str, wait: Duration) -> Result<Value, String> {
+        super::progress(&tr("Getting an address..."));
+        let until = Instant::now() + wait;
+        loop {
+            let r = agent(id, &json!({"op": "status"}))?;
+            if r["status"]["ip"].is_string()
+                && r["status"]["gateway"].is_string()
+                && r["status"]["singbox"] == json!(true)
+            {
+                return Ok(r["status"].clone());
+            }
+            if Instant::now() > until {
+                let why = r["status"]["error"].as_str().map(String::from).unwrap_or_else(|| {
+                    if r["status"]["link"] == json!(false) {
+                        tr("the network card has no connection")
+                    } else {
+                        tr("no address from DHCP")
+                    }
+                });
+                return Err(tr("The direct line VM got no network: {e}").replace("{e}", &why));
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+
+    /// give pd-agent's SOCKS5 server its account and wait until it runs again with it
+    fn set_auth(id: &str, user: &str, pass: &str) -> Result<(), String> {
+        super::progress(&tr("Starting the VM's proxy..."));
+        let r = agent(id, &json!({"op": "socks_auth", "user": user, "pass": pass}))?;
+        if r["ok"] != json!(true) {
+            return Err(r["error"].as_str().unwrap_or("socks_auth").to_string());
+        }
+        // (sing-box in the VM restarts with the account: wait until it runs again)
+        let until = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(300));
+            if agent(id, &json!({"op": "status"})).is_ok_and(|r| r["status"]["singbox"] == json!(true)) {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     /// one request to pd-agent's control port
     fn agent(vm_id: &str, req: &Value) -> Result<Value, String> {
         let s = hvsock::connect_vm(vm_id, CONTROL_PORT, Duration::from_secs(3)).map_err(|e| e.to_string())?;
@@ -402,17 +485,18 @@ if ($switch -and $switch.StartsWith('ProxyDock (')) {{
     }
 
     /// 127.0.0.1:<port> -> the VM's data port, one Hyper-V socket per connection
-    fn relay(vm_id: String) -> Result<Relay, String> {
+    fn relay(vm_id: String, user: String, pass: String) -> Result<Relay, String> {
         let l = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         let port = l.local_addr().map_err(|e| e.to_string())?.port();
         l.set_nonblocking(true).map_err(|e| e.to_string())?;
         let stop = Arc::new(AtomicBool::new(false));
         let st = stop.clone();
+        let id = vm_id.clone();
         std::thread::spawn(move || {
             while !st.load(Ordering::SeqCst) {
                 match l.accept() {
                     Ok((c, _)) => {
-                        let id = vm_id.clone();
+                        let id = id.clone();
                         std::thread::spawn(move || pipe_to_vm(c, &id));
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -422,7 +506,7 @@ if ($switch -and $switch.StartsWith('ProxyDock (')) {{
                 }
             }
         });
-        Ok(Relay { port, stop })
+        Ok(Relay { port, stop, vm_id, user, pass })
     }
 
     fn pipe_to_vm(c: TcpStream, vm_id: &str) {

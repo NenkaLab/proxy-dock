@@ -44,7 +44,7 @@ static PROC_ERR: LazyLock<Regex> = LazyLock::new(|| {
 static AUTH_USER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"authentication failed, username=(.*?), password=").unwrap());
 static OPEN_FAIL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^connection: open (?:packet )?connection to (\S+) using outbound/[\w-]+\[[^\]]*\]: (.*)$").unwrap()
+    Regex::new(r"^connection: open (?:packet )?connection to (\S+) using outbound/[\w-]+\[([^\]]*)\]: (.*)$").unwrap()
 });
 // (a refused connection: "=> reject", "=> reject(drop)"; one a Block exit answers in its own way (FIN, tarpit, TLS,
 // HTTP): "=> route(sink...)")
@@ -915,7 +915,14 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
         return;
     }
     if let Some(c) = OPEN_FAIL.captures(msg) {
-        let (dest, err) = (c[1].to_string(), c[2].to_string());
+        let (dest, tag, err) = (c[1].to_string(), c[2].to_string(), c[3].to_string());
+        // (through a direct line VM: the watchdog counts what points at the VM, and says what it found)
+        let vm = crate::bypass::health::instance_of_tag(&tag);
+        if let Some(n) = &vm
+            && crate::bypass::health::is_vm_fault(&err)
+        {
+            crate::bypass::health::note_failure(n);
+        }
         {
             let mut st = shared.state.lock().unwrap();
             st.stats.failed += 1;
@@ -925,6 +932,8 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
             format!(" - {}", tr("the chosen network interface does not exist (renamed or removed?)"))
         } else if err.contains("unreachable network") || err.contains("network is unreachable") {
             format!(" - {}", tr("the chosen network interface may be disconnected"))
+        } else if let Some(n) = &vm {
+            crate::bypass::health::hint(n)
         } else {
             String::new()
         };
@@ -1156,6 +1165,10 @@ mod tests {
         let e = PROC_ERR.captures("inbound/socks[in]: process connection from 10.0.0.9:5000: socks5: authentication failed, username=bob, password=x").unwrap();
         assert_eq!(&e[1], "10.0.0.9:5000");
         assert_eq!(&AUTH_USER.captures(&e[2]).unwrap()[1], "bob");
+        let f = OPEN_FAIL
+            .captures("connection: open connection to [1.2.3.4,::1] using outbound/socks[bypass:DirectLink]: socks5: request rejected, code=4")
+            .unwrap();
+        assert_eq!((&f[1], &f[2], &f[3]), ("[1.2.3.4,::1]", "bypass:DirectLink", "socks5: request rejected, code=4"));
         assert_eq!(hide_secrets("a password=hunter2 b"), "a password=*** b");
         assert_eq!(py_repr("bob"), "'bob'");
         assert_eq!(py_repr("o'k"), "\"o'k\"");

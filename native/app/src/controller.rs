@@ -289,6 +289,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         bypass_adapters: vec![],
         bypass_working: false,
         bypass_progress: String::new(),
+        bypass_health_rev: 0,
         fw_busy: false,
         engines: None,
         update: UpdateState { next_check: Some(Instant::now() + UPDATE_FIRST), ..Default::default() },
@@ -375,6 +376,8 @@ struct Controller {
     bypass_adapters: Vec<String>,
     bypass_working: bool,
     bypass_progress: String,
+    /// the direct line watchdog's revision last sent to the window
+    bypass_health_rev: u64,
     fw_busy: bool,
     /// the About page's engines: [name, program, version] (None while they are being asked)
     engines: Option<Vec<Value>>,
@@ -612,6 +615,8 @@ impl Controller {
                     "dns": i.dns, "ready": i.consented(), "enabled": i.enabled,
                     "in_use": hub.as_ref().map_or(0, |h| h.in_use(&i.name)),
                     "running": hub.as_ref().is_some_and(|h| h.running(&i.name)),
+                    "auto_recover": i.auto_recover,
+                    "health": bypass::health::to_json(&i.name),
                 })
             })
             .collect();
@@ -763,6 +768,18 @@ impl Controller {
             }
             "bypass_keep" => {
                 store.keep_running = v["on"] == json!(true);
+            }
+            "bypass_auto" => {
+                if store.get(&name).is_none() {
+                    return;
+                }
+                inst.auto_recover = v["on"] == json!(true);
+                store.put(inst);
+            }
+            // "Check now": the watchdog looks at it at once (the window shows what it finds)
+            "bypass_check" => {
+                bypass::health::check_now(&name);
+                return;
             }
             "bypass_add" => {
                 if name.is_empty() {
@@ -2836,7 +2853,7 @@ impl Controller {
             "startup" | "startup_hidden" | "pc_off" | "pc_restore" | "firewall" | "set_switch" | "set_flag"
             | "select_member" => self.platform_command(v),
             "bypass_refresh" | "bypass_keep" | "bypass_add" | "bypass_set" | "bypass_prepare" | "bypass_remove"
-            | "bypass_enable" => self.bypass_command(v),
+            | "bypass_enable" | "bypass_auto" | "bypass_check" => self.bypass_command(v),
             "home_power" => self.home_power(v["on"] == json!(true)),
             // "Restart now" (a new app scale: the window opens again) / the whole app
             "restart" => {
@@ -3249,6 +3266,15 @@ impl Controller {
             if proxydock_core::update::due(&self.glob, unix) {
                 self.check_update(false);
             }
+        }
+        // the direct line watchdog: what it did goes to the log, a changed state to the window
+        for (level, m) in proxydock_core::bypass::health::take_logs() {
+            self.app_log(level, &m);
+        }
+        let rev = proxydock_core::bypass::health::revision();
+        if rev != self.bypass_health_rev {
+            self.bypass_health_rev = rev;
+            self.send_settings();
         }
         let point = self.stat_tick();
         // the tray icon's tooltip (Python `_tick`)

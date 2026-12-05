@@ -5865,6 +5865,12 @@ fn show_bypass(app: &App, v: &Value) {
                 in_use: i["in_use"].as_i64().unwrap_or(0) as i32,
                 enabled: i["enabled"] != json!(false),
                 running: i["running"] == json!(true),
+                state: SharedString::from(i["health"]["state"].as_str().unwrap_or("off")),
+                state_text: SharedString::from(i["health"]["state_text"].as_str().unwrap_or("")),
+                tone: SharedString::from(i["health"]["tone"].as_str().unwrap_or("off")),
+                step: SharedString::from(i["health"]["step"].as_str().unwrap_or("")),
+                details: SharedString::from(i["health"]["details"].as_str().unwrap_or("")),
+                auto_recover: i["auto_recover"] != json!(false),
             }
         })
         .collect();
@@ -5919,6 +5925,9 @@ fn bypass_labels(app: &App) {
         consent_title: t("An exit that does not go through the VPN"),
         consent_check: t("I understand the above and agree that I am responsible for what follows"),
         consent_create: t("Create"),
+        auto_recover: t("Recover automatically"),
+        auto_recover_desc: t("When the VM stops reaching the internet, ask the router for an address again, then restart the VM (at most 3 times an hour). Cards that use it keep running"),
+        check_now: t("Check now"),
     });
 }
 
@@ -5953,6 +5962,10 @@ fn bypass_callbacks(app: &App, send: impl Fn(Value) + Clone + 'static) {
     bp.on_set_keep(move |on| s(json!({"cmd": "bypass_keep", "on": on})));
     let s = send.clone();
     bp.on_set_enabled(move |name, on| s(json!({"cmd": "bypass_enable", "name": name.as_str(), "on": on})));
+    let s = send.clone();
+    bp.on_set_auto_recover(move |name, on| s(json!({"cmd": "bypass_auto", "name": name.as_str(), "on": on})));
+    let s = send.clone();
+    bp.on_check(move |name| s(json!({"cmd": "bypass_check", "name": name.as_str()})));
     let s = send.clone();
     app.global::<Home>().on_power(move |on| s(json!({"cmd": "home_power", "on": on})));
     bp.on_refresh(move || send(json!({"cmd": "bypass_refresh"})));

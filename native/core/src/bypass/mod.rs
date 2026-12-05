@@ -12,6 +12,7 @@
 //! * A card's sing-box reaches its VM as a `socks` outbound (UDP over TCP) on that port, with an account the VM
 //!   asks for, so no other program on the PC can use the way out.
 
+pub mod health;
 pub mod helper;
 pub mod hub;
 #[cfg(windows)]
@@ -123,6 +124,8 @@ pub struct Instance {
     pub consent: Option<Consent>,
     /// the user's on/off switch: off = the VM is stopped and no card may use it
     pub enabled: bool,
+    /// the watchdog may ask for the address again and restart the VM when it stops working ([`health`])
+    pub auto_recover: bool,
 }
 
 impl Instance {
@@ -137,6 +140,7 @@ impl Instance {
             dns: String::new(),
             consent: None,
             enabled: true,
+            auto_recover: true,
         }
     }
 
@@ -159,6 +163,7 @@ impl Instance {
         let mut v = json!({
             "name": self.name, "adapter": self.adapter, "memory_mb": self.memory_mb, "ip_mode": self.ip_mode,
             "address": self.address, "gateway": self.gateway, "dns": self.dns, "enabled": self.enabled,
+            "auto_recover": self.auto_recover,
         });
         if let Some(c) = &self.consent {
             v["consent"] = json!({"time": c.time, "adapter": c.adapter});
@@ -186,6 +191,7 @@ impl Instance {
             dns: s("dns"),
             consent,
             enabled: v.get("enabled").and_then(Value::as_bool).unwrap_or(true),
+            auto_recover: v.get("auto_recover").and_then(Value::as_bool).unwrap_or(true),
         })
     }
 }

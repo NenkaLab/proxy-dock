@@ -2284,6 +2284,15 @@ export struct BypassItem {
     // the user's switch (off: stopped, no card may use it) and whether it runs now
     enabled: bool,
     running: bool,
+    // the watchdog's view: state key ("healthy", "gateway_down", ...), in words, its tone ("good" / "warn" / "bad" /
+    // "busy" / "off"), what a start or a recovery is doing (or why it stopped), the details (lines)
+    state: string,
+    state-text: string,
+    tone: string,
+    step: string,
+    details: string,
+    // the watchdog may ask for the address again and restart the VM
+    auto-recover: bool,
 }
 export struct BypassText {
     title: string, intro: string, adapter: string, adapter-desc: string, memory: string, memory-desc: string,
@@ -2291,6 +2300,7 @@ export struct BypassText {
     save-ip: string, prepare: string, reprepare: string, remove: string, ready: string, not-ready: string,
     in-use: string, keep: string, keep-desc: string, vm-on: string, vm-on-desc: string, running: string, add-title: string, add-desc: string, add: string,
     name-hint: string, consent-title: string, consent-check: string, consent-create: string,
+    auto-recover: string, auto-recover-desc: string, check-now: string,
 }
 export global Bypass {
     in property <BypassText> text;
@@ -2320,7 +2330,63 @@ export global Bypass {
     callback add(string);
     callback set-keep(bool);
     callback set-enabled(string, bool);
+    callback set-auto-recover(string, bool);
+    // the watchdog looks at it now
+    callback check(string);
     callback refresh();
+}
+
+// a direct line VM's state: an icon and its words in the tone's colour, what it is doing, the details under it
+component BypassStatus inherits HorizontalLayout {
+    in property <BypassItem> item;
+    in property <bool> narrow;
+    callback check();
+    property <color> tint: item.tone == "good" ? (M3.dark ? #6ccb5f : #107c10)
+        : item.tone == "warn" ? (M3.dark ? #e8b339 : #9a6700)
+        : item.tone == "bad" ? M3.error : item.tone == "busy" ? M3.primary : M3.on-surface-variant;
+    spacing: 12px;
+    Image {
+        y: 2px;
+        width: 22px;
+        height: 22px;
+        source: item.tone == "good" ? @image-url("icons/check.svg")
+            : item.tone == "busy" ? @image-url("icons/sync.svg")
+            : item.tone == "off" ? @image-url("icons/power_settings_new.svg") : @image-url("icons/warning.svg");
+        colorize: root.tint;
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 4px;
+        Text {
+            text: item.state-text;
+            font-size: 16px * Type.scale;
+            font-weight: 600;
+            color: root.tint;
+            wrap: word-wrap;
+        }
+        if item.step != "": Text {
+            text: item.step;
+            font-size: 14px * Type.scale;
+            color: item.tone == "busy" ? M3.primary : M3.on-surface;
+            wrap: word-wrap;
+        }
+        if item.details != "": Text {
+            text: item.details;
+            font-size: 13px * Type.scale;
+            color: M3.on-surface-variant;
+            wrap: word-wrap;
+        }
+    }
+    VerticalLayout {
+        alignment: start;
+        AppButton {
+            // (narrow: the icon alone)
+            text: root.narrow ? "" : Bypass.text.check-now;
+            icon: @image-url("icons/network_check.svg");
+            enabled: item.running && item.tone != "busy";
+            clicked => { root.check(); }
+        }
+    }
 }
 
 // a theme colour choice: a filled circle (a ring and a check when chosen), an optional icon and a label under it
@@ -2680,6 +2746,21 @@ component SettingsBypass inherits VerticalLayout {
     for item in Bypass.items: SettingsSection {
         title: item.label + " · " + (!item.ready ? Bypass.text.not-ready : item.running ? Bypass.text.running : Bypass.text.ready)
             + (item.in-use > 0 ? " · " + Bypass.text.in-use : "");
+        if item.ready: SettingTile {
+            BypassStatus {
+                item: item;
+                narrow: root.width < 560px;
+                check => { Bypass.check(item.name); }
+            }
+        }
+        SettingRow {
+            label: Bypass.text.auto-recover;
+            desc: Bypass.text.auto-recover-desc;
+            AppSwitch {
+                checked: item.auto-recover;
+                toggled => { Bypass.set-auto-recover(item.name, self.checked); }
+            }
+        }
         SettingRow {
             label: Bypass.text.vm-on;
             desc: Bypass.text.vm-on-desc;
@@ -2945,7 +3026,8 @@ component HomePage inherits VerticalLayout {
         for item in Bypass.items: SettingRow {
             label: item.label;
             desc: !item.ready ? Home.text.vm-not-ready : !item.enabled ? Home.text.vm-off
-                : item.running ? Home.text.vm-running + (item.in-use > 0 ? " · " + Home.text.used-by + " " + item.in-use : "")
+                : item.running ? (item.state == "healthy" ? Home.text.vm-running : item.state-text)
+                    + (item.in-use > 0 ? " · " + Home.text.used-by + " " + item.in-use : "")
                 : Home.text.vm-idle;
             AppSwitch {
                 enabled: item.ready && Bypass.available && !Bypass.working;

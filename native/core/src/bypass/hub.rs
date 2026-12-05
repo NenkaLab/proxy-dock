@@ -114,6 +114,7 @@ impl Hub {
 
     /// one request to the helper (started first when needed); Err = the helper's message
     fn request(&mut self, req: Value) -> Result<Value, String> {
+        let name = req["name"].as_str().unwrap_or("").to_string();
         for attempt in 0..2 {
             if self.conn.is_none() {
                 self.launch_helper()?;
@@ -121,7 +122,17 @@ impl Hub {
             let c = self.conn.as_mut().unwrap();
             let sent = c.writer.write_all(format!("{req}\n").as_bytes());
             let mut line = String::new();
-            let read = sent.and_then(|_| c.reader.read_line(&mut line));
+            let mut read = sent.and_then(|_| c.reader.read_line(&mut line));
+            // (progress lines come first: what a start or a recovery is doing)
+            while let Ok(n) = read {
+                let v: Value = if n > 0 { serde_json::from_str(&line).unwrap_or(Value::Null) } else { Value::Null };
+                let Some(p) = v.get("progress").and_then(Value::as_str).filter(|_| v.get("ok").is_none()) else {
+                    break;
+                };
+                super::health::set_step(&name, p);
+                line.clear();
+                read = c.reader.read_line(&mut line);
+            }
             match read {
                 Ok(n) if n > 0 => {
                     let v: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
@@ -136,6 +147,7 @@ impl Hub {
                     self.conn = None;
                     self.used.clear();
                     self.manual.clear();
+                    super::health::all_stopped();
                     if attempt == 1 {
                         return Err(tr("The administrator helper stopped"));
                     }
@@ -169,17 +181,22 @@ impl Hub {
                 tr("The direct line VM \"{name}\" is switched off (Settings > Direct line)").replace("{name}", &label)
             );
         }
-        let r = self.request(json!({"op": "start", "name": name, "adapter": inst.adapter,
-            "memory_mb": inst.memory_mb, "net": inst.net_request()}))?;
+        super::health::starting(name);
+        let r = self
+            .request(json!({"op": "start", "name": name, "adapter": inst.adapter,
+                "memory_mb": inst.memory_mb, "net": inst.net_request()}))
+            .inspect_err(|e| super::health::failed_to_start(name, e))?;
         let ep = Endpoint {
             port: r["port"].as_u64().unwrap_or(0) as u16,
             user: r["user"].as_str().unwrap_or("").into(),
             pass: r["pass"].as_str().unwrap_or("").into(),
         };
         if ep.port == 0 {
+            super::health::failed_to_start(name, &tr("The administrator helper stopped"));
             return Err(tr("The administrator helper stopped"));
         }
         self.used.insert(name.to_string(), (1, ep.clone()));
+        super::health::started(name, &r["status"]);
         Ok(ep)
     }
 
@@ -194,6 +211,7 @@ impl Hub {
         if !Store::load().keep_running && self.conn.is_some() {
             let _ = self.request(json!({"op": "stop", "name": name}));
         }
+        super::health::stopped(name);
     }
 
     /// cards using it (the user's switch not counted)
@@ -223,6 +241,33 @@ impl Hub {
         if self.conn.is_some() {
             let _ = self.request(json!({"op": "stop", "name": name}));
         }
+        super::health::stopped(name);
+    }
+
+    /// the VMs held running now and where they are reached (the watchdog checks them)
+    pub fn held(&self) -> Vec<(String, Endpoint)> {
+        self.used.iter().map(|(n, (_, ep))| (n.clone(), ep.clone())).collect()
+    }
+
+    /// A held VM asks for its address again (`net`: the instance's `net_request`).
+    pub fn renew(&mut self, name: &str, net: &Value) -> Result<Value, String> {
+        if !self.used.contains_key(name) {
+            return Err(tr("The VM is not running"));
+        }
+        self.request(json!({"op": "renew", "name": name, "net": net}))
+    }
+
+    /// A held VM is restarted; its relay port and account stay (the helper keeps them).
+    pub fn restart(&mut self, name: &str, net: &Value) -> Result<Value, String> {
+        if !self.used.contains_key(name) {
+            return Err(tr("The VM is not running"));
+        }
+        let r = self.request(json!({"op": "restart", "name": name, "net": net}))?;
+        // (made anew meanwhile, so on another port: the cards' next start reaches it there)
+        if let (Some(port), Some((_, ep))) = (r["port"].as_u64(), self.used.get_mut(name)) {
+            ep.port = port as u16;
+        }
+        Ok(r)
     }
 
     /// Set up (or update) an instance: the image in place, then the switch and the VM. The caller saved the consent.
