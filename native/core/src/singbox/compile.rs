@@ -1179,6 +1179,19 @@ pub fn way_of_tag(proxy: &Value, tag: &str) -> Option<(String, bool)> {
     }
 }
 
+/// A Direct exit's IP version as a `resolve` strategy: the addresses its connections try (looked up again when
+/// already resolved, so an earlier lookup for IP rules does not decide it).
+pub fn ip_strategy(ob: &Value) -> Option<&'static str> {
+    if ob["type"] != json!("direct") {
+        return None;
+    }
+    Some(match ob["ip_version"].as_str() {
+        Some("ipv4") => "ipv4_only",
+        Some("ipv6") => "ipv6_only",
+        _ => "prefer_ipv4",
+    })
+}
+
 /// (route section, reasons): reasons[i] says what rule i blocks.
 pub fn route(
     proxy: &Value,
@@ -1271,9 +1284,13 @@ pub fn route(
         } else {
             let block = st(&r["block"]);
             let prefix = &route_tags.iter().find(|(b, _)| b == block).ok_or(BuildError::Missing(block.into()))?.1;
-            if dns_block && r["outbound"]["type"] == json!("direct") {
-                // a Direct exit looks the name up with the DNS block's rules first
-                add(with(rule.clone(), &[("action", json!("resolve"))]), None);
+            if let Some(s) = ip_strategy(&r["outbound"]) {
+                // a Direct exit looks the name up first: its IP version (and with a DNS block, its rules)
+                let mut x = with(rule.clone(), &[("action", json!("resolve")), ("strategy", json!(s))]);
+                if !dns_block && let Some(srv) = resolve.get("server") {
+                    x["server"] = srv.clone();
+                }
+                add(x, None);
             }
             rule["action"] = json!("route");
             rule["outbound"] = json!(format!("{prefix}0"));
@@ -1286,9 +1303,10 @@ pub fn route(
             add(x, Some(Reason::Rule("default".into())));
         }
     }
-    if race && ob["type"] == json!("direct") {
-        // a Direct exit would look the name up with the main server only: resolved through the race first
-        add(resolve.clone(), None);
+    if let Some(s) = ip_strategy(ob) {
+        // the Direct default exit: the name looked up with its IP version (and through the race when there is one,
+        // as it would ask the main server only)
+        add(with(resolve.clone(), &[("strategy", json!(s))]), None);
     }
     let mut sets = vec![json!({"type": "local", "tag": BANS_TAG, "format": "source", "path": bans_path})];
     let mut sorted = rulesets.to_vec();
@@ -1549,6 +1567,42 @@ mod tests {
         // an ordinary interface is still bind_interface
         let wifi = ob(json!({"type": "direct", "interface": "Wi-Fi", "via": null}));
         assert_eq!(outbounds(&wifi, "o").unwrap()[0]["bind_interface"], json!("Wi-Fi"));
+    }
+
+    #[test]
+    fn direct_ip_versions() {
+        let ob = |v: Value| {
+            let mut m = crate::config::outbound_defaults();
+            m.extend(v.as_object().unwrap().clone());
+            Value::Object(crate::config::validate_outbound(&Value::Object(m)))
+        };
+        // "auto" is left out of the saved block; other types never keep it
+        assert!(ob(json!({"type": "direct", "ip_version": "auto"})).get("ip_version").is_none());
+        assert_eq!(ob(json!({"type": "direct", "ip_version": "ipv6"}))["ip_version"], json!("ipv6"));
+        assert!(ob(json!({"type": "socks5", "ip_version": "ipv4"})).get("ip_version").is_none());
+        let proxy = json!({
+            "id": "p",
+            "inbound": Value::Object(crate::config::inbound_defaults()),
+            "outbound": ob(json!({"type": "direct"})),
+            "routes": [{"block": "d", "name": "r", "match": [{"domain": ["a.com"]}],
+                        "outbound": ob(json!({"type": "direct", "ip_version": "ipv4"}))}],
+        });
+        let cfg = Value::Object(crate::config::resolve(&proxy, &crate::config::global_defaults()));
+        let (r, reasons) = route(&proxy, &cfg, "B", &[], &[("d".into(), "r0_".into())], &[]).unwrap();
+        let rules = r["rules"].as_array().unwrap();
+        assert_eq!(rules.len(), reasons.len());
+        let at = rules.iter().position(|x| x["outbound"] == json!("r0_0")).unwrap();
+        // the rule's exit: looked up IPv4 only right before it
+        assert_eq!(rules[at - 1]["action"], json!("resolve"));
+        assert_eq!(rules[at - 1]["strategy"], json!("ipv4_only"));
+        assert_eq!(rules[at - 1]["domain"], json!(["a.com"]));
+        // the default exit (automatic): IPv4 first, last
+        assert_eq!(rules.last().unwrap(), &json!({"action": "resolve", "strategy": "prefer_ipv4"}));
+        // a proxy exit: no lookup here
+        let mut p2 = proxy.clone();
+        p2["outbound"] = ob(json!({"type": "socks5", "host": "10.0.0.1", "port": 1}));
+        let (r2, _) = route(&p2, &cfg, "B", &[], &[("d".into(), "r0_".into())], &[]).unwrap();
+        assert_ne!(r2["rules"].as_array().unwrap().last().unwrap()["action"], json!("resolve"));
     }
 
     #[test]

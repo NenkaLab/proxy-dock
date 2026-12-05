@@ -339,6 +339,12 @@ pub fn validate_outbound(raw: &Value) -> Map<String, Value> {
     if !(0..=65535).contains(&ob["port"].as_i64().unwrap_or(-1)) {
         ob.insert("port".into(), json!(0));
     }
+    // a Direct exit's IP version (Rust app only; "auto", the default, is left out)
+    if ob["type"] == json!("direct")
+        && let Some(v) = raw.get("ip_version").and_then(Value::as_str).filter(|v| IP_VERSIONS[1..].contains(v))
+    {
+        ob.insert("ip_version".into(), json!(v));
+    }
     // a Block exit's way of refusing (Rust app only; "reject", the default, is left out) and its settings
     if ob["type"] == json!("block") {
         if let Some(m) = raw.get("block_method").and_then(Value::as_str).filter(|m| BLOCK_METHODS.contains(m)) {
@@ -357,6 +363,9 @@ pub fn validate_outbound(raw: &Value) -> Map<String, Value> {
     }
     ob
 }
+
+/// the IP versions a Direct exit connects with: "auto" (both, IPv4 first), IPv4 only, IPv6 only
+pub const IP_VERSIONS: [&str; 3] = ["auto", "ipv4", "ipv6"];
 
 /// how a Block exit refuses besides the default (TCP reset, UDP ICMP unreachable). Connection: no answer at all,
 /// TCP closed with a FIN, TCP held open without a word (tarpit). DNS (a TUN card's lookups): "no such name", or

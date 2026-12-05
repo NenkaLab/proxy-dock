@@ -725,6 +725,18 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         );
     }
     b.push(field("iface.refresh", "Refresh the list", "", Kind::Button, json!(null), iface_shown));
+    b.push(field(
+        "outbound.ip_version",
+        "IP version",
+        "Which addresses of a site it connects to. Automatic: both, IPv4 first (no wait where the line has no IPv6, as a Direct line VM)",
+        choice(&[
+            ("auto", tr("Automatic (IPv4 first)")),
+            ("ipv4", tr("IPv4 only")),
+            ("ipv6", tr("IPv6 only")),
+        ]),
+        json!(ob["ip_version"].as_str().unwrap_or("auto")),
+        ot == "direct",
+    ));
     let user_shown = matches!(ot, "http" | "https" | "socks4" | "socks5");
     b.add("username", "Upstream proxy account", "", Kind::Text, user_shown);
     b.add(
@@ -1719,6 +1731,14 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
                             o.remove("block_status");
                         }
                     }
+                }
+            }
+            ["outbound", "ip_version"] => {
+                let x = v.as_str().unwrap_or("");
+                if crate::config::IP_VERSIONS[1..].contains(&x) {
+                    n["outbound"]["ip_version"] = json!(x);
+                } else if let Some(o) = n["outbound"].as_object_mut() {
+                    o.remove("ip_version");
                 }
             }
             ["outbound", "block_alert"] => {

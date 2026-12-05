@@ -1319,5 +1319,8 @@
  "When the VM stops reaching the internet, ask the router for an address again, then restart the VM (at most 3 times an hour). Cards that use it keep running": "VM이 인터넷에 닿지 않으면 공유기에 주소를 다시 요청하고, 그래도 안 되면 VM을 재시작합니다 (1시간에 최대 3번). 이 VM을 쓰는 카드는 멈추지 않습니다",
  "Check now": "지금 확인",
  "Not running": "꺼짐",
- "Next restart in {time}": "{time} 후 다시 재시작"
+ "Next restart in {time}": "{time} 후 다시 재시작",
+ "IP version": "IP 버전",
+ "Which addresses of a site it connects to. Automatic: both, IPv4 first (no wait where the line has no IPv6, as a Direct line VM)": "사이트의 어떤 주소로 연결할지 정합니다. 자동: 둘 다 쓰되 IPv4를 먼저 시도합니다 (직결선 VM처럼 IPv6가 없는 회선에서도 기다리지 않음)",
+ "Automatic (IPv4 first)": "자동 (IPv4 우선)"
 }
