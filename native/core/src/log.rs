@@ -216,7 +216,7 @@ impl Masker {
         let path = dir.join(".mask-salt");
         let salt = std::fs::read_to_string(&path).ok().map(|s| s.trim().to_string()).filter(|s| s.len() >= 16);
         let salt = salt.unwrap_or_else(|| {
-            let s = crate::singbox::process::random_hex(16);
+            let s = crate::util::random_hex(16);
             let _ = std::fs::create_dir_all(dir);
             let _ = std::fs::write(&path, &s);
             s
@@ -229,7 +229,7 @@ impl Masker {
         let mut h = Sha256::new();
         h.update(self.salt.as_bytes());
         h.update(name.to_ascii_lowercase().as_bytes());
-        h.finalize().iter().take(3).map(|b| format!("{b:02x}")).collect()
+        crate::util::hex(&h.finalize()[..3])
     }
 
     pub fn line(&self, text: &str) -> String {

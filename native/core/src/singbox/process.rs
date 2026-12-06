@@ -11,11 +11,12 @@ use crate::i18n::tr;
 use crate::log::{Level, fmt_size};
 use crate::net::host_port;
 use crate::sync::Locked;
+use crate::util::{free_port, random_hex};
 use regex_lite::Regex;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -298,31 +299,6 @@ pub struct Engine {
     config_path: PathBuf,
     api: (u16, String),
     threads: Vec<std::thread::JoinHandle<()>>,
-}
-
-fn free_port() -> std::io::Result<u16> {
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
-}
-
-pub fn random_hex(bytes: usize) -> String {
-    random_bytes(bytes).iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// bytes from the system's secure random source
-pub fn random_bytes(bytes: usize) -> Vec<u8> {
-    let mut buf = vec![0u8; bytes];
-    #[cfg(windows)]
-    unsafe {
-        use windows_sys::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
-        BCryptGenRandom(std::ptr::null_mut(), buf.as_mut_ptr(), buf.len() as u32, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
-    }
-    #[cfg(not(windows))]
-    {
-        if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-            let _ = f.read_exact(&mut buf);
-        }
-    }
-    buf
 }
 
 #[cfg(windows)]

@@ -30,7 +30,7 @@ fn user_agent() -> String {
 }
 
 fn agent(timeout: Option<Duration>) -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(timeout).user_agent(user_agent()).build().into()
+    crate::http::agent(&user_agent(), timeout)
 }
 
 /// the agent of a download: no limit on the whole (a slow line takes long), but it must connect and answer in time
@@ -231,7 +231,7 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
         }
         h.update(&buf[..n]);
     }
-    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(crate::util::hex(&h.finalize()))
 }
 
 pub enum FetchError {
@@ -429,7 +429,7 @@ mod tests {
     #[test]
     fn download_checks_the_hash() {
         let file = vec![7u8; 300_000];
-        let hash: String = Sha256::digest(&file).iter().map(|b| format!("{b:02x}")).collect();
+        let hash = crate::util::hex(&Sha256::digest(&file));
         let name = "ProxyDock-9.0.0-windows-x64-setup.exe";
         let release = |port: u16| Release {
             version: "9.0.0".into(),

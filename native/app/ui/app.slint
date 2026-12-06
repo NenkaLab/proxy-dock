@@ -5707,20 +5707,19 @@ export component App inherits Window {
                                                     wrap: word-wrap;
                                                 }
                                             }
-                                            AppButton {
+                                            // (a system ProxyDock cannot set the proxy of: nothing to press)
+                                            if root.pc-state != "unsupported": AppButton {
                                                 y: (parent.height - self.height) / 2;
                                                 icon-only: card-list.visible-width < 560px;
                                                 text: root.t-pc-restore;
                                                 icon: @image-url("icons/undo.svg");
-                                                enabled: root.pc-state != "unsupported";
                                                 clicked => { root.pc-action("restore"); }
                                             }
-                                            AppButton {
+                                            if root.pc-state != "unsupported": AppButton {
                                                 y: (parent.height - self.height) / 2;
                                                 icon-only: card-list.visible-width < 560px;
                                                 text: root.t-pc-off;
                                                 icon: @image-url("icons/power_settings_new.svg");
-                                                enabled: root.pc-state != "unsupported";
                                                 clicked => { root.pc-action("off"); }
                                             }
                                         }

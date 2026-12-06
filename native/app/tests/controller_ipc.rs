@@ -174,13 +174,12 @@ fn editing_saves_and_applies() {
         std::thread::sleep(Duration::from_millis(100));
     }
 
-    // plain-text password of the hand-written file: sealed on load (Windows)
+    // plain-text password of the hand-written file: sealed on load (Windows DPAPI; elsewhere the settings key)
     let f = saved(&path);
     assert_eq!(f["version"], 3);
-    if cfg!(windows) {
-        assert!(f["graph"]["inbounds"][0]["inbound"].get("password").is_none());
-        assert!(f["graph"]["inbounds"][0]["inbound"]["password_dpapi"].as_str().unwrap().len() > 20);
-    }
+    let sealed = if cfg!(windows) { "password_dpapi" } else { "password_sealed" };
+    assert!(f["graph"]["inbounds"][0]["inbound"].get("password").is_none());
+    assert!(f["graph"]["inbounds"][0]["inbound"][sealed].as_str().unwrap().len() > 20);
 
     // moving: saved
     ipc::send(&mut w, &json!({"cmd": "move", "blocks": [{"key": "a1", "x": 33.5, "y": 44.0}]})).unwrap();

@@ -10,12 +10,13 @@
 //! included), and its Clash API gives the statistics, so only authentication lives in hysteria + ProxyDock.
 
 use super::guard;
-use super::process::{Engine, EngineEnv, Hooks, START_TIMEOUT, StartError, Stats, random_hex, start_error};
+use super::process::{Engine, EngineEnv, Hooks, START_TIMEOUT, StartError, Stats, start_error};
 use crate::config;
 use crate::i18n::tr;
 use crate::log::Level;
 use crate::net::host_port;
 use crate::sync::Locked;
+use crate::util::random_hex;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};

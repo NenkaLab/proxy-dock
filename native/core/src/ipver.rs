@@ -61,7 +61,7 @@ impl Db {
             std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
         let mut salt = v["salt"].as_str().unwrap_or("").to_string();
         if salt.len() < 16 {
-            salt = crate::singbox::process::random_hex(16);
+            salt = crate::util::random_hex(16);
         }
         let recs = v["sites"]
             .as_object()
@@ -125,7 +125,7 @@ pub fn site_key(salt: &str, way: &str, name: &str) -> String {
     h.update(way.as_bytes());
     h.update([0]);
     h.update(name.to_ascii_lowercase().as_bytes());
-    h.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect()
+    crate::util::hex(&h.finalize()[..16])
 }
 
 fn unix_now() -> u64 {
@@ -431,7 +431,7 @@ mod tests {
 
     #[test]
     fn rule_set_files() {
-        let dir = std::env::temp_dir().join(format!("pd-ipver-{}", crate::singbox::process::random_hex(4)));
+        let dir = std::env::temp_dir().join(format!("pd-ipver-{}", crate::util::random_hex(4)));
         std::fs::create_dir_all(&dir).unwrap();
         let e = AutoExit {
             tag: "out0".into(),

@@ -232,7 +232,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
     let (tx, rx) = channel();
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let port = listener.local_addr()?.port();
-    let token = proxydock_core::singbox::process::random_hex(16);
+    let token = proxydock_core::util::random_hex(16);
     {
         let tx = tx.clone();
         std::thread::Builder::new().name("ipc-accept".into()).spawn(move || {

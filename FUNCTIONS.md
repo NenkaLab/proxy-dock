@@ -33,8 +33,10 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
   카드입니다. 카드마다 sing-box 프로세스가 하나씩 돌아서, 한 카드가 죽어도 다른 카드에는 영향이 없습니다.
 - **캔버스에서 잇기**: 블록의 출력을 다른 블록의 입력으로 끌어 연결합니다. 블록을 더블클릭하면 편집기가 열립니다.
 - **설정 파일**: `%APPDATA%\ProxyDock`(Windows), `~/Library/Application Support/ProxyDock`(macOS),
-  `~/.config/ProxyDock`(Linux). 2.x(Python 앱)의 설정을 그대로 읽습니다. Windows에서는 비밀번호와 키를 DPAPI로
-  암호화해 저장합니다.
+  `~/.config/ProxyDock`(Linux). 2.x(Python 앱)의 설정을 그대로 읽습니다. 비밀번호·키·구독 주소는 암호화해 저장합니다:
+  Windows는 DPAPI, macOS는 로그인 키체인의 키, Linux는 Secret Service(GNOME 키링·KWallet, `secret-tool`)의 키로
+  암호화합니다. 키를 둘 곳이 없는 Linux(키링 없는 세션)와 `PROXYDOCK_HOME`에서는 설정 폴더의 `secret.key`(사용자만
+  읽기)를 씁니다 — 이때는 `config.json`만 복사해서는 비밀번호가 새지 않는 정도입니다.
 - **프로세스 구조**: `proxydock`(트레이 + 코어, GUI 없음)이 카드를 돌리고, 창(`proxydock-ui`)은 열 때만 뜹니다.
   둘은 127.0.0.1 IPC(토큰)로 이야기합니다.
 
@@ -285,7 +287,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 | Windows 방화벽 규칙 | ✔ | - | - |
 | 로그인 시 시작 | ✔ | ✔ | ✔ |
 | 회선 직결 | Hyper-V VM ✔ | 네트워크 네임스페이스 (컨테이너에서만 시험) | VM (미시험) |
-| 설정의 비밀번호 암호화 | ✔ (DPAPI) | - | - |
+| 설정의 비밀번호 암호화 | ✔ (DPAPI) | ✔ (Secret Service, 없으면 키 파일) | ✔ (키체인) |
 
 언어: 영어, 한국어, 일본어, 중국어(간체·번체), 독일어, 프랑스어, 스페인어. 앱의 모든 문구와 도움말, README가
 8개 언어로 되어 있습니다.

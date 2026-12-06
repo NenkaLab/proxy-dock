@@ -29,7 +29,7 @@ pub fn ns_name(name: &str) -> String {
         "proxydock-shared".into()
     } else {
         // (hex: any letters make a valid name; long names are cut, the hash keeps them apart)
-        let hex: String = name.bytes().map(|b| format!("{b:02x}")).collect();
+        let hex = crate::util::hex(name.as_bytes());
         let short: String = hex.chars().take(24).collect();
         format!("proxydock-{short}-{:08x}", fnv(name))
     }
@@ -212,8 +212,8 @@ impl Helper {
                 }
                 std::thread::sleep(Duration::from_millis(300));
             };
-            let user = crate::singbox::process::random_hex(12);
-            let pass = crate::singbox::process::random_hex(24);
+            let user = crate::util::random_hex(12);
+            let pass = crate::util::random_hex(24);
             let cfg_path = self.dir.join(format!("{ns}.json"));
             let cfg = json!({
                 "log": {"level": "warn"},

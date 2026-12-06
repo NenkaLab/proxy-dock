@@ -9,7 +9,7 @@ const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STA
 
 /// (private, public) as base64, like `wg genkey | wg pubkey`
 pub fn keypair() -> (String, String) {
-    let raw = crate::singbox::process::random_bytes(32);
+    let raw = crate::util::random_bytes(32);
     let private = B64.encode(&raw);
     let public = public_of(&private);
     (private, public)

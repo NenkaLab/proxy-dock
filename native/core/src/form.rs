@@ -1937,16 +1937,14 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
 /// a random password for Hysteria2 (Python `secrets.token_urlsafe(18)`)
 fn token() -> String {
     use base64::Engine;
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(crate::singbox::process::random_bytes(18))
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(crate::util::random_bytes(18))
 }
 
 /// Python `ss_generate_password`: a base64 key for 2022 ciphers, a random password otherwise
 fn ss_password(method: &str) -> String {
     use base64::Engine;
     match crate::checks::SS_METHODS.iter().find(|m| m.0 == method) {
-        Some((_, len, true)) => {
-            base64::engine::general_purpose::STANDARD.encode(crate::singbox::process::random_bytes(*len))
-        }
+        Some((_, len, true)) => base64::engine::general_purpose::STANDARD.encode(crate::util::random_bytes(*len)),
         _ => token(),
     }
 }

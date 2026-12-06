@@ -426,8 +426,8 @@ impl Helper {
                 }
                 std::thread::sleep(Duration::from_millis(500));
             };
-            let user = crate::singbox::process::random_hex(12);
-            let pass = crate::singbox::process::random_hex(24);
+            let user = crate::util::random_hex(12);
+            let pass = crate::util::random_hex(24);
             let r = g.agent(&json!({"op": "socks_auth", "user": user, "pass": pass}))?;
             if r["ok"] != json!(true) {
                 return Err(r["error"].as_str().unwrap_or("socks_auth").to_string());

@@ -98,16 +98,15 @@ impl PartialOrd for Version {
     }
 }
 
-/// the version in `sing-box version` output ("sing-box version 1.15.0-alpha.13" on the first line)
+/// the version in `sing-box version` ("sing-box version 1.15.0-alpha.13") or `hysteria version` output
 pub fn parse_output(out: &str) -> Option<Version> {
-    let line = out.lines().find(|l| l.trim_start().starts_with("sing-box version"))?;
-    Version::parse(line.trim_start().trim_start_matches("sing-box version"))
+    Version::parse(&super::parse_core_version(out)?)
 }
 
 type Key = (PathBuf, Option<SystemTime>, u64);
 static CACHE: Mutex<Option<HashMap<Key, Option<Version>>>> = Mutex::new(None);
 
-/// The version of a sing-box executable (runs it once per file; None when it does not answer).
+/// The version of a sing-box (or Hysteria) executable (runs it once per file; None when it does not answer).
 pub fn of(exe: &Path) -> Option<Version> {
     let meta = std::fs::metadata(exe).ok()?;
     let key = (exe.to_path_buf(), meta.modified().ok(), meta.len());

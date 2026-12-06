@@ -33,4 +33,5 @@ pub mod theme;
 pub mod tls;
 pub mod transport;
 pub mod update;
+pub mod util;
 pub mod wg;

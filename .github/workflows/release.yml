@@ -149,6 +149,18 @@ jobs:
           if [ ${#files[@]} -eq 0 ]; then
             echo "::error::nothing was built"; exit 1
           fi
+          # a system whose build failed (Linux and macOS may) is said out loud, not left out quietly
+          missing=""
+          for sys in windows linux macos; do
+            found=(release/ProxyDock-*-"$sys"-*)
+            if [ ${#found[@]} -eq 0 ]; then
+              echo "::warning::no $sys build in this release (its build job failed)"
+              missing="$missing $sys"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "### Missing from the release:$missing" >> "$GITHUB_STEP_SUMMARY"
+          fi
           cat release/*.sha256 > release/SHA256SUMS.txt
           version="${GITHUB_REF_NAME#v}"
           prerelease=""
@@ -160,4 +172,10 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" "${files[@]}" \
               --title "ProxyDock $version" --generate-notes $prerelease
+          fi
+          if [ -n "$missing" ] && ! gh release view "$GITHUB_REF_NAME" --json body --jq .body | grep -q "Not in this release"; then
+            # (on the release page too, so whoever downloads sees why their system has no file)
+            gh release view "$GITHUB_REF_NAME" --json body --jq .body > notes.md
+            printf '\n\n> Not in this release:%s (the build failed; see the workflow run)\n' "$missing" >> notes.md
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
           fi

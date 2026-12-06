@@ -178,17 +178,10 @@ pub fn parse_core_version(text: &str) -> Option<String> {
     None
 }
 
-/// Run `<exe> version` and read its version number (Python `core_version`; blocks, call it off the UI thread)
+/// Run `<exe> version` and read its version number (Python `core_version`; blocks, call it off the UI thread;
+/// [`version::of`] keeps the answer per file and gives up on one that hangs)
 pub fn core_version(exe: &Path) -> Option<String> {
-    let mut cmd = std::process::Command::new(exe);
-    cmd.arg("version").stdin(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    let out = cmd.output().ok()?;
-    parse_core_version(&format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    version::of(exe).map(|v| v.to_string())
 }
 
 #[cfg(test)]

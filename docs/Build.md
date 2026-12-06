@@ -103,8 +103,9 @@ would; the Direct line must still get out): see the top of `tools/docker_linux_b
 Set the version in `native/Cargo.toml` (`[workspace.package] version`), commit, then tag and push:
 
 ```powershell
-git tag -s v3.0.0 -m "ProxyDock 3.0.0"
-git push origin v3.0.0
+$v = python tools/build_rust.py --current   # the version in native/Cargo.toml
+git tag -s "v$v" -m "ProxyDock $v"
+git push origin "v$v"
 ```
 
 GitHub Actions (`.github/workflows/release.yml`) runs the tests and builds the packages on Windows, Linux and macOS,

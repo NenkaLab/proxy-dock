@@ -1,7 +1,13 @@
 //! Password storage (Python: `config._dpapi`, `_seal`, `_unseal`). On Windows the secret fields are saved as
-//! `<field>_dpapi` = base64 of a DPAPI blob for the current user; elsewhere they stay plain in a 0600 file.
+//! `<field>_dpapi` = base64 of a DPAPI blob for the current user. Elsewhere they are saved as `<field>_sealed` =
+//! base64 of ChaCha20-Poly1305 with a key the system keeps for the user ([`key`]: the macOS Keychain, the Linux
+//! Secret Service), or a key file only the user can read where there is none.
 
 use serde_json::{Map, Value};
+
+// (built everywhere, so its tests run on every system; used outside Windows)
+#[cfg_attr(windows, allow(dead_code))]
+mod key;
 
 /// Fields saved encrypted (subscription URLs carry tokens, the server list has passwords).
 pub const SECRET_FIELDS: [&str; 10] = [
@@ -18,8 +24,15 @@ pub const SECRET_FIELDS: [&str; 10] = [
     "sub_servers",
 ];
 
+/// What the field's encrypted copy is called in the file
+#[cfg(windows)]
+const SUFFIX: &str = "_dpapi";
+#[cfg(not(windows))]
+const SUFFIX: &str = "_sealed";
+
+/// Encrypting failed (Windows: the DPAPI error code; elsewhere: why there is no key)
 #[derive(Debug)]
-pub struct DpapiError(pub u32);
+pub struct DpapiError(pub String);
 
 #[cfg(windows)]
 fn dpapi(data: &[u8], protect: bool) -> Result<Vec<u8>, DpapiError> {
@@ -38,7 +51,7 @@ fn dpapi(data: &[u8], protect: bool) -> Result<Vec<u8>, DpapiError> {
         }
     };
     if ok == 0 {
-        return Err(DpapiError(unsafe { GetLastError() }));
+        return Err(DpapiError(format!("DPAPI error {}", unsafe { GetLastError() })));
     }
     let out = unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize) }.to_vec();
     unsafe { LocalFree(output.pbData as _) };
@@ -58,6 +71,16 @@ pub fn unprotect(encoded: &str) -> Option<String> {
     String::from_utf8(dpapi(&blob, false).ok()?).ok()
 }
 
+#[cfg(not(windows))]
+pub fn protect(plain: &str) -> Result<String, DpapiError> {
+    key::seal(plain.as_bytes()).map_err(DpapiError)
+}
+
+#[cfg(not(windows))]
+pub fn unprotect(encoded: &str) -> Option<String> {
+    String::from_utf8(key::open(encoded.trim())?).ok()
+}
+
 /// A secret that could not be decrypted (another user / PC): left empty, the user enters it again.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Undecryptable {
@@ -72,28 +95,23 @@ pub fn unseal(d: &Value) -> (Value, bool, Vec<Undecryptable>) {
     let mut legacy = false;
     let mut failed = vec![];
     for k in SECRET_FIELDS {
-        let enc = out.shift_remove(&format!("{k}_dpapi"));
+        // (the other system's copy cannot be read here: it counts as undecryptable)
+        let other = if cfg!(windows) { "_sealed" } else { "_dpapi" };
+        let foreign = out.shift_remove(&format!("{k}{other}"));
+        let enc =
+            out.shift_remove(&format!("{k}{SUFFIX}")).or(foreign.filter(truthy).map(|_| Value::String("-".into())));
         match enc {
-            Some(Value::String(s)) if !s.is_empty() => {
-                #[cfg(windows)]
-                let plain = unprotect(&s);
-                #[cfg(not(windows))]
-                let plain: Option<String> = {
-                    let _ = s;
-                    Some(String::new())
-                };
-                match plain {
-                    Some(p) => {
-                        out.insert(k.to_string(), Value::String(p));
-                    }
-                    None => {
-                        failed.push(Undecryptable { field: k.to_string() });
-                        out.insert(k.to_string(), Value::String(String::new()));
-                    }
+            Some(Value::String(s)) if !s.is_empty() => match unprotect(&s) {
+                Some(p) => {
+                    out.insert(k.to_string(), Value::String(p));
                 }
-            }
+                None => {
+                    failed.push(Undecryptable { field: k.to_string() });
+                    out.insert(k.to_string(), Value::String(String::new()));
+                }
+            },
             _ => {
-                if cfg!(windows) && out.get(k).is_some_and(truthy) {
+                if out.get(k).is_some_and(truthy) {
                     legacy = true;
                 }
             }
@@ -102,19 +120,14 @@ pub fn unseal(d: &Value) -> (Value, bool, Vec<Undecryptable>) {
     (Value::Object(out), legacy, failed)
 }
 
-/// Plain dict -> dict to save (Windows: secret fields become `<field>_dpapi`).
+/// Plain dict -> dict to save: the secret fields become `<field>_dpapi` (Windows) / `<field>_sealed`.
 pub fn seal(d: &Map<String, Value>) -> Result<Map<String, Value>, DpapiError> {
-    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut out = d.clone();
-    if !cfg!(windows) {
-        return Ok(out);
-    }
-    #[cfg(windows)]
     for k in SECRET_FIELDS {
         if let Some(v) = out.shift_remove(k) {
             let plain = v.as_str().unwrap_or("");
             let enc = if plain.is_empty() { String::new() } else { protect(plain)? };
-            out.insert(format!("{k}_dpapi"), Value::String(enc));
+            out.insert(format!("{k}{SUFFIX}"), Value::String(enc));
         }
     }
     Ok(out)
@@ -132,7 +145,7 @@ pub fn truthy(v: &Value) -> bool {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
@@ -143,10 +156,10 @@ mod tests {
             "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811"});
         let sealed = seal(plain.as_object().unwrap()).unwrap();
         assert!(sealed.get("ss_password").is_none());
-        #[cfg(windows)]
-        assert!(sealed.get("uuid").is_none() && sealed["uuid_dpapi"] != json!(""));
-        assert_ne!(sealed["ss_password_dpapi"], json!(""));
-        assert_eq!(sealed["password_dpapi"], json!(""));
+        let f = |k: &str| sealed[&format!("{k}{SUFFIX}")].clone();
+        assert!(sealed.get("uuid").is_none() && f("uuid") != json!(""));
+        assert_ne!(f("ss_password"), json!(""));
+        assert_eq!(f("password"), json!(""));
         let (back, legacy, failed) = unseal(&Value::Object(sealed));
         assert!(!legacy && failed.is_empty());
         assert_eq!(back["ss_password"], json!("비밀 pass"));
@@ -161,8 +174,13 @@ mod tests {
 
     #[test]
     fn foreign_blob_is_reported_and_emptied() {
-        let (back, _, failed) = unseal(&json!({"password_dpapi": "AAAA"}));
+        let (back, _, failed) = unseal(&json!({format!("password{SUFFIX}"): "AAAA"}));
         assert_eq!(failed, vec![Undecryptable { field: "password".into() }]);
         assert_eq!(back["password"], json!(""));
+        // the other system's copy (a settings folder carried over): asked for again, not dropped silently
+        let other = if cfg!(windows) { "uuid_sealed" } else { "uuid_dpapi" };
+        let (back, _, failed) = unseal(&json!({other: "AAAA", "password_dpapi": "", "password_sealed": ""}));
+        assert_eq!(failed, vec![Undecryptable { field: "uuid".into() }]);
+        assert_eq!(back["uuid"], json!(""));
     }
 }

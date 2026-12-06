@@ -1,10 +1,15 @@
-//! Plain HTTPS GETs (rule-sets, sing-box releases; later subscriptions and app updates).
+//! Plain HTTPS GETs (rule-sets, sing-box releases, subscriptions; app updates use [`agent`]).
 
 use std::time::Duration;
 
 /// GET `url` with the ProxyDock user agent; `accept` sets the Accept header ("" = none). At most `limit` bytes.
 pub fn get(url: &str, accept: &str, timeout: Duration, limit: u64) -> Result<Vec<u8>, String> {
     get_as(url, accept, "ProxyDock", &[], timeout, limit).map(|(body, _)| body)
+}
+
+/// an HTTP client with this user agent that gives up after `timeout` in all
+pub fn agent(user_agent: &str, timeout: Option<Duration>) -> ureq::Agent {
+    ureq::Agent::config_builder().timeout_global(timeout).user_agent(user_agent).build().into()
 }
 
 /// [`get`] with another user agent, and the values of the response headers named in `want` ("" when missing)
@@ -16,9 +21,7 @@ pub fn get_as(
     timeout: Duration,
     limit: u64,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
-    let agent: ureq::Agent =
-        ureq::Agent::config_builder().timeout_global(Some(timeout)).user_agent(user_agent).build().into();
-    let mut req = agent.get(url);
+    let mut req = agent(user_agent, Some(timeout)).get(url);
     if !accept.is_empty() {
         req = req.header("Accept", accept);
     }

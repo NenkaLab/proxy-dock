@@ -80,7 +80,7 @@ pub fn powershell(_script: &str) -> Result<String, String> {
 
 /// the differencing disk of an instance (the name hex-encoded: any letters stay a valid file name)
 pub fn disk_path(dir: &Path, name: &str) -> PathBuf {
-    let slug = if name.is_empty() { "shared".to_string() } else { name.bytes().map(|b| format!("{b:02x}")).collect() };
+    let slug = if name.is_empty() { "shared".to_string() } else { crate::util::hex(name.as_bytes()) };
     dir.join(format!("vm-{slug}.vhdx"))
 }
 
@@ -278,8 +278,8 @@ Write-Output $sw.Name
         }
 
         fn start(&mut self, name: &str, net: &Value) -> Result<Value, String> {
-            let user = crate::singbox::process::random_hex(12);
-            let pass = crate::singbox::process::random_hex(24);
+            let user = crate::util::random_hex(12);
+            let pass = crate::util::random_hex(24);
             let (id, status) = self.boot(name, net, &user, &pass)?;
             self.started.remove(name);
             let relay = relay(id.clone(), user.clone(), pass.clone())?;

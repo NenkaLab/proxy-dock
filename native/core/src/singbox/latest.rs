@@ -127,7 +127,7 @@ pub fn update_in(dir: &Path, fetch: Fetch, force: bool) -> Result<Outcome, Strin
         return Ok(Outcome::UpToDate(have.unwrap().0));
     }
     let data = fetch(&rel.url, "application/octet-stream")?;
-    let got = hex(&Sha256::digest(&data));
+    let got = crate::util::hex(&Sha256::digest(&data));
     if got != rel.digest {
         return Err(format!("SHA-256 mismatch for {}: expected {}, got {got}", rel.asset, rel.digest));
     }
@@ -171,10 +171,6 @@ fn prune(dir: &Path, keep: usize) {
     for (_, p) in vs.into_iter().skip(keep) {
         let _ = std::fs::remove_dir_all(p);
     }
-}
-
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 /// the sing-box program and its LICENSE from the release archive, into `out`

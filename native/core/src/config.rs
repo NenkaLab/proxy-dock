@@ -607,7 +607,7 @@ mod tests {
             json!([{"id": "o1", "outbound": {"type": "shadowsocks", "host": "a.example", "ss_password": "pw 1"}}]),
         );
         let text = backup_text(&glob, &graph);
-        // the passwords are in the file as they are (no DPAPI: the backup is for another PC too)
+        // the passwords are in the file as they are (not sealed: the backup is for another PC too)
         assert!(text.contains("\"pw 1\""));
         let l = parse(&text).unwrap();
         assert_eq!(l.global["language"], json!("ko"));
@@ -796,8 +796,8 @@ pub fn save_text(glob: &Map<String, Value>, graph: &Map<String, Value>) -> Resul
     Ok(py_json(&data))
 }
 
-/// A backup of the settings: the settings file's own form with the passwords as they are (not sealed: DPAPI
-/// ties them to this Windows account, and a backup is for another PC too). [`parse`] reads it back like an older
+/// A backup of the settings: the settings file's own form with the passwords as they are (not sealed: the
+/// key belongs to this user on this computer, and a backup is for another PC too). [`parse`] reads it back like an older
 /// file with plain passwords.
 pub fn backup_text(glob: &Map<String, Value>, graph: &Map<String, Value>) -> String {
     py_json(&json!({"version": 3, "global": glob, "graph": graph}))

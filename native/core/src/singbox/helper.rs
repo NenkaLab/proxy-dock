@@ -53,7 +53,7 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 pub fn launch(how: &Launch, config_path: &Path, workdir: &Path) -> Result<Conn, String> {
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    let token = super::process::random_hex(16);
+    let token = crate::util::random_hex(16);
     let mut args = how.args.clone();
     args.extend([port.to_string(), token.clone(), config_path.display().to_string(), workdir.display().to_string()]);
     if how.elevate {

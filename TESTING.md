@@ -48,7 +48,7 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
   $env:PROXYDOCK_HOME = "$env:TEMP\proxydock-check"; & "C:\proxy\native\target\release\proxydock.exe"
   ```
   - 단, 아래의 시작 시 실행·방화벽·시스템 프록시는 설정 폴더와 상관없이 **실제 시스템**에 적용됩니다.
-- Python ProxyDock이 켜져 있으면 먼저 종료합니다(같은 포트·같은 시작 등록 이름을 씀).
+- 2.x(Python) ProxyDock이 켜져 있으면 먼저 종료합니다(같은 포트·같은 시작 등록 이름을 씀).
 
 ### 1. 관리자 권한으로 실행 (UAC)
 
@@ -88,9 +88,9 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
    Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' | Select-Object ProxyDock
    ```
    - 기대 결과: `"…\ProxyDock.exe"`, 숨기기를 켰다면 뒤에 ` --hidden`.
-   - **주의:** Python ProxyDock과 같은 이름("ProxyDock")이라, 켜면 기존 Python 앱의 등록을 덮어씁니다.
+   - 2.x(Python) 앱과 같은 이름("ProxyDock")이라, 켜면 2.x의 등록을 덮어씁니다.
 3. 로그아웃 후 다시 로그인해 트레이에 뜨는지 봅니다.
-- 되돌리기: 같은 스위치를 끄면 값이 지워집니다. Python 앱을 다시 쓰려면 Python 앱에서 다시 켭니다.
+- 되돌리기: 같은 스위치를 끄면 값이 지워집니다.
 
 ### 5. 트레이 풍선 알림
 
@@ -140,16 +140,24 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
 
 1. 설정 → 백업 → [다른 이름으로 저장...]으로 `ProxyDock-backup-날짜.json`을 저장합니다. 파일에 비밀번호가 평문으로 들어 있는 것이 정상입니다(다른 PC에서도 읽도록).
 2. 블록 몇 개를 지우거나 설정을 바꾼 뒤 [열기...]로 그 파일을 고르면 확인 창이 뜨고, [복원]을 누르면 블록·카드·설정이 백업대로 돌아옵니다. 실행 취소(Ctrl+Z)로 블록을 복원 전으로 되돌릴 수 있습니다.
-3. 다른 PC(또는 `PROXYDOCK_HOME`을 바꾼 빈 폴더)에서 복원하면 비밀번호가 그 PC의 DPAPI로 다시 암호화되어 저장되는지(`config.json`에 평문이 남지 않는지) 확인합니다.
+3. 다른 PC(또는 `PROXYDOCK_HOME`을 바꾼 빈 폴더)에서 복원하면 비밀번호가 그 PC에서 다시 암호화되어(Windows `_dpapi`, macOS·Linux `_sealed`) 저장되는지(`config.json`에 평문이 남지 않는지) 확인합니다.
 4. 설정 파일이 아닌 것(아무 텍스트 파일)을 고르면 "ProxyDock 설정 파일이 아닙니다" 알림이 뜨고 아무것도 바뀌지 않아야 합니다.
+
+### 11. macOS·Linux 비밀번호 암호화
+
+1. 비밀번호가 있는 출구 블록을 저장하고 `config.json`에 `ss_password_sealed`처럼 `_sealed` 필드만 있고 평문이 없는지 확인합니다.
+2. macOS: 키체인 접근 앱의 로그인 키체인에 `ProxyDock`(계정 `settings-key`) 항목이 생겼는지 봅니다. 앱을 새 버전으로 바꾼 뒤 처음 열 때 키체인 접근 허용을 물을 수 있습니다.
+3. Linux(GNOME/KDE): `secret-tool lookup application ProxyDock name settings-key`가 값을 돌려주는지, 키링이 없는 세션(예: SSH)에서는 설정 폴더에 `secret.key`(권한 600)가 생기는지 확인합니다.
+4. 앱을 다시 시작해 비밀번호가 그대로 읽히는지, 키를 지우면 해당 칸이 비고 다시 입력하라는 안내가 나오는지 확인합니다.
 
 ## 릴리스
 
 위 확인이 끝나면 `native/Cargo.toml`의 버전과 같은 태그를 올립니다. 릴리스 워크플로(`.github/workflows/release.yml`)가 테스트 → 빌드 → 설치기·zip·SHA256SUMS를 GitHub 릴리스에 올립니다.
 
 ```powershell
-git tag -s v3.0.0 -m "ProxyDock 3.0.0"
-git push origin v3.0.0
+$v = python tools/build_rust.py --current   # native/Cargo.toml의 버전
+git tag -s "v$v" -m "ProxyDock $v"
+git push origin "v$v"
 ```
 
 - 태그 이름이 Cargo.toml 버전과 다르면 워크플로가 멈춥니다.

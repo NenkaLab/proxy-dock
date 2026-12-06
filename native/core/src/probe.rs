@@ -319,7 +319,7 @@ pub fn checker_for(proxy: &Value, glob: &Map<String, Value>, id: &str, port: u16
 }
 
 fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_or(0, |a| a.port())
+    crate::util::free_port().unwrap_or(0)
 }
 
 /// `check_outbound`: one of CHECK_SITES over HTTPS through the outbound. The result of probe_site plus site,

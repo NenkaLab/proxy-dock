@@ -25,6 +25,8 @@ quinn-proto = { version = "0.11", default-features = false, features = ["ring", 
 bytes = "1"
 socket2 = "0.6"
 webpki-roots = "1"
+# the secret fields outside Windows (secret/key.rs; already here for rustls)
+ring = "0.17"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
@@ -40,6 +42,8 @@ objc2-foundation = "0.3"
 objc2-virtualization = "0.3"
 block2 = "0.6"
 dispatch2 = "0.3"
+# the key of the secret fields in the login Keychain
+security-framework = "3"
 
 [target."cfg(not(windows))".dependencies]
 flate2 = "1.1.11"

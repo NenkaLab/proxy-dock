@@ -235,7 +235,7 @@ pub fn detect(ob: &Value) -> Result<Detected, String> {
     }
     .map_err(|e| tr("Could not read the certificate: {e}").replace("{e}", &e))?;
     let names = names_of(&der).map_err(|e| tr("Could not read the certificate: {e}").replace("{e}", &e))?;
-    let sha256 = sha2::Sha256::digest(&der).iter().map(|b| format!("{b:02x}")).collect();
+    let sha256 = crate::util::hex(&sha2::Sha256::digest(&der));
     let sni = names.iter().find(|n| !n.starts_with("*.")).cloned().unwrap_or_default();
     Ok(Detected { names, sni, sha256 })
 }

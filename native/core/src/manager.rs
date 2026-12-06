@@ -856,7 +856,7 @@ mod tests {
 
     #[test]
     fn stale_engine_files_go_and_the_rest_stays() {
-        let dir = std::env::temp_dir().join(format!("pd-run-{}", crate::singbox::process::random_hex(4)));
+        let dir = std::env::temp_dir().join(format!("pd-run-{}", crate::util::random_hex(4)));
         std::fs::create_dir_all(&dir).unwrap();
         let put = |n: &str, t: &str| std::fs::write(dir.join(n), t).unwrap();
         put("abc.json", r#"{"inbounds": [], "outbounds": [{"password": "x"}]}"#);
