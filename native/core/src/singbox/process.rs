@@ -804,6 +804,8 @@ fn read_output(
             .cloned();
         if let Some(p) = panic {
             text = format!("{text}: {p}");
+        } else if let Some(e) = errors.last() {
+            text = format!("{text} - {}", tr("last error: {e}").replace("{e}", e));
         }
         shared.log(Level::Error, &text);
         (shared.hooks.died)(text);

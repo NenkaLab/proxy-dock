@@ -36,7 +36,8 @@ turn each card on or off.
 - **Everyday tools**: share links, connection tests, logs and live statistics, 8 languages, tray
 - **Direct line**: chosen blocks go straight out through a network card, past a VPN, a TUN or any app that
   holds the whole PC's network, without its split tunnelling (Windows: a small Hyper-V VM; Linux: a network
-  namespace; macOS: a small VM, not tried yet)
+  namespace; macOS: a small VM, not tried yet), with a watchdog that recovers a VM that lost the internet and a
+  speed limit per VM
 - **Home page**: one switch for the whole app (off refuses every connection, a kill switch; each card keeps its
   own on / off), the cards' state, live traffic and the Direct line VMs
 

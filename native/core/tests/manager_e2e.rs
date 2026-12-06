@@ -154,7 +154,7 @@ fn busy_port_and_death() {
     assert!(!m.is_running("m3"));
     // it can be started again
     assert!(m.start(&card("m3", port), &glob(json!({}))).recv().unwrap());
-    m.stop_all(Duration::from_secs(5));
+    m.stop_all(Duration::from_secs(5), "");
     assert_eq!(m.state("m3"), State::Stopped);
 }
 
@@ -297,7 +297,7 @@ fn hysteria2_server_card_on_the_official_core() {
     ));
     assert!(m.stats("hs").blocked >= 1);
     assert!(m.last_error("hs").contains("127.0.0.1"));
-    m.stop_all(Duration::from_secs(10));
+    m.stop_all(Duration::from_secs(10), "");
     assert_eq!(m.state("hs"), State::Stopped);
 }
 

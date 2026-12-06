@@ -42,8 +42,9 @@ pub struct Events {
 
 enum Cmd {
     Start(Value, Glob, Option<Sender<bool>>),
-    Stop(String, Option<Sender<()>>),
-    StopAll(Sender<()>),
+    /// the card, why it stops ("" = said by the caller elsewhere)
+    Stop(String, String, Option<Sender<()>>),
+    StopAll(String, Sender<()>),
     Apply(Value, Glob, Option<Sender<()>>),
     ApplyGlobal(Glob, Vec<Value>),
     Died(String, u64, String),
@@ -169,8 +170,13 @@ impl Remote {
     }
 
     pub fn stop(&self, id: &str) -> Receiver<()> {
+        self.stop_because(id, "")
+    }
+
+    /// stop a card, the log saying why
+    pub fn stop_because(&self, id: &str, why: &str) -> Receiver<()> {
         let (t, r) = channel();
-        let _ = self.tx.send(Cmd::Stop(id.to_string(), Some(t)));
+        let _ = self.tx.send(Cmd::Stop(id.to_string(), why.to_string(), Some(t)));
         r
     }
 
@@ -244,8 +250,13 @@ impl Manager {
     }
 
     pub fn stop(&self, id: &str) -> Receiver<()> {
+        self.stop_because(id, "")
+    }
+
+    /// stop a card, the log saying why ("Stopped: <why>")
+    pub fn stop_because(&self, id: &str, why: &str) -> Receiver<()> {
         let (t, r) = channel();
-        let _ = self.tx.send(Cmd::Stop(id.to_string(), Some(t)));
+        let _ = self.tx.send(Cmd::Stop(id.to_string(), why.to_string(), Some(t)));
         r
     }
 
@@ -257,10 +268,10 @@ impl Manager {
         r
     }
 
-    /// stop every card, waiting at most `timeout`
-    pub fn stop_all(&self, timeout: Duration) {
+    /// stop every card, waiting at most `timeout` (`why`: what the log says)
+    pub fn stop_all(&self, timeout: Duration, why: &str) {
         let (t, r) = channel();
-        if self.tx.send(Cmd::StopAll(t)).is_ok() {
+        if self.tx.send(Cmd::StopAll(why.to_string(), t)).is_ok() {
             let _ = r.recv_timeout(timeout);
         }
     }
@@ -323,7 +334,7 @@ impl Manager {
 
 impl Drop for Manager {
     fn drop(&mut self) {
-        self.stop_all(Duration::from_secs(5));
+        self.stop_all(Duration::from_secs(5), "");
         let _ = self.tx.send(Cmd::Quit);
         if let Some(w) = self.worker.take() {
             let _ = w.join();
@@ -439,16 +450,16 @@ impl Worker {
                         let _ = d.send(ok);
                     }
                 }
-                Cmd::Stop(id, done) => {
-                    self.stop(&id, false);
+                Cmd::Stop(id, why, done) => {
+                    self.stop_for(&id, &why);
                     if let Some(d) = done {
                         let _ = d.send(());
                     }
                 }
-                Cmd::StopAll(done) => {
+                Cmd::StopAll(why, done) => {
                     let ids: Vec<String> = self.shared.lock().unwrap().running.keys().cloned().collect();
                     for id in ids {
-                        self.stop(&id, false);
+                        self.stop_for(&id, &why);
                     }
                     let _ = done.send(());
                 }
@@ -729,6 +740,16 @@ impl Worker {
         }
     }
 
+    /// stop, the log line saying why ("Stopped" alone when `why` is "")
+    fn stop_for(&self, id: &str, why: &str) {
+        let proxy = self.take_and_stop(id);
+        if let Some(p) = &proxy {
+            let m = if why.is_empty() { tr("Stopped") } else { tr("Stopped: {why}").replace("{why}", why) };
+            self.log(Level::Info, &m, Some(p));
+        }
+        self.set(id, State::Stopped);
+    }
+
     fn died(&self, id: &str, generation: u64, text: String) {
         let current = self.shared.lock().unwrap().running.get(id).map(|r| r.generation);
         if current != Some(generation) {
@@ -740,18 +761,33 @@ impl Worker {
 
     fn apply(&mut self, proxy: &Value, glob: &Glob) {
         let id = proxy["id"].as_str().unwrap_or("").to_string();
-        let restart = {
+        // (what makes it restart, for the log)
+        let why: Vec<String> = {
             let sh = self.shared.lock().unwrap();
             let Some(r) = sh.running.get(&id) else { return };
-            net_key(&r.proxy) != net_key(proxy)
-                || self.prepare_choice(proxy, glob).as_ref() != Some(&r.engine_choice)
-                || r.engine.needs_restart(proxy, glob)
+            let mut why = vec![];
+            if net_key(&r.proxy) != net_key(proxy) {
+                why.push(tr("its listening address or port"));
+            }
+            match self.prepare_choice(proxy, glob) {
+                None => why.push(tr("its core")),
+                Some(c) if c != r.engine_choice => {
+                    why.push(if c.0 != r.engine_choice.0 { tr("its core") } else { tr("its core's version") })
+                }
+                Some(_) => {}
+            }
+            if r.engine.needs_restart(proxy, glob) {
+                why.push(tr("settings that need a restart"));
+            }
+            why
         };
-        if restart {
+        if !why.is_empty() {
+            self.log(Level::Info, &tr("Restarting to apply: {what}").replace("{what}", &why.join(", ")), Some(proxy));
             self.start(proxy, glob);
         } else if let Some(r) = self.shared.lock().unwrap().running.get_mut(&id) {
             r.engine.update(proxy, glob);
             r.proxy = proxy.clone();
+            self.log(Level::Info, &tr("Applied without a restart"), Some(proxy));
         }
     }
 }

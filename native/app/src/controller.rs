@@ -21,6 +21,18 @@ use std::time::{Duration, Instant};
 pub const LOG_KEEP: usize = 5000;
 /// log lines a newly opened window gets
 pub const LOG_SEND: usize = 2000;
+/// a part of a card (its compiled keys) as the log names it
+fn part_name(key: &str) -> String {
+    tr(match key {
+        "name" => "its name",
+        "inbound" => "the inbound",
+        "outbound" => "the outbound",
+        "overrides" => "its options",
+        "routes" => "the routing rules",
+        _ => "other settings",
+    })
+}
+
 /// seconds before restart attempt 1, 2, 3, ... (then every 60 s)
 pub const RESTART_DELAYS: [u64; 5] = [3, 6, 12, 30, 60];
 
@@ -264,6 +276,8 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         clients: HashMap::new(),
         restart_at: HashMap::new(),
         restart_count: HashMap::new(),
+        waiting_link: HashSet::new(),
+        wanted: HashSet::new(),
         running_since: HashMap::new(),
         cards: cards.clone(),
         config_path,
@@ -306,6 +320,8 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         conn_ok: vec![],
         conn_total: 0,
         file_log: None,
+        event_log: None,
+        masker: None,
         undo: vec![],
         redo: vec![],
         undo_base: Value::Null,
@@ -333,6 +349,12 @@ struct Controller {
     clients: HashMap<u64, Client>,
     restart_at: HashMap<String, Instant>,
     restart_count: HashMap<String, usize>,
+    /// cards with auto-restart that stopped because their blocks no longer led to an exit: started again once
+    /// they do
+    waiting_link: HashSet<String>,
+    /// the cards meant to run (running, starting, or failed and waiting to start again), kept in `running.json`:
+    /// the ones with auto-restart start again at the next launch
+    wanted: HashSet<String>,
     running_since: HashMap<String, Instant>,
     cards: Arc<Mutex<Vec<CardInfo>>>,
     config_path: PathBuf,
@@ -402,6 +424,10 @@ struct Controller {
     conn_total: usize,
     /// "Save the log to a file" (global setting `log_to_file`)
     file_log: Option<log::FileLog>,
+    /// the event log (always on: the cards' and the app's events, a file a day; `log::EventLog`)
+    event_log: Option<log::EventLog>,
+    /// "Hide addresses in saved logs" (global `log_mask`): made with the log folder's salt when first needed
+    masker: Option<log::Masker>,
     /// undo / redo: the graph before each change; the changes one message makes are one step
     undo: Vec<Value>,
     redo: Vec<Value>,
@@ -449,8 +475,18 @@ impl Controller {
             );
         }
         self.broadcast(&json!({"ev": "log", "entries": [entry_json(&e)]}));
-        if let Some(f) = self.file_log.as_mut() {
-            let _ = f.write(&log::format_line(&e));
+        // (the files get the addresses hidden when the user asked; the window always shows them)
+        if self.file_log.is_some() || log::is_event(e.level) {
+            let dir = self.log_dir();
+            let masked = (self.glob["log_mask"] == json!(true))
+                .then(|| self.masker.get_or_insert_with(|| log::Masker::for_dir(&dir)).entry(&e));
+            let saved = masked.as_ref().unwrap_or(&e);
+            if let Some(f) = self.file_log.as_mut() {
+                let _ = f.write(&log::format_line(saved));
+            }
+            if log::is_event(e.level) {
+                let _ = self.event_log.get_or_insert_with(|| log::EventLog::open(&dir)).write(saved);
+            }
         }
         // a settings change is shown to the user too (Python `notify_hook`)
         if e.level == Level::Setting {
@@ -576,7 +612,7 @@ impl Controller {
                 "allowed_domains": domains.join(", "), "block_private": g["block_private"], "timeout": g["timeout"],
                 "log_connections": g["log_connections"], "log_close": g["log_close"],
                 "dns_server": config::dns_list_text(g["dns_server"].as_str().unwrap_or(""), &g["dns_extra"]),
-                "dns_via_outbound": g["dns_via_outbound"], "log_to_file": g["log_to_file"],
+                "dns_via_outbound": g["dns_via_outbound"], "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
                 "language": index(&codes, &g["language"]), "theme": index(&config::THEMES, &g["theme"]), "ui_scale": scale,
                 "theme_color": g["theme_color"],
                 "log_font_size": g["log_font_size"], "close_exits": g["close_exits"], "flow_fins": g["flow_fins"], "singbox_latest": g["singbox_latest"],
@@ -594,6 +630,7 @@ impl Controller {
             "startup": {"registered": proxydock_core::platform::startup_state().0, "hidden": proxydock_core::platform::startup_state().1},
             "firewall": self.firewall,
             "log_dir": self.log_dir().display().to_string(),
+            "log_files": self.log_files_json(),
             "bypass": self.bypass_json(),
             "app_on": self.app_on,
         })
@@ -615,7 +652,7 @@ impl Controller {
                     "dns": i.dns, "ready": i.consented(), "enabled": i.enabled,
                     "in_use": hub.as_ref().map_or(0, |h| h.in_use(&i.name)),
                     "running": hub.as_ref().is_some_and(|h| h.running(&i.name)),
-                    "auto_recover": i.auto_recover,
+                    "auto_recover": i.auto_recover, "max_mbps": i.max_mbps,
                     "health": bypass::health::to_json(&i.name),
                 })
             })
@@ -625,6 +662,7 @@ impl Controller {
             "reason": self.bypass_reason.clone().unwrap_or_default(),
             "adapters": self.bypass_adapters,
             "memories": BYPASS_MEMORY,
+            "bandwidths": bypass::BANDWIDTH_MBPS,
             "keep_running": store.keep_running,
             "working": self.bypass_working,
             "progress": self.bypass_progress,
@@ -728,12 +766,14 @@ impl Controller {
                 self.send_settings();
                 let remote = self.manager.remote();
                 let tx = self.tx.clone();
+                let label2 = label.clone();
                 std::thread::spawn(move || {
                     let r = if on {
                         bypass::hub::hub().lock().unwrap().hold(&name)
                     } else {
+                        let why = tr("its direct line VM \"{name}\" was switched off").replace("{name}", &label2);
                         for id in &users {
-                            let _ = remote.stop(id).recv();
+                            let _ = remote.stop_because(id, &why).recv();
                         }
                         bypass::hub::hub().lock().unwrap().force_stop(&name);
                         Ok(())
@@ -775,6 +815,38 @@ impl Controller {
                 }
                 inst.auto_recover = v["on"] == json!(true);
                 store.put(inst);
+            }
+            // the speed limit (Windows): saved, and put on a running VM at once (one not running gets it at its start)
+            "bypass_bandwidth" => {
+                if store.get(&name).is_none() || !proxydock_core::platform::supported() {
+                    return;
+                }
+                let mbps = v["mbps"].as_u64().unwrap_or(0).min(bypass::MAX_MBPS as u64) as u32;
+                inst.max_mbps = mbps;
+                store.put(inst);
+                if let Err(e) = store.save() {
+                    return error(self, format!("{}: {e}", tr("Save failed")));
+                }
+                let label = bypass::label(&name);
+                let what = if mbps == 0 { tr("no limit") } else { format!("{mbps} Mbps") };
+                self.app_log(
+                    Level::Setting,
+                    &tr("Direct line \"{name}\": speed limit {value}")
+                        .replace("{name}", &label)
+                        .replace("{value}", &what),
+                );
+                self.send_settings();
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    let r = bypass::hub::hub().lock().unwrap().bandwidth(&name, mbps);
+                    if let Err(e) = r {
+                        let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
+                            c.app_log(Level::Error, &format!("{label}: {e}"));
+                            c.broadcast(&json!({"ev": "error", "message": e}));
+                        })));
+                    }
+                });
+                return;
             }
             // "Check now": the watchdog looks at it at once (the window shows what it finds)
             "bypass_check" => {
@@ -916,6 +988,47 @@ impl Controller {
         self.config_path.parent().map(|d| d.join("logs")).unwrap_or_else(proxydock_core::paths::log_dir)
     }
 
+    /// Settings > Logs: the saved files (count and size, in words)
+    fn log_files_json(&self) -> Value {
+        let (n, size) = log::saved_size(&self.log_dir());
+        let text = if n == 0 {
+            tr("No saved log files")
+        } else {
+            tr("{n} files, {size} (the event log keeps {days} days)")
+                .replace("{n}", &n.to_string())
+                .replace("{size}", &log::fmt_size(size as f64))
+                .replace("{days}", &log::EVENT_DAYS.to_string())
+        };
+        json!({"count": n, "bytes": size, "text": text})
+    }
+
+    /// "Delete log files": every saved log file goes (the files open again with the next line)
+    fn delete_log_files(&mut self) {
+        self.file_log = None;
+        self.event_log = None;
+        let files = log::saved_files(&self.log_dir());
+        let (mut n, mut size, mut failed) = (0usize, 0u64, 0usize);
+        for f in files {
+            let len = std::fs::metadata(&f).map(|m| m.len()).unwrap_or(0);
+            if std::fs::remove_file(&f).is_ok() {
+                n += 1;
+                size += len;
+            } else {
+                failed += 1;
+            }
+        }
+        let to_file = self.glob["log_to_file"] == json!(true);
+        self.apply_file_logging(to_file);
+        let mut m = tr("Deleted {n} log files ({size})")
+            .replace("{n}", &n.to_string())
+            .replace("{size}", &log::fmt_size(size as f64));
+        if failed > 0 {
+            m += &format!(" - {}", tr("{n} could not be deleted").replace("{n}", &failed.to_string()));
+        }
+        self.app_log(Level::Setting, &m);
+        self.send_settings();
+    }
+
     /// "Apply" on the settings page (Python `SettingsInterface.apply` + `Controller.apply_global`)
     fn save_settings(&mut self, v: &Value) {
         let vals = &v["values"];
@@ -952,6 +1065,7 @@ impl Controller {
             "log_close",
             "dns_via_outbound",
             "log_to_file",
+            "log_mask",
             "close_exits",
             "flow_fins",
             "singbox_latest",
@@ -1712,7 +1826,25 @@ impl Controller {
         // (before the cards start: off, they start refusing)
         self.load_app_on();
         let auto: Vec<Value> = self.proxies.iter().filter(|p| p["autostart"] == json!(true)).cloned().collect();
-        for p in auto {
+        // (cards with auto-restart that ran when ProxyDock last quit, or were killed with it: they start again)
+        let last = self.load_wanted();
+        let again: Vec<Value> = self
+            .proxies
+            .iter()
+            .filter(|p| p["autostart"] != json!(true) && p["auto_restart"] == json!(true))
+            .filter(|p| p["unlinked"] != json!(true))
+            .filter(|p| p["id"].as_str().is_some_and(|id| last.contains(id)))
+            .cloned()
+            .collect();
+        if !again.is_empty() {
+            let names: Vec<String> = again.iter().map(name_of).collect();
+            self.app_log(
+                Level::Info,
+                &tr("Starting again the cards with auto-restart that ran when ProxyDock last quit: {names}")
+                    .replace("{names}", &names.join(", ")),
+            );
+        }
+        for p in auto.into_iter().chain(again) {
             let _ = self.manager.start(&p, &self.glob);
         }
     }
@@ -1764,23 +1896,38 @@ impl Controller {
             let id = p["id"].as_str().unwrap_or("").to_string();
             alive.insert(id.clone());
             if !matches!(self.manager.state(&id), State::Running | State::Starting) {
+                // (left waiting: a card whose auto-restart was switched off meanwhile is just let go)
+                if p["unlinked"] != json!(true) && self.waiting_link.remove(&id) && p["auto_restart"] == json!(true) {
+                    self.card_log(&p, Level::Info, &tr("Auto-restart: its blocks lead to an exit again, starting"));
+                    let _ = self.manager.start(&p, &self.glob);
+                }
                 continue;
             }
-            let same = old.get(&id).is_some_and(|b| {
-                ["name", "inbound", "outbound", "overrides", "routes"].iter().all(|k| b.get(*k) == p.get(*k))
-            });
-            if same {
+            const PARTS: [&str; 5] = ["name", "inbound", "outbound", "overrides", "routes"];
+            let changed: Vec<&str> = match old.get(&id) {
+                Some(b) => PARTS.iter().copied().filter(|k| b.get(*k) != p.get(*k)).collect(),
+                None => vec![],
+            };
+            if changed.is_empty() {
                 continue;
             }
+            let words: Vec<String> = changed.iter().map(|k| part_name(k)).collect();
+            self.card_log(&p, Level::Info, &tr("Settings changed: {what}").replace("{what}", &words.join(", ")));
             if p["unlinked"] == json!(true) {
-                let _ = self.manager.stop(&id);
+                let mut why = tr("its blocks no longer lead to an exit");
+                if p["auto_restart"] == json!(true) {
+                    self.waiting_link.insert(id.clone());
+                    why += &format!(" ({})", tr("auto-restart starts it again once they do"));
+                }
+                let _ = self.manager.stop_because(&id, &why);
             } else {
                 let _ = self.manager.apply(&p, &self.glob);
             }
         }
         for id in old.keys().filter(|id| !alive.contains(*id)) {
             self.restart_at.remove(id);
-            let _ = self.manager.stop(id);
+            self.waiting_link.remove(id);
+            let _ = self.manager.stop_because(id, &tr("its block was removed"));
         }
         self.sync_pc();
         self.save();
@@ -2732,7 +2879,7 @@ impl Controller {
                 Msg::Tray(v) => self.platform_command(&v),
                 Msg::Quit(done) => {
                     self.restart_at.clear();
-                    self.manager.stop_all(Duration::from_secs(10));
+                    self.manager.stop_all(Duration::from_secs(10), &tr("ProxyDock is quitting"));
                     if self.graph["pc"]["applied"] == json!(true) {
                         self.pc_restore_backup();
                         self.app_log(Level::Setting, &tr("System proxy restored to the previous settings"));
@@ -2788,15 +2935,18 @@ impl Controller {
             "start" => {
                 if let Some(p) = self.proxy(id).cloned() {
                     self.restart_at.remove(id);
+                    self.waiting_link.remove(id);
                     let _ = self.manager.start(&p, &self.glob);
                 }
             }
             "stop" => {
                 self.restart_at.remove(id);
-                let _ = self.manager.stop(id);
+                self.waiting_link.remove(id);
+                let _ = self.manager.stop_because(id, &tr("by the user"));
             }
             "toggle" => self.toggle(id),
             "stop_all" => self.stop_all(),
+            "log_files_delete" => self.delete_log_files(),
             "route_of" => self.route_of(n, id, v["message"].as_str().unwrap_or("")),
             // the log page's Clear: one card's lines ("" = all of them) are forgotten
             "log_clear" => {
@@ -2853,7 +3003,7 @@ impl Controller {
             "startup" | "startup_hidden" | "pc_off" | "pc_restore" | "firewall" | "set_switch" | "set_flag"
             | "select_member" => self.platform_command(v),
             "bypass_refresh" | "bypass_keep" | "bypass_add" | "bypass_set" | "bypass_prepare" | "bypass_remove"
-            | "bypass_enable" | "bypass_auto" | "bypass_check" => self.bypass_command(v),
+            | "bypass_enable" | "bypass_auto" | "bypass_check" | "bypass_bandwidth" => self.bypass_command(v),
             "home_power" => self.home_power(v["on"] == json!(true)),
             // "Restart now" (a new app scale: the window opens again) / the whole app
             "restart" => {
@@ -2895,9 +3045,10 @@ impl Controller {
     fn toggle(&mut self, id: &str) {
         let Some(p) = self.proxy(id).cloned() else { return };
         self.restart_at.remove(id);
+        self.waiting_link.remove(id);
         match self.manager.state(id) {
             State::Running | State::Starting => {
-                let _ = self.manager.stop(id);
+                let _ = self.manager.stop_because(id, &tr("switched off by the user"));
             }
             _ => {
                 let _ = self.manager.start(&p, &self.glob);
@@ -2923,6 +3074,31 @@ impl Controller {
         self.send_settings();
     }
 
+    /// `running.json` (next to the settings): the cards meant to run
+    fn wanted_path(&self) -> PathBuf {
+        self.config_path.with_file_name("running.json")
+    }
+
+    fn save_wanted(&self) {
+        if !self.can_save {
+            return;
+        }
+        let mut ids: Vec<&String> = self.wanted.iter().collect();
+        ids.sort();
+        let _ = std::fs::write(self.wanted_path(), json!({"running": ids}).to_string());
+    }
+
+    fn load_wanted(&self) -> HashSet<String> {
+        std::fs::read_to_string(self.wanted_path())
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|v| v["running"].as_array().cloned())
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().map(String::from))
+            .collect()
+    }
+
     /// the switch as home.json says (on when there is none)
     fn load_app_on(&mut self) {
         let path = self.config_path.with_file_name("home.json");
@@ -2939,15 +3115,25 @@ impl Controller {
 
     fn stop_all(&mut self) {
         self.restart_at.clear();
+        self.waiting_link.clear();
         let ids: Vec<String> = self.proxies.iter().filter_map(|p| p["id"].as_str().map(String::from)).collect();
         for id in ids {
-            let _ = self.manager.stop(&id);
+            let _ = self.manager.stop_because(&id, &tr("Stop all"));
         }
     }
 
     fn on_status(&mut self, id: &str, st: State) {
         if st == State::Running {
             self.running_since.insert(id.to_string(), Instant::now());
+        }
+        // (a failed card stays meant to run: auto-restart tries again; stopped = the user, or nothing left to do)
+        let changed = match st {
+            State::Running | State::Starting => self.wanted.insert(id.to_string()),
+            State::Stopped => self.wanted.remove(id),
+            _ => false,
+        };
+        if changed {
+            self.save_wanted();
         }
         if let (State::Error(msg), Some(p)) = (&st, self.proxy(id).cloned()) {
             if p["auto_restart"] == json!(true) {
@@ -2967,6 +3153,17 @@ impl Controller {
             self.send_canvas();
         }
         self.publish_cards();
+    }
+
+    /// a log line for one card (its name in front, as the engine's own lines)
+    fn card_log(&mut self, p: &Value, level: Level, message: &str) {
+        self.add_log(Entry {
+            time: log::now_text(),
+            level,
+            message: log::clean(message),
+            proxy_id: p["id"].as_str().unwrap_or("").into(),
+            proxy_name: p["name"].as_str().unwrap_or("").into(),
+        });
     }
 
     fn schedule_restart(&mut self, p: &Value) {
@@ -3254,8 +3451,24 @@ impl Controller {
         for id in due {
             self.restart_at.remove(&id);
             let Some(p) = self.proxy(&id).cloned() else { continue };
-            if p["auto_restart"] == json!(true) && !matches!(self.manager.state(&id), State::Running | State::Starting)
-            {
+            let n = self.restart_count.get(&id).copied().unwrap_or(1);
+            if p["auto_restart"] != json!(true) {
+                self.card_log(&p, Level::Info, &tr("Auto-restart left out: it was switched off meanwhile"));
+            } else if matches!(self.manager.state(&id), State::Running | State::Starting) {
+                self.card_log(&p, Level::Info, &tr("Auto-restart left out: it runs again already"));
+            } else if p["unlinked"] == json!(true) {
+                self.waiting_link.insert(id.clone());
+                self.card_log(
+                    &p,
+                    Level::Warn,
+                    &tr("Auto-restart waits: its blocks no longer lead to an exit (it starts once they do)"),
+                );
+            } else {
+                self.card_log(
+                    &p,
+                    Level::Info,
+                    &tr("Auto-restart: starting (attempt {n})").replace("{n}", &n.to_string()),
+                );
                 let _ = self.manager.start(&p, &self.glob);
             }
         }

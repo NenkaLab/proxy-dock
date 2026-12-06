@@ -31,6 +31,9 @@ pub const IFACE: &str = "@bypass";
 pub const MIN_MEMORY_MB: u32 = 200;
 pub const MAX_MEMORY_MB: u32 = 2048;
 pub const DEFAULT_MEMORY_MB: u32 = 200;
+/// the speed limits offered for a VM's network card, Mbps (0 = none; Windows: Hyper-V's maximum bandwidth)
+pub const BANDWIDTH_MBPS: [u32; 8] = [0, 10, 20, 50, 100, 200, 500, 1000];
+pub const MAX_MBPS: u32 = 100_000;
 /// Hyper-V socket ports of pd-agent in the VM
 pub const CONTROL_PORT: u32 = 20548;
 pub const DATA_PORT: u32 = 20549;
@@ -126,6 +129,8 @@ pub struct Instance {
     pub enabled: bool,
     /// the watchdog may ask for the address again and restart the VM when it stops working ([`health`])
     pub auto_recover: bool,
+    /// the most its network card may carry, Mbps (0 = no limit; Windows only)
+    pub max_mbps: u32,
 }
 
 impl Instance {
@@ -141,6 +146,7 @@ impl Instance {
             consent: None,
             enabled: true,
             auto_recover: true,
+            max_mbps: 0,
         }
     }
 
@@ -163,7 +169,7 @@ impl Instance {
         let mut v = json!({
             "name": self.name, "adapter": self.adapter, "memory_mb": self.memory_mb, "ip_mode": self.ip_mode,
             "address": self.address, "gateway": self.gateway, "dns": self.dns, "enabled": self.enabled,
-            "auto_recover": self.auto_recover,
+            "auto_recover": self.auto_recover, "max_mbps": self.max_mbps,
         });
         if let Some(c) = &self.consent {
             v["consent"] = json!({"time": c.time, "adapter": c.adapter});
@@ -192,6 +198,7 @@ impl Instance {
             consent,
             enabled: v.get("enabled").and_then(Value::as_bool).unwrap_or(true),
             auto_recover: v.get("auto_recover").and_then(Value::as_bool).unwrap_or(true),
+            max_mbps: v.get("max_mbps").and_then(Value::as_u64).unwrap_or(0).min(MAX_MBPS as u64) as u32,
         })
     }
 }
@@ -406,6 +413,7 @@ mod tests {
     fn store_round_trip() {
         let mut s = Store::default();
         let mut a = Instance::new("", "Wi-Fi");
+        a.max_mbps = 50;
         a.consent = Some(Consent { time: 5, adapter: "Wi-Fi".into() });
         s.put(Instance::new("game", "이더넷"));
         s.put(a.clone());
@@ -422,6 +430,9 @@ mod tests {
         );
         assert_eq!(s.instances.len(), 1);
         assert_eq!(s.instances[0].memory_mb, 200);
+        assert_eq!(s.instances[0].max_mbps, 0, "no limit unless set");
+        let s = Store::parse(r#"{"instances": [{"name": "x", "max_mbps": 999999999}]}"#);
+        assert_eq!(s.instances[0].max_mbps, MAX_MBPS);
         assert!(!s.keep_running);
     }
 }

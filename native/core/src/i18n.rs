@@ -77,4 +77,38 @@ mod tests {
         assert_eq!(t.get("Rule {n}").map(String::as_str), Some("규칙 {n}"));
         assert!(load_table("en").is_empty());
     }
+
+    /// every language has every string the others have, with the same placeholders: a string added in one
+    /// language only would show in English elsewhere
+    #[test]
+    fn languages_have_the_same_strings() {
+        let placeholders = |s: &str| {
+            let mut v: Vec<String> = s
+                .split('{')
+                .skip(1)
+                .filter_map(|p| p.split_once('}').map(|(n, _)| n.to_string()))
+                .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+                .collect();
+            v.sort();
+            v
+        };
+        let tables: Vec<(&str, HashMap<String, String>)> =
+            LANGUAGES.iter().filter(|(c, _)| *c != "en").map(|(c, _)| (*c, load_table(c))).collect();
+        let all: std::collections::BTreeSet<&String> = tables.iter().flat_map(|(_, t)| t.keys()).collect();
+        let mut problems = vec![];
+        for (code, t) in &tables {
+            assert!(!t.is_empty(), "{code}: no table");
+            for k in &all {
+                match t.get(*k) {
+                    None => problems.push(format!("{code}: missing {k:?}")),
+                    Some(v) if v.trim().is_empty() => problems.push(format!("{code}: empty {k:?}")),
+                    Some(v) if placeholders(v) != placeholders(k) => {
+                        problems.push(format!("{code}: placeholders differ in {k:?}: {v:?}"))
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{} problems:\n{}", problems.len(), problems.join("\n"));
+    }
 }

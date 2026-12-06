@@ -37,7 +37,8 @@ p. ej. un servidor Shadowsocks), y cada tarjeta se enciende o se apaga.
   8 idiomas, bandeja
 - **Línea directa**: los bloques elegidos salen directamente por una tarjeta de red, saltándose una VPN, un TUN o
   cualquier app que tome la red de todo el PC, sin su túnel dividido (Windows: una pequeña VM de Hyper-V; Linux: un
-  espacio de nombres de red; macOS: una pequeña VM, aún sin probar)
+  espacio de nombres de red; macOS: una pequeña VM, aún sin probar), con un vigilante que recupera una VM que
+  perdió internet y un límite de velocidad por VM
 - **Inicio**: un interruptor para toda la app (apagado rechaza toda conexión, un kill switch; cada tarjeta mantiene
   su propio encendido / apagado), el estado de las tarjetas, el tráfico en vivo y las VM de línea directa
 

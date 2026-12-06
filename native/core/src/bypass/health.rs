@@ -242,6 +242,14 @@ pub(crate) fn starting(name: &str) {
 }
 
 pub(crate) fn started(name: &str, agent: &Value) {
+    let addr = |k: &str| agent[k].as_str().unwrap_or("?").to_string();
+    log(
+        Level::Info,
+        tr("Direct line \"{name}\": the VM runs (address {ip}, gateway {gateway})")
+            .replace("{name}", &super::label(name))
+            .replace("{ip}", &addr("ip"))
+            .replace("{gateway}", &addr("gateway")),
+    );
     update(name, |h| {
         h.phase = Phase::Checking;
         h.step = String::new();
@@ -252,6 +260,11 @@ pub(crate) fn started(name: &str, agent: &Value) {
     });
     ensure_watchdog();
     wake();
+}
+
+/// a line for the app's log from the direct line's side (the hub: why a VM stops)
+pub(crate) fn note(level: Level, message: String) {
+    log(level, message);
 }
 
 pub(crate) fn failed_to_start(name: &str, why: &str) {
@@ -558,6 +571,7 @@ fn check(name: &str, ep: &Endpoint) {
         }
     };
     let (mut phase, latency) = diagnose(agent.as_ref(), ep);
+    let before = get(name);
     let auto = super::Store::load().get(name).is_none_or(|i| i.auto_recover);
     let act = update(name, |h| {
         match h.phase {
@@ -618,6 +632,20 @@ fn check(name: &str, ep: &Endpoint) {
         }
         Some(if h.ladder == 0 && phase != Phase::AgentDown { Step::Renew } else { Step::Restart })
     });
+    // (a change of state goes to the log once; a recovery says it itself)
+    let after = get(name);
+    let fault = |p: Phase| p.broken() || matches!(p, Phase::NoLink | Phase::Unsteady);
+    if act.is_none() && after.phase != before.phase {
+        let label = super::label(name);
+        if fault(after.phase) {
+            log(
+                Level::Warn,
+                tr("Direct line \"{name}\": {state}").replace("{name}", &label).replace("{state}", &after.phase.text()),
+            );
+        } else if after.phase == Phase::Healthy && fault(before.phase) && before.ladder == 0 {
+            log(Level::Info, tr("Direct line \"{name}\" works again").replace("{name}", &label));
+        }
+    }
     let Some(step) = act else { return };
     if step == Step::Restart {
         let allowed = update(name, |h| {
@@ -636,6 +664,15 @@ fn check(name: &str, ep: &Endpoint) {
             }
         });
         if !allowed {
+            let h = get(name);
+            if h.phase == Phase::GaveUp && before.phase != Phase::GaveUp {
+                log(
+                    Level::Error,
+                    tr("Direct line \"{name}\": recovery gave up: {why}")
+                        .replace("{name}", &super::label(name))
+                        .replace("{why}", &h.step),
+                );
+            }
             return;
         }
     }

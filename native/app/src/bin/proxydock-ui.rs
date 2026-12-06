@@ -2595,6 +2595,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_dns(vals["dns_server"].as_str().unwrap_or("").into());
     st.set_dnsvia(b("dns_via_outbound"));
     st.set_logfile(b("log_to_file"));
+    st.set_logmask(b("log_mask"));
     st.set_language(i("language"));
     st.set_theme(i("theme"));
     st.set_scale(i("ui_scale"));
@@ -2610,6 +2611,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_saved_dns(vals["dns_server"].as_str().unwrap_or("").into());
     st.set_saved_dnsvia(b("dns_via_outbound"));
     st.set_saved_logfile(b("log_to_file"));
+    st.set_saved_logmask(b("log_mask"));
     st.set_saved_language(i("language"));
     st.set_saved_theme(i("theme"));
     let tc = vals["theme_color"].as_str().unwrap_or("").to_string();
@@ -2684,6 +2686,8 @@ fn show_settings(app: &App, v: &Value) {
     show_bypass(app, &v["bypass"]);
     app.global::<Home>().set_on(v["app_on"] != json!(false));
     st.set_log_dir(v["log_dir"].as_str().unwrap_or("").into());
+    st.set_log_files_text(v["log_files"]["text"].as_str().unwrap_or("").into());
+    st.set_log_files_count(v["log_files"]["count"].as_i64().unwrap_or(0) as i32);
     // what applies to this window right away
     app.set_theme(i("theme"));
     apply_theme_color(app, &tc);
@@ -2854,6 +2858,12 @@ fn settings_text() -> SettingsText {
         logs: t("Logs"),
         logfile: t("Save to file"),
         open_folder: t("Open folder"),
+        logmask: t("Hide addresses in saved logs"),
+        logmask_desc: t(
+            "The log files keep only the first part of public IP addresses, and a short code for site names (the same site, the same code). The log page still shows them in full",
+        ),
+        saved_logs: t("Saved logs"),
+        delete_logs: t("Delete log files"),
         display: t("Display"),
         language: t("Language"),
         language_desc: t("Applies right away"),
@@ -4217,13 +4227,21 @@ fn main() -> Result<(), slint::PlatformError> {
             send(json!({"cmd": "settings_save", "values": {
                 "allowed_domains": st.get_allowed().as_str(), "block_private": st.get_private(), "timeout": st.get_timeout(),
                 "log_connections": st.get_logconn(), "log_close": st.get_logclose(), "dns_server": st.get_dns().as_str(),
-                "dns_via_outbound": st.get_dnsvia(), "log_to_file": st.get_logfile(), "language": st.get_language(),
+                "dns_via_outbound": st.get_dnsvia(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(),
                 "theme": st.get_theme(), "ui_scale": st.get_scale(), "log_font_size": st.get_logsize(),
                 "close_exits": st.get_close(), "flow_fins": st.get_fins(), "singbox_latest": st.get_latest(), "run_as_admin": st.get_admin(), "check_updates": st.get_check_updates(),
                 "text_size": st.get_text_size(), "theme_color": st.get_theme_color().as_str(),
                 "ui_font": FONTS.with(|f| f.borrow().ui.get((st.get_ui_font() - 1).max(-1) as usize).cloned().filter(|_| st.get_ui_font() > 0).unwrap_or_default()),
                 "mono_font": FONTS.with(|f| f.borrow().mono.get((st.get_mono_font() - 1).max(-1) as usize).cloned().filter(|_| st.get_mono_font() > 0).unwrap_or_default()),
             }}));
+        });
+        // "Delete log files": the question box first
+        let weak = app.as_weak();
+        st.on_delete_logs(move || {
+            let Some(a) = weak.upgrade() else { return };
+            CONFIRM.with(|c| *c.borrow_mut() = Some(json!({"cmd": "log_files_delete"})));
+            a.set_t_yes(tr("Delete").into());
+            a.set_confirm_text(tr("Delete all saved log files? This cannot be undone.").into());
         });
         let weak = app.as_weak();
         st.on_open_log_dir(move || {
@@ -5826,6 +5844,13 @@ fn show_bypass(app: &App, v: &Value) {
     };
     let adapters = strs("adapters");
     let memories: Vec<u64> = v["memories"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+    let bandwidths: Vec<u64> = v["bandwidths"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+    bp.set_bandwidths(ModelRc::new(VecModel::from(
+        bandwidths
+            .iter()
+            .map(|b| SharedString::from(if *b == 0 { tr("No limit") } else { format!("{b} Mbps") }))
+            .collect::<Vec<_>>(),
+    )));
     bp.set_available(v["available"] == json!(true));
     bp.set_reason(v["reason"].as_str().unwrap_or("").into());
     bp.set_adapters(ModelRc::new(VecModel::from(
@@ -5851,6 +5876,13 @@ fn show_bypass(app: &App, v: &Value) {
             let mem = i["memory_mb"].as_u64().unwrap_or(200);
             // (the nearest choice at or below)
             let mem_i = memories.iter().rposition(|m| *m <= mem).unwrap_or(0);
+            let mbps = i["max_mbps"].as_u64().unwrap_or(0);
+            // (no limit: the first; else the nearest choice at or below, never "no limit")
+            let bw_i = if mbps == 0 {
+                0
+            } else {
+                bandwidths.iter().rposition(|b| *b != 0 && *b <= mbps).unwrap_or(usize::from(bandwidths.len() > 1))
+            };
             BypassItem {
                 name: s("name"),
                 label: s("label"),
@@ -5871,6 +5903,7 @@ fn show_bypass(app: &App, v: &Value) {
                 step: SharedString::from(i["health"]["step"].as_str().unwrap_or("")),
                 details: SharedString::from(i["health"]["details"].as_str().unwrap_or("")),
                 auto_recover: i["auto_recover"] != json!(false),
+                bandwidth: bw_i as i32,
             }
         })
         .collect();
@@ -5928,6 +5961,8 @@ fn bypass_labels(app: &App) {
         auto_recover: t("Recover automatically"),
         auto_recover_desc: t("When the VM stops reaching the internet, ask the router for an address again, then restart the VM (at most 3 times an hour). Cards that use it keep running"),
         check_now: t("Check now"),
+        bandwidth: t("Speed limit"),
+        bandwidth_desc: t("The most the VM's network card may carry, for all the cards that use it together. Keeps big downloads through this line from filling your internet connection; applied at once"),
     });
 }
 
@@ -5966,6 +6001,11 @@ fn bypass_callbacks(app: &App, send: impl Fn(Value) + Clone + 'static) {
     bp.on_set_auto_recover(move |name, on| s(json!({"cmd": "bypass_auto", "name": name.as_str(), "on": on})));
     let s = send.clone();
     bp.on_check(move |name| s(json!({"cmd": "bypass_check", "name": name.as_str()})));
+    let s = send.clone();
+    bp.on_set_bandwidth(move |name, i| {
+        let mbps = BYPASS.with(|b| b.borrow()["bandwidths"].get(i as usize).and_then(Value::as_u64).unwrap_or(0));
+        s(json!({"cmd": "bypass_bandwidth", "name": name.as_str(), "mbps": mbps}))
+    });
     let s = send.clone();
     app.global::<Home>().on_power(move |on| s(json!({"cmd": "home_power", "on": on})));
     bp.on_refresh(move || send(json!({"cmd": "bypass_refresh"})));

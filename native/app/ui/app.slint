@@ -188,7 +188,8 @@ export struct SettingsText {
     timeout: string, timeout-desc: string, logconn: string, logconn-desc: string, logclose: string, logclose-desc: string,
     dns: string, dns-desc: string, dnsvia: string, dnsvia-desc: string,
     engine: string, latest: string, latest-badge: string, latest-desc: string,
-    logs: string, logfile: string, open-folder: string,
+    logs: string, logfile: string, open-folder: string, logmask: string, logmask-desc: string, saved-logs: string,
+    delete-logs: string,
     display: string, language: string, language-desc: string, theme: string, theme-desc: string,
     scale: string, scale-desc: string, logsize: string, logsize-desc: string, close: string, close-desc: string, fins: string, fins-desc: string,
     text-size: string, text-size-desc: string, fonts: string, ui-font: string, ui-font-desc: string,
@@ -2162,6 +2163,14 @@ export global Settings {
     in-out property <string> dns;
     in-out property <bool> dnsvia;
     in-out property <bool> logfile;
+    // "Hide addresses in saved logs"
+    in-out property <bool> logmask;
+    in property <bool> saved-logmask;
+    // the saved log files (in words) and whether there are any
+    in property <string> log-files-text;
+    in property <int> log-files-count;
+    // "Delete log files" (asks first)
+    callback delete-logs();
     in-out property <int> language;
     in-out property <int> theme;
     in-out property <int> scale;
@@ -2233,7 +2242,7 @@ export global Settings {
     in property <bool> saved-fins: true;
     in property <bool> saved-latest;
     out property <bool> dirty: admin != saved-admin || check-updates != saved-check-updates || text-size != saved-text-size || ui-font != saved-ui-font
-        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || logfile != saved-logfile || language != saved-language || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
+        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
     public function revert() {
         self.allowed = self.saved-allowed;
         self.private = self.saved-private;
@@ -2243,6 +2252,7 @@ export global Settings {
         self.dns = self.saved-dns;
         self.dnsvia = self.saved-dnsvia;
         self.logfile = self.saved-logfile;
+        self.logmask = self.saved-logmask;
         self.language = self.saved-language;
         self.theme = self.saved-theme;
         if self.theme-color != self.saved-theme-color {
@@ -2291,8 +2301,10 @@ export struct BypassItem {
     tone: string,
     step: string,
     details: string,
-    // the watchdog may ask for the address again and restart the VM
+    // the watchdog may ask for the address again and restart the VM (Windows)
     auto-recover: bool,
+    // index in Bypass.bandwidths (Windows)
+    bandwidth: int,
 }
 export struct BypassText {
     title: string, intro: string, adapter: string, adapter-desc: string, memory: string, memory-desc: string,
@@ -2300,7 +2312,7 @@ export struct BypassText {
     save-ip: string, prepare: string, reprepare: string, remove: string, ready: string, not-ready: string,
     in-use: string, keep: string, keep-desc: string, vm-on: string, vm-on-desc: string, running: string, add-title: string, add-desc: string, add: string,
     name-hint: string, consent-title: string, consent-check: string, consent-create: string,
-    auto-recover: string, auto-recover-desc: string, check-now: string,
+    auto-recover: string, auto-recover-desc: string, check-now: string, bandwidth: string, bandwidth-desc: string,
 }
 export global Bypass {
     in property <BypassText> text;
@@ -2309,6 +2321,8 @@ export global Bypass {
     in property <string> reason;
     in property <[string]> adapters;
     in property <[string]> memories;
+    // the speed limits (Windows): "No limit", "10 Mbps", ...
+    in property <[string]> bandwidths;
     in property <[string]> ip-modes;
     in property <[BypassItem]> items;
     in property <bool> keep;
@@ -2331,6 +2345,7 @@ export global Bypass {
     callback set-keep(bool);
     callback set-enabled(string, bool);
     callback set-auto-recover(string, bool);
+    callback set-bandwidth(string, int);
     // the watchdog looks at it now
     callback check(string);
     callback refresh();
@@ -2753,7 +2768,8 @@ component SettingsBypass inherits VerticalLayout {
                 check => { Bypass.check(item.name); }
             }
         }
-        SettingRow {
+        // (Windows: Hyper-V asks for the address again and restarts the VM; elsewhere the watchdog only looks)
+        if Settings.windows: SettingRow {
             label: Bypass.text.auto-recover;
             desc: Bypass.text.auto-recover-desc;
             AppSwitch {
@@ -2790,6 +2806,18 @@ component SettingsBypass inherits VerticalLayout {
                 model: Bypass.memories;
                 current-index: item.memory;
                 selected(_) => { Bypass.set-memory(item.name, self.current-index); }
+            }
+        }
+        // (Windows: Hyper-V's maximum bandwidth; applied at once, also while cards use it)
+        if Settings.windows: SettingRow {
+            label: Bypass.text.bandwidth;
+            desc: Bypass.text.bandwidth-desc;
+            AppComboBox {
+                width: 150px;
+                enabled: !Bypass.working;
+                model: Bypass.bandwidths;
+                current-index: item.bandwidth;
+                selected(_) => { Bypass.set-bandwidth(item.name, self.current-index); }
             }
         }
         SettingTile {
@@ -3208,6 +3236,22 @@ component SettingsLogs inherits SettingsSection {
             clicked => { Settings.open-log-dir(); }
         }
         AppSwitch { checked <=> Settings.logfile; }
+    }
+    SettingRow {
+        label: Settings.text.logmask;
+        desc: Settings.text.logmask-desc;
+        AppSwitch { checked <=> Settings.logmask; }
+    }
+    SettingRow {
+        label: Settings.text.saved-logs;
+        desc: Settings.log-files-text;
+        AppButton {
+            text: Settings.text.delete-logs;
+            icon: @image-url("icons/delete.svg");
+            colorize-icon: true;
+            enabled: Settings.log-files-count > 0;
+            clicked => { Settings.delete-logs(); }
+        }
     }
 }
 

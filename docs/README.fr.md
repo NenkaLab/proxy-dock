@@ -37,7 +37,8 @@ p. ex. un serveur Shadowsocks), et chaque carte s'allume ou s'éteint.
   zone de notification
 - **Ligne directe** : les blocs choisis sortent directement par une carte réseau, en passant outre un VPN, un TUN ou
   toute app qui prend en charge le réseau de tout le PC, sans son split tunneling (Windows : une petite VM Hyper-V ;
-  Linux : un espace de noms réseau ; macOS : une petite VM, pas encore essayée)
+  Linux : un espace de noms réseau ; macOS : une petite VM, pas encore essayée), avec un gardien qui rétablit une VM
+  qui a perdu internet et une limite de débit par VM
 - **Page d'accueil** : un interrupteur pour toute l'app (désactivé, il refuse toute connexion, un kill switch ; chaque
   carte garde son propre état), l'état des cartes, le trafic en direct et les VM de ligne directe
 

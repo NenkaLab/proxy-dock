@@ -7,6 +7,7 @@
 
 use super::{IMAGE_NAME, IMAGE_ZIP, Instance, Store, data_dir, helper};
 use crate::i18n::tr;
+use crate::log::Level;
 use crate::singbox::helper::Launch;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -145,6 +146,12 @@ impl Hub {
                 _ => {
                     // the helper is gone (it was killed, or the PC slept): every VM it ran is stopped
                     self.conn = None;
+                    if !self.used.is_empty() {
+                        super::health::note(
+                            Level::Error,
+                            tr("The administrator helper ended: the direct line VMs it ran stopped"),
+                        );
+                    }
                     self.used.clear();
                     self.manual.clear();
                     super::health::all_stopped();
@@ -184,7 +191,7 @@ impl Hub {
         super::health::starting(name);
         let r = self
             .request(json!({"op": "start", "name": name, "adapter": inst.adapter,
-                "memory_mb": inst.memory_mb, "net": inst.net_request()}))
+                "memory_mb": inst.memory_mb, "max_mbps": inst.max_mbps, "net": inst.net_request()}))
             .inspect_err(|e| super::health::failed_to_start(name, e))?;
         let ep = Endpoint {
             port: r["port"].as_u64().unwrap_or(0) as u16,
@@ -208,8 +215,19 @@ impl Hub {
             return;
         }
         self.used.remove(name);
+        let label = super::label(name);
         if !Store::load().keep_running && self.conn.is_some() {
             let _ = self.request(json!({"op": "stop", "name": name}));
+            super::health::note(
+                Level::Info,
+                tr("Direct line VM \"{name}\" stopped: no card uses it any more").replace("{name}", &label),
+            );
+        } else {
+            super::health::note(
+                Level::Info,
+                tr("Direct line VM \"{name}\" kept running: no card uses it now (Keep the VMs running)")
+                    .replace("{name}", &label),
+            );
         }
         super::health::stopped(name);
     }
@@ -255,6 +273,17 @@ impl Hub {
             return Err(tr("The VM is not running"));
         }
         self.request(json!({"op": "renew", "name": name, "net": net}))
+    }
+
+    /// A VM's speed limit, at once (Windows): also one kept running with no card ("Keep the VMs running"), which
+    /// ProxyDock no longer counts. With no helper running no VM runs: it gets the limit when it starts. Mbps, 0 = none.
+    pub fn bandwidth(&mut self, name: &str, mbps: u32) -> Result<(), String> {
+        if !cfg!(windows) || self.conn.is_none() {
+            return Ok(());
+        }
+        let r = self.request(json!({"op": "bandwidth", "name": name, "mbps": mbps})).map(|_| ());
+        // (a VM not running, or not made yet, gets it when it starts)
+        if self.running(name) { r } else { Ok(()) }
     }
 
     /// A held VM is restarted; its relay port and account stay (the helper keeps them).

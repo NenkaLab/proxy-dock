@@ -37,7 +37,8 @@ z. B. ein Shadowsocks-Server) verbunden; jede Karte lässt sich ein- und ausscha
 - **Alltagswerkzeuge**: Teilen-Links, Verbindungstests, Protokolle und Live-Statistik, 8 Sprachen, Tray
 - **Direktleitung**: ausgewählte Blöcke gehen direkt über eine Netzwerkkarte hinaus, an einem VPN, einem TUN oder
   jeder App vorbei, die das Netzwerk des ganzen PCs übernimmt, ohne deren Split-Tunneling (Windows: eine kleine
-  Hyper-V-VM; Linux: ein Netzwerk-Namespace; macOS: eine kleine VM, noch nicht ausprobiert)
+  Hyper-V-VM; Linux: ein Netzwerk-Namespace; macOS: eine kleine VM, noch nicht ausprobiert), mit einem Wächter, der eine VM
+  ohne Internet wiederherstellt, und einer Geschwindigkeitsgrenze pro VM
 - **Startseite**: ein Schalter für die ganze App (aus lehnt jede Verbindung ab, ein Kill-Switch; jede Karte behält
   ihr eigenes An / Aus), der Zustand der Karten, der Verkehr live und die Direktleitungs-VMs
 

@@ -190,9 +190,256 @@ impl FileLog {
     }
 }
 
+/// "Hide addresses in saved logs": what a saved line keeps of an address. A public IPv4 address keeps its first two
+/// parts (203.0.x.x), a public IPv6 one its first two groups (2606:4700:x); private, loopback and link-local ones stay
+/// (they say which device on the LAN, not who you are). A name (www.example.com) becomes a short code with its
+/// last part (#3fa2c1.com): the same name gets the same code (salted, so the code cannot be looked up).
+pub struct Masker {
+    salt: String,
+}
+
+/// file kinds a name-looking word may really be (sing-box.exe, ipversion.json): left alone. Only endings that are no
+/// top-level domain; a file whose ending is one too (.rs, .md, .sh) is told apart by the path before it
+const NOT_TLD: [&str; 42] = [
+    "exe", "json", "log", "dll", "txt", "yaml", "yml", "zip", "vhdx", "vhd", "toml", "srs", "db", "sys", "conf", "png",
+    "jpg", "jpeg", "gif", "svg", "ico", "html", "htm", "css", "js", "slint", "bat", "cmd", "msi", "iso", "ini", "xml",
+    "csv", "pdf", "tmp", "bak", "lock", "broken", "pem", "crt", "gz", "zst",
+];
+
+impl Masker {
+    pub fn new(salt: &str) -> Masker {
+        Masker { salt: salt.to_string() }
+    }
+
+    /// the masker of a log folder: its salt kept in `<dir>/.mask-salt` (made the first time)
+    pub fn for_dir(dir: &std::path::Path) -> Masker {
+        let path = dir.join(".mask-salt");
+        let salt = std::fs::read_to_string(&path).ok().map(|s| s.trim().to_string()).filter(|s| s.len() >= 16);
+        let salt = salt.unwrap_or_else(|| {
+            let s = crate::singbox::process::random_hex(16);
+            let _ = std::fs::create_dir_all(dir);
+            let _ = std::fs::write(&path, &s);
+            s
+        });
+        Masker::new(&salt)
+    }
+
+    fn code(&self, name: &str) -> String {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        h.update(self.salt.as_bytes());
+        h.update(name.to_ascii_lowercase().as_bytes());
+        h.finalize().iter().take(3).map(|b| format!("{b:02x}")).collect()
+    }
+
+    pub fn line(&self, text: &str) -> String {
+        use regex_lite::Regex;
+        use std::net::{Ipv4Addr, Ipv6Addr};
+        use std::sync::LazyLock;
+        static V6: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}").unwrap());
+        static V4: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b").unwrap());
+        static NAME: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?i)\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z][a-z0-9-]{1,62})\b").unwrap()
+        });
+        let out = V6.replace_all(text, |c: &regex_lite::Captures| {
+            let s = &c[0];
+            // ::ffff:203.0.113.7 (an IPv4 address written as IPv6): its IPv4 part is masked below
+            if text[c.get(0).unwrap().end()..].starts_with('.') {
+                return s.to_string();
+            }
+            match s.parse::<Ipv6Addr>() {
+                Ok(ip) => {
+                    let seg = ip.segments();
+                    let local = ip.is_loopback()
+                        || ip.is_unspecified()
+                        || (seg[0] & 0xffc0) == 0xfe80
+                        || (seg[0] & 0xfe00) == 0xfc00;
+                    if local { s.to_string() } else { format!("{:x}:{:x}:x", seg[0], seg[1]) }
+                }
+                Err(_) => s.to_string(),
+            }
+        });
+        let out = V4.replace_all(&out, |c: &regex_lite::Captures| {
+            let s = &c[0];
+            match s.parse::<Ipv4Addr>() {
+                Ok(ip) if !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified()) => {
+                    let o = ip.octets();
+                    format!("{}.{}.x.x", o[0], o[1])
+                }
+                _ => s.to_string(),
+            }
+        });
+        let before = out.clone();
+        let out = NAME.replace_all(&before, |c: &regex_lite::Captures| {
+            let tld = c[1].to_ascii_lowercase();
+            // a file in a path (C:\dir\main.rs, /tmp/notes.md), not a site (https://www.example.com keeps "//")
+            let head = &before[..c.get(0).unwrap().start()];
+            let in_path = head.ends_with('\\') || (head.ends_with('/') && !head.ends_with("//"));
+            if in_path || NOT_TLD.contains(&tld.as_str()) || tld.chars().all(|ch| ch.is_ascii_digit() || ch == 'x') {
+                c[0].to_string()
+            } else {
+                format!("#{}.{tld}", self.code(&c[0]))
+            }
+        });
+        out.into_owned()
+    }
+
+    /// an entry as it is saved
+    pub fn entry(&self, e: &Entry) -> Entry {
+        Entry { message: self.line(&e.message), ..e.clone() }
+    }
+}
+
+/// The saved log files of a folder (the full log and its backups, the event logs): their paths.
+pub fn saved_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    let mut out: Vec<std::path::PathBuf> = rd
+        .flatten()
+        .filter(|f| f.file_type().is_ok_and(|t| t.is_file()))
+        .filter(|f| {
+            let n = f.file_name().to_string_lossy().to_string();
+            n.starts_with("proxydock.log") || (n.starts_with("events-") && n.ends_with(".log"))
+        })
+        .map(|f| f.path())
+        .collect();
+    out.sort();
+    out
+}
+
+/// how many log files a folder keeps and their size in bytes
+pub fn saved_size(dir: &std::path::Path) -> (usize, u64) {
+    let files = saved_files(dir);
+    let size = files.iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum();
+    (files.len(), size)
+}
+
+/// how many days of the event log are kept, and the most one day's file may grow to
+pub const EVENT_DAYS: u64 = 7;
+pub const EVENT_MAX_BYTES: u64 = 8 * 1024 * 1024;
+
+/// the levels the event log keeps: what happened to the cards and the app, not each connection
+pub fn is_event(level: Level) -> bool {
+    matches!(level, Level::Error | Level::Warn | Level::Setting | Level::Info)
+}
+
+/// The event log, always on: `<dir>/events-YYYY-MM-DD.log`, a file a day (by the entry's own date), kept
+/// [`EVENT_DAYS`] days; connection lines are left out (that is "Save the log to a file", off unless chosen).
+pub struct EventLog {
+    dir: std::path::PathBuf,
+    day: String,
+    file: Option<std::fs::File>,
+    /// a day's file reached its limit: the rest of the day is left out (one line says so)
+    full: bool,
+}
+
+impl EventLog {
+    pub fn open(dir: &std::path::Path) -> EventLog {
+        EventLog { dir: dir.to_path_buf(), day: String::new(), file: None, full: false }
+    }
+
+    pub fn path_for(&self, day: &str) -> std::path::PathBuf {
+        self.dir.join(format!("events-{day}.log"))
+    }
+
+    pub fn write(&mut self, e: &Entry) -> std::io::Result<()> {
+        use std::io::Write;
+        if !is_event(e.level) {
+            return Ok(());
+        }
+        let day = e.time.get(..10).unwrap_or("").to_string();
+        if day != self.day || self.file.is_none() {
+            std::fs::create_dir_all(&self.dir)?;
+            self.file = Some(std::fs::OpenOptions::new().create(true).append(true).open(self.path_for(&day))?);
+            self.full = false;
+            if day != self.day {
+                self.day = day;
+                self.prune();
+            }
+        }
+        if self.full {
+            return Ok(());
+        }
+        let f = self.file.as_mut().unwrap();
+        let nl = if cfg!(windows) { "\r\n" } else { "\n" };
+        if f.metadata().map(|m| m.len()).unwrap_or(0) >= EVENT_MAX_BYTES {
+            self.full = true;
+            return f.write_all(
+                format!("[{}] WARN  (the event log of this day is full: the rest is left out){nl}", e.time).as_bytes(),
+            );
+        }
+        f.write_all(format!("{}{nl}", format_line(e)).as_bytes())
+    }
+
+    /// event logs older than EVENT_DAYS go
+    fn prune(&self) {
+        let keep = std::time::Duration::from_secs(EVENT_DAYS * 86400);
+        let Ok(rd) = std::fs::read_dir(&self.dir) else { return };
+        for f in rd.flatten() {
+            let name = f.file_name().to_string_lossy().to_string();
+            if !(name.starts_with("events-") && name.ends_with(".log")) {
+                continue;
+            }
+            let old =
+                f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a > keep);
+            if old {
+                let _ = std::fs::remove_file(f.path());
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn masking_hides_public_addresses_and_names() {
+        let m = Masker::new("0123456789abcdef");
+        let line = m.line(
+            "127.0.0.1:52868 -> 203.0.113.7:443 via 192.168.0.50 [2606:4700:10::6814:179a,::1,fe80::1] www.example.com:443 sing-box.exe 1.15.0-alpha.16",
+        );
+        assert!(line.contains("127.0.0.1:52868"), "{line}");
+        assert!(line.contains("203.0.x.x:443") && !line.contains("113.7"), "{line}");
+        assert!(line.contains("192.168.0.50"), "{line}");
+        assert!(line.contains("[2606:4700:x,::1,fe80::1]"), "{line}");
+        assert!(!line.contains("example") && line.contains(".com:443") && line.contains('#'), "{line}");
+        assert!(line.contains("sing-box.exe") && line.contains("1.15.0-alpha.16"), "{line}");
+        // the same name, the same code; another salt, another code
+        assert_eq!(m.line("www.example.com"), m.line("WWW.example.com"));
+        assert_ne!(m.line("www.example.com"), Masker::new("fedcba9876543210").line("www.example.com"));
+        // times and the masked parts are left as they are
+        assert_eq!(m.line("09:10:13"), "09:10:13");
+        // file names are no sites; a site in a URL still is
+        let line = m.line(r"cannot read C:\run\main.rs or /tmp/notes.md (icon.png, page.html) https://www.example.rs/");
+        assert!(line.contains(r"\main.rs") && line.contains("/notes.md") && line.contains("icon.png"), "{line}");
+        assert!(line.contains("page.html") && !line.contains("example"), "{line}");
+        // an IPv4 address written as IPv6
+        let line = m.line("from ::ffff:203.0.113.7:443");
+        assert!(line.contains("203.0.x.x") && !line.contains("113.7"), "{line}");
+    }
+
+    #[test]
+    fn event_log_keeps_events_a_file_a_day() {
+        let dir = std::env::temp_dir().join(format!("pd-events-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut log = EventLog::open(&dir);
+        let entry = |time: &str, level: Level, m: &str| Entry {
+            time: time.into(),
+            level,
+            message: m.into(),
+            proxy_id: "c".into(),
+            proxy_name: "Card".into(),
+        };
+        log.write(&entry("2026-12-05 23:59:59", Level::Info, "Started")).unwrap();
+        log.write(&entry("2026-12-05 23:59:59", Level::Tcp, "a -> b")).unwrap();
+        log.write(&entry("2026-12-06 00:00:01", Level::Warn, "Stopped: by the user")).unwrap();
+        let a = std::fs::read_to_string(dir.join("events-2026-12-05.log")).unwrap();
+        let b = std::fs::read_to_string(dir.join("events-2026-12-06.log")).unwrap();
+        assert!(a.contains("INFO  [Card] Started") && !a.contains("a -> b"), "{a}");
+        assert!(b.contains("WARN  [Card] Stopped: by the user"), "{b}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn file_log_rolls_over_like_python() {

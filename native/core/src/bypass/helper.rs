@@ -147,7 +147,7 @@ fn serve(sock: TcpStream, dir: PathBuf) {
 #[cfg(windows)]
 mod imp {
     use super::super::hvsock;
-    use super::super::{CONTROL_PORT, DATA_PORT, clamp_memory, valid_name, vm_name};
+    use super::super::{CONTROL_PORT, DATA_PORT, MAX_MBPS, clamp_memory, valid_name, vm_name};
     use super::{base_path, disk_path, powershell, q};
     use crate::i18n::tr;
     use serde_json::{Value, json};
@@ -197,7 +197,12 @@ mod imp {
             let name = name_of(req)?;
             match req["op"].as_str().unwrap_or("") {
                 "prepare" => self.prepare(&name, req["adapter"].as_str().unwrap_or(""), req["memory_mb"].as_u64()),
-                "start" => self.start(&name, &req["net"]),
+                "start" => {
+                    // (the limit stays in the VM's settings; a failure here is no reason to leave the line off)
+                    let _ = set_bandwidth(&name, req["max_mbps"].as_u64().unwrap_or(0));
+                    self.start(&name, &req["net"])
+                }
+                "bandwidth" => set_bandwidth(&name, req["mbps"].as_u64().unwrap_or(0)).map(|()| json!({})),
                 "stop" => {
                     self.stop(&name);
                     Ok(json!({}))
@@ -454,6 +459,16 @@ if ($switch -and $switch.StartsWith('ProxyDock (')) {{
             }
             std::thread::sleep(Duration::from_millis(500));
         }
+    }
+
+    /// the VM's network card carries at most `mbps` (0 = no limit): Hyper-V's maximum bandwidth, on or off
+    fn set_bandwidth(name: &str, mbps: u64) -> Result<(), String> {
+        let bits = mbps.min(MAX_MBPS as u64) * 1_000_000;
+        powershell(&format!(
+            "Get-VMNetworkAdapter -VMName {} | Set-VMNetworkAdapter -MaximumBandwidth {bits}",
+            q(&vm_name(name))
+        ))
+        .map(|_| ())
     }
 
     /// give pd-agent's SOCKS5 server its account and wait until it runs again with it
