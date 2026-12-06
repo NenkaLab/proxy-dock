@@ -7,6 +7,7 @@
 //!   certificate error); plain HTTP gets "403 Forbidden"
 //! - HTTP status / empty page: plain HTTP gets that answer; TLS gets the alert "access denied" (an HTTPS page
 //!   cannot be answered without a certificate the app trusts)
+use crate::sync::Locked;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -34,6 +35,9 @@ const FIRST_WAIT: Duration = Duration::from_secs(5);
 const HOLD_FOR: Duration = Duration::from_secs(15 * 60);
 const HELD_MAX: usize = 512;
 static HELD: AtomicUsize = AtomicUsize::new(0);
+/// connections answered at once in the other ways (each waits up to FIRST_WAIT + 5 s); more are dropped at once
+const ANSWER_MAX: usize = 256;
+static ANSWERING: AtomicUsize = AtomicUsize::new(0);
 
 /// TLS alert "access denied"
 pub const ACCESS_DENIED: u8 = 49;
@@ -41,14 +45,29 @@ pub const ACCESS_DENIED: u8 = 49;
 /// the sink's port for `mode`, started the first time it is asked for (None: it could not listen; the exit then
 /// refuses)
 pub fn port(mode: Mode) -> Option<u16> {
-    *PORTS.lock().unwrap().entry(mode).or_insert_with(|| {
+    *PORTS.locked().entry(mode).or_insert_with(|| {
         let listener = TcpListener::bind("127.0.0.1:0").ok()?;
         let port = listener.local_addr().ok()?.port();
         std::thread::Builder::new()
             .name("block-sink".into())
             .spawn(move || {
                 for stream in listener.incoming().flatten() {
-                    let _ = std::thread::Builder::new().name("block-answer".into()).spawn(move || answer(mode, stream));
+                    // (a tarpit counts its own; past the limit the connection is just dropped)
+                    let counted = mode != Mode::Tarpit;
+                    if counted && ANSWERING.fetch_add(1, Ordering::SeqCst) >= ANSWER_MAX {
+                        ANSWERING.fetch_sub(1, Ordering::SeqCst);
+                        drop(stream);
+                        continue;
+                    }
+                    let spawned = std::thread::Builder::new().name("block-answer".into()).spawn(move || {
+                        answer(mode, stream);
+                        if counted {
+                            ANSWERING.fetch_sub(1, Ordering::SeqCst);
+                        }
+                    });
+                    if spawned.is_err() && counted {
+                        ANSWERING.fetch_sub(1, Ordering::SeqCst);
+                    }
                 }
             })
             .ok()?;
@@ -264,7 +283,7 @@ const MADE_MAX: usize = 1024;
 impl rustls::server::ResolvesServerCert for FakeCerts {
     fn resolve(&self, hello: rustls::server::ClientHello<'_>) -> Option<Arc<rustls::sign::CertifiedKey>> {
         let name = hello.server_name().unwrap_or("blocked.invalid").to_ascii_lowercase();
-        let mut made = self.made.lock().unwrap();
+        let mut made = self.made.locked();
         if let Some(c) = made.get(&name) {
             return Some(c.clone());
         }

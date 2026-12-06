@@ -16,6 +16,7 @@
 
 use crate::bypass::hub::Endpoint;
 use crate::singbox::compile::AutoExit;
+use crate::sync::Locked;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -111,7 +112,7 @@ static DB_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 fn db() -> &'static Mutex<Db> {
     DB.get_or_init(|| {
-        let path = DB_PATH.lock().unwrap().clone().unwrap_or_else(|| crate::paths::app_dir().join("ipversion.json"));
+        let path = DB_PATH.locked().clone().unwrap_or_else(|| crate::paths::app_dir().join("ipversion.json"));
         Mutex::new(Db::load(path))
     })
 }
@@ -195,7 +196,7 @@ impl Card {
     /// The card's automatic exits, its probe and the folder of its rule-sets (written empty now).
     pub fn start(card_id: &str, exits: Vec<AutoExit>, probe_port: u16, secret: &str, dir: &Path) -> Arc<Card> {
         {
-            let mut p = DB_PATH.lock().unwrap();
+            let mut p = DB_PATH.locked();
             if p.is_none() {
                 *p = Some(dir.parent().unwrap_or(dir).join("ipversion.json"));
             }
@@ -237,7 +238,7 @@ impl Card {
         let Some((name, port)) = split_target(target) else { return };
         for (i, x) in self.exits.iter().enumerate().filter(|(_, x)| x.e.leaf == leaf) {
             let rec = {
-                let db = db().lock().unwrap();
+                let db = db().locked();
                 db.recs.get(&db.key(&x.e.way, &name)).cloned()
             };
             match rec {
@@ -257,11 +258,11 @@ impl Card {
         let Some((name, port)) = split_target(target) else { return };
         for (i, x) in self.exits.iter().enumerate().filter(|(_, x)| x.e.leaf == leaf) {
             let measured = {
-                let db = db().lock().unwrap();
+                let db = db().locked();
                 db.recs.get(&db.key(&x.e.way, &name)).map(|r| r.at)
             };
             let recent = measured.is_some_and(|t| unix_now().saturating_sub(t) < RETRY_GAP.as_secs());
-            let mut retried = self.retried.lock().unwrap();
+            let mut retried = self.retried.locked();
             let key = (i, name.clone());
             if recent || retried.get(&key).is_some_and(|t| t.elapsed() < RETRY_GAP) {
                 continue;
@@ -276,12 +277,12 @@ impl Card {
     }
 
     fn enqueue(&self, exit: usize, name: String, port: u16) {
-        if !self.queued.lock().unwrap().insert((exit, name.clone())) {
+        if !self.queued.locked().insert((exit, name.clone())) {
             return;
         }
-        let mut q = self.queue.lock().unwrap();
+        let mut q = self.queue.locked();
         if q.len() >= QUEUE_MAX {
-            self.queued.lock().unwrap().remove(&(exit, name));
+            self.queued.locked().remove(&(exit, name));
             return;
         }
         q.push_back(Job { exit, name, port });
@@ -291,7 +292,7 @@ impl Card {
     /// the name goes into (6) or out of (4) the exit's rule-set
     fn apply(&self, exit: usize, name: &str, pick: u8) {
         let x = &self.exits[exit];
-        let mut set = x.v6.lock().unwrap();
+        let mut set = x.v6.locked();
         let changed = if pick == 6 { set.insert(name.to_string()) } else { set.remove(name) };
         if changed {
             write_set(&x.set_path, &set);
@@ -301,7 +302,7 @@ impl Card {
     fn run(&self) {
         loop {
             let job = {
-                let mut q = self.queue.lock().unwrap();
+                let mut q = self.queue.locked();
                 while q.is_empty() && !self.stop.load(Ordering::SeqCst) {
                     q = self.wake.wait_timeout(q, Duration::from_secs(30)).unwrap().0;
                     flush(false);
@@ -312,14 +313,14 @@ impl Card {
                 q.pop_front().unwrap()
             };
             {
-                let _turn = TURN.lock().unwrap();
+                let _turn = TURN.locked();
                 if self.stop.load(Ordering::SeqCst) {
                     return;
                 }
                 self.measure(&job);
                 std::thread::sleep(SPACING);
             }
-            self.queued.lock().unwrap().remove(&(job.exit, job.name.clone()));
+            self.queued.locked().remove(&(job.exit, job.name.clone()));
             flush(false);
         }
     }
@@ -353,7 +354,7 @@ impl Card {
             return;
         }
         let pick = {
-            let mut db = db().lock().unwrap();
+            let mut db = db().locked();
             let key = db.key(&x.e.way, &job.name);
             let prev = db.recs.get(&key).map_or(4, |r| r.pick);
             let pick = decide(t4, t6, prev);
@@ -379,7 +380,7 @@ impl Card {
 fn flush(now: bool) {
     // (nothing measured yet: nothing to save, and the file is not even read)
     let Some(db) = DB.get() else { return };
-    let mut db = db.lock().unwrap();
+    let mut db = db.locked();
     if db.dirty && (now || db.saved.elapsed() > Duration::from_secs(30)) {
         db.save();
     }

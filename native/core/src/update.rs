@@ -33,6 +33,19 @@ fn agent(timeout: Option<Duration>) -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(timeout).user_agent(user_agent()).build().into()
 }
 
+/// the agent of a download: no limit on the whole (a slow line takes long), but it must connect and answer in time
+fn download_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(20)))
+        .timeout_recv_response(Some(Duration::from_secs(60)))
+        .user_agent(user_agent())
+        .build()
+        .into()
+}
+
+/// the most a download may be when the release does not say its size
+const MAX_DOWNLOAD: u64 = 1024 * 1024 * 1024;
+
 /// GET url -> bytes, at most `limit` (Python `http_get`)
 fn http_get(url: &str, limit: u64, accept: &str) -> Result<Vec<u8>, String> {
     let r = agent(Some(TIMEOUT)).get(url).header("Accept", accept).call();
@@ -256,13 +269,15 @@ pub fn fetch_verified(
     let path = folder.join(base);
     let result = (|| {
         let failed = |e: String| fail(tr("Download failed: {e}").replace("{e}", &e));
-        let mut r = agent(None)
+        let mut r = download_agent()
             .get(&url)
             .header("Accept", "application/octet-stream")
             .call()
             .map_err(|e| failed(e.to_string()))?;
         let total = if size > 0 { size } else { r.body().content_length().unwrap_or(0) };
-        let mut body = r.body_mut().with_config().limit(u64::MAX).reader();
+        // (a file larger than it said is no good: reading stops one byte past it)
+        let most = if total > 0 { total + 1 } else { MAX_DOWNLOAD };
+        let mut body = r.body_mut().with_config().limit(most).reader();
         let mut f = std::fs::File::create(&path).map_err(|e| failed(e.to_string()))?;
         let (mut done, mut last) = (0u64, std::time::Instant::now());
         let mut buf = vec![0u8; 256 * 1024];

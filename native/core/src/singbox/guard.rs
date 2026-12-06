@@ -6,6 +6,7 @@
 //!   each process's Clash API
 
 use crate::net::strip_scope;
+use crate::sync::Locked;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::net::IpAddr;
@@ -26,12 +27,12 @@ static RUN_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// Where the cards' sing-box configs and the shared bans file live (default: <settings folder>/run).
 pub fn run_dir() -> PathBuf {
-    RUN_DIR.lock().unwrap().clone().unwrap_or_else(|| crate::paths::app_dir().join("run"))
+    RUN_DIR.locked().clone().unwrap_or_else(|| crate::paths::app_dir().join("run"))
 }
 
 /// use another run folder (tests, a portable copy)
 pub fn set_run_dir(dir: PathBuf) {
-    *RUN_DIR.lock().unwrap() = Some(dir);
+    *RUN_DIR.locked() = Some(dir);
 }
 
 pub fn bans_path() -> PathBuf {
@@ -52,7 +53,7 @@ struct State {
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
-    let mut g = STATE.lock().unwrap();
+    let mut g = STATE.locked();
     f(g.get_or_insert_with(State::default))
 }
 
@@ -150,8 +151,19 @@ pub fn auth_failure(ip: &str) -> Option<String> {
             q.clear();
             s.banned.insert(ip.to_string(), now + Duration::from_secs(BAN_SECONDS));
         }
+        // (many addresses: the stale ones go first, then the ones that failed longest ago; clearing them all would
+        // let one who keeps changing address wipe everyone's count)
         if s.auth_fails.len() > 10000 {
-            s.auth_fails.clear();
+            s.auth_fails.retain(|_, q| q.back().is_some_and(|t| now.duration_since(*t) <= AUTH_FAIL_WINDOW));
+            if s.auth_fails.len() > 10000 {
+                let mut last: Vec<(Instant, String)> =
+                    s.auth_fails.iter().filter_map(|(ip, q)| q.back().map(|t| (*t, ip.clone()))).collect();
+                last.sort();
+                let extra = s.auth_fails.len() - 9000;
+                for (_, ip) in last.into_iter().take(extra) {
+                    s.auth_fails.remove(&ip);
+                }
+            }
         }
         hit
     });
@@ -220,7 +232,7 @@ pub fn tick() {
 
 #[cfg(test)]
 pub(crate) fn reset_for_tests() {
-    *STATE.lock().unwrap() = None;
+    *STATE.locked() = None;
 }
 
 #[cfg(test)]

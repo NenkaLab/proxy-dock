@@ -6,6 +6,7 @@ use crate::{canvas, ipc};
 use proxydock_core::i18n::tr;
 use proxydock_core::log::{Entry, Level};
 use proxydock_core::manager::{self, Events, Manager, State};
+use proxydock_core::sync::Locked;
 use proxydock_core::{config, edit, form, graph, log};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -156,11 +157,11 @@ pub struct Handle {
 impl Handle {
     /// a global setting as saved (the window's scale, ...)
     pub fn setting(&self, key: &str) -> Value {
-        self.glob.lock().unwrap().get(key).cloned().unwrap_or(Value::Null)
+        self.glob.locked().get(key).cloned().unwrap_or(Value::Null)
     }
 
     pub fn cards(&self) -> Vec<CardInfo> {
-        self.cards.lock().unwrap().clone()
+        self.cards.locked().clone()
     }
 
     /// start a stopped card, stop a running one
@@ -185,12 +186,12 @@ impl Handle {
 
     /// the card the PC block uses as the system proxy (its name), if any
     pub fn pc_card(&self) -> Option<String> {
-        self.pc.lock().unwrap().clone()
+        self.pc.locked().clone()
     }
 
     /// the IF switches and hand-picked groups for the tray menu
     pub fn quick(&self) -> Quick {
-        self.quick.lock().unwrap().clone()
+        self.quick.locked().clone()
     }
 
     /// close the window only (it keeps its place; the tray and the cards go on)
@@ -706,7 +707,7 @@ impl Controller {
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             for n in names {
-                let r = bypass::hub::hub().lock().unwrap().hold(&n);
+                let r = bypass::hub::hub().locked().hold(&n);
                 let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                     if let Err(e) = r {
                         c.app_log(Level::Error, &format!("{}: {e}", bypass::label(&n)));
@@ -769,13 +770,13 @@ impl Controller {
                 let label2 = label.clone();
                 std::thread::spawn(move || {
                     let r = if on {
-                        bypass::hub::hub().lock().unwrap().hold(&name)
+                        bypass::hub::hub().locked().hold(&name)
                     } else {
                         let why = tr("its direct line VM \"{name}\" was switched off").replace("{name}", &label2);
                         for id in &users {
                             let _ = remote.stop_because(id, &why).recv();
                         }
-                        bypass::hub::hub().lock().unwrap().force_stop(&name);
+                        bypass::hub::hub().locked().force_stop(&name);
                         Ok(())
                     };
                     let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
@@ -838,7 +839,7 @@ impl Controller {
                 self.send_settings();
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
-                    let r = bypass::hub::hub().lock().unwrap().bandwidth(&name, mbps);
+                    let r = bypass::hub::hub().locked().bandwidth(&name, mbps);
                     if let Err(e) = r {
                         let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                             c.app_log(Level::Error, &format!("{label}: {e}"));
@@ -925,7 +926,7 @@ impl Controller {
                             c.send_settings();
                         })));
                     };
-                    let r = bypass::hub::hub().lock().unwrap().prepare(&inst, &progress);
+                    let r = bypass::hub::hub().locked().prepare(&inst, &progress);
                     let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                         c.bypass_working = false;
                         c.bypass_progress = String::new();
@@ -962,7 +963,7 @@ impl Controller {
                     self.bypass_progress = tr("Removing the VM...");
                     let tx = self.tx.clone();
                     std::thread::spawn(move || {
-                        let r = bypass::hub::hub().lock().unwrap().remove(&name);
+                        let r = bypass::hub::hub().locked().remove(&name);
                         let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                             c.bypass_working = false;
                             c.bypass_progress = String::new();
@@ -1094,7 +1095,7 @@ impl Controller {
         g.insert("ui_scale".into(), json!(scale));
         let g = config::validate_global(&Value::Object(g));
         let old = std::mem::replace(&mut self.glob, g);
-        *self.shared_glob.lock().unwrap() = self.glob.clone();
+        *self.shared_glob.locked() = self.glob.clone();
         self.save();
         self.manager.apply_global(&self.glob, &self.proxies);
         let to_file = self.glob["log_to_file"] == json!(true);
@@ -1195,7 +1196,7 @@ impl Controller {
             let (queue, tx, remote, glob) = (queue.clone(), self.tx.clone(), self.manager.remote(), self.glob.clone());
             std::thread::spawn(move || {
                 loop {
-                    let Some((id, p, key)) = queue.lock().unwrap().pop() else { break };
+                    let Some((id, p, key)) = queue.locked().pop() else { break };
                     let r = proxydock_core::probe::check_outbound(&remote, &p, &glob, &format!("__latency_{id}__"));
                     let ok = r.get("ok") == Some(&json!(true));
                     let ms =
@@ -1815,7 +1816,7 @@ impl Controller {
         }
         self.rebuild();
         self.undo_base = self.snapshot();
-        *self.shared_glob.lock().unwrap() = self.glob.clone();
+        *self.shared_glob.locked() = self.glob.clone();
         self.refresh_firewall();
         self.refresh_bypass();
         self.refresh_engines();
@@ -2812,7 +2813,7 @@ impl Controller {
 
     fn publish_cards(&self) {
         let pc = self.graph["pc"]["inbound"].as_str().and_then(|id| self.proxy(id)).map(name_of);
-        *self.pc_card.lock().unwrap() = pc;
+        *self.pc_card.locked() = pc;
         let list = |k: &str| self.graph.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
         let st = |v: &Value| v.as_str().unwrap_or("").to_string();
         let switches = list("routers")
@@ -2837,8 +2838,8 @@ impl Controller {
                 Some((st(&n["id"]), st(&n["name"]), members, cur))
             })
             .collect();
-        *self.quick.lock().unwrap() = Quick { switches, groups, app_on: self.app_on };
-        *self.cards.lock().unwrap() = self
+        *self.quick.locked() = Quick { switches, groups, app_on: self.app_on };
+        *self.cards.locked() = self
             .proxies
             .iter()
             .map(|p| CardInfo {
@@ -2895,10 +2896,34 @@ impl Controller {
     }
 
     fn on_client(&mut self, n: u64, s: TcpStream) {
+        // (a window says hello within seconds; anything else on this port is cut off before it costs much)
+        if self.clients.values().filter(|c| !c.ready).count() >= 4 {
+            let _ = s.shutdown(std::net::Shutdown::Both);
+            return;
+        }
         let Ok(reader) = s.try_clone() else { return };
         let tx = self.tx.clone();
+        let token = self.token.clone();
         std::thread::spawn(move || {
-            for v in ipc::messages(reader) {
+            let _ = reader.set_read_timeout(Some(Duration::from_secs(10)));
+            let ctl = reader.try_clone();
+            let mut msgs = ipc::messages(reader);
+            msgs.max = ipc::HELLO_MAX_LINE;
+            let hello = msgs
+                .next()
+                .filter(|v| v["cmd"] == json!("hello") && ipc::same(v["token"].as_str().unwrap_or(""), &token));
+            let Some(hello) = hello else {
+                if let Ok(c) = &ctl {
+                    let _ = c.shutdown(std::net::Shutdown::Both);
+                }
+                let _ = tx.send(Msg::ClientGone(n));
+                return;
+            };
+            if let Ok(c) = &ctl {
+                let _ = c.set_read_timeout(None);
+            }
+            msgs.max = ipc::MAX_LINE;
+            for v in std::iter::once(hello).chain(msgs) {
                 if tx.send(Msg::Command(n, v)).is_err() {
                     return;
                 }
@@ -2925,8 +2950,8 @@ impl Controller {
                 if let Some(c) = self.clients.get_mut(&n) {
                     c.ready = ipc::send(&mut c.stream, &hello).is_ok();
                 }
-            } else {
-                self.clients.remove(&n); // wrong token: drop it
+            } else if let Some(c) = self.clients.remove(&n) {
+                let _ = c.stream.shutdown(std::net::Shutdown::Both); // wrong token: drop it
             }
             return;
         }
@@ -3063,7 +3088,7 @@ impl Controller {
             return;
         }
         self.app_on = on;
-        self.quick.lock().unwrap().app_on = on;
+        self.quick.locked().app_on = on;
         let path = self.config_path.with_file_name("home.json");
         let _ = std::fs::write(&path, json!({"app_on": on}).to_string());
         let _ = self.manager.set_app_on(on);
@@ -3107,7 +3132,7 @@ impl Controller {
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
             .and_then(|v| v["app_on"].as_bool())
             .unwrap_or(true);
-        self.quick.lock().unwrap().app_on = self.app_on;
+        self.quick.locked().app_on = self.app_on;
         if !self.app_on {
             let _ = self.manager.set_app_on(false);
         }
@@ -3334,7 +3359,7 @@ impl Controller {
         let g = config::validate_global(&Value::Object(g));
         if g["test_sites"] != self.glob["test_sites"] {
             self.glob = g;
-            *self.shared_glob.lock().unwrap() = self.glob.clone();
+            *self.shared_glob.locked() = self.glob.clone();
             self.save();
         }
         self.send_conn_sites();
@@ -3381,7 +3406,7 @@ impl Controller {
                         let (queue, tx) = (queue.clone(), tx.clone());
                         std::thread::spawn(move || {
                             loop {
-                                let next = queue.lock().unwrap().pop();
+                                let next = queue.locked().pop();
                                 let Some((row, host)) = next else { break };
                                 let begin = t_test.elapsed().as_secs_f64() * 1000.0;
                                 let mut res = probe::probe_site(&host, port);

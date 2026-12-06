@@ -18,6 +18,7 @@
 //! Everything goes through PowerShell's Hyper-V module with every value quoted as a PowerShell literal. When the
 //! connection closes (ProxyDock quit or crashed) the helper stops the VMs it started and exits.
 
+use crate::sync::Locked;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
@@ -30,7 +31,7 @@ static PROGRESS: Mutex<Option<TcpStream>> = Mutex::new(None);
 
 /// Tell ProxyDock what the current request is doing (a `{"progress": ...}` line before its reply).
 pub fn progress(text: &str) {
-    if let Some(w) = PROGRESS.lock().unwrap().as_mut() {
+    if let Some(w) = PROGRESS.locked().as_mut() {
         let _ = w.write_all(format!("{}\n", json!({"progress": text})).as_bytes());
     }
 }
@@ -127,9 +128,9 @@ fn serve(sock: TcpStream, dir: PathBuf) {
         if req["op"] == json!("quit") {
             break;
         }
-        *PROGRESS.lock().unwrap() = w.try_clone().ok();
+        *PROGRESS.locked() = w.try_clone().ok();
         let result = h.handle(&req);
-        *PROGRESS.lock().unwrap() = None;
+        *PROGRESS.locked() = None;
         let reply = match result {
             Ok(mut v) => {
                 v["ok"] = json!(true);

@@ -15,6 +15,7 @@ use crate::config;
 use crate::i18n::tr;
 use crate::log::Level;
 use crate::net::host_port;
+use crate::sync::Locked;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -44,7 +45,7 @@ impl Shared {
     fn log(&self, level: Level, message: &str) {
         let m = crate::log::clean(message);
         if level.is_problem() {
-            *self.last_error.lock().unwrap() = m.clone();
+            *self.last_error.locked() = m.clone();
         }
         (self.hooks.log)(level, &m);
     }
@@ -62,12 +63,11 @@ impl Shared {
             self.blocked.fetch_add(1, Ordering::Relaxed);
             return false;
         }
-        if !guard::is_loopback_ip(&ip) && self.active.lock().unwrap().get(&ip).copied().unwrap_or(0) >= MAX_QUIC_PER_IP
-        {
+        if !guard::is_loopback_ip(&ip) && self.active.locked().get(&ip).copied().unwrap_or(0) >= MAX_QUIC_PER_IP {
             self.blocked.fetch_add(1, Ordering::Relaxed); // refused without a log line, as before
             return false;
         }
-        let want = self.inbound.lock().unwrap()["hy2_password"].as_str().unwrap_or("").to_string();
+        let want = self.inbound.locked()["hy2_password"].as_str().unwrap_or("").to_string();
         if same(password.as_bytes(), want.as_bytes()) {
             return true;
         }
@@ -85,14 +85,14 @@ impl Shared {
         let (msg, addr) = (s("msg"), s("addr"));
         match msg.as_str() {
             "client connected" => {
-                *self.active.lock().unwrap().entry(ip_of(&addr)).or_default() += 1;
+                *self.active.locked().entry(ip_of(&addr)).or_default() += 1;
                 self.log_conn(
                     Level::Tcp,
                     &tr("H2 {client} connected (Hysteria2 authenticated)").replace("{client}", &addr),
                 );
             }
             "client disconnected" => {
-                let mut a = self.active.lock().unwrap();
+                let mut a = self.active.locked();
                 let ip = ip_of(&addr);
                 let n = a.get(&ip).copied().unwrap_or(1).saturating_sub(1);
                 if n > 0 {
@@ -198,6 +198,10 @@ fn hysteria_config(
 }
 
 /// answer one request of hysteria's HTTP auth (POST /auth {"addr", "auth"} -> {"ok", "id"})
+/// authentication requests answered at once (all cards together)
+const AUTH_MAX: usize = 256;
+static AUTHING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 fn auth_client(shared: &Shared, mut s: TcpStream) {
     let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
     let mut r = BufReader::new(match s.try_clone() {
@@ -296,8 +300,19 @@ impl HyEngine {
                         break;
                     }
                     if let Ok(s) = s {
+                        // (each waits up to 5 s for its request: past the limit a request is refused at once)
+                        if AUTHING.fetch_add(1, Ordering::SeqCst) >= AUTH_MAX {
+                            AUTHING.fetch_sub(1, Ordering::SeqCst);
+                            continue;
+                        }
                         let shared = shared.clone();
-                        std::thread::spawn(move || auth_client(&shared, s));
+                        let spawned = std::thread::Builder::new().name("hy2-auth".into()).spawn(move || {
+                            auth_client(&shared, s);
+                            AUTHING.fetch_sub(1, Ordering::SeqCst);
+                        });
+                        if spawned.is_err() {
+                            AUTHING.fetch_sub(1, Ordering::SeqCst);
+                        }
                     }
                 }
             }));
@@ -315,8 +330,8 @@ impl HyEngine {
             config_path: config_path.clone(),
             threads,
         };
-        if let Err(e) = std::fs::create_dir_all(&env.run_dir)
-            .and_then(|()| std::fs::write(&config_path, serde_json::to_string_pretty(&conf).unwrap()))
+        if let Err(e) =
+            super::process::write_private(&config_path, &serde_json::to_string_pretty(&conf).unwrap_or_default())
         {
             hy.stop();
             return Err(StartError::Other(e.to_string()));
@@ -357,7 +372,7 @@ impl HyEngine {
             }));
         }
         drop(tx);
-        *hy.child.lock().unwrap() = Some(child);
+        *hy.child.locked() = Some(child);
         let (started_tx, started_rx) = mpsc::channel::<Result<(), StartError>>();
         {
             let (shared, child) = (shared.clone(), hy.child.clone());
@@ -385,7 +400,7 @@ impl HyEngine {
     }
 
     pub fn last_error(&self) -> String {
-        self.shared.last_error.lock().unwrap().clone()
+        self.shared.last_error.locked().clone()
     }
 
     pub fn last_reason(&self) -> String {
@@ -393,7 +408,7 @@ impl HyEngine {
     }
 
     pub fn clear_last(&self) {
-        self.shared.last_error.lock().unwrap().clear();
+        self.shared.last_error.locked().clear();
         self.inner.clear_last();
     }
 
@@ -404,7 +419,7 @@ impl HyEngine {
     }
 
     pub fn update(&mut self, proxy: &Value, glob: &Map<String, Value>) {
-        *self.shared.inbound.lock().unwrap() = proxy["inbound"].clone();
+        *self.shared.inbound.locked() = proxy["inbound"].clone();
         self.cfg = config::resolve(proxy, glob);
         self.shared.log_connections.store(self.cfg["log_connections"] == json!(true), Ordering::Relaxed);
         self.inner.update(&inner_proxy(proxy, &self.inner_login), glob);
@@ -420,7 +435,7 @@ impl HyEngine {
 
     pub fn stop(&mut self) {
         self.shared.stopping.store(true, Ordering::SeqCst);
-        let c = self.child.lock().unwrap().take();
+        let c = self.child.locked().take();
         if let Some(mut c) = c {
             let _ = c.kill();
             let _ = c.wait();
@@ -479,7 +494,7 @@ fn read_output(
         }
         shared.handle(&e);
     }
-    let code = child.lock().unwrap().as_mut().and_then(|c| c.wait().ok()).and_then(|s| s.code());
+    let code = child.locked().as_mut().and_then(|c| c.wait().ok()).and_then(|s| s.code());
     let code_text = code.map(|c| c.to_string()).unwrap_or_else(|| "?".into());
     let exited = tr("The Hysteria2 core exited (code {code})").replace("{code}", &code_text);
     if !is_started {
@@ -512,7 +527,7 @@ mod tests {
         assert!(s.check_auth("198.51.100.7:4000", "pw"));
         assert!(!s.check_auth("198.51.100.7:4000", "nope"));
         assert_eq!(s.blocked.load(Ordering::Relaxed), 1);
-        assert!(s.last_error.lock().unwrap().contains("198.51.100.7:4000"));
+        assert!(s.last_error.locked().contains("198.51.100.7:4000"));
         // connection count per IP from hysteria's log
         for _ in 0..MAX_QUIC_PER_IP {
             s.handle(json!({"msg": "client connected", "addr": "198.51.100.8:1"}).as_object().unwrap());

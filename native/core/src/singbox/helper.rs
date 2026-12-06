@@ -8,6 +8,7 @@
 //! the last line is EXIT_MARK + sing-box's exit code.
 
 use crate::i18n::tr;
+use crate::sync::Locked;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -106,12 +107,12 @@ impl Conn {
             for line in BufReader::new(s).split(b'\n') {
                 let Ok(line) = line else { break };
                 if let Some(rest) = line.strip_prefix(EXIT_MARK) {
-                    *code.lock().unwrap() = Some(String::from_utf8_lossy(rest).trim().parse().unwrap_or(1));
+                    *code.locked() = Some(String::from_utf8_lossy(rest).trim().parse().unwrap_or(1));
                     break;
                 }
                 let _ = tx.send(Some(String::from_utf8_lossy(&line).into_owned()));
             }
-            code.lock().unwrap().get_or_insert(-1); // connection lost
+            code.locked().get_or_insert(-1); // connection lost
             let _ = tx.send(None);
         }))
     }
@@ -124,7 +125,7 @@ impl Conn {
 
     /// sing-box's exit code once the reader saw the end (-1: the connection was lost)
     pub fn code(&self) -> Option<i32> {
-        *self.code.lock().unwrap()
+        *self.code.locked()
     }
 
     pub fn close(&mut self) {
@@ -276,7 +277,7 @@ pub fn main(args: &[String]) -> i32 {
             for line in BufReader::new(pipe).split(b'\n').map_while(Result::ok) {
                 let mut l = line;
                 l.push(b'\n');
-                if out.lock().unwrap().write_all(&l).is_err() {
+                if out.locked().write_all(&l).is_err() {
                     break;
                 }
             }
@@ -301,11 +302,11 @@ pub fn main(args: &[String]) -> i32 {
                     }
                 }
             }
-            let _ = child.lock().unwrap().kill();
+            let _ = child.locked().kill();
         });
     }
     let code = loop {
-        if let Some(st) = child.lock().unwrap().try_wait().ok().flatten() {
+        if let Some(st) = child.locked().try_wait().ok().flatten() {
             break st.code().unwrap_or(1);
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -315,7 +316,7 @@ pub fn main(args: &[String]) -> i32 {
     }
     let mut msg = EXIT_MARK.to_vec();
     msg.extend_from_slice(format!("{code}\n").as_bytes());
-    let _ = out.lock().unwrap().write_all(&msg);
+    let _ = out.locked().write_all(&msg);
     let _ = sock.shutdown(std::net::Shutdown::Both);
     code
 }

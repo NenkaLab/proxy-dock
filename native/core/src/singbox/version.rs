@@ -1,6 +1,7 @@
 //! sing-box versions: parsing and comparing "1.15.0-alpha.13" style tags (semver order, pre-releases before the
 //! release), and asking an executable which version it is (`sing-box version`, cached per file).
 
+use crate::sync::Locked;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -110,7 +111,7 @@ static CACHE: Mutex<Option<HashMap<Key, Option<Version>>>> = Mutex::new(None);
 pub fn of(exe: &Path) -> Option<Version> {
     let meta = std::fs::metadata(exe).ok()?;
     let key = (exe.to_path_buf(), meta.modified().ok(), meta.len());
-    if let Some(v) = CACHE.lock().unwrap().get_or_insert_with(HashMap::new).get(&key) {
+    if let Some(v) = CACHE.locked().get_or_insert_with(HashMap::new).get(&key) {
         return v.clone();
     }
     let mut cmd = std::process::Command::new(exe);
@@ -120,9 +121,35 @@ pub fn of(exe: &Path) -> Option<Version> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let v = cmd.output().ok().and_then(|o| parse_output(&String::from_utf8_lossy(&o.stdout)));
-    CACHE.lock().unwrap().get_or_insert_with(HashMap::new).insert(key, v.clone());
+    let v = output_within(&mut cmd, std::time::Duration::from_secs(10)).and_then(|o| parse_output(&o));
+    CACHE.locked().get_or_insert_with(HashMap::new).insert(key, v.clone());
     v
+}
+
+/// a command's output, or None when it does not end within `wait` (it is ended then: a file that hangs must not hold up
+/// a card's start)
+fn output_within(cmd: &mut std::process::Command, wait: std::time::Duration) -> Option<String> {
+    use std::io::Read;
+    let mut child = cmd.stdout(std::process::Stdio::piped()).spawn().ok()?;
+    let mut out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut s = Vec::new();
+        let _ = out.read_to_end(&mut s);
+        s
+    });
+    let until = std::time::Instant::now() + wait;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if std::time::Instant::now() < until => std::thread::sleep(std::time::Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    reader.join().ok().map(|s| String::from_utf8_lossy(&s).into_owned())
 }
 
 #[cfg(test)]

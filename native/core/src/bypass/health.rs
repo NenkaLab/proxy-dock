@@ -17,6 +17,7 @@
 use super::hub::Endpoint;
 use crate::i18n::tr;
 use crate::log::Level;
+use crate::sync::Locked;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
@@ -205,19 +206,19 @@ fn unix_now() -> u64 {
 
 fn update<R>(name: &str, f: impl FnOnce(&mut Health) -> R) -> R {
     let s = store();
-    let r = f(s.map.lock().unwrap().entry(name.to_string()).or_default());
+    let r = f(s.map.locked().entry(name.to_string()).or_default());
     s.revision.fetch_add(1, Ordering::SeqCst);
     r
 }
 
 fn log(level: Level, message: String) {
-    store().logs.lock().unwrap().push((level, message));
+    store().logs.locked().push((level, message));
     store().revision.fetch_add(1, Ordering::SeqCst);
 }
 
 /// What the watchdog did since the last call (the controller puts it in the log).
 pub fn take_logs() -> Vec<(Level, String)> {
-    std::mem::take(&mut *store().logs.lock().unwrap())
+    std::mem::take(&mut *store().logs.locked())
 }
 
 /// changes so far (the window compares it with the one it last sent)
@@ -226,7 +227,7 @@ pub fn revision() -> u64 {
 }
 
 pub fn get(name: &str) -> Health {
-    store().map.lock().unwrap().get(name).cloned().unwrap_or_default()
+    store().map.locked().get(name).cloned().unwrap_or_default()
 }
 
 /// a start or a recovery moved on (the helper's progress lines)
@@ -284,7 +285,7 @@ pub(crate) fn stopped(name: &str) {
 
 /// every VM stopped (the helper is gone)
 pub(crate) fn all_stopped() {
-    let names: Vec<String> = store().map.lock().unwrap().keys().cloned().collect();
+    let names: Vec<String> = store().map.locked().keys().cloned().collect();
     for n in names {
         stopped(&n);
     }
@@ -298,7 +299,7 @@ pub fn check_now(name: &str) {
 
 fn wake() {
     let s = store();
-    *s.wake_flag.lock().unwrap() = true;
+    *s.wake_flag.locked() = true;
     s.wake.notify_all();
 }
 
@@ -324,7 +325,7 @@ pub fn note_failure(name: &str) {
     // (quietly: a stream of failures must not send the window the settings each second; the check that follows
     // shows the count)
     let burst = {
-        let mut map = store().map.lock().unwrap();
+        let mut map = store().map.locked();
         let h = map.entry(name.to_string()).or_default();
         let now = Instant::now();
         h.failures.push_back(now);
@@ -541,7 +542,7 @@ fn watchdog() {
     loop {
         {
             let s = store();
-            let flag = s.wake_flag.lock().unwrap();
+            let flag = s.wake_flag.locked();
             let (mut flag, _) = s.wake.wait_timeout_while(flag, Duration::from_secs(5), |f| !*f).unwrap();
             *flag = false;
         }
@@ -712,7 +713,7 @@ fn recover(name: &str, step: Step, found: Phase) {
     });
     let net = super::Store::load().get(name).map(|i| i.net_request()).unwrap_or(json!({"op": "net", "mode": "dhcp"}));
     let r = {
-        let mut hub = super::hub::hub().lock().unwrap();
+        let mut hub = super::hub::hub().locked();
         match step {
             Step::Renew => hub.renew(name, &net),
             Step::Restart => hub.restart(name, &net),

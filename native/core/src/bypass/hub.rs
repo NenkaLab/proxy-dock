@@ -9,6 +9,7 @@ use super::{IMAGE_NAME, IMAGE_ZIP, Instance, Store, data_dir, helper};
 use crate::i18n::tr;
 use crate::log::Level;
 use crate::singbox::helper::Launch;
+use crate::sync::Locked;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -423,7 +424,7 @@ fn download_image(dir: &Path, progress: &dyn Fn(&str)) -> Result<PathBuf, String
         IMAGE_ZIP,
         dir,
         &|done, total| {
-            let mut l = last.lock().unwrap();
+            let mut l = last.locked();
             if l.elapsed() > Duration::from_millis(500) && total > 0 {
                 *l = Instant::now();
                 progress(&tr("Downloading the VM image... {pct}%").replace("{pct}", &(done * 100 / total).to_string()));

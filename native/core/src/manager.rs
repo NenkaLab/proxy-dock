@@ -9,6 +9,7 @@ use crate::singbox::helper::Launch;
 use crate::singbox::hysteria::HyEngine;
 use crate::singbox::process::{Engine, EngineEnv, Hooks, StartError, Stats};
 use crate::singbox::{self, Kind, guard, rulesets};
+use crate::sync::Locked;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -181,22 +182,47 @@ impl Remote {
     }
 
     pub fn state(&self, id: &str) -> State {
-        self.shared.lock().unwrap().status.get(id).cloned().unwrap_or(State::Stopped)
+        self.shared.locked().status.get(id).cloned().unwrap_or(State::Stopped)
     }
 
     pub fn last_error(&self, id: &str) -> String {
-        self.shared.lock().unwrap().running.get(id).map(|r| r.engine.last_error()).unwrap_or_default()
+        self.shared.locked().running.get(id).map(|r| r.engine.last_error()).unwrap_or_default()
     }
 
     pub fn last_reason(&self, id: &str) -> String {
-        self.shared.lock().unwrap().running.get(id).map(|r| r.engine.last_reason()).unwrap_or_default()
+        self.shared.locked().running.get(id).map(|r| r.engine.last_reason()).unwrap_or_default()
     }
 
     pub fn clear_last(&self, id: &str) {
-        if let Some(r) = self.shared.lock().unwrap().running.get(id) {
+        if let Some(r) = self.shared.locked().running.get(id) {
             r.engine.clear_last();
         }
     }
+}
+
+/// A card's engine settings (`<id>.json`, `<id>-hysteria.yaml`) hold its passwords and live only while it runs;
+/// ProxyDock deletes them when the card stops. Ones a crash or a power cut left behind are deleted at the next start
+/// (before any card runs). Other files of the run folder (the bans, the IP version measurements) stay.
+pub fn remove_stale_engine_files(run_dir: &std::path::Path) -> usize {
+    let Ok(rd) = std::fs::read_dir(run_dir) else { return 0 };
+    let mut n = 0;
+    for f in rd.flatten() {
+        let name = f.file_name().to_string_lossy().to_string();
+        let engine = if name.ends_with("-hysteria.yaml") {
+            true
+        } else if name.ends_with(".json") {
+            std::fs::read_to_string(f.path())
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .is_some_and(|v| v.get("outbounds").is_some() || v.get("inbounds").is_some())
+        } else {
+            false
+        };
+        if engine && std::fs::remove_file(f.path()).is_ok() {
+            n += 1;
+        }
+    }
+    n
 }
 
 /// where the worker finds the engines' folders (replaceable for tests)
@@ -226,7 +252,9 @@ impl Default for Folders {
 
 impl Manager {
     pub fn new(events: Events) -> Manager {
-        Manager::with_folders(events, Folders::default())
+        let folders = Folders::default();
+        remove_stale_engine_files(&folders.run_dir);
+        Manager::with_folders(events, folders)
     }
 
     pub fn with_folders(events: Events, folders: Folders) -> Manager {
@@ -290,16 +318,16 @@ impl Manager {
     }
 
     pub fn state(&self, id: &str) -> State {
-        self.shared.lock().unwrap().status.get(id).cloned().unwrap_or(State::Stopped)
+        self.shared.locked().status.get(id).cloned().unwrap_or(State::Stopped)
     }
 
     pub fn is_running(&self, id: &str) -> bool {
-        self.shared.lock().unwrap().running.contains_key(id)
+        self.shared.locked().running.contains_key(id)
     }
 
     /// a card's counters: earlier runs plus the running one
     pub fn stats(&self, id: &str) -> Stats {
-        let sh = self.shared.lock().unwrap();
+        let sh = self.shared.locked();
         let mut s = sh.carried.get(id).cloned().unwrap_or_default();
         if let Some(r) = sh.running.get(id) {
             add(&mut s, &r.engine.stats(), true);
@@ -309,26 +337,26 @@ impl Manager {
 
     /// the message of the card's last failure (connection check), "" when none or not running
     pub fn last_error(&self, id: &str) -> String {
-        self.shared.lock().unwrap().running.get(id).map(|r| r.engine.last_error()).unwrap_or_default()
+        self.shared.locked().running.get(id).map(|r| r.engine.last_error()).unwrap_or_default()
     }
 
     pub fn last_reason(&self, id: &str) -> String {
-        self.shared.lock().unwrap().running.get(id).map(|r| r.engine.last_reason()).unwrap_or_default()
+        self.shared.locked().running.get(id).map(|r| r.engine.last_reason()).unwrap_or_default()
     }
 
     /// the way (exit block, by a router rule) a recent connection of a running card took (`Engine::route_of`)
     pub fn route_of(&self, id: &str, who: &str, target: Option<&str>) -> Option<(String, bool)> {
-        self.shared.lock().unwrap().running.get(id).and_then(|r| r.engine.route_of(who, target))
+        self.shared.locked().running.get(id).and_then(|r| r.engine.route_of(who, target))
     }
 
     /// {outbound block id: (up, down)} of a running card
     pub fn exit_totals(&self, id: &str) -> HashMap<String, (f64, f64)> {
-        self.shared.lock().unwrap().running.get(id).map(|r| r.engine.exit_totals()).unwrap_or_default()
+        self.shared.locked().running.get(id).map(|r| r.engine.exit_totals()).unwrap_or_default()
     }
 
     /// {(outbound block id, by a router rule): [up, down, connections opened]} of a running card
     pub fn way_totals(&self, id: &str) -> HashMap<(String, bool), [f64; 3]> {
-        self.shared.lock().unwrap().running.get(id).map(|r| r.engine.way_totals()).unwrap_or_default()
+        self.shared.locked().running.get(id).map(|r| r.engine.way_totals()).unwrap_or_default()
     }
 }
 
@@ -457,7 +485,7 @@ impl Worker {
                     }
                 }
                 Cmd::StopAll(why, done) => {
-                    let ids: Vec<String> = self.shared.lock().unwrap().running.keys().cloned().collect();
+                    let ids: Vec<String> = self.shared.locked().running.keys().cloned().collect();
                     for id in ids {
                         self.stop_for(&id, &why);
                     }
@@ -477,7 +505,7 @@ impl Worker {
                 Cmd::Died(id, generation, text) => self.died(&id, generation, text),
                 Cmd::AppSwitch(on, done) => {
                     self.app_on = on;
-                    let sh = self.shared.lock().unwrap();
+                    let sh = self.shared.locked();
                     for r in sh.running.values() {
                         if let Err(e) = r.engine.set_app_on(on) {
                             self.log(Level::Error, &e, Some(&r.proxy));
@@ -492,7 +520,7 @@ impl Worker {
             }
         }
         // the manager is gone: nothing may outlive it
-        let all: Vec<Running> = self.shared.lock().unwrap().running.drain().map(|(_, r)| r).collect();
+        let all: Vec<Running> = self.shared.locked().running.drain().map(|(_, r)| r).collect();
         for mut r in all {
             r.engine.stop();
             release_bypass(&r.bypass);
@@ -500,7 +528,7 @@ impl Worker {
     }
 
     fn set(&self, id: &str, st: State) {
-        self.shared.lock().unwrap().status.insert(id.to_string(), st.clone());
+        self.shared.locked().status.insert(id.to_string(), st.clone());
         (self.events.status)(id, &st);
     }
 
@@ -591,7 +619,7 @@ impl Worker {
 
     fn start(&mut self, proxy: &Value, glob: &Glob) -> bool {
         let id = proxy["id"].as_str().unwrap_or("").to_string();
-        if self.shared.lock().unwrap().running.contains_key(&id) {
+        if self.shared.locked().running.contains_key(&id) {
             self.stop(&id, true);
         }
         self.set(&id, State::Starting);
@@ -642,7 +670,7 @@ impl Worker {
         match started {
             Ok(r) => {
                 let kind = r.engine_choice.0;
-                self.shared.lock().unwrap().running.insert(id.clone(), r);
+                self.shared.locked().running.insert(id.clone(), r);
                 self.set(&id, State::Running);
                 self.log(
                     Level::Info,
@@ -677,14 +705,14 @@ impl Worker {
         let mut got = vec![];
         for n in names {
             let hub = crate::bypass::hub::hub();
-            if hub.lock().unwrap().in_use(&n) == 0 {
+            if hub.locked().in_use(&n) == 0 {
                 self.log(
                     Level::Info,
                     &tr("Starting the direct line VM ({name})...").replace("{name}", &crate::bypass::label(&n)),
                     Some(proxy),
                 );
             }
-            let r = hub.lock().unwrap().acquire(&n);
+            let r = hub.locked().acquire(&n);
             match r {
                 Ok(ep) => got.push((n, ep)),
                 Err(e) => {
@@ -721,12 +749,12 @@ impl Worker {
 
     /// take a card out of the running set and stop its engine (counters carried over)
     fn take_and_stop(&self, id: &str) -> Option<Value> {
-        let r = self.shared.lock().unwrap().running.remove(id)?;
+        let r = self.shared.locked().running.remove(id)?;
         let Running { mut engine, proxy, bypass, .. } = r;
         engine.stop();
         release_bypass(&bypass);
         let s = engine.stats();
-        add(self.shared.lock().unwrap().carried.entry(id.to_string()).or_default(), &s, false);
+        add(self.shared.locked().carried.entry(id.to_string()).or_default(), &s, false);
         Some(proxy)
     }
 
@@ -751,7 +779,7 @@ impl Worker {
     }
 
     fn died(&self, id: &str, generation: u64, text: String) {
-        let current = self.shared.lock().unwrap().running.get(id).map(|r| r.generation);
+        let current = self.shared.locked().running.get(id).map(|r| r.generation);
         if current != Some(generation) {
             return; // an older run of the card, already replaced or stopped
         }
@@ -763,7 +791,7 @@ impl Worker {
         let id = proxy["id"].as_str().unwrap_or("").to_string();
         // (what makes it restart, for the log)
         let why: Vec<String> = {
-            let sh = self.shared.lock().unwrap();
+            let sh = self.shared.locked();
             let Some(r) = sh.running.get(&id) else { return };
             let mut why = vec![];
             if net_key(&r.proxy) != net_key(proxy) {
@@ -784,7 +812,7 @@ impl Worker {
         if !why.is_empty() {
             self.log(Level::Info, &tr("Restarting to apply: {what}").replace("{what}", &why.join(", ")), Some(proxy));
             self.start(proxy, glob);
-        } else if let Some(r) = self.shared.lock().unwrap().running.get_mut(&id) {
+        } else if let Some(r) = self.shared.locked().running.get_mut(&id) {
             r.engine.update(proxy, glob);
             r.proxy = proxy.clone();
             self.log(Level::Info, &tr("Applied without a restart"), Some(proxy));
@@ -796,7 +824,7 @@ fn release_bypass(names: &[String]) {
     if names.is_empty() {
         return;
     }
-    let mut hub = crate::bypass::hub::hub().lock().unwrap();
+    let mut hub = crate::bypass::hub::hub().locked();
     for n in names {
         hub.release(n);
     }
@@ -822,6 +850,23 @@ fn start_message(e: &StartError, proxy: &Value) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn stale_engine_files_go_and_the_rest_stays() {
+        let dir = std::env::temp_dir().join(format!("pd-run-{}", crate::singbox::process::random_hex(4)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let put = |n: &str, t: &str| std::fs::write(dir.join(n), t).unwrap();
+        put("abc.json", r#"{"inbounds": [], "outbounds": [{"password": "x"}]}"#);
+        put("abc-hysteria.yaml", "{}");
+        put("bans.json", r#"{"version": 3, "rules": []}"#);
+        put("abc-ip6_0.json", r#"{"version": 3, "rules": []}"#);
+        assert_eq!(remove_stale_engine_files(&dir), 2);
+        let mut left: Vec<String> =
+            std::fs::read_dir(&dir).unwrap().flatten().map(|f| f.file_name().to_string_lossy().into()).collect();
+        left.sort();
+        assert_eq!(left, ["abc-ip6_0.json", "bans.json"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn summaries() {

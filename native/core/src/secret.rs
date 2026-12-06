@@ -4,8 +4,10 @@
 use serde_json::{Map, Value};
 
 /// Fields saved encrypted (subscription URLs carry tokens, the server list has passwords).
-pub const SECRET_FIELDS: [&str; 9] = [
+pub const SECRET_FIELDS: [&str; 10] = [
     "password",
+    // (VLESS, VMess and TUIC sign in with it: a password by another name)
+    "uuid",
     "ss_password",
     "hy2_password",
     "hy2_obfs_password",
@@ -137,14 +139,18 @@ mod tests {
 
     #[test]
     fn seal_then_unseal_round_trips() {
-        let plain = json!({"type": "shadowsocks", "ss_password": "비밀 pass", "password": ""});
+        let plain = json!({"type": "shadowsocks", "ss_password": "비밀 pass", "password": "",
+            "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811"});
         let sealed = seal(plain.as_object().unwrap()).unwrap();
         assert!(sealed.get("ss_password").is_none());
+        #[cfg(windows)]
+        assert!(sealed.get("uuid").is_none() && sealed["uuid_dpapi"] != json!(""));
         assert_ne!(sealed["ss_password_dpapi"], json!(""));
         assert_eq!(sealed["password_dpapi"], json!(""));
         let (back, legacy, failed) = unseal(&Value::Object(sealed));
         assert!(!legacy && failed.is_empty());
         assert_eq!(back["ss_password"], json!("비밀 pass"));
+        assert_eq!(back["uuid"], json!("b831381d-6324-4d53-ad4f-8cda48b30811"));
     }
 
     #[test]

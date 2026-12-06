@@ -10,6 +10,7 @@ use crate::config;
 use crate::i18n::tr;
 use crate::log::{Level, fmt_size};
 use crate::net::host_port;
+use crate::sync::Locked;
 use regex_lite::Regex;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -222,13 +223,13 @@ impl Shared {
     fn log(&self, level: Level, message: &str) {
         let message = crate::log::clean(message);
         if level.is_problem() {
-            self.state.lock().unwrap().last_error = message.clone();
+            self.state.locked().last_error = message.clone();
         }
         (self.hooks.log)(level, &message);
     }
 
     fn log_conn(&self, level: Level, message: &str) {
-        let on = self.state.lock().unwrap().cfg["log_connections"].as_bool().unwrap_or(true);
+        let on = self.state.locked().cfg["log_connections"].as_bool().unwrap_or(true);
         if on {
             self.log(level, message);
         }
@@ -433,14 +434,14 @@ impl Engine {
         }
         let tun = proxy["inbound"]["type"] == json!("tun");
         if tun {
-            let mut owner = TUN_OWNER.lock().unwrap();
+            let mut owner = TUN_OWNER.locked();
             if owner.as_ref().is_some_and(|o| *o != id) {
                 return Err(StartError::Other(tr("Another TUN card is already running; only one can run at a time")));
             }
             *owner = Some(id.clone());
         }
         let release_tun = || {
-            let mut owner = TUN_OWNER.lock().unwrap();
+            let mut owner = TUN_OWNER.locked();
             if owner.as_deref() == Some(id.as_str()) {
                 *owner = None;
             }
@@ -589,7 +590,7 @@ impl Engine {
             engine.stop();
             return Err(e);
         }
-        *engine.shared.ipver.lock().unwrap() = ip_guard.0.take();
+        *engine.shared.ipver.locked() = ip_guard.0.take();
         {
             let shared = engine.shared.clone();
             let (port, secret) = engine.api.clone();
@@ -615,28 +616,28 @@ impl Engine {
     }
 
     pub fn stats(&self) -> Stats {
-        self.shared.state.lock().unwrap().stats.clone()
+        self.shared.state.locked().stats.clone()
     }
 
     pub fn last_error(&self) -> String {
-        self.shared.state.lock().unwrap().last_error.clone()
+        self.shared.state.locked().last_error.clone()
     }
 
     /// "denied" / "auth" / "net": the kind of the last failure (for the connection check)
     pub fn last_reason(&self) -> String {
-        self.shared.state.lock().unwrap().last_reason.clone()
+        self.shared.state.locked().last_reason.clone()
     }
 
     /// forget the last failure (the connection check reads the one of each test)
     pub fn clear_last(&self) {
-        let mut st = self.shared.state.lock().unwrap();
+        let mut st = self.shared.state.locked();
         st.last_error.clear();
         st.last_reason.clear();
     }
 
     /// whether new settings need a restart (route settings live in the sing-box config)
     pub fn needs_restart(&self, proxy: &Value, glob: &serde_json::Map<String, Value>) -> bool {
-        let st = self.shared.state.lock().unwrap();
+        let st = self.shared.state.locked();
         let new = config::resolve(proxy, glob);
         ["allowed_domains", "block_private", "timeout", "dns_server", "dns_via_outbound", "dns_extra"]
             .iter()
@@ -646,7 +647,7 @@ impl Engine {
 
     /// settings that apply without a restart (logging switches, names)
     pub fn update(&self, proxy: &Value, glob: &serde_json::Map<String, Value>) {
-        let mut st = self.shared.state.lock().unwrap();
+        let mut st = self.shared.state.locked();
         st.proxy = proxy.clone();
         st.cfg = Value::Object(config::resolve(proxy, glob));
     }
@@ -654,7 +655,7 @@ impl Engine {
     /// The way (`sbc::way_of_tag`: exit block, by a rule) a recent connection from `who` (client "ip:port") to
     /// `target` ("host:port", None = any) took, from the outbound sing-box chose for it (newest match first).
     pub fn route_of(&self, who: &str, target: Option<&str>) -> Option<(String, bool)> {
-        let st = self.shared.state.lock().unwrap();
+        let st = self.shared.state.locked();
         st.routes
             .iter()
             .rev()
@@ -664,7 +665,7 @@ impl Engine {
 
     /// {outbound block id: (up, down) bytes so far} from this card's connections
     pub fn exit_totals(&self) -> HashMap<String, (f64, f64)> {
-        let st = self.shared.state.lock().unwrap();
+        let st = self.shared.state.locked();
         let mut out: HashMap<String, (f64, f64)> = HashMap::new();
         for (tag, (up, down)) in &st.tag_bytes {
             if let Some(block) = sbc::exit_of_tag(&st.proxy, tag) {
@@ -679,7 +680,7 @@ impl Engine {
     /// {(outbound block id, by a router rule): [up, down, connections opened] so far} from this card's connections
     /// (connections counted when seen open at a poll): what the canvas draws on each way's links
     pub fn way_totals(&self) -> HashMap<(String, bool), [f64; 3]> {
-        let st = self.shared.state.lock().unwrap();
+        let st = self.shared.state.locked();
         let mut out: HashMap<(String, bool), [f64; 3]> = HashMap::new();
         for (tag, (up, down)) in &st.tag_bytes {
             if let Some(way) = sbc::way_of_tag(&st.proxy, tag) {
@@ -703,16 +704,16 @@ impl Engine {
         self.shared.stopping.store(true, Ordering::SeqCst);
         guard::forget(&self.shared.id);
         {
-            let mut owner = TUN_OWNER.lock().unwrap();
+            let mut owner = TUN_OWNER.locked();
             if owner.as_deref() == Some(self.shared.id.as_str()) {
                 *owner = None;
             }
         }
-        let proc_ = self.child.lock().unwrap().take();
+        let proc_ = self.child.locked().take();
         if let Some(mut c) = proc_ {
             c.kill_and_wait();
         }
-        if let Some(c) = self.shared.ipver.lock().unwrap().take() {
+        if let Some(c) = self.shared.ipver.locked().take() {
             c.stop();
         }
         for t in self.threads.drain(..) {
@@ -724,13 +725,15 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        if !self.threads.is_empty() || self.child.lock().unwrap().is_some() {
+        if !self.threads.is_empty() || self.child.locked().is_some() {
             self.stop();
         }
     }
 }
 
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+/// a file only the user may read (a card's engine settings hold its passwords): 0600 on Unix; on Windows the run
+/// folder is in the user's own profile, which only they (and administrators) can open
+pub(crate) fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -741,7 +744,7 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
         f.write_all(text.as_bytes())
     }
     #[cfg(not(unix))]
-    std::fs::write(path, text) // contains passwords; the settings folder is the user's own
+    std::fs::write(path, text)
 }
 
 fn read_output(
@@ -752,6 +755,7 @@ fn read_output(
     started: mpsc::Sender<Result<(), StartError>>,
 ) {
     let mut errors: Vec<String> = vec![];
+    let mut fatal: Option<String> = None;
     let mut is_started = false;
     let mut open_pipes = pipes;
     while open_pipes > 0 {
@@ -762,7 +766,7 @@ fn read_output(
         };
         let line = ANSI.replace_all(&raw, "").trim_end().to_string();
         {
-            let mut st = shared.state.lock().unwrap();
+            let mut st = shared.state.locked();
             st.raw_tail.push_back(line.clone());
             if st.raw_tail.len() > 30 {
                 st.raw_tail.pop_front();
@@ -781,11 +785,14 @@ fn read_output(
             if ["FATAL", "PANIC", "ERROR"].contains(&level.as_str()) {
                 errors.push(msg.clone());
             }
+        } else if ["FATAL", "PANIC"].contains(&level.as_str()) {
+            // (what ended it, if it says; a connection's ERROR lines are too common to tell)
+            fatal = Some(msg.clone());
         }
         handle(shared, &level, cid, &msg);
     }
     // the pipes closed: sing-box ended
-    let code = child.lock().unwrap().as_mut().and_then(|c| c.exit_code());
+    let code = child.locked().as_mut().and_then(|c| c.exit_code());
     let code_text = code.map(|c| c.to_string()).unwrap_or_else(|| "?".into());
     if !is_started {
         let text =
@@ -796,15 +803,14 @@ fn read_output(
         let mut text = tr("sing-box exited (code {code})").replace("{code}", &code_text);
         let panic = shared
             .state
-            .lock()
-            .unwrap()
+            .locked()
             .raw_tail
             .iter()
             .find(|x| x.starts_with("panic:") || x.starts_with("fatal error:"))
             .cloned();
         if let Some(p) = panic {
             text = format!("{text}: {p}");
-        } else if let Some(e) = errors.last() {
+        } else if let Some(e) = fatal.as_ref().or(errors.last()) {
             text = format!("{text} - {}", tr("last error: {e}").replace("{e}", e));
         }
         shared.log(Level::Error, &text);
@@ -830,7 +836,7 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
         return;
     };
     if let Some(c) = FROM.captures(msg) {
-        let mut st = shared.state.lock().unwrap();
+        let mut st = shared.state.locked();
         if msg.starts_with(&format!("inbound/socks[{}]", sbc::PROBE_TAG)) {
             st.probes.insert(cid);
             return;
@@ -844,15 +850,15 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
         }
         return;
     }
-    if shared.state.lock().unwrap().probes.contains(&cid) {
+    if shared.state.locked().probes.contains(&cid) {
         return;
     }
-    let who = shared.state.lock().unwrap().clients.get(&cid).cloned().unwrap_or_else(|| "?".into());
+    let who = shared.state.locked().clients.get(&cid).cloned().unwrap_or_else(|| "?".into());
     if let Some(c) = TO.captures(msg) {
         let udp = c.get(1).is_some();
         let target = c[2].to_string();
         {
-            let mut st = shared.state.lock().unwrap();
+            let mut st = shared.state.locked();
             st.targets.insert(cid, target.clone());
             st.stats.total += 1;
         }
@@ -865,10 +871,10 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
     }
     if let Some(c) = OUT.captures(msg) {
         // the first outbound a connection names is the one the route chose (a chain's next hops follow)
-        let mut st = shared.state.lock().unwrap();
+        let mut st = shared.state.locked();
         if st.routed.insert(cid.clone()) {
             let target = st.targets.get(&cid).cloned().unwrap_or_else(|| c[2].to_string());
-            if let Some(ip) = shared.ipver.lock().unwrap().as_ref() {
+            if let Some(ip) = shared.ipver.locked().as_ref() {
                 ip.seen(&c[1], &target);
             }
             st.routes.push_back((who, target, c[1].to_string()));
@@ -880,15 +886,15 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
     }
     if let Some(c) = DNS_ASK.captures(msg) {
         // (the name a lookup asks for: what a Block exit's answer is about)
-        shared.state.lock().unwrap().targets.insert(cid, c[1].to_string());
+        shared.state.locked().targets.insert(cid, c[1].to_string());
         return;
     }
-    let target = shared.state.lock().unwrap().targets.get(&cid).cloned().unwrap_or_else(|| "?".into());
+    let target = shared.state.locked().targets.get(&cid).cloned().unwrap_or_else(|| "?".into());
     let refused = REJECT.captures(msg).map(|c| (c[1].parse::<usize>().unwrap_or(usize::MAX), false));
     let refused = refused.or_else(|| DNS_BLOCK.captures(msg).map(|c| (c[1].parse().unwrap_or(usize::MAX), true)));
     if let Some((idx, dns)) = refused {
         let reason = {
-            let mut st = shared.state.lock().unwrap();
+            let mut st = shared.state.locked();
             let reason = if dns { &st.dns_reasons } else { &st.reasons }.get(idx).cloned().flatten();
             if dns && reason.is_none() {
                 return;
@@ -941,7 +947,7 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
     if let Some(c) = PROC_ERR.captures(msg) {
         let (client, err) = (c[1].to_string(), c[2].to_string());
         if err.contains("authentication failed") && !err.contains("no Proxy-Authorization header") {
-            shared.state.lock().unwrap().stats.blocked += 1;
+            shared.state.locked().stats.blocked += 1;
             match AUTH_USER.captures(&err) {
                 Some(u) => shared.log(
                     Level::Auth,
@@ -967,8 +973,8 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
         // (through a direct line VM: the watchdog counts what points at the VM, and says what it found)
         let vm = crate::bypass::health::instance_of_tag(&tag);
         // (the state first, then the measuring: the order the "outbound" line takes them in)
-        let target = shared.state.lock().unwrap().targets.get(&cid).cloned();
-        if let (Some(t), Some(ip)) = (target, shared.ipver.lock().unwrap().as_ref()) {
+        let target = shared.state.locked().targets.get(&cid).cloned();
+        if let (Some(t), Some(ip)) = (target, shared.ipver.locked().as_ref()) {
             ip.failed(&tag, &t);
         }
         if let Some(n) = &vm
@@ -977,7 +983,7 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
             crate::bypass::health::note_failure(n);
         }
         {
-            let mut st = shared.state.lock().unwrap();
+            let mut st = shared.state.locked();
             st.stats.failed += 1;
             st.last_reason = if err.contains("authentication failed") { "auth".into() } else { "net".into() };
         }
@@ -1008,7 +1014,7 @@ fn poll(shared: &Shared, port: u16, secret: &str) {
         let Ok(Some(d)) = api(port, secret, "GET", "/connections") else { continue };
         let conns: Vec<Value> = d["connections"].as_array().cloned().unwrap_or_default();
         let (idle, is_tun) = {
-            let mut st = shared.state.lock().unwrap();
+            let mut st = shared.state.locked();
             let tcp = conns.iter().filter(|c| c["metadata"]["network"] == json!("tcp")).count() as u64;
             st.stats.tcp_active = tcp;
             st.stats.udp_active = conns.len() as u64 - tcp;
@@ -1026,7 +1032,7 @@ fn poll(shared: &Shared, port: u16, secret: &str) {
         };
         let over = guard::report_connections(&shared.id, is_tun, &conns);
         if !over.is_empty() {
-            shared.state.lock().unwrap().stats.blocked += over.len() as u64;
+            shared.state.locked().stats.blocked += over.len() as u64;
             shared.log(
                 Level::Blocked,
                 &tr("Closed {count} connections over the per-IP limit ({limit})")
