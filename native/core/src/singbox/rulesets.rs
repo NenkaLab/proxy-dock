@@ -80,7 +80,10 @@ fn download(fetch: Fetch, kind: &str, name: &str, dest: &Path) -> Result<(), Str
         // sing-box binary rule-set magic
         return Err(tr("not a rule-set file"));
     }
-    let tmp = dest.with_extension("srs.tmp");
+    // (a name of its own: a card that starts may refresh the same file meanwhile)
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = dest.with_extension(format!("srs.{n}.tmp"));
     std::fs::write(&tmp, &data).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, dest).map_err(|e| e.to_string())
 }
@@ -119,6 +122,15 @@ pub fn ensure_in(
         out.push((tag(kind, name), p.display().to_string()));
     }
     Ok(out)
+}
+
+/// The rule-sets the running cards use, refreshed when older than a day (sing-box reloads a local rule-set file
+/// that changes, so a card that runs for days keeps current rules without a restart).
+pub fn refresh_in(dir: &Path, running: &[Value], fetch: Fetch, log: &dyn Fn(&str)) {
+    let items: Vec<(String, String)> = running.iter().flat_map(needed).collect();
+    if !items.is_empty() {
+        let _ = ensure_in(dir, &items, fetch, log);
+    }
 }
 
 /// ensure_in with the shared rule-set folder and real downloads

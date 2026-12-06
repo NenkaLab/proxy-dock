@@ -62,14 +62,15 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
 |---|---|
 | Direct | 이 PC에서 바로 연결. 출발 주소(source IP) 지정 가능, IP 버전(자동 = 사이트마다 IPv4·IPv6 속도를 재서 빠른 쪽 먼저 / IPv4 먼저 / IPv6 먼저 / IPv4만 / IPv6만) |
 | HTTP / HTTPS / SOCKS4 / SOCKS5 프록시 | 상위 프록시. 계정 지정 |
-| Shadowsocks | 2022 및 AEAD 암호 |
+| Shadowsocks | 2022 및 AEAD 암호, 플러그인 obfs(simple-obfs) / v2ray-plugin(websocket) |
 | Hysteria2 | SNI, 인증서 검증/고정, Salamander, Brutal(업/다운 Mbps), 포트 호핑(범위·간격) |
 | WireGuard | 유저스페이스 터널. 키, 주소, peer, allowed IPs, MTU, keepalive. `.conf` 가져오기, 키 생성 |
-| VLESS | 보안 none / TLS / REALITY, flow `xtls-rprx-vision`, 전송 tcp / ws / grpc, uTLS 지문 |
-| VMess | 암호 선택, alterId, TLS, 전송 tcp / ws / grpc |
-| Trojan | TLS, 전송 tcp / ws / grpc |
+| VLESS | 보안 none / TLS / REALITY, flow `xtls-rprx-vision`, 전송 tcp / ws / grpc / httpupgrade / http(HTTP/2) / quic, uTLS 지문 |
+| VMess | 암호 선택, alterId, TLS, 전송 tcp / ws / grpc / httpupgrade / http / quic |
+| Trojan | TLS, 전송 tcp / ws / grpc / httpupgrade / http / quic |
+| AnyTLS | 비밀번호, TLS(SNI·검증·uTLS 지문) |
 | TUIC | v5, 혼잡 제어 bbr / cubic / new_reno, UDP 릴레이 native / quic |
-| 구독 | 구독 URL 하나 = 블록 하나. 서버를 직접 고르거나(select) 가장 빠른 서버 자동(auto). 주기적 자동 갱신 |
+| 구독 | 구독 URL 하나 = 블록 하나. 서버를 직접 고르거나(select) 가장 빠른 서버 자동(auto). 주기적 자동 갱신, 제공자가 알려 주는 사용량·만료일 표시, 받을 때 앱 이름(ProxyDock / Clash / v2rayN) |
 | 그룹 | 4장 참고 |
 | 차단(Block) | 연결을 거부하는 출구. 차단 방식(드롭다운에서 묶음별로): 연결 — 거부(TCP RST, UDP ICMP) / 버리기(응답 없음, TUN에서) / 정상 종료(TCP FIN) / 붙잡아 두기(타르핏, 최대 15분). DNS(TUN 카드, 도메인·geosite 조건만) — 없는 이름(NXDOMAIN) / 널 주소(0.0.0.0, ::). TLS — TLS 경고(종류 선택) / 자체 인증서(이름별 자체 서명, 인증서 오류). HTTP — 상태 코드(403·404·410·451·503) / 빈 페이지(200). HTTPS에 HTTP 방식이면 TLS 경고 '접근 거부', UDP는 거부(타르핏은 버림) |
 
@@ -91,7 +92,7 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
   - 보낼 곳: 내보내는 쪽 블록, 차단, 다른 Router
   - 편집기: 간편(조건마다 한 줄, 프로그램 선택기, 템플릿: 광고·추적기 → 차단, 로컬 네트워크 → Direct, 한 나라
     사이트 등) / 고급(전체 항목)
-  - GeoIP·Geosite 규칙 파일은 ProxyDock이 직접 받아 하루마다 갱신하고, 받지 못하면 이전 사본을 씀
+  - GeoIP·Geosite 규칙 파일은 ProxyDock이 직접 받아 하루마다 갱신하고(오래 켜 둔 카드도 재시작 없이 새 규칙으로), 받지 못하면 이전 사본을 씀
 - **IF**: 조건 하나로 then / else. **수동 스위치 모드**에서는 조건 없이 켜면 then, 끄면 else로 보냅니다(킬 스위치
   등). 블록, 목록 카드, 트레이에서 켜고 끕니다.
 - **그룹**: 여러 출구를 하나처럼 씀
@@ -255,10 +256,11 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 
 ## 14. 가져오기·내보내기
 
-- **공유 링크**: `ss://`(SIP002·옛 base64), `vless://`, `vmess://`, `trojan://`, `tuic://`, `hysteria2://`·`hy2://`
-  (Salamander·포트 호핑 포함). 클립보드에서 블록 추가, 편집기에 붙여넣기, 서버 카드의 링크 복사
-- **구독**: 공유 링크 목록(평문 / base64), Clash YAML(`proxies:`의 ss, vmess, vless+REALITY, trojan, hysteria2,
-  tuic, socks5, http, wireguard). 지원하지 않는 항목은 건너뜀. 비밀 정보는 암호화해 저장해서 오프라인에서도 시작 가능
+- **공유 링크**: `ss://`(SIP002·옛 base64, plugin 포함), `vless://`, `vmess://`, `trojan://`, `anytls://`, `tuic://`,
+  `hysteria2://`·`hy2://`(Salamander·포트 호핑 포함), `socks://`·`socks5://`, `http://`·`https://`(포트가 있고 경로가 없는
+  주소만 — 웹 페이지 주소는 프록시로 읽지 않음). 클립보드에서 블록 추가, 편집기에 붙여넣기, 서버 카드의 링크 복사
+- **구독**: 공유 링크 목록(평문 / base64), Clash YAML(`proxies:`의 ss(obfs·v2ray-plugin 포함), vmess, vless+REALITY,
+  trojan, anytls, hysteria2, tuic, socks5, http, wireguard. 전송 ws·grpc·h2·httpupgrade). 지원하지 않는 항목은 건너뜀. 비밀 정보는 암호화해 저장해서 오프라인에서도 시작 가능
 - **WireGuard**: `.conf` 가져오기(첫 peer), 서버 카드에서 기기별 `.conf` 저장·복사
 - **클라이언트 주소/링크 복사**: 받는 쪽 카드의 접속 주소 또는 공유 링크
 - **설정 백업**: 설정 → 백업에서 전체를 JSON 파일로 저장·복원(12절)

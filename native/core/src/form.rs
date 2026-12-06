@@ -369,6 +369,7 @@ fn outbound_types() -> Kind {
         "vless",
         "vmess",
         "trojan",
+        "anytls",
         "tuic",
         "subscription",
         "group",
@@ -614,10 +615,10 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     let ot = ot.as_str();
     let sec = st("security");
     let remote = !matches!(ot, "direct" | "block" | "subscription" | "group");
-    let tls =
-        matches!(ot, "https" | "hysteria2" | "trojan" | "tuic") || (matches!(ot, "vless" | "vmess") && sec != "none");
+    let tls = matches!(ot, "https" | "hysteria2" | "trojan" | "anytls" | "tuic")
+        || (matches!(ot, "vless" | "vmess") && sec != "none");
     let has_via = node["via"].is_string() && !matches!(ot, "direct" | "hysteria2" | "block");
-    let fp = (matches!(ot, "vless" | "vmess" | "trojan") && sec != "none") || ot == "tuic";
+    let fp = (matches!(ot, "vless" | "vmess" | "trojan") && sec != "none") || matches!(ot, "tuic" | "anytls");
     let tr_kind = st("transport");
     let gm = st("group_mode");
     let id = s(node, "id");
@@ -746,7 +747,7 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         if user_shown { "" } else { "Password" },
         "",
         Kind::Secret,
-        matches!(ot, "http" | "https" | "socks5" | "trojan" | "tuic"),
+        matches!(ot, "http" | "https" | "socks5" | "trojan" | "anytls" | "tuic"),
     );
     // subscription
     let servers: Vec<(String, String)> = crate::singbox::compile::servers_of(ob)
@@ -755,8 +756,25 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         .collect();
     let updated = ob["sub_updated"].as_i64().unwrap_or(0);
     let when = if updated > 0 { crate::log::local_minute(updated) } else { "-".into() };
-    b.add("sub_url", "Subscription address", "", Kind::Secret, ot == "subscription").desc =
+    let mut desc =
         tr("{count} servers · updated {when}").replace("{count}", &servers.len().to_string()).replace("{when}", &when);
+    // what the provider says of the plan (subscription-userinfo)
+    let (used, total, expire) = (
+        ob["sub_used"].as_i64().unwrap_or(0),
+        ob["sub_total"].as_i64().unwrap_or(0),
+        ob["sub_expire"].as_i64().unwrap_or(0),
+    );
+    if total > 0 {
+        desc += " · ";
+        desc += &tr("{used} of {total} used")
+            .replace("{used}", &crate::log::fmt_size(used as f64))
+            .replace("{total}", &crate::log::fmt_size(total as f64));
+    }
+    if expire > 0 {
+        desc += " · ";
+        desc += &tr("until {date}").replace("{date}", crate::log::local_minute(expire).get(..10).unwrap_or(""));
+    }
+    b.add("sub_url", "Subscription address", "", Kind::Secret, ot == "subscription").desc = desc;
     b.push(field("sub.update", "Update now", "", Kind::Button, json!(null), ot == "subscription"));
     b.add(
         "sub_mode",
@@ -768,6 +786,13 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     .rerender = true;
     let servers = if servers.is_empty() { vec![(String::new(), tr("(no servers yet)"))] } else { servers };
     b.add("sub_selected", "", "", Kind::Choice(servers), ot == "subscription" && st("sub_mode") == "select");
+    b.add(
+        "sub_ua",
+        "Fetch as",
+        "Some providers send another server list to another app. Try Clash if the list comes back empty",
+        choice(&[("", "ProxyDock".into()), ("clash", "Clash".into()), ("v2rayn", "v2rayN".into())]),
+        ot == "subscription",
+    );
     b.add(
         "sub_interval",
         "Update every (hours)",
@@ -887,13 +912,14 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     b.add(
         "transport",
         "Transport",
-        "WebSocket and gRPC are used behind CDNs. Path for WebSocket, service name for gRPC",
-        choice(&[("tcp", "TCP".into()), ("ws", "WebSocket".into()), ("grpc", "gRPC".into())]),
+        "WebSocket, HTTPUpgrade and gRPC are used behind CDNs. Then the path (the service name for gRPC) and the host name",
+        choice(&crate::transport::KINDS.iter().map(|k| (k.0, k.1.to_string())).collect::<Vec<_>>()),
         matches!(ot, "vless" | "vmess" | "trojan"),
     )
     .rerender = true;
-    b.add("transport_path", "", "", Kind::Text, matches!(ot, "vless" | "vmess" | "trojan") && tr_kind != "tcp");
-    b.add("transport_host", "", "", Kind::Text, matches!(ot, "vless" | "vmess" | "trojan") && tr_kind == "ws");
+    let v2 = matches!(ot, "vless" | "vmess" | "trojan");
+    b.add("transport_path", "", "", Kind::Text, v2 && crate::transport::has_path(&tr_kind));
+    b.add("transport_host", "", "", Kind::Text, v2 && crate::transport::has_host(&tr_kind));
     b.add(
         "tuic_congestion",
         "Congestion control · UDP relay",
@@ -929,6 +955,19 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     // Shadowsocks / Hysteria2
     b.add("ss_method", "Cipher", "Must match the server", ss_methods(), ot == "shadowsocks");
     b.add("ss_password", "Shadowsocks password", "", Kind::Secret, ot == "shadowsocks");
+    b.add(
+        "ss_plugin",
+        "Plugin",
+        "Only if the server uses one (obfs or v2ray-plugin). Options as in the link, e.g. obfs=http;obfs-host=example.com",
+        choice(&[
+            ("", tr("(none)")),
+            ("obfs-local", "obfs (simple-obfs)".into()),
+            ("v2ray-plugin", "v2ray-plugin".into()),
+        ]),
+        ot == "shadowsocks",
+    )
+    .rerender = true;
+    b.add("ss_plugin_opts", "", "", Kind::Text, ot == "shadowsocks" && !st("ss_plugin").is_empty());
     b.add("hy2_password", "Hysteria2 password", "", Kind::Secret, ot == "hysteria2");
     b.add(
         "hy2_obfs_password",

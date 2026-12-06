@@ -27,7 +27,7 @@
 ## 功能
 
 - **在画布上连接块**：把入站（SOCKS5、HTTP、Shadowsocks / Hysteria2 / WireGuard 服务器、TUN 等）
-  连到出站（直连、上游代理、Shadowsocks、Hysteria2、WireGuard、VLESS、VMess、Trojan、TUIC、订阅）
+  连到出站（直连、上游代理、Shadowsocks、Hysteria2、WireGuard、VLESS、VMess、Trojan、AnyTLS、TUIC、订阅）
 - **路由**：按域名、IP、程序或国家分流；IF 开关可当作断网保护（kill switch）；分组选用最快的服务器或自动切换
 - **链式**：让一个出站经过另一个出站，或经过 Tailscale、VPN 应用、Wi-Fi
 - **系统代理**：在卡片运行期间把它用作 Windows 系统代理

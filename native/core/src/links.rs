@@ -6,7 +6,8 @@ use crate::py;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 
-pub const SCHEMES: [&str; 7] = ["vless", "vmess", "trojan", "tuic", "ss", "hysteria2", "hy2"];
+pub const SCHEMES: [&str; 12] =
+    ["vless", "vmess", "trojan", "anytls", "tuic", "ss", "hysteria2", "hy2", "socks", "socks5", "http", "https"];
 
 type Fields = Map<String, Value>;
 
@@ -83,22 +84,17 @@ fn tls_fields(q: &HashMap<String, String>) -> Fields {
 }
 
 fn unsupported_transport(t: &str) -> String {
-    tr("Transport '{value}' is not supported (TCP, WebSocket and gRPC are)").replace("{value}", t)
+    tr("Transport '{value}' is not supported").replace("{value}", t)
 }
 
 fn transport_fields(q: &HashMap<String, String>) -> Result<Fields, String> {
-    let t = q.get("type").filter(|v| !v.is_empty()).map_or("tcp".to_string(), |t| t.to_lowercase());
-    let get = |k: &str, d: &str| q.get(k).cloned().unwrap_or_else(|| d.to_string());
-    let v = match t.as_str() {
-        "ws" => json!({"transport": "ws", "transport_path": get("path", "/"), "transport_host": get("host", "")}),
-        "grpc" => {
-            let path = q.get("serviceName").filter(|v| !v.is_empty()).cloned().unwrap_or_else(|| get("path", ""));
-            json!({"transport": "grpc", "transport_path": path})
-        }
-        "tcp" | "raw" | "" => json!({"transport": "tcp"}),
-        _ => return Err(unsupported_transport(&t)),
+    let get = |k: &str| q.get(k).map_or("", String::as_str);
+    let t = get("type");
+    let path = match get("serviceName") {
+        s if !s.is_empty() && t.eq_ignore_ascii_case("grpc") => s,
+        _ => get("path"),
     };
-    Ok(v.as_object().unwrap().clone())
+    crate::transport::fields(t, path, get("host")).ok_or_else(|| unsupported_transport(&t.to_lowercase()))
 }
 
 fn merge(a: &mut Fields, b: Fields) {
@@ -108,7 +104,9 @@ fn merge(a: &mut Fields, b: Fields) {
 }
 
 pub fn not_a_link() -> String {
-    tr("Not a share link (vless://, vmess://, trojan://, tuic://, ss:// or hysteria2://)")
+    tr(
+        "Not a share link (vless://, vmess://, trojan://, anytls://, tuic://, ss://, hysteria2://, socks:// or http(s)://)",
+    )
 }
 
 /// A share link -> (outbound fields, name), or a readable error.
@@ -148,12 +146,18 @@ pub fn parse(link: &str) -> Result<(Fields, String), String> {
         if !crate::checks::SS_METHODS.iter().any(|m| m.0 == method) {
             return Err(tr("Shadowsocks cipher '{value}' is not supported").replace("{value}", method));
         }
-        return Ok((
-            obj(
-                json!({"type": "shadowsocks", "host": host, "port": port, "ss_method": method, "ss_password": password}),
-            ),
-            named("Shadowsocks"),
-        ));
+        let mut ob = obj(
+            json!({"type": "shadowsocks", "host": host, "port": port, "ss_method": method, "ss_password": password}),
+        );
+        // SIP003 plugin: ?plugin=obfs-local;obfs=http;obfs-host=example.com
+        if let Some(pl) = q.get("plugin").filter(|v| !v.is_empty()) {
+            let (name, opts) = pl.split_once(';').unwrap_or((pl, ""));
+            let name = crate::transport::ss_plugin(name)
+                .ok_or_else(|| tr("Shadowsocks plugin '{value}' is not supported").replace("{value}", name))?;
+            ob.insert("ss_plugin".into(), json!(name));
+            ob.insert("ss_plugin_opts".into(), json!(opts));
+        }
+        return Ok((ob, named("Shadowsocks")));
     }
 
     if scheme == "hysteria2" || scheme == "hy2" {
@@ -197,6 +201,31 @@ pub fn parse(link: &str) -> Result<(Fields, String), String> {
 
     let (host, port) = host_port(&u.netloc)?;
 
+    // socks://user:password@host:port (v2rayN: the user part base64-encoded), http(s)://user:password@host:port.
+    // An http(s) address with a path is a web page, not a proxy.
+    if matches!(scheme.as_str(), "socks" | "socks5" | "http" | "https") {
+        if scheme.starts_with("http") && !matches!(u.path.as_str(), "" | "/") {
+            return Err(not_a_link());
+        }
+        let raw = if u.netloc.contains('@') { rsplit_first(&u.netloc, '@') } else { "" };
+        let plain = py::unquote(raw);
+        let userinfo = if plain.is_empty() || plain.contains(':') { plain } else { b64(raw).unwrap_or(plain) };
+        let (name_, pw) = userinfo.split_once(':').unwrap_or((&userinfo, ""));
+        let t = if scheme.starts_with("socks") { "socks5" } else { scheme.as_str() };
+        let mut ob = obj(json!({"type": t, "host": host, "port": port, "username": name_, "password": pw}));
+        if t == "https" {
+            merge(&mut ob, tls_fields(&q));
+            ob.shift_remove("fingerprint");
+            ob.shift_remove("alpn");
+        }
+        let label = match t {
+            "socks5" => "SOCKS5",
+            "https" => "HTTPS",
+            _ => "HTTP",
+        };
+        return Ok((ob, named(label)));
+    }
+
     if scheme == "vless" {
         let sec = q.get("security").filter(|v| !v.is_empty()).map_or("none".to_string(), |s| s.to_lowercase());
         if !matches!(sec.as_str(), "none" | "tls" | "reality") {
@@ -212,6 +241,13 @@ pub fn parse(link: &str) -> Result<(Fields, String), String> {
             ob.entry("fingerprint").or_insert(json!("chrome"));
         }
         return Ok((ob, named("VLESS")));
+    }
+
+    // anytls://password@host:port?sni=...&insecure=1
+    if scheme == "anytls" {
+        let mut ob = obj(json!({"type": "anytls", "host": host, "port": port, "password": user}));
+        merge(&mut ob, tls_fields(&q));
+        return Ok((ob, named("AnyTLS")));
     }
 
     if scheme == "trojan" {
@@ -293,6 +329,58 @@ fn vmess(link: &str) -> Result<(Fields, String), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn proxy_links_plugins_and_transports() {
+        let (ob, name) = parse("socks://dXNlcjpwYXNz@1.2.3.4:1080#Home").unwrap();
+        assert_eq!(
+            (ob["type"].as_str(), ob["username"].as_str(), ob["password"].as_str()),
+            (Some("socks5"), Some("user"), Some("pass"))
+        );
+        assert_eq!(name, "Home");
+        let (ob, name) = parse("socks5://a:b@[::1]:1080").unwrap();
+        assert_eq!((ob["host"].as_str(), ob["password"].as_str(), name.as_str()), (Some("::1"), Some("b"), "SOCKS5"));
+        let (ob, _) = parse("https://u:p@proxy.example:8443?sni=s.example&allowInsecure=1").unwrap();
+        assert_eq!(
+            (ob["type"].as_str(), ob["sni"].as_str(), ob["tls_verify"].as_bool()),
+            (Some("https"), Some("s.example"), Some(false))
+        );
+        assert_eq!(parse("http://proxy.example:3128").unwrap().0["type"], "http");
+        // a web page, a web site without a port: not proxies
+        assert!(parse("https://example.com/page").is_err());
+        assert!(parse("https://example.com").is_err());
+
+        let (ob, _) =
+            parse("ss://YWVzLTEyOC1nY206cA@s:1?plugin=simple-obfs%3Bobfs%3Dhttp%3Bobfs-host%3Da.com#S").unwrap();
+        assert_eq!(
+            (ob["ss_plugin"].as_str(), ob["ss_plugin_opts"].as_str()),
+            (Some("obfs-local"), Some("obfs=http;obfs-host=a.com"))
+        );
+        assert!(parse("ss://YWVzLTEyOC1nY206cA@s:1?plugin=kcptun").is_err());
+
+        let (ob, _) = parse("vless://u@h:443?type=httpupgrade&path=%2Fup&host=cdn").unwrap();
+        assert_eq!(
+            (ob["transport"].as_str(), ob["transport_path"].as_str(), ob["transport_host"].as_str()),
+            (Some("httpupgrade"), Some("/up"), Some("cdn"))
+        );
+        assert_eq!(parse("trojan://p@h:443?type=h2&path=%2Fx").unwrap().0["transport"], "http");
+        assert_eq!(parse("vless://u@h:443?type=quic").unwrap().0["transport"], "quic");
+        assert!(parse("vless://u@h:443?type=xhttp").is_err());
+
+        let (ob, name) = parse("anytls://pw@a.example:443?sni=s.example&insecure=1#Any").unwrap();
+        assert_eq!(
+            (ob["type"].as_str(), ob["password"].as_str(), ob["sni"].as_str()),
+            (Some("anytls"), Some("pw"), Some("s.example"))
+        );
+        assert_eq!((ob["tls_verify"].as_bool(), name.as_str()), (Some(false), "Any"));
+        let mut full = crate::config::outbound_defaults();
+        full.extend(ob);
+        let sb = crate::singbox::compile::outbound(&Value::Object(full), "x").unwrap();
+        assert_eq!(
+            (sb["type"].as_str(), sb["password"].as_str(), sb["tls"]["enabled"].as_bool()),
+            (Some("anytls"), Some("pw"), Some(true))
+        );
+    }
 
     #[test]
     fn links() {

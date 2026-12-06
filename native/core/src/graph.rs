@@ -120,6 +120,7 @@ pub fn outbound_label(t: &str) -> String {
         "vless" => tr("VLESS tunnel"),
         "vmess" => tr("VMess tunnel"),
         "trojan" => tr("Trojan tunnel"),
+        "anytls" => tr("AnyTLS tunnel"),
         "tuic" => tr("TUIC tunnel"),
         "subscription" => tr("Subscription"),
         "group" => tr("Group"),

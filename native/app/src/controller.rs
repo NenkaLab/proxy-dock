@@ -292,6 +292,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         busy: std::collections::HashSet::new(),
         sub_busy: std::collections::HashSet::new(),
         next_sub_check: Instant::now() + SUB_FIRST,
+        rulesets_busy: false,
         probe_text: HashMap::new(),
         hooks,
         shared_glob: shared_glob.clone(),
@@ -379,6 +380,8 @@ struct Controller {
     /// subscription blocks being refreshed in the background
     sub_busy: std::collections::HashSet<String>,
     next_sub_check: Instant,
+    /// a rule-set refresh is downloading
+    rulesets_busy: bool,
     /// the last connection check of each window: (block, text, tone 0 / 1 ok / 2 failed)
     probe_text: HashMap<u64, (String, String, i32)>,
     hooks: Hooks,
@@ -2237,6 +2240,7 @@ impl Controller {
         match action {
             "sub.update" => {
                 let url = proxydock_core::py::strip(node["outbound"]["sub_url"].as_str().unwrap_or("")).to_string();
+                let ua = node["outbound"]["sub_ua"].as_str().unwrap_or("").to_string();
                 if url.is_empty() {
                     self.notice(
                         client,
@@ -2247,7 +2251,7 @@ impl Controller {
                     return None;
                 }
                 Some(Box::new(move || {
-                    let result = proxydock_core::subscription::update(&url);
+                    let result = proxydock_core::subscription::update(&url, &ua);
                     Box::new(move |c: &mut Controller| {
                         let (ok, text) = match result {
                             Ok((fields, note)) => {
@@ -2376,7 +2380,7 @@ impl Controller {
     /// `update_due_subscriptions`): changed servers apply to the cards, the same ones only move the update time.
     fn update_due_subscriptions(&mut self) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-        let due: Vec<(String, String)> = self
+        let due: Vec<(String, String, String)> = self
             .graph
             .get("outbounds")
             .and_then(Value::as_array)
@@ -2392,18 +2396,48 @@ impl Controller {
                 (
                     n["id"].as_str().unwrap_or("").to_string(),
                     n["outbound"]["sub_url"].as_str().unwrap_or("").to_string(),
+                    n["outbound"]["sub_ua"].as_str().unwrap_or("").to_string(),
                 )
             })
-            .filter(|(id, _)| !self.sub_busy.contains(id))
+            .filter(|(id, _, _)| !self.sub_busy.contains(id))
             .collect();
-        for (id, url) in due {
+        for (id, url, ua) in due {
             self.sub_busy.insert(id.clone());
             let tx = self.tx.clone();
             std::thread::spawn(move || {
-                let result = proxydock_core::subscription::update(&url);
+                let result = proxydock_core::subscription::update(&url, &ua);
                 let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.on_sub_updated(&id, result))));
             });
         }
+    }
+
+    /// the running cards' rule-sets that are a day old, downloaded again (in the background)
+    fn refresh_rulesets(&mut self) {
+        let running: Vec<Value> = self
+            .proxies
+            .iter()
+            .filter(|p| self.manager.is_running(p["id"].as_str().unwrap_or("")))
+            .filter(|p| !proxydock_core::singbox::rulesets::needed(p).is_empty())
+            .cloned()
+            .collect();
+        if running.is_empty() || self.rulesets_busy {
+            return;
+        }
+        self.rulesets_busy = true;
+        let (tx, dir) = (self.tx.clone(), self.manager.ruleset_dir.clone());
+        std::thread::spawn(move || {
+            let warn = |m: &str| {
+                let m = m.to_string();
+                let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.app_log(Level::Warn, &m))));
+            };
+            proxydock_core::singbox::rulesets::refresh_in(
+                &dir,
+                &running,
+                &proxydock_core::singbox::rulesets::http_get,
+                &warn,
+            );
+            let _ = tx.send(Msg::Work(Box::new(|c: &mut Controller| c.rulesets_busy = false)));
+        });
     }
 
     fn on_sub_updated(&mut self, id: &str, result: Result<(Map<String, Value>, String), String>) {
@@ -2429,7 +2463,7 @@ impl Controller {
             if n["id"] == json!(id) {
                 same = n["outbound"]["sub_servers"] == fields["sub_servers"];
                 for (k, v) in &fields {
-                    if !same || k == "sub_updated" {
+                    if !same || proxydock_core::subscription::INFO_FIELDS.contains(&k.as_str()) {
                         n["outbound"][k] = v.clone();
                     }
                 }
@@ -2691,7 +2725,9 @@ impl Controller {
                     let msg = format!(
                         "{}: {e}\n{}",
                         tr("Cannot use the clipboard"),
-                        tr("Copy a vless://, vmess://, trojan://, tuic://, ss:// or hysteria2:// link first")
+                        tr(
+                            "Copy a share link first (vless://, vmess://, trojan://, anytls://, tuic://, ss://, hysteria2://, socks:// or http(s)://)"
+                        )
                     );
                     self.broadcast(&json!({"ev": "error", "message": msg}));
                     return None;
@@ -3541,6 +3577,7 @@ impl Controller {
         if now >= self.next_sub_check {
             self.next_sub_check = now + SUB_EVERY;
             self.update_due_subscriptions();
+            self.refresh_rulesets();
         }
         let due: Vec<String> = self.restart_at.iter().filter(|(_, t)| **t <= now).map(|(id, _)| id.clone()).collect();
         for id in due {

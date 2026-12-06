@@ -1390,5 +1390,18 @@
  "Replace every block, card and setting with the backup \"{file}\"?": "모든 블록·카드·설정을 백업 \"{file}\"의 것으로 바꿀까요?",
  "Settings backed up to {path}": "설정을 {path}에 백업했습니다",
  "Settings restored from {path}": "{path}에서 설정을 복원했습니다",
- "This is not a ProxyDock settings file: {e}": "ProxyDock 설정 파일이 아닙니다: {e}"
+ "This is not a ProxyDock settings file: {e}": "ProxyDock 설정 파일이 아닙니다: {e}",
+ "Transport '{value}' is not supported": "전송 방식 '{value}'은(는) 지원하지 않습니다",
+ "Choose a transport": "전송 방식을 고르세요",
+ "WebSocket, HTTPUpgrade and gRPC are used behind CDNs. Then the path (the service name for gRPC) and the host name": "WebSocket·HTTPUpgrade·gRPC는 CDN 뒤에서 씁니다. 그다음 칸은 경로(gRPC는 서비스 이름)와 호스트 이름",
+ "Plugin": "플러그인",
+ "Only if the server uses one (obfs or v2ray-plugin). Options as in the link, e.g. obfs=http;obfs-host=example.com": "서버가 쓸 때만 고르세요 (obfs 또는 v2ray-plugin). 옵션은 링크에 적힌 대로, 예: obfs=http;obfs-host=example.com",
+ "Shadowsocks plugin '{value}' is not supported": "Shadowsocks 플러그인 '{value}'은(는) 지원하지 않습니다",
+ "Not a share link (vless://, vmess://, trojan://, anytls://, tuic://, ss://, hysteria2://, socks:// or http(s)://)": "공유 링크가 아닙니다 (vless://, vmess://, trojan://, anytls://, tuic://, ss://, hysteria2://, socks:// 또는 http(s)://)",
+ "AnyTLS tunnel": "AnyTLS 터널",
+ "Copy a share link first (vless://, vmess://, trojan://, anytls://, tuic://, ss://, hysteria2://, socks:// or http(s)://)": "먼저 공유 링크를 복사하세요 (vless://, vmess://, trojan://, anytls://, tuic://, ss://, hysteria2://, socks:// 또는 http(s)://)",
+ "{used} of {total} used": "{total} 중 {used} 사용",
+ "until {date}": "{date}까지",
+ "Fetch as": "받을 때 앱 이름",
+ "Some providers send another server list to another app. Try Clash if the list comes back empty": "어떤 제공자는 앱에 따라 다른 서버 목록을 보냅니다. 목록이 비어 오면 Clash로 해 보세요"
 }

@@ -30,7 +30,7 @@ pub const VMESS_CIPHERS: [&str; 5] = ["auto", "aes-128-gcm", "chacha20-poly1305"
 /// ("dns", a DNS server for other devices: Rust app only)
 pub const INBOUND_TYPES: [&str; 10] =
     ["socks5", "socks4", "http", "https", "shadowsocks", "hysteria2", "wireguard", "forward", "tun", "dns"];
-pub const OUTBOUND_TYPES: [&str; 15] = [
+pub const OUTBOUND_TYPES: [&str; 16] = [
     "direct",
     "http",
     "https",
@@ -42,6 +42,7 @@ pub const OUTBOUND_TYPES: [&str; 15] = [
     "vless",
     "vmess",
     "trojan",
+    "anytls",
     "tuic",
     "subscription",
     "group",
@@ -90,7 +91,8 @@ pub fn inbound_defaults() -> Map<String, Value> {
 pub fn outbound_defaults() -> Map<String, Value> {
     obj(json!({
         "type": "direct", "host": "", "port": 0, "username": "", "password": "", "tls_verify": true, "sni": "",
-        "pin_sha256": "", "ss_method": "2022-blake3-aes-256-gcm", "ss_password": "", "hy2_password": "",
+        "pin_sha256": "", "ss_method": "2022-blake3-aes-256-gcm", "ss_password": "", "ss_plugin": "",
+        "ss_plugin_opts": "", "hy2_password": "",
         "hy2_obfs_password": "", "hy2_up_mbps": 0, "hy2_down_mbps": 0, "hy2_ports": "", "hy2_hop_interval": 30,
         "bind": "", "interface": "", "wg_private_key": "", "wg_address": "", "wg_peer_public_key": "",
         "wg_preshared_key": "", "wg_allowed_ips": "0.0.0.0/0, ::/0", "wg_mtu": 1408, "wg_keepalive": 0,
@@ -98,7 +100,7 @@ pub fn outbound_defaults() -> Map<String, Value> {
         "reality_public_key": "", "reality_short_id": "", "fingerprint": "chrome", "alpn": "", "transport": "tcp",
         "transport_path": "", "transport_host": "", "tuic_congestion": "bbr", "tuic_udp_relay": "native",
         "sub_url": "", "sub_servers": "", "sub_mode": "auto", "sub_selected": "", "sub_interval": 24,
-        "sub_updated": 0, "sub_test_url": "https://www.gstatic.com/generate_204",
+        "sub_updated": 0, "sub_used": 0, "sub_total": 0, "sub_expire": 0, "sub_ua": "", "sub_test_url": "https://www.gstatic.com/generate_204",
         "group_mode": "auto", "group_test_url": "https://www.gstatic.com/generate_204", "group_interval": 180,
         "group_tolerance": 50, "group_selected": "",
     }))

@@ -154,6 +154,8 @@ pub struct Manager {
     tx: Sender<Cmd>,
     shared: Arc<Mutex<Shared>>,
     worker: Option<std::thread::JoinHandle<()>>,
+    /// where the cards' rule-sets are (refreshed while they run)
+    pub ruleset_dir: PathBuf,
 }
 
 /// What another thread needs of the manager (the connection check starts and reads its own card).
@@ -261,9 +263,10 @@ impl Manager {
         guard::set_run_dir(folders.run_dir.clone());
         let (tx, rx) = channel();
         let shared = Arc::new(Mutex::new(Shared::default()));
+        let ruleset_dir = folders.ruleset_dir.clone();
         let w = Worker { tx: tx.clone(), shared: shared.clone(), events, folders, generation: 0, app_on: true };
         let worker = std::thread::Builder::new().name("proxy-manager".into()).spawn(move || w.run(rx)).ok();
-        Manager { tx, shared, worker }
+        Manager { tx, shared, worker, ruleset_dir }
     }
 
     pub fn remote(&self) -> Remote {

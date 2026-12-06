@@ -12,7 +12,7 @@ pub mod version;
 
 use std::path::{Path, PathBuf};
 
-pub const SINGBOX_VERSION: &str = "1.14.4";
+pub const SINGBOX_VERSION: &str = "1.14.8";
 pub const HYSTERIA_VERSION: &str = "2.14.0";
 pub const EXE: &str = if cfg!(windows) { "sing-box.exe" } else { "sing-box" };
 pub const HY_EXE: &str = if cfg!(windows) { "hysteria.exe" } else { "hysteria" };

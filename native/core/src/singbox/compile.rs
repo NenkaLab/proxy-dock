@@ -449,18 +449,7 @@ fn tls_full(ob: &Value, default_alpn: Option<Vec<&str>>) -> R<Value> {
 }
 
 fn transport(ob: &Value) -> Option<Value> {
-    match ob.get("transport").and_then(Value::as_str).unwrap_or("tcp") {
-        "ws" => {
-            let path = opt(ob, "transport_path").cloned().unwrap_or(json!("/"));
-            let mut d = json!({"type": "ws", "path": path});
-            if let Some(h) = opt(ob, "transport_host") {
-                d["headers"] = json!({"Host": h});
-            }
-            Some(d)
-        }
-        "grpc" => Some(json!({"type": "grpc", "service_name": ob.get("transport_path").cloned().unwrap_or(json!(""))})),
-        _ => None,
-    }
+    crate::transport::singbox(ob)
 }
 
 /// One outbound (not following via). WireGuard comes out as a sing-box endpoint.
@@ -522,6 +511,10 @@ pub fn outbound(ob: &Value, tag: &str) -> R<Value> {
             let mut d = srv("shadowsocks")?;
             d.push(("method", get(ob, "ss_method")?.clone()));
             d.push(("password", get(ob, "ss_password")?.clone()));
+            if let Some(plugin) = opt(ob, "ss_plugin") {
+                d.push(("plugin", plugin.clone()));
+                d.push(("plugin_opts", ob.get("ss_plugin_opts").cloned().unwrap_or(json!(""))));
+            }
             Ok(obj(d))
         }
         "hysteria2" => {
@@ -575,6 +568,12 @@ pub fn outbound(ob: &Value, tag: &str) -> R<Value> {
             d.push(("password", get(ob, "password")?.clone()));
             d.push(("tls", tls_full(ob, None)?));
             Ok(with_transport(d))
+        }
+        "anytls" => {
+            let mut d = srv("anytls")?;
+            d.push(("password", get(ob, "password")?.clone()));
+            d.push(("tls", tls_full(ob, None)?));
+            Ok(obj(d))
         }
         "tuic" => {
             let mut d = srv("tuic")?;

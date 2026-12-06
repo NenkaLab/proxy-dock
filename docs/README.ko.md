@@ -27,7 +27,7 @@
 ## 기능
 
 - **캔버스에서 블록 잇기**: 받는 쪽(SOCKS5, HTTP, Shadowsocks / Hysteria2 / WireGuard 서버, TUN 등)을
-  내보내는 쪽(Direct, 상위 프록시, Shadowsocks, Hysteria2, WireGuard, VLESS, VMess, Trojan, TUIC, 구독)에 연결
+  내보내는 쪽(Direct, 상위 프록시, Shadowsocks, Hysteria2, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, 구독)에 연결
 - **라우팅**: 도메인, IP, 프로그램, 국가별로 나눠 보내기. IF 스위치는 킬 스위치로, 그룹은 가장 빠른 서버나 자동 전환으로
 - **체인**: 출구를 다른 출구, 또는 Tailscale·VPN 앱·Wi-Fi를 거쳐 내보내기
 - **시스템 프록시**: 카드를 켜져 있는 동안 Windows 시스템 프록시로 사용

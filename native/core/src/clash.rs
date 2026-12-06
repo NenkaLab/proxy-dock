@@ -390,21 +390,63 @@ fn transport(p: &Y) -> Option<Fields> {
         let n = s(p.get("network"));
         if n.is_empty() { "tcp".into() } else { n.to_lowercase() }
     };
-    let v = match net.as_str() {
+    let (kind, path, host) = match net.as_str() {
         "ws" => {
             let o = dict(p.get("ws-opts"));
             let headers = o.and_then(|o| dict(o.get("headers")));
             let path = s(o.and_then(|o| o.get("path")));
             let host = s(headers.and_then(|h| or(h.get("Host"), h.get("host"))));
-            json!({"transport": "ws", "transport_path": if path.is_empty() { "/".into() } else { path }, "transport_host": host})
+            // mihomo: a WebSocket option that makes it HTTPUpgrade
+            let upgrade = b(o.and_then(|o| o.get("v2ray-http-upgrade")));
+            (if upgrade { "httpupgrade" } else { "ws" }, path, host)
         }
-        "grpc" => {
-            json!({"transport": "grpc", "transport_path": s(dict(p.get("grpc-opts")).and_then(|o| o.get("grpc-service-name")))})
+        "grpc" => ("grpc", s(dict(p.get("grpc-opts")).and_then(|o| o.get("grpc-service-name"))), String::new()),
+        "h2" => {
+            let o = dict(p.get("h2-opts"));
+            let hosts: Vec<String> = match o.and_then(|o| o.get("host")) {
+                Some(Y::Seq(l)) => l.iter().map(|h| s(Some(h))).filter(|h| !h.is_empty()).collect(),
+                h => vec![s(h)].into_iter().filter(|h| !h.is_empty()).collect(),
+            };
+            ("http", s(o.and_then(|o| o.get("path"))), hosts.join(", "))
         }
-        "tcp" => json!({"transport": "tcp"}),
+        "tcp" => ("tcp", String::new(), String::new()),
+        // ("http" here is HTTP/1 header disguise, not sing-box's HTTP/2 transport)
         _ => return None,
     };
-    Some(v.as_object().unwrap().clone())
+    crate::transport::fields(kind, &path, &host)
+}
+
+/// Clash's `plugin` + `plugin-opts` of a Shadowsocks server -> (sing-box plugin, its SIP003 options)
+fn ss_plugin(p: &Y) -> Option<(&'static str, String)> {
+    let name = crate::transport::ss_plugin(&s(p.get("plugin")).to_lowercase())?;
+    let o = dict(p.get("plugin-opts"));
+    let opt = |k: &str| s(o.and_then(|o| o.get(k)));
+    let mut opts = vec![];
+    if name == "obfs-local" {
+        let mode = opt("mode");
+        opts.push(format!("obfs={}", if mode.is_empty() { "http".into() } else { mode }));
+        if !opt("host").is_empty() {
+            opts.push(format!("obfs-host={}", opt("host")));
+        }
+    } else {
+        let mode = opt("mode");
+        if !mode.is_empty() && mode != "websocket" {
+            return None; // (QUIC mode is not in sing-box)
+        }
+        opts.push("mode=websocket".into());
+        for k in ["host", "path"] {
+            if !opt(k).is_empty() {
+                opts.push(format!("{k}={}", opt(k)));
+            }
+        }
+        if b(o.and_then(|o| o.get("tls"))) {
+            opts.push("tls".into());
+        }
+        if b(o.and_then(|o| o.get("mux"))) {
+            opts.push("mux=1".into());
+        }
+    }
+    Some((name, opts.join(";")))
 }
 
 fn merged(mut a: Fields, b: Fields) -> Fields {
@@ -434,14 +476,18 @@ fn one(p: &Y) -> Option<Fields> {
     };
     Some(match t.as_str() {
         "ss" => {
-            if truthy(p.get("plugin")) {
-                return None; // obfs / v2ray-plugin are not supported
-            }
             let method = s(p.get("cipher")).to_lowercase();
             if !crate::checks::SS_METHODS.iter().any(|m| m.0 == method) {
                 return None; // (the checks only know these ciphers)
             }
-            with(json!({"type": "shadowsocks", "ss_method": method, "ss_password": s(p.get("password"))}))
+            let mut ob = with(json!({"type": "shadowsocks", "ss_method": method, "ss_password": s(p.get("password"))}));
+            if truthy(p.get("plugin")) {
+                // obfs and v2ray-plugin (shadow-tls and the rest are skipped)
+                let (name, opts) = ss_plugin(p)?;
+                ob.insert("ss_plugin".into(), json!(name));
+                ob.insert("ss_plugin_opts".into(), json!(opts));
+            }
+            ob
         }
         "vmess" => {
             let cipher = {
@@ -485,6 +531,7 @@ fn one(p: &Y) -> Option<Fields> {
             }
             ob
         }
+        "anytls" => merged(with(json!({"type": "anytls", "password": s(p.get("password"))})), tls(p, "sni")),
         "trojan" => merged(
             merged(with(json!({"type": "trojan", "password": s(p.get("password"))})), tls(p, "sni")),
             transport(p)?,
@@ -636,5 +683,37 @@ mod tests {
         assert_eq!(list[1].0["security"], "reality");
         assert_eq!(list[1].0["transport_host"], "cdn");
         assert!(proxies("proxies: 3").is_err());
+    }
+
+    #[test]
+    fn clash_plugins_and_transports() {
+        let text = concat!(
+            "proxies:
+",
+            "  - {name: o, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p, plugin: obfs, plugin-opts: {mode: tls, host: bing.com}}
+",
+            "  - {name: v, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p, plugin: v2ray-plugin, plugin-opts: {mode: websocket, host: h, path: /w, tls: true}}
+",
+            "  - {name: t, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p, plugin: shadow-tls, plugin-opts: {host: h}}
+",
+            "  - {name: h, type: vmess, server: s, port: 1, uuid: u, network: h2, h2-opts: {host: [a.com, b.com], path: /h}}
+",
+            "  - {name: u, type: vless, server: s, port: 1, uuid: u, network: ws, ws-opts: {path: /u, v2ray-http-upgrade: true}}
+",
+            "  - {name: a, type: anytls, server: s, port: 443, password: pw, sni: x.com, client-fingerprint: chrome}
+",
+        );
+        let (list, skipped) = proxies(text).unwrap();
+        assert_eq!(skipped, 1, "shadow-tls");
+        assert_eq!(list[0].0["ss_plugin"], "obfs-local");
+        assert_eq!(list[0].0["ss_plugin_opts"], "obfs=tls;obfs-host=bing.com");
+        assert_eq!(list[1].0["ss_plugin"], "v2ray-plugin");
+        assert_eq!(list[1].0["ss_plugin_opts"], "mode=websocket;host=h;path=/w;tls");
+        assert_eq!(list[2].0["transport"], "http");
+        assert_eq!(list[2].0["transport_host"], "a.com, b.com");
+        assert_eq!(list[2].0["transport_path"], "/h");
+        assert_eq!(list[3].0["transport"], "httpupgrade");
+        assert_eq!(list[3].0["transport_path"], "/u");
+        assert_eq!((list[4].0["type"].as_str(), list[4].0["sni"].as_str()), (Some("anytls"), Some("x.com")));
     }
 }

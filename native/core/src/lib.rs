@@ -31,5 +31,6 @@ pub mod subscription;
 pub mod sync;
 pub mod theme;
 pub mod tls;
+pub mod transport;
 pub mod update;
 pub mod wg;

@@ -9,18 +9,42 @@ use std::time::Duration;
 pub const MAX_BYTES: u64 = 5 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(20);
 
-/// Download a subscription (a readable error otherwise).
-pub fn fetch(url: &str) -> Result<Vec<u8>, String> {
+/// The user agents a subscription can be fetched as (block value, sent text): some providers send another list
+/// (Clash YAML, share links) to another app
+pub const USER_AGENTS: [(&str, &str); 3] = [("", "ProxyDock"), ("clash", "clash.meta"), ("v2rayn", "v2rayN/7.0")];
+
+/// Download a subscription as `ua` (a [`USER_AGENTS`] value) -> (its data, its `subscription-userinfo` header)
+pub fn fetch(url: &str, ua: &str) -> Result<(Vec<u8>, String), String> {
     let lower = url.to_lowercase();
     if !lower.starts_with("https://") && !lower.starts_with("http://") {
         return Err(tr("The subscription address must start with https:// or http://"));
     }
-    let data = crate::http::get(url, "", TIMEOUT, MAX_BYTES + 1)
+    let agent = USER_AGENTS.iter().find(|u| u.0 == ua).unwrap_or(&USER_AGENTS[0]).1;
+    let (data, mut headers) = crate::http::get_as(url, "", agent, &["subscription-userinfo"], TIMEOUT, MAX_BYTES + 1)
         .map_err(|e| tr("Could not download the subscription: {e}").replace("{e}", &e))?;
     if data.len() as u64 > MAX_BYTES {
         return Err(tr("The subscription is too large"));
     }
-    Ok(data)
+    Ok((data, headers.pop().unwrap_or_default()))
+}
+
+/// `subscription-userinfo: upload=1; download=2; total=3; expire=4` -> the block's sub_used, sub_total, sub_expire
+/// (0 = not given)
+pub fn usage(header: &str) -> Map<String, Value> {
+    let n = |k: &str| -> i64 {
+        header
+            .split(';')
+            .filter_map(|p| p.split_once('='))
+            .find(|(a, _)| a.trim().eq_ignore_ascii_case(k))
+            .and_then(|(_, v)| v.trim().parse::<f64>().ok())
+            .map_or(0, |v| v.max(0.0) as i64)
+    };
+    let used = n("upload").saturating_add(n("download"));
+    let mut m = Map::new();
+    m.insert("sub_used".into(), json!(used));
+    m.insert("sub_total".into(), json!(n("total")));
+    m.insert("sub_expire".into(), json!(n("expire")));
+    m
 }
 
 /// `data.decode("utf-8", errors="replace").strip().lstrip("﻿")`
@@ -119,12 +143,18 @@ pub fn fields_of(servers: &[Value], skipped: usize, now: i64) -> (Map<String, Va
     (f, note)
 }
 
-/// Fetch and read the subscription at `url`.
-pub fn update(url: &str) -> Result<(Map<String, Value>, String), String> {
-    let (servers, skipped) = parse(&fetch(crate::py::strip(url))?)?;
+/// Fetch and read the subscription at `url` as `ua` (a [`USER_AGENTS`] value).
+pub fn update(url: &str, ua: &str) -> Result<(Map<String, Value>, String), String> {
+    let (data, info) = fetch(crate::py::strip(url), ua)?;
+    let (servers, skipped) = parse(&data)?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-    Ok(fields_of(&servers, skipped, now))
+    let (mut f, note) = fields_of(&servers, skipped, now);
+    f.extend(usage(&info));
+    Ok((f, note))
 }
+
+/// The fields an update may change without the servers changing (no restart for them)
+pub const INFO_FIELDS: [&str; 4] = ["sub_updated", "sub_used", "sub_total", "sub_expire"];
 
 #[cfg(test)]
 mod tests {
@@ -144,5 +174,13 @@ mod tests {
             f["sub_servers"].as_str().unwrap().starts_with("[{\"name\": \"A\", \"outbound\": {\"type\": \"trojan\", ")
         );
         assert!(parse(b"nothing here").is_err());
+    }
+
+    #[test]
+    fn usage_header() {
+        let u = usage("upload=1024; download=2048;total=10737418240; expire=1767225600");
+        assert_eq!(Value::Object(u), json!({"sub_used": 3072, "sub_total": 10737418240_i64, "sub_expire": 1767225600}));
+        assert_eq!(Value::Object(usage("")), json!({"sub_used": 0, "sub_total": 0, "sub_expire": 0}));
+        assert_eq!(usage("upload=5e3; download=x")["sub_used"], 5000);
     }
 }

@@ -223,6 +223,9 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
                 if let Some(e) = e {
                     errs.push(t1("Outbound: {e}", "e", &e));
                 }
+                if !matches!(s(ob, "ss_plugin"), "" | "obfs-local" | "v2ray-plugin") {
+                    errs.push(t1("Shadowsocks plugin '{value}' is not supported", "value", s(ob, "ss_plugin")));
+                }
             }
             if t == "hysteria2" {
                 if s(ob, "hy2_password").is_empty() {
@@ -254,7 +257,7 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
             if ["vless", "vmess", "tuic"].contains(&t) && !valid_uuid(py::strip(s(ob, "uuid"))) {
                 errs.push(tr("Enter the user UUID (e.g. 0b5b8d9e-...)"));
             }
-            if ["trojan", "tuic"].contains(&t) && s(ob, "password").is_empty() {
+            if ["trojan", "anytls", "tuic"].contains(&t) && s(ob, "password").is_empty() {
                 errs.push(tr("Enter the password"));
             }
             if t == "vless" {
@@ -281,8 +284,8 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
                     }
                 }
             }
-            if ["vless", "vmess", "trojan"].contains(&t) && !["tcp", "ws", "grpc"].contains(&s(ob, "transport")) {
-                errs.push(tr("Choose the transport (TCP, WebSocket or gRPC)"));
+            if ["vless", "vmess", "trojan"].contains(&t) && !crate::transport::known(s(ob, "transport")) {
+                errs.push(tr("Choose a transport"));
             }
             if t == "wireguard" {
                 if !valid_wg_key(s(ob, "wg_private_key")) {
