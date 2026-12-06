@@ -272,10 +272,9 @@ Write-Output $sw.Name
         }
 
         fn start(&mut self, name: &str, net: &Value) -> Result<Value, String> {
-            let (id, status) = self.boot(name, net)?;
             let user = crate::singbox::process::random_hex(12);
             let pass = crate::singbox::process::random_hex(24);
-            set_auth(&id, &user, &pass)?;
+            let (id, status) = self.boot(name, net, &user, &pass)?;
             self.started.remove(name);
             let relay = relay(id.clone(), user.clone(), pass.clone())?;
             let port = relay.port;
@@ -303,8 +302,7 @@ Write-Output $sw.Name
             };
             super::progress(&tr("Turning the VM off..."));
             self.power_off(name);
-            let (id, status) = self.boot(name, net)?;
-            set_auth(&id, &user, &pass)?;
+            let (id, status) = self.boot(name, net, &user, &pass)?;
             if id != old_id {
                 // (made anew meanwhile: the relay must reach the new one)
                 self.started.remove(name);
@@ -315,9 +313,10 @@ Write-Output $sw.Name
             Ok(json!({"port": port, "status": status}))
         }
 
-        /// Start the VM when it is not running (on a fresh disk), wait for pd-agent and give it its address;
-        /// returns its id and pd-agent's status.
-        fn boot(&mut self, name: &str, net: &Value) -> Result<(String, Value), String> {
+        /// Start the VM when it is not running (on a fresh disk), wait for pd-agent, give its proxy the account and
+        /// it its address; returns its id and pd-agent's status. (The account comes first: when no address comes,
+        /// the VM still runs, and its proxy must not run without the account once the network is back.)
+        fn boot(&mut self, name: &str, net: &Value, user: &str, pass: &str) -> Result<(String, Value), String> {
             let Some((id, state)) = self.vm(name)? else {
                 return Err(tr("The direct line VM is not prepared yet (Settings > Direct line)"));
             };
@@ -356,6 +355,7 @@ Start-VM -VM $vm
                 }
                 std::thread::sleep(Duration::from_millis(500));
             }
+            set_auth(&id, user, pass)?;
             if net.is_object() {
                 let r = agent(&id, net)?;
                 if r["ok"] != json!(true) {
