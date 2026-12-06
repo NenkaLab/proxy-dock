@@ -46,6 +46,17 @@ export global M3 {
     in property <color> d-surface-container-highest: #32353a;
     out property <color> surface-container-highest: dark ? d-surface-container-highest : l-surface-container-highest;
     out property <color> amber-container: dark ? #5a4300 : #ffdf9e;
+    // status text and icons (4.5:1 or more on the surfaces), and the brighter dots of a state
+    out property <color> success: dark ? #6ccb5f : #0e6b0e;
+    out property <color> warning: dark ? #e8b339 : #7f5600;
+    out property <color> success-dot: #2e9d4a;
+    out property <color> warning-dot: #d29b00;
+    // behind a dialog
+    out property <color> scrim: #00000066;
+    out property <color> on-error: dark ? #690005 : #ffffff;
+    // a tooltip: the inverse of the surface
+    out property <color> inverse-surface: dark ? #e1e2e8 : #2e3135;
+    out property <color> inverse-on-surface: dark ? #2e3135 : #eff0f7;
     out property <color> on-amber-container: dark ? #ffdf9e : #261a00;
     in property <color> l-surface: #f8f9ff;
     in property <color> d-surface: #111418;
@@ -243,7 +254,11 @@ export struct CardRow {
     state: string,
     state-text: string,
     error: string,
+    // its traffic in words (the screen reader's) and in parts: sent, received, connections ("" = none yet)
     traffic: string,
+    traffic-up: string,
+    traffic-down: string,
+    traffic-conns: string,
     action: string,
     // its block's right-click menu (for the ⋯ button)
     menu: [MenuLeaf],
@@ -492,8 +507,8 @@ component ProxyNode inherits BaseNode {
     }
     // an info line's colour by its tone (0 normal, 1 warning, 2 muted, 3 via chain, 4 on)
     pure function tone-color(tone: int) -> color {
-        return tone == 1 ? (M3.dark ? #e8b339 : #9a6700) : tone == 2 ? root.on-container.with-alpha(0.6)
-            : tone == 3 ? (M3.dark ? #ebbe6e : #8a5a00) : tone == 4 ? (M3.dark ? #6ccb5f : #107c10) : root.on-container.with-alpha(0.85);
+        return tone == 1 ? M3.warning : tone == 2 ? root.on-container.with-alpha(0.6)
+            : tone == 3 ? (M3.dark ? #ebbe6e : #8a5a00) : tone == 4 ? M3.success : root.on-container.with-alpha(0.85);
     }
 
     Rectangle {
@@ -514,7 +529,7 @@ component ProxyNode inherits BaseNode {
         if root.state != "": Rectangle {
             x: 16px; y: 19px;
             width: 10px; height: 10px; border-radius: 5px;
-            background: root.state == "running" ? #2e9d4a : root.state == "starting" ? #d29b00
+            background: root.state == "running" ? M3.success-dot : root.state == "starting" ? M3.warning-dot
                 : root.state == "error" ? M3.error : root.on-container.with-alpha(0.35);
         }
         Text {
@@ -572,9 +587,9 @@ component ProxyNode inherits BaseNode {
             x: 21px;
             y: root.top + root.lines.length * root.line-h + (root.line-h - self.height) / 2;
             width: 7px; height: 7px; border-radius: 3.5px;
-            background: root.state == "running" ? (M3.dark ? #6ccb5f : #107c10) : transparent;
+            background: root.state == "running" ? M3.success : transparent;
             border-width: root.state == "running" ? 0px : 1.5px;
-            border-color: root.state == "starting" ? (M3.dark ? #e8b339 : #9a6700) : root.state == "error" ? M3.error : root.on-container.with-alpha(0.6);
+            border-color: root.state == "starting" ? M3.warning : root.state == "error" ? M3.error : root.on-container.with-alpha(0.6);
         }
         if root.state != "": Text {
             x: 34px;
@@ -582,7 +597,7 @@ component ProxyNode inherits BaseNode {
             width: root.node-width - 48px;
             text: root.state-text;
             font-size: 12px * Type.scale;
-            color: root.state == "running" ? (M3.dark ? #6ccb5f : #107c10) : root.state == "starting" ? (M3.dark ? #e8b339 : #9a6700)
+            color: root.state == "running" ? M3.success : root.state == "starting" ? M3.warning
                 : root.state == "error" ? M3.error : root.on-container.with-alpha(0.6);
             overflow: elide;
         }
@@ -632,7 +647,7 @@ component ProxyNode inherits BaseNode {
                 horizontal-stretch: 1;
                 text: CanvasText.switched-on;
                 on: root.switch-on;
-                fill: #3fa34d;
+                fill: M3.success-dot;
                 fg: root.on-container;
                 clicked => { root.set-switch(true); }
             }
@@ -783,7 +798,7 @@ component ProxyNode inherits BaseNode {
         viewbox-x: 0; viewbox-y: 0;
         viewbox-width: root.node-width / 1px;
         viewbox-height: root.node-height / 1px;
-        stroke: M3.dark ? #6ccb5f : #107c10;
+        stroke: M3.success;
         stroke-width: 2px;
         MoveTo {
             x: (root.drag-side == 1 ? root.inset : root.node-width - root.inset) / 1px;
@@ -983,6 +998,98 @@ component ProxyNode inherits BaseNode {
     }
 }
 
+// words of the shared parts (proxydock-ui.rs `apply_language`)
+export global UiText {
+    in property <string> more: "More options";
+    in property <string> show: "Show";
+    in property <string> hide: "Hide";
+    in property <string> latest: "Go to the latest";
+    in property <string> no-logs: "No log lines yet";
+    in property <string> no-match: "Nothing matches";
+    in property <string> vm-in-use: "Stop the cards that use this direct line first";
+    in property <string> backup: "Backup";
+    in property <string> backup-save: "Back up the settings";
+    in property <string> backup-save-desc: "Every block, card and setting in one file, to move to another PC or keep. The file holds the passwords as they are: keep it somewhere safe";
+    in property <string> backup-restore: "Restore from a backup";
+    in property <string> backup-restore-desc: "Replaces the blocks, cards and settings with the backup's (running cards restart as needed); Undo brings the blocks back";
+    in property <string> save-as: "Save as...";
+    in property <string> open-file: "Open...";
+    callback do-backup();
+    callback do-restore();
+}
+
+// The tooltip under the pointer (one for the window, drawn last by App): who asked for it and where it is.
+global Tip {
+    in-out property <string> text;
+    in-out property <bool> shown;
+    // the asking element's place in the window
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> w;
+    in-out property <length> h;
+}
+
+// Fills its parent: after a moment of hover its text shows as a tooltip under it (icon-only buttons say what they do).
+component Tipper inherits Rectangle {
+    in property <string> text;
+    in property <bool> hover;
+    width: 100%;
+    height: 100%;
+    Timer {
+        interval: 600ms;
+        running: root.hover && root.text != "" && !Tip.shown;
+        triggered => {
+            Tip.text = root.text;
+            Tip.x = root.absolute-position.x;
+            Tip.y = root.absolute-position.y;
+            Tip.w = root.width;
+            Tip.h = root.height;
+            Tip.shown = true;
+        }
+    }
+    changed hover => {
+        if !root.hover && Tip.text == root.text {
+            Tip.shown = false;
+        }
+    }
+}
+
+// Keyboard use of a control: Tab reaches it, Space or Enter acts, and a ring shows where the focus is (only when it
+// came by the keyboard: a click shows none). Placed under the control's TouchArea, filling it.
+component KeyFocus inherits FocusScope {
+    in property <length> radius;
+    callback activate();
+    // Up / Down (-1 / +1) on a control with a value; true when it took the key
+    callback step(int) -> bool;
+    property <bool> by-key;
+    width: 100%;
+    height: 100%;
+    focus-on-click: false;
+    focus-gained(reason) => { self.by-key = reason == FocusReason.tab-navigation; }
+    focus-lost(reason) => { self.by-key = false; }
+    key-pressed(e) => {
+        if e.text == " " || e.text == Key.Return {
+            Tip.shown = false;
+            root.activate();
+            return accept;
+        }
+        if (e.text == Key.UpArrow || e.text == Key.DownArrow) && root.step(e.text == Key.UpArrow ? -1 : 1) {
+            return accept;
+        }
+        reject
+    }
+    Rectangle {
+        visible: root.has-focus && root.by-key;
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-radius: root.radius + 3px;
+        border-width: 2px;
+        border-color: M3.primary;
+    }
+}
+
 component ToolbarButton inherits Rectangle {
     in property <string> text;
     in property <image> icon;
@@ -1017,9 +1124,21 @@ component ToolbarButton inherits Rectangle {
         color: root.filled ? M3.on-primary : M3.on-surface;
         vertical-alignment: center;
     }
+    KeyFocus {
+        enabled: root.enabled;
+        radius: 24px;
+        activate => { root.clicked(); }
+    }
+    Tipper {
+        text: root.compact ? root.text : "";
+        hover: ta.has-hover;
+    }
     ta := TouchArea {
         enabled: root.enabled;
-        clicked => { root.clicked(); }
+        clicked => {
+            Tip.shown = false;
+            root.clicked();
+        }
     }
 }
 
@@ -1039,6 +1158,8 @@ component AppLineEdit inherits Rectangle {
     in property <InputType> input-type: InputType.text;
     in property <length> font-size: 14px * Type.scale;
     in property <string> font-family;
+    // what it holds (the screen reader's name; the placeholder when not given)
+    in property <string> label;
     out property <bool> has-focus: input.has-focus;
     callback accepted(string);
     callback edited(string);
@@ -1058,6 +1179,7 @@ component AppLineEdit inherits Rectangle {
         height: parent.height;
         clip: true;
         input := TextInput {
+            accessible-label: root.label != "" ? root.label : root.placeholder-text;
             property <length> room: parent.width;
             // the end stays in view while typing past the edge
             x: self.has-focus && self.preferred-width > self.room ? self.room - self.preferred-width : 0px;
@@ -1170,6 +1292,8 @@ component AppComboBox inherits Rectangle {
     in property <int> head-count;
     in-out property <int> current-index;
     in property <bool> enabled: true;
+    // what it chooses (the screen reader's name)
+    in property <string> label;
     callback selected(string);
     height: Field.height;
     min-width: 100px;
@@ -1179,7 +1303,10 @@ component AppComboBox inherits Rectangle {
     border-color: M3.outline-variant;
     opacity: root.enabled ? 1 : 0.5;
     accessible-role: combobox;
+    accessible-label: root.label;
     accessible-value: root.model[root.current-index];
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { popup.show(); } }
     Text {
         x: 14px;
         width: parent.width - 48px;
@@ -1196,6 +1323,27 @@ component AppComboBox inherits Rectangle {
         height: 20px;
         source: @image-url("icons/expand_more.svg");
         colorize: M3.on-surface-variant;
+    }
+    KeyFocus {
+        enabled: root.enabled;
+        radius: Field.radius;
+        activate => { popup.show(); }
+        // Up / Down: the entry before / after (captions skipped)
+        step(d) => {
+            if root.current-index + d < 0 || root.current-index + d >= root.model.length {
+                return true;
+            }
+            root.current-index += d;
+            if root.current-index < root.heads.length && root.heads[root.current-index] {
+                if root.current-index + d < 0 || root.current-index + d >= root.model.length {
+                    root.current-index -= d;
+                    return true;
+                }
+                root.current-index += d;
+            }
+            root.selected(root.model[root.current-index]);
+            return true;
+        }
     }
     ta := TouchArea {
         enabled: root.enabled;
@@ -1270,9 +1418,20 @@ component AppSpinBox inherits Rectangle {
     in property <int> minimum: 0;
     in property <int> maximum: 100;
     in property <bool> enabled: true;
+    // what it counts (the screen reader's name)
+    in property <string> label;
     height: Field.height;
     border-radius: Field.radius;
     background: M3.surface-container-high;
+    accessible-role: spinbox;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    accessible-enabled: root.enabled;
+    accessible-action-increment => { root.set(root.value + 1); }
+    accessible-action-decrement => { root.set(root.value - 1); }
     border-width: num.has-focus ? 2px : 1px;
     border-color: num.has-focus ? M3.primary : M3.outline-variant;
     opacity: root.enabled ? 1 : 0.5;
@@ -1285,6 +1444,7 @@ component AppSpinBox inherits Rectangle {
         padding-right: 4px;
         spacing: 2px;
         num := TextInput {
+            accessible-role: none;
             horizontal-stretch: 1;
             vertical-alignment: center;
             input-type: InputType.number;
@@ -1298,10 +1458,17 @@ component AppSpinBox inherits Rectangle {
                 }
             }
             accepted => { root.set(self.text.is-float() ? self.text.to-float() : root.value); }
+            key-pressed(e) => {
+                if e.text == Key.UpArrow || e.text == Key.DownArrow {
+                    root.set(root.value + (e.text == Key.UpArrow ? 1 : -1));
+                    return accept;
+                }
+                reject
+            }
         }
         for step[i] in [-1, 1]: Rectangle {
-            width: 32px;
-            height: 32px;
+            width: 36px;
+            height: 36px;
             y: (parent.height - self.height) / 2;
             border-radius: 16px;
             background: step-ta.has-hover && root.enabled ? M3.on-surface.with-alpha(0.10) : transparent;
@@ -1331,9 +1498,14 @@ component AppButton inherits Rectangle {
     // (the icons are always drawn in the label's colour)
     in property <bool> colorize-icon: true;
     in property <bool> primary;
+    // an action that deletes: the error colours
+    in property <bool> danger;
     in property <bool> enabled: true;
+    // what it does, for a button without words (its tooltip and the screen reader's name)
+    in property <string> tip;
     callback clicked();
-    property <color> fg: !root.enabled ? M3.on-surface.with-alpha(0.38) : root.primary ? M3.on-primary : M3.on-secondary-container;
+    property <bool> bare: root.icon-only || root.text == "";
+    property <color> fg: !root.enabled ? M3.on-surface.with-alpha(0.38) : root.danger ? M3.on-error : root.primary ? M3.on-primary : M3.on-secondary-container;
     height: 40px;
     preferred-width: lay.preferred-width;
     // (a button's text is never cut short)
@@ -1341,9 +1513,9 @@ component AppButton inherits Rectangle {
     horizontal-stretch: 0;
     border-radius: ta.pressed && root.enabled ? 8px : 20px;
     animate border-radius { duration: Motion.fast-spatial; easing: cubic-bezier(0.42, 1.67, 0.21, 0.90); }
-    background: !root.enabled ? M3.on-surface.with-alpha(0.12) : root.primary ? M3.primary : M3.secondary-container;
+    background: !root.enabled ? M3.on-surface.with-alpha(0.12) : root.danger ? M3.error : root.primary ? M3.primary : M3.secondary-container;
     accessible-role: button;
-    accessible-label: root.text;
+    accessible-label: root.text != "" ? root.text : root.tip;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     // state layer
@@ -1352,8 +1524,8 @@ component AppButton inherits Rectangle {
         background: !root.enabled ? transparent : ta.pressed ? root.fg.with-alpha(0.10) : ta.has-hover ? root.fg.with-alpha(0.08) : transparent;
     }
     lay := HorizontalLayout {
-        padding-left: root.icon-only ? 10px : 16px;
-        padding-right: root.icon-only ? 10px : 16px;
+        padding-left: root.bare ? 10px : 16px;
+        padding-right: root.bare ? 10px : 16px;
         spacing: 8px;
         alignment: center;
         if root.icon.width > 0: Image {
@@ -1372,10 +1544,22 @@ component AppButton inherits Rectangle {
             overflow: elide;
         }
     }
+    KeyFocus {
+        enabled: root.enabled;
+        radius: 20px;
+        activate => { root.clicked(); }
+    }
+    Tipper {
+        text: root.tip != "" ? root.tip : root.icon-only ? root.text : "";
+        hover: ta.has-hover;
+    }
     ta := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => {
+            Tip.shown = false;
+            root.clicked();
+        }
     }
 }
 
@@ -1383,6 +1567,8 @@ component AppButton inherits Rectangle {
 component AppSwitch inherits Rectangle {
     in-out property <bool> checked;
     in property <bool> enabled: true;
+    // the setting it turns on and off (the screen reader's name)
+    in property <string> label;
     callback toggled();
     width: 52px;
     height: 32px;
@@ -1393,7 +1579,9 @@ component AppSwitch inherits Rectangle {
     opacity: root.enabled ? 1 : 0.38;
     animate background { duration: 150ms; }
     accessible-role: switch;
+    accessible-label: root.label;
     accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
     accessible-action-default => { ta.clicked(); }
     Rectangle {
         property <length> d: ta.pressed ? 28px : root.checked ? 24px : 16px;
@@ -1404,6 +1592,11 @@ component AppSwitch inherits Rectangle {
         y: (root.height - self.d) / 2;
         background: root.checked ? M3.on-primary : M3.on-surface-variant;
         animate x, width, height { duration: 150ms; easing: ease-out; }
+    }
+    KeyFocus {
+        enabled: root.enabled;
+        radius: 16px;
+        activate => { ta.clicked(); }
     }
     ta := TouchArea {
         enabled: root.enabled;
@@ -1429,7 +1622,9 @@ component FormRow inherits Rectangle {
     property <bool> inline: !f.joined && (f.kind == "bool" || f.kind == "choice" || f.kind == "int" || f.kind == "button" || f.kind == "item");
     property <length> top-r: f.joined ? 0px : f.first ? 28px : 4px;
     property <length> bottom-r: f.held ? 0px : f.last ? 28px : 4px;
-    property <color> desc-color: f.tone == 1 ? #1e7f3c : f.tone == 2 ? M3.error : M3.on-surface-variant;
+    property <color> desc-color: f.tone == 1 ? M3.success : f.tone == 2 ? M3.error : M3.on-surface-variant;
+    // a password shown in clear (its Show button)
+    property <bool> reveal;
     height: lay.preferred-height;
     lay := VerticalLayout {
         padding-top: root.heading ? (f.first ? 4px : 20px) : (f.first || f.joined ? 0px : 2px);
@@ -1549,8 +1744,13 @@ component FormRow inherits Rectangle {
                     AppLineEdit {
                         horizontal-stretch: 1;
                         text: f.text;
-                        input-type: f.kind == "secret" ? InputType.password : f.kind == "int" ? InputType.number : InputType.text;
+                        input-type: f.kind == "secret" && !root.reveal ? InputType.password : f.kind == "int" ? InputType.number : InputType.text;
+                        label: f.label;
                         edited(t) => { root.changed(f.key, t); }
+                    }
+                    if f.kind == "secret": AppButton {
+                        text: root.reveal ? UiText.hide : UiText.show;
+                        clicked => { root.reveal = !root.reveal; }
                     }
                     for b[i] in f.buttons: AppButton {
                         text: b;
@@ -1558,6 +1758,7 @@ component FormRow inherits Rectangle {
                     }
                 }
                 if !root.inline && f.kind == "choice": AppComboBox {
+                    label: f.label;
                     model: f.options;
                     heads: f.heads;
                     head-count: f.head-count;
@@ -1567,6 +1768,7 @@ component FormRow inherits Rectangle {
                 if !root.inline && f.kind == "bool": HorizontalLayout {
                     alignment: end;
                     AppSwitch {
+                        label: f.label;
                         checked: f.checked;
                         toggled => { root.changed(f.key, self.checked ? "true" : "false"); }
                     }
@@ -1718,6 +1920,11 @@ component PageActions inherits HorizontalLayout {
                 title: t.title;
                 activated => { root.add("outbound", t.action); }
             }
+            MenuSeparator { }
+            MenuItem {
+                title: CanvasText.from-link;
+                activated => { root.add("link", ""); }
+            }
         }
     }
     proxy-menu := ContextMenuArea {
@@ -1819,8 +2026,11 @@ component CatItem inherits Rectangle {
     border-radius: 20px;
     background: root.item.header ? transparent : root.active ? M3.secondary-container : ta.has-hover ? M3.surface-container-high : transparent;
     animate background { duration: Motion.fast-effects; }
-    accessible-role: button;
+    accessible-role: tab;
     accessible-label: root.item.label;
+    accessible-item-selectable: !root.item.header;
+    accessible-item-selected: root.active;
+    accessible-action-default => { if !root.item.header { root.clicked(); } }
     if root.item.header: Text {
         x: 16px;
         y: parent.height - self.height - 6px;
@@ -1853,6 +2063,15 @@ component CatItem inherits Rectangle {
             horizontal-stretch: 1;
         }
     }
+    KeyFocus {
+        enabled: !root.item.header && root.visible;
+        radius: 20px;
+        activate => { root.clicked(); }
+    }
+    Tipper {
+        text: root.compact && !root.item.header ? root.item.label : "";
+        hover: ta.has-hover;
+    }
     ta := TouchArea {
         enabled: !root.item.header;
         clicked => { root.clicked(); }
@@ -1865,6 +2084,11 @@ component RailItem inherits Rectangle {
     in property <bool> active;
     callback clicked;
     height: 64px;
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.active;
+    accessible-action-default => { root.clicked(); }
     VerticalLayout {
         alignment: center;
         spacing: 4px;
@@ -1891,6 +2115,10 @@ component RailItem inherits Rectangle {
             color: root.active ? M3.on-surface : M3.on-surface-variant;
             horizontal-alignment: center;
         }
+    }
+    KeyFocus {
+        radius: 16px;
+        activate => { root.clicked(); }
     }
     ta := TouchArea {
         clicked => { root.clicked(); }
@@ -1964,11 +2192,39 @@ component Card inherits Rectangle {
                 color: M3.error;
                 wrap: word-wrap;
             }
-            if card.traffic != "": Text {
-                text: card.traffic;
-                font-size: 12px * Type.scale;
-                font-family: Type.mono;
-                color: M3.on-surface-variant;
+            if card.traffic != "": HorizontalLayout {
+                alignment: start;
+                spacing: 4px;
+                accessible-role: text;
+                accessible-label: card.traffic;
+                Image {
+                    width: 14px;
+                    height: 14px;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("icons/arrow_upward.svg");
+                    colorize: M3.on-surface-variant;
+                }
+                Text {
+                    text: card.traffic-up;
+                    font-size: 12px * Type.scale;
+                    font-family: Type.mono;
+                    color: M3.on-surface-variant;
+                }
+                Rectangle { width: 8px; }
+                Image {
+                    width: 14px;
+                    height: 14px;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("icons/arrow_downward.svg");
+                    colorize: M3.on-surface-variant;
+                }
+                Text {
+                    text: card.traffic-down + "  ·  " + card.traffic-conns;
+                    font-size: 12px * Type.scale;
+                    font-family: Type.mono;
+                    color: M3.on-surface-variant;
+                    overflow: elide;
+                }
             }
         }
         if !root.narrow: VerticalLayout {
@@ -1983,7 +2239,7 @@ component Card inherits Rectangle {
                 AppButton {
                     icon: @image-url("icons/content_copy.svg");
                     colorize-icon: true;
-                    accessible-label: root.t-copy;
+                    tip: root.t-copy;
                     clicked => { root.copy(card.id); }
                 }
             }
@@ -1992,6 +2248,7 @@ component Card inherits Rectangle {
                 AppButton {
                     icon: @image-url("icons/more_vert.svg");
                     colorize-icon: true;
+                    tip: UiText.more;
                     clicked => { card-more.show({ x: self.absolute-position.x - card-more.absolute-position.x, y: self.absolute-position.y - card-more.absolute-position.y + self.height + 4px }); }
                 }
             }
@@ -2110,6 +2367,7 @@ component BlockCard inherits Rectangle {
             AppButton {
                 icon: @image-url("icons/more_vert.svg");
                 colorize-icon: true;
+                tip: UiText.more;
                 clicked => { block-more.show({ x: self.absolute-position.x - block-more.absolute-position.x, y: self.absolute-position.y - block-more.absolute-position.y + self.height + 4px }); }
             }
         }
@@ -2356,8 +2614,8 @@ component BypassStatus inherits HorizontalLayout {
     in property <BypassItem> item;
     in property <bool> narrow;
     callback check();
-    property <color> tint: item.tone == "good" ? (M3.dark ? #6ccb5f : #107c10)
-        : item.tone == "warn" ? (M3.dark ? #e8b339 : #9a6700)
+    property <color> tint: item.tone == "good" ? M3.success
+        : item.tone == "warn" ? M3.warning
         : item.tone == "bad" ? M3.error : item.tone == "busy" ? M3.primary : M3.on-surface-variant;
     spacing: 12px;
     Image {
@@ -2593,12 +2851,13 @@ component SettingsDefaults inherits SettingsSection {
     SettingRow {
         label: Settings.text.private;
         desc: Settings.text.private-desc;
-        AppSwitch { checked <=> Settings.private; }
+        AppSwitch { label: parent.label; checked <=> Settings.private; }
     }
     SettingRow {
         label: Settings.text.timeout;
         desc: Settings.text.timeout-desc;
         AppSpinBox {
+            label: parent.label;
             width: 150px;
             minimum: 10;
             maximum: 86400;
@@ -2608,12 +2867,12 @@ component SettingsDefaults inherits SettingsSection {
     SettingRow {
         label: Settings.text.logconn;
         desc: Settings.text.logconn-desc;
-        AppSwitch { checked <=> Settings.logconn; }
+        AppSwitch { label: parent.label; checked <=> Settings.logconn; }
     }
     SettingRow {
         label: Settings.text.logclose;
         desc: Settings.text.logclose-desc;
-        AppSwitch { checked <=> Settings.logclose; }
+        AppSwitch { label: parent.label; checked <=> Settings.logclose; }
     }
     SettingField {
         label: Settings.text.dns;
@@ -2626,7 +2885,7 @@ component SettingsDefaults inherits SettingsSection {
     SettingRow {
         label: Settings.text.dnsvia;
         desc: Settings.text.dnsvia-desc;
-        AppSwitch { checked <=> Settings.dnsvia; }
+        AppSwitch { label: parent.label; checked <=> Settings.dnsvia; }
     }
 }
 
@@ -2636,6 +2895,7 @@ component SettingsStartup inherits SettingsSection {
         label: Settings.text.login;
         desc: Settings.text.login-desc;
         AppSwitch {
+            label: parent.label;
             checked <=> Settings.login;
             toggled => { Settings.set-login(self.checked); }
         }
@@ -2644,6 +2904,7 @@ component SettingsStartup inherits SettingsSection {
         label: Settings.text.hidden;
         desc: Settings.text.hidden-desc;
         AppSwitch {
+            label: parent.label;
             enabled: Settings.login;
             checked <=> Settings.hidden;
             toggled => { Settings.set-hidden(self.checked); }
@@ -2653,7 +2914,7 @@ component SettingsStartup inherits SettingsSection {
     if Settings.windows: SettingRow {
         label: Settings.text.admin;
         desc: Settings.text.admin-desc;
-        AppSwitch { checked <=> Settings.admin; }
+        AppSwitch { label: parent.label; checked <=> Settings.admin; }
     }
 }
 
@@ -2662,7 +2923,7 @@ component SettingsUpdates inherits SettingsSection {
     SettingRow {
         label: Settings.text.check-updates;
         desc: Settings.text.check-updates-desc;
-        AppSwitch { checked <=> Settings.check-updates; }
+        AppSwitch { label: parent.label; checked <=> Settings.check-updates; }
     }
 }
 
@@ -2677,7 +2938,7 @@ component SettingsFirewall inherits SettingsSection {
                 text: Settings.fw-text;
                 font-size: 14px * Type.scale;
                 font-weight: 600;
-                color: Settings.fw-state == 1 ? #2e9d4a : M3.on-surface-variant;
+                color: Settings.fw-state == 1 ? M3.success : M3.on-surface-variant;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
@@ -2733,6 +2994,7 @@ component SettingsBypass inherits VerticalLayout {
             label: Bypass.text.keep;
             desc: Bypass.text.keep-desc;
             AppSwitch {
+                label: parent.label;
                 checked: Bypass.keep;
                 toggled => { Bypass.set-keep(self.checked); }
             }
@@ -2773,6 +3035,7 @@ component SettingsBypass inherits VerticalLayout {
             label: Bypass.text.auto-recover;
             desc: Bypass.text.auto-recover-desc;
             AppSwitch {
+                label: parent.label;
                 checked: item.auto-recover;
                 toggled => { Bypass.set-auto-recover(item.name, self.checked); }
             }
@@ -2781,6 +3044,7 @@ component SettingsBypass inherits VerticalLayout {
             label: Bypass.text.vm-on;
             desc: Bypass.text.vm-on-desc;
             AppSwitch {
+                label: parent.label;
                 enabled: item.ready && Bypass.available && !Bypass.working;
                 checked: item.enabled && item.ready;
                 toggled => { Bypass.set-enabled(item.name, self.checked); }
@@ -2790,6 +3054,7 @@ component SettingsBypass inherits VerticalLayout {
             label: Bypass.text.adapter;
             desc: item.adapter < 0 && item.adapter-name != "" ? Bypass.text.adapter-desc + " (" + item.adapter-name + ")" : Bypass.text.adapter-desc;
             AppComboBox {
+                label: parent.label;
                 width: 190px;
                 enabled: Bypass.available && !Bypass.working && item.in-use == 0 && Bypass.adapters.length > 0;
                 model: Bypass.adapters;
@@ -2801,6 +3066,7 @@ component SettingsBypass inherits VerticalLayout {
             label: Bypass.text.memory;
             desc: Bypass.text.memory-desc;
             AppComboBox {
+                label: parent.label;
                 width: 150px;
                 enabled: !Bypass.working && item.in-use == 0;
                 model: Bypass.memories;
@@ -2813,6 +3079,7 @@ component SettingsBypass inherits VerticalLayout {
             label: Bypass.text.bandwidth;
             desc: Bypass.text.bandwidth-desc;
             AppComboBox {
+                label: parent.label;
                 width: 150px;
                 enabled: !Bypass.working;
                 model: Bypass.bandwidths;
@@ -2883,6 +3150,15 @@ component SettingsBypass inherits VerticalLayout {
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
+                // why the VM's settings cannot change now
+                if item.in-use > 0: Text {
+                    horizontal-stretch: 1;
+                    text: UiText.vm-in-use;
+                    font-size: 13px * Type.scale;
+                    color: M3.on-surface-variant;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
                 AppButton {
                     text: Bypass.text.remove;
                     icon: @image-url("icons/delete.svg");
@@ -2951,12 +3227,19 @@ component PowerSwitch inherits Rectangle {
             colorize: root.on ? M3.primary : M3.on-surface-variant;
         }
     }
+    KeyFocus {
+        radius: 32px;
+        activate => { root.toggled(!root.on); }
+    }
     TouchArea {
         mouse-cursor: pointer;
         clicked => { root.toggled(!root.on); }
     }
+    in property <string> label;
     accessible-role: switch;
+    accessible-label: root.label;
     accessible-checked: root.on;
+    accessible-action-default => { root.toggled(!root.on); }
 }
 
 component HomeCard inherits Rectangle {
@@ -2998,6 +3281,7 @@ component HomePage inherits VerticalLayout {
         HorizontalLayout {
             alignment: center;
             PowerSwitch {
+                label: Home.on ? Home.text.title-on : Home.text.title-off;
                 on: Home.on;
                 toggled(v) => { Home.power(v); }
             }
@@ -3058,6 +3342,7 @@ component HomePage inherits VerticalLayout {
                     + (item.in-use > 0 ? " · " + Home.text.used-by + " " + item.in-use : "")
                 : Home.text.vm-idle;
             AppSwitch {
+                label: parent.label;
                 enabled: item.ready && Bypass.available && !Bypass.working;
                 checked: item.enabled && item.ready;
                 toggled => { Bypass.set-enabled(item.name, self.checked); }
@@ -3072,6 +3357,7 @@ component SettingsDisplay inherits SettingsSection {
         label: Settings.text.language;
         desc: Settings.text.language-desc;
         AppComboBox {
+            label: parent.label;
             width: 170px;
             model: Settings.languages;
             fonts: Settings.language-fonts;
@@ -3146,6 +3432,7 @@ component SettingsDisplay inherits SettingsSection {
         label: Settings.text.text-size;
         desc: Settings.text.text-size-desc;
         AppComboBox {
+            label: parent.label;
             width: 170px;
             model: Settings.sizes;
             current-index <=> Settings.text-size;
@@ -3155,6 +3442,7 @@ component SettingsDisplay inherits SettingsSection {
         label: Settings.text.scale;
         desc: Settings.text.scale-desc;
         AppComboBox {
+            label: parent.label;
             width: 170px;
             model: Settings.scales;
             current-index <=> Settings.scale;
@@ -3164,6 +3452,7 @@ component SettingsDisplay inherits SettingsSection {
         label: Settings.text.logsize;
         desc: Settings.text.logsize-desc;
         AppSpinBox {
+            label: parent.label;
             width: 150px;
             minimum: 8;
             maximum: 20;
@@ -3173,12 +3462,12 @@ component SettingsDisplay inherits SettingsSection {
     SettingRow {
         label: Settings.text.fins;
         desc: Settings.text.fins-desc;
-        AppSwitch { checked <=> Settings.fins; }
+        AppSwitch { label: parent.label; checked <=> Settings.fins; }
     }
     SettingRow {
         label: Settings.text.close;
         desc: Settings.text.close-desc;
-        AppSwitch { checked <=> Settings.close; }
+        AppSwitch { label: parent.label; checked <=> Settings.close; }
     }
 }
 
@@ -3188,6 +3477,7 @@ component SettingsFonts inherits SettingsSection {
         label: Settings.text.ui-font;
         desc: Settings.text.ui-font-desc;
         AppComboBox {
+            label: parent.label;
             width: 240px;
             model: Settings.ui-fonts;
             current-index <=> Settings.ui-font;
@@ -3197,6 +3487,7 @@ component SettingsFonts inherits SettingsSection {
         label: Settings.text.mono-font;
         desc: Settings.text.mono-font-desc;
         AppComboBox {
+            label: parent.label;
             width: 240px;
             model: Settings.mono-fonts;
             current-index <=> Settings.mono-font;
@@ -3219,7 +3510,7 @@ component SettingsEngine inherits SettingsSection {
         label: Settings.text.latest;
         badge: Settings.text.latest-badge;
         desc: Settings.text.latest-desc;
-        AppSwitch { checked <=> Settings.latest; }
+        AppSwitch { label: parent.label; checked <=> Settings.latest; }
     }
 }
 
@@ -3235,12 +3526,12 @@ component SettingsLogs inherits SettingsSection {
             colorize-icon: true;
             clicked => { Settings.open-log-dir(); }
         }
-        AppSwitch { checked <=> Settings.logfile; }
+        AppSwitch { label: parent.label; checked <=> Settings.logfile; }
     }
     SettingRow {
         label: Settings.text.logmask;
         desc: Settings.text.logmask-desc;
-        AppSwitch { checked <=> Settings.logmask; }
+        AppSwitch { label: parent.label; checked <=> Settings.logmask; }
     }
     SettingRow {
         label: Settings.text.saved-logs;
@@ -3251,6 +3542,28 @@ component SettingsLogs inherits SettingsSection {
             colorize-icon: true;
             enabled: Settings.log-files-count > 0;
             clicked => { Settings.delete-logs(); }
+        }
+    }
+}
+
+component SettingsBackup inherits SettingsSection {
+    title: UiText.backup;
+    SettingRow {
+        label: UiText.backup-save;
+        desc: UiText.backup-save-desc;
+        AppButton {
+            text: UiText.save-as;
+            icon: @image-url("icons/save.svg");
+            clicked => { UiText.do-backup(); }
+        }
+    }
+    SettingRow {
+        label: UiText.backup-restore;
+        desc: UiText.backup-restore-desc;
+        AppButton {
+            text: UiText.open-file;
+            icon: @image-url("icons/folder_open.svg");
+            clicked => { UiText.do-restore(); }
         }
     }
 }
@@ -3328,6 +3641,21 @@ component Segmented inherits Rectangle {
         for item[i] in root.items: Rectangle {
             width: seg-label.preferred-width + 28px;
             background: i == root.current ? M3.secondary-container : seg-ta.has-hover ? M3.on-surface.with-alpha(0.06) : transparent;
+            accessible-role: tab;
+            accessible-label: item;
+            accessible-item-selectable: true;
+            accessible-item-selected: i == root.current;
+            accessible-action-default => {
+                root.current = i;
+                root.picked();
+            }
+            KeyFocus {
+                radius: 0px;
+                activate => {
+                    root.current = i;
+                    root.picked();
+                }
+            }
             seg-label := Text {
                 text: item;
                 font-size: 13px * Type.scale;
@@ -3708,7 +4036,7 @@ component ConnPage inherits VerticalLayout {
                                     width: root.w-result;
                                     text: r.result;
                                     font-size: 13px * Type.scale;
-                                    color: r.tone == 1 ? #2e9d4a : r.tone == 2 ? M3.error : M3.on-surface-variant;
+                                    color: r.tone == 1 ? M3.success : r.tone == 2 ? M3.error : M3.on-surface-variant;
                                     vertical-alignment: center;
                                     overflow: elide;
                                 }
@@ -4086,7 +4414,7 @@ export global Upd {
 // a dialog over the window: a scrim and a rounded card
 component Dialog inherits Rectangle {
     in property <length> card-width: 560px;
-    background: #00000070;
+    background: M3.scrim;
     TouchArea { }
     Rectangle {
         width: min(parent.width - 64px, root.card-width);
@@ -4367,6 +4695,17 @@ component UpdateDialogs inherits Rectangle {
                     link-clicked(link) => { Info.open-url(link); }
                 }
             }
+            EdgeFade {
+                // (not over the scroll bar)
+                x: notes-scroll-box.x;
+                y: notes-scroll-box.y;
+                width: notes-scroll-box.width - 14px;
+                height: notes-scroll-box.height;
+                offset: notes-scroll-box.content-y;
+                content: notes-scroll-box.content-height;
+                view: notes-scroll-box.visible-height;
+                fade-color: M3.surface-container-low;
+            }
         }
         HorizontalLayout {
             alignment: end;
@@ -4524,6 +4863,8 @@ export component App inherits Window {
     // a button on the toast ("Restart now"), and what it does
     in property <string> toast-action;
     callback toast-clicked();
+    // its close button, or Escape
+    callback toast-dismiss();
     // the page shown changed (the back / forward history follows it)
     callback page-changed(int);
     changed page => { root.page-changed(self.page); }
@@ -4705,6 +5046,7 @@ export component App inherits Window {
         { label: Settings.text.engine, icon: @image-url("icons/memory.svg"), page: 4, cat: 6, show: true },
         { label: Settings.text.logs, icon: @image-url("icons/receipt_long.svg"), page: 4, cat: 7, show: true },
         { label: Bypass.text.title, icon: @image-url("icons/alt_route.svg"), page: 4, cat: 8, show: true },
+        { label: UiText.backup, icon: @image-url("icons/save.svg"), page: 4, cat: 9, show: true },
         { label: "ProxyDock", header: true, show: true },
         { label: root.t-help, icon: @image-url("icons/help.svg"), page: 7, show: true },
         { label: root.t-about, icon: @image-url("icons/info.svg"), page: 8, show: true },
@@ -4713,7 +5055,7 @@ export component App inherits Window {
     property <string> page-title: root.page == 0 ? root.t-canvas : root.page == 1 ? root.t-proxy : root.page == 2 ? root.t-logs
         : root.page == 3 ? root.form-title : root.page == 4 ? root.cats[root.settings-cat + 1].label
         : root.page == 5 ? Stats.title : root.page == 6 ? Conn.title : root.page == 10 ? root.t-home
-        : root.page == 7 ? root.cats[11].label : root.page == 8 ? root.cats[12].label : root.page == 9 ? root.cats[13].label : "";
+        : root.page == 7 ? root.cats[12].label : root.page == 8 ? root.cats[13].label : root.page == 9 ? root.cats[14].label : "";
     // the title bar (M3 small top app bar): 64 high, the page's title (Title Large), its actions on the right
     out property <length> bar-h: max(64px, 22px * Type.scale * 2.4);
     // the page title bar's empty part, from the rail to the page's actions (Windows 11: a caption, see `caption`)
@@ -4761,6 +5103,79 @@ export component App inherits Window {
     in property <bool> win-maximized;
     in property <bool> window-active: true;
 
+    forward-focus: app-keys;
+    // The app's own keys. A page's own FocusScope (the canvas, a text box) gets a key first; what it leaves
+    // comes here: Escape closes the dialog on top, Enter confirms it, Ctrl+S applies the settings or saves the
+    // editor, Ctrl+F finds in the log, Ctrl+0 fits the canvas.
+    app-keys := FocusScope {
+    x: 0;
+    y: 0;
+    width: root.width;
+    height: root.height;
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    key-pressed(event) => {
+        if event.text == Key.Escape {
+            Tip.shown = false;
+            if root.confirm-text != "" {
+                root.confirm-text = "";
+                return accept;
+            }
+            if Bypass.consent-open {
+                Bypass.consent-open = false;
+                Bypass.consent-agreed = false;
+                return accept;
+            }
+            if root.picker-open {
+                root.picker-open = false;
+                return accept;
+            }
+            if root.palette-open {
+                root.palette-open = false;
+                return accept;
+            }
+            if Pick.open {
+                Pick.cancel();
+                return accept;
+            }
+            if Upd.dialog {
+                Upd.dialog = false;
+                return accept;
+            }
+            if root.toast != "" {
+                root.toast-dismiss();
+                return accept;
+            }
+            return reject;
+        }
+        if event.text == Key.Return && root.confirm-text != "" {
+            root.confirm-text = "";
+            root.confirm-yes();
+            return accept;
+        }
+        if event.modifiers.control && !event.modifiers.alt {
+            if event.text == "s" || event.text == "S" {
+                if root.page == 4 && Settings.dirty {
+                    Settings.apply();
+                    return accept;
+                }
+                if root.page == 3 {
+                    root.form-save();
+                    return accept;
+                }
+            }
+            if (event.text == "f" || event.text == "F") && root.page == 2 {
+                log-search-box.focus();
+                log-search-box.select-all();
+                return accept;
+            }
+            if event.text == "0" && root.page == 0 {
+                root.canvas-fit();
+                return accept;
+            }
+        }
+        reject
+    }
     // (placed: the window's minimum size is set above, not taken from the pages)
     HorizontalLayout {
         x: 0;
@@ -5111,8 +5526,8 @@ export component App inherits Window {
                                 if !tool-row.only-more: Rectangle { width: 1px; background: M3.outline-variant; }
                                 if !tool-row.overflow: ToolbarButton { text: root.t-undo; icon: @image-url("icons/undo.svg"); compact: tool-row.all-compact; enabled: root.can-undo; clicked => { root.undo(); } }
                                 if !tool-row.overflow: ToolbarButton { text: root.t-redo; icon: @image-url("icons/redo.svg"); compact: tool-row.all-compact; enabled: root.can-redo; clicked => { root.redo(); } }
-                                if !tool-row.overflow: ToolbarButton { text: root.t-rename; icon: @image-url("icons/edit.svg"); compact: tool-row.all-compact; clicked => { root.rename-selected(); } }
-                                if !tool-row.overflow: ToolbarButton { text: root.t-duplicate; icon: @image-url("icons/content_copy.svg"); compact: tool-row.all-compact; clicked => { root.duplicate-selected(); } }
+                                if !tool-row.overflow: ToolbarButton { text: root.t-rename; icon: @image-url("icons/edit.svg"); compact: tool-row.all-compact; enabled: root.sel-count == 1; clicked => { root.rename-selected(); } }
+                                if !tool-row.overflow: ToolbarButton { text: root.t-duplicate; icon: @image-url("icons/content_copy.svg"); compact: tool-row.all-compact; enabled: root.sel-count >= 1; clicked => { root.duplicate-selected(); } }
                                 if !tool-row.overflow: ToolbarButton { text: root.t-group; icon: @image-url("icons/account_tree.svg"); compact: tool-row.all-compact; enabled: root.sel-count >= 2; clicked => { root.group-make(); } }
                                 if !tool-row.overflow: ToolbarButton {
                                     text: root.latency-progress != "" ? root.latency-progress : root.t-latency;
@@ -5147,8 +5562,8 @@ export component App inherits Window {
                                     if tool-row.only-more: MenuSeparator {}
                                     MenuItem { title: root.t-undo; enabled: root.can-undo; activated => { root.undo(); } }
                                     MenuItem { title: root.t-redo; enabled: root.can-redo; activated => { root.redo(); } }
-                                    MenuItem { title: root.t-rename; activated => { root.rename-selected(); } }
-                                    MenuItem { title: root.t-duplicate; activated => { root.duplicate-selected(); } }
+                                    MenuItem { title: root.t-rename; enabled: root.sel-count == 1; activated => { root.rename-selected(); } }
+                                    MenuItem { title: root.t-duplicate; enabled: root.sel-count >= 1; activated => { root.duplicate-selected(); } }
                                     MenuItem { title: root.t-group; enabled: root.sel-count >= 2; activated => { root.group-make(); } }
                                     MenuItem {
                                         title: root.latency-progress != "" ? root.latency-progress : root.t-latency;
@@ -5273,8 +5688,8 @@ export component App inherits Window {
                                                 height: 12px;
                                                 y: (parent.height - self.height) / 2;
                                                 border-radius: 6px;
-                                                background: root.pc-state == "applied" ? #2e9e4f : root.pc-state == "waiting" ? #c99a06
-                                                    : root.pc-state == "error" ? #c42b1c : #8a8a8a;
+                                                background: root.pc-state == "applied" ? M3.success-dot : root.pc-state == "waiting" ? M3.warning-dot
+                                                    : root.pc-state == "error" ? M3.error : M3.on-surface-variant;
                                             }
                                             VerticalLayout {
                                                 horizontal-stretch: 1;
@@ -5420,6 +5835,18 @@ export component App inherits Window {
                             }
                         }
                     }
+                    EdgeFade {
+                        // (not over the scroll bar)
+                        x: home-scroll.x;
+                        y: home-scroll.y;
+                        width: home-scroll.width - 14px;
+                        height: home-scroll.height;
+                        visible: home-scroll.visible;
+                        offset: home-scroll.content-y;
+                        content: home-scroll.content-height;
+                        view: home-scroll.visible-height;
+                        fade-color: M3.surface;
+                    }
                     stats-page := StatsPage {
                         visible: root.page == 5;
                         width: min(parent.width, root.content-max);
@@ -5463,6 +5890,17 @@ export component App inherits Window {
                                 }
                             }
                         }
+                        EdgeFade {
+                            // (not over the scroll bar)
+                            x: cat-scroll.x;
+                            y: cat-scroll.y;
+                            width: cat-scroll.width - 14px;
+                            height: cat-scroll.height;
+                            offset: cat-scroll.content-y;
+                            content: cat-scroll.content-height;
+                            view: cat-scroll.visible-height;
+                            fade-color: M3.surface;
+                        }
                         Rectangle {
                             x: parent.cat-w + 24px;
                             width: parent.width - self.x;
@@ -5487,6 +5925,7 @@ export component App inherits Window {
                                         if root.settings-cat == 6: SettingsEngine {}
                                         if root.settings-cat == 7: SettingsLogs {}
                                         if root.settings-cat == 8: SettingsBypass {}
+                                        if root.settings-cat == 9: SettingsBackup {}
                                     }
                                 }
                                 EdgeFade {
@@ -5582,7 +6021,7 @@ export component App inherits Window {
                                 current-index <=> root.log-level;
                                 selected => { root.log-filter(); }
                             }
-                            AppLineEdit {
+                            log-search-box := AppLineEdit {
                                 horizontal-stretch: 3;
                                 min-width: 100px;
                                 text <=> root.log-search;
@@ -5625,6 +6064,25 @@ export component App inherits Window {
                                 content: log-view.content-height;
                                 view: log-view.visible-height;
                                 fade-color: M3.surface-container-low;
+                            }
+                            if root.logs.length == 0: Text {
+                                text: root.log-search != "" || root.log-source != 0 || root.log-level != 0 ? UiText.no-match : UiText.no-logs;
+                                font-size: 14px * Type.scale;
+                                color: M3.on-surface-variant;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            if !root.log-follow && root.logs.length > 0: AppButton {
+                                x: parent.width - self.width - 28px;
+                                y: parent.height - self.height - 16px;
+                                width: self.preferred-width;
+                                text: UiText.latest;
+                                icon: @image-url("icons/arrow_downward.svg");
+                                primary: true;
+                                clicked => {
+                                    log-view.content-y = min(0px, log-view.visible-height - log-view.content-height);
+                                    root.log-follow = true;
+                                }
                             }
                         }
                     }
@@ -5799,7 +6257,7 @@ export component App inherits Window {
         // above the canvas toolbar on the canvas, at the bottom elsewhere
         x: root.rail-w + (root.width - root.rail-w - self.width) / 2;
         y: root.height - (root.page == 0 ? 24px + 64px + 12px : 28px) - self.height;
-        property <length> action-w: root.toast-action != "" ? toast-btn.preferred-width + 12px : 0px;
+        property <length> action-w: (root.toast-action != "" ? toast-btn.preferred-width + 8px : 0px) + 48px;
         // (an M3 snackbar: at most 560 wide, text from the left)
         width: min(root.width - root.rail-w - 40px, 560px, toast-text.preferred-width + 40px + self.action-w);
         height: max(toast-text.preferred-height + 24px, root.toast-action != "" ? 56px : 0px);
@@ -5820,10 +6278,42 @@ export component App inherits Window {
         toast-btn := AppButton {
             visible: root.toast-action != "";
             width: self.preferred-width;
-            x: parent.width - self.width - 8px;
+            x: parent.width - self.width - 56px;
             y: (parent.height - self.height) / 2;
             text: root.toast-action;
             clicked => { root.toast-clicked(); }
+        }
+        Rectangle {
+            x: parent.width - 48px;
+            y: (parent.height - self.height) / 2;
+            width: 40px;
+            height: 40px;
+            border-radius: 20px;
+            background: close-ta.has-hover ? toast-text.color.with-alpha(0.08) : transparent;
+            accessible-role: button;
+            accessible-label: root.t-close;
+            accessible-action-default => { root.toast-dismiss(); }
+            Image {
+                width: 20px;
+                height: 20px;
+                source: @image-url("icons/close.svg");
+                colorize: toast-text.color;
+            }
+            KeyFocus {
+                radius: 20px;
+                activate => { root.toast-dismiss(); }
+            }
+            Tipper {
+                text: root.t-close;
+                hover: close-ta.has-hover;
+            }
+            close-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    Tip.shown = false;
+                    root.toast-dismiss();
+                }
+            }
         }
     }
     // the colour palette next to the swatch that was clicked (an M3 menu: surface container, 4px corners... 16px here)
@@ -5903,7 +6393,7 @@ export component App inherits Window {
         }
     }
     if root.picker-open: Rectangle {
-        background: #00000060;
+        background: M3.scrim;
         TouchArea {
             clicked => { root.picker-open = false; }
         }
@@ -5930,6 +6420,7 @@ export component App inherits Window {
                         color: M3.on-surface;
                     }
                     AppLineEdit {
+                        init => { self.focus(); }
                         text <=> root.picker-search;
                         placeholder-text: root.t-pick-search;
                         edited => { root.picker-filter(); }
@@ -5939,6 +6430,13 @@ export component App inherits Window {
                         border-radius: 16px;
                         background: M3.surface-container;
                         clip: true;
+                        if root.picker-items.length == 0: Text {
+                            text: UiText.no-match;
+                            font-size: 14px * Type.scale;
+                            color: M3.on-surface-variant;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
                         ListView {
                             for item in root.picker-items: Rectangle {
                                 height: 56px;
@@ -6010,7 +6508,7 @@ export component App inherits Window {
     }
     // VPN bypass: the warning before a VM is made (the user ticks the box, then "Create")
     if Bypass.consent-open: Rectangle {
-        background: #00000060;
+        background: M3.scrim;
         TouchArea { }
         Rectangle {
             width: min(parent.width - 80px, 560px);
@@ -6099,10 +6597,21 @@ export component App inherits Window {
                     }
                 }
             }
+            EdgeFade {
+                // (not over the scroll bar)
+                x: consent-scroll.x;
+                y: consent-scroll.y;
+                width: consent-scroll.width - 14px;
+                height: consent-scroll.height;
+                offset: consent-scroll.content-y;
+                content: consent-scroll.content-height;
+                view: consent-scroll.visible-height;
+                fade-color: M3.surface-container-high;
+            }
         }
     }
     if root.confirm-text != "": Rectangle {
-        background: #00000060;
+        background: M3.scrim;
         TouchArea {
             clicked => { root.confirm-text = ""; }
         }
@@ -6130,7 +6639,7 @@ export component App inherits Window {
                     }
                     AppButton {
                         text: root.t-yes;
-                        primary: true;
+                        danger: true;
                         clicked => {
                             root.confirm-text = "";
                             root.confirm-yes();
@@ -6142,7 +6651,7 @@ export component App inherits Window {
     }
     Rectangle {
         visible: root.rename-open;
-        background: #00000060;
+        background: M3.scrim;
         TouchArea {
             enabled: root.rename-open;
             clicked => { root.rename-open = false; }
@@ -6198,5 +6707,27 @@ export component App inherits Window {
                 }
             }
         }
+    }
+
+    // the tooltip (Tipper): under what asked for it, above it when there is no room below, inside the window
+    if Tip.shown && Tip.text != "": Rectangle {
+        property <length> w: min(tip-text.preferred-width + 16px, 360px);
+        property <bool> below: Tip.y + Tip.h + 6px + self.height < root.height;
+        x: max(4px, min(Tip.x + Tip.w / 2 - self.w / 2, root.width - self.w - 4px));
+        y: self.below ? Tip.y + Tip.h + 6px : Tip.y - self.height - 6px;
+        width: self.w;
+        height: max(28px, tip-text.preferred-height + 8px);
+        border-radius: 4px;
+        background: M3.inverse-surface;
+        tip-text := Text {
+            x: 8px;
+            width: parent.width - 16px;
+            text: Tip.text;
+            color: M3.inverse-on-surface;
+            font-size: 12px * Type.scale;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+    }
     }
 }

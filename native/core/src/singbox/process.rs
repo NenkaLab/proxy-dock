@@ -733,7 +733,7 @@ impl Drop for Engine {
 
 /// a file only the user may read (a card's engine settings hold its passwords): 0600 on Unix; on Windows the run
 /// folder is in the user's own profile, which only they (and administrators) can open
-pub(crate) fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+pub fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

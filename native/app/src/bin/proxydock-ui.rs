@@ -149,7 +149,7 @@ fn state_text(state: &str) -> String {
     match state {
         "running" => tr("Running"),
         "starting" => tr("Starting…"),
-        "error" => tr("error"),
+        "error" => tr("Error"),
         _ => tr("Stopped"),
     }
 }
@@ -184,6 +184,9 @@ fn card_row(c: &Value) -> CardRow {
         state_text: state_text(state).into(),
         error: if state == "error" { s("error") } else { SharedString::new() },
         traffic: SharedString::new(),
+        traffic_up: SharedString::new(),
+        traffic_down: SharedString::new(),
+        traffic_conns: SharedString::new(),
         action: if on { tr("Stop") } else { tr("Run") }.into(),
         menu: ModelRc::default(),
         menu_sub_title: SharedString::new(),
@@ -266,12 +269,15 @@ fn fit_canvas(app: &App, rects: &[(f32, f32, f32, f32)]) {
     app.set_canvas_pan_y((vh - bottom + pad) / 2.0 - (y0 + y1) / 2.0 * zoom);
 }
 
-fn traffic_text(st: &Value) -> String {
+/// a card's traffic: in words (the screen reader's), sent, received, connections; all empty before any
+fn traffic_parts(st: &Value) -> [String; 4] {
     let n = |k: &str| st[k].as_u64().unwrap_or(0);
     if n("total") == 0 && n("up") == 0 && n("down") == 0 {
-        return String::new();
+        return Default::default();
     }
-    format!("↑ {}  ↓ {}  ·  TCP {}  UDP {}", fmt_size(n("up") as f64), fmt_size(n("down") as f64), n("tcp"), n("udp"))
+    let (up, down) = (fmt_size(n("up") as f64), fmt_size(n("down") as f64));
+    let conns = format!("TCP {}  UDP {}", n("tcp"), n("udp"));
+    [format!("{} {up}, {} {down}, {conns}", tr("Upload"), tr("Download")), up, down, conns]
 }
 
 thread_local! {
@@ -1678,7 +1684,12 @@ impl Models {
         match (0..self.cards.row_count()).find(|i| self.cards.row_data(*i).is_some_and(|r| r.id == row.id)) {
             Some(i) => {
                 let mut row = row;
-                row.traffic = self.cards.row_data(i).map(|r| r.traffic).unwrap_or_default();
+                if let Some(old) = self.cards.row_data(i) {
+                    row.traffic = old.traffic;
+                    row.traffic_up = old.traffic_up;
+                    row.traffic_down = old.traffic_down;
+                    row.traffic_conns = old.traffic_conns;
+                }
                 self.cards.set_row_data(i, row);
             }
             None => self.cards.push(row),
@@ -1688,9 +1699,12 @@ impl Models {
     fn set_stats(&self, stats: &Value) {
         for i in 0..self.cards.row_count() {
             let Some(mut r) = self.cards.row_data(i) else { continue };
-            let t: SharedString = traffic_text(&stats[r.id.as_str()]).into();
-            if t != r.traffic {
-                r.traffic = t;
+            let [t, up, down, conns] = traffic_parts(&stats[r.id.as_str()]);
+            if t != r.traffic.as_str() {
+                r.traffic = t.into();
+                r.traffic_up = up.into();
+                r.traffic_down = down.into();
+                r.traffic_conns = conns.into();
                 self.cards.set_row_data(i, r);
             }
         }
@@ -2491,6 +2505,13 @@ fn apply_theme_color(app: &App, value: &str) {
     }
 }
 
+/// the toast closed before its time (its close button, Escape)
+fn dismiss_toast(app: &App) {
+    TOAST_SEQ.with(|n| n.set(n.get() + 1));
+    app.set_toast(SharedString::new());
+    app.set_toast_action(SharedString::new());
+}
+
 /// a message at the bottom of the canvas for `secs` (a newer one replaces it and its timer)
 fn show_toast(app: &App, text: &str, info: bool, secs: f32) {
     app.set_toast_action(SharedString::new());
@@ -2965,6 +2986,26 @@ fn labels(app: &App) {
         t.set_add_outbound(tr("Add outbound").into());
         t.set_add_router(tr("Add router").into());
         t.set_from_link(tr("From a share link (clipboard)").into());
+    }
+    {
+        let u = app.global::<UiText>();
+        u.set_more(tr("More options").into());
+        u.set_show(tr("Show").into());
+        u.set_hide(tr("Hide").into());
+        u.set_latest(tr("Go to the latest").into());
+        u.set_no_logs(tr("No log lines yet").into());
+        u.set_no_match(tr("Nothing matches").into());
+        u.set_vm_in_use(tr("Stop the cards that use this direct line first").into());
+        u.set_backup(tr("Backup").into());
+        u.set_backup_save(tr("Back up the settings").into());
+        u.set_backup_save_desc(tr("Every block, card and setting in one file, to move to another PC or keep. The file holds the passwords as they are: keep it somewhere safe").into());
+        u.set_backup_restore(tr("Restore from a backup").into());
+        u.set_backup_restore_desc(tr("Replaces the blocks, cards and settings with the backup's (running cards restart as needed); Undo brings the blocks back").into());
+        u.set_save_as(tr("Save as...").into());
+        u.set_open_file(tr("Open...").into());
+    }
+    {
+        let t = app.global::<CanvasText>();
         t.set_router(tr("Router (several rules)").into());
         t.set_if_block(tr("IF (one condition: then / else)").into());
         t.set_relay(tr("Pass-through (tidy up the wiring)").into());
@@ -3597,7 +3638,9 @@ fn main() -> Result<(), slint::PlatformError> {
         let send9 = send.clone();
         app.on_list_add(move |what, t| {
             let index: u64 = t.parse().unwrap_or(0);
-            send9(json!({"cmd": "add", "what": what.as_str(), "type": t.as_str(), "index": index, "x": 0.0, "y": 0.0}));
+            let text = if what == "link" { clipboard_text() } else { String::new() };
+            send9(json!({"cmd": "add", "what": what.as_str(), "type": t.as_str(), "index": index, "text": text,
+                "x": 0.0, "y": 0.0}));
         });
         // an IF's switch on the list page
         let send10 = send.clone();
@@ -4220,6 +4263,48 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }))
         });
+        // the settings backup: where to save it (the core writes it), and a backup to restore (asked first)
+        {
+            let (send_b, weak_b) = (send.clone(), app.as_weak());
+            app.global::<UiText>().on_do_backup(move || {
+                let Some(a) = weak_b.upgrade() else { return };
+                let (owner, send) = (owner_hwnd(&a), send_b.clone());
+                let day: String = proxydock_core::log::now_text().chars().take(10).collect();
+                let name = format!("ProxyDock-backup-{day}.json");
+                std::thread::spawn(move || {
+                    let filter = format!("{} (*.json)", tr("Backup"));
+                    let Some(path) = proxydock::filedlg::save(owner, &tr("Back up the settings"), &filter, &name)
+                    else {
+                        return;
+                    };
+                    send(json!({"cmd": "backup", "path": path.display().to_string()}));
+                });
+            });
+            let (weak_r, send_r) = (app.as_weak(), send.clone());
+            app.global::<UiText>().on_do_restore(move || {
+                let Some(a) = weak_r.upgrade() else { return };
+                let owner = owner_hwnd(&a);
+                let (weak, _send) = (weak_r.clone(), send_r.clone());
+                std::thread::spawn(move || {
+                    let filter = format!("{} (*.json);;{} (*)", tr("Backup"), tr("All files"));
+                    let Some(path) = proxydock::filedlg::open(owner, &tr("Restore from a backup"), &filter) else {
+                        return;
+                    };
+                    let _ = weak.upgrade_in_event_loop(move |a| {
+                        let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                        CONFIRM.with(|c| {
+                            *c.borrow_mut() = Some(json!({"cmd": "restore", "path": path.display().to_string()}))
+                        });
+                        a.set_t_yes(tr("Restore").into());
+                        a.set_confirm_text(
+                            tr("Replace every block, card and setting with the backup \"{file}\"?")
+                                .replace("{file}", &file)
+                                .into(),
+                        );
+                    });
+                });
+            });
+        }
         let (send, weak) = (send.clone(), app.as_weak());
         st.on_apply(move || {
             let Some(a) = weak.upgrade() else { return };
@@ -4276,6 +4361,12 @@ fn main() -> Result<(), slint::PlatformError> {
                     if forward { go_forward(&a) } else { go_back(&a) }
                 }
             }))
+        });
+        let weak_d = app.as_weak();
+        app.on_toast_dismiss(move || {
+            if let Some(a) = weak_d.upgrade() {
+                dismiss_toast(&a);
+            }
         });
         // the toast's button: "Restart now" (the window opens again with the new app scale)
         let send_t = send.clone();

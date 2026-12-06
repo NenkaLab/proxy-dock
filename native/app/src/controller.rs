@@ -2139,6 +2139,74 @@ impl Controller {
         }
     }
 
+    /// Settings > Backup: every block, card and setting in one file (passwords as they are)
+    fn backup(&mut self, client: u64, path: &str) {
+        let mut graph = self.graph.clone();
+        if let Some(pc) = graph.get_mut("pc").and_then(Value::as_object_mut) {
+            for k in PC_RUNTIME {
+                pc.remove(k);
+            }
+        }
+        let text = config::backup_text(&self.glob, &graph);
+        let title = tr("Back up the settings");
+        match proxydock_core::singbox::process::write_private(std::path::Path::new(path), &text) {
+            Ok(()) => {
+                self.app_log(Level::Setting, &tr("Settings backed up to {path}").replace("{path}", path));
+                self.notice(client, true, &title, &tr("Settings backed up to {path}").replace("{path}", path));
+            }
+            Err(e) => self.notice(client, false, &title, &e.to_string()),
+        }
+    }
+
+    /// Settings > Backup > Restore: the backup's blocks, cards and settings in place of these (one undo step for
+    /// the blocks; the PC block's live state and the app switch stay as they are)
+    fn restore(&mut self, client: u64, path: &str) {
+        let title = tr("Restore from a backup");
+        let loaded = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| config::parse(&t).map_err(|e| format!("{e:?}")));
+        let l = match loaded {
+            Ok(l) => l,
+            Err(e) => {
+                self.notice(
+                    client,
+                    false,
+                    &title,
+                    &tr("This is not a ProxyDock settings file: {e}").replace("{e}", &e),
+                );
+                return;
+            }
+        };
+        let live: Vec<(String, Value)> = self
+            .graph
+            .get("pc")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter(|(k, _)| PC_RUNTIME.contains(&k.as_str()))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let mut g = graph::validate(&Value::Object(l.graph));
+        if let Some(pc) = g.get_mut("pc").and_then(Value::as_object_mut) {
+            pc.extend(live);
+        }
+        let old = std::mem::replace(&mut self.glob, config::validate_global(&Value::Object(l.global)));
+        *self.shared_glob.locked() = self.glob.clone();
+        self.graph = g;
+        self.graph_changed();
+        self.manager.apply_global(&self.glob, &self.proxies);
+        let to_file = self.glob["log_to_file"] == json!(true);
+        self.apply_file_logging(to_file);
+        if self.glob["language"] != old["language"] {
+            proxydock_core::i18n::set_language(self.glob["language"].as_str().unwrap_or("en"));
+            let lang = json!({"ev": "language", "language": self.glob["language"]});
+            self.broadcast(&lang);
+        }
+        self.send_settings();
+        self.app_log(Level::Setting, &tr("Settings restored from {path}").replace("{path}", path));
+        self.notice(client, true, &title, &tr("Settings restored from {path}").replace("{path}", path));
+    }
+
     fn notice(&mut self, client: u64, ok: bool, title: &str, text: &str) {
         self.send_to(client, &json!({"ev": "notice", "ok": ok, "title": title, "text": text}));
     }
@@ -2972,6 +3040,8 @@ impl Controller {
             "toggle" => self.toggle(id),
             "stop_all" => self.stop_all(),
             "log_files_delete" => self.delete_log_files(),
+            "backup" => self.backup(n, v["path"].as_str().unwrap_or("")),
+            "restore" => self.restore(n, v["path"].as_str().unwrap_or("")),
             "route_of" => self.route_of(n, id, v["message"].as_str().unwrap_or("")),
             // the log page's Clear: one card's lines ("" = all of them) are forgotten
             "log_clear" => {

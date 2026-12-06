@@ -597,6 +597,27 @@ pub fn load_from(path: &std::path::Path) -> Result<Loaded, LoadError> {
 mod tests {
     use super::*;
     #[test]
+    fn a_backup_reads_back_with_its_passwords() {
+        let glob = validate_global(&json!({"language": "ko"}));
+        let mut graph = Map::new();
+        graph.insert(
+            "outbounds".into(),
+            json!([{"id": "o1", "outbound": {"type": "shadowsocks", "host": "a.example", "ss_password": "pw 1"}}]),
+        );
+        let text = backup_text(&glob, &graph);
+        // the passwords are in the file as they are (no DPAPI: the backup is for another PC too)
+        assert!(text.contains("\"pw 1\""));
+        let l = parse(&text).unwrap();
+        assert_eq!(l.global["language"], json!("ko"));
+        assert_eq!(l.graph["outbounds"][0]["outbound"]["ss_password"], json!("pw 1"));
+        assert_eq!(l.graph["outbounds"][0]["outbound"]["host"], json!("a.example"));
+        assert!(l.notes.undecryptable.is_empty());
+        assert!(!l.notes.from_v2);
+        // not settings at all
+        assert!(matches!(parse("[1, 2"), Err(LoadError::Unreadable(_))));
+    }
+
+    #[test]
     fn several_dns_servers() {
         assert_eq!(parse_dns_list(""), Ok((String::new(), vec![])));
         assert_eq!(
@@ -771,6 +792,13 @@ pub fn save_text(glob: &Map<String, Value>, graph: &Map<String, Value>) -> Resul
     }
     let data = json!({"version": 3, "global": glob, "graph": g});
     Ok(py_json(&data))
+}
+
+/// A backup of the settings: the settings file's own form with the passwords as they are (not sealed: DPAPI
+/// ties them to this Windows account, and a backup is for another PC too). [`parse`] reads it back like an older
+/// file with plain passwords.
+pub fn backup_text(glob: &Map<String, Value>, graph: &Map<String, Value>) -> String {
+    py_json(&json!({"version": 3, "global": glob, "graph": graph}))
 }
 
 /// Write the settings file through `<file>.tmp` (replaced in one step, so a crash never leaves half a file).
