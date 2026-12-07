@@ -1039,11 +1039,16 @@ fn read_window_state() -> Value {
         .unwrap_or(Value::Null)
 }
 
+/// `rust`'s keys into window.json's "rust" entry (the others there stay: place, pin, see-through)
 fn write_window_state(rust: Value) {
     let path = window_state_path();
     let mut data: serde_json::Map<String, Value> =
         std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    data.insert("rust".into(), rust);
+    let mut entry = data.get("rust").and_then(Value::as_object).cloned().unwrap_or_default();
+    if let Value::Object(m) = rust {
+        entry.extend(m);
+    }
+    data.insert("rust".into(), Value::Object(entry));
     let _ = std::fs::create_dir_all(path.parent().unwrap());
     let tmp = path.with_extension("json.tmp");
     if std::fs::write(&tmp, Value::Object(data).to_string()).is_ok() {
@@ -1051,7 +1056,73 @@ fn write_window_state(rust: Value) {
     }
 }
 
+/// Keep the window on top of others (`on`) or not
+fn apply_pinned(app: &App, on: bool) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+        };
+        let h = owner_hwnd(app);
+        if h != 0 {
+            let after = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
+            unsafe { SetWindowPos(h as _, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        use slint::winit_030::{WinitWindowAccessor, winit::window::WindowLevel};
+        app.window().with_winit_window(|w| {
+            w.set_window_level(if on { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal });
+        });
+    }
+}
+
+/// How see-through the window is (0.3 .. 1): Windows' layered window alpha (the whole window, its shadow too)
+fn apply_opacity(app: &App, value: f32) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GWL_EXSTYLE, GetWindowLongPtrW, LWA_ALPHA, SetLayeredWindowAttributes, SetWindowLongPtrW, WS_EX_LAYERED,
+        };
+        let h = owner_hwnd(app);
+        if h == 0 {
+            return;
+        }
+        let value = value.clamp(0.3, 1.0);
+        unsafe {
+            let ex = GetWindowLongPtrW(h as _, GWL_EXSTYLE);
+            if value >= 1.0 {
+                if ex & WS_EX_LAYERED as isize != 0 {
+                    SetWindowLongPtrW(h as _, GWL_EXSTYLE, ex & !(WS_EX_LAYERED as isize));
+                }
+            } else {
+                if ex & WS_EX_LAYERED as isize == 0 {
+                    SetWindowLongPtrW(h as _, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize);
+                }
+                SetLayeredWindowAttributes(h as _, 0, (value * 255.0).round() as u8, LWA_ALPHA);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (app, value);
+}
+
 fn restore_window_state(app: &App) {
+    {
+        // keep on top and see-through, as they were
+        let w = read_window_state();
+        let pinned = w["pinned"] == json!(true);
+        let opacity = w["opacity"].as_f64().unwrap_or(1.0).clamp(0.3, 1.0) as f32;
+        app.set_pinned(pinned);
+        app.set_win_opacity(opacity);
+        if pinned {
+            apply_pinned(app, true);
+        }
+        if opacity < 1.0 {
+            apply_opacity(app, opacity);
+        }
+    }
     #[cfg(windows)]
     {
         let w = &read_window_state();
@@ -2498,7 +2569,18 @@ fn system_accent() -> Option<String> {
 fn apply_theme_color(app: &App, value: &str) {
     use proxydock_core::theme;
     THEME_COLOR.with(|t| *t.borrow_mut() = value.to_string());
-    set_theme_roles(&app.global::<M3>(), value);
+    let m = app.global::<M3>();
+    set_theme_roles(&m, value);
+    // the menus (Slint's own, in the vendored Material style) in the same roles
+    let mc = app.global::<MenuColors>();
+    mc.set_l_container(m.get_l_surface_container_highest());
+    mc.set_d_container(m.get_d_surface_container_highest());
+    mc.set_l_on_surface(m.get_l_on_surface());
+    mc.set_d_on_surface(m.get_d_on_surface());
+    mc.set_l_on_surface_variant(m.get_l_on_surface_variant());
+    mc.set_d_on_surface_variant(m.get_d_on_surface_variant());
+    mc.set_l_outline_variant(m.get_l_outline_variant());
+    mc.set_d_outline_variant(m.get_d_outline_variant());
     // the settings page's own dots
     let st = app.global::<Settings>();
     st.set_system_accent(hex(&system_accent().unwrap_or_else(|| theme::APP_SEED.to_string())));
@@ -2551,6 +2633,42 @@ fn set_theme_roles(m: &M3<'_>, value: &str) {
             "on-tertiary-container" => {
                 m.set_l_on_tertiary_container(l);
                 m.set_d_on_tertiary_container(d);
+            }
+            "secondary" => {
+                m.set_l_secondary(l);
+                m.set_d_secondary(d);
+            }
+            "on-secondary" => {
+                m.set_l_on_secondary(l);
+                m.set_d_on_secondary(d);
+            }
+            "tertiary" => {
+                m.set_l_tertiary(l);
+                m.set_d_tertiary(d);
+            }
+            "on-tertiary" => {
+                m.set_l_on_tertiary(l);
+                m.set_d_on_tertiary(d);
+            }
+            "outline" => {
+                m.set_l_outline(l);
+                m.set_d_outline(d);
+            }
+            "surface-container-lowest" => {
+                m.set_l_surface_container_lowest(l);
+                m.set_d_surface_container_lowest(d);
+            }
+            "inverse-surface" => {
+                m.set_l_inverse_surface(l);
+                m.set_d_inverse_surface(d);
+            }
+            "inverse-on-surface" => {
+                m.set_l_inverse_on_surface(l);
+                m.set_d_inverse_on_surface(d);
+            }
+            "inverse-primary" => {
+                m.set_l_inverse_primary(l);
+                m.set_d_inverse_primary(d);
             }
             "surface" => {
                 m.set_l_surface(l);
@@ -2791,6 +2909,7 @@ fn show_settings(app: &App, v: &Value) {
     show_bypass(app, &v["bypass"]);
     app.global::<Home>().set_on(v["app_on"] != json!(false));
     st.set_log_dir(v["log_dir"].as_str().unwrap_or("").into());
+    show_backups(app, v);
     st.set_log_files_text(v["log_files"]["text"].as_str().unwrap_or("").into());
     st.set_log_files_count(v["log_files"]["count"].as_i64().unwrap_or(0) as i32);
     // what applies to this window right away
@@ -3011,12 +3130,115 @@ fn settings_text() -> SettingsText {
         fw_on: t("Turn block on"),
         fw_off: t("Turn block off"),
         cat_defaults: t("Proxy defaults"),
-        cat_startup: t("Startup"),
+        cat_system: t("System and startup"),
     }
+}
+
+/// Settings > Logs / Backup: the log folder and the automatic backups, as saved
+fn show_backups(app: &App, v: &Value) {
+    let bk = app.global::<Bk>();
+    let vals = &v["values"];
+    let b = |k: &str| vals[k] == json!(true);
+    let i = |k: &str| vals[k].as_i64().unwrap_or(0) as i32;
+    let t = |k: &str| SharedString::from(vals[k].as_str().unwrap_or(""));
+    bk.set_log_folder(t("log_dir"));
+    bk.set_saved_log_folder(t("log_dir"));
+    bk.set_log_backup(b("log_backup"));
+    bk.set_saved_log_backup(b("log_backup"));
+    bk.set_log_backup_dir(t("log_backup_dir"));
+    bk.set_saved_log_backup_dir(t("log_backup_dir"));
+    bk.set_log_keep(i("log_backup_keep"));
+    bk.set_saved_log_keep(i("log_backup_keep"));
+    bk.set_log_unit(i("log_backup_unit"));
+    bk.set_saved_log_unit(i("log_backup_unit"));
+    bk.set_log_prune(b("log_backup_prune"));
+    bk.set_saved_log_prune(b("log_backup_prune"));
+    bk.set_set_backup(b("settings_backup"));
+    bk.set_saved_set_backup(b("settings_backup"));
+    bk.set_set_backup_dir(t("settings_backup_dir"));
+    bk.set_saved_set_backup_dir(t("settings_backup_dir"));
+    bk.set_set_every(i("settings_backup_every"));
+    bk.set_saved_set_every(i("settings_backup_every"));
+    bk.set_set_keep(i("settings_backup_keep"));
+    bk.set_saved_set_keep(i("settings_backup_keep"));
+    bk.set_set_unit(i("settings_backup_unit"));
+    bk.set_saved_set_unit(i("settings_backup_unit"));
+    bk.set_set_prune(b("settings_backup_prune"));
+    bk.set_saved_set_prune(b("settings_backup_prune"));
+    bk.set_set_plain(b("settings_backup_plain"));
+    bk.set_saved_set_plain(b("settings_backup_plain"));
+    let top = |k: &str| SharedString::from(v[k].as_str().unwrap_or(""));
+    bk.set_default_log_folder(top("default_log_dir"));
+    bk.set_default_log_backup_dir(top("default_log_backup_dir"));
+    bk.set_default_set_backup_dir(top("default_settings_backup_dir"));
+    bk.set_log_last(top("log_backup_last"));
+    bk.set_set_last(top("settings_backup_last"));
+    bk.set_busy(v["backup_busy"] == json!(true));
+    DATA_DIR.with(|d| *d.borrow_mut() = v["data_dir"].as_str().unwrap_or("").to_string());
+}
+
+thread_local! {
+    /// the folder ProxyDock keeps its files in (the core's config.json folder): where folder dialogs start
+    static DATA_DIR: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// where a folder or backup dialog starts: ProxyDock's own folder (`sub` in it), unless the user chose one
+fn dialog_start(chosen: &str, sub: &[&str]) -> std::path::PathBuf {
+    if !chosen.trim().is_empty() {
+        return std::path::PathBuf::from(chosen.trim());
+    }
+    let base = DATA_DIR.with(|d| d.borrow().clone());
+    let mut p = if base.is_empty() { proxydock_core::paths::app_dir() } else { std::path::PathBuf::from(base) };
+    for s in sub {
+        p.push(s);
+    }
+    p
+}
+
+fn bk_labels(app: &App) {
+    let bk = app.global::<Bk>();
+    let list =
+        |xs: &[&str]| ModelRc::new(VecModel::from(xs.iter().map(|x| SharedString::from(tr(x))).collect::<Vec<_>>()));
+    bk.set_units(list(&["Days", "Months", "Years"]));
+    bk.set_every(list(&["Every day", "Every week", "Every month"]));
+    bk.set_t_log_folder(tr("Log folder").into());
+    bk.set_t_change(tr("Change").into());
+    bk.set_t_default(tr("Back to the default folder").into());
+    bk.set_t_open(tr("Open folder").into());
+    bk.set_t_log_backup(tr("Back up the logs every day").into());
+    bk.set_t_log_backup_desc(
+        tr("Each day's logs are packed into one file (logs-YYYY-MM-DD.tar.xz, strongest compression). Days missed while ProxyDock was closed are packed the next time it runs.")
+            .into(),
+    );
+    bk.set_t_backup_folder(tr("Backup folder").into());
+    bk.set_t_keep(tr("Keep backups for").into());
+    bk.set_t_keep_desc(tr("Counted by the calendar from today").into());
+    bk.set_t_prune(tr("Delete older backups automatically").into());
+    bk.set_t_prune_desc(tr("Backups older than the period above are deleted when the next backup runs").into());
+    bk.set_t_now(tr("Back up now").into());
+    bk.set_t_auto(tr("Automatic backup").into());
+    bk.set_t_set_backup(tr("Back up the settings automatically").into());
+    bk.set_t_set_backup_desc(
+        tr("Every block, card and setting in ProxyDock-settings-YYYY-MM-DD.json; skipped when nothing changed since the last one")
+            .into(),
+    );
+    bk.set_t_every(tr("How often").into());
+    bk.set_t_every_desc(tr("Checked every hour while ProxyDock runs").into());
+    bk.set_t_plain(tr("Restorable on other PCs").into());
+    bk.set_t_plain_desc(
+        tr("Off: passwords and keys stay locked to this PC and Windows account. On: they are saved as plain text, so anyone who gets the file can read them.")
+            .into(),
+    );
+    bk.set_t_last(tr("Last backup").into());
+    bk.set_t_never(tr("Not yet").into());
 }
 
 fn labels(app: &App) {
     app.global::<Settings>().set_text(settings_text());
+    bk_labels(app);
+    app.set_t_opacity(tr("Opacity").into());
+    app.set_t_pin(tr("Keep on top").into());
+    app.set_t_unpin(tr("Stop keeping on top").into());
     bypass_labels(app);
     stats_labels(app);
     conn_labels(app);
@@ -3364,6 +3586,8 @@ fn run_panel(writer: Arc<Mutex<TcpStream>>, stream: TcpStream) -> Result<(), sli
     let s = send.clone();
     p.on_pick(move |g, m| s(json!({"cmd": "select_member", "group": g.as_str(), "member": m.as_str()})));
     p.on_open(move |page| {
+        // (the panel has the foreground: the window it opens may take it)
+        proxydock::front::allow_any();
         send(json!({"cmd": "open_window", "page": page}));
         let _ = slint::quit_event_loop();
     });
@@ -4017,6 +4241,19 @@ fn main() -> Result<(), slint::PlatformError> {
                 let _ = w.drag_window();
             });
         });
+        let weak = app.as_weak();
+        app.on_set_pinned(move |on| {
+            let Some(a) = weak.upgrade() else { return };
+            apply_pinned(&a, on);
+            write_window_state(json!({"pinned": on}));
+        });
+        let weak = app.as_weak();
+        app.on_set_opacity(move |v| {
+            let Some(a) = weak.upgrade() else { return };
+            apply_opacity(&a, v);
+            write_window_state(json!({"opacity": (v * 100.0).round() / 100.0}));
+        });
+        app.set_show_opacity(cfg!(windows));
         let weak = app.as_weak();
         app.on_toggle_maximized(move || {
             if let Some(a) = weak.upgrade() {
@@ -4751,11 +4988,13 @@ fn main() -> Result<(), slint::PlatformError> {
             app.global::<UiText>().on_do_backup(move || {
                 let Some(a) = weak_b.upgrade() else { return };
                 let (owner, send) = (owner_hwnd(&a), send_b.clone());
+                let start = dialog_start(&a.global::<Bk>().get_set_backup_dir(), &["backups", "settings"]);
                 let day: String = proxydock_core::log::now_text().chars().take(10).collect();
                 let name = format!("ProxyDock-backup-{day}.json");
                 std::thread::spawn(move || {
                     let filter = format!("{} (*.json)", tr("Backup"));
-                    let Some(path) = proxydock::filedlg::save(owner, &tr("Back up the settings"), &filter, &name)
+                    let Some(path) =
+                        proxydock::filedlg::save_in(owner, &tr("Back up the settings"), &filter, &name, &start)
                     else {
                         return;
                     };
@@ -4766,10 +5005,12 @@ fn main() -> Result<(), slint::PlatformError> {
             app.global::<UiText>().on_do_restore(move || {
                 let Some(a) = weak_r.upgrade() else { return };
                 let owner = owner_hwnd(&a);
+                let start = dialog_start(&a.global::<Bk>().get_set_backup_dir(), &["backups", "settings"]);
                 let (weak, _send) = (weak_r.clone(), send_r.clone());
                 std::thread::spawn(move || {
                     let filter = format!("{} (*.json);;{} (*)", tr("Backup"), tr("All files"));
-                    let Some(path) = proxydock::filedlg::open(owner, &tr("Restore from a backup"), &filter) else {
+                    let Some(path) = proxydock::filedlg::open_in(owner, &tr("Restore from a backup"), &filter, &start)
+                    else {
                         return;
                     };
                     let _ = weak.upgrade_in_event_loop(move |a| {
@@ -4787,10 +5028,12 @@ fn main() -> Result<(), slint::PlatformError> {
                 });
             });
         }
+        let send_n = send.clone();
         let (send, weak) = (send.clone(), app.as_weak());
         st.on_apply(move || {
             let Some(a) = weak.upgrade() else { return };
             let st = a.global::<Settings>();
+            let bk = a.global::<Bk>();
             send(json!({"cmd": "settings_save", "values": {
                 "allowed_domains": st.get_allowed().as_str(), "block_private": st.get_private(), "timeout": st.get_timeout(),
                 "log_connections": st.get_logconn(), "log_close": st.get_logclose(), "dns_server": st.get_dns().as_str(),
@@ -4798,6 +5041,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 "theme": st.get_theme(), "ui_scale": st.get_scale(), "log_font_size": st.get_logsize(),
                 "close_exits": st.get_close(), "flow_fins": st.get_fins(), "singbox_latest": st.get_latest(), "run_as_admin": st.get_admin(), "check_updates": st.get_check_updates(),
                 "text_size": st.get_text_size(), "theme_color": st.get_theme_color().as_str(),
+                "log_dir": bk.get_log_folder().as_str(), "log_backup": bk.get_log_backup(),
+                "log_backup_dir": bk.get_log_backup_dir().as_str(), "log_backup_keep": bk.get_log_keep(),
+                "log_backup_unit": bk.get_log_unit(), "log_backup_prune": bk.get_log_prune(),
+                "settings_backup": bk.get_set_backup(), "settings_backup_dir": bk.get_set_backup_dir().as_str(),
+                "settings_backup_every": bk.get_set_every(), "settings_backup_keep": bk.get_set_keep(),
+                "settings_backup_unit": bk.get_set_unit(), "settings_backup_prune": bk.get_set_prune(),
+                "settings_backup_plain": bk.get_set_plain(),
                 "ui_font": FONTS.with(|f| f.borrow().ui.get((st.get_ui_font() - 1).max(-1) as usize).cloned().filter(|_| st.get_ui_font() > 0).unwrap_or_default()),
                 "mono_font": FONTS.with(|f| f.borrow().mono.get((st.get_mono_font() - 1).max(-1) as usize).cloned().filter(|_| st.get_mono_font() > 0).unwrap_or_default()),
             }}));
@@ -4819,6 +5069,42 @@ fn main() -> Result<(), slint::PlatformError> {
                 show_toast(&a, &format!("{}: {e}", tr("Cannot open the folder")), false, 5.0);
             }
         });
+        // a folder for the logs or a backup: the dialog starts in the folder now in use (ProxyDock's own by default)
+        let weak = app.as_weak();
+        app.global::<Bk>().on_choose_folder(move |which| {
+            let Some(a) = weak.upgrade() else { return };
+            let bk = a.global::<Bk>();
+            let (chosen, sub): (String, &[&str]) = match which.as_str() {
+                "log" => (bk.get_log_folder().into(), &["logs"]),
+                "log-backup" => (bk.get_log_backup_dir().into(), &["backups", "logs"]),
+                _ => (bk.get_set_backup_dir().into(), &["backups", "settings"]),
+            };
+            let start = dialog_start(&chosen, sub);
+            let (owner, weak, which) = (owner_hwnd(&a), weak.clone(), which.to_string());
+            std::thread::spawn(move || {
+                let Some(path) = proxydock::filedlg::pick_folder(owner, &tr("Choose a folder"), &start) else {
+                    return;
+                };
+                let path = SharedString::from(path.display().to_string());
+                let _ = weak.upgrade_in_event_loop(move |a| {
+                    let bk = a.global::<Bk>();
+                    match which.as_str() {
+                        "log" => bk.set_log_folder(path),
+                        "log-backup" => bk.set_log_backup_dir(path),
+                        _ => bk.set_set_backup_dir(path),
+                    }
+                });
+            });
+        });
+        let weak = app.as_weak();
+        app.global::<Bk>().on_open_folder(move |dir| {
+            let Some(a) = weak.upgrade() else { return };
+            let _ = std::fs::create_dir_all(dir.as_str());
+            if let Err(e) = open_with_system(&dir) {
+                show_toast(&a, &format!("{}: {e}", tr("Cannot open the folder")), false, 5.0);
+            }
+        });
+        app.global::<Bk>().on_backup_now(move |what| send_n(json!({"cmd": "backup_now", "what": what.as_str()})));
     }
     {
         // "Quit with the X button": the whole app quits, else only this window closes (the tray keeps running)
@@ -4982,6 +5268,16 @@ fn main() -> Result<(), slint::PlatformError> {
             let _ = std::fs::create_dir_all(dir.as_str());
             if let (Err(e), Some(a)) = (open_with_system(&dir), weak.upgrade()) {
                 show_toast(&a, &format!("{}: {e}", tr("Cannot open the folder")), false, 5.0);
+            }
+        });
+        let weak = app.as_weak();
+        i.on_pick_help_tab(move |n| {
+            let Some(a) = weak.upgrade() else { return };
+            let blocks = HELP.with(|h| h.borrow().get(n.max(0) as usize).cloned());
+            if let Some(blocks) = blocks {
+                let i = a.global::<Info>();
+                i.set_help_tab(n);
+                i.set_help(ModelRc::new(VecModel::from(blocks)));
             }
         });
         let weak = app.as_weak();
@@ -5365,6 +5661,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     a.set_caption_inset(72.0);
                 }
                 restore_window_state(&a);
+                // (started from the tray or a second start: in front of the window in use, not behind it)
+                proxydock::front::bring_to_front(owner_hwnd(&a), a.get_pinned());
                 #[cfg(windows)]
                 nav_hook::install(owner_hwnd(&a));
                 FIRST_PAINT.with(|t| t.stop());
@@ -6075,6 +6373,34 @@ fn styled(md: &str) -> slint::StyledText {
 
 /// The how-to as blocks the window draws: headings and table rows itself, the rest as styled text (Slint's
 /// styled text has no headings or tables).
+/// The help in tabs: each `# Title` starts one (`##` and below are headings inside it). Without one: one tab with
+/// no name (no tab bar).
+fn help_tabs(md: &str) -> Vec<(String, Vec<HelpBlock>)> {
+    let mut tabs: Vec<(String, String)> = vec![];
+    for line in md.lines() {
+        let t = line.trim_start();
+        if let Some(title) = t.strip_prefix("# ") {
+            tabs.push((title.trim().to_string(), String::new()));
+            continue;
+        }
+        if tabs.is_empty() {
+            tabs.push((String::new(), String::new()));
+        }
+        let body = &mut tabs.last_mut().unwrap().1;
+        body.push_str(line);
+        body.push('\n');
+    }
+    tabs.into_iter()
+        .map(|(title, body)| (title, help_blocks(&body)))
+        .filter(|(title, blocks)| !title.is_empty() || !blocks.is_empty())
+        .collect()
+}
+
+thread_local! {
+    /// the help's tabs (the window shows the chosen one's blocks)
+    static HELP: std::cell::RefCell<Vec<Vec<HelpBlock>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 fn help_blocks(md: &str) -> Vec<HelpBlock> {
     let mut out = vec![];
     let mut para: Vec<&str> = vec![];
@@ -6149,7 +6475,13 @@ fn info_labels(app: &App, code: &str) {
     let i = app.global::<Info>();
     let t = |s: &str| SharedString::from(tr(s));
     i.set_help_title(t("How to use"));
-    i.set_help(ModelRc::new(VecModel::from(help_blocks(help_markdown(code)))));
+    let tabs = help_tabs(help_markdown(code));
+    let names: Vec<SharedString> = tabs.iter().map(|(t, _)| SharedString::from(t.as_str())).collect();
+    let pick = (i.get_help_tab().max(0) as usize).min(tabs.len().saturating_sub(1));
+    i.set_help(ModelRc::new(VecModel::from(tabs.get(pick).map(|(_, b)| b.clone()).unwrap_or_default())));
+    i.set_help_tab(pick as i32);
+    i.set_help_tabs(ModelRc::new(VecModel::from(if names.len() > 1 { names } else { vec![] })));
+    HELP.with(|h| *h.borrow_mut() = tabs.into_iter().map(|(_, b)| b).collect());
     i.set_about_title(t("About"));
     i.set_desc(t("Creates and runs proxies from inbound and outbound blocks."));
     i.set_s_version(t("Version"));
@@ -6498,7 +6830,8 @@ mod caption {
                         dwHoverTime: 0,
                     };
                     TrackMouseEvent(&mut t);
-                    if b != 0 { 0 } else { DefSubclassProc(hwnd, msg, wp, lp) }
+                    // (always to Windows: over HTMAXBUTTON it shows the Snap Layouts flyout)
+                    DefSubclassProc(hwnd, msg, wp, lp)
                 }
                 WM_NCMOUSELEAVE => {
                     set_hover(0);

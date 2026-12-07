@@ -27,6 +27,9 @@ socket2 = "0.6"
 webpki-roots = "1"
 # the secret fields outside Windows (secret/key.rs; already here for rustls)
 ring = "0.17"
+# the daily log backup (archive.rs): tar, xz at preset 9 extreme, pure Rust
+tar = "0.4.46"
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
@@ -47,6 +50,5 @@ security-framework = "3"
 
 [target."cfg(not(windows))".dependencies]
 flate2 = "1.1.11"
-tar = "0.4.46"
 libc = "0.2"
 

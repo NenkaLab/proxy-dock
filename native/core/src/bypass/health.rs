@@ -187,6 +187,17 @@ struct Store {
     wake_flag: Mutex<bool>,
     /// log lines for the window to take ([`take_logs`])
     logs: Mutex<Vec<(Level, String)>>,
+    /// what happened to the VMs, for the controller to take ([`take_events`])
+    events: Mutex<Vec<(String, VmEvent)>>,
+}
+
+/// A VM came up: the cards waiting for it (auto-restart) can start, the running ones may need its new port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VmEvent {
+    /// it started (a card's start or the user's switch)
+    Started,
+    /// the watchdog restarted it; `moved`: its relay is on another port now (the running cards must restart)
+    Restarted { moved: bool },
 }
 
 fn store() -> &'static Store {
@@ -197,6 +208,7 @@ fn store() -> &'static Store {
         wake: Condvar::new(),
         wake_flag: Mutex::new(false),
         logs: Mutex::new(vec![]),
+        events: Mutex::new(vec![]),
     })
 }
 
@@ -219,6 +231,15 @@ fn log(level: Level, message: String) {
 /// What the watchdog did since the last call (the controller puts it in the log).
 pub fn take_logs() -> Vec<(Level, String)> {
     std::mem::take(&mut *store().logs.locked())
+}
+
+/// What happened to the VMs since the last call (the controller starts the cards waiting for one).
+pub fn take_events() -> Vec<(String, VmEvent)> {
+    std::mem::take(&mut *store().events.locked())
+}
+
+pub(crate) fn event(name: &str, e: VmEvent) {
+    store().events.locked().push((name.to_string(), e));
 }
 
 /// changes so far (the window compares it with the one it last sent)
@@ -259,6 +280,7 @@ pub(crate) fn started(name: &str, agent: &Value) {
         h.ladder = 0;
         h.next_check = Some(Instant::now());
     });
+    event(name, VmEvent::Started);
     ensure_watchdog();
     wake();
 }

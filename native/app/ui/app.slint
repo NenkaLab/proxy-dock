@@ -6,6 +6,7 @@ import {
 } from "@nodeeditor";
 
 export { PinTypes, NodeEditorEvents, NodeEditorInternalCallbacks, NodeEditorComputations, DragState, PinGrab, GroupStyleDefaults, GroupVisibility, GeometryVersion }
+export { MenuColors } from "std-widgets.slint";
 import "../../../fonts/PretendardVariable.ttf";
 import "../../../fonts/JetBrainsMono.ttf";
 
@@ -52,11 +53,9 @@ export global M3 {
     out property <color> success-dot: #2e9d4a;
     out property <color> warning-dot: #d29b00;
     // behind a dialog
-    out property <color> scrim: #00000066;
+    out property <color> scrim: #00000052;
     out property <color> on-error: dark ? #690005 : #ffffff;
     // a tooltip: the inverse of the surface
-    out property <color> inverse-surface: dark ? #e1e2e8 : #2e3135;
-    out property <color> inverse-on-surface: dark ? #2e3135 : #eff0f7;
     out property <color> on-amber-container: dark ? #ffdf9e : #261a00;
     in property <color> l-surface: #f8f9ff;
     in property <color> d-surface: #111418;
@@ -79,6 +78,33 @@ export global M3 {
     in property <color> l-outline-variant: #c3c7cf;
     in property <color> d-outline-variant: #43474e;
     out property <color> outline-variant: dark ? d-outline-variant : l-outline-variant;
+    in property <color> l-secondary: #535f70;
+    in property <color> d-secondary: #bbc7db;
+    out property <color> secondary: dark ? d-secondary : l-secondary;
+    in property <color> l-on-secondary: #ffffff;
+    in property <color> d-on-secondary: #253140;
+    out property <color> on-secondary: dark ? d-on-secondary : l-on-secondary;
+    in property <color> l-tertiary: #6b5778;
+    in property <color> d-tertiary: #d7bee4;
+    out property <color> tertiary: dark ? d-tertiary : l-tertiary;
+    in property <color> l-on-tertiary: #ffffff;
+    in property <color> d-on-tertiary: #3b2948;
+    out property <color> on-tertiary: dark ? d-on-tertiary : l-on-tertiary;
+    in property <color> l-outline: #73777f;
+    in property <color> d-outline: #8d9199;
+    out property <color> outline: dark ? d-outline : l-outline;
+    in property <color> l-surface-container-lowest: #ffffff;
+    in property <color> d-surface-container-lowest: #0c0e13;
+    out property <color> surface-container-lowest: dark ? d-surface-container-lowest : l-surface-container-lowest;
+    in property <color> l-inverse-surface: #2e3135;
+    in property <color> d-inverse-surface: #e1e2e8;
+    out property <color> inverse-surface: dark ? d-inverse-surface : l-inverse-surface;
+    in property <color> l-inverse-on-surface: #eff0f7;
+    in property <color> d-inverse-on-surface: #2e3135;
+    out property <color> inverse-on-surface: dark ? d-inverse-on-surface : l-inverse-on-surface;
+    in property <color> l-inverse-primary: #9ecaff;
+    in property <color> d-inverse-primary: #0061a4;
+    out property <color> inverse-primary: dark ? d-inverse-primary : l-inverse-primary;
 }
 
 // text settings (proxydock-ui.rs `show_settings`): the size of all text (Python "Text size", 115% = 1),
@@ -210,7 +236,7 @@ export struct SettingsText {
     firewall: string, fw-block: string, fw-block-desc: string, fw-on: string, fw-off: string,
     // the settings' categories (short names)
     cat-defaults: string,
-    cat-startup: string,
+    cat-system: string,
 }
 
 // one field of the block editor (src/bin/proxydock-ui.rs fills it from core::form)
@@ -327,6 +353,20 @@ export global Keys {
     callback move(int);
 }
 
+// The keyboard focus ring (one for the window, drawn over everything by App and Panel, so a clipping parent
+// cannot cut it): where the control focused by the keyboard is. `serial`: whose it is (the newest focus wins).
+global FocusRing {
+    in-out property <bool> shown;
+    in-out property <int> serial;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> w;
+    in-out property <length> h;
+    in-out property <length> radius;
+    // counted up while the focused control lives (one taken away while focused leaves no stale ring)
+    in-out property <int> beat;
+}
+
 // The tooltip under the pointer (one for the window, drawn last by App): who asked for it and where it is.
 global Tip {
     in-out property <string> text;
@@ -404,15 +444,103 @@ component KeyFocus inherits FocusScope {
         self.focus();
         self.by-key = true;
     }
-    Rectangle {
-        visible: root.has-focus && root.by-key;
-        x: -3px;
-        y: -3px;
-        width: root.width + 6px;
-        height: root.height + 6px;
-        border-radius: root.radius + 3px;
-        border-width: 2px;
-        border-color: M3.primary;
+    // the ring is the window's (FocusRing): this control's place, kept while it moves (scrolling, resizing)
+    property <bool> ring: root.has-focus && root.by-key;
+    property <int> my-serial: -1;
+    function publish() {
+        FocusRing.x = root.absolute-position.x;
+        FocusRing.y = root.absolute-position.y;
+        FocusRing.w = root.width;
+        FocusRing.h = root.height;
+        FocusRing.radius = root.radius;
+    }
+    changed ring => {
+        if self.ring {
+            FocusRing.serial += 1;
+            self.my-serial = FocusRing.serial;
+            self.publish();
+            FocusRing.shown = true;
+        } else if FocusRing.serial == self.my-serial {
+            FocusRing.shown = false;
+        }
+    }
+    Timer {
+        interval: 30ms;
+        running: root.ring;
+        triggered => {
+            root.publish();
+            FocusRing.beat += 1;
+        }
+    }
+}
+
+// M3 state layer with a ripple, over a control's container and under its content: `tint` at 8% on hover, 10%
+// pressed, and a circle of it spreading from where it was pressed (the middle for a key: flash()), all clipped to
+// the control's rounding (set border-radius as the control's). Only runs while a ripple shows.
+component StateLayer inherits Rectangle {
+    in property <color> tint: M3.on-surface;
+    in property <bool> hover;
+    in property <bool> pressed;
+    in property <bool> enabled: true;
+    // where it was pressed (the TouchArea's pressed-x / pressed-y)
+    in property <length> press-x;
+    in property <length> press-y;
+    clip: true;
+    background: !root.enabled ? transparent : root.pressed ? root.tint.with-alpha(0.10) : root.hover ? root.tint.with-alpha(0.08) : transparent;
+    property <bool> rippling;
+    property <bool> held;
+    property <duration> t0;
+    property <duration> t1;
+    property <length> cx;
+    property <length> cy;
+    function start(x: length, y: length) {
+        self.cx = x;
+        self.cy = y;
+        self.t0 = animation-tick();
+        self.rippling = true;
+    }
+    // a ripple from the middle, let go at once (activated by a key)
+    public function flash() {
+        if self.enabled {
+            self.start(self.width / 2, self.height / 2);
+            self.held = false;
+            self.t1 = animation-tick() + 120ms;
+        }
+    }
+    changed pressed => {
+        if self.pressed && self.enabled {
+            self.start(self.press-x, self.press-y);
+            self.held = true;
+        } else if self.held {
+            self.held = false;
+            // (a short press still shows the ripple growing a moment)
+            self.t1 = max(animation-tick(), self.t0 + 150ms);
+        }
+    }
+    Timer {
+        interval: 50ms;
+        running: root.rippling && !root.held;
+        triggered => {
+            if animation-tick() > root.t1 + 220ms {
+                root.rippling = false;
+            }
+        }
+    }
+    if root.rippling: Rectangle {
+        property <duration> now: animation-tick();
+        property <float> p: max(0, min(1, (self.now - root.t0) / 450ms));
+        // emphasized decelerate
+        property <float> e: 1 - (1 - self.p) * (1 - self.p) * (1 - self.p);
+        property <float> fx: max(root.cx, root.width - root.cx) / 1px;
+        property <float> fy: max(root.cy, root.height - root.cy) / 1px;
+        property <length> r: sqrt(self.fx * self.fx + self.fy * self.fy) * 1px * (0.15 + 0.85 * self.e);
+        property <float> fade: root.held ? 1 : max(0, min(1, 1 - (self.now - root.t1) / 200ms));
+        x: root.cx - self.r;
+        y: root.cy - self.r;
+        width: self.r * 2;
+        height: self.r * 2;
+        border-radius: self.r;
+        background: root.tint.with-alpha(0.12 * self.fade);
     }
 }
 
@@ -423,7 +551,12 @@ component PaletteRow inherits Rectangle {
     in property <bool> checked;
     callback clicked();
     height: 48px;
-    background: row-ta.has-hover ? M3.on-surface.with-alpha(0.08) : transparent;
+    row-layer := StateLayer {
+        hover: row-ta.has-hover;
+        pressed: row-ta.pressed;
+        press-x: row-ta.pressed-x;
+        press-y: row-ta.pressed-y;
+    }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
@@ -447,7 +580,10 @@ component PaletteRow inherits Rectangle {
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
     KeyFocus {
-        activate => { root.clicked(); }
+        activate => {
+            row-layer.flash();
+            root.clicked();
+        }
     }
     row-ta := TouchArea { clicked => { root.clicked(); } }
 }
@@ -467,9 +603,13 @@ component NodeChip inherits Rectangle {
     background: root.on ? (root.colored ? root.fill : root.fg.with-alpha(0.18)) : transparent;
     border-width: root.on ? 0px : 1px;
     border-color: root.fg.with-alpha(0.35);
-    Rectangle {
+    StateLayer {
         border-radius: parent.border-radius;
-        background: chip-ta.pressed ? root.fg.with-alpha(0.12) : chip-ta.has-hover ? root.fg.with-alpha(0.08) : transparent;
+        tint: root.fg;
+        hover: chip-ta.has-hover;
+        pressed: chip-ta.pressed;
+        press-x: chip-ta.pressed-x;
+        press-y: chip-ta.pressed-y;
     }
     chip-lay := HorizontalLayout {
         padding-left: root.on && !root.colored ? 4px : 8px;
@@ -1145,8 +1285,17 @@ component ToolbarButton inherits Rectangle {
     opacity: root.enabled ? 1 : 0.38;
     // pressed buttons square off, then spring back
     border-radius: ta.pressed ? 12px : 24px;
-    background: filled ? M3.primary : ta.has-hover && root.enabled ? M3.on-surface.with-alpha(0.08) : transparent;
+    background: filled ? M3.primary : transparent;
     animate border-radius { duration: Motion.fast-spatial; easing: cubic-bezier(0.42, 1.67, 0.21, 0.90); }
+    layer := StateLayer {
+        border-radius: parent.border-radius;
+        tint: root.filled ? M3.on-primary : M3.on-surface;
+        enabled: root.enabled;
+        hover: ta.has-hover;
+        pressed: ta.pressed;
+        press-x: ta.pressed-x;
+        press-y: ta.pressed-y;
+    }
     Image {
         x: root.compact ? (parent.width - self.width) / 2 : 16px;
         width: 20px;
@@ -1159,14 +1308,17 @@ component ToolbarButton inherits Rectangle {
         visible: !root.compact;
         text: root.text;
         font-size: 14px * Type.scale;
-        font-weight: 600;
+        font-weight: 500;
         color: root.filled ? M3.on-primary : M3.on-surface;
         vertical-alignment: center;
     }
     KeyFocus {
         enabled: root.enabled;
         radius: 24px;
-        activate => { root.clicked(); }
+        activate => {
+            layer.flash();
+            root.clicked();
+        }
     }
     Tipper {
         text: root.compact ? root.text : "";
@@ -1591,7 +1743,8 @@ component AppSpinBox inherits Rectangle {
 // One field of the editor on its card (the settings' look): its name and what it does on the left,
 // its control on the right; a heading is the small coloured title of the group of cards under it.
 // M3 Expressive small button: 40 high, 16 at the sides, a 20 px icon, Label Large; round, squarer while pressed.
-// primary: filled (primary), else tonal (secondary container)
+// primary: filled (primary); outlined: a 1px outline, no container; flat: a text button (no container, the label
+// in flat-color); else tonal (secondary container)
 component AppButton inherits Rectangle {
     in property <string> text;
     in property <image> icon;
@@ -1600,6 +1753,9 @@ component AppButton inherits Rectangle {
     // (the icons are always drawn in the label's colour)
     in property <bool> colorize-icon: true;
     in property <bool> primary;
+    in property <bool> outlined;
+    in property <bool> flat;
+    in property <color> flat-color: M3.primary;
     // an action that deletes: the error colours
     in property <bool> danger;
     in property <bool> enabled: true;
@@ -1607,7 +1763,10 @@ component AppButton inherits Rectangle {
     in property <string> tip;
     callback clicked();
     property <bool> bare: root.icon-only || root.text == "";
-    property <color> fg: !root.enabled ? M3.on-surface.with-alpha(0.38) : root.danger ? M3.on-error : root.primary ? M3.on-primary : M3.on-secondary-container;
+    property <bool> bare-box: root.outlined || root.flat;
+    property <color> fg: !root.enabled ? M3.on-surface.with-alpha(0.38) : root.flat ? root.flat-color
+        : root.outlined ? (root.danger ? M3.error : M3.on-surface-variant)
+        : root.danger ? M3.on-error : root.primary ? M3.on-primary : M3.on-secondary-container;
     height: 40px;
     preferred-width: lay.preferred-width;
     // (a button's text is never cut short)
@@ -1615,19 +1774,26 @@ component AppButton inherits Rectangle {
     horizontal-stretch: 0;
     border-radius: ta.pressed && root.enabled ? 8px : 20px;
     animate border-radius { duration: Motion.fast-spatial; easing: cubic-bezier(0.42, 1.67, 0.21, 0.90); }
-    background: !root.enabled ? M3.on-surface.with-alpha(0.12) : root.danger ? M3.error : root.primary ? M3.primary : M3.secondary-container;
+    background: root.bare-box ? transparent : !root.enabled ? M3.on-surface.with-alpha(0.12) : root.danger ? M3.error : root.primary ? M3.primary : M3.secondary-container;
+    border-width: root.outlined ? 1px : 0px;
+    border-color: !root.enabled ? M3.on-surface.with-alpha(0.12) : M3.outline-variant;
     accessible-role: button;
     accessible-label: root.text != "" ? root.text : root.tip;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     // state layer
-    Rectangle {
+    layer := StateLayer {
         border-radius: parent.border-radius;
-        background: !root.enabled ? transparent : ta.pressed ? root.fg.with-alpha(0.10) : ta.has-hover ? root.fg.with-alpha(0.08) : transparent;
+        tint: root.fg;
+        enabled: root.enabled;
+        hover: ta.has-hover;
+        pressed: ta.pressed;
+        press-x: ta.pressed-x;
+        press-y: ta.pressed-y;
     }
     lay := HorizontalLayout {
-        padding-left: root.bare ? 10px : 16px;
-        padding-right: root.bare ? 10px : 16px;
+        padding-left: root.bare ? 10px : root.flat ? 12px : 16px;
+        padding-right: root.bare ? 10px : root.flat ? 12px : 16px;
         spacing: 8px;
         alignment: center;
         if root.icon.width > 0: Image {
@@ -1649,7 +1815,10 @@ component AppButton inherits Rectangle {
     KeyFocus {
         enabled: root.enabled;
         radius: 20px;
-        activate => { root.clicked(); }
+        activate => {
+            layer.flash();
+            root.clicked();
+        }
     }
     Tipper {
         text: root.tip != "" ? root.tip : root.icon-only ? root.text : "";
@@ -1665,6 +1834,188 @@ component AppButton inherits Rectangle {
     }
 }
 
+// M3 standard icon button: 40x40, no container (a selected toggle: filled icon in primary, a tonal circle)
+component IconButton inherits Rectangle {
+    in property <image> icon;
+    // a toggle that is on: its own icon (filled) when given
+    in property <image> icon-on;
+    in property <bool> toggle;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> tip;
+    in property <color> tint: M3.on-surface-variant;
+    out property <bool> hover: ta.has-hover;
+    callback clicked();
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    background: root.toggle && root.checked ? M3.secondary-container : transparent;
+    animate background { duration: Motion.fast-effects; }
+    accessible-role: button;
+    accessible-label: root.tip;
+    accessible-checkable: root.toggle;
+    accessible-checked: root.checked;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    property <color> fg: !root.enabled ? M3.on-surface.with-alpha(0.38)
+        : root.toggle && root.checked ? M3.on-secondary-container : root.tint;
+    layer := StateLayer {
+        border-radius: parent.border-radius;
+        tint: root.fg;
+        enabled: root.enabled;
+        hover: ta.has-hover;
+        pressed: ta.pressed;
+        press-x: ta.pressed-x;
+        press-y: ta.pressed-y;
+    }
+    Image {
+        width: 20px;
+        height: 20px;
+        source: root.toggle && root.checked && root.icon-on.width > 0 ? root.icon-on : root.icon;
+        colorize: root.fg;
+    }
+    KeyFocus {
+        enabled: root.enabled;
+        radius: 20px;
+        activate => {
+            layer.flash();
+            root.clicked();
+        }
+    }
+    Tipper {
+        text: root.tip;
+        hover: ta.has-hover;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            Tip.shown = false;
+            root.clicked();
+        }
+    }
+}
+
+// M3 Expressive slider (XS): a 16px track, the active part primary, a 4x44 handle with a gap on each side
+component AppSlider inherits Rectangle {
+    in-out property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    in property <string> label;
+    out property <bool> dragging: ta.pressed;
+    callback changed(float);
+    height: 44px;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: root.step;
+    property <float> frac: (root.value - root.minimum) / max(0.0001, root.maximum - root.minimum);
+    property <length> hx: 2px + (root.width - 4px) * root.frac;
+    function set-at(x: length) {
+        let f = clamp((x - 2px) / max(1px, root.width - 4px), 0, 1);
+        let v = clamp(Math.round((root.minimum + f * (root.maximum - root.minimum)) / root.step) * root.step, root.minimum, root.maximum);
+        if v != root.value {
+            root.value = v;
+            root.changed(v);
+        }
+    }
+    function nudge(d: int) {
+        let v = clamp(root.value + d * root.step, root.minimum, root.maximum);
+        if v != root.value {
+            root.value = v;
+            root.changed(v);
+        }
+    }
+    // active part (left of the handle) and inactive part (right), 6px away from it
+    Rectangle {
+        x: 0;
+        y: (parent.height - 16px) / 2;
+        width: max(0px, root.hx - 6px);
+        height: 16px;
+        border-radius: 8px;
+        border-top-right-radius: 2px;
+        border-bottom-right-radius: 2px;
+        background: M3.primary;
+    }
+    Rectangle {
+        x: root.hx + 6px;
+        y: (parent.height - 16px) / 2;
+        width: max(0px, root.width - root.hx - 6px);
+        height: 16px;
+        border-radius: 8px;
+        border-top-left-radius: 2px;
+        border-bottom-left-radius: 2px;
+        background: M3.secondary-container;
+    }
+    // the handle (narrower while pressed)
+    Rectangle {
+        x: root.hx - self.width / 2;
+        width: ta.pressed ? 2px : 4px;
+        animate width { duration: Motion.fast-effects; }
+        height: 44px;
+        border-radius: 2px;
+        background: M3.primary;
+    }
+    KeyFocus {
+        radius: 8px;
+        step(d) => {
+            root.nudge(-d);
+            true
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.set-at(self.mouse-x);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.set-at(self.mouse-x);
+            }
+        }
+        scroll-event(e) => {
+            root.nudge(e.delta-y > 0 ? 1 : -1);
+            accept
+        }
+    }
+}
+
+// The window's own tools beside its buttons: see-through (its slider pops up while the icon is hovered, App draws
+// it) and keep on top
+component WinTools inherits HorizontalLayout {
+    in property <bool> pinned;
+    in property <bool> show-opacity;
+    in property <string> t-opacity: "Opacity";
+    in property <string> t-pin: "Keep on top";
+    in property <string> t-unpin: "Stop keeping on top";
+    out property <bool> op-hover: op-btn.hover;
+    callback opacity-clicked();
+    callback set-pinned(bool);
+    spacing: 4px;
+    alignment: end;
+    op-btn := IconButton {
+        visible: root.show-opacity;
+        width: root.show-opacity ? 40px : 0px;
+        y: (parent.height - self.height) / 2;
+        icon: @image-url("icons/opacity.svg");
+        tip: "";
+        clicked => { root.opacity-clicked(); }
+    }
+    IconButton {
+        y: (parent.height - self.height) / 2;
+        icon: @image-url("icons/push_pin.svg");
+        icon-on: @image-url("icons/push_pin_filled.svg");
+        toggle: true;
+        checked: root.pinned;
+        tip: root.pinned ? root.t-unpin : root.t-pin;
+        clicked => { root.set-pinned(!root.pinned); }
+    }
+}
+
 // M3 switch: a 52x32 track, the thumb grows when on
 component AppSwitch inherits Rectangle {
     in-out property <bool> checked;
@@ -1677,7 +2028,7 @@ component AppSwitch inherits Rectangle {
     border-radius: 16px;
     background: root.checked ? M3.primary : M3.surface-container-highest;
     border-width: root.checked ? 0px : 2px;
-    border-color: M3.on-surface-variant;
+    border-color: M3.outline;
     opacity: root.enabled ? 1 : 0.38;
     animate background { duration: 150ms; }
     accessible-role: switch;
@@ -1685,6 +2036,17 @@ component AppSwitch inherits Rectangle {
     accessible-checked: root.checked;
     accessible-enabled: root.enabled;
     accessible-action-default => { ta.clicked(); }
+    // the handle's state layer: a 40px halo
+    Rectangle {
+        width: 40px;
+        height: 40px;
+        border-radius: 20px;
+        x: (root.checked ? 36px : 16px) - 20px;
+        y: (root.height - 40px) / 2;
+        property <color> c: root.checked ? M3.primary : M3.on-surface;
+        background: !root.enabled ? transparent : ta.pressed ? self.c.with-alpha(0.10) : ta.has-hover ? self.c.with-alpha(0.08) : transparent;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
     Rectangle {
         property <length> d: ta.pressed ? 28px : root.checked ? 24px : 16px;
         width: self.d;
@@ -1692,7 +2054,7 @@ component AppSwitch inherits Rectangle {
         border-radius: self.d / 2;
         x: (root.checked ? 36px : 16px) - self.d / 2;
         y: (root.height - self.d) / 2;
-        background: root.checked ? M3.on-primary : M3.on-surface-variant;
+        background: root.checked ? M3.on-primary : ta.has-hover || ta.pressed ? M3.on-surface-variant : M3.outline;
         animate x, width, height { duration: 150ms; easing: ease-out; }
     }
     KeyFocus {
@@ -1934,11 +2296,17 @@ component ThemeCard inherits Rectangle {
     border-radius: 24px;
     border-width: root.selected ? 3px : 1px;
     border-color: root.selected ? M3.primary : M3.outline-variant;
-    background: ta.has-hover ? M3.on-surface.with-alpha(0.04) : transparent;
     accessible-role: radio-button;
     accessible-label: root.label;
     accessible-checked: root.selected;
     accessible-action-default => { root.clicked(); }
+    theme-layer := StateLayer {
+        border-radius: parent.border-radius;
+        hover: ta.has-hover;
+        pressed: ta.pressed;
+        press-x: ta.pressed-x;
+        press-y: ta.pressed-y;
+    }
     card-lay := VerticalLayout {
         padding: 10px;
         spacing: 8px;
@@ -1993,7 +2361,10 @@ component ThemeCard inherits Rectangle {
     }
     KeyFocus {
         radius: 24px;
-        activate => { root.clicked(); }
+        activate => {
+            theme-layer.flash();
+            root.clicked();
+        }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -2147,8 +2518,16 @@ component CatItem inherits Rectangle {
     visible: root.item.show && !(root.item.header && root.compact);
     height: !self.visible ? 0px : root.item.header ? 36px : 40px;
     border-radius: 20px;
-    background: root.item.header ? transparent : root.active ? M3.secondary-container : ta.has-hover ? M3.surface-container-high : transparent;
+    background: root.item.header ? transparent : root.active ? M3.secondary-container : transparent;
     animate background { duration: Motion.fast-effects; }
+    if !root.item.header: layer := StateLayer {
+        border-radius: parent.border-radius;
+        tint: root.active ? M3.on-secondary-container : M3.on-surface;
+        hover: ta.has-hover;
+        pressed: ta.pressed;
+        press-x: ta.pressed-x;
+        press-y: ta.pressed-y;
+    }
     accessible-role: tab;
     accessible-label: root.item.label;
     accessible-item-selectable: !root.item.header;
@@ -2224,8 +2603,17 @@ component RailItem inherits Rectangle {
                 width: 56px;
                 height: 32px;
                 border-radius: 16px;
-                background: root.active ? M3.secondary-container : (ta.has-hover ? M3.surface-container-high : transparent);
+                background: root.active ? M3.secondary-container : transparent;
                 animate background { duration: Motion.fast-effects; }
+                rail-layer := StateLayer {
+                    border-radius: parent.border-radius;
+                    tint: root.active ? M3.on-secondary-container : M3.on-surface;
+                    hover: ta.has-hover;
+                    pressed: ta.pressed;
+                    // (the press point in the pill's own place)
+                    press-x: ta.pressed-x - parent.absolute-position.x + root.absolute-position.x;
+                    press-y: ta.pressed-y - parent.absolute-position.y + root.absolute-position.y;
+                }
                 Image {
                     width: 24px;
                     height: 24px;
@@ -2244,7 +2632,10 @@ component RailItem inherits Rectangle {
     }
     KeyFocus {
         radius: 16px;
-        activate => { root.clicked(); }
+        activate => {
+            rail-layer.flash();
+            root.clicked();
+        }
     }
     ta := TouchArea {
         clicked => { root.clicked(); }
@@ -2284,16 +2675,25 @@ component Card inherits Rectangle {
     // an entry of the ⋯ menu
     callback menu-action(string, string);
     border-radius: 20px;
-    background: open-ta.has-hover ? M3.surface-container : M3.surface-container-low;
-    animate background { duration: Motion.fast-effects; }
+    background: M3.surface-container-low;
     accessible-role: button;
     accessible-label: root.card.name;
     accessible-description: root.card.state-text;
     accessible-action-default => { root.edit(root.card.id); }
     // the card itself opens the editor (Python: a click on the card)
+    card-layer := StateLayer {
+        border-radius: parent.border-radius;
+        hover: open-ta.has-hover;
+        pressed: open-ta.pressed;
+        press-x: open-ta.pressed-x;
+        press-y: open-ta.pressed-y;
+    }
     KeyFocus {
         radius: 20px;
-        activate => { root.edit(root.card.id); }
+        activate => {
+            card-layer.flash();
+            root.edit(root.card.id);
+        }
     }
     open-ta := TouchArea {
         mouse-cursor: pointer;
@@ -2460,17 +2860,27 @@ component BlockCard inherits Rectangle {
     callback menu-action(string, string);
     property <bool> running: false;
     border-radius: 20px;
-    background: open-ta.has-hover ? M3.surface-container : M3.surface-container-low;
-    animate background { duration: Motion.fast-effects; }
+    background: M3.surface-container-low;
     min-height: 72px;
     accessible-role: button;
     accessible-enabled: root.block.kind != 4;
     accessible-label: root.block.title;
     accessible-description: root.block.detail;
     accessible-action-default => { if root.block.kind != 4 { root.open(root.block.key); } }
+    block-layer := StateLayer {
+        border-radius: parent.border-radius;
+        enabled: root.block.kind != 4;
+        hover: open-ta.has-hover;
+        pressed: open-ta.pressed;
+        press-x: open-ta.pressed-x;
+        press-y: open-ta.pressed-y;
+    }
     if root.block.kind != 4: KeyFocus {
         radius: 20px;
-        activate => { root.open(root.block.key); }
+        activate => {
+            block-layer.flash();
+            root.open(root.block.key);
+        }
     }
     open-ta := TouchArea {
         mouse-cursor: pointer;
@@ -2554,6 +2964,93 @@ component BlockCard inherits Rectangle {
 }
 
 // The settings page's values, choices and texts (proxydock-ui.rs fills them from the core's "settings")
+// Settings > Logs and Settings > Backup: the log folder and the automatic backups (proxydock-ui.rs `show_backups`)
+export global Bk {
+    // "" = the default folder (`default-*`, shown greyed)
+    in-out property <string> log-folder;
+    in property <string> saved-log-folder;
+    in property <string> default-log-folder;
+    in-out property <bool> log-backup;
+    in property <bool> saved-log-backup;
+    in-out property <string> log-backup-dir;
+    in property <string> saved-log-backup-dir;
+    in property <string> default-log-backup-dir;
+    in-out property <int> log-keep: 3;
+    in property <int> saved-log-keep: 3;
+    in-out property <int> log-unit: 1;
+    in property <int> saved-log-unit: 1;
+    in-out property <bool> log-prune: true;
+    in property <bool> saved-log-prune: true;
+    in property <string> log-last;
+    in-out property <bool> set-backup;
+    in property <bool> saved-set-backup;
+    in-out property <string> set-backup-dir;
+    in property <string> saved-set-backup-dir;
+    in property <string> default-set-backup-dir;
+    in-out property <int> set-every: 1;
+    in property <int> saved-set-every: 1;
+    in-out property <int> set-keep: 6;
+    in property <int> saved-set-keep: 6;
+    in-out property <int> set-unit: 1;
+    in property <int> saved-set-unit: 1;
+    in-out property <bool> set-prune: true;
+    in property <bool> saved-set-prune: true;
+    in-out property <bool> set-plain;
+    in property <bool> saved-set-plain;
+    in property <string> set-last;
+    in property <bool> busy;
+    // "Days" / "Months" / "Years", "Every day" / "Every week" / "Every month"
+    in property <[string]> units;
+    in property <[string]> every;
+    out property <bool> dirty: log-folder != saved-log-folder || log-backup != saved-log-backup
+        || log-backup-dir != saved-log-backup-dir || log-keep != saved-log-keep || log-unit != saved-log-unit
+        || log-prune != saved-log-prune || set-backup != saved-set-backup || set-backup-dir != saved-set-backup-dir
+        || set-every != saved-set-every || set-keep != saved-set-keep || set-unit != saved-set-unit
+        || set-prune != saved-set-prune || set-plain != saved-set-plain;
+    public function revert() {
+        self.log-folder = self.saved-log-folder;
+        self.log-backup = self.saved-log-backup;
+        self.log-backup-dir = self.saved-log-backup-dir;
+        self.log-keep = self.saved-log-keep;
+        self.log-unit = self.saved-log-unit;
+        self.log-prune = self.saved-log-prune;
+        self.set-backup = self.saved-set-backup;
+        self.set-backup-dir = self.saved-set-backup-dir;
+        self.set-every = self.saved-set-every;
+        self.set-keep = self.saved-set-keep;
+        self.set-unit = self.saved-set-unit;
+        self.set-prune = self.saved-set-prune;
+        self.set-plain = self.saved-set-plain;
+    }
+    // "log" / "log-backup" / "set-backup": a folder dialog that starts in the folder now in use
+    callback choose-folder(string);
+    callback open-folder(string);
+    // "logs" / "settings"
+    callback backup-now(string);
+    // texts
+    in property <string> t-log-folder: "Log folder";
+    in property <string> t-change: "Change";
+    in property <string> t-default: "Default";
+    in property <string> t-open: "Open";
+    in property <string> t-log-backup: "Back up the logs every day";
+    in property <string> t-log-backup-desc;
+    in property <string> t-backup-folder: "Backup folder";
+    in property <string> t-keep: "Keep backups for";
+    in property <string> t-keep-desc;
+    in property <string> t-prune: "Delete older backups automatically";
+    in property <string> t-prune-desc;
+    in property <string> t-now: "Back up now";
+    in property <string> t-auto: "Automatic backup";
+    in property <string> t-set-backup: "Back up the settings automatically";
+    in property <string> t-set-backup-desc;
+    in property <string> t-every: "How often";
+    in property <string> t-every-desc;
+    in property <string> t-plain: "Restorable on other PCs";
+    in property <string> t-plain-desc;
+    in property <string> t-last: "Last backup";
+    in property <string> t-never: "Not yet";
+}
+
 export global Settings {
     in property <SettingsText> text;
     in-out property <string> allowed;
@@ -2642,7 +3139,7 @@ export global Settings {
     in property <bool> saved-close;
     in property <bool> saved-fins: true;
     in property <bool> saved-latest;
-    out property <bool> dirty: admin != saved-admin || check-updates != saved-check-updates || text-size != saved-text-size || ui-font != saved-ui-font
+    out property <bool> dirty: Bk.dirty || admin != saved-admin || check-updates != saved-check-updates || text-size != saved-text-size || ui-font != saved-ui-font
         || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
     public function revert() {
         self.allowed = self.saved-allowed;
@@ -2670,6 +3167,7 @@ export global Settings {
         self.text-size = self.saved-text-size;
         self.ui-font = self.saved-ui-font;
         self.mono-font = self.saved-mono-font;
+        Bk.revert();
     }
     callback apply();
     callback open-log-dir();
@@ -3069,8 +3567,27 @@ component SettingsStartup inherits SettingsSection {
     }
 }
 
+// the installed version, what the last check found, "Check now" (and the release when there is one)
+component UpdateRow inherits SettingRow {
+    label: "ProxyDock " + Info.app-version;
+    desc: Upd.status;
+    if Upd.has-release: AppButton {
+        text: Upd.t-details;
+        primary: true;
+        clicked => { Upd.dialog = true; }
+    }
+    AppButton {
+        text: Upd.t-check;
+        icon: @image-url("icons/sync.svg");
+        colorize-icon: true;
+        enabled: !Upd.busy;
+        clicked => { Upd.check(); }
+    }
+}
+
 component SettingsUpdates inherits SettingsSection {
     title: Settings.text.updates;
+    UpdateRow {}
     SettingRow {
         label: Settings.text.check-updates;
         desc: Settings.text.check-updates-desc;
@@ -3654,6 +4171,20 @@ component SettingsFonts inherits SettingsSection {
     }
 }
 
+// "System": what ProxyDock does with the computer (startup, run as administrator, the firewall)
+component SettingsSystem inherits VerticalLayout {
+    spacing: 24px;
+    if Settings.startup-supported: SettingsStartup {}
+    if Settings.windows: SettingsFirewall {}
+}
+
+// "Display": the look and the fonts
+component SettingsDisplayAll inherits VerticalLayout {
+    spacing: 24px;
+    SettingsDisplay {}
+    SettingsFonts {}
+}
+
 component SettingsEngine inherits SettingsSection {
     title: Settings.text.engine;
     SettingTile {
@@ -3673,56 +4204,207 @@ component SettingsEngine inherits SettingsSection {
     }
 }
 
-component SettingsLogs inherits SettingsSection {
-    title: Settings.text.logs;
-    SettingRow {
-        label: Settings.text.logfile;
-        desc: Settings.log-dir;
-        desc-path: true;
-        AppButton {
-            text: Settings.text.open-folder;
-            icon: @image-url("icons/folder_open.svg");
-            colorize-icon: true;
-            clicked => { Settings.open-log-dir(); }
+// a folder setting: the path (the default one when none is chosen), change / open / back to the default
+component FolderRow inherits SettingRow {
+    in property <string> folder;
+    in property <string> default-folder;
+    callback change();
+    callback reset();
+    callback open();
+    desc: root.folder != "" ? root.folder : root.default-folder;
+    desc-path: true;
+    AppButton {
+        text: Bk.t-change;
+        icon: @image-url("icons/folder_open.svg");
+        colorize-icon: true;
+        clicked => { root.change(); }
+    }
+    if root.folder != "": AppButton {
+        text: Bk.t-default;
+        icon: @image-url("icons/undo.svg");
+        icon-only: true;
+        tip: Bk.t-default;
+        clicked => { root.reset(); }
+    }
+    AppButton {
+        text: Bk.t-open;
+        icon: @image-url("icons/open_in_new.svg");
+        icon-only: true;
+        tip: Bk.t-open;
+        clicked => { root.open(); }
+    }
+}
+
+// "Keep backups for [3] [Months]"
+component KeepRow inherits SettingRow {
+    in-out property <int> keep;
+    in-out property <int> unit;
+    in property <bool> enabled: true;
+    label: Bk.t-keep;
+    AppSpinBox {
+        label: Bk.t-keep;
+        width: 120px;
+        minimum: 1;
+        maximum: 999;
+        enabled: root.enabled;
+        value <=> root.keep;
+    }
+    AppComboBox {
+        label: Bk.t-keep;
+        width: 120px;
+        model: Bk.units;
+        enabled: root.enabled;
+        current-index <=> root.unit;
+    }
+}
+
+component SettingsLogs inherits VerticalLayout {
+    spacing: 24px;
+    SettingsSection {
+        title: Settings.text.logs;
+        SettingRow {
+            label: Settings.text.logfile;
+            desc: Settings.log-dir;
+            desc-path: true;
+            AppSwitch { label: parent.label; checked <=> Settings.logfile; }
         }
-        AppSwitch { label: parent.label; checked <=> Settings.logfile; }
+        FolderRow {
+            label: Bk.t-log-folder;
+            folder: Bk.log-folder;
+            default-folder: Bk.default-log-folder;
+            change => { Bk.choose-folder("log"); }
+            reset => { Bk.log-folder = ""; }
+            open => { Settings.open-log-dir(); }
+        }
+        SettingRow {
+            label: Settings.text.logmask;
+            desc: Settings.text.logmask-desc;
+            AppSwitch { label: parent.label; checked <=> Settings.logmask; }
+        }
+        SettingRow {
+            label: Settings.text.saved-logs;
+            desc: Settings.log-files-text;
+            AppButton {
+                text: Settings.text.delete-logs;
+                icon: @image-url("icons/delete.svg");
+                colorize-icon: true;
+                enabled: Settings.log-files-count > 0;
+                clicked => { Settings.delete-logs(); }
+            }
+        }
     }
-    SettingRow {
-        label: Settings.text.logmask;
-        desc: Settings.text.logmask-desc;
-        AppSwitch { label: parent.label; checked <=> Settings.logmask; }
-    }
-    SettingRow {
-        label: Settings.text.saved-logs;
-        desc: Settings.log-files-text;
-        AppButton {
-            text: Settings.text.delete-logs;
-            icon: @image-url("icons/delete.svg");
-            colorize-icon: true;
-            enabled: Settings.log-files-count > 0;
-            clicked => { Settings.delete-logs(); }
+    SettingsSection {
+        title: Bk.t-auto;
+        SettingRow {
+            label: Bk.t-log-backup;
+            desc: Bk.t-log-backup-desc;
+            AppSwitch { label: parent.label; checked <=> Bk.log-backup; }
+        }
+        FolderRow {
+            label: Bk.t-backup-folder;
+            folder: Bk.log-backup-dir;
+            default-folder: Bk.default-log-backup-dir;
+            change => { Bk.choose-folder("log-backup"); }
+            reset => { Bk.log-backup-dir = ""; }
+            open => { Bk.open-folder(Bk.log-backup-dir != "" ? Bk.log-backup-dir : Bk.default-log-backup-dir); }
+        }
+        KeepRow {
+            desc: Bk.t-keep-desc;
+            keep <=> Bk.log-keep;
+            unit <=> Bk.log-unit;
+        }
+        SettingRow {
+            label: Bk.t-prune;
+            desc: Bk.t-prune-desc;
+            AppSwitch { label: parent.label; checked <=> Bk.log-prune; }
+        }
+        SettingRow {
+            label: Bk.t-last;
+            desc: Bk.log-last != "" ? Bk.log-last : Bk.t-never;
+            AppButton {
+                text: Bk.t-now;
+                icon: @image-url("icons/save.svg");
+                colorize-icon: true;
+                enabled: !Bk.busy;
+                clicked => { Bk.backup-now("logs"); }
+            }
         }
     }
 }
 
-component SettingsBackup inherits SettingsSection {
-    title: UiText.backup;
-    SettingRow {
-        label: UiText.backup-save;
-        desc: UiText.backup-save-desc;
-        AppButton {
-            text: UiText.save-as;
-            icon: @image-url("icons/save.svg");
-            clicked => { UiText.do-backup(); }
+component SettingsBackup inherits VerticalLayout {
+    spacing: 24px;
+    SettingsSection {
+        title: UiText.backup;
+        SettingRow {
+            label: UiText.backup-save;
+            desc: UiText.backup-save-desc;
+            AppButton {
+                text: UiText.save-as;
+                icon: @image-url("icons/save.svg");
+                clicked => { UiText.do-backup(); }
+            }
+        }
+        SettingRow {
+            label: UiText.backup-restore;
+            desc: UiText.backup-restore-desc;
+            AppButton {
+                text: UiText.open-file;
+                icon: @image-url("icons/folder_open.svg");
+                clicked => { UiText.do-restore(); }
+            }
         }
     }
-    SettingRow {
-        label: UiText.backup-restore;
-        desc: UiText.backup-restore-desc;
-        AppButton {
-            text: UiText.open-file;
-            icon: @image-url("icons/folder_open.svg");
-            clicked => { UiText.do-restore(); }
+    SettingsSection {
+        title: Bk.t-auto;
+        SettingRow {
+            label: Bk.t-set-backup;
+            desc: Bk.t-set-backup-desc;
+            AppSwitch { label: parent.label; checked <=> Bk.set-backup; }
+        }
+        SettingRow {
+            label: Bk.t-every;
+            desc: Bk.t-every-desc;
+            AppComboBox {
+                label: parent.label;
+                width: 160px;
+                model: Bk.every;
+                current-index <=> Bk.set-every;
+            }
+        }
+        FolderRow {
+            label: Bk.t-backup-folder;
+            folder: Bk.set-backup-dir;
+            default-folder: Bk.default-set-backup-dir;
+            change => { Bk.choose-folder("set-backup"); }
+            reset => { Bk.set-backup-dir = ""; }
+            open => { Bk.open-folder(Bk.set-backup-dir != "" ? Bk.set-backup-dir : Bk.default-set-backup-dir); }
+        }
+        KeepRow {
+            desc: Bk.t-keep-desc;
+            keep <=> Bk.set-keep;
+            unit <=> Bk.set-unit;
+        }
+        SettingRow {
+            label: Bk.t-prune;
+            desc: Bk.t-prune-desc;
+            AppSwitch { label: parent.label; checked <=> Bk.set-prune; }
+        }
+        SettingRow {
+            label: Bk.t-plain;
+            desc: Bk.t-plain-desc;
+            AppSwitch { label: parent.label; checked <=> Bk.set-plain; }
+        }
+        SettingRow {
+            label: Bk.t-last;
+            desc: Bk.set-last != "" ? Bk.set-last : Bk.t-never;
+            AppButton {
+                text: Bk.t-now;
+                icon: @image-url("icons/save.svg");
+                colorize-icon: true;
+                enabled: !Bk.busy;
+                clicked => { Bk.backup-now("settings"); }
+            }
         }
     }
 }
@@ -3803,16 +4485,38 @@ component Segmented inherits Rectangle {
     in property <[string]> items;
     in-out property <int> current;
     callback picked();
-    height: 36px;
+    // (M3 segmented buttons: 40 high, an outline between the segments, the chosen one with a check)
+    height: 40px;
     width: seg-row.preferred-width;
-    border-radius: 18px;
+    border-radius: 20px;
     border-width: 1px;
-    border-color: M3.outline-variant;
+    border-color: M3.outline;
     clip: true;
     seg-row := HorizontalLayout {
-        for item[i] in root.items: Rectangle {
-            width: seg-label.preferred-width + 28px;
-            background: i == root.current ? M3.secondary-container : seg-ta.has-hover ? M3.on-surface.with-alpha(0.06) : transparent;
+        for item[i] in root.items: seg := Rectangle {
+            property <bool> on: i == root.current;
+            width: seg-label.preferred-width + (self.on ? 52px : 32px);
+            background: self.on ? M3.secondary-container : transparent;
+            animate width { duration: Motion.fast-spatial; easing: ease-out; }
+            if i > 0: Rectangle {
+                x: 0px;
+                width: 1px;
+                background: M3.outline;
+            }
+            seg-layer := StateLayer {
+                tint: seg.on ? M3.on-secondary-container : M3.on-surface;
+                hover: seg-ta.has-hover;
+                pressed: seg-ta.pressed;
+                press-x: seg-ta.pressed-x;
+                press-y: seg-ta.pressed-y;
+            }
+            if seg.on: Image {
+                x: 14px;
+                width: 18px;
+                height: 18px;
+                source: @image-url("icons/check.svg");
+                colorize: M3.on-secondary-container;
+            }
             accessible-role: tab;
             accessible-label: item;
             accessible-item-selectable: true;
@@ -3824,15 +4528,18 @@ component Segmented inherits Rectangle {
             KeyFocus {
                 radius: 0px;
                 activate => {
+                    seg-layer.flash();
                     root.current = i;
                     root.picked();
                 }
             }
             seg-label := Text {
+                x: seg.on ? 38px : 16px;
                 text: item;
-                font-size: 13px * Type.scale;
-                font-weight: i == root.current ? 700 : 500;
-                color: i == root.current ? M3.on-secondary-container : M3.on-surface;
+                font-size: 14px * Type.scale;
+                font-weight: 500;
+                color: seg.on ? M3.on-secondary-container : M3.on-surface;
+                vertical-alignment: center;
             }
             seg-ta := TouchArea {
                 clicked => {
@@ -4377,6 +5084,10 @@ export global Info {
     // how to use
     in property <string> help-title;
     in property <[HelpBlock]> help;
+    // the help's tabs (none: one page) and the one shown
+    in property <[string]> help-tabs;
+    in-out property <int> help-tab;
+    callback pick-help-tab(int);
     // about
     in property <string> about-title;
     in property <string> app-name: "ProxyDock";
@@ -4457,8 +5168,75 @@ component HelpBlockView inherits VerticalLayout {
     }
 }
 
+// M3 primary tabs: the labels in a row (scrolled sideways when they do not fit), the chosen one with a 3px
+// indicator under its text; a divider under the row
+component TabRow inherits Rectangle {
+    in property <[string]> tabs;
+    in property <int> current;
+    callback picked(int);
+    height: 48px;
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: M3.outline-variant;
+    }
+    tab-flick := Flickable {
+        content-width: max(self.width, tab-lay.preferred-width);
+        tab-lay := HorizontalLayout {
+            height: 48px;
+            for t[i] in root.tabs: tab := Rectangle {
+                property <bool> on: i == root.current;
+                min-width: 72px;
+                horizontal-stretch: 0;
+                preferred-width: tab-text.preferred-width + 32px;
+                tab-layer := StateLayer {
+                    hover: ta.has-hover;
+                    pressed: ta.pressed;
+                    press-x: ta.pressed-x;
+                    press-y: ta.pressed-y;
+                }
+                tab-text := Text {
+                    text: t;
+                    font-size: 14px * Type.scale;
+                    font-weight: 500;
+                    color: tab.on ? M3.primary : M3.on-surface-variant;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    visible: tab.on;
+                    y: parent.height - 3px;
+                    width: max(24px, tab-text.preferred-width);
+                    height: 3px;
+                    border-top-left-radius: 3px;
+                    border-top-right-radius: 3px;
+                    background: M3.primary;
+                }
+                KeyFocus {
+                    radius: 0px;
+                    activate => {
+                        tab-layer.flash();
+                        root.picked(i);
+                    }
+                }
+                ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.picked(i); }
+                }
+            }
+        }
+    }
+}
+
 component HelpPage inherits VerticalLayout {
     spacing: 12px;
+    if Info.help-tabs.length > 1: TabRow {
+        tabs: Info.help-tabs;
+        current: Info.help-tab;
+        picked(n) => {
+            Info.pick-help-tab(n);
+            help-scroll.content-y = 0;
+        }
+    }
     Rectangle {
         vertical-stretch: 1;
         help-scroll := ScrollView {
@@ -4515,19 +5293,7 @@ component AboutPage inherits VerticalLayout {
                 SettingsSection {
                     title: Info.s-version;
                     icon: @image-url("icons/info.svg");
-                    SettingRow {
-                        label: "ProxyDock " + Info.app-version;
-                        desc: Upd.status;
-                        if Upd.has-release: AppButton {
-                            text: Upd.t-details;
-                            clicked => { Upd.dialog = true; }
-                        }
-                        AppButton {
-                            text: Upd.t-check;
-                            enabled: !Upd.busy;
-                            clicked => { Upd.check(); }
-                        }
-                    }
+                    UpdateRow {}
                 }
                 SettingsSection {
                     title: Info.s-engines;
@@ -5339,15 +6105,13 @@ export component App inherits Window {
     property <[SettingsCat]> cats: [
         { label: Settings.text.title, header: true, show: true },
         { label: Settings.text.cat-defaults, icon: @image-url("icons/tune.svg"), page: 4, cat: 0, show: true },
-        { label: Settings.text.cat-startup, icon: @image-url("icons/power_settings_new.svg"), page: 4, cat: 1, show: Settings.startup-supported },
-        { label: Settings.text.firewall, icon: @image-url("icons/shield.svg"), page: 4, cat: 2, show: Settings.windows },
-        { label: Settings.text.updates, icon: @image-url("icons/sync.svg"), page: 4, cat: 3, show: true },
-        { label: Settings.text.display, icon: @image-url("icons/palette.svg"), page: 4, cat: 4, show: true },
-        { label: Settings.text.fonts, icon: @image-url("icons/text_fields.svg"), page: 4, cat: 5, show: true },
-        { label: Settings.text.engine, icon: @image-url("icons/memory.svg"), page: 4, cat: 6, show: true },
-        { label: Settings.text.logs, icon: @image-url("icons/receipt_long.svg"), page: 4, cat: 7, show: true },
-        { label: Bypass.text.title, icon: @image-url("icons/alt_route.svg"), page: 4, cat: 8, show: true },
-        { label: UiText.backup, icon: @image-url("icons/save.svg"), page: 4, cat: 9, show: true },
+        { label: Settings.text.cat-system, icon: @image-url("icons/power_settings_new.svg"), page: 4, cat: 1, show: Settings.startup-supported || Settings.windows },
+        { label: Settings.text.display, icon: @image-url("icons/palette.svg"), page: 4, cat: 2, show: true },
+        { label: Settings.text.engine, icon: @image-url("icons/memory.svg"), page: 4, cat: 3, show: true },
+        { label: Settings.text.logs, icon: @image-url("icons/receipt_long.svg"), page: 4, cat: 4, show: true },
+        { label: UiText.backup, icon: @image-url("icons/save.svg"), page: 4, cat: 5, show: true },
+        { label: Settings.text.updates, icon: @image-url("icons/sync.svg"), page: 4, cat: 6, show: true },
+        { label: Bypass.text.title, icon: @image-url("icons/alt_route.svg"), page: 4, cat: 7, show: true },
         { label: "ProxyDock", header: true, show: true },
         { label: root.t-help, icon: @image-url("icons/help.svg"), page: 7, show: true },
         { label: root.t-about, icon: @image-url("icons/info.svg"), page: 8, show: true },
@@ -5356,14 +6120,37 @@ export component App inherits Window {
     property <string> page-title: root.page == 0 ? root.t-canvas : root.page == 1 ? root.t-proxy : root.page == 2 ? root.t-logs
         : root.page == 3 ? root.form-title : root.page == 4 ? root.cats[root.settings-cat + 1].label
         : root.page == 5 ? Stats.title : root.page == 6 ? Conn.title : root.page == 10 ? root.t-home
-        : root.page == 7 ? root.cats[12].label : root.page == 8 ? root.cats[13].label : root.page == 9 ? root.cats[14].label : "";
+        : root.page == 7 ? root.cats[10].label : root.page == 8 ? root.cats[11].label : root.page == 9 ? root.cats[12].label : "";
     // the title bar (M3 small top app bar): 64 high, the page's title (Title Large), its actions on the right
     out property <length> bar-h: max(64px, 22px * Type.scale * 2.4);
     // the page title bar's empty part, from the rail to the page's actions (Windows 11: a caption, see `caption`)
     out property <length> drag-left: root.rail-w + 24px;
     out property <length> drag-right: root.merged-bar
-        ? root.width - root.own-buttons-w - 12px - title-acts.preferred-width
+        ? root.width - root.own-buttons-w - root.tools-w - 12px - title-acts.preferred-width
         : root.rail-w + 24px + title-acts.width - title-acts.preferred-width - 12px;
+    // the window's tools (see-through, keep on top): left of its buttons, or at the right of the page's title bar
+    in-out property <bool> pinned;
+    in-out property <float> win-opacity: 1;
+    in property <bool> show-opacity;
+    in property <string> t-opacity: "Opacity";
+    in property <string> t-pin: "Keep on top";
+    in property <string> t-unpin: "Stop keeping on top";
+    callback set-pinned(bool);
+    callback set-opacity(float);
+    property <length> tools-w: (root.show-opacity ? 44px : 0px) + 40px + 8px;
+    // the opacity slider's popup: while its icon or the popup is hovered, the slider held, and a moment after
+    property <bool> op-hover: win-tools.op-hover || op-pop-ta.has-hover;
+    property <bool> op-open: root.op-hover || op-slider.dragging || op-linger.running;
+    changed op-hover => {
+        if !root.op-hover {
+            op-linger.running = true;
+        }
+    }
+    op-linger := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => { self.running = false; }
+    }
     // the navigation rail's width (M3 Expressive collapsed rail)
     out property <length> rail-w: 96px;
     // every page's content (not the title bar, not the canvas) is at most this wide, in the middle of the room
@@ -6193,7 +6980,7 @@ export component App inherits Window {
                             open-page(p) => { root.page = p; }
                             open-vms => {
                                 root.page = 4;
-                                root.settings-cat = 8;
+                                root.settings-cat = 7;
                             }
                         }
                     }
@@ -6279,15 +7066,13 @@ export component App inherits Window {
                                         padding-bottom: 96px;
                                         alignment: start;
                                         if root.settings-cat == 0: SettingsDefaults {}
-                                        if root.settings-cat == 1: SettingsStartup {}
-                                        if root.settings-cat == 2: SettingsFirewall {}
-                                        if root.settings-cat == 3: SettingsUpdates {}
-                                        if root.settings-cat == 4: SettingsDisplay {}
-                                        if root.settings-cat == 5: SettingsFonts {}
-                                        if root.settings-cat == 6: SettingsEngine {}
-                                        if root.settings-cat == 7: SettingsLogs {}
-                                        if root.settings-cat == 8: SettingsBypass {}
-                                        if root.settings-cat == 9: SettingsBackup {}
+                                        if root.settings-cat == 1: SettingsSystem {}
+                                        if root.settings-cat == 2: SettingsDisplayAll {}
+                                        if root.settings-cat == 3: SettingsEngine {}
+                                        if root.settings-cat == 4: SettingsLogs {}
+                                        if root.settings-cat == 5: SettingsBackup {}
+                                        if root.settings-cat == 6: SettingsUpdates {}
+                                        if root.settings-cat == 7: SettingsBypass {}
                                     }
                                 }
                                 EdgeFade {
@@ -6545,7 +7330,7 @@ export component App inherits Window {
         HorizontalLayout {
             // (merged: up to the page's buttons)
             x: 0;
-            width: root.width - root.own-buttons-w - (root.merged-bar ? title-acts.preferred-width + 24px : 0px);
+            width: root.width - root.own-buttons-w - (root.merged-bar ? title-acts.preferred-width + 24px + root.tools-w : 0px);
             padding-left: 18px + root.caption-inset;
             spacing: 10px;
             alignment: start;
@@ -6637,10 +7422,34 @@ export component App inherits Window {
         }
     }
     // the title bar's title and the page's actions (merged: only the actions, at the right of the window's bar)
-    Rectangle {
-        x: root.merged-bar ? root.width - root.own-buttons-w - 12px - title-acts.preferred-width : root.rail-w + 24px;
+    tools-box := Rectangle {
+        x: root.merged-bar ? root.width - root.own-buttons-w - root.tools-w : root.width - 16px - root.tools-w;
         y: root.merged-bar ? 0px : root.caption-h;
-        width: root.merged-bar ? title-acts.preferred-width : root.width - root.rail-w - 48px;
+        width: root.tools-w - 8px;
+        height: root.merged-bar ? root.caption-h : root.bar-h;
+        win-tools := WinTools {
+            width: parent.width;
+            height: parent.height;
+            pinned: root.pinned;
+            show-opacity: root.show-opacity;
+            t-opacity: root.t-opacity;
+            t-pin: root.t-pin;
+            t-unpin: root.t-unpin;
+            opacity-clicked => {
+                // (a click: fully opaque, or back to 80%)
+                root.win-opacity = root.win-opacity >= 1 ? 0.8 : 1;
+                root.set-opacity(root.win-opacity);
+            }
+            set-pinned(on) => {
+                root.pinned = on;
+                root.set-pinned(on);
+            }
+        }
+    }
+    Rectangle {
+        x: root.merged-bar ? root.width - root.own-buttons-w - root.tools-w - 12px - title-acts.preferred-width : root.rail-w + 24px;
+        y: root.merged-bar ? 0px : root.caption-h;
+        width: root.merged-bar ? title-acts.preferred-width : root.width - root.rail-w - 48px - root.tools-w;
         height: root.merged-bar ? root.caption-h : root.bar-h;
         // its empty part moves the window like a title bar (a double click maximises / restores)
         TouchArea {
@@ -6685,6 +7494,49 @@ export component App inherits Window {
             overflow: elide;
         }
     }
+    // the opacity slider (M3 menu-like surface under the icon)
+    op-pop := Rectangle {
+        visible: root.op-open && root.show-opacity;
+        opacity: self.visible ? 1 : 0;
+        animate opacity { duration: Motion.fast-effects; }
+        width: 248px;
+        height: 72px;
+        x: min(root.width - self.width - 8px, tools-box.x + 20px - self.width / 2 + 0px);
+        y: tools-box.y + tools-box.height - 4px;
+        border-radius: 16px;
+        background: M3.surface-container-high;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 2px;
+        drop-shadow-color: #00000033;
+        op-pop-ta := TouchArea { }
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 12px;
+            op-slider := AppSlider {
+                horizontal-stretch: 1;
+                y: (parent.height - self.height) / 2;
+                label: root.t-opacity;
+                minimum: 30;
+                maximum: 100;
+                step: 5;
+                value: root.win-opacity * 100;
+                changed(v) => {
+                    root.win-opacity = v / 100;
+                    root.set-opacity(root.win-opacity);
+                }
+            }
+            Text {
+                width: 40px;
+                text: Math.round(root.win-opacity * 100) + "%";
+                font-size: 14px * Type.scale;
+                font-weight: 500;
+                color: M3.on-surface;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+            }
+        }
+    }
     UpdateDialogs { }
     ColorPickerDialog { }
     if root.toast != "": Rectangle {
@@ -6695,9 +7547,11 @@ export component App inherits Window {
         // (an M3 snackbar: at most 560 wide, text from the left)
         width: min(root.width - root.rail-w - 40px, 560px, toast-text.preferred-width + 40px + self.action-w);
         height: max(toast-text.preferred-height + 24px, root.toast-action != "" ? 56px : 0px);
-        border-radius: 12px;
-        background: root.toast-info ? M3.secondary-container : M3.error-container;
+        // M3 snackbar: inverse surface, extra-small corners, elevation 3 (a refusal keeps the error colours)
+        border-radius: 4px;
+        background: root.toast-info ? M3.inverse-surface : M3.error-container;
         drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 4px;
         drop-shadow-color: #00000030;
         toast-text := Text {
             x: 20px;
@@ -6706,7 +7560,7 @@ export component App inherits Window {
             text: root.toast;
             wrap: word-wrap;
             vertical-alignment: center;
-            color: root.toast-info ? M3.on-secondary-container : M3.on-error-container;
+            color: root.toast-info ? M3.inverse-on-surface : M3.on-error-container;
             horizontal-alignment: left;
         }
         toast-btn := AppButton {
@@ -6715,6 +7569,8 @@ export component App inherits Window {
             x: parent.width - self.width - 56px;
             y: (parent.height - self.height) / 2;
             text: root.toast-action;
+            flat: true;
+            flat-color: root.toast-info ? M3.inverse-primary : M3.on-error-container;
             clicked => { root.toast-clicked(); }
         }
         Rectangle {
@@ -7158,6 +8014,28 @@ export component App inherits Window {
         }
     }
 
+    // the keyboard focus ring (KeyFocus): M3's 3px in secondary, 2px out from the control
+    if FocusRing.shown: Rectangle {
+        x: FocusRing.x - 5px;
+        y: FocusRing.y - 5px;
+        width: FocusRing.w + 10px;
+        height: FocusRing.h + 10px;
+        border-radius: FocusRing.radius + 5px;
+        border-width: 3px;
+        border-color: M3.secondary;
+        property <int> last-beat: -1;
+        Timer {
+            interval: 150ms;
+            running: true;
+            triggered => {
+                if FocusRing.beat == parent.last-beat {
+                    FocusRing.shown = false;
+                }
+                parent.last-beat = FocusRing.beat;
+            }
+        }
+    }
+
     // the tooltip (Tipper): under what asked for it, above it when there is no room below, inside the window
     if Tip.shown && Tip.text != "": Rectangle {
         property <length> w: min(tip-text.preferred-width + 16px, 360px);
@@ -7580,6 +8458,28 @@ export component Panel inherits Window {
                 icon: @image-url("icons/open_in_new.svg");
                 text: root.t-open;
                 clicked => { root.open(0); }
+            }
+        }
+    }
+
+    // the keyboard focus ring (KeyFocus): M3's 3px in secondary, 2px out from the control
+    if FocusRing.shown: Rectangle {
+        x: FocusRing.x - 5px;
+        y: FocusRing.y - 5px;
+        width: FocusRing.w + 10px;
+        height: FocusRing.h + 10px;
+        border-radius: FocusRing.radius + 5px;
+        border-width: 3px;
+        border-color: M3.secondary;
+        property <int> last-beat: -1;
+        Timer {
+            interval: 150ms;
+            running: true;
+            triggered => {
+                if FocusRing.beat == parent.last-beat {
+                    FocusRing.shown = false;
+                }
+                parent.last-beat = FocusRing.beat;
             }
         }
     }

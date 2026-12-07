@@ -1,7 +1,7 @@
 // Copyright © SixtyFPS GmbH <info@slint.dev>
 // SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0
 
-import { MaterialPalette, MaterialFontSettings } from "styling.slint";
+import { MaterialPalette, MaterialFontSettings, MenuColors } from "styling.slint";
 import { MenuBarItemBase, MenuBarBase, MenuFrameBase, MenuItemBase } from "../common/menu-base.slint";
 
 export component MenuBarItem {
@@ -36,7 +36,7 @@ export component MenuBar inherits MenuBarBase {
 // ProxyDock: a menu in the app's own colours (its M3 global): a raised surface-container-highest card, no
 // outline, items with a rounded state layer; desktop-sized (as browsers' and Windows' own: 28px rows, 12px text)
 export component MenuFrame inherits MenuFrameBase {
-    background: MaterialPalette.is-dark ? #32353a : #e0e2e8;
+    background: MaterialPalette.is-dark ? MenuColors.d-container : MenuColors.l-container;
     border-radius: 8px;
     drop-shadow-color: #00000059;
     drop-shadow-offset-y: 2px;
@@ -58,11 +58,11 @@ export component MenuItem {
 
     HorizontalLayout {
         base := MenuItemBase {
-            default-foreground: MaterialPalette.is-dark ? #e1e2e8 : #191c20;
-            alternate-foreground: MaterialPalette.is-dark ? #c3c7cf : #43474e;
-            current-foreground: MaterialPalette.is-dark ? #e1e2e8 : #191c20;
-            current-background: MaterialPalette.is-dark ? #e1e2e81a : #191c2014;
-            separator-color: MaterialPalette.is-dark ? #43474e : #c3c7cf;
+            default-foreground: MaterialPalette.is-dark ? MenuColors.d-on-surface : MenuColors.l-on-surface;
+            alternate-foreground: MaterialPalette.is-dark ? MenuColors.d-on-surface-variant : MenuColors.l-on-surface-variant;
+            current-foreground: MaterialPalette.is-dark ? MenuColors.d-on-surface : MenuColors.l-on-surface;
+            current-background: MaterialPalette.is-dark ? MenuColors.d-on-surface.with-alpha(0.1) : MenuColors.l-on-surface.with-alpha(0.08);
+            separator-color: MaterialPalette.is-dark ? MenuColors.d-outline-variant : MenuColors.l-outline-variant;
             border-radius: 4px;
             font-size: 12px;
             font-weight: 400;

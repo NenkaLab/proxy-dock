@@ -33,7 +33,10 @@ turn each card on or off.
   fastest server or fail over
 - **Chains**: send one outbound through another, or through Tailscale, a VPN app or Wi-Fi
 - **System proxy**: use a card as the Windows system proxy while it runs
-- **Everyday tools**: share links, connection tests, logs and live statistics, 8 languages, tray
+- **Everyday tools**: share links, connection tests, logs and live statistics, 8 languages, tray, a window that
+  can stay on top or be see-through
+- **Backups**: the settings and the logs backed up on a schedule (logs as one tar.xz a day), kept for as many
+  days, months or years as you choose
 - **Direct line**: chosen blocks go straight out through a network card, past a VPN, a TUN or any app that
   holds the whole PC's network, without its split tunnelling (Windows: a small Hyper-V VM; Linux: a network
   namespace; macOS: a small VM, not tried yet), with a watchdog that recovers a VM that lost the internet and a

@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 /// a canvas block's port: the block's key and the port's index (auto ports)
 type PortRef = (String, usize);
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -117,6 +117,9 @@ const LATENCY_WORKERS: usize = 4;
 /// the first subscription check after starting, then how often (Python `update_due_subscriptions` timers)
 const SUB_FIRST: Duration = Duration::from_secs(20);
 const SUB_EVERY: Duration = Duration::from_secs(15 * 60);
+/// the log and settings backups: looked at this long after the start, then every hour
+const BACKUP_FIRST: Duration = Duration::from_secs(30);
+const BACKUP_EVERY: Duration = Duration::from_secs(3600);
 
 /// the label of an editor button while its work runs
 fn busy_label(action: &str) -> &'static str {
@@ -286,6 +289,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         restart_at: HashMap::new(),
         restart_count: HashMap::new(),
         waiting_link: HashSet::new(),
+        waiting_vm: HashMap::new(),
         wanted: HashSet::new(),
         running_since: HashMap::new(),
         cards: cards.clone(),
@@ -300,6 +304,8 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         busy: std::collections::HashSet::new(),
         sub_busy: std::collections::HashSet::new(),
         next_sub_check: Instant::now() + SUB_FIRST,
+        next_backup_check: Instant::now() + BACKUP_FIRST,
+        backup_busy: false,
         rulesets_busy: false,
         probe_text: HashMap::new(),
         hooks,
@@ -365,6 +371,9 @@ struct Controller {
     /// cards with auto-restart that stopped because their blocks no longer led to an exit: started again once
     /// they do
     waiting_link: HashSet<String>,
+    /// cards with auto-restart that wait for a direct line VM switched off (its name -> card ids): they start
+    /// when it comes up, and stay "meant to run" meanwhile (also over a restart of ProxyDock)
+    waiting_vm: HashMap<String, HashSet<String>>,
     /// the cards meant to run (running, starting, or failed and waiting to start again), kept in `running.json`:
     /// the ones with auto-restart start again at the next launch
     wanted: HashSet<String>,
@@ -391,6 +400,9 @@ struct Controller {
     /// subscription blocks being refreshed in the background
     sub_busy: std::collections::HashSet<String>,
     next_sub_check: Instant,
+    /// the next look at the log / settings backups, and one running on its own thread
+    next_backup_check: Instant,
+    backup_busy: bool,
     /// a rule-set refresh is downloading
     rulesets_busy: bool,
     /// the last connection check of each window: (block, text, tone 0 / 1 ok / 2 failed)
@@ -527,7 +539,7 @@ impl Controller {
     /// "Save the log to a file" on or off (Python `_apply_file_logging`)
     fn apply_file_logging(&mut self, enabled: bool) {
         if enabled && self.file_log.is_none() {
-            let dir = self.config_path.parent().map(|d| d.join("logs")).unwrap_or_else(proxydock_core::paths::log_dir);
+            let dir = self.log_dir();
             match log::FileLog::open(&dir) {
                 Ok(f) => self.file_log = Some(f),
                 Err(e) => {
@@ -634,6 +646,13 @@ impl Controller {
                 "theme_color": g["theme_color"],
                 "log_font_size": g["log_font_size"], "close_exits": g["close_exits"], "flow_fins": g["flow_fins"], "singbox_latest": g["singbox_latest"],
                 "run_as_admin": g["run_as_admin"], "check_updates": g["check_updates"],
+                "log_dir": g["log_dir"], "log_backup": g["log_backup"], "log_backup_dir": g["log_backup_dir"],
+                "log_backup_keep": g["log_backup_keep"], "log_backup_unit": index(&config::BACKUP_UNITS, &g["log_backup_unit"]),
+                "log_backup_prune": g["log_backup_prune"],
+                "settings_backup": g["settings_backup"], "settings_backup_dir": g["settings_backup_dir"],
+                "settings_backup_every": index(&config::BACKUP_EVERY, &g["settings_backup_every"]),
+                "settings_backup_keep": g["settings_backup_keep"], "settings_backup_unit": index(&config::BACKUP_UNITS, &g["settings_backup_unit"]),
+                "settings_backup_prune": g["settings_backup_prune"], "settings_backup_plain": g["settings_backup_plain"],
                 "text_size": config::TEXT_SIZES.iter().position(|x| Some(*x) == g["text_size"].as_i64()).unwrap_or(1),
                 "ui_font": g["ui_font"], "mono_font": g["mono_font"],
             },
@@ -647,6 +666,16 @@ impl Controller {
             "startup": {"registered": proxydock_core::platform::startup_state().0, "hidden": proxydock_core::platform::startup_state().1},
             "firewall": self.firewall,
             "log_dir": self.log_dir().display().to_string(),
+            "data_dir": self.data_dir().display().to_string(),
+            "default_log_dir": self.data_dir().join("logs").display().to_string(),
+            "default_log_backup_dir": self.data_dir().join("backups").join("logs").display().to_string(),
+            "default_settings_backup_dir": self.data_dir().join("backups").join("settings").display().to_string(),
+            "log_backup_last": self.glob["log_backup_last"],
+            "settings_backup_last": match self.glob["settings_backup_last"].as_i64().unwrap_or(0) {
+                0 => String::new(),
+                t => log::local_minute(t),
+            },
+            "backup_busy": self.backup_busy,
             "log_files": self.log_files_json(),
             "bypass": self.bypass_json(),
             "app_on": self.app_on,
@@ -774,6 +803,9 @@ impl Controller {
                 if !on {
                     for id in &users {
                         self.restart_at.remove(id);
+                        if self.proxy(id).is_some_and(|p| p["auto_restart"] == json!(true)) {
+                            self.waiting_vm.entry(name.clone()).or_default().insert(id.clone());
+                        }
                     }
                 }
                 self.bypass_working = true;
@@ -1001,8 +1033,197 @@ impl Controller {
         self.send_settings();
     }
 
+    /// the folder ProxyDock keeps its files in (config.json's)
+    fn data_dir(&self) -> PathBuf {
+        self.config_path.parent().map(Path::to_path_buf).unwrap_or_else(proxydock_core::paths::app_dir)
+    }
+
+    /// the log folder: the one chosen in the settings, else `logs` next to config.json
     fn log_dir(&self) -> PathBuf {
-        self.config_path.parent().map(|d| d.join("logs")).unwrap_or_else(proxydock_core::paths::log_dir)
+        match self.glob["log_dir"].as_str().map(str::trim).filter(|d| !d.is_empty()) {
+            Some(d) => PathBuf::from(d),
+            None => self.data_dir().join("logs"),
+        }
+    }
+
+    /// where the log backups go (`backups/logs` in the data folder unless chosen)
+    fn log_backup_dir(&self) -> PathBuf {
+        match self.glob["log_backup_dir"].as_str().map(str::trim).filter(|d| !d.is_empty()) {
+            Some(d) => PathBuf::from(d),
+            None => self.data_dir().join("backups").join("logs"),
+        }
+    }
+
+    /// where the settings backups go (`backups/settings` in the data folder unless chosen)
+    fn settings_backup_dir(&self) -> PathBuf {
+        match self.glob["settings_backup_dir"].as_str().map(str::trim).filter(|d| !d.is_empty()) {
+            Some(d) => PathBuf::from(d),
+            None => self.data_dir().join("backups").join("settings"),
+        }
+    }
+
+    /// The backups that are due (or `force`d: "Back up now"), on a thread of their own: the logs of each day not
+    /// packed yet (up to yesterday), the settings when their interval passed and they changed; then the backups
+    /// older than the kept period go when the user asked for that.
+    fn run_backups(&mut self, logs: bool, settings: bool, force: bool) {
+        if self.backup_busy {
+            return;
+        }
+        use proxydock_core::archive;
+        let today: String = log::now_text().chars().take(10).collect();
+        let g = &self.glob;
+        let unit = |k: &str| archive::Unit::from_str(g[k].as_str().unwrap_or("")).unwrap_or(archive::Unit::Month);
+        let keep = |k: &str| g[k].as_u64().unwrap_or(0) as u32;
+        let log_job = (logs && (force || g["log_backup"] == json!(true))).then(|| {
+            (
+                self.log_dir(),
+                self.log_backup_dir(),
+                g["log_backup_prune"] == json!(true),
+                keep("log_backup_keep"),
+                unit("log_backup_unit"),
+            )
+        });
+        let every = match g["settings_backup_every"].as_str() {
+            Some("day") => 86_400,
+            Some("month") => 30 * 86_400,
+            _ => 7 * 86_400,
+        };
+        let last = g["settings_backup_last"].as_i64().unwrap_or(0);
+        let settings_due =
+            settings && (force || (g["settings_backup"] == json!(true) && unix_now() - last >= every - 600));
+        let settings_job = if settings_due {
+            let mut graph = self.graph.clone();
+            if let Some(pc) = graph.get_mut("pc").and_then(Value::as_object_mut) {
+                for k in PC_RUNTIME {
+                    pc.remove(k);
+                }
+            }
+            // (sealed: the settings file's own form, whose passwords only this user on this PC can open)
+            let mut glob = self.glob.clone();
+            glob.insert("settings_backup_last".into(), json!(0));
+            let text = if g["settings_backup_plain"] == json!(true) {
+                Ok(config::backup_text(&glob, &graph))
+            } else {
+                config::save_text(&glob, &graph).map_err(|e| format!("{e:?}"))
+            };
+            Some((
+                text,
+                self.settings_backup_dir(),
+                g["settings_backup_prune"] == json!(true),
+                keep("settings_backup_keep"),
+                unit("settings_backup_unit"),
+                force,
+            ))
+        } else {
+            None
+        };
+        if log_job.is_none() && settings_job.is_none() {
+            return;
+        }
+        self.backup_busy = true;
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let mut lines: Vec<(Level, String)> = vec![];
+            let mut packed_day: Option<String> = None;
+            if let Some((log_dir, out, prune, keep, unit)) = log_job {
+                // (the full log's files changed since the newest backup go with the first day packed)
+                let mut since = newest_mtime(&out, "logs-", ".tar.xz");
+                let mut days = archive::unpacked_days(&log_dir, &out, &today);
+                if force && days.is_empty() {
+                    days.push(today.clone());
+                }
+                for day in days {
+                    match archive::pack_logs(&log_dir, &day, since, &out) {
+                        Ok(Some(path)) => {
+                            since = unix_now();
+                            packed_day = Some(day);
+                            lines.push((
+                                Level::Info,
+                                tr("Logs backed up to {path}").replace("{path}", &path.display().to_string()),
+                            ));
+                        }
+                        Ok(None) => {}
+                        Err(e) => lines.push((Level::Warn, tr("Log backup failed: {e}").replace("{e}", &e))),
+                    }
+                }
+                if force && packed_day.is_none() && lines.is_empty() {
+                    lines.push((Level::Info, tr("No logs to back up")));
+                }
+                if prune {
+                    let gone = archive::prune(&out, "logs-", ".tar.xz", keep, unit, &today);
+                    if !gone.is_empty() {
+                        lines.push((
+                            Level::Info,
+                            tr("Deleted {n} old log backups").replace("{n}", &gone.len().to_string()),
+                        ));
+                    }
+                }
+            }
+            let mut settings_done = false;
+            if let Some((text, out, prune, keep, unit, force)) = settings_job {
+                match text {
+                    Ok(text) => {
+                        let path = out.join(format!("ProxyDock-settings-{today}.json"));
+                        // (the same as the newest backup: nothing new to keep, unless asked)
+                        let same = newest_file(&out, "ProxyDock-settings-", ".json")
+                            .and_then(|p| std::fs::read_to_string(p).ok())
+                            .is_some_and(|t| t == text);
+                        if same && !force {
+                            settings_done = true;
+                        } else {
+                            let r = std::fs::create_dir_all(&out).map_err(|e| e.to_string()).and_then(|()| {
+                                proxydock_core::singbox::process::write_private(&path, &text).map_err(|e| e.to_string())
+                            });
+                            match r {
+                                Ok(()) => {
+                                    settings_done = true;
+                                    lines.push((
+                                        Level::Info,
+                                        tr("Settings backed up to {path}")
+                                            .replace("{path}", &path.display().to_string()),
+                                    ));
+                                }
+                                Err(e) => {
+                                    lines.push((Level::Warn, tr("Settings backup failed: {e}").replace("{e}", &e)))
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => lines.push((Level::Warn, tr("Settings backup failed: {e}").replace("{e}", &e))),
+                }
+                if prune {
+                    let gone = archive::prune(&out, "ProxyDock-settings-", ".json", keep, unit, &today);
+                    if !gone.is_empty() {
+                        lines.push((
+                            Level::Info,
+                            tr("Deleted {n} old settings backups").replace("{n}", &gone.len().to_string()),
+                        ));
+                    }
+                }
+            }
+            let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
+                c.backup_busy = false;
+                for (level, m) in lines {
+                    c.app_log(level, &m);
+                }
+                let mut changed = false;
+                if let Some(day) = packed_day {
+                    c.glob.insert("log_backup_last".into(), json!(day));
+                    changed = true;
+                }
+                if settings_done {
+                    c.glob.insert("settings_backup_last".into(), json!(unix_now()));
+                    changed = true;
+                }
+                if changed {
+                    *c.shared_glob.locked() = c.glob.clone();
+                    if let Err(e) = config::save_to(&c.config_path, &c.glob, &c.graph) {
+                        c.app_log(Level::Warn, &tr("Failed to save settings: {e}").replace("{e}", &format!("{e:?}")));
+                    }
+                }
+                c.send_settings();
+            })));
+        });
     }
 
     /// Settings > Logs: the saved files (count and size, in words)
@@ -1088,10 +1309,21 @@ impl Controller {
             "singbox_latest",
             "run_as_admin",
             "check_updates",
+            "log_backup",
+            "log_backup_prune",
+            "settings_backup",
+            "settings_backup_prune",
+            "settings_backup_plain",
         ] {
             g.insert(k.into(), json!(vals[k] == json!(true)));
         }
-        for k in ["timeout", "log_font_size"] {
+        for k in ["log_dir", "log_backup_dir", "settings_backup_dir"] {
+            g.insert(k.into(), json!(proxydock_core::py::strip(vals[k].as_str().unwrap_or(""))));
+        }
+        g.insert("log_backup_unit".into(), json!(pick(&config::BACKUP_UNITS, "log_backup_unit")));
+        g.insert("settings_backup_unit".into(), json!(pick(&config::BACKUP_UNITS, "settings_backup_unit")));
+        g.insert("settings_backup_every".into(), json!(pick(&config::BACKUP_EVERY, "settings_backup_every")));
+        for k in ["timeout", "log_font_size", "log_backup_keep", "settings_backup_keep"] {
             if let Some(n) = vals[k].as_i64() {
                 g.insert(k.into(), json!(n));
             }
@@ -1114,6 +1346,12 @@ impl Controller {
         *self.shared_glob.locked() = self.glob.clone();
         self.save();
         self.manager.apply_global(&self.glob, &self.proxies);
+        if self.glob["log_dir"] != old["log_dir"] {
+            // (the files open again in the new folder with the next line)
+            self.file_log = None;
+            self.event_log = None;
+            self.masker = None;
+        }
         let to_file = self.glob["log_to_file"] == json!(true);
         self.apply_file_logging(to_file);
         let mut pending = vec![];
@@ -2182,6 +2420,13 @@ impl Controller {
             .map_err(|e| e.to_string())
             .and_then(|t| config::parse(&t).map_err(|e| format!("{e:?}")));
         let l = match loaded {
+            Ok(l) if !l.notes.undecryptable.is_empty() => {
+                let msg = tr(
+                    "This backup's passwords are locked to the PC and Windows account that made it; restore it there, or make the backup with \"Restorable on other PCs\"",
+                );
+                self.notice(client, false, &title, &msg);
+                return;
+            }
             Ok(l) => l,
             Err(e) => {
                 self.notice(
@@ -3149,6 +3394,7 @@ impl Controller {
             "stop" => {
                 self.restart_at.remove(id);
                 self.waiting_link.remove(id);
+                self.forget_waiting(id);
                 let _ = self.manager.stop_because(id, &tr("by the user"));
             }
             "toggle" => self.toggle(id),
@@ -3156,6 +3402,10 @@ impl Controller {
             "log_files_delete" => self.delete_log_files(),
             "backup" => self.backup(n, v["path"].as_str().unwrap_or("")),
             "restore" => self.restore(n, v["path"].as_str().unwrap_or("")),
+            "backup_now" => {
+                let what = v["what"].as_str().unwrap_or("");
+                self.run_backups(what == "logs", what == "settings", true);
+            }
             "route_of" => self.route_of(n, id, v["message"].as_str().unwrap_or("")),
             // the log page's Clear: one card's lines ("" = all of them) are forgotten
             "log_clear" => {
@@ -3266,6 +3516,7 @@ impl Controller {
         self.waiting_link.remove(id);
         match self.manager.state(id) {
             State::Running | State::Starting => {
+                self.forget_waiting(id);
                 let _ = self.manager.stop_because(id, &tr("switched off by the user"));
             }
             _ => {
@@ -3336,6 +3587,7 @@ impl Controller {
         self.waiting_link.clear();
         let ids: Vec<String> = self.proxies.iter().filter_map(|p| p["id"].as_str().map(String::from)).collect();
         for id in ids {
+            self.forget_waiting(&id);
             let _ = self.manager.stop_because(&id, &tr("Stop all"));
         }
     }
@@ -3347,6 +3599,8 @@ impl Controller {
         // (a failed card stays meant to run: auto-restart tries again; stopped = the user, or nothing left to do)
         let changed = match st {
             State::Running | State::Starting => self.wanted.insert(id.to_string()),
+            // (stopped for a VM switched off: still meant to run once it is on)
+            State::Stopped if self.waiting_vm.values().any(|w| w.contains(id)) => false,
             State::Stopped => self.wanted.remove(id),
             _ => false,
         };
@@ -3354,7 +3608,16 @@ impl Controller {
             self.save_wanted();
         }
         if let (State::Error(msg), Some(p)) = (&st, self.proxy(id).cloned()) {
-            if p["auto_restart"] == json!(true) {
+            if p["auto_restart"] == json!(true)
+                && let Some(vm) = vm_switched_off(&p)
+            {
+                // (no use trying again every minute: it starts when the VM is switched on)
+                self.restart_at.remove(id);
+                self.waiting_vm.entry(vm.clone()).or_default().insert(id.to_string());
+                let m = tr("Auto-restart waits for the direct line VM \"{name}\" to be switched on")
+                    .replace("{name}", &proxydock_core::bypass::label(&vm));
+                self.card_log(&p, Level::Warn, &m);
+            } else if p["auto_restart"] == json!(true) {
                 self.schedule_restart(&p);
             } else {
                 let text = tr("'{name}' failed to start: {msg}").replace("{name}", &name_of(&p)).replace("{msg}", msg);
@@ -3382,6 +3645,68 @@ impl Controller {
             proxy_id: p["id"].as_str().unwrap_or("").into(),
             proxy_name: p["name"].as_str().unwrap_or("").into(),
         });
+    }
+
+    /// A direct line VM came up (started, or restarted by its watchdog): the cards with auto-restart that wait
+    /// for it start now (not at their next try); after a restart that moved its relay, the cards running through
+    /// it start again to reach it there.
+    fn on_vm_event(&mut self, name: &str, ev: proxydock_core::bypass::health::VmEvent) {
+        use proxydock_core::bypass;
+        let mut ids: Vec<String> = self.waiting_vm.remove(name).into_iter().flatten().collect();
+        let uses = |p: &Value| bypass::instances_in(p).iter().any(|n| n == name);
+        for p in self.proxies.iter().filter(|p| uses(p) && p["auto_restart"] == json!(true)) {
+            let id = p["id"].as_str().unwrap_or("").to_string();
+            if !ids.contains(&id)
+                && (self.restart_at.contains_key(&id) || matches!(self.manager.state(&id), State::Error(_)))
+            {
+                ids.push(id);
+            }
+        }
+        let label = bypass::label(name);
+        for id in ids {
+            self.restart_at.remove(&id);
+            let Some(p) = self.proxy(&id).cloned() else { continue };
+            if p["auto_restart"] != json!(true)
+                || p["unlinked"] == json!(true)
+                || matches!(self.manager.state(&id), State::Running | State::Starting)
+            {
+                continue;
+            }
+            let m = tr("Auto-restart: the direct line VM \"{name}\" is up, starting").replace("{name}", &label);
+            self.card_log(&p, Level::Info, &m);
+            let _ = self.manager.start(&p, &self.glob);
+        }
+        if ev == (bypass::health::VmEvent::Restarted { moved: true }) {
+            let running: Vec<Value> = self
+                .proxies
+                .iter()
+                .filter(|p| uses(p))
+                .filter(|p| matches!(self.manager.state(p["id"].as_str().unwrap_or("")), State::Running))
+                .cloned()
+                .collect();
+            if running.is_empty() {
+                return;
+            }
+            let why = tr("its direct line VM \"{name}\" was restarted").replace("{name}", &label);
+            let remote = self.manager.remote();
+            let glob = self.glob.clone();
+            // (a stop waits for the engine: off this thread)
+            std::thread::spawn(move || {
+                for p in running {
+                    let id = p["id"].as_str().unwrap_or("");
+                    let _ = remote.stop_because(id, &why).recv();
+                    let _ = remote.start(&p, &glob);
+                }
+            });
+        }
+    }
+
+    /// the user stopped it: it no longer waits for a VM
+    fn forget_waiting(&mut self, id: &str) {
+        for w in self.waiting_vm.values_mut() {
+            w.remove(id);
+        }
+        self.waiting_vm.retain(|_, w| !w.is_empty());
     }
 
     fn schedule_restart(&mut self, p: &Value) {
@@ -3666,6 +3991,10 @@ impl Controller {
             self.update_due_subscriptions();
             self.refresh_rulesets();
         }
+        if now >= self.next_backup_check {
+            self.next_backup_check = now + BACKUP_EVERY;
+            self.run_backups(true, true, false);
+        }
         let due: Vec<String> = self.restart_at.iter().filter(|(_, t)| **t <= now).map(|(id, _)| id.clone()).collect();
         for id in due {
             self.restart_at.remove(&id);
@@ -3702,6 +4031,9 @@ impl Controller {
         // the direct line watchdog: what it did goes to the log, a changed state to the window
         for (level, m) in proxydock_core::bypass::health::take_logs() {
             self.app_log(level, &m);
+        }
+        for (name, ev) in proxydock_core::bypass::health::take_events() {
+            self.on_vm_event(&name, ev);
         }
         let rev = proxydock_core::bypass::health::revision();
         if rev != self.bypass_health_rev {
@@ -3860,6 +4192,38 @@ fn check_static(req: &Value) -> Result<(), String> {
         return Err(tr("DNS servers: addresses like 1.1.1.1, 8.8.8.8"));
     }
     Ok(())
+}
+
+/// the first direct line VM this card leaves through that the user switched off (or never set up)
+fn vm_switched_off(p: &Value) -> Option<String> {
+    use proxydock_core::bypass;
+    let names = bypass::instances_in(p);
+    if names.is_empty() {
+        return None;
+    }
+    let store = bypass::Store::load();
+    names.into_iter().find(|n| store.get(n).is_none_or(|i| !i.enabled))
+}
+
+/// the newest `<prefix>…<suffix>` file in `dir` (by name: they carry their date)
+fn newest_file(dir: &Path, prefix: &str, suffix: &str) -> Option<PathBuf> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.starts_with(prefix) && n.ends_with(suffix))
+        .collect();
+    names.sort();
+    names.pop().map(|n| dir.join(n))
+}
+
+/// when the newest such file was written (Unix seconds, 0 = none)
+fn newest_mtime(dir: &Path, prefix: &str, suffix: &str) -> i64 {
+    newest_file(dir, prefix, suffix)
+        .and_then(|p| std::fs::metadata(p).ok())
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 fn unix_now() -> i64 {

@@ -5,6 +5,7 @@ pub mod canvas;
 pub mod colorpick;
 pub mod controller;
 pub mod filedlg;
+pub mod front;
 pub mod gamut;
 pub mod icon;
 pub mod ipc;

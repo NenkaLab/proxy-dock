@@ -26,6 +26,7 @@ bit-set 0.10.0                               Apache-2.0 OR MIT  https://github.c
 bit-vec 0.9.1                                Apache-2.0 OR MIT  https://github.com/contain-rs/bit-vec
 bitflags 2.13.2                              MIT OR Apache-2.0  https://github.com/bitflags/bitflags
 block-buffer 0.10.4                          MIT OR Apache-2.0  https://github.com/RustCrypto/utils
+block-buffer 0.12.2                          MIT OR Apache-2.0  https://github.com/RustCrypto/utils
 borsh 1.8.1                                  MIT OR Apache-2.0  https://github.com/near/borsh-rs
 bumpalo 3.20.4                               MIT OR Apache-2.0  https://github.com/fitzgen/bumpalo
 by_address 1.2.1                             MIT OR Apache-2.0  https://github.com/mbrubeck/by_address
@@ -42,6 +43,7 @@ codespan-reporting 0.13.1                    Apache-2.0  https://github.com/bren
 color_quant 1.1.0                            MIT  https://github.com/image-rs/color_quant.git
 const-field-offset 0.2.1                     MIT OR Apache-2.0  https://github.com/slint-ui/slint
 const-field-offset-macro 0.2.1               MIT OR Apache-2.0  https://github.com/slint-ui/slint
+const-oid 0.10.3                             Apache-2.0 OR MIT  https://github.com/RustCrypto/formats
 constant_time_eq 0.6.1                       CC0-1.0 OR MIT-0 OR Apache-2.0  https://codeberg.org/cesarb/constant_time_eq
 convert_case 0.10.0                          MIT  https://github.com/rutrum/convert-case
 core_detect 1.0.0                            MIT/Apache-2.0  https://github.com/thomcc/core_detect
@@ -55,6 +57,7 @@ crossbeam-deque 0.8.8                        MIT OR Apache-2.0  https://github.c
 crossbeam-epoch 0.9.21                       MIT OR Apache-2.0  https://github.com/crossbeam-rs/crossbeam
 crossbeam-utils 0.8.23                       MIT OR Apache-2.0  https://github.com/crossbeam-rs/crossbeam
 crypto-common 0.1.7                          MIT OR Apache-2.0  https://github.com/RustCrypto/traits
+crypto-common 0.2.2                          MIT OR Apache-2.0  https://github.com/RustCrypto/traits
 cursor-icon 1.2.0                            MIT OR Apache-2.0 OR Zlib  https://github.com/rust-windowing/cursor-icon
 curve25519-dalek 5.0.0                       BSD-3-Clause  https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek
 curve25519-dalek-derive 0.1.1                MIT/Apache-2.0  https://github.com/dalek-cryptography/curve25519-dalek
@@ -65,6 +68,7 @@ deranged 0.5.9                               MIT OR Apache-2.0  https://github.c
 derive_more 2.1.1                            MIT  https://github.com/JelteF/derive_more
 derive_more-impl 2.1.1                       MIT  https://github.com/JelteF/derive_more
 digest 0.10.7                                MIT OR Apache-2.0  https://github.com/RustCrypto/traits
+digest 0.11.3                                MIT OR Apache-2.0  https://github.com/RustCrypto/traits
 displaydoc 0.2.7                             MIT OR Apache-2.0  https://github.com/yaahc/displaydoc
 document-features 0.2.12                     MIT OR Apache-2.0  https://github.com/slint-ui/document-features
 dpi 0.1.2                                    Apache-2.0 AND MIT  https://github.com/rust-windowing/winit
@@ -75,6 +79,7 @@ error-code 3.4.0                             BSL-1.0  https://github.com/DoumanA
 euclid 0.22.14                               MIT OR Apache-2.0  https://github.com/servo/euclid
 fdeflate 0.3.7                               MIT OR Apache-2.0  https://github.com/image-rs/fdeflate
 field-offset 0.3.6                           MIT OR Apache-2.0  https://github.com/Diggsey/rust-field-offset
+filetime 0.2.30                              MIT/Apache-2.0  https://github.com/alexcrichton/filetime
 fixed_decimal 0.7.3                          Unicode-3.0  https://github.com/unicode-org/icu4x
 flate2 1.1.11                                MIT OR Apache-2.0  https://github.com/rust-lang/flate2-rs
 float-cmp 0.9.0                              MIT  https://github.com/mikedilger/float-cmp
@@ -103,6 +108,7 @@ heck 0.5.0                                   MIT OR Apache-2.0  https://github.c
 htmlparser 0.2.1                             MIT OR Apache-2.0  https://github.com/jdrouet/htmlparser.git
 http 1.5.0                                   MIT OR Apache-2.0  https://github.com/hyperium/http
 httparse 1.10.1                              MIT OR Apache-2.0  https://github.com/seanmonstar/httparse
+hybrid-array 0.4.15                          MIT OR Apache-2.0  https://github.com/RustCrypto/hybrid-array
 i-slint-backend-selector 1.19.1              GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0  https://github.com/slint-ui/slint
 i-slint-backend-testing 1.19.1               GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0  https://github.com/slint-ui/slint
 i-slint-backend-winit 1.19.1                 GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0  https://github.com/slint-ui/slint
@@ -151,6 +157,7 @@ lyon_algorithms 1.0.22                       MIT OR Apache-2.0  https://github.c
 lyon_extra 1.1.0                             MIT OR Apache-2.0  https://github.com/nical/lyon
 lyon_geom 1.0.20                             MIT OR Apache-2.0  https://github.com/nical/lyon
 lyon_path 1.0.19                             MIT OR Apache-2.0  https://github.com/nical/lyon
+lzma-rust2 0.26.0                            Apache-2.0  https://github.com/hasenbanck/lzma-rust2/
 memchr 2.8.3                                 Unlicense OR MIT  https://github.com/BurntSushi/memchr
 memmap2 0.9.12                               MIT OR Apache-2.0  https://github.com/RazrFalcon/memmap2-rs
 memoffset 0.9.1                              MIT  https://github.com/Gilnaa/memoffset
@@ -234,6 +241,7 @@ serde_core 1.0.229                           MIT OR Apache-2.0  https://github.c
 serde_derive 1.0.229                         MIT OR Apache-2.0  https://github.com/serde-rs/serde
 serde_json 1.0.154                           MIT OR Apache-2.0  https://github.com/serde-rs/json
 sha2 0.10.9                                  MIT OR Apache-2.0  https://github.com/RustCrypto/hashes
+sha2 0.11.3                                  MIT OR Apache-2.0  https://github.com/RustCrypto/hashes
 simd-adler32 0.3.10                          MIT  https://github.com/mcountryman/simd-adler32
 simdutf8 0.1.5                               MIT OR Apache-2.0  https://github.com/rusticstuff/simdutf8
 simplecss 0.2.2                              Apache-2.0 OR MIT  https://github.com/linebender/simplecss
@@ -269,6 +277,7 @@ synstructure 0.13.2                          MIT  https://github.com/mystor/syns
 synstructure 0.14.0                          MIT  https://github.com/mystor/synstructure
 sys-locale 0.3.2                             MIT OR Apache-2.0  https://github.com/1Password/sys-locale
 taffy 0.15.1                                 MIT  https://github.com/DioxusLabs/taffy
+tar 0.4.46                                   MIT OR Apache-2.0  https://github.com/composefs/tar-rs
 text-size 1.1.1                              MIT OR Apache-2.0  https://github.com/rust-analyzer/text-size
 thiserror 2.0.21                             MIT OR Apache-2.0  https://github.com/dtolnay/thiserror
 thiserror-impl 2.0.21                        MIT OR Apache-2.0  https://github.com/dtolnay/thiserror

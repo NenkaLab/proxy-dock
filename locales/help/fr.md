@@ -1,49 +1,367 @@
-## Bases
+# Premiers pas
 
-- Les blocs d'**entrée** acceptent les connexions sur ce PC, par exemple un port SOCKS5.
-- Les blocs de **sortie** sont la voie de sortie du trafic : Direct, un autre proxy ou un tunnel.
-- Sur le **Canevas**, faites glisser la sortie d'un bloc vers l'entrée d'un autre pour les relier. Double-cliquez sur un bloc pour le modifier.
-- Démarrez une entrée avec **Lancer** sur son bloc ou depuis le menu de la zone de notification.
+## Ce qu'est ProxyDock
 
-## L'utiliser dans une appli
+ProxyDock est une application de bureau qui fait tourner plusieurs proxys et tunnels côte à côte. Sur le canevas, vous reliez par des lignes des blocs d'**entrée** (comment le trafic arrive) à des blocs de **sortie** (comment il repart) et vous activez ou désactivez chaque carte. Le moteur est [sing-box](https://github.com/SagerNet/sing-box), fourni avec la version.
 
-- Clic droit sur une entrée → **Copier l'adresse/le lien pour les clients**, puis saisissez-la comme proxy de l'appli.
-- Tout le PC : clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** (proxy système Windows tant qu'elle tourne).
-- Téléphones et autres PC : copiez le lien d'une entrée serveur Shadowsocks, Hysteria2 ou WireGuard.
+## Notions de base
 
-## Blocs intermédiaires
+- Un bloc d'**entrée (inbound)** accepte des connexions sur ce PC. Exemples : un port SOCKS5, un port HTTP, TUN.
+- Un bloc de **sortie (outbound)** est l'endroit par où le trafic repart : Direct, un autre proxy, un tunnel, un abonnement, etc.
+- Les **blocs intermédiaires** (Router, IF, Groupe, DNS, Passage) choisissent le chemin entre entrées et sorties.
+- Une **carte** est un chemin d'un bloc d'entrée à un bloc de sortie. Chaque carte lance son propre processus du moteur : si l'une tombe, les autres ne sont pas touchées.
 
-- **Router** : règles par domaine, IP, programme ou pays, chacune avec sa propre sortie.
-- **IF** : une condition (alors / sinon), ou un interrupteur manuel comme un kill switch.
-- **Groupe** : plusieurs sorties comme une seule : la plus rapide, la première qui marche ou celle choisie.
-- **via** : la connexion d'une sortie passe par une autre sortie (chaîne).
-- **Passe-plat** et **paire sans fil** : servent seulement à ranger les liens.
+## Créer votre premier proxy
 
-## Touches du canevas
+- Sur le **Canevas**, ajoutez un bloc d'entrée (par exemple SOCKS5) et un bloc de sortie (par exemple Shadowsocks).
+- Faites glisser de la broche de sortie de l'entrée vers la broche d'entrée de la sortie. Double-cliquez sur un bloc pour le modifier.
+- Démarrez la carte avec la case **Exécuter** du bloc d'entrée ou en cliquant dessus dans le menu de la zone de notification. La carte affiche Démarrage / En cours / Erreur (avec la raison).
+- **Vérifier la connexion** dans l'éditeur teste les réglages actuels, non enregistrés : il se connecte à un site HTTPS et vérifie que le port d'entrée peut s'ouvrir.
+- Si vous avez un lien de serveur, collez-le dans l'éditeur ou ajoutez un bloc directement depuis le presse-papiers (voir les liens de partage dans l'onglet **Types de blocs**).
+
+## L'utiliser dans une application
+
+- Clic droit sur une entrée → **Copier l'adresse/le lien pour les clients**, puis saisissez-le dans les réglages de proxy de l'application.
+- L'adresse est `127.0.0.1:port`. Saisissez-la en SOCKS5 ou HTTP dans un navigateur ou un lanceur de jeux.
+- Pour les programmes sans réglage de proxy (SSH, bureau à distance, etc.), une entrée **redirection de port** relie pour eux une adresse et un port fixes.
+- Pour capter toutes les applications d'un coup, utilisez une entrée **TUN** (droits d'administrateur requis, voir l'onglet **Types de blocs**).
+
+## L'utiliser pour tout le PC
+
+Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'elle tourne, elle devient le proxy système de Windows. Le réglage d'origine est sauvegardé puis rétabli quand vous l'éteignez, quittez ou après un plantage. Vous pouvez aussi appuyer sur **Rétablir le précédent** dans la barre PC de la page de liste. macOS (networksetup) et Linux (GNOME, KDE) fonctionnent aussi.
+
+## L'utiliser sur téléphones et autres PC
+
+- Pour les entrées de serveur Shadowsocks, Hysteria2 et WireGuard, clic droit → copiez le lien et mettez-le dans l'application du téléphone ou de l'autre PC. Avec WireGuard, vous enregistrez ou copiez un `.conf` par appareil.
+- Avec l'adresse `0.0.0.0`, d'autres PC peuvent se connecter. Activez toujours l'authentification et vérifiez votre pare-feu. Un proxy ouvert sans authentification provoque un avertissement dans le journal.
+- Pour y accéder depuis Internet, redirigez le port (UDP pour WireGuard et Hysteria2) sur votre routeur vers ce PC.
+
+## Accueil et interrupteur général
+
+- L'accueil a un grand **interrupteur général (kill switch)**. Éteint, chaque carte en cours garde son port ouvert mais refuse toutes les connexions et coupe celles qui sont ouvertes. Rallumé, le trafic repasse aussitôt sans redémarrage. Chaque carte garde son propre état marche/arrêt, et le réglage survit à un redémarrage.
+- Vous voyez les cartes en cours et en erreur, le débit de téléchargement et d'envoi en direct avec les totaux, et l'état des machines virtuelles de Ligne directe.
+- Le même interrupteur se trouve dans le menu et la fenêtre d'état de la zone de notification.
+
+## Zone de notification et fermeture
+
+- Le X masque seulement la fenêtre et les proxys continuent de tourner dans la zone de notification. Quittez par le menu de la zone de notification (ce que fait le X se change dans les réglages).
+- Un **clic gauche** sur l'icône ouvre la fenêtre d'état : interrupteur général, proxys en cours, débit actuel, nombre de connexions et un graphique de 60 secondes. L'onglet Interrupteurs bascule les interrupteurs IF et l'onglet Groupes change le membre d'un groupe que vous choisissez vous-même.
+- Le menu du **clic droit** contient Ouvrir la fenêtre, Journal, la liste des cartes (clic = démarrer/arrêter), Tout arrêter, interrupteurs IF, membres de groupe, Éteindre le proxy du PC, Redémarrer et Quitter.
+- Lancer l'application une seconde fois affiche la fenêtre déjà ouverte. Avec `--hidden`, elle démarre uniquement dans la zone de notification.
+
+# Canevas
+
+## Relier et modifier
+
+- Ajoutez des blocs de chaque type depuis le menu du haut. Faites glisser la broche de sortie d'un bloc vers la broche d'entrée d'un autre pour les relier.
+- Un double-clic modifie un bloc, la molette zoome, Maj+molette ou un geste horizontal déplace la vue.
+- Menu du clic droit d'un bloc : modifier, renommer, dupliquer, supprimer, copier l'adresse/le lien pour les clients, utiliser comme proxy du PC, choisir le membre du groupe, interrupteur IF, couleur du bloc, etc.
+- Un bloc affiche une ligne d'info, des noms de ports, des pastilles (Exécuter / Démarrer avec l'application / Redémarrer automatiquement) et un badge de latence.
+
+## Travailler avec les lignes
+
+- Cliquez sur une broche d'entrée pour saisir sa ligne. **Saisissez la ligne elle-même et faites glisser** pour déplacer seulement cette ligne vers une autre broche. Une broche peut porter plusieurs lignes.
+- L'extrémité la plus proche de l'endroit saisi se déplace ; en saisissant près de l'extrémité de sortie, vous pouvez la passer sur une autre sortie.
+- Déposée sur un endroit vide, la ligne est coupée. Un simple clic la sélectionne.
+- Les lignes s'épaississent avec le trafic par seconde et des points circulent sur celles qui portent du trafic. Une ligne vers Block affiche une impulsion pour chaque connexion bloquée.
+- Clic droit sur une ligne de connexion dans le journal → **Afficher le chemin sur le canevas** met en évidence le chemin de cette connexion.
+
+## Regrouper des blocs
+
+- Sélectionnez plusieurs blocs et regroupez-les pour leur donner un nom et une couleur. Replié, un groupe devient un bloc unique (bouton de dépliage ou double-clic).
+- Ajoutez des ports avec **Ajouter un port d'entrée / Ajouter un port de sortie** dans l'en-tête du groupe. Le regroupement crée un port pour chaque ligne qui franchit la bordure. Un port est un passage à une voie, donc sans coût à l'exécution.
+- Clic droit sur la boîte du groupe ou sur un groupe replié : renommer, couleur, replier/déplier, réglages (ordre des ports, suppression) et dissocier. Dissocier garde reliées les lignes qui passaient par les ports.
+- Blocs qui se chevauchent : celui qui est sélectionné passe au premier plan. Sélectionner un bloc d'un groupe fait monter tout le groupe.
+
+## Couleurs et infos
+
+- Clic droit → **Couleur du bloc** change la couleur de plusieurs blocs à la fois. Les groupes ont une couleur, les lignes aussi (une couleur différente pour chaque sortie de Router ou IF ; les lignes de passage et sans fil mélangent la couleur entrante).
+- Les voies de passage et les ports de groupe fixent la couleur de leur ligne sortante avec le point de couleur dans la pastille.
+- Le badge de latence est mesuré pour le bloc sélectionné ou pour tous.
+
+## Raccourcis du canevas
 
 | Touche | Action |
 |---|---|
-| Ctrl+Z / Ctrl+Y | Annuler / rétablir |
+| Ctrl+Z / Ctrl+Y (Ctrl+Maj+Z) | Annuler / rétablir |
 | F2 · Ctrl+D · Suppr | Renommer · dupliquer · supprimer |
-| ← → | Bloc précédent / suivant le long des liens |
-| ↑ ↓ | Bloc au-dessus / en dessous (après ← →, l'autre choix s'il y en a plusieurs) |
+| ← → | Le bloc précédent / suivant le long des liens |
+| ↑ ↓ | Le bloc au-dessus / en dessous (ou une autre branche après ← →) |
+| Ctrl+0 | Ajuster la vue |
+| Maj+molette | Déplacer latéralement |
+| Saisir une ligne et glisser | Déplacer seulement cette ligne vers une autre broche (la couper sur un endroit vide) |
 
-## Ligne directe
+# Types de blocs
 
-Même avec un VPN actif sur tout le PC, un bloc peut sortir en dehors : réglez son **Interface réseau** sur **Ligne directe**. Une petite machine virtuelle Hyper-V reliée directement à une carte réseau transporte ce trafic (**Réglages > Ligne directe** : carte réseau, mémoire, adresse ; **Créer** demande d'abord votre accord). Windows : Hyper-V (Pro, Entreprise ou Éducation). Linux : pas de VM, un espace de noms réseau (`ip` et root via pkexec). macOS (Apple Silicon) : pas encore essayé sur un Mac.
+## Blocs d'entrée
 
-Ce trafic montre votre vraie adresse IP, et le kill switch et la protection DNS du VPN ne s'y appliquent pas ; avec un VPN d'entreprise ou d'école, cela peut enfreindre leurs règles. Vous êtes responsable des conséquences de son activation.
+| Type | Description |
+|---|---|
+| SOCKS5 | Nom d'utilisateur / mot de passe facultatifs |
+| SOCKS4 / 4a | Pas d'authentification, à n'utiliser que sur ce PC |
+| HTTP | Authentification facultative. Peut être le proxy système du PC |
+| HTTPS | Proxy HTTP sur TLS. Indiquez un certificat ou il est généré (les clients doivent ignorer la vérification) |
+| Serveur Shadowsocks | Chiffrements 2022 (blake3) et AEAD, générateur de mot de passe, lien de partage |
+| Serveur Hysteria2 | Mot de passe, obfuscation Salamander, limite de débit par client. Ouvert au réseau, il utilise aussi le cœur officiel de Hysteria2 et le serveur d'authentification de ProxyDock (blocage, limites par IP) |
+| Serveur WireGuard | Clé du serveur, ajout d'appareils (clé et adresse automatiques), enregistrement ou copie d'un `.conf` par appareil. Définissez le réseau du tunnel et l'adresse à laquelle les appareils se connectent |
+| Redirection de port | TCP / UDP / les deux, vers une adresse:port de votre choix |
+| Serveur DNS | Un serveur DNS pour d'autres appareils ou ce PC (UDP et TCP, port 53 par défaut). Répond avec les serveurs, règles et enregistrements du bloc DNS relié, sinon avec le DNS du PC |
+| TUN | Trafic de toutes les applications. Pile mixed / system / gvisor, strict route, DNS Fake-IP, règles par programme |
 
-## Ligne directe (Windows)
+## Réglages d'entrée
 
-Même avec un VPN actif sur tout le PC, un bloc peut sortir en dehors : réglez son **Interface réseau** sur **Ligne directe**. Une petite machine virtuelle Hyper-V reliée directement à une carte réseau transporte ce trafic (**Réglages > Ligne directe** : carte réseau, mémoire, adresse ; **Créer** demande d'abord votre accord). Nécessite Windows Pro, Entreprise ou Éducation avec Hyper-V activé.
+- **Démarrer avec l'application** et **Redémarrer automatiquement** (s'il s'arrête ou ne démarre pas, il réessaie après 3 s, puis moins souvent, jusqu'à une fois par minute).
+- **Adresse · port** : `127.0.0.1` = ce PC seulement, `0.0.0.0` = les autres PC aussi. **Vérifier la disponibilité** indique si le port est libre.
+- **Réglages locaux (remplacements)** : domaines autorisés, bloquer le réseau privé, délai d'inactivité, journaliser les connexions, journaliser les détails de fermeture, serveur DNS, DNS via la sortie. Décochez « Utiliser le global » pour donner à cette carte seule sa propre valeur. Les valeurs par défaut viennent des réglages par défaut des proxys dans **Réglages**.
+- **TUN** demande des droits d'administrateur : une invite UAC sous Windows, un mot de passe sous macOS et Linux. **Strict route** arrête aussi le trafic qui tente de contourner le TUN, mais peut casser IPv6 sous Windows ; ne l'activez que si nécessaire. **DNS Fake-IP** donne aux applications des adresses factices (198.18.x.x) et résout le vrai nom là où le trafic repart, pour que les noms ne fuient pas.
 
-Ce trafic montre votre vraie adresse IP, et le kill switch et la protection DNS du VPN ne s'y appliquent pas ; avec un VPN d'entreprise ou d'école, cela peut enfreindre leurs règles. Vous êtes responsable des conséquences de son activation.
+## Blocs de sortie
 
-## Autres PC
+| Type | Description |
+|---|---|
+| Direct | Se connecter directement depuis ce PC. Adresse source, interface réseau, version d'IP (automatique mesure IPv4 et IPv6 par site et prend d'abord la plus rapide / IPv4 d'abord / IPv6 d'abord / IPv4 seulement / IPv6 seulement) |
+| HTTP / HTTPS / SOCKS4 / SOCKS5 | Un proxy amont, avec compte facultatif |
+| Shadowsocks | Chiffrements 2022 et AEAD. Plugins obfs / v2ray-plugin (websocket) / ShadowTLS (v1, v2, v3) |
+| Hysteria2 | SNI, vérification ou épinglage du certificat, Salamander, Brutal (votre vrai débit de ligne en montant / descendant Mbit/s, 0 = BBR automatique), saut de ports (par exemple 20000-30000, avec un intervalle en secondes) |
+| Hysteria (v1) | Chaîne d'authentification, obfuscation, montant / descendant Mbit/s (les deux requis), protocole UDP seulement |
+| WireGuard | Tunnel en espace utilisateur. Clé privée, adresse, clé publique du serveur, clé prépartagée, allowed IPs, MTU, keepalive. Importer un `.conf` |
+| VLESS | Sécurité none / TLS / REALITY (clé publique, short ID, SNI), flow `xtls-rprx-vision`, transport tcp / ws / grpc / httpupgrade / http / quic, empreinte uTLS |
+| VMess | Chiffrement, alterId (0 = serveurs actuels), TLS, les mêmes transports |
+| Trojan | Mot de passe, TLS, les mêmes transports |
+| AnyTLS | Mot de passe, TLS (SNI, vérification, empreinte uTLS) |
+| TUIC | v5, contrôle de congestion bbr / cubic / new_reno, relais UDP native / quic |
+| Abonnement | Une URL d'abonnement est un bloc. Choisissez le serveur vous-même (select) ou le plus rapide automatiquement (auto). Actualisation automatique, consommation et expiration affichées |
+| Groupe | Plusieurs sorties comme une seule (voir l'onglet **Routage et groupes**) |
+| Block | Une sortie qui refuse les connexions (voir les modes de refus plus bas) |
 
-Mettez l'adresse de l'entrée sur `0.0.0.0` et activez un mot de passe. Sous Windows, la règle du pare-feu est dans les **Paramètres**.
+## Réglages de sortie
 
-## Fermer
+- **Via** : la propre connexion de cette sortie passe par une autre sortie (une chaîne). Vous pouvez aussi la relier sur le canevas.
+- **Interface réseau** : sortir par une carte réseau précise (Tailscale, WireGuard, une application VPN, Wi-Fi...) sans changer les routes du PC. Choisissez **Ligne directe** pour sortir par une machine virtuelle (voir l'onglet **Ligne directe**).
+- **SNI** : **Détecter depuis le serveur** lit le certificat du serveur, remplit le SNI et affiche son empreinte SHA-256. Utile en se connectant par IP ou à des serveurs qui vérifient le nom (comme le Hysteria2 officiel).
+- **Épingler l'empreinte du certificat** : seul un certificat avec cette empreinte est accepté. Pour un serveur à certificat autosigné, désactivez la vérification et épinglez l'empreinte.
+- **Vérifier la connexion** : se connecte à un site HTTPS via cette sortie avec les réglages actuels non enregistrés.
 
-X masque seulement la fenêtre ; les proxys continuent dans la zone de notification. Quittez depuis son menu.
+## Liens de partage et abonnements
+
+- **Liens de partage** : `ss://` (SIP002 et ancien base64, avec plugin), `vless://`, `vmess://`, `trojan://`, `anytls://`, `tuic://`, `hysteria2://` et `hy2://` (avec Salamander et saut de ports), `hysteria://`, `socks://` et `socks5://`, `http://` et `https://`. Seules les adresses avec port et sans chemin sont lues comme proxy (pas l'adresse d'une page web).
+- Vous pouvez ajouter un bloc depuis le presse-papiers, coller un lien dans l'éditeur et copier le lien d'une entrée de serveur. WireGuard importe un fichier `.conf` (le premier pair).
+- **Abonnement** : l'adresse d'une liste de serveurs de votre fournisseur. ProxyDock lit une liste de liens de partage (texte brut ou base64) et du YAML Clash (ss, vmess, vless+REALITY, trojan, anytls, hysteria2, hysteria, tuic, socks5, http, wireguard). Les entrées non prises en charge sont ignorées.
+- **Récupérer comme** : quand un fournisseur envoie des listes différentes à des applications différentes, choisissez ProxyDock / Clash / v2rayN. Si la liste revient vide, essayez Clash.
+- L'adresse et les serveurs sont stockés chiffrés, donc cela démarre aussi hors ligne. La consommation et l'expiration indiquées par le fournisseur s'affichent sur le bloc. Le mode serveur le plus rapide mesure les serveurs toutes les quelques minutes et s'écarte de ceux qui cessent de fonctionner.
+
+## Modes de refus
+
+Un bloc Block choisit **comment refuser**.
+
+| Mode | Effet |
+|---|---|
+| Connexion : refuser / abandonner / fermer / garder ouvert | Refus TCP RST et UDP ICMP / aucune réponse / TCP FIN / tarpit (jusqu'à 15 minutes) |
+| DNS (cartes TUN, conditions de domaine et geosite seulement) | Nom inexistant (NXDOMAIN) / adresse nulle (0.0.0.0, ::) |
+| TLS | Alerte TLS (type au choix) / un certificat autosigné propre à chaque nom (erreur de certificat) |
+| HTTP | Code d'état (403, 404, 410, 451, 503) / page vide (200) |
+
+## Fonctions nécessitant le moteur sing-box
+
+Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent : choisir une interface réseau, Salamander, DNS Fake-IP sur TUN, choisir un serveur DNS (DoT, DoH, DoQ, HTTP/3), épingler l'empreinte d'un certificat (sing-box 1.15 et suivants). Un serveur Hysteria2 ouvert au réseau utilise aussi le cœur officiel de Hysteria2. Les deux sont fournis avec la version.
+
+# Routage et groupes
+
+## Router
+
+- Les règles sont vérifiées de haut en bas et **la première qui correspond l'emporte**. Sans correspondance, le trafic va vers la sortie **Par défaut**. Chaque règle a sa propre sortie : un bloc de sortie, Block ou un autre Router.
+- **Conditions** : domaine (avec sous-domaines / exact / mot-clé), IP ou plage, pays GeoIP (`kr, jp, us`), catégorie Geosite (`google, netflix, category-ads-all`), port de destination (`443, 8000-9000`), nom de programme (`chrome.exe`), réseau privé.
+- Dans une règle, une seule des conditions d'adresse (domaine, IP, GeoIP, Geosite, réseau privé) suffit ; le port et le programme doivent en plus correspondre. Séparez plusieurs valeurs par des virgules.
+- La vue **Simple** montre une ligne par condition, avec sélecteur de programmes et modèles (publicités et traceurs → Block, réseau local → Direct, sites d'un pays, etc.). **Avancée** montre tous les champs.
+- Les règles de programme valent pour les connexions de ce PC. ProxyDock télécharge lui-même les fichiers de règles GeoIP et Geosite et les actualise chaque jour ; s'il n'y arrive pas, il garde la copie précédente.
+
+## IF
+
+- Une condition sépare le trafic en **then / else**.
+- En mode **interrupteur manuel**, il n'y a pas de condition : allumé, tout va vers then ; éteint, vers else. C'est un kill switch pratique. Basculez-le sur le bloc, sur la carte de la liste ou depuis le menu et la fenêtre d'état de la zone de notification.
+
+## Groupe
+
+- **auto** : utilise le membre le plus rapide. Vous réglez l'adresse de test, l'intervalle (10 à 3600 s) et la tolérance (0 à 5000 ms). Il ne change que si un autre membre est plus rapide de plus que la tolérance.
+- **failover** : utilise le premier membre qui fonctionne. Quand il échoue, il passe au suivant et y reste jusqu'à ce que celui-ci échoue aussi.
+- **select** : utilise le membre que vous choisissez, que vous changez dans l'éditeur, dans le menu du clic droit du bloc ou dans la zone de notification (les cartes en cours redémarrent).
+- Choisissez les membres dans l'éditeur ou reliez-les sur le canevas à la sortie **members** du groupe. Un groupe sans membre est une erreur. Il n'y a pas de répartition de charge.
+
+## Bloc DNS
+
+- Il se place juste derrière une carte (carte → DNS → router ou sortie). Les cartes qui passent résolvent les noms avec ce bloc au lieu de leurs propres réglages DNS, et leur trafic continue tout droit. Derrière un router ou une sortie, il ne fait rien.
+- **Serveurs** : simple (UDP), TCP, DoT (`tls://`), DoH (`https://`), DoQ (`quic://`), HTTP/3 (`h3://`), `local` (le DNS du PC). Par serveur, vous pouvez choisir la sortie par laquelle il est interrogé (par exemple le DNS de l'entreprise via le VPN de l'entreprise), le serveur par défaut, l'interrogation simultanée de tous (race, jusqu'à 5) et la famille d'adresses.
+- **Règles** : de haut en bas, elles regardent domaine, suffixe, mot-clé ou Geosite et interrogent un autre serveur, ou répondent nom inexistant (NXDOMAIN) ou adresse nulle (0.0.0.0).
+- **Enregistrements** : réponses fixes A, AAAA, CNAME et TXT, comme un fichier hosts. `*.nom` couvre tous les noms en dessous.
+- Une carte TUN répond elle-même aux requêtes DNS des applications. Une entrée de serveur DNS peut aussi être reliée à ce bloc.
+
+## Chaînes (via) et UDP
+
+- Choisissez **Via** sur une sortie et sa connexion passe par une autre sortie (par exemple par un proxy d'entreprise vers un serveur Shadowsocks). UDP fonctionne sur une chaîne, et un double VPN (WireGuard dans WireGuard) aussi.
+- Hysteria et Hysteria2 utilisent QUIC (UDP), donc ils **ne peuvent pas passer par une autre sortie**.
+- WireGuard et TUIC ont besoin d'UDP, donc ils ne peuvent pas passer par un proxy HTTP, HTTPS ou SOCKS4 ni par Direct. Ce par quoi ils peuvent passer : Shadowsocks, Hysteria, Hysteria2, WireGuard, SOCKS5, VLESS, VMess, Trojan, TUIC et les abonnements.
+- Direct termine une chaîne, et aucune chaîne ne passe par un groupe. L'éditeur et les vérifications signalent comme erreurs les combinaisons qui ne vont pas.
+
+## Passage et paires sans fil
+
+- Un **passage** est une boîte qui range le câblage. Vous réglez le nombre d'entrées et de sorties (voies) et modifiez le câblage interne en **Droit** ou **Routé** (câbler les voies librement). Chaque voie a une pastille de nom (double-clic pour renommer) ; replié, c'est un petit bloc, mais ses lignes internes restent visibles.
+- Une **paire sans fil** relie deux blocs éloignés sans ligne. Le bloc d'entrée et le bloc de sortie portent le même numéro de paire.
+- Aucun ne coûte rien à l'exécution ; ils ne font que ranger les chemins.
+
+# Journal, statistiques et test de connexion
+
+## Journal
+
+- Couleurs par niveau, filtre par carte et niveau, recherche (Ctrl+F), copier et effacer.
+- Sélection de lignes : clic, Maj ou Ctrl+clic, glisser, Maj+↑↓, Début / Fin, Ctrl+A. Ctrl+C ou clic droit [Copier] copie seulement les lignes choisies, ou toutes les lignes visibles si rien n'est choisi. Échap annule la sélection.
+- Le début et la fin des connexions sont journalisés (octets et durée à la fin), et une connexion bloquée indique pourquoi : hors de la liste autorisée, réseau privé, IP bloquée, port propre, règle du router, ProxyDock éteint.
+- Clic droit sur une ligne de connexion → **Afficher le chemin sur le canevas** pour voir son chemin sur le canevas.
+
+## Fichiers de journal et journal d'événements
+
+- **Enregistrer dans un fichier** démarre un nouveau fichier tous les 2 Mo et garde 3 sauvegardes. **Masquer les adresses dans les journaux enregistrés** ne laisse que le début des IP publiques et un court code à la place des noms de sites (un même site reçoit toujours le même code). L'écran montre toujours tout.
+- Le **journal d'événements** est toujours actif. Il ne garde que les lignes d'erreur, d'avertissement, de réglage et d'information dans un fichier par jour (`events-AAAA-MM-JJ.log`) pendant 7 jours : pourquoi une carte s'est arrêtée ou a redémarré, redémarrages automatiques et changements d'état des machines virtuelles de Ligne directe.
+- Ouvrir le dossier des journaux, la taille des journaux enregistrés et [Supprimer les fichiers de journal] sont dans **Réglages > Journaux**. La sauvegarde quotidienne des journaux est décrite dans l'onglet **Réglages et sauvegarde**.
+
+## Statistiques
+
+- Six tuiles : TCP et UDP actifs, connexions totales, téléchargement, envoi, bloquées / échouées.
+- Un graphique de 60 secondes en total / par proxy / par sortie. L'échelle montre les débits et, au survol, la valeur de chaque ligne pour cette seconde.
+- Clic droit sur le graphique : copier les valeurs (un tableau par seconde), fréquence d'actualisation (1, 2, 5 s, pause), effacer le graphique.
+
+## Test de connexion
+
+- Il teste 21 sites par défaut et vos propres sites (jusqu'à 30), six à la fois.
+- Une cascade par étapes (TCP, TLS, premier octet) montre quelle étape est lente, avec tri et défilement.
+- C'est le moyen le plus rapide de voir qu'une carte ou une sortie sort vraiment.
+
+## Latence
+
+Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour toutes les sorties. Les abonnements et les groupes auto mesurent eux-mêmes leurs serveurs et prennent le plus rapide.
+
+# Réglages et sauvegarde
+
+## La page des réglages
+
+Les réglages forment une liste de catégories : Valeurs par défaut des proxys / Système / Affichage / Moteur / Journaux / Sauvegarde / Mises à jour / Ligne directe. En dessous : Mode d'emploi (cette aide), À propos et Licences. Quand vous changez quelque chose, une barre d'application apparaît en bas : [Appliquer] ou Ctrl+S enregistre, annuler rétablit. Si vous tentez de passer à une autre page sans appliquer, la barre tremble, devient rouge et la page reste.
+
+## Valeurs par défaut des proxys
+
+- **Domaines autorisés** (`*` = tous, `*.example.com` = sous-domaines inclus), **bloquer le réseau privé** (IP privées, localhost) et **délai d'inactivité**.
+- **Journaliser les connexions**, **journaliser les détails de fermeture**, **serveur DNS** (plusieurs séparés par des virgules) et **DNS via la sortie**.
+- Chaque carte peut les remplacer par ses réglages locaux dans l'éditeur.
+
+## Système
+
+- **Démarrer à l'ouverture de session** et **masquer l'avis de démarrage** (sous Windows, il démarre avec `--hidden`).
+- **Exécuter en tant qu'administrateur** (Windows) : dès le prochain démarrage, une seule copie élevée s'ouvre via UAC. Si vous refusez UAC, il continue sans droits d'administrateur et le journal reçoit un avertissement.
+- **Pare-feu Windows**, bloquer l'accès externe : active ou désactive une règle qui bloque les connexions d'autres PC vers ProxyDock, sing-box et Hysteria (UAC). Le même PC (127.0.0.1) fonctionne toujours.
+
+## Affichage
+
+Langue (8), thème (système / clair / sombre), couleur du thème (défaut de l'application / accent du système / préréglage / personnalisée), échelle de l'application, taille du texte, police de l'interface et police du journal.
+
+## Moteur
+
+Montre la version du sing-box fourni. **Utiliser le dernier sing-box** (expérimental) télécharge la version la plus récente en arrière-plan.
+
+## Journaux
+
+Taille du texte du journal, enregistrer dans un fichier, masquer les adresses dans les journaux enregistrés, la taille des journaux enregistrés et leur suppression, et l'ouverture du dossier des journaux. Vous pouvez faire **sauvegarder les journaux une fois par jour en tar.xz** ; définissez combien de temps les garder (jours, mois, années) et les sauvegardes plus anciennes sont supprimées automatiquement.
+
+## Sauvegarde
+
+- **Sauvegarde manuelle** : enregistre tous les blocs, cartes et réglages dans un fichier (JSON) ; [Ouvrir] le restaure. La restauration demande confirmation, et Ctrl+Z ramène les blocs. Un fichier qui n'est pas un fichier de réglages ProxyDock donne « Ce n'est pas un fichier de réglages ProxyDock » et ne change rien.
+- **Sauvegarde automatique** : enregistre vos réglages d'elle-même à l'intervalle défini.
+- Les fichiers de sauvegarde sont **verrouillés avec DPAPI** par défaut (ils ne s'ouvrent que pour ce compte utilisateur Windows), de sorte que les mots de passe ne sortent pas en clair. Pour une sauvegarde à utiliser sur un autre PC, activez l'interrupteur **texte brut**. Le fichier contient alors les mots de passe tels quels, conservez-le donc avec soin.
+- Si vous restaurez sur un autre PC, les mots de passe sont rechiffrés sur ce PC.
+
+## Mises à jour
+
+**Rechercher les mises à jour au démarrage** (une fois par jour, n'envoie que la version de l'application) et un bouton **Vérifier maintenant**. Une nouvelle version est téléchargée pour ce PC, vérifiée avec SHA256SUMS et installée. Cela ne marche que depuis une copie installée, et l'installateur ferme un ProxyDock en cours avant de modifier les fichiers. S'il tourne en administrateur, on vous demande s'il faut le quitter.
+
+## Barre de titre
+
+Windows 11 utilise une barre de titre personnalisée d'une ligne (Windows 10 garde la normale). Survolez la barre de titre pour obtenir un **curseur d'opacité** qui rend la fenêtre translucide, et un bouton **épingle** garde la fenêtre toujours au premier plan. La position de la fenêtre est mémorisée, et dans une fenêtre étroite les boutons ne gardent que leurs icônes.
+
+## Fonctions de sécurité
+
+- Elle empêche la boucle sans fin d'une carte qui se reconnecte à son propre port.
+- Les échecs d'authentification sont enregistrés, une IP qui échoue sans cesse est bloquée un moment, et les connexions par IP sont limitées.
+- Les connexions TCP sans données pendant le délai d'inactivité sont fermées.
+- Les mots de passe, clés et adresses d'abonnement sont stockés chiffrés (DPAPI de Windows, trousseau macOS, Secret Service de Linux, ou un fichier de clé dans le dossier des réglages s'il n'y a pas d'autre endroit). Le fichier de configuration du moteur n'existe que pendant son exécution.
+
+# Ligne directe
+
+## À quoi elle sert
+
+Même quand un VPN, TUN ou une autre application tient tout le réseau du PC, régler l'**Interface réseau** d'un bloc sur **Ligne directe** envoie seulement ce bloc directement par la carte réseau. Vous n'avez pas à toucher aux réglages de tunnel fractionné du VPN.
+
+## Comment l'utiliser
+
+- Dans **Réglages > Ligne directe**, ajoutez une machine virtuelle avec un nom, choisissez sa carte réseau (filaire / Wi-Fi), sa mémoire (200 à 2048 Mo) et son adresse (DHCP, ou adresse fixe, passerelle et DNS), puis appuyez sur **Créer**. Un avertissement apparaît à la première création et quand vous changez la carte réseau ; vous devez cocher la case qui accepte la responsabilité pour que [Créer] fonctionne.
+- Choisissez ensuite « Ligne directe (nom) » comme interface réseau d'un bloc de sortie. L'éditeur affiche un avertissement ⚠ indiquant que votre vraie IP est exposée.
+- Vous pouvez avoir plusieurs machines virtuelles. En supprimer une retire la machine virtuelle et le commutateur virtuel que ProxyDock a créé pour elle.
+
+## Réglages et état de la machine virtuelle
+
+- **Interrupteur de marche** : éteint, il arrête la machine virtuelle et les cartes qui l'utilisent. Une carte ne peut pas utiliser une machine virtuelle éteinte.
+- **Garder la machine virtuelle en marche** : désactivé, la machine s'arrête quand s'arrête la dernière carte qui l'utilise ; activé, elle continue et les machines laissées allumées démarrent avec l'application.
+- **Surveillance de l'état** : Saine / Instable / Carte réseau non connectée / Pas d'adresse du routeur / La passerelle ne répond pas / La machine virtuelle ne répond pas, avec durée de fonctionnement, échecs récents et nombre de récupérations. **Vérifier maintenant** teste aussitôt.
+- **Récupération automatique** : si Internet est injoignable, elle redemande l'adresse puis, en cas d'échec, redémarre la machine virtuelle (3 fois par heure au plus, les cartes continuent de tourner).
+- **Débit maximal** (Windows) : une limite de débit sur la carte réseau de la machine virtuelle, appliquée aussitôt.
+- Un assistant administrateur obtient l'autorisation une fois par exécution, crée la machine virtuelle et la relie à un port 127.0.0.1. Le SOCKS5 dans la machine a un compte aléatoire qui change à chaque démarrage, si bien qu'aucun autre programme du PC ne peut emprunter ce chemin. L'image de la machine est téléchargée depuis la version la première fois et vérifiée avec SHA256SUMS.
+
+## Par plateforme
+
+| Plateforme | Fonctionnement |
+|---|---|
+| Windows | Une minuscule machine virtuelle Linux sur un commutateur en pont Hyper-V (Pro / Enterprise / Education). Nécessite l'autorisation d'administrateur |
+| Linux | Pas de machine virtuelle : un espace de noms réseau (macvlan, ipvlan pour le Wi-Fi). Nécessite `ip` (iproute2) et pkexec. Essayé seulement dans un conteneur |
+| macOS (Apple Silicon) | Une machine virtuelle Virtualization.framework. Pas encore essayée sur un vrai Mac |
+
+## Précautions
+
+- Ce trafic montre votre vraie adresse IP, et le kill switch et la protection DNS du VPN ne le couvrent pas. Avec un VPN d'entreprise ou d'école, cela peut enfreindre leurs règles, et vous êtes responsable de ce qui résulte de son activation.
+- Une machine virtuelle apparaît sur votre routeur comme un nouvel appareil (sa propre MAC et sa propre IP). Un fournisseur qui ne donne qu'une adresse par ligne peut ne pas lui en donner.
+
+# Dépannage
+
+## Problèmes courants
+
+| Problème | Que vérifier |
+|---|---|
+| Une carte ne démarre pas | Lisez la raison de l'erreur sur la carte et utilisez **Vérifier la disponibilité** pour voir si le port est déjà utilisé. Avec le redémarrage automatique désactivé, elle échoue une fois et s'arrête. Le journal d'événements garde la raison |
+| Ça se connecte mais aucun site ne s'ouvre | L'interrupteur général de l'accueil est-il éteint (le journal dit « Bloqué (ProxyDock éteint) ») ? Vérifiez les domaines autorisés, bloquer le réseau privé et les règles du Router |
+| Les autres PC ne peuvent pas se connecter | L'adresse est-elle `0.0.0.0` et non `127.0.0.1` ? « Bloquer l'accès externe » du pare-feu Windows est-il activé ? Le routeur redirige-t-il le port ? |
+| Erreur de nom de serveur ou de certificat | Vérifiez le SNI dans l'éditeur et appuyez sur **Détecter depuis le serveur**. Pour un serveur autosigné, épinglez l'empreinte |
+| Un abonnement ne charge aucun serveur | Changez Récupérer comme en Clash ou v2rayN. Les entrées non prises en charge sont ignorées |
+| Une chaîne affiche une erreur | Hysteria et Hysteria2 ne peuvent pas passer par une autre sortie ; WireGuard et TUIC ne peuvent pas passer par HTTP, SOCKS4 ou Direct |
+| TUN ne démarre pas | Avez-vous autorisé les droits d'administrateur (UAC, mot de passe sous macOS et Linux) ? Essayez une pile autre que mixed. Pas encore assez essayé en conditions réelles |
+| IPv6 ne marche plus avec TUN | Désactivez strict route |
+| Seules certaines applications se comportent mal | Changez la pile réseau de TUN |
+| Le port a changé | Si un autre programme a pris un port que l'application avait choisi elle-même, elle redémarre sur un nouveau |
+| Une machine virtuelle de Ligne directe n'est pas prête | Hyper-V est-il activé (Pro ou supérieur), avez-vous autorisé les droits d'administrateur ? Regardez l'état et appuyez sur **Vérifier maintenant** |
+| La mise à jour ne s'installe pas | Cela ne marche que depuis une copie installée. Si ProxyDock tourne en administrateur, acceptez l'invite de fermeture |
+
+## Raccourcis
+
+| Touche | Action |
+|---|---|
+| Alt+1 à 7 (ou Ctrl+1 à 7, Cmd sous macOS) | Accueil · Canevas · Proxys · Statistiques · Test de connexion · Journal · Réglages |
+| Ctrl+S | Appliquer les réglages / enregistrer dans l'éditeur |
+| Échap | Fermer les fenêtres de confirmation, de consentement, de sélection de programme, de mise à jour et les messages ; annuler la sélection du journal |
+| Ctrl+F | Aller au champ de recherche du journal |
+| Ctrl+C | Copier les lignes de journal sélectionnées |
+| Ctrl+Z / Ctrl+Y | Annuler / rétablir sur le canevas |
+| F2 · Ctrl+D · Suppr | Renommer · dupliquer · supprimer |
+| Ctrl+0 | Ajuster la vue du canevas |
+| Tab / Maj+Tab | Contrôle suivant / précédent (anneau de focus seulement au clavier) |
+| Espace / Entrée | Actionner le contrôle ayant le focus |
+| Souris précédent / suivant | Page précédente / suivante (Windows) |
+
+## Ligne de commande et emplacement des réglages
+
+- `--hidden` démarre dans la zone de notification sans fenêtre, `--logs` ouvre la page du journal et `--version` affiche la version.
+- Les réglages se trouvent dans `%APPDATA%\ProxyDock` (Windows), `~/Library/Application Support/ProxyDock` (macOS) ou `~/.config/ProxyDock` (Linux). Définissez la variable d'environnement `PROXYDOCK_HOME` pour utiliser un autre dossier (usage portable). Les réglages de la 2.x (l'application Python) sont lus tels quels.
+- macOS et Linux n'ont ni règle de pare-feu ni « Exécuter en tant qu'administrateur » (TUN demande le mot de passe au démarrage). Ni l'un ni l'autre n'ont encore été assez essayés sur de vraies machines.

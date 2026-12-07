@@ -12,7 +12,7 @@ pub const APP_SEED: &str = "#0061a4";
 pub const PRESETS: [&str; 8] = ["#0061a4", "#006a6a", "#386a20", "#6750a4", "#984061", "#a63b2a", "#8b5000", "#5d5f71"];
 
 /// the roles the window colours from the seed, and their tone in light / dark
-pub const ROLES: [(&str, char, f64, f64); 16] = [
+pub const ROLES: [(&str, char, f64, f64); 25] = [
     ("primary", 'p', 40.0, 80.0),
     ("on-primary", 'p', 100.0, 20.0),
     ("primary-container", 'p', 90.0, 30.0),
@@ -29,6 +29,15 @@ pub const ROLES: [(&str, char, f64, f64); 16] = [
     ("on-surface", 'n', 10.0, 90.0),
     ("on-surface-variant", 'v', 30.0, 80.0),
     ("outline-variant", 'v', 80.0, 30.0),
+    ("secondary", 's', 40.0, 80.0),
+    ("on-secondary", 's', 100.0, 20.0),
+    ("tertiary", 't', 40.0, 80.0),
+    ("on-tertiary", 't', 100.0, 20.0),
+    ("outline", 'v', 50.0, 60.0),
+    ("surface-container-lowest", 'n', 100.0, 4.0),
+    ("inverse-surface", 'n', 20.0, 90.0),
+    ("inverse-on-surface", 'n', 95.0, 20.0),
+    ("inverse-primary", 'p', 80.0, 40.0),
 ];
 
 /// relative luminance of a colour fitted into sRGB

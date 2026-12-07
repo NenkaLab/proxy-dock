@@ -293,10 +293,13 @@ impl Hub {
             return Err(tr("The VM is not running"));
         }
         let r = self.request(json!({"op": "restart", "name": name, "net": net}))?;
-        // (made anew meanwhile, so on another port: the cards' next start reaches it there)
+        // (made anew meanwhile, so on another port: the cards running through it restart to reach it there)
+        let mut moved = false;
         if let (Some(port), Some((_, ep))) = (r["port"].as_u64(), self.used.get_mut(name)) {
+            moved = ep.port != port as u16;
             ep.port = port as u16;
         }
+        super::health::event(name, super::health::VmEvent::Restarted { moved });
         Ok(r)
     }
 

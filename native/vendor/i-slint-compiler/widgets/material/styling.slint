@@ -22,6 +22,18 @@ export global Elevation {
     out property <length> level2: 2px;
 }
 
+// ProxyDock: the menus' colours, set by the app from its theme roles (light / dark)
+export global MenuColors {
+    in property <color> l-container: #e0e2e8;
+    in property <color> d-container: #32353a;
+    in property <color> l-on-surface: #191c20;
+    in property <color> d-on-surface: #e1e2e8;
+    in property <color> l-on-surface-variant: #43474e;
+    in property <color> d-on-surface-variant: #c3c7cf;
+    in property <color> l-outline-variant: #c3c7cf;
+    in property <color> d-outline-variant: #43474e;
+}
+
 export global MaterialPalette {
     in-out property <ColorScheme> color-scheme: ColorSchemeSelector.color-scheme;
     // (ProxyDock: its menus pick their colours by this)

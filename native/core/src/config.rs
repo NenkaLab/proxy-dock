@@ -66,6 +66,11 @@ fn obj(v: Value) -> Map<String, Value> {
     }
 }
 
+/// how long backups are kept: so many days, months or years
+pub const BACKUP_UNITS: [&str; 3] = ["day", "month", "year"];
+/// how often the settings are backed up
+pub const BACKUP_EVERY: [&str; 3] = ["day", "week", "month"];
+
 pub fn global_defaults() -> Map<String, Value> {
     obj(json!({
         "language": "en", "theme": "auto", "theme_color": "", "ui_scale": 100, "text_size": 115, "ui_font": "", "mono_font": "",
@@ -74,6 +79,13 @@ pub fn global_defaults() -> Map<String, Value> {
         "engine": "sing-box", "run_as_admin": false, "singbox_path": "", "hysteria_path": "", "singbox_latest": false,
         "test_sites": [],
         "check_updates": true, "update_checked": 0,
+        // the log folder ("" = `logs` next to config.json) and its daily backup (logs-YYYY-MM-DD.tar.xz)
+        "log_dir": "", "log_backup": false, "log_backup_dir": "", "log_backup_keep": 3, "log_backup_unit": "month",
+        "log_backup_prune": true, "log_backup_last": "",
+        // the settings' own backup (ProxyDock-settings-YYYY-MM-DD.json): sealed to this PC unless "plain"
+        "settings_backup": false, "settings_backup_dir": "", "settings_backup_every": "week",
+        "settings_backup_keep": 6, "settings_backup_unit": "month", "settings_backup_prune": true,
+        "settings_backup_plain": false, "settings_backup_last": 0,
         "allowed_domains": ["*"], "block_private": false, "timeout": 120, "log_connections": true,
         "log_close": false, "dns_server": "", "dns_via_outbound": false, "dns_extra": [],
     }))
@@ -245,6 +257,16 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
         g.insert("text_size".into(), defaults["text_size"].clone());
     }
     clamp_int(&mut g, "log_font_size", 8, 20);
+    for k in ["log_backup_unit", "settings_backup_unit"] {
+        if !BACKUP_UNITS.contains(&s(&g, k).as_str()) {
+            g.insert(k.into(), defaults[k].clone());
+        }
+    }
+    if !BACKUP_EVERY.contains(&s(&g, "settings_backup_every").as_str()) {
+        g.insert("settings_backup_every".into(), defaults["settings_backup_every"].clone());
+    }
+    clamp_int(&mut g, "log_backup_keep", 1, 999);
+    clamp_int(&mut g, "settings_backup_keep", 1, 999);
     let mut hosts: Vec<String> = vec![];
     for x in g["test_sites"].as_array().unwrap().iter().filter_map(Value::as_str) {
         if let Some(h) = test_site_host(x)

@@ -106,11 +106,11 @@ fn focus_process_window(pid: u32) -> bool {
         if find.hwnd.is_null() {
             return false;
         }
-        if IsIconic(find.hwnd) != 0 {
-            ShowWindow(find.hwnd, SW_RESTORE);
-        }
-        SetForegroundWindow(find.hwnd);
     }
+    // (a pinned window stays topmost: its own process knows; here it is only lifted)
+    let topmost = unsafe { GetWindowLongW(find.hwnd, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST != 0;
+    proxydock::front::allow(pid);
+    proxydock::front::bring_to_front(find.hwnd as usize, topmost);
     true
 }
 
@@ -134,6 +134,10 @@ fn open_ui(page: u32) {
         cmd.env("PROXYDOCK_PAGE", page.to_string());
     }
     *child = cmd.spawn().ok();
+    // (the tray was clicked: the new window may take the foreground when it shows)
+    if let Some(c) = child.as_ref() {
+        proxydock::front::allow(c.id());
+    }
 }
 
 /// proxydock-ui with the way back to the core and the app's scale
@@ -353,6 +357,8 @@ fn wake_first_instance(logs: bool) {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{EVENT_MODIFY_STATE, OpenEventW, SetEvent};
     let name = instance_name(SHOW_EVENTS[logs as usize]);
+    // (this start is the user's: the running ProxyDock's window may come to the front)
+    proxydock::front::allow_any();
     unsafe {
         let h = OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr());
         if !h.is_null() {

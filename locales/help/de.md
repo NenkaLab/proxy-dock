@@ -1,49 +1,367 @@
-## Grundlagen
+# Erste Schritte
 
-- **Eingangs**blöcke nehmen Verbindungen auf diesem PC an, zum Beispiel ein SOCKS5-Port.
-- **Ausgangs**blöcke sind der Weg hinaus: Direkt, ein anderer Proxy oder ein Tunnel.
-- Auf der **Fläche** ziehst du vom Ausgang eines Blocks zum Eingang eines anderen, um sie zu verbinden. Doppelklick bearbeitet einen Block.
-- Starte einen Eingang mit **Starten** auf seinem Block oder im Tray-Menü.
+## Was ProxyDock ist
 
-## In einer App nutzen
+ProxyDock ist eine Desktop-App, die mehrere Proxys und Tunnel nebeneinander laufen lässt. Auf der Leinwand verbindest du **Eingangs-Blöcke** (wie der Verkehr hereinkommt) per Linie mit **Ausgangs-Blöcken** (wie er hinausgeht) und schaltest jede Karte ein oder aus. Die Engine ist [sing-box](https://github.com/SagerNet/sing-box) und liegt dem Release bei.
 
-- Rechtsklick auf einen Eingang → **Adresse/Link für Clients kopieren** und als Proxy der App eintragen.
-- Ganzer PC: Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden** (Windows-Systemproxy, solange er läuft).
-- Handys und andere PCs: den Link eines Shadowsocks-, Hysteria2- oder WireGuard-Server-Eingangs kopieren.
+## Grundbegriffe
 
-## Blöcke dazwischen
+- Ein **Eingang (Inbound)** nimmt Verbindungen auf diesem PC an. Beispiele: ein SOCKS5-Port, ein HTTP-Port, TUN.
+- Ein **Ausgang (Outbound)** ist der Weg, auf dem der Verkehr hinausgeht: Direct, ein anderer Proxy, ein Tunnel, ein Abo usw.
+- **Mittlere Blöcke** (Router, IF, Gruppe, DNS, Durchleitung) wählen den Weg zwischen Eingang und Ausgang.
+- Eine **Karte** ist ein Pfad von einem Eingang zu einem Ausgang. Jede Karte hat einen eigenen Engine-Prozess; fällt eine aus, bleiben die anderen unberührt.
 
-- **Router**: Regeln nach Domain, IP, Programm oder Land, jede mit eigenem Ausgang.
-- **IF**: eine Bedingung (dann / sonst) oder ein manueller Ein/Aus-Schalter wie ein Kill-Switch.
-- **Gruppe**: mehrere Ausgänge als einer: der schnellste, der erste, der geht, oder ein gewählter.
-- **via**: die eigene Verbindung eines Ausgangs läuft über einen anderen Ausgang (Kette).
-- **Durchleitung** und **Funkpaar**: ordnen nur die Linien.
+## Den ersten Proxy anlegen
 
-## Tasten auf der Fläche
+- Füge auf der **Leinwand** einen Eingang (z. B. SOCKS5) und einen Ausgang (z. B. Shadowsocks) hinzu.
+- Ziehe vom Ausgangs-Pin des Eingangs zum Eingangs-Pin des Ausgangs. Doppelklick auf einen Block öffnet den Editor.
+- Starte die Karte mit dem Häkchen **Ausführen** am Eingang oder per Klick im Tray-Menü. Die Karte zeigt Startet / Läuft / Fehler (mit Grund).
+- **Verbindung prüfen** im Editor testet die aktuellen, nicht gespeicherten Einstellungen: Es verbindet sich mit einer HTTPS-Seite und prüft, ob sich der Eingangs-Port öffnen lässt.
+- Hast du einen Server-Link, füge ihn im Editor ein oder lege einen Block direkt aus der Zwischenablage an (siehe Teilen-Links im Tab **Blocktypen**).
+
+## In einer App verwenden
+
+- Rechtsklick auf einen Eingang → **Adresse/Link für Clients kopieren** und in die Proxy-Einstellung der App eintragen.
+- Die Adresse lautet `127.0.0.1:Port`. Trage sie in Browser oder Spiele-Launcher als SOCKS5 oder HTTP ein.
+- Für Programme ohne Proxy-Einstellung (SSH, Remotedesktop usw.) verbindet ein **Portweiterleitungs**-Eingang eine feste Adresse und einen Port für sie.
+- Um alle Apps auf einmal zu erfassen, nimm einen **TUN**-Eingang (braucht Administratorrechte, siehe Tab **Blocktypen**).
+
+## Für den ganzen PC verwenden
+
+Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er läuft, ist er der Windows-Systemproxy. Die ursprüngliche Einstellung wird gesichert und beim Ausschalten, Beenden oder nach einem Absturz wiederhergestellt. Du kannst auch in der PC-Leiste der Listenseite **Vorheriges wiederherstellen** drücken. macOS (networksetup) und Linux (GNOME, KDE) funktionieren ebenfalls.
+
+## Auf Handys und anderen PCs verwenden
+
+- Bei Eingängen als Shadowsocks-, Hysteria2- oder WireGuard-Server: Rechtsklick → Link kopieren und in der App auf dem Handy oder PC eintragen. Bei WireGuard speicherst oder kopierst du je Gerät eine `.conf`.
+- Mit der Adresse `0.0.0.0` können andere PCs zugreifen. Schalte immer die Benutzer-Authentifizierung ein und prüfe die Firewall. Ein offener Proxy ohne Authentifizierung erzeugt eine Warnung im Protokoll.
+- Für Zugriff aus dem Internet leitest du den Port (UDP bei WireGuard und Hysteria2) im Router auf diesen PC weiter.
+
+## Startseite und App-Hauptschalter
+
+- Die Startseite hat einen großen **App-Hauptschalter (Kill-Switch)**. Aus: Jede laufende Karte lässt den Port offen, lehnt aber alle Verbindungen ab und trennt offene. Wieder an: Der Verkehr fließt sofort ohne Neustart. Jede Karte behält ihren eigenen Ein/Aus-Zustand, und die Einstellung bleibt nach einem Neustart erhalten.
+- Du siehst laufende und fehlerhafte Karten, die aktuelle Download- und Upload-Geschwindigkeit mit Summen und den Zustand der Direktleitung-VMs.
+- Derselbe Schalter ist im Tray-Menü und im Tray-Statusfenster.
+
+## Tray und Schließen
+
+- X blendet nur das Fenster aus, die Proxys laufen im Tray weiter. Beenden geht über das Tray-Menü (was X tut, lässt sich in den Einstellungen ändern).
+- **Linksklick** auf das Tray-Symbol öffnet das Statusfenster: App-Hauptschalter, laufende Proxys, aktuelle Geschwindigkeit, Verbindungszahlen und ein 60-Sekunden-Diagramm. Im Tab Schalter bedienst du IF-Schalter, im Tab Gruppen änderst du das Mitglied einer selbst gewählten Gruppe.
+- Das **Rechtsklick**-Menü enthält Fenster öffnen, Protokoll, die Kartenliste (Klick = starten/stoppen), Alle stoppen, IF-Schalter, Gruppenmitglieder, PC-Proxy ausschalten, Neustart und Beenden.
+- Wird die App ein zweites Mal gestartet, erscheint das bereits offene Fenster. Mit `--hidden` startet sie nur im Tray.
+
+# Leinwand
+
+## Verbinden und bearbeiten
+
+- Füge über das obere Menü Blöcke jeder Art hinzu. Ziehe den Ausgangs-Pin eines Blocks auf den Eingangs-Pin eines anderen, um sie zu verbinden.
+- Doppelklick bearbeitet einen Block, das Mausrad zoomt, Umschalt+Mausrad oder eine horizontale Geste verschiebt die Ansicht.
+- Rechtsklick-Menü eines Blocks: Bearbeiten, Umbenennen, Duplizieren, Löschen, Adresse/Link für Clients kopieren, Als PC-Proxy verwenden, Gruppenmitglied wählen, IF-Schalter, Blockfarbe u. a.
+- Ein Block zeigt eine Infozeile, Portnamen, Chips (Ausführen / Mit der App starten / Automatisch neu starten) und ein Latenz-Abzeichen.
+
+## Mit Linien arbeiten
+
+- Ein Klick auf einen Eingangs-Pin nimmt dessen Linie auf. **Fasse die Linie selbst und ziehe**, um nur diese Linie an einen anderen Pin zu verschieben. Ein Pin darf mehrere Linien haben.
+- Das Ende, das näher an der gegriffenen Stelle liegt, bewegt sich. Greifst du nah am Ausgangsende, lässt sie sich an einen anderen Ausgang legen.
+- Auf einer leeren Stelle losgelassen, wird die Linie getrennt. Ein einfacher Klick wählt sie aus.
+- Linien werden mit dem Verkehr pro Sekunde dicker, und Punkte fließen entlang von Linien mit Verkehr. Eine Linie zu Block zeigt für jede blockierte Verbindung einen Impuls.
+- Rechtsklick auf eine Verbindungszeile im Protokoll → **Pfad auf der Leinwand zeigen** hebt den Weg dieser Verbindung hervor.
+
+## Blöcke gruppieren
+
+- Wähle mehrere Blöcke und gruppiere sie, um ihnen Namen und Farbe zu geben. Eingeklappt wird die Gruppe zu einem Stellvertreter-Block (Ausklapp-Knopf oder Doppelklick).
+- Füge Ports mit **Eingangsport hinzufügen / Ausgangsport hinzufügen** in der Gruppenkopfzeile hinzu. Beim Gruppieren entsteht für jede Linie, die die Grenze kreuzt, ein Port. Ein Port ist eine Durchleitung mit einer Spur und kostet zur Laufzeit nichts.
+- Rechtsklick auf den Gruppenkasten oder eine eingeklappte Gruppe: Umbenennen, Farbe, Ein-/Ausklappen, Einstellungen (Portreihenfolge, Löschen) und Gruppierung auflösen. Beim Auflösen bleiben Linien, die durch Ports liefen, verbunden.
+- Überlappende Blöcke: Der gewählte kommt nach oben. Wählst du einen Block in einer Gruppe, kommt die ganze Gruppe nach oben.
+
+## Farben und Infos
+
+- Rechtsklick → **Blockfarbe** ändert die Farbe mehrerer Blöcke auf einmal. Gruppen haben eine Farbe, Linien ebenfalls (je Router- oder IF-Ausgang eine andere; Durchleitungs- und Funk-Linien mischen die ankommende Farbe).
+- Durchleitungs-Spuren und Gruppenports legen die Farbe ihrer ausgehenden Linie über den Farbpunkt im Chip fest.
+- Das Latenz-Abzeichen wird für den gewählten Block oder für alle gemessen.
+
+## Tastenkürzel der Leinwand
 
 | Taste | Aktion |
 |---|---|
-| Strg+Z / Strg+Y | Rückgängig / Wiederholen |
+| Strg+Z / Strg+Y (Strg+Umschalt+Z) | Rückgängig / Wiederholen |
 | F2 · Strg+D · Entf | Umbenennen · Duplizieren · Löschen |
-| ← → | Block davor / danach entlang der Linien |
-| ↑ ↓ | Block darüber / darunter (nach ← → die andere Wahl, wenn es mehrere gibt) |
+| ← → | Der Block davor / danach entlang der Verbindungen |
+| ↑ ↓ | Der Block darüber / darunter (oder ein anderer Zweig nach ← →) |
+| Strg+0 | Ansicht einpassen |
+| Umschalt+Mausrad | Seitlich verschieben |
+| Linie greifen und ziehen | Nur diese Linie an einen anderen Pin legen (auf leerer Stelle trennen) |
 
-## Direktleitung
+# Blocktypen
 
-Auch wenn ein VPN auf dem ganzen PC läuft, geht ein Block außerhalb davon hinaus, wenn seine **Netzwerkschnittstelle** auf **Direktleitung** steht. Eine kleine Hyper-V-VM, die direkt mit einer Netzwerkkarte verbunden ist, überträgt diesen Verkehr (**Einstellungen > Direktleitung**: Netzwerkkarte, Speicher, Adresse; **Erstellen** fragt zuerst nach deiner Zustimmung). Windows: Hyper-V (Pro, Enterprise oder Education). Linux: keine VM, ein Netzwerk-Namespace (`ip` und root über pkexec). macOS (Apple Silicon): noch nicht auf einem Mac ausprobiert.
+## Eingangs-Blöcke
 
-Dieser Verkehr zeigt deine echte IP-Adresse, und Kill-Switch und DNS-Schutz des VPN gelten dafür nicht; bei einem Firmen- oder Schul-VPN kann das gegen deren Regeln verstoßen. Für die Folgen des Einschaltens bist du verantwortlich.
+| Typ | Beschreibung |
+|---|---|
+| SOCKS5 | Optional Benutzername / Passwort |
+| SOCKS4 / 4a | Keine Authentifizierung, daher nur auf diesem PC verwenden |
+| HTTP | Optionale Authentifizierung. Kann der System-Proxy des PCs sein |
+| HTTPS | HTTP-Proxy über TLS. Zertifikat angeben oder automatisch erzeugen (Clients müssen die Prüfung überspringen) |
+| Shadowsocks-Server | 2022 (blake3) und AEAD-Chiffren, Passwort-Generator, Teilen-Link |
+| Hysteria2-Server | Passwort, Salamander-Verschleierung, Tempolimit je Client. Bei Öffnung nach außen nutzt er zusätzlich den offiziellen Hysteria2-Core und ProxyDocks Auth-Server (Sperren, Limits je IP) |
+| WireGuard-Server | Serverschlüssel, Geräte hinzufügen (Schlüssel und Adresse automatisch), je Gerät `.conf` speichern oder kopieren. Tunnelnetz und die Adresse, unter der Geräte verbinden, festlegen |
+| Portweiterleitung | TCP / UDP / beides, an eine gewählte Adresse:Port |
+| DNS-Server | Ein DNS-Server für andere Geräte oder diesen PC (UDP und TCP, standardmäßig Port 53). Antwortet aus Servern, Regeln und Einträgen des verbundenen DNS-Blocks, sonst aus dem DNS des PCs |
+| TUN | Verkehr aller Apps. Stack mixed / system / gvisor, Strict Route, Fake-IP-DNS, Programmregeln |
 
-## Direktleitung (Windows)
+## Eingangs-Einstellungen
 
-Auch wenn ein VPN auf dem ganzen PC läuft, geht ein Block außerhalb davon hinaus, wenn seine **Netzwerkschnittstelle** auf **Direktleitung** steht. Eine kleine Hyper-V-VM, die direkt mit einer Netzwerkkarte verbunden ist, überträgt diesen Verkehr (**Einstellungen > Direktleitung**: Netzwerkkarte, Speicher, Adresse; **Erstellen** fragt zuerst nach deiner Zustimmung). Benötigt Windows Pro, Enterprise oder Education mit eingeschaltetem Hyper-V.
+- **Mit der App starten** und **Automatisch neu starten** (stoppt er oder startet nicht, versucht er es nach 3 s erneut, dann seltener, bis zu jeder Minute).
+- **Adresse · Port**: `127.0.0.1` = nur dieser PC, `0.0.0.0` = auch andere PCs. **Verfügbarkeit prüfen** zeigt, ob der Port frei ist.
+- **Lokale Einstellungen (Überschreibungen)**: erlaubte Domains, privates Netz blockieren, Leerlauf-Zeitlimit, Verbindungen protokollieren, Details zum Verbindungsende protokollieren, DNS-Server, DNS über den Ausgang. Wenn du „Global verwenden“ abwählst, hat nur diese Karte einen eigenen Wert. Die Vorgaben stammen aus den Proxy-Standards in den **Einstellungen**.
+- **TUN** braucht Administratorrechte: eine UAC-Abfrage unter Windows, ein Passwort unter macOS und Linux. **Strict Route** stoppt auch Verkehr, der das TUN umgehen will, kann aber unter Windows IPv6 stören; schalte es nur bei Bedarf ein. **Fake-IP-DNS** gibt Apps Platzhalteradressen (198.18.x.x) und löst den echten Namen dort auf, wo der Verkehr hinausgeht, damit keine Namen durchsickern.
 
-Dieser Verkehr zeigt deine echte IP-Adresse, und Kill-Switch und DNS-Schutz des VPN gelten dafür nicht; bei einem Firmen- oder Schul-VPN kann das gegen deren Regeln verstoßen. Für die Folgen des Einschaltens bist du verantwortlich.
+## Ausgangs-Blöcke
 
-## Andere PCs
+| Typ | Beschreibung |
+|---|---|
+| Direct | Direkt von diesem PC verbinden. Quelladresse, Netzwerkschnittstelle, IP-Version (automatisch misst je Seite IPv4 und IPv6 und nimmt die schnellere zuerst / IPv4 zuerst / IPv6 zuerst / nur IPv4 / nur IPv6) |
+| HTTP / HTTPS / SOCKS4 / SOCKS5 | Ein vorgelagerter Proxy mit optionalem Konto |
+| Shadowsocks | 2022 und AEAD-Chiffren. Plugins obfs / v2ray-plugin (Websocket) / ShadowTLS (v1, v2, v3) |
+| Hysteria2 | SNI, Zertifikatsprüfung oder Pinning, Salamander, Brutal (deine echte Leitungsgeschwindigkeit als Up/Down in Mbit/s, 0 = automatisch BBR), Port-Hopping (z. B. 20000-30000, mit Intervall in Sekunden) |
+| Hysteria (v1) | Auth-String, Verschleierung, Up/Down in Mbit/s (beides nötig), nur UDP-Protokoll |
+| WireGuard | Userspace-Tunnel. Privater Schlüssel, Adresse, öffentlicher Serverschlüssel, Preshared Key, Allowed IPs, MTU, Keepalive. `.conf` importieren |
+| VLESS | Sicherheit none / TLS / REALITY (öffentlicher Schlüssel, Short ID, SNI), Flow `xtls-rprx-vision`, Transport tcp / ws / grpc / httpupgrade / http / quic, uTLS-Fingerabdruck |
+| VMess | Chiffre, alterId (0 = aktuelle Server), TLS, dieselben Transporte |
+| Trojan | Passwort, TLS, dieselben Transporte |
+| AnyTLS | Passwort, TLS (SNI, Prüfung, uTLS-Fingerabdruck) |
+| TUIC | v5, Überlastkontrolle bbr / cubic / new_reno, UDP-Relay native / quic |
+| Abo | Eine Abo-URL ist ein Block. Server selbst wählen (select) oder den schnellsten automatisch (auto). Automatische Aktualisierung, Verbrauch und Ablauf werden angezeigt |
+| Gruppe | Mehrere Ausgänge als einer (siehe Tab **Routing und Gruppen**) |
+| Block | Ein Ausgang, der Verbindungen ablehnt (siehe die Ablehnungsarten unten) |
 
-Setze die Adresse des Eingangs auf `0.0.0.0` und schalte ein Passwort ein. Unter Windows steht die Firewall-Regel in den **Einstellungen**.
+## Ausgangs-Einstellungen
 
-## Schließen
+- **Über**: Die eigene Verbindung dieses Ausgangs läuft über einen anderen Ausgang (eine Kette). Du kannst sie auch auf der Leinwand verbinden.
+- **Netzwerkschnittstelle**: Über eine bestimmte Netzwerkkarte hinausgehen (Tailscale, WireGuard, VPN-App, WLAN ...), ohne die Routen des PCs zu ändern. Mit **Direktleitung** geht es über eine VM hinaus (siehe Tab **Direktleitung**).
+- **SNI**: **Vom Server erkennen** liest das Zertifikat des Servers, trägt die SNI ein und zeigt den SHA-256-Fingerabdruck. Nützlich bei Verbindung per IP oder zu Servern, die den Namen prüfen (etwa der offizielle Hysteria2).
+- **Zertifikat-Fingerabdruck anheften**: Nur ein Zertifikat mit diesem Fingerabdruck wird akzeptiert. Bei einem Server mit selbstsigniertem Zertifikat schaltest du die Prüfung aus und heftest den Fingerabdruck an.
+- **Verbindung prüfen**: Verbindet sich mit den aktuellen, nicht gespeicherten Einstellungen über diesen Ausgang mit einer HTTPS-Seite.
 
-X blendet nur das Fenster aus; die Proxys laufen im Tray weiter. Beenden über das Tray-Menü.
+## Teilen-Links und Abos
+
+- **Teilen-Links**: `ss://` (SIP002 und altes Base64, mit Plugin), `vless://`, `vmess://`, `trojan://`, `anytls://`, `tuic://`, `hysteria2://` und `hy2://` (mit Salamander und Port-Hopping), `hysteria://`, `socks://` und `socks5://`, `http://` und `https://`. Nur Adressen mit Port und ohne Pfad werden als Proxy gelesen (eine Webseiten-Adresse nicht).
+- Du kannst einen Block aus der Zwischenablage anlegen, einen Link im Editor einfügen und den Link eines Server-Eingangs kopieren. WireGuard importiert eine `.conf`-Datei (den ersten Peer).
+- **Abo**: die Adresse einer Serverliste deines Anbieters. ProxyDock liest eine Liste von Teilen-Links (Klartext oder Base64) und Clash-YAML (ss, vmess, vless+REALITY, trojan, anytls, hysteria2, hysteria, tuic, socks5, http, wireguard). Nicht unterstützte Einträge werden übersprungen.
+- **Abrufen als**: Schickt ein Anbieter verschiedenen Apps verschiedene Listen, wähle ProxyDock / Clash / v2rayN. Kommt die Liste leer zurück, probiere Clash.
+- Adresse und Server werden verschlüsselt gespeichert, daher startet es auch offline. Verbrauch und Ablauf, die der Anbieter meldet, stehen am Block. Der Modus „schnellster Server“ misst die Server alle paar Minuten und meidet ausgefallene.
+
+## Ablehnungsarten
+
+Ein Block-Block wählt, **wie abgelehnt wird**.
+
+| Art | Wirkung |
+|---|---|
+| Verbindung: ablehnen / verwerfen / schließen / offen halten | TCP-RST und UDP-ICMP-Ablehnung / keine Antwort / TCP-FIN / Tarpit (bis zu 15 Minuten) |
+| DNS (TUN-Karten, nur Domain- und Geosite-Bedingungen) | Name existiert nicht (NXDOMAIN) / Nulladresse (0.0.0.0, ::) |
+| TLS | TLS-Alert (Art wählbar) / ein eigenes selbstsigniertes Zertifikat je Name (Zertifikatsfehler) |
+| HTTP | Statuscode (403, 404, 410, 451, 503) / leere Seite (200) |
+
+## Funktionen, die die sing-box-Engine brauchen
+
+Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Netzwerkschnittstelle wählen, Salamander, Fake-IP-DNS bei TUN, DNS-Server wählen (DoT, DoH, DoQ, HTTP/3), Zertifikat-Fingerabdruck anheften (ab sing-box 1.15). Ein nach außen offener Hysteria2-Server nutzt zusätzlich den offiziellen Hysteria2-Core. Beides liegt dem Release bei.
+
+# Routing und Gruppen
+
+## Router
+
+- Regeln werden von oben geprüft, und **die erste Übereinstimmung gilt**. Ohne Treffer geht der Verkehr zum **Standard**-Ausgang. Jede Regel hat ihren eigenen Ausgang: einen Ausgangs-Block, Block oder einen anderen Router.
+- **Bedingungen**: Domain (mit Subdomains / exakt / Stichwort), IP oder Bereich, GeoIP-Land (`kr, jp, us`), Geosite-Kategorie (`google, netflix, category-ads-all`), Zielport (`443, 8000-9000`), Programmname (`chrome.exe`), privates Netz.
+- In einer Regel genügt eine der Adressbedingungen (Domain, IP, GeoIP, Geosite, privates Netz); Port und Programm müssen zusätzlich passen. Mehrere Werte trennst du mit Kommas.
+- Die Ansicht **Einfach** zeigt eine Zeile je Bedingung, mit Programmauswahl und Vorlagen (Werbung und Tracker → Block, lokales Netz → Direct, Seiten eines Landes usw.). **Erweitert** zeigt alle Felder.
+- Programmregeln gelten für Verbindungen von diesem PC. ProxyDock lädt die GeoIP- und Geosite-Regeldateien selbst herunter und aktualisiert sie täglich; klappt das nicht, bleibt die vorherige Kopie.
+
+## IF
+
+- Eine Bedingung teilt den Verkehr in **then / else**.
+- Im Modus **manueller Schalter** gibt es keine Bedingung: Eingeschaltet geht alles nach then, ausgeschaltet nach else. Das ergibt einen praktischen Kill-Switch. Du schaltest ihn am Block, an der Listenkarte oder im Tray-Menü und Statusfenster.
+
+## Gruppe
+
+- **auto**: nutzt das schnellste Mitglied. Du legst Testadresse, Intervall (10 bis 3600 s) und Toleranz (0 bis 5000 ms) fest. Es wechselt nur, wenn ein anderes Mitglied um mehr als die Toleranz schneller ist.
+- **failover**: nutzt das erste funktionierende Mitglied. Fällt es aus, geht es zum nächsten und bleibt dort, bis auch dieses ausfällt.
+- **select**: nutzt das Mitglied, das du wählst. Du wechselst es im Editor, im Rechtsklick-Menü des Blocks oder im Tray (laufende Karten starten neu).
+- Wähle die Mitglieder im Editor oder verbinde sie auf der Leinwand mit dem Ausgang **members** der Gruppe. Eine Gruppe ohne Mitglieder ist ein Fehler. Es gibt keine Lastverteilung.
+
+## DNS-Block
+
+- Er sitzt direkt hinter einer Karte (Karte → DNS → Router oder Ausgang). Die durchlaufenden Karten lösen Namen mit diesem Block statt mit ihren eigenen DNS-Einstellungen auf, und ihr Verkehr läuft einfach weiter. Hinter einem Router oder Ausgang bewirkt er nichts.
+- **Server**: einfach (UDP), TCP, DoT (`tls://`), DoH (`https://`), DoQ (`quic://`), HTTP/3 (`h3://`), `local` (DNS des PCs). Je Server wählst du den Ausgang, über den gefragt wird (z. B. Firmen-DNS über das Firmen-VPN), den Standardserver, gleichzeitiges Fragen aller (Race, bis zu 5) und die Adressfamilie.
+- **Regeln**: von oben nach Domain, Suffix, Stichwort oder Geosite schauen und einen anderen Server fragen oder mit „Name existiert nicht“ (NXDOMAIN) oder einer Nulladresse (0.0.0.0) antworten.
+- **Einträge**: feste A-, AAAA-, CNAME- und TXT-Antworten wie in einer hosts-Datei. `*.name` gilt für alle Namen darunter.
+- Eine TUN-Karte beantwortet die DNS-Anfragen der Apps selbst. Ein DNS-Server-Eingang lässt sich ebenfalls mit diesem Block verbinden.
+
+## Ketten (Über) und UDP
+
+- Wähle bei einem Ausgang **Über**, und seine Verbindung läuft über einen anderen Ausgang (z. B. über einen Firmen-Proxy zu einem Shadowsocks-Server). UDP funktioniert über eine Kette, ebenso ein Doppel-VPN (WireGuard in WireGuard).
+- Hysteria und Hysteria2 nutzen QUIC (UDP) und **können nicht über einen anderen Ausgang laufen**.
+- WireGuard und TUIC brauchen UDP und können daher nicht über einen HTTP-, HTTPS- oder SOCKS4-Proxy oder Direct laufen. Darüber laufen können sie über: Shadowsocks, Hysteria, Hysteria2, WireGuard, SOCKS5, VLESS, VMess, Trojan, TUIC und Abos.
+- Direct beendet eine Kette, und keine Kette läuft über eine Gruppe. Der Editor und die Prüfungen melden unpassende Kombinationen als Fehler.
+
+## Durchleitung und Funk-Paare
+
+- Eine **Durchleitung** ist ein Kasten, der Verdrahtung aufräumt. Du legst die Zahl der Eingänge und Ausgänge (Spuren) fest und bearbeitest die innere Verdrahtung als **Gerade** oder **Geroutet** (Spuren frei verdrahten). Jede Spur hat einen Namens-Chip (Doppelklick zum Umbenennen); eingeklappt ist sie ein kleiner Block, aber die inneren Linien bleiben sichtbar.
+- Ein **Funk-Paar** verbindet zwei entfernte Blöcke ohne Linie. Eingangs- und Ausgangsblock tragen dieselbe Paarnummer.
+- Beides kostet zur Laufzeit nichts; es räumt nur die Wege auf.
+
+# Protokoll, Statistik und Verbindungstest
+
+## Protokoll
+
+- Farben nach Stufe, Filter nach Karte und Stufe, Suche (Strg+F), Kopieren und Leeren.
+- Zeilen auswählen: Klick, Umschalt- oder Strg+Klick, Ziehen, Umschalt+↑↓, Pos1 / Ende, Strg+A. Strg+C oder Rechtsklick [Kopieren] kopiert nur die gewählten Zeilen, bei keiner Auswahl alle sichtbaren. Esc hebt die Auswahl auf.
+- Verbindungsanfang und -ende werden protokolliert (am Ende Bytes und Zeit), und eine blockierte Verbindung nennt den Grund: außerhalb der Erlaubnisliste, privates Netz, gesperrte IP, eigener Port, Routerregel, ProxyDock aus.
+- Rechtsklick auf eine Verbindungszeile → **Pfad auf der Leinwand zeigen**, um ihren Weg auf der Leinwand zu sehen.
+
+## Protokolldateien und Ereignisprotokoll
+
+- **In Datei speichern** beginnt alle 2 MB eine neue Datei und behält 3 Sicherungen. **Adressen in gespeicherten Protokollen verbergen** lässt vom Anfang öffentlicher IPs und statt Seitennamen einen kurzen Code übrig (dieselbe Seite bekommt immer denselben Code). Der Bildschirm zeigt weiterhin alles.
+- Das **Ereignisprotokoll** ist immer an. Es hält nur Fehler-, Warn-, Einstellungs- und Infozeilen in einer Datei pro Tag (`events-JJJJ-MM-TT.log`) 7 Tage lang: warum eine Karte stoppte oder neu startete, automatische Neustarts und Zustandsänderungen der Direktleitung-VMs.
+- Protokollordner öffnen, die Größe gespeicherter Protokolle und [Protokolldateien löschen] findest du unter **Einstellungen > Protokolle**. Die tägliche Protokollsicherung steht im Tab **Einstellungen und Backup**.
+
+## Statistik
+
+- Sechs Kacheln: aktive TCP und UDP, Verbindungen gesamt, Download, Upload, blockiert / fehlgeschlagen.
+- Ein 60-Sekunden-Diagramm als Summe / je Proxy / je Ausgang. Die Skala zeigt Geschwindigkeiten, und beim Darüberfahren siehst du den Wert jeder Linie für diese Sekunde.
+- Rechtsklick auf das Diagramm: Werte kopieren (Tabelle pro Sekunde), Aktualisierungsrate (1, 2, 5 s, Pause), Diagramm leeren.
+
+## Verbindungstest
+
+- Er testet 21 Standardseiten und deine eigenen Seiten (bis zu 30), sechs gleichzeitig.
+- Ein Wasserfall nach Schritten (TCP, TLS, erstes Byte) zeigt, welcher Schritt langsam ist, mit Sortierung und Scrollen.
+- Es ist der schnellste Weg zu sehen, dass eine Karte oder ein Ausgang wirklich hinauskommt.
+
+## Latenz
+
+Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für alle Ausgänge gemessen. Abos und auto-Gruppen messen ihre Server selbst und wählen den schnelleren.
+
+# Einstellungen und Backup
+
+## Die Einstellungsseite
+
+Die Einstellungen sind eine Liste von Kategorien: Proxy-Standards / System / Anzeige / Engine / Protokolle / Backup / Updates / Direktleitung. Darunter folgen Anleitung (diese Hilfe), Info und Lizenzen. Änderst du etwas, erscheint unten eine Übernehmen-Leiste: [Übernehmen] oder Strg+S speichert, Abbrechen macht rückgängig. Versuchst du ohne Übernehmen auf eine andere Seite zu wechseln, wackelt die Leiste, wird rot, und die Seite bleibt.
+
+## Proxy-Standards
+
+- **Erlaubte Domains** (`*` = alle, `*.example.com` = inklusive Subdomains), **privates Netz blockieren** (private IPs, localhost) und **Leerlauf-Zeitlimit**.
+- **Verbindungen protokollieren**, **Details zum Verbindungsende protokollieren**, **DNS-Server** (mehrere durch Komma getrennt) und **DNS über den Ausgang**.
+- Jede Karte kann sie mit ihren lokalen Einstellungen im Editor überschreiben.
+
+## System
+
+- **Beim Anmelden starten** und **Startmeldung ausblenden** (unter Windows startet es mit `--hidden`).
+- **Als Administrator ausführen** (Windows): Ab dem nächsten Start öffnet sich über UAC genau eine erhöhte Kopie. Lehnst du UAC ab, läuft es ohne Administratorrechte weiter, und das Protokoll bekommt eine Warnung.
+- **Windows-Firewall**, Zugriff von außen blockieren: Schaltet eine Regel ein oder aus, die Verbindungen anderer PCs zu ProxyDock, sing-box und Hysteria blockiert (UAC). Derselbe PC (127.0.0.1) funktioniert weiter.
+
+## Anzeige
+
+Sprache (8), Design (System / hell / dunkel), Designfarbe (App-Standard / Systemakzent / Vorgabe / eigene), App-Skalierung, Textgröße, UI-Schrift und Protokollschrift.
+
+## Engine
+
+Zeigt die Version des mitgelieferten sing-box. **Neuestes sing-box verwenden** (experimentell) lädt die neueste Version im Hintergrund herunter.
+
+## Protokolle
+
+Protokoll-Textgröße, in Datei speichern, Adressen in gespeicherten Protokollen verbergen, die Größe gespeicherter Protokolle und deren Löschen sowie das Öffnen des Protokollordners. Du kannst die Protokolle **einmal täglich als tar.xz sichern** lassen; lege fest, wie lange sie aufbewahrt werden (Tage, Monate, Jahre), und ältere Sicherungen werden automatisch gelöscht.
+
+## Backup
+
+- **Manuelles Backup**: Speichert alle Blöcke, Karten und Einstellungen in einer Datei (JSON); [Öffnen] stellt sie wieder her. Das Wiederherstellen fragt vorher nach, und mit Strg+Z kommen die Blöcke zurück. Eine Datei, die keine ProxyDock-Einstellungsdatei ist, ergibt „Keine ProxyDock-Einstellungsdatei“ und ändert nichts.
+- **Automatisches Backup**: Speichert deine Einstellungen im festgelegten Intervall selbst.
+- Backup-Dateien sind standardmäßig **mit DPAPI gesperrt** (sie öffnen sich nur für dieses Windows-Benutzerkonto), sodass Passwörter nicht im Klartext hinausgehen. Für ein Backup, das du auf einem anderen PC nutzen willst, schalte den Schalter **Klartext** ein. Die Datei enthält dann die Passwörter unverändert, bewahre sie also sorgfältig auf.
+- Stellst du auf einem anderen PC wieder her, werden die Passwörter auf diesem PC neu verschlüsselt.
+
+## Updates
+
+**Beim Start nach Updates suchen** (einmal täglich, sendet nur die App-Version) und die Schaltfläche **Jetzt prüfen**. Eine neue Version wird für diesen PC heruntergeladen, mit SHA256SUMS geprüft und installiert. Das geht nur von einer installierten Kopie, und das Installationsprogramm schließt ein laufendes ProxyDock, bevor es Dateien ändert. Läuft es als Administrator, wirst du gefragt, ob es beendet werden soll.
+
+## Titelleiste
+
+Windows 11 nutzt eine eigene einzeilige Titelleiste (Windows 10 behält die normale). Fahre mit der Maus über die Titelleiste, um einen **Transparenz-Regler** einzublenden, der das Fenster durchsichtig macht; eine **Pin**-Schaltfläche hält das Fenster immer im Vordergrund. Die Fensterposition wird gemerkt, und in schmalen Fenstern behalten Schaltflächen nur ihre Symbole.
+
+## Sicherheitsfunktionen
+
+- Sie verhindert die Endlosschleife, in der eine Karte sich mit ihrem eigenen Port verbindet.
+- Authentifizierungsfehler werden aufgezeichnet, eine IP, die immer wieder scheitert, wird eine Weile gesperrt, und Verbindungen je IP sind begrenzt.
+- TCP-Verbindungen ohne Daten während der Leerlaufzeit werden geschlossen.
+- Passwörter, Schlüssel und Abo-Adressen werden verschlüsselt gespeichert (Windows DPAPI, macOS-Schlüsselbund, Linux Secret Service oder eine Schlüsseldatei im Einstellungsordner, falls es sonst keinen Ort gibt). Die Konfigurationsdatei der Engine existiert nur, solange sie läuft.
+
+# Direktleitung
+
+## Wofür sie gedacht ist
+
+Selbst wenn ein VPN, TUN oder eine andere App das gesamte Netz des PCs hält, schickt die **Netzwerkschnittstelle** **Direktleitung** an einem Block nur diesen Block direkt über die Netzwerkkarte hinaus. Du musst die Split-Tunnel-Einstellungen des VPNs nicht anfassen.
+
+## So benutzt du sie
+
+- Füge unter **Einstellungen > Direktleitung** eine VM mit Namen hinzu, wähle ihre Netzwerkkarte (kabelgebunden / WLAN), Speicher (200 bis 2048 MB) und Adresse (DHCP oder feste Adresse, Gateway und DNS) und drücke **Erstellen**. Beim ersten Erstellen und beim Wechsel der Netzwerkkarte erscheint eine Warnung; du musst das Kästchen zur Übernahme der Verantwortung ankreuzen, bevor [Erstellen] funktioniert.
+- Wähle dann „Direktleitung (Name)“ als Netzwerkschnittstelle eines Ausgangs-Blocks. Der Editor zeigt eine ⚠-Warnung, dass deine echte IP offenliegt.
+- Du kannst mehrere VMs haben. Beim Löschen verschwinden die VM und der virtuelle Switch, den ProxyDock dafür angelegt hat.
+
+## VM-Einstellungen und Zustand
+
+- **Ein-Schalter**: Aus stoppt die VM und die Karten, die sie nutzen. Eine Karte kann keine ausgeschaltete VM nutzen.
+- **VM weiterlaufen lassen**: Aus, stoppt die VM, wenn die letzte Karte, die sie nutzt, stoppt; an, läuft sie weiter, und beim App-Start werden eingeschaltete VMs gestartet.
+- **Zustandsüberwachung**: Gesund / Instabil / Netzwerkkarte nicht verbunden / Keine Adresse vom Router / Gateway antwortet nicht / VM antwortet nicht, mit Laufzeit, letzten Fehlern und Zahl der Wiederherstellungen. **Jetzt prüfen** testet sofort.
+- **Automatische Wiederherstellung**: Ist das Internet nicht erreichbar, fordert sie die Adresse erneut an, und scheitert das, startet sie die VM neu (höchstens 3-mal pro Stunde, die Karten laufen weiter).
+- **Höchstgeschwindigkeit** (Windows): ein Tempolimit auf der Netzwerkkarte der VM, sofort wirksam.
+- Ein Admin-Helfer holt sich einmal pro Lauf die Berechtigung, erstellt die VM und verbindet sie mit einem 127.0.0.1-Port. Das SOCKS5 in der VM hat ein zufälliges Konto, das sich bei jedem Start ändert, sodass kein anderes Programm auf dem PC diesen Weg nutzen kann. Das VM-Image wird beim ersten Mal aus dem Release geladen und mit SHA256SUMS geprüft.
+
+## Nach Plattform
+
+| Plattform | Funktionsweise |
+|---|---|
+| Windows | Eine winzige Linux-VM an einem Hyper-V-Bridge-Switch (Pro / Enterprise / Education). Braucht Administratorrechte |
+| Linux | Keine VM: ein Netzwerk-Namespace (macvlan, bei WLAN ipvlan). Braucht `ip` (iproute2) und pkexec. Nur in einem Container getestet |
+| macOS (Apple Silicon) | Eine Virtualization.framework-VM. Noch nicht auf einem echten Mac getestet |
+
+## Hinweise
+
+- Dieser Verkehr zeigt deine echte IP-Adresse, und Kill-Switch und DNS-Schutz des VPNs greifen nicht. Bei einem Firmen- oder Schul-VPN kann das gegen deren Regeln verstoßen; du bist für die Folgen des Einschaltens verantwortlich.
+- Eine VM erscheint im Router als neues Gerät (eigene MAC und IP). Ein Anbieter, der pro Anschluss nur eine Adresse vergibt, vergibt ihr womöglich keine.
+
+# Fehlerbehebung
+
+## Häufige Probleme
+
+| Problem | Was zu prüfen ist |
+|---|---|
+| Eine Karte startet nicht | Lies den Fehlergrund an der Karte und prüfe mit **Verfügbarkeit prüfen**, ob der Port schon belegt ist. Bei ausgeschaltetem automatischem Neustart scheitert sie einmal und stoppt. Das Ereignisprotokoll hält den Grund fest |
+| Es verbindet, aber keine Seite öffnet sich | Ist der App-Hauptschalter auf der Startseite aus (das Protokoll sagt „Blockiert (ProxyDock aus)“)? Prüfe erlaubte Domains, privates Netz blockieren und die Router-Regeln |
+| Andere PCs können nicht verbinden | Lautet die Adresse `0.0.0.0` und nicht `127.0.0.1`? Ist in der Windows-Firewall „Zugriff von außen blockieren“ an? Leitet der Router den Port weiter? |
+| Fehler bei Servername oder Zertifikat | Prüfe die SNI im Editor und drücke **Vom Server erkennen**. Bei einem selbstsignierten Server heftest du den Fingerabdruck an |
+| Ein Abo lädt keine Server | Stelle „Abrufen als“ auf Clash oder v2rayN. Nicht unterstützte Einträge werden übersprungen |
+| Eine Kette zeigt einen Fehler | Hysteria und Hysteria2 können nicht über einen anderen Ausgang laufen; WireGuard und TUIC nicht über HTTP, SOCKS4 oder Direct |
+| TUN startet nicht | Hast du Administratorrechte erlaubt (UAC, unter macOS und Linux ein Passwort)? Probiere einen anderen Stack als mixed. Es ist auf echten Systemen noch nicht genug getestet |
+| IPv6 geht mit TUN nicht mehr | Schalte Strict Route aus |
+| Nur manche Apps verhalten sich falsch | Ändere den TUN-Netzwerkstack |
+| Der Port hat sich geändert | Nimmt ein anderes Programm einen Port, den die App selbst gewählt hatte, startet sie auf einem neuen |
+| Eine Direktleitung-VM ist nicht bereit | Ist Hyper-V an (Pro oder höher), hast du Administratorrechte erlaubt? Sieh dir den Zustand an und drücke **Jetzt prüfen** |
+| Das Update lässt sich nicht installieren | Es geht nur von einer installierten Kopie. Läuft ProxyDock als Administrator, bestätige die Beenden-Abfrage |
+
+## Tastenkürzel
+
+| Taste | Aktion |
+|---|---|
+| Alt+1 bis 7 (oder Strg+1 bis 7, Cmd unter macOS) | Start · Leinwand · Proxys · Statistik · Verbindungstest · Protokoll · Einstellungen |
+| Strg+S | Einstellungen übernehmen / im Editor speichern |
+| Esc | Bestätigungs-, Einwilligungs-, Programmauswahl- und Update-Fenster sowie Toasts schließen; Protokollauswahl aufheben |
+| Strg+F | Zum Protokoll-Suchfeld |
+| Strg+C | Gewählte Protokollzeilen kopieren |
+| Strg+Z / Strg+Y | Leinwand rückgängig / wiederholen |
+| F2 · Strg+D · Entf | Umbenennen · Duplizieren · Löschen |
+| Strg+0 | Leinwandansicht einpassen |
+| Tab / Umschalt+Tab | Nächstes / vorheriges Steuerelement (Fokusring nur mit der Tastatur) |
+| Leertaste / Eingabe | Das fokussierte Steuerelement betätigen |
+| Maus zurück / vor | Eine Seite zurück / vor (Windows) |
+
+## Befehlszeile und Ort der Einstellungen
+
+- `--hidden` startet im Tray ohne Fenster, `--logs` öffnet die Protokollseite und `--version` zeigt die Version.
+- Die Einstellungen liegen in `%APPDATA%\ProxyDock` (Windows), `~/Library/Application Support/ProxyDock` (macOS) oder `~/.config/ProxyDock` (Linux). Mit der Umgebungsvariable `PROXYDOCK_HOME` nutzt du einen anderen Ordner (portabel). Die Einstellungen von 2.x (der Python-App) werden unverändert gelesen.
+- macOS und Linux haben weder eine Firewall-Regel noch „Als Administrator ausführen“ (TUN fragt beim Start nach dem Passwort). Beide sind auf echten Geräten noch nicht genug getestet.
