@@ -178,4 +178,8 @@ jobs:
             gh release view "$GITHUB_REF_NAME" --json body --jq .body > notes.md
             printf '\n\n> Not in this release:%s (the build failed; see the workflow run)\n' "$missing" >> notes.md
             gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          elif [ -z "$missing" ] && gh release view "$GITHUB_REF_NAME" --json body --jq .body | grep -q "Not in this release"; then
+            # a re-run of the failed build brought every system: the note goes (the other notes stay)
+            gh release view "$GITHUB_REF_NAME" --json body --jq .body | sed '/^> Not in this release:/d' > notes.md
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
           fi
