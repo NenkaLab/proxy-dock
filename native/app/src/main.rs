@@ -130,7 +130,11 @@ fn open_ui(page: u32) {
     }
     let exe = std::env::current_exe().unwrap().with_file_name(format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX));
     let mut cmd = std::process::Command::new(exe);
-    cmd.env(proxydock::ipc::ENV, core.ipc_env()).env("PROXYDOCK_PAGE", page.to_string());
+    cmd.env(proxydock::ipc::ENV, core.ipc_env());
+    // (debug builds: a PROXYDOCK_PAGE already set, as for screenshots, is kept)
+    if !cfg!(debug_assertions) || std::env::var_os("PROXYDOCK_PAGE").is_none() {
+        cmd.env("PROXYDOCK_PAGE", page.to_string());
+    }
     // "App scale": on top of the display's own scale (Python QT_SCALE_FACTOR)
     // (100% is drawn a little smaller than the display's scale: the M3 sizes read large next to other apps)
     let scale = core.setting("ui_scale").as_f64().unwrap_or(100.0) / 100.0 * BASE_SCALE;

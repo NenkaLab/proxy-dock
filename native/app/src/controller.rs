@@ -3010,22 +3010,19 @@ impl Controller {
         let token = self.token.clone();
         std::thread::spawn(move || {
             let _ = reader.set_read_timeout(Some(Duration::from_secs(10)));
-            let ctl = reader.try_clone();
             let mut msgs = ipc::messages(reader);
             msgs.max = ipc::HELLO_MAX_LINE;
             let hello = msgs
                 .next()
                 .filter(|v| v["cmd"] == json!("hello") && ipc::same(v["token"].as_str().unwrap_or(""), &token));
             let Some(hello) = hello else {
-                if let Ok(c) = &ctl {
-                    let _ = c.shutdown(std::net::Shutdown::Both);
-                }
+                let _ = msgs.stream().shutdown(std::net::Shutdown::Both);
                 let _ = tx.send(Msg::ClientGone(n));
                 return;
             };
-            if let Ok(c) = &ctl {
-                let _ = c.set_read_timeout(None);
-            }
+            // (on the handle being read: on Windows clearing it on a clone does not reach this one, and a window
+            // that sends nothing for a while would be cut off)
+            let _ = msgs.stream().set_read_timeout(None);
             msgs.max = ipc::MAX_LINE;
             for v in std::iter::once(hello).chain(msgs) {
                 if tx.send(Msg::Command(n, v)).is_err() {

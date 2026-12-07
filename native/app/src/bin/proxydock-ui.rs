@@ -4978,6 +4978,10 @@ fn thousands(n: u64) -> String {
 
 /// SVG path of values across a w x h px graph (y down), and the area under it
 fn chart_path(values: &[f64], top: f64, w: f64, h: f64) -> (String, String) {
+    // (no values: no path; an area of only "L ..." would draw an edge before any "M")
+    if values.is_empty() {
+        return (String::new(), String::new());
+    }
     let step = w / (values.len().max(2) - 1) as f64;
     let mut d = String::new();
     for (i, v) in values.iter().enumerate() {

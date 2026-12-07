@@ -35,6 +35,13 @@ pub struct Messages {
     pub max: u64,
 }
 
+impl Messages {
+    /// the stream being read (to change its read timeout: on Windows a clone's setting may not reach this handle)
+    pub fn stream(&self) -> &TcpStream {
+        self.reader.get_ref()
+    }
+}
+
 impl Iterator for Messages {
     type Item = Value;
 
@@ -83,5 +90,20 @@ mod tests {
         assert_eq!(msgs.next().unwrap()["cmd"], "hello");
         assert_eq!(msgs.next().unwrap()["cmd"], "x");
         assert!(msgs.next().is_none(), "the long line ends it");
+    }
+
+    #[test]
+    fn a_cleared_timeout_lets_a_quiet_window_stay() {
+        let (mut a, b) = pair();
+        b.set_read_timeout(Some(std::time::Duration::from_millis(200))).unwrap();
+        let msgs = messages(b);
+        msgs.stream().set_read_timeout(None).unwrap();
+        let mut msgs = msgs;
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            send(&mut a, &serde_json::json!({"cmd": "late"})).unwrap();
+        });
+        assert_eq!(msgs.next().unwrap()["cmd"], "late", "no timeout after it was cleared");
+        t.join().unwrap();
     }
 }
