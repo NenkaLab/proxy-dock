@@ -408,8 +408,25 @@ pub fn started_at(text: &str) -> f64 {
 }
 
 impl Engine {
-    /// Start sing-box for this card and wait until it reports "sing-box started".
+    /// Start sing-box for this card and wait until it reports "sing-box started". The ports only the app uses (the
+    /// clash API, the IP version probe) are picked free just before; another program may take one first, and then
+    /// it starts again on new ones (the user's own ports are not changed).
     pub fn start(
+        proxy: &Value,
+        glob: &serde_json::Map<String, Value>,
+        env: &EngineEnv,
+        hooks: Hooks,
+    ) -> Result<Engine, StartError> {
+        let mut tries = 0;
+        loop {
+            match Self::start_once(proxy, glob, env, hooks.clone()) {
+                Err(StartError::PortInUse(t)) if tries < 3 && own_port_taken(&t) => tries += 1,
+                r => return r,
+            }
+        }
+    }
+
+    fn start_once(
         proxy: &Value,
         glob: &serde_json::Map<String, Value>,
         env: &EngineEnv,
@@ -1169,6 +1186,12 @@ fn attribute(st: &mut State, du: f64, dd: f64) {
     }
 }
 
+/// a port in use that the app picked itself, not one the user set: the clash API's ("external controller") or the
+/// IP version probe's inbound
+fn own_port_taken(text: &str) -> bool {
+    text.contains("external controller") || text.contains(&format!("[{}]", sbc::PROBE_TAG))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1220,6 +1243,13 @@ mod tests {
             start_error("listen tcp 127.0.0.1:1080: bind: Only one usage of each socket address"),
             StartError::PortInUse(_)
         ));
+        assert!(own_port_taken(
+            "finish-start clash server: external controller listen error: listen tcp 127.0.0.1:38013: bind: address already in use"
+        ));
+        assert!(own_port_taken(
+            "start inbound/socks[ipprobe]: listen tcp 127.0.0.1:5555: bind: address already in use"
+        ));
+        assert!(!own_port_taken("start inbound/socks[in]: listen tcp 127.0.0.1:1080: bind: address already in use"));
         assert!(
             matches!(start_error("decode config: password=abc bad"), StartError::Other(t) if t == "sing-box: decode config: password=*** bad")
         );
