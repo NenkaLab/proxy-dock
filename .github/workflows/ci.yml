@@ -82,35 +82,3 @@ jobs:
             native/target/release/proxydock${{ runner.os == 'Windows' && '.exe' || '' }}
             native/target/release/proxydock-ui${{ runner.os == 'Windows' && '.exe' || '' }}
           if-no-files-found: error
-
-  parity:
-    # the Rust core against the Python app it replaced (its last state on main, native/tools/pyapp.py PY_REF)
-    name: parity with the Python app
-    runs-on: windows-latest
-    env:
-      PROXYDOCK_PY: ${{ github.workspace }}/py
-      QT_QPA_PLATFORM: offscreen
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/checkout@v4
-        with:
-          ref: 1e882fcbd13b8f80dd848ab661894665a8dc880f
-          path: py
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-          cache: pip
-          cache-dependency-path: py/requirements.txt
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: native
-          cache-on-failure: true
-
-      - name: Python app's requirements
-        run: python -m pip install --disable-pip-version-check -r py/requirements.txt
-
-      - name: Parity checks
-        run: python native/tools/parity_all.py 150

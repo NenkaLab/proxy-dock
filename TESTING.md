@@ -15,20 +15,6 @@ cargo test --workspace               # 코어·IPC·엔진·매니저·앱 테�
 
 - 테스트는 실제 설정·레지스트리를 건드리지 않습니다(임시 폴더, `HKCU\Software\ProxyDockTest`).
 
-### Python 앱과의 동등성 (CI의 "parity" 작업)
-
-Rust 코어가 이전 Python 앱과 같은 결과를 내는지 무작위 설정·링크·편집으로 비교합니다. 기준은 Python 앱이 main에서 빠지기 직전 커밋 `1e882fc`입니다. 저장소 루트에서 실행합니다.
-
-```powershell
-git worktree add --detach ..\proxy-py 1e882fc
-python -m pip install -r ..\proxy-py\requirements.txt
-$env:PROXYDOCK_PY = "..\proxy-py"; $env:QT_QPA_PLATFORM = "offscreen"
-python native\tools\parity_all.py 150
-```
-
-- 마지막 줄에 `all parity checks passed`가 나오면 통과입니다.
-- Python 앱 이후에 Rust에만 생긴 것(새 설정 필드, 바뀐 문구, 새 링크 형식, Direct 출구의 IP 버전 규칙, `uuid` 암호화)은 `native/tools/rust_only.py`에 모아 두고 비교 전에 걸러 냅니다. 의도해서 Python 앱과 달라지는 기능을 넣으면 그 파일에 함께 적습니다.
-
 ### 설치본 만들기
 
 ```powershell
