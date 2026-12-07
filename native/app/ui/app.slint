@@ -319,6 +319,100 @@ global LogColors {
 
 // A block on the canvas. Pin ids: input lane i = node * 64 + i * 2, output lane o = node * 64 + o * 2 + 1
 // (proxydock-ui.rs pin_in / pin_out).
+// what the window does for the keys (proxydock-ui.rs): move the focus to the next (1) or previous (-1) control
+export global Keys {
+    callback move(int);
+}
+
+// The tooltip under the pointer (one for the window, drawn last by App): who asked for it and where it is.
+global Tip {
+    in-out property <string> text;
+    in-out property <bool> shown;
+    // the asking element's place in the window
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> w;
+    in-out property <length> h;
+}
+
+// Fills its parent: after a moment of hover its text shows as a tooltip under it (icon-only buttons say what they do).
+component Tipper inherits Rectangle {
+    in property <string> text;
+    in property <bool> hover;
+    width: 100%;
+    height: 100%;
+    Timer {
+        interval: 600ms;
+        running: root.hover && root.text != "" && !Tip.shown;
+        triggered => {
+            Tip.text = root.text;
+            Tip.x = root.absolute-position.x;
+            Tip.y = root.absolute-position.y;
+            Tip.w = root.width;
+            Tip.h = root.height;
+            Tip.shown = true;
+        }
+    }
+    changed hover => {
+        if !root.hover && Tip.text == root.text {
+            Tip.shown = false;
+        }
+    }
+}
+
+// Keyboard use of a control: Tab reaches it, Space or Enter acts, and a ring shows where the focus is (only when it
+// came by the keyboard: a click shows none). Placed under the control's TouchArea, filling it.
+component KeyFocus inherits FocusScope {
+    in property <length> radius;
+    callback activate();
+    // Up / Down (-1 / +1) on a control with a value; true when it took the key
+    callback step(int) -> bool;
+    property <bool> by-key;
+    width: 100%;
+    height: 100%;
+    focus-on-click: false;
+    focus-gained(reason) => { self.by-key = reason == FocusReason.tab-navigation; }
+    focus-lost(reason) => { self.by-key = false; }
+    key-pressed(e) => {
+        if e.text == " " || e.text == Key.Return {
+            Tip.shown = false;
+            root.activate();
+            return accept;
+        }
+        if (e.text == Key.UpArrow || e.text == Key.DownArrow) && root.step(e.text == Key.UpArrow ? -1 : 1) {
+            return accept;
+        }
+        // arrows the control has no use for: the next / previous control, as Tab and Shift+Tab (web pages'
+        // arrow keys in a list or a toolbar)
+        if !e.modifiers.control && !e.modifiers.alt && !e.modifiers.shift && !e.modifiers.meta {
+            if e.text == Key.DownArrow || e.text == Key.RightArrow {
+                Keys.move(1);
+                return accept;
+            }
+            if e.text == Key.UpArrow || e.text == Key.LeftArrow {
+                Keys.move(-1);
+                return accept;
+            }
+        }
+        reject
+    }
+    // focus it with the ring showing (a list opened by the keyboard: its current entry)
+    public function grab() {
+        self.focus();
+        self.by-key = true;
+    }
+    Rectangle {
+        visible: root.has-focus && root.by-key;
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-radius: root.radius + 3px;
+        border-width: 2px;
+        border-color: M3.primary;
+    }
+}
+
 // a row of the colour palette's menu part (48px, M3 menu item)
 component PaletteRow inherits Rectangle {
     in property <string> text;
@@ -345,6 +439,12 @@ component PaletteRow inherits Rectangle {
             vertical-alignment: center;
             overflow: elide;
         }
+    }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    KeyFocus {
+        activate => { root.clicked(); }
     }
     row-ta := TouchArea { clicked => { root.clicked(); } }
 }
@@ -1017,80 +1117,10 @@ export global UiText {
     in property <string> backup-restore-desc: "Replaces the blocks, cards and settings with the backup's (running cards restart as needed); Undo brings the blocks back";
     in property <string> save-as: "Save as...";
     in property <string> open-file: "Open...";
+    in property <string> remove: "Remove";
+    in property <string> unapplied: "Apply or undo the changes first";
     callback do-backup();
     callback do-restore();
-}
-
-// The tooltip under the pointer (one for the window, drawn last by App): who asked for it and where it is.
-global Tip {
-    in-out property <string> text;
-    in-out property <bool> shown;
-    // the asking element's place in the window
-    in-out property <length> x;
-    in-out property <length> y;
-    in-out property <length> w;
-    in-out property <length> h;
-}
-
-// Fills its parent: after a moment of hover its text shows as a tooltip under it (icon-only buttons say what they do).
-component Tipper inherits Rectangle {
-    in property <string> text;
-    in property <bool> hover;
-    width: 100%;
-    height: 100%;
-    Timer {
-        interval: 600ms;
-        running: root.hover && root.text != "" && !Tip.shown;
-        triggered => {
-            Tip.text = root.text;
-            Tip.x = root.absolute-position.x;
-            Tip.y = root.absolute-position.y;
-            Tip.w = root.width;
-            Tip.h = root.height;
-            Tip.shown = true;
-        }
-    }
-    changed hover => {
-        if !root.hover && Tip.text == root.text {
-            Tip.shown = false;
-        }
-    }
-}
-
-// Keyboard use of a control: Tab reaches it, Space or Enter acts, and a ring shows where the focus is (only when it
-// came by the keyboard: a click shows none). Placed under the control's TouchArea, filling it.
-component KeyFocus inherits FocusScope {
-    in property <length> radius;
-    callback activate();
-    // Up / Down (-1 / +1) on a control with a value; true when it took the key
-    callback step(int) -> bool;
-    property <bool> by-key;
-    width: 100%;
-    height: 100%;
-    focus-on-click: false;
-    focus-gained(reason) => { self.by-key = reason == FocusReason.tab-navigation; }
-    focus-lost(reason) => { self.by-key = false; }
-    key-pressed(e) => {
-        if e.text == " " || e.text == Key.Return {
-            Tip.shown = false;
-            root.activate();
-            return accept;
-        }
-        if (e.text == Key.UpArrow || e.text == Key.DownArrow) && root.step(e.text == Key.UpArrow ? -1 : 1) {
-            return accept;
-        }
-        reject
-    }
-    Rectangle {
-        visible: root.has-focus && root.by-key;
-        x: -3px;
-        y: -3px;
-        width: root.width + 6px;
-        height: root.height + 6px;
-        border-radius: root.radius + 3px;
-        border-width: 2px;
-        border-color: M3.primary;
-    }
 }
 
 component ToolbarButton inherits Rectangle {
@@ -1247,6 +1277,8 @@ component ComboItem inherits Rectangle {
     in property <bool> current;
     // a caption over the entries that follow: smaller, not choosable
     in property <bool> head;
+    // the entry the arrow keys are on (a ring)
+    in property <bool> hot;
     callback picked();
     height: root.head ? 32px : 44px;
     border-radius: 12px;
@@ -1278,6 +1310,16 @@ component ComboItem inherits Rectangle {
         height: 18px;
         source: @image-url("icons/check.svg");
         colorize: M3.on-secondary-container;
+    }
+    accessible-role: list-item;
+    accessible-label: root.text;
+    accessible-item-selectable: !root.head;
+    accessible-item-selected: root.current;
+    accessible-action-default => { if !root.head { root.picked(); } }
+    if root.hot: Rectangle {
+        border-radius: 12px;
+        border-width: 2px;
+        border-color: M3.primary;
     }
     item-ta := TouchArea {
         enabled: !root.head;
@@ -1330,7 +1372,7 @@ component AppComboBox inherits Rectangle {
     KeyFocus {
         enabled: root.enabled;
         radius: Field.radius;
-        activate => { popup.show(); }
+        activate => { root.open-list(); }
         // Up / Down: the entry before / after (captions skipped)
         step(d) => {
             if root.current-index + d < 0 || root.current-index + d >= root.model.length {
@@ -1350,12 +1392,50 @@ component AppComboBox inherits Rectangle {
     }
     ta := TouchArea {
         enabled: root.enabled;
-        clicked => { popup.show(); }
+        clicked => {
+            popup.show();
+            root.hot = -1;
+        }
+    }
+    // the entry the arrows are on while the list is open (-1: none, the mouse's list)
+    property <int> hot: -1;
+    function open-list() {
+        root.hot = root.current-index;
+        popup.show();
+    }
+    function step-hot(d: int) {
+        let n = root.hot + d;
+        // (a caption is skipped)
+        let i = n >= 0 && n < root.model.length && n < root.heads.length && root.heads[n] ? n + d : n;
+        if i < 0 || i >= root.model.length {
+            return;
+        }
+        root.hot = i;
     }
     popup := PopupWindow {
         x: 0;
         y: root.height + 6px;
         width: root.width;
+        forward-focus: list-keys;
+        list-keys := FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.UpArrow || e.text == Key.DownArrow {
+                    root.step-hot(e.text == Key.UpArrow ? -1 : 1);
+                    return accept;
+                }
+                if (e.text == Key.Return || e.text == " ") && root.hot >= 0 && root.hot < root.model.length {
+                    root.current-index = root.hot;
+                    root.selected(root.model[root.hot]);
+                    popup.close();
+                    return accept;
+                }
+                if e.text == Key.Escape || e.text == Key.Tab {
+                    popup.close();
+                    return accept;
+                }
+                accept
+            }
+        }
         // (Slint keeps it in the window, moved up if need be: no taller than the window, a longer list scrolls)
         height: min(self.full, 380px, Palette.window-height - 16px);
         property <length> full: (root.model.length - root.head-count) * 44px + root.head-count * 32px + 16px;
@@ -1378,6 +1458,7 @@ component AppComboBox inherits Rectangle {
                     font: i < root.fonts.length ? root.fonts[i] : "";
                     head: i < root.heads.length && root.heads[i];
                     current: i == root.current-index;
+                    hot: i == root.hot;
                     picked => {
                         root.current-index = i;
                         root.selected(item);
@@ -1389,12 +1470,20 @@ component AppComboBox inherits Rectangle {
                 y: 8px;
                 width: parent.width - 16px;
                 height: parent.height - 16px;
+                // (the entry the arrows are on kept in view; captions counted as entries, near enough)
+                property <int> follow: root.hot;
+                changed follow => {
+                    if self.follow >= 0 {
+                        combo-list.content-y = max(min(combo-list.content-y, combo-list.visible-height - (self.follow + 1) * 44px), -self.follow * 44px);
+                    }
+                }
                 combo-list := ListView {
                     for item[i] in root.model: ComboItem {
                         text: item;
                         font: i < root.fonts.length ? root.fonts[i] : "";
                         head: i < root.heads.length && root.heads[i];
                         current: i == root.current-index;
+                        hot: i == root.hot;
                         picked => {
                             root.current-index = i;
                             root.selected(item);
@@ -1896,6 +1985,10 @@ component ThemeCard inherits Rectangle {
             }
         }
     }
+    KeyFocus {
+        radius: 24px;
+        activate => { root.clicked(); }
+    }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -2105,11 +2198,14 @@ component CatItem inherits Rectangle {
 component RailItem inherits Rectangle {
     in property <image> icon;
     in property <string> label;
+    // its shortcut, for the screen reader ("Alt+1")
+    in property <string> keys;
     in property <bool> active;
     callback clicked;
     height: 64px;
     accessible-role: tab;
     accessible-label: root.label;
+    accessible-description: root.keys;
     accessible-item-selectable: true;
     accessible-item-selected: root.active;
     accessible-action-default => { root.clicked(); }
@@ -2184,7 +2280,15 @@ component Card inherits Rectangle {
     border-radius: 20px;
     background: open-ta.has-hover ? M3.surface-container : M3.surface-container-low;
     animate background { duration: Motion.fast-effects; }
+    accessible-role: button;
+    accessible-label: root.card.name;
+    accessible-description: root.card.state-text;
+    accessible-action-default => { root.edit(root.card.id); }
     // the card itself opens the editor (Python: a click on the card)
+    KeyFocus {
+        radius: 20px;
+        activate => { root.edit(root.card.id); }
+    }
     open-ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.edit(root.card.id); }
@@ -2353,6 +2457,15 @@ component BlockCard inherits Rectangle {
     background: open-ta.has-hover ? M3.surface-container : M3.surface-container-low;
     animate background { duration: Motion.fast-effects; }
     min-height: 72px;
+    accessible-role: button;
+    accessible-enabled: root.block.kind != 4;
+    accessible-label: root.block.title;
+    accessible-description: root.block.detail;
+    accessible-action-default => { if root.block.kind != 4 { root.open(root.block.key); } }
+    if root.block.kind != 4: KeyFocus {
+        radius: 20px;
+        activate => { root.open(root.block.key); }
+    }
     open-ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { if root.block.kind != 4 { root.open(root.block.key); } }
@@ -2727,9 +2840,17 @@ component ThemeDot inherits VerticalLayout {
             source: root.icon;
             colorize: root.light ? #191c20 : white;
         }
+        KeyFocus {
+            radius: 22px;
+            activate => { root.clicked(); }
+        }
         TouchArea { clicked => { root.clicked(); } }
     }
     }
+    accessible-role: radio-button;
+    accessible-label: root.label;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
     Text {
         text: root.label;
         font-size: 11px * Type.scale;
@@ -3285,6 +3406,14 @@ component HomeCard inherits Rectangle {
         Text { text: root.title; font-size: 12px * Type.scale; color: M3.on-surface-variant; overflow: elide; }
         Text { text: root.value; font-size: 22px * Type.scale; font-weight: 700; color: M3.on-surface; overflow: elide; }
         if root.sub != "": Text { text: root.sub; font-size: 12px * Type.scale; color: M3.on-surface-variant; overflow: elide; }
+    }
+    accessible-role: button;
+    accessible-enabled: root.link;
+    accessible-label: root.title + " " + root.value + " " + root.sub;
+    accessible-action-default => { if root.link { root.clicked(); } }
+    if root.link: KeyFocus {
+        radius: 20px;
+        activate => { root.clicked(); }
     }
     ta := TouchArea {
         enabled: root.link;
@@ -3971,6 +4100,12 @@ component ConnHead inherits Rectangle {
             colorize: M3.primary;
         }
     }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { Conn.sort(root.column); }
+    KeyFocus {
+        activate => { Conn.sort(root.column); }
+    }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { Conn.sort(root.column); }
@@ -4142,6 +4277,15 @@ component ConnPage inherits VerticalLayout {
                                             height: 16px;
                                             source: @image-url("icons/close.svg");
                                             colorize: M3.on-surface-variant;
+                                        }
+                                        accessible-role: button;
+                                        accessible-label: UiText.remove + " " + r.host;
+                                        accessible-enabled: Conn.editable;
+                                        accessible-action-default => { if Conn.editable { Conn.remove(r.host); } }
+                                        KeyFocus {
+                                            enabled: Conn.editable;
+                                            radius: 14px;
+                                            activate => { Conn.remove(r.host); }
                                         }
                                         rm-ta := TouchArea {
                                             enabled: Conn.editable;
@@ -5185,6 +5329,26 @@ export component App inherits Window {
     in property <bool> window-active: true;
 
     forward-focus: app-keys;
+    // The apply bar's alarm: a page change that would leave settings unapplied shakes it and turns it red.
+    // Counts down in 40ms steps: the first 8 shake it, all of them keep it red.
+    property <int> bar-shake: 0;
+    property <length> bar-dx: root.bar-shake > 17 ? (Math.mod(root.bar-shake, 2) == 0 ? 1 : -1) * (root.bar-shake - 17) * 2px : 0px;
+    bar-timer := Timer {
+        interval: 40ms;
+        running: root.bar-shake > 0;
+        triggered => { root.bar-shake -= 1; }
+    }
+    // a page of the rail (the rail, Alt+1..7): not while the settings have changes to apply or undo
+    function go(p: int) {
+        if p == root.page {
+            return;
+        }
+        if root.page == 4 && Settings.dirty {
+            root.bar-shake = 25;
+            return;
+        }
+        root.page = p;
+    }
     // The app's own keys. A page's own FocusScope (the canvas, a text box) gets a key first; what it leaves
     // comes here: Escape closes the dialog on top, Enter confirms it, Ctrl+S applies the settings or saves the
     // editor, Ctrl+F finds in the log, Ctrl+0 fits the canvas.
@@ -5234,6 +5398,29 @@ export component App inherits Window {
             root.confirm-yes();
             return accept;
         }
+        // (not under a dialog)
+        if (event.modifiers.alt != event.modifiers.control) && !event.modifiers.shift && root.confirm-text == ""
+            && !Bypass.consent-open && !root.picker-open && !root.palette-open && !root.rename-open && !Pick.open
+            && !Upd.dialog {
+            if event.text == "1" { root.go(10); return accept; }
+            if event.text == "2" { root.go(0); return accept; }
+            if event.text == "3" { root.go(1); return accept; }
+            if event.text == "4" { root.go(5); return accept; }
+            if event.text == "5" { root.go(6); return accept; }
+            if event.text == "6" { root.go(2); return accept; }
+            if event.text == "7" { root.go(4); return accept; }
+        }
+        // nothing focused yet: the arrows start where Tab does
+        if app-keys.has-focus && !event.modifiers.control && !event.modifiers.alt {
+            if event.text == Key.DownArrow || event.text == Key.RightArrow {
+                Keys.move(1);
+                return accept;
+            }
+            if event.text == Key.UpArrow || event.text == Key.LeftArrow {
+                Keys.move(-1);
+                return accept;
+            }
+        }
         if event.modifiers.control && !event.modifiers.alt {
             if event.text == "s" || event.text == "S" {
                 if root.page == 4 && Settings.dirty {
@@ -5272,45 +5459,52 @@ export component App inherits Window {
             RailItem {
                 icon: @image-url("icons/home.svg");
                 label: root.t-home;
+                keys: "Alt+1";
                 active: root.page == 10;
-                clicked => { root.page = 10; }
+                clicked => { root.go(10); }
             }
             RailItem {
                 icon: @image-url("icons/account_tree.svg");
                 label: root.t-canvas;
+                keys: "Alt+2";
                 active: root.page == 0;
-                clicked => { root.page = 0; }
+                clicked => { root.go(0); }
             }
             RailItem {
                 icon: @image-url("icons/dns.svg");
                 label: root.t-proxy;
+                keys: "Alt+3";
                 active: root.page == 1;
-                clicked => { root.page = 1; }
+                clicked => { root.go(1); }
             }
             RailItem {
                 icon: @image-url("icons/monitoring.svg");
                 label: root.t-stats;
+                keys: "Alt+4";
                 active: root.page == 5;
-                clicked => { root.page = 5; }
+                clicked => { root.go(5); }
             }
             RailItem {
                 icon: @image-url("icons/network_check.svg");
                 label: root.t-conn;
+                keys: "Alt+5";
                 active: root.page == 6;
-                clicked => { root.page = 6; }
+                clicked => { root.go(6); }
             }
             RailItem {
                 icon: @image-url("icons/receipt_long.svg");
                 label: root.t-logs;
+                keys: "Alt+6";
                 active: root.page == 2;
-                clicked => { root.page = 2; }
+                clicked => { root.go(2); }
             }
             Rectangle { vertical-stretch: 1; }
             RailItem {
                 icon: @image-url("icons/settings.svg");
                 label: Settings.text.title;
+                keys: "Alt+7";
                 active: root.in-settings;
-                clicked => { root.page = 4; }
+                clicked => { root.go(4); }
             }
         }
         VerticalLayout {
@@ -6041,12 +6235,18 @@ export component App inherits Window {
                     }
                     // the apply bar: only while a setting differs from the saved one
                     if root.page == 4 && Settings.dirty: Rectangle {
-                        x: (parent.width - self.width) / 2;
+                        x: (parent.width - self.width) / 2 + root.bar-dx;
                         y: parent.height - self.height - 4px;
                         width: min(parent.width - 16px, apply-row.preferred-width);
                         height: 64px;
                         border-radius: 32px;
-                        background: M3.surface-container-high;
+                        background: root.bar-shake > 0 ? M3.error-container : M3.surface-container-high;
+                        border-width: 2px;
+                        border-color: root.bar-shake > 0 ? M3.error : transparent;
+                        animate x { duration: 40ms; }
+                        animate background, border-color { duration: Motion.fast-effects; }
+                        accessible-role: groupbox;
+                        accessible-label: root.bar-shake > 0 ? UiText.unapplied : Settings.text.changed;
                         drop-shadow-blur: 12px;
                         drop-shadow-offset-y: 3px;
                         drop-shadow-color: #00000048;
@@ -6055,10 +6255,10 @@ export component App inherits Window {
                             padding-left: 24px;
                             spacing: 8px;
                             Text {
-                                text: Settings.text.changed;
+                                text: root.bar-shake > 0 ? UiText.unapplied : Settings.text.changed;
                                 font-size: 14px * Type.scale;
                                 font-weight: 600;
-                                color: M3.on-surface;
+                                color: root.bar-shake > 0 ? M3.on-error-container : M3.on-surface;
                                 vertical-alignment: center;
                                 overflow: elide;
                                 horizontal-stretch: 1;
@@ -6128,6 +6328,12 @@ export component App inherits Window {
                                         font-size: root.log-px * 1px;
                                         color: LogColors.of(line.level);
                                         vertical-alignment: center;
+                                    }
+                                    accessible-role: list-item;
+                                    accessible-label: line.text;
+                                    accessible-action-default => { if line.routable { root.log-route(line.card, line.message); } }
+                                    if line.routable: KeyFocus {
+                                        activate => { root.log-route(line.card, line.message); }
                                     }
                                     row-ta := TouchArea {
                                         enabled: line.routable;
@@ -6521,6 +6727,13 @@ export component App inherits Window {
                             for item in root.picker-items: Rectangle {
                                 height: 56px;
                                 background: pick-touch.has-hover ? M3.on-surface.with-alpha(0.08) : transparent;
+                                accessible-role: checkbox;
+                                accessible-label: item.name;
+                                accessible-checked: item.checked;
+                                accessible-action-default => { root.picker-toggle(item.name); }
+                                KeyFocus {
+                                    activate => { root.picker-toggle(item.name); }
+                                }
                                 pick-touch := TouchArea {
                                     clicked => { root.picker-toggle(item.name); }
                                 }
@@ -6637,6 +6850,14 @@ export component App inherits Window {
                                 height: 16px;
                                 source: @image-url("icons/check.svg");
                                 colorize: M3.on-primary;
+                            }
+                            accessible-role: checkbox;
+                            accessible-label: Bypass.text.consent-check;
+                            accessible-checked: Bypass.consent-agreed;
+                            accessible-action-default => { Bypass.consent-agreed = !Bypass.consent-agreed; }
+                            KeyFocus {
+                                radius: 4px;
+                                activate => { Bypass.consent-agreed = !Bypass.consent-agreed; }
                             }
                             TouchArea {
                                 clicked => { Bypass.consent-agreed = !Bypass.consent-agreed; }

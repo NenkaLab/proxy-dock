@@ -1173,5 +1173,6 @@
  "Obfuscation password": "混淆密码",
  "Only if the server uses it (obfs or obfsParam in the link)": "仅当服务器使用时 (链接中的 obfs 或 obfsParam)",
  "Your real line speed: Hysteria 1 sends at the speed given here (both are needed)": "实际线路速度：Hysteria 1 按这里填写的速度发送（两个都需要）",
- "Only if the server uses one. Options as in the link, e.g. obfs=http;obfs-host=example.com, or for ShadowTLS host=www.microsoft.com;password=...;version=3": "仅当服务器使用时选择。选项按链接中的写法，例如 obfs=http;obfs-host=example.com，ShadowTLS 为 host=www.microsoft.com;password=...;version=3"
+ "Only if the server uses one. Options as in the link, e.g. obfs=http;obfs-host=example.com, or for ShadowTLS host=www.microsoft.com;password=...;version=3": "仅当服务器使用时选择。选项按链接中的写法，例如 obfs=http;obfs-host=example.com，ShadowTLS 为 host=www.microsoft.com;password=...;version=3",
+ "Apply or undo the changes first": "请先应用或撤销更改"
 }

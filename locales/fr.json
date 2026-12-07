@@ -1173,5 +1173,6 @@
  "Obfuscation password": "Mot de passe d'obfuscation",
  "Only if the server uses it (obfs or obfsParam in the link)": "Seulement si le serveur l'utilise (obfs ou obfsParam dans le lien)",
  "Your real line speed: Hysteria 1 sends at the speed given here (both are needed)": "Le débit réel de votre ligne : Hysteria 1 envoie au débit indiqué ici (les deux sont nécessaires)",
- "Only if the server uses one. Options as in the link, e.g. obfs=http;obfs-host=example.com, or for ShadowTLS host=www.microsoft.com;password=...;version=3": "Seulement si le serveur en utilise un. Options comme dans le lien, par ex. obfs=http;obfs-host=example.com, ou pour ShadowTLS host=www.microsoft.com;password=...;version=3"
+ "Only if the server uses one. Options as in the link, e.g. obfs=http;obfs-host=example.com, or for ShadowTLS host=www.microsoft.com;password=...;version=3": "Seulement si le serveur en utilise un. Options comme dans le lien, par ex. obfs=http;obfs-host=example.com, ou pour ShadowTLS host=www.microsoft.com;password=...;version=3",
+ "Apply or undo the changes first": "Appliquez ou annulez d'abord les modifications"
 }

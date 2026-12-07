@@ -2997,6 +2997,8 @@ fn labels(app: &App) {
         u.set_latest(tr("Go to the latest").into());
         u.set_no_logs(tr("No log lines yet").into());
         u.set_no_match(tr("Nothing matches").into());
+        u.set_remove(tr("Remove").into());
+        u.set_unapplied(tr("Apply or undo the changes first").into());
         u.set_vm_in_use(tr("Stop the cards that use this direct line first").into());
         u.set_backup(tr("Backup").into());
         u.set_backup_save(tr("Back up the settings").into());
@@ -4780,6 +4782,21 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     MODELS.with(|m| *m.borrow_mut() = Some(models.clone()));
 
+    {
+        // the arrows a control leaves (Keys.move): Tab / Shift+Tab, so they go where Tab goes and the focus ring
+        // shows (after this key, not inside its handling)
+        let weak = app.as_weak();
+        app.global::<Keys>().on_move(move |d| {
+            let weak = weak.clone();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                let Some(a) = weak.upgrade() else { return };
+                let key: SharedString =
+                    if d > 0 { slint::platform::Key::Tab } else { slint::platform::Key::Backtab }.into();
+                a.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: key.clone() });
+                a.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: key });
+            });
+        });
+    }
     if cfg!(debug_assertions) {
         let send = send.clone();
         let t = slint::Timer::default();

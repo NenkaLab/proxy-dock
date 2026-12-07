@@ -1173,5 +1173,6 @@
  "Obfuscation password": "難読化パスワード",
  "Only if the server uses it (obfs or obfsParam in the link)": "サーバーが使う場合のみ (リンクの obfs または obfsParam)",
  "Your real line speed: Hysteria 1 sends at the speed given here (both are needed)": "実際の回線速度: Hysteria 1 はここに入れた速度で送ります (両方必要)",
- "Only if the server uses one. Options as in the link, e.g. obfs=http;obfs-host=example.com, or for ShadowTLS host=www.microsoft.com;password=...;version=3": "サーバーが使う場合のみ。オプションはリンクのとおり。例: obfs=http;obfs-host=example.com、ShadowTLS は host=www.microsoft.com;password=...;version=3"
+ "Only if the server uses one. Options as in the link, e.g. obfs=http;obfs-host=example.com, or for ShadowTLS host=www.microsoft.com;password=...;version=3": "サーバーが使う場合のみ。オプションはリンクのとおり。例: obfs=http;obfs-host=example.com、ShadowTLS は host=www.microsoft.com;password=...;version=3",
+ "Apply or undo the changes first": "先に変更を適用するか元に戻してください"
 }
