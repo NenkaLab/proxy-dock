@@ -1174,5 +1174,17 @@
  "Only if the server uses it (obfs or obfsParam in the link)": "서버가 쓸 때만 (링크의 obfs 또는 obfsParam)",
  "Your real line speed: Hysteria 1 sends at the speed given here (both are needed)": "실제 회선 속도: Hysteria 1은 여기 적은 속도로 보냅니다 (둘 다 필요)",
  "Only if the server uses one. Options as in the link, e.g. obfs=http;obfs-host=example.com, or for ShadowTLS host=www.microsoft.com;password=...;version=3": "서버가 쓸 때만 고르세요. 옵션은 링크에 적힌 대로, 예: obfs=http;obfs-host=example.com, ShadowTLS는 host=www.microsoft.com;password=...;version=3",
- "Apply or undo the changes first": "먼저 변경 사항을 적용하거나 되돌리세요"
+ "Apply or undo the changes first": "먼저 변경 사항을 적용하거나 되돌리세요",
+ "Select all": "모두 선택",
+ "Show its way on the canvas": "캔버스에서 경로 보기",
+ "Copied {n} log lines to the clipboard.": "로그 {n}줄을 클립보드에 복사했습니다.",
+ "Copy the values": "값 복사",
+ "Update speed": "업데이트 속도",
+ "Every second": "1초마다",
+ "Every 2 seconds": "2초마다",
+ "Every 5 seconds": "5초마다",
+ "Paused": "일시 정지",
+ "Clear the graph": "그래프 지우기",
+ "Seconds ago": "초 전",
+ "Copied the graph's values to the clipboard.": "그래프 값을 클립보드에 복사했습니다."
 }

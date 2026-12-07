@@ -1174,5 +1174,17 @@
  "Only if the server uses it (obfs or obfsParam in the link)": "仅当服务器使用时 (链接中的 obfs 或 obfsParam)",
  "Your real line speed: Hysteria 1 sends at the speed given here (both are needed)": "实际线路速度：Hysteria 1 按这里填写的速度发送（两个都需要）",
  "Only if the server uses one. Options as in the link, e.g. obfs=http;obfs-host=example.com, or for ShadowTLS host=www.microsoft.com;password=...;version=3": "仅当服务器使用时选择。选项按链接中的写法，例如 obfs=http;obfs-host=example.com，ShadowTLS 为 host=www.microsoft.com;password=...;version=3",
- "Apply or undo the changes first": "请先应用或撤销更改"
+ "Apply or undo the changes first": "请先应用或撤销更改",
+ "Select all": "全选",
+ "Show its way on the canvas": "在画布上显示路径",
+ "Copied {n} log lines to the clipboard.": "已将 {n} 行日志复制到剪贴板。",
+ "Copy the values": "复制数值",
+ "Update speed": "更新速度",
+ "Every second": "每秒",
+ "Every 2 seconds": "每 2 秒",
+ "Every 5 seconds": "每 5 秒",
+ "Paused": "已暂停",
+ "Clear the graph": "清除图表",
+ "Seconds ago": "秒前",
+ "Copied the graph's values to the clipboard.": "已将图表数值复制到剪贴板。"
 }

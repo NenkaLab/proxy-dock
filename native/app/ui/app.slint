@@ -303,6 +303,9 @@ export struct LogRow {
     routable: bool,
     // its level tag (TCP, UDP, BLOCK, AUTH, FAIL, ERROR, WARN, SET, INFO): its colour
     level: string,
+    // its number since the window opened, and whether it is selected
+    seq: int,
+    selected: bool,
 }
 
 // the log's colours by level (Python `LOG_COLORS_DARK / LIGHT`)
@@ -1077,7 +1080,7 @@ component ProxyNode inherits BaseNode {
             if root.menu-sub-title != "": Menu {
                 title: root.menu-sub-title;
                 for e in root.menu-sub: MenuItem {
-                    checkable: e.checked;
+                    checkable: true;
                     checked: e.checked;
                     title: e.title;
                     activated => { root.menu-action(e.action); }
@@ -1118,6 +1121,9 @@ export global UiText {
     in property <string> save-as: "Save as...";
     in property <string> open-file: "Open...";
     in property <string> remove: "Remove";
+    in property <string> copy: "Copy";
+    in property <string> select-all: "Select all";
+    in property <string> show-way: "Show its way on the canvas";
     in property <string> unapplied: "Apply or undo the changes first";
     callback do-backup();
     callback do-restore();
@@ -2407,7 +2413,7 @@ component Card inherits Rectangle {
             if root.card.menu-sub-title != "": Menu {
                 title: root.card.menu-sub-title;
                 for e in root.card.menu-sub: MenuItem {
-                    checkable: e.checked;
+                    checkable: true;
                     checked: e.checked;
                     title: e.title;
                     activated => { root.menu-action(root.card.id, e.action); }
@@ -2523,7 +2529,7 @@ component BlockCard inherits Rectangle {
             if root.block.menu-sub-title != "": Menu {
                 title: root.block.menu-sub-title;
                 for e in root.block.menu-sub: MenuItem {
-                    checkable: e.checked;
+                    checkable: true;
                     checked: e.checked;
                     title: e.title;
                     activated => { root.menu-action(root.block.key, e.action); }
@@ -3748,6 +3754,13 @@ export global Stats {
     in-out property <float> chart-w: 600;
     in-out property <float> chart-h: 240;
     callback changed();
+    // the graph's right-click menu: "copy", "clear", "speed:<seconds>" (0: paused)
+    in property <int> speed: 1;
+    in property <string> t-copy: "Copy the values";
+    in property <string> t-speed: "Update speed";
+    in property <[string]> speeds: ["Every second", "Every 2 seconds", "Every 5 seconds", "Paused"];
+    in property <string> t-clear: "Clear the graph";
+    callback menu(string);
 }
 
 component StatTile inherits Rectangle {
@@ -3976,8 +3989,51 @@ component StatsPage inherits VerticalLayout {
                     color: M3.on-surface-variant;
                     font-size: 14px * Type.scale;
                 }
-                // the mouse over the graph: a line at that second and the value of each line there
-                hover := TouchArea { }
+                // the mouse over the graph: a line at that second and the value of each line there; a right-click
+                // copies the values, changes how often the page is updated or clears the graph
+                ContextMenuArea {
+                    width: 100%;
+                    height: 100%;
+                    Menu {
+                        MenuItem {
+                            title: Stats.t-copy;
+                            activated => { Stats.menu("copy"); }
+                        }
+                        Menu {
+                            title: Stats.t-speed;
+                            MenuItem {
+                                title: Stats.speeds[0];
+                                checkable: true;
+                                checked: Stats.speed == 1;
+                                activated => { Stats.menu("speed:1"); }
+                            }
+                            MenuItem {
+                                title: Stats.speeds[1];
+                                checkable: true;
+                                checked: Stats.speed == 2;
+                                activated => { Stats.menu("speed:2"); }
+                            }
+                            MenuItem {
+                                title: Stats.speeds[2];
+                                checkable: true;
+                                checked: Stats.speed == 5;
+                                activated => { Stats.menu("speed:5"); }
+                            }
+                            MenuItem {
+                                title: Stats.speeds[3];
+                                checkable: true;
+                                checked: Stats.speed == 0;
+                                activated => { Stats.menu("speed:0"); }
+                            }
+                        }
+                        MenuSeparator {}
+                        MenuItem {
+                            title: Stats.t-clear;
+                            activated => { Stats.menu("clear"); }
+                        }
+                    }
+                    hover := TouchArea { }
+                }
                 property <int> at: max(0, min(Stats.points - 1, round(hover.mouse-x / max(1px, chart.width) * (Stats.points - 1))));
                 property <length> at-x: Stats.points > 1 ? chart.width * self.at / (Stats.points - 1) : 0px;
                 if hover.has-hover && Stats.empty == "" && Stats.points > 1: Rectangle {
@@ -5223,7 +5279,27 @@ export component App inherits Window {
     callback toggle(string);
     callback stop-all();
     // a connection's log line clicked (card id, message): its way is shown on the canvas
-    callback log-route(string, string);
+    // the log's selection (proxydock-ui.rs): a press on line i (Shift: from the anchor, Ctrl: one more or less), a
+    // drag to line i, a key (up, down, home, end, pageup, pagedown, all, none, copy; Shift: extend; a page of
+    // lines), a right-click menu's entry on line i
+    callback log-press(int, bool, bool);
+    callback log-drag(int);
+    callback log-key(string, bool, int);
+    callback log-menu(string, int);
+    // how many lines are selected, and the line the keys are on (scrolled into view)
+    in property <int> log-selected;
+    in property <int> log-cursor: -1;
+    property <length> log-row-h: max(20px, root.log-px * 1.65px);
+    changed log-cursor => {
+        if root.log-cursor >= 0 {
+            let y = root.log-cursor * root.log-row-h;
+            if y + log-view.content-y < 0 {
+                log-view.content-y = -y;
+            } else if y + root.log-row-h + log-view.content-y > log-view.visible-height {
+                log-view.content-y = log-view.visible-height - y - root.log-row-h;
+            }
+        }
+    }
     // light / dark switched: the title bar colours follow
     callback theme-changed();
     // the canvas board's colour (a group's glass is made from it)
@@ -5387,6 +5463,10 @@ export component App inherits Window {
                 Upd.dialog = false;
                 return accept;
             }
+            if root.page == 2 && root.log-selected > 0 {
+                root.log-key("none", false, 0);
+                return accept;
+            }
             if root.toast != "" {
                 root.toast-dismiss();
                 return accept;
@@ -5431,6 +5511,14 @@ export component App inherits Window {
                     root.form-save();
                     return accept;
                 }
+            }
+            if (event.text == "a" || event.text == "A") && root.page == 2 {
+                root.log-key("all", false, 0);
+                return accept;
+            }
+            if (event.text == "c" || event.text == "C") && root.page == 2 && root.log-selected > 0 {
+                root.log-key("copy", false, 0);
+                return accept;
             }
             if (event.text == "f" || event.text == "F") && root.page == 2 {
                 log-search-box.focus();
@@ -6313,32 +6401,87 @@ export component App inherits Window {
                             border-radius: 16px;
                             background: M3.surface-container-low;
                             clip: true;
-                            log-view := ListView {
-                                changed content-y => {
-                                    root.log-follow = self.content-y <= self.visible-height - self.content-height + 4px;
+                            // one stop for Tab: the arrows move the selection (Shift: extend it), Home / End, Page
+                            // Up / Down; Ctrl+A, Ctrl+C and Esc are the window's (the log page)
+                            log-keys := FocusScope {
+                                width: 100%;
+                                height: 100%;
+                                focus-on-click: false;
+                                property <bool> by-key;
+                                property <int> page: max(1, floor(log-view.visible-height / root.log-row-h) - 1);
+                                focus-gained(reason) => { self.by-key = reason == FocusReason.tab-navigation; }
+                                focus-lost(reason) => { self.by-key = false; }
+                                accessible-role: list;
+                                accessible-label: root.t-logs;
+                                key-pressed(e) => {
+                                    if e.modifiers.control || e.modifiers.alt || e.modifiers.meta {
+                                        return reject;
+                                    }
+                                    if e.text == Key.UpArrow { root.log-key("up", e.modifiers.shift, self.page); return accept; }
+                                    if e.text == Key.DownArrow { root.log-key("down", e.modifiers.shift, self.page); return accept; }
+                                    if e.text == Key.Home { root.log-key("home", e.modifiers.shift, self.page); return accept; }
+                                    if e.text == Key.End { root.log-key("end", e.modifiers.shift, self.page); return accept; }
+                                    if e.text == Key.PageUp { root.log-key("pageup", e.modifiers.shift, self.page); return accept; }
+                                    if e.text == Key.PageDown { root.log-key("pagedown", e.modifiers.shift, self.page); return accept; }
+                                    reject
                                 }
-                                for line in root.logs: Rectangle {
-                                    height: max(20px, root.log-px * 1.65px);
-                                    // a connection's line: click to see its way on the canvas
-                                    background: line.routable && row-ta.has-hover ? M3.on-surface.with-alpha(0.06) : transparent;
-                                    Text {
-                                        x: 12px;
-                                        text: line.text;
-                                        font-family: Type.mono;
-                                        font-size: root.log-px * 1px;
-                                        color: LogColors.of(line.level);
-                                        vertical-alignment: center;
+                                log-view := ListView {
+                                    width: 100%;
+                                    height: 100%;
+                                    changed content-y => {
+                                        root.log-follow = self.content-y <= self.visible-height - self.content-height + 4px;
                                     }
-                                    accessible-role: list-item;
-                                    accessible-label: line.text;
-                                    accessible-action-default => { if line.routable { root.log-route(line.card, line.message); } }
-                                    if line.routable: KeyFocus {
-                                        activate => { root.log-route(line.card, line.message); }
-                                    }
-                                    row-ta := TouchArea {
-                                        enabled: line.routable;
-                                        mouse-cursor: line.routable ? pointer : default;
-                                        clicked => { root.log-route(line.card, line.message); }
+                                    for line[i] in root.logs: Rectangle {
+                                        height: root.log-row-h;
+                                        // selected: click (Shift: a range, Ctrl: one more), drag over lines
+                                        background: line.selected ? M3.primary.with-alpha(0.22)
+                                            : row-ta.has-hover ? M3.on-surface.with-alpha(0.04) : transparent;
+                                        accessible-role: list-item;
+                                        accessible-label: line.text;
+                                        accessible-item-selectable: true;
+                                        accessible-item-selected: line.selected;
+                                        accessible-action-default => { root.log-press(i, false, false); }
+                                        // right-click: on the selection, or on this line when it is not in it
+                                        ContextMenuArea {
+                                            width: 100%;
+                                            height: 100%;
+                                            Menu {
+                                                MenuItem {
+                                                    title: UiText.copy;
+                                                    activated => { root.log-menu("copy", i); }
+                                                }
+                                                MenuItem {
+                                                    title: UiText.select-all;
+                                                    activated => { root.log-menu("all", i); }
+                                                }
+                                                if line.routable: MenuSeparator {}
+                                                if line.routable: MenuItem {
+                                                    title: UiText.show-way;
+                                                    activated => { root.log-menu("route", i); }
+                                                }
+                                            }
+                                            Text {
+                                                x: 12px;
+                                                text: line.text;
+                                                font-family: Type.mono;
+                                                font-size: root.log-px * 1px;
+                                                color: LogColors.of(line.level);
+                                                vertical-alignment: center;
+                                            }
+                                            row-ta := TouchArea {
+                                                pointer-event(e) => {
+                                                    if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                                                        log-keys.focus();
+                                                        root.log-press(i, e.modifiers.shift, e.modifiers.control || e.modifiers.meta);
+                                                    }
+                                                }
+                                                moved => {
+                                                    if self.pressed {
+                                                        root.log-drag(i + floor(self.mouse-y / root.log-row-h));
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -6350,6 +6493,11 @@ export component App inherits Window {
                                 content: log-view.content-height;
                                 view: log-view.visible-height;
                                 fade-color: M3.surface-container-low;
+                            }
+                            if log-keys.has-focus && log-keys.by-key: Rectangle {
+                                border-radius: 16px;
+                                border-width: 2px;
+                                border-color: M3.primary;
                             }
                             if root.logs.length == 0: Text {
                                 text: root.log-search != "" || root.log-source != 0 || root.log-level != 0 ? UiText.no-match : UiText.no-logs;

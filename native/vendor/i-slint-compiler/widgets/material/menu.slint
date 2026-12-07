@@ -33,15 +33,15 @@ export component MenuBar inherits MenuBarBase {
     min-layout-height: 40px;
 }
 
-// ProxyDock: an M3 menu in the app's own colours (its M3 global): a raised surface-container-highest card,
-// rounded, no outline, items with a rounded state layer
+// ProxyDock: a menu in the app's own colours (its M3 global): a raised surface-container-highest card, no
+// outline, items with a rounded state layer; desktop-sized (as browsers' and Windows' own: 28px rows, 12px text)
 export component MenuFrame inherits MenuFrameBase {
     background: MaterialPalette.is-dark ? #32353a : #e0e2e8;
-    border-radius: 16px;
+    border-radius: 8px;
     drop-shadow-color: #00000059;
-    drop-shadow-offset-y: 4px;
-    drop-shadow-blur: 16px;
-    margin: 8px;
+    drop-shadow-offset-y: 2px;
+    drop-shadow-blur: 10px;
+    margin: 4px;
     layout-min-width: 200px;
 }
 
@@ -53,7 +53,7 @@ export component MenuItem {
     callback clear-current <=> base.clear-current;
     callback activate <=> base.activate;
 
-    min-height: entry.is-separator ? 9px : max(44px, base.min-height);
+    min-height: entry.is-separator ? 9px : max(28px, base.min-height);
     max-height: entry.is-separator ? 9px : base.max-height;
 
     HorizontalLayout {
@@ -63,14 +63,14 @@ export component MenuItem {
             current-foreground: MaterialPalette.is-dark ? #e1e2e8 : #191c20;
             current-background: MaterialPalette.is-dark ? #e1e2e81a : #191c2014;
             separator-color: MaterialPalette.is-dark ? #43474e : #c3c7cf;
-            border-radius: 12px;
-            font-size: 14px;
+            border-radius: 4px;
+            font-size: 12px;
             font-weight: 400;
-            horizontal-padding: 14px;
-            vertical-padding: 8px;
-            spacing: 12px;
+            horizontal-padding: 12px;
+            vertical-padding: 4px;
+            spacing: 8px;
             sub-menu-icon: @image-url("_arrow_forward.svg");
-            icon-size: 16px;
+            icon-size: 14px;
         }
     }
 }

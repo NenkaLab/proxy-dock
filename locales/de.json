@@ -1174,5 +1174,17 @@
  "Only if the server uses it (obfs or obfsParam in the link)": "Nur wenn der Server es nutzt (obfs oder obfsParam im Link)",
  "Your real line speed: Hysteria 1 sends at the speed given here (both are needed)": "Ihre echte Leitungsgeschwindigkeit: Hysteria 1 sendet mit der hier angegebenen Geschwindigkeit (beide nötig)",
  "Only if the server uses one. Options as in the link, e.g. obfs=http;obfs-host=example.com, or for ShadowTLS host=www.microsoft.com;password=...;version=3": "Nur wenn der Server eines nutzt. Optionen wie im Link, z. B. obfs=http;obfs-host=example.com, für ShadowTLS host=www.microsoft.com;password=...;version=3",
- "Apply or undo the changes first": "Änderungen zuerst übernehmen oder verwerfen"
+ "Apply or undo the changes first": "Änderungen zuerst übernehmen oder verwerfen",
+ "Select all": "Alles auswählen",
+ "Show its way on the canvas": "Weg auf der Arbeitsfläche zeigen",
+ "Copied {n} log lines to the clipboard.": "{n} Protokollzeilen in die Zwischenablage kopiert.",
+ "Copy the values": "Werte kopieren",
+ "Update speed": "Aktualisierungsrate",
+ "Every second": "Jede Sekunde",
+ "Every 2 seconds": "Alle 2 Sekunden",
+ "Every 5 seconds": "Alle 5 Sekunden",
+ "Paused": "Angehalten",
+ "Clear the graph": "Diagramm leeren",
+ "Seconds ago": "Sekunden zuvor",
+ "Copied the graph's values to the clipboard.": "Die Werte des Diagramms in die Zwischenablage kopiert."
 }

@@ -215,6 +215,11 @@ fn log_row(e: &Value) -> LogRow {
         message: s("message").into(),
         routable,
         level: level.into(),
+        seq: LOG_SEQ.with(|n| {
+            n.set(n.get().wrapping_add(1));
+            n.get()
+        }),
+        selected: false,
     }
 }
 
@@ -2232,6 +2237,78 @@ struct LogFilter {
 thread_local! {
     static LOG_FILTER: std::cell::RefCell<LogFilter> = std::cell::RefCell::new(LogFilter::default());
     static LOG_VIEW: std::cell::RefCell<Option<LogView>> = const { std::cell::RefCell::new(None) };
+    static LOG_SEQ: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+    static LOG_SEL: std::cell::RefCell<LogSel> = std::cell::RefCell::new(LogSel::default());
+}
+
+/// the log lines selected (by their numbers: they stay selected while lines come and go and the filters change)
+#[derive(Default)]
+struct LogSel {
+    set: std::collections::HashSet<i32>,
+    /// where a Shift range starts, and the line the keys are on
+    anchor: Option<i32>,
+    cursor: Option<i32>,
+}
+
+/// the lines the log page shows now
+fn log_view_rows() -> Vec<LogRow> {
+    LOG_VIEW.with(|v| v.borrow().as_ref().map(|v| v.iter().collect()).unwrap_or_default())
+}
+
+/// change the selection (`f` gets the lines shown), then mark the lines and scroll to the cursor
+fn log_select(app: &App, logs: &VecModel<LogRow>, f: impl FnOnce(&mut LogSel, &[LogRow])) {
+    let rows = log_view_rows();
+    let (set, cursor) = LOG_SEL.with(|s| {
+        let mut s = s.borrow_mut();
+        f(&mut s, &rows);
+        (s.set.clone(), s.cursor)
+    });
+    for i in 0..logs.row_count() {
+        let Some(mut r) = logs.row_data(i) else { continue };
+        let on = set.contains(&r.seq);
+        if r.selected != on {
+            r.selected = on;
+            logs.set_row_data(i, r);
+        }
+    }
+    app.set_log_selected(set.len() as i32);
+    let at = cursor.and_then(|c| rows.iter().position(|r| r.seq == c)).map_or(-1, |i| i as i32);
+    // (set again even when the same: the line is scrolled into view)
+    app.set_log_cursor(-1);
+    app.set_log_cursor(at);
+}
+
+/// the lines from the anchor to `to` (positions in `rows`; no anchor shown: `to` alone)
+fn log_range(s: &mut LogSel, rows: &[LogRow], to: usize) {
+    let from = s.anchor.and_then(|a| rows.iter().position(|r| r.seq == a)).unwrap_or(to);
+    let (a, b) = if from <= to { (from, to) } else { (to, from) };
+    s.set = rows[a..=b].iter().map(|r| r.seq).collect();
+    if s.anchor.is_none() {
+        s.anchor = Some(rows[to].seq);
+    }
+    s.cursor = Some(rows[to].seq);
+}
+
+/// the selected lines shown (all lines shown when none is) to the clipboard
+fn copy_logs(app: &App) {
+    let rows = log_view_rows();
+    let chosen: Vec<&LogRow> = rows.iter().filter(|r| r.selected).collect();
+    let (text, done) = if chosen.is_empty() {
+        (
+            rows.iter().map(|r| r.text.to_string()).collect::<Vec<_>>().join("\n"),
+            tr("Copied the visible log to the clipboard."),
+        )
+    } else {
+        (
+            chosen.iter().map(|r| r.text.to_string()).collect::<Vec<_>>().join("\n"),
+            tr("Copied {n} log lines to the clipboard.").replace("{n}", &chosen.len().to_string()),
+        )
+    };
+    if set_clipboard_text(&text) {
+        show_toast(app, &done, true, 2.5);
+    } else {
+        show_toast(app, &tr("Cannot use the clipboard"), false, 5.0);
+    }
 }
 
 fn log_shown(r: &LogRow) -> bool {
@@ -2998,6 +3075,9 @@ fn labels(app: &App) {
         u.set_no_logs(tr("No log lines yet").into());
         u.set_no_match(tr("Nothing matches").into());
         u.set_remove(tr("Remove").into());
+        u.set_copy(tr("Copy").into());
+        u.set_select_all(tr("Select all").into());
+        u.set_show_way(tr("Show its way on the canvas").into());
         u.set_unapplied(tr("Apply or undo the changes first").into());
         u.set_vm_in_use(tr("Stop the cards that use this direct line first").into());
         u.set_backup(tr("Backup").into());
@@ -3162,10 +3242,100 @@ fn main() -> Result<(), slint::PlatformError> {
     app.set_out_rows(ModelRc::from(models.out_rows.clone()));
     app.set_router_rows(ModelRc::from(models.router_rows.clone()));
     {
-        // a connection's log line clicked: ask the core which way it went
-        let send = send.clone();
-        app.on_log_route(move |card, message| {
-            send(json!({"cmd": "route_of", "id": card.as_str(), "message": message.as_str()}))
+        // the log's selection: a press (Shift: a range, Ctrl: one more or less), a drag, the keys
+        let (logs, weak) = (models.logs.clone(), app.as_weak());
+        app.on_log_press(move |i, shift, ctrl| {
+            let Some(a) = weak.upgrade() else { return };
+            log_select(&a, &logs, |s, rows| {
+                let Some(r) = rows.get(i.max(0) as usize) else { return };
+                if shift {
+                    log_range(s, rows, i as usize);
+                } else if ctrl {
+                    if !s.set.remove(&r.seq) {
+                        s.set.insert(r.seq);
+                    }
+                    s.anchor = Some(r.seq);
+                    s.cursor = Some(r.seq);
+                } else {
+                    s.set = [r.seq].into();
+                    s.anchor = Some(r.seq);
+                    s.cursor = Some(r.seq);
+                }
+            });
+        });
+        let (logs, weak) = (models.logs.clone(), app.as_weak());
+        app.on_log_drag(move |i| {
+            let Some(a) = weak.upgrade() else { return };
+            log_select(&a, &logs, |s, rows| {
+                if !rows.is_empty() {
+                    log_range(s, rows, (i.max(0) as usize).min(rows.len() - 1));
+                }
+            });
+        });
+        let (logs, weak) = (models.logs.clone(), app.as_weak());
+        app.on_log_key(move |key, shift, page| {
+            let Some(a) = weak.upgrade() else { return };
+            if key == "copy" {
+                copy_logs(&a);
+                return;
+            }
+            log_select(&a, &logs, |s, rows| {
+                if key == "none" {
+                    *s = LogSel::default();
+                    return;
+                }
+                if rows.is_empty() {
+                    return;
+                }
+                let last = rows.len() - 1;
+                if key == "all" {
+                    s.set = rows.iter().map(|r| r.seq).collect();
+                    s.anchor = Some(rows[0].seq);
+                    return;
+                }
+                let at = s.cursor.and_then(|c| rows.iter().position(|r| r.seq == c));
+                let page = page.max(1) as usize;
+                let to = match (key.as_str(), at) {
+                    ("home", _) => 0,
+                    ("end", _) => last,
+                    // (nothing chosen yet: up starts at the newest line, down at the oldest)
+                    ("up", None) | ("pageup", None) => last,
+                    ("down", None) | ("pagedown", None) => 0,
+                    ("up", Some(c)) => c.saturating_sub(1),
+                    ("down", Some(c)) => (c + 1).min(last),
+                    ("pageup", Some(c)) => c.saturating_sub(page),
+                    ("pagedown", Some(c)) => (c + page).min(last),
+                    _ => return,
+                };
+                if shift {
+                    log_range(s, rows, to);
+                } else {
+                    s.set = [rows[to].seq].into();
+                    s.anchor = Some(rows[to].seq);
+                    s.cursor = Some(rows[to].seq);
+                }
+            });
+        });
+        // a line's right-click menu: on the selection when the line is in it, else on the line alone
+        let (logs, weak, send) = (models.logs.clone(), app.as_weak(), send.clone());
+        app.on_log_menu(move |action, i| {
+            let Some(a) = weak.upgrade() else { return };
+            let Some(r) = log_view_rows().get(i.max(0) as usize).cloned() else { return };
+            match action.as_str() {
+                // ask the core which way the connection went (its links light up on the canvas)
+                "route" => send(json!({"cmd": "route_of", "id": r.card.as_str(), "message": r.message.as_str()})),
+                "all" => a.invoke_log_key("all".into(), false, 0),
+                _ => {
+                    if !r.selected {
+                        log_select(&a, &logs, |s, _| {
+                            s.set = [r.seq].into();
+                            s.anchor = Some(r.seq);
+                            s.cursor = Some(r.seq);
+                        });
+                    }
+                    copy_logs(&a);
+                }
+            }
         });
     }
     // canvas: moving and selecting blocks (a move is saved by the core when the drag ends)
@@ -3569,18 +3739,10 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
         let weak12 = app.as_weak();
+        // (the selected lines, or all shown when none is)
         app.on_log_copy(move || {
-            let Some(a) = weak12.upgrade() else { return };
-            let text = LOG_VIEW.with(|v| {
-                v.borrow()
-                    .as_ref()
-                    .map(|v| v.iter().map(|r| r.text.to_string()).collect::<Vec<_>>().join("\n"))
-                    .unwrap_or_default()
-            });
-            if set_clipboard_text(&text) {
-                show_toast(&a, &tr("Copied the visible log to the clipboard."), true, 2.5);
-            } else {
-                show_toast(&a, &tr("Cannot use the clipboard"), false, 5.0);
+            if let Some(a) = weak12.upgrade() {
+                copy_logs(&a);
             }
         });
         let (send13, models13, weak13) = (send.clone(), models.clone(), app.as_weak());
@@ -3596,6 +3758,7 @@ fn main() -> Result<(), slint::PlatformError> {
             models13.logs.set_vec(kept);
             if let Some(a) = weak13.upgrade() {
                 a.set_log_count(models13.logs.row_count() as i32);
+                log_select(&a, &models13.logs, |s, _| *s = LogSel::default());
             }
         });
         // the question box's "yes"
@@ -4388,10 +4551,46 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         // statistics: another card or graph picked
+        let stat_models = models.clone();
         let (models, weak) = (models.clone(), app.as_weak());
         app.global::<Stats>().on_changed(move || {
             if let Some(a) = weak.upgrade() {
                 stats_render(&a, &running_cards(&models));
+            }
+        });
+        // the graph's right-click menu
+        let (models, weak) = (stat_models, app.as_weak());
+        app.global::<Stats>().on_menu(move |action| {
+            let Some(a) = weak.upgrade() else { return };
+            match action.as_str() {
+                "copy" => {
+                    if set_clipboard_text(&stats_table()) {
+                        show_toast(&a, &tr("Copied the graph's values to the clipboard."), true, 2.5);
+                    } else {
+                        show_toast(&a, &tr("Cannot use the clipboard"), false, 5.0);
+                    }
+                }
+                "clear" => {
+                    STATS.with(|s| {
+                        let mut s = s.borrow_mut();
+                        s.hist.clear();
+                        s.exits.values_mut().for_each(|h| h.clear());
+                        s.point = Value::Null;
+                    });
+                    stats_render(&a, &running_cards(&models));
+                }
+                speed => {
+                    let Some(n) = speed.strip_prefix("speed:").and_then(|n| n.parse::<u32>().ok()) else { return };
+                    STATS.with(|s| {
+                        let mut s = s.borrow_mut();
+                        s.paused = n == 0;
+                        if n > 0 {
+                            s.every = n;
+                        }
+                        s.ticks = 0;
+                    });
+                    stats_title(&a);
+                }
             }
         });
         // connection test: start after a short pause (against rapid clicks), sites added and removed
@@ -4741,8 +4940,19 @@ fn main() -> Result<(), slint::PlatformError> {
                             }
                             "stats" => {
                                 m.set_stats(&v["stats"]);
-                                stats_push(&v["stats"], &v["point"]);
-                                stats_render(&app, &running_cards(&m));
+                                // (the update speed the graph's menu set: paused keeps nothing)
+                                let draw = STATS.with(|s| {
+                                    let mut s = s.borrow_mut();
+                                    s.ticks += 1;
+                                    !s.paused && s.ticks >= s.every.max(1)
+                                });
+                                if !STATS.with(|s| s.borrow().paused) {
+                                    stats_push(&v["stats"], &v["point"]);
+                                }
+                                if draw {
+                                    STATS.with(|s| s.borrow_mut().ticks = 0);
+                                    stats_render(&app, &running_cards(&m));
+                                }
                                 home_render(&app, &m);
                             }
                             "conn_sites" => conn_sites(&app, &v["conn"]),
@@ -4875,6 +5085,13 @@ struct StatState {
     point: Value,
     /// the ids behind the choice box (0 = all)
     choice_ids: Vec<String>,
+    /// how often the page is drawn (every `every` seconds; 0 = every second) and whether it is paused (the
+    /// seconds paused are not kept), and the seconds since it was last drawn
+    every: u32,
+    paused: bool,
+    ticks: u32,
+    /// the graph's lines as last drawn (name, values), for copying them
+    shown: Vec<(String, Vec<f64>)>,
 }
 
 thread_local! {
@@ -5144,6 +5361,7 @@ fn stats_render(app: &App, running: &std::collections::HashSet<String>) {
             })
             .collect();
         st.set_lines(ModelRc::new(VecModel::from(lines)));
+        s.shown = series.iter().map(|(name, _, values, _)| (name.clone(), values.clone())).collect();
         let axis: Vec<SharedString> = (0..5).map(|i| axis_rate(top * (4 - i) as f64 / 4.0).into()).collect();
         st.set_axis(ModelRc::new(VecModel::from(axis)));
         st.set_points(points as i32);
@@ -5162,7 +5380,13 @@ fn stats_render(app: &App, running: &std::collections::HashSet<String>) {
 fn stats_labels(app: &App) {
     let st = app.global::<Stats>();
     st.set_title(tr("Statistics").into());
-    st.set_chart_title(tr("Throughput (last 60 s)").into());
+    stats_title(app);
+    st.set_t_copy(tr("Copy the values").into());
+    st.set_t_speed(tr("Update speed").into());
+    let speeds: Vec<SharedString> =
+        ["Every second", "Every 2 seconds", "Every 5 seconds", "Paused"].iter().map(|m| tr(m).into()).collect();
+    st.set_speeds(ModelRc::new(VecModel::from(speeds)));
+    st.set_t_clear(tr("Clear the graph").into());
     let modes: Vec<SharedString> =
         ["Combined", "Per proxy", "Per exit"].iter().map(|m| SharedString::from(tr(m))).collect();
     st.set_modes(ModelRc::new(VecModel::from(modes)));
@@ -5171,6 +5395,37 @@ fn stats_labels(app: &App) {
     app.set_t_home(tr("Home").into());
     home_labels(app);
     app.set_t_conn(tr("Connection test").into());
+}
+
+/// the graph's title, with "paused" while it is
+fn stats_title(app: &App) {
+    let st = app.global::<Stats>();
+    let (paused, every) = STATS.with(|s| (s.borrow().paused, s.borrow().every));
+    let title = tr("Throughput (last 60 s)");
+    st.set_chart_title(if paused { format!("{title} · {}", tr("Paused")) } else { title }.into());
+    st.set_speed(if paused { 0 } else { every.max(1) as i32 });
+}
+
+/// the graph's values as a table (tab-separated, a line a second, the oldest first; bytes per second)
+fn stats_table() -> String {
+    STATS.with(|s| {
+        let s = s.borrow();
+        let points = s.shown.iter().map(|x| x.1.len()).max().unwrap_or(0);
+        let mut out = std::iter::once(tr("Seconds ago"))
+            .chain(s.shown.iter().map(|(name, _)| format!("{name} (B/s)")))
+            .collect::<Vec<_>>()
+            .join("\t");
+        for i in 0..points {
+            out.push('\n');
+            out += &(points - 1 - i).to_string();
+            for (_, values) in &s.shown {
+                // (a shorter line: its values are the latest ones)
+                let at = (i + values.len()).checked_sub(points);
+                out += &format!("\t{}", at.and_then(|j| values.get(j)).map_or(String::new(), |v| format!("{v:.0}")));
+            }
+        }
+        out
+    })
 }
 
 /// the running cards (their ids), for the graph and the connection test

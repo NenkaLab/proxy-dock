@@ -106,7 +106,12 @@ fn window_protocol() {
         std::thread::sleep(Duration::from_millis(100));
     }
     assert!(TcpStream::connect(("127.0.0.1", p1)).is_ok(), "autostart card not listening");
-    assert!(h.cards().iter().any(|c| c.id == "a1" && c.state == proxydock_core::manager::State::Running));
+    // (the port opens a moment before the card is marked running)
+    let running = || h.cards().iter().any(|c| c.id == "a1" && c.state == proxydock_core::manager::State::Running);
+    while !running() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(running(), "autostart card not running");
 
     // toggle the manual one on and off
     ipc::send(&mut w, &json!({"cmd": "toggle", "id": "b2"})).unwrap();

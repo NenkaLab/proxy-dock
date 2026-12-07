@@ -134,12 +134,22 @@ export component MenuItemBase {
 
                 spacing: 10px;
 
-                // (ProxyDock: no empty icon slot when the entry has no icon or check)
-                if entry.checked || entry.icon.width > 0: Rectangle {
+                // (ProxyDock: no empty icon slot when the entry has no icon and cannot be checked; the check
+                // drawn, not a "✓" the app's fonts may not have)
+                if entry.checkable || entry.checked || entry.icon.width > 0: Rectangle {
                     width: root.icon-size;
 
-                    if entry.checked: Text {
-                        text: "✓";
+                    if entry.checked: Path {
+                        width: root.icon-size;
+                        height: root.icon-size;
+                        viewbox-x: 0;
+                        viewbox-y: 0;
+                        viewbox-width: 14;
+                        viewbox-height: 14;
+                        commands: "M 2.5 7.5 L 5.5 10.5 L 11.5 3.5";
+                        stroke: label.color;
+                        stroke-width: 1.6px;
+                        fill: transparent;
                     }
 
                     Image {

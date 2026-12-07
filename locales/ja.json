@@ -1174,5 +1174,17 @@
  "Only if the server uses it (obfs or obfsParam in the link)": "サーバーが使う場合のみ (リンクの obfs または obfsParam)",
  "Your real line speed: Hysteria 1 sends at the speed given here (both are needed)": "実際の回線速度: Hysteria 1 はここに入れた速度で送ります (両方必要)",
  "Only if the server uses one. Options as in the link, e.g. obfs=http;obfs-host=example.com, or for ShadowTLS host=www.microsoft.com;password=...;version=3": "サーバーが使う場合のみ。オプションはリンクのとおり。例: obfs=http;obfs-host=example.com、ShadowTLS は host=www.microsoft.com;password=...;version=3",
- "Apply or undo the changes first": "先に変更を適用するか元に戻してください"
+ "Apply or undo the changes first": "先に変更を適用するか元に戻してください",
+ "Select all": "すべて選択",
+ "Show its way on the canvas": "キャンバスで経路を表示",
+ "Copied {n} log lines to the clipboard.": "ログ {n} 行をクリップボードにコピーしました。",
+ "Copy the values": "値をコピー",
+ "Update speed": "更新速度",
+ "Every second": "1 秒ごと",
+ "Every 2 seconds": "2 秒ごと",
+ "Every 5 seconds": "5 秒ごと",
+ "Paused": "一時停止",
+ "Clear the graph": "グラフを消去",
+ "Seconds ago": "秒前",
+ "Copied the graph's values to the clipboard.": "グラフの値をクリップボードにコピーしました。"
 }

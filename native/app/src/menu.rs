@@ -18,22 +18,25 @@ use windows_sys::Win32::{
 pub use crate::Entry;
 
 // sizes in logical px (scaled by the monitor DPI)
-const WIDTH: f32 = 240.0;
+const WIDTH: f32 = 200.0;
 /// at most this wide, however long a label is
 const MAX_WIDTH: f32 = 480.0;
-// M3 menus: 48 px items, Body Large labels; group names in Title Small
-const HEADER_H: f32 = 36.0;
-const ITEM_H: f32 = 48.0;
-const DIVIDER_H: f32 = 17.0;
-const PAD: f32 = 8.0; // above the first / below the last entry
-const SHADOW: f32 = 14.0; // transparent margin for the shadow
-const RADIUS: f32 = 16.0; // M3 Expressive menus: large corners
+// desktop-sized, as browsers' and Windows' own menus (and the window's): 28 px items, 12 px labels
+const HEADER_H: f32 = 26.0;
+const ITEM_H: f32 = 28.0;
+const DIVIDER_H: f32 = 9.0;
+const PAD: f32 = 4.0; // above the first / below the last entry
+const SHADOW: f32 = 10.0; // transparent margin for the shadow
+const RADIUS: f32 = 8.0;
+// the state layer: its inset from the menu's sides and its corners
+const HOVER_INSET: f32 = 4.0;
+const HOVER_RADIUS: f32 = 4.0;
 // em sizes (`em_scale` turns them into ab_glyph's line-height scale)
-const FONT_PX: f32 = 16.0;
-const HEADER_PX: f32 = 14.0;
+const FONT_PX: f32 = 12.0;
+const HEADER_PX: f32 = 11.0;
 // the label's start, and a choice's (after its check mark)
-const TEXT_X: f32 = 24.0;
-const CHOICE_X: f32 = 56.0;
+const TEXT_X: f32 = 16.0;
+const CHOICE_X: f32 = 36.0;
 const MOUSE_LEAVE: u32 = 0x02A3; // WM_MOUSELEAVE
 
 struct State {
@@ -240,16 +243,16 @@ fn render(st: &State) {
             Entry::Divider => {
                 fill(
                     &mut pm,
-                    rrect(ox + 16.0 * s, oy + top + eh / 2.0 - 0.5 * s, sw - 32.0 * s, 1.0 * s, 0.0),
+                    rrect(ox + 8.0 * s, oy + top + eh / 2.0 - 0.5 * s, sw - 16.0 * s, 1.0 * s, 0.0),
                     (outline.0, outline.1, outline.2, 255),
                 );
             }
             Entry::Item { label, .. } => {
                 if st.hover == Some(idx) {
-                    // state layer: on-surface at 10%, a pill inside the surface
+                    // state layer: on-surface at 10%, a rounded box inside the surface
                     fill(
                         &mut pm,
-                        rrect(ox + 8.0 * s, oy + top + 2.0 * s, sw - 16.0 * s, eh - 4.0 * s, (eh - 4.0 * s) / 2.0),
+                        rrect(ox + HOVER_INSET * s, oy + top, sw - HOVER_INSET * 2.0 * s, eh, HOVER_RADIUS * s),
                         (on_surface.0, on_surface.1, on_surface.2, 26),
                     );
                 }
@@ -271,23 +274,23 @@ fn render(st: &State) {
                 if st.hover == Some(idx) {
                     fill(
                         &mut pm,
-                        rrect(ox + 8.0 * s, oy + top + 2.0 * s, sw - 16.0 * s, eh - 4.0 * s, (eh - 4.0 * s) / 2.0),
+                        rrect(ox + HOVER_INSET * s, oy + top, sw - HOVER_INSET * 2.0 * s, eh, HOVER_RADIUS * s),
                         (on_surface.0, on_surface.1, on_surface.2, 26),
                     );
                 }
                 if *on {
                     // a check mark (drawn: the menu's font may not have one)
-                    let (cx, cy) = (ox + 32.0 * s, oy + top + eh / 2.0);
+                    let (cx, cy) = (ox + 22.0 * s, oy + top + eh / 2.0);
                     let mut pb = PathBuilder::new();
-                    pb.move_to(cx - 6.0 * s, cy);
-                    pb.line_to(cx - 2.0 * s, cy + 4.0 * s);
-                    pb.line_to(cx + 6.5 * s, cy - 4.5 * s);
+                    pb.move_to(cx - 4.5 * s, cy);
+                    pb.line_to(cx - 1.5 * s, cy + 3.0 * s);
+                    pb.line_to(cx + 5.0 * s, cy - 3.5 * s);
                     if let Some(path) = pb.finish() {
                         let mut paint = Paint::default();
                         paint.set_color(Color::from_rgba8(on_surface.0, on_surface.1, on_surface.2, 255));
                         paint.anti_alias = true;
                         let stroke = tiny_skia::Stroke {
-                            width: 2.0 * s,
+                            width: 1.5 * s,
                             line_cap: tiny_skia::LineCap::Round,
                             line_join: tiny_skia::LineJoin::Round,
                             ..Default::default()
