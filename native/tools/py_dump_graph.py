@@ -29,7 +29,8 @@ def mask_all(v):
 
 
 def mask(d):
-    for k in config.SECRET_FIELDS:
+    # (and uuid, which the Rust app also seals: its dump hashes it too)
+    for k in (*config.SECRET_FIELDS, "uuid"):
         if isinstance(d.get(k), str):
             d[k] = "sha256:" + hashlib.sha256(d[k].encode()).hexdigest()[:12] if d[k] else ""
 

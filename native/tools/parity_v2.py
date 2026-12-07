@@ -16,6 +16,7 @@ import time
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pyapp  # noqa: E402,F401  (the Python app: see pyapp.py)
+import rust_only  # noqa: E402
 from proxydock import config, graph, i18n  # noqa: E402
 
 R = random.Random()
@@ -116,9 +117,7 @@ def main():
     bad = 0
     for c, r in zip(cases, rust):
         # (the Rust app's own settings, which the Python app does not have)
-        if isinstance(r, dict) and isinstance(r.get("global"), dict):
-            for k in ("theme_color", "flow_fins"):
-                r["global"].pop(k, None)
+        r = rust_only.strip(r, lang)
         known = set(re.findall(r'"([0-9a-f]{8})"', json.dumps(c["raw"])))
         py = python_v2(c["raw"]) if c["kind"] == "v2" else python_old(c["raw"], tmp)
         a, b = normalise(py, known), normalise(r, known)

@@ -16,6 +16,7 @@ import types
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pyapp  # noqa: E402,F401  (the Python app: see pyapp.py)
+import rust_only  # noqa: E402
 from proxydock import config, graph  # noqa: E402
 
 
@@ -41,6 +42,31 @@ def opened(text):
     return DPAPI.sub(plain, text)
 
 
+def comparable(text):
+    """a written file without what only the Rust app writes (rust_only.KEYS), its uuid compared by value: the Rust
+    app seals it (uuid_dpapi, at the end of the block), the Python app leaves it plain"""
+    def norm(v):
+        if isinstance(v, dict):
+            out, uuid = {}, None
+            for k, x in v.items():
+                if k in rust_only.KEYS:
+                    continue
+                if k in ("uuid", "uuid_dpapi"):
+                    uuid = x[len("PLAIN:"):] if isinstance(x, str) and x.startswith("PLAIN:") else x
+                    continue
+                out[k] = norm(x)
+            if uuid is not None:
+                out["uuid (sealed or not)"] = uuid
+            return out
+        if isinstance(v, list):
+            return [norm(x) for x in v]
+        if isinstance(v, str) and v.startswith("PLAIN:"):
+            # (a sealed subscription server list: its blocks too)
+            return "PLAIN:" + rust_only.strip(v[len("PLAIN:"):])
+        return v
+    return json.dumps(norm(json.loads(text)), ensure_ascii=False, indent=2)
+
+
 def main():
     folder, exe = sys.argv[1], sys.argv[2]
     same, diff = 0, 0
@@ -56,11 +82,8 @@ def main():
         r = subprocess.run([exe, rs_in, rs_out, "--seq"], capture_output=True, encoding="utf-8")
         if r.returncode:
             raise RuntimeError(r.stderr[-800:])
-        a = opened(open(py_out, encoding="utf-8").read())
-        b = opened(open(rs_out, encoding="utf-8").read())
-        # (the Rust app's own settings, which the Python app does not have: their default lines left out)
-        b = re.sub(r'\n\s*"theme_color": "",', "", b)
-        b = re.sub(r'\n\s*"flow_fins": true,', "", b)
+        a = comparable(opened(open(py_out, encoding="utf-8").read()))
+        b = comparable(opened(open(rs_out, encoding="utf-8").read()))
         if a == b:
             same += 1
             continue

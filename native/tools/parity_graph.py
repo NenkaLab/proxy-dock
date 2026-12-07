@@ -10,6 +10,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import rust_only  # noqa: E402
 from compare_config import walk  # noqa: E402
 
 
@@ -22,12 +23,13 @@ def run(cmd):
 
 def main():
     folder, exe, extra = sys.argv[1], sys.argv[2], sys.argv[3:]
+    lang = extra[extra.index("--lang") + 1] if "--lang" in extra else "en"
     same, diff = 0, 0
     for path in sorted(glob.glob(os.path.join(folder, "*.json"))):
         py = run([sys.executable, os.path.join(HERE, "py_dump_graph.py"), path, "--seq", *extra])
         rust = run([exe, path, "--seq", *extra])
         problems = []
-        walk(py, rust, "$", problems)
+        walk(rust_only.strip(py, lang), rust_only.strip(rust, lang), "$", problems)
         if problems:
             diff += 1
             if diff <= 4:

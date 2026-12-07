@@ -17,6 +17,7 @@ import time
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pyapp  # noqa: E402,F401  (the Python app: see pyapp.py)
+import rust_only  # noqa: E402
 from proxydock import i18n, links, subscription  # noqa: E402
 
 R = random.Random()
@@ -231,9 +232,15 @@ def main():
     exe = os.path.join(ROOT, "native", "target", "debug", "examples", "dump_links.exe")
     rs = json.loads(subprocess.run([exe, path, lang], capture_output=True, check=True, encoding="utf-8").stdout)
     bad = 0
+    newer = 0
     kinds = {"ok": 0, "err": 0}
     for c, a, b in zip(cases, py, rs):
         kinds["ok" if a["ok"] else "err"] += 1
+        a, b = rust_only.strip(a, lang), rust_only.strip(b, lang)
+        if a != b and rust_only.new_scheme(c.get("text", "")):
+            # (a link the Python app could not read: socks://, http(s)://, anytls://, hysteria://)
+            newer += 1
+            continue
         if a != b:
             bad += 1
             if bad <= 8:
@@ -242,7 +249,8 @@ def main():
                 i = next((k for k in range(min(len(ja), len(jb))) if ja[k] != jb[k]), min(len(ja), len(jb)))
                 print("  py:", ja[max(0, i - 150):i + 250])
                 print("  rs:", jb[max(0, i - 150):i + 250])
-    print(f"seed {seed}: {len(cases)} cases ({kinds['ok']} read, {kinds['err']} refused), {bad} different")
+    print(f"seed {seed}: {len(cases)} cases ({kinds['ok']} read, {kinds['err']} refused), {bad} different"
+          f" ({newer} with link schemes the Python app did not read, not compared)")
     sys.exit(1 if bad else 0)
 
 

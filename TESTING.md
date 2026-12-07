@@ -27,6 +27,7 @@ python native\tools\parity_all.py 150
 ```
 
 - 마지막 줄에 `all parity checks passed`가 나오면 통과입니다.
+- Python 앱 이후에 Rust에만 생긴 것(새 설정 필드, 바뀐 문구, 새 링크 형식, Direct 출구의 IP 버전 규칙, `uuid` 암호화)은 `native/tools/rust_only.py`에 모아 두고 비교 전에 걸러 냅니다. 의도해서 Python 앱과 달라지는 기능을 넣으면 그 파일에 함께 적습니다.
 
 ### 설치본 만들기
 
