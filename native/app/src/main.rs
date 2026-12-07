@@ -393,6 +393,51 @@ fn listen_for_second_start(main_thread: u32) {
     });
 }
 
+#[cfg(windows)]
+/// The installer's request to quit, by folder: `Local\ProxyDockQuit:<folder of ProxyDock.exe, lowercase, / for \>`
+/// (tools/ProxyDock.iss builds the same name from {app}), so setup closes the ProxyDock it is about to replace,
+/// cleanly (the cards and the elevated helpers stop) — also one running as administrator: the event is open to
+/// the user's normal (medium) programs.
+fn quit_event_name() -> Option<Vec<u16>> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?.display().to_string().to_lowercase().replace('\\', "/");
+    Some(format!("Local\\ProxyDockQuit:{}", dir.trim_end_matches('/')).encode_utf16().chain(Some(0)).collect())
+}
+
+#[cfg(windows)]
+fn listen_for_installer(main_thread: u32) {
+    use windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
+    use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
+    use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
+    let Some(name) = quit_event_name() else { return };
+    // SYSTEM, administrators and the signed-in user may set it; medium integrity may write to it even when this
+    // process is elevated
+    let sddl: Vec<u16> =
+        "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;IU)S:(ML;;NW;;;ME)".encode_utf16().chain(Some(0)).collect();
+    let mut sd = std::ptr::null_mut();
+    if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), 1, &mut sd, std::ptr::null_mut()) }
+        == 0
+    {
+        return;
+    }
+    let sa = SECURITY_ATTRIBUTES {
+        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: sd,
+        bInheritHandle: 0,
+    };
+    // auto-reset: two copies from one folder (another settings folder) each take one signal; setup keeps signalling
+    let h = unsafe { CreateEventW(&sa, 0, 0, name.as_ptr()) };
+    if h.is_null() {
+        return;
+    }
+    let h = h as usize;
+    std::thread::spawn(move || {
+        if unsafe { WaitForSingleObject(h as _, INFINITE) } == 0 {
+            unsafe { windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(main_thread, WM_QUIT_APP, 0, 0) };
+        }
+    });
+}
+
 const ID_OPEN: u32 = 1;
 const ID_LOG: u32 = 2;
 const ID_STOP_ALL: u32 = 3;
@@ -603,6 +648,7 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
     }
     let _ = CORE.set(core);
     listen_for_second_start(main_thread);
+    listen_for_installer(main_thread);
 
     let _tray = TrayIconBuilder::new()
         .with_tooltip("ProxyDock")

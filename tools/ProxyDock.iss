@@ -68,41 +68,65 @@ en.StartMenuIcon=Create a Start menu shortcut
 en.DirUser=AppData (this user only)
 en.NeedAdmin=Installing to Program Files needs administrator rights.%n%nRestart setup as administrator?
 en.RelaunchFailed=Could not restart setup as administrator. Right-click the setup file and choose 'Run as administrator'.
+en.WaitApp=Waiting for ProxyDock to close...
+en.CloseApp=ProxyDock is still running with administrator rights, so setup cannot replace its files.%n%nClose ProxyDock and update? (Windows will ask for permission.)
+en.AppRunning=ProxyDock is still running. Quit it from its tray icon and run setup again.
 ko.DirProgramFiles=Program Files (모든 사용자)
 ko.StartMenuIcon=시작 메뉴에 바로 가기 만들기
 ko.DirUser=AppData (현재 사용자만)
 ko.NeedAdmin=Program Files에 설치하려면 관리자 권한이 필요합니다.%n%n관리자 권한으로 설치를 다시 시작할까요?
 ko.RelaunchFailed=관리자 권한으로 설치를 다시 시작하지 못했습니다. 설치 파일을 마우스 오른쪽 버튼으로 클릭하고 '관리자 권한으로 실행'을 선택하세요.
+ko.WaitApp=ProxyDock이 종료되기를 기다리는 중...
+ko.CloseApp=ProxyDock이 관리자 권한으로 실행 중이라 파일을 바꿀 수 없습니다.%n%nProxyDock을 종료하고 업데이트할까요? (Windows가 권한을 묻습니다.)
+ko.AppRunning=ProxyDock이 아직 실행 중입니다. 트레이 아이콘에서 종료한 뒤 설치를 다시 실행하세요.
 ja.DirProgramFiles=Program Files (すべてのユーザー)
 ja.StartMenuIcon=スタート メニューにショートカットを作成する
 ja.DirUser=AppData (現在のユーザーのみ)
 ja.NeedAdmin=Program Files にインストールするには管理者権限が必要です。%n%n管理者としてセットアップを再起動しますか?
 ja.RelaunchFailed=管理者としてセットアップを再起動できませんでした。セットアップ ファイルを右クリックし、「管理者として実行」を選んでください。
+ja.WaitApp=ProxyDock の終了を待っています...
+ja.CloseApp=ProxyDock が管理者権限で実行中のため、ファイルを置き換えられません。%n%nProxyDock を終了して更新しますか? (Windows が許可を求めます。)
+ja.AppRunning=ProxyDock がまだ実行中です。トレイ アイコンから終了し、セットアップをもう一度実行してください。
 de.DirProgramFiles=Program Files (alle Benutzer)
 de.StartMenuIcon=Verknüpfung im Startmenü erstellen
 de.DirUser=AppData (nur dieser Benutzer)
 de.NeedAdmin=Für die Installation in Program Files sind Administratorrechte nötig.%n%nSetup als Administrator neu starten?
 de.RelaunchFailed=Setup konnte nicht als Administrator neu gestartet werden. Klicken Sie mit der rechten Maustaste auf die Setup-Datei und wählen Sie „Als Administrator ausführen“.
+de.WaitApp=Warten, bis ProxyDock beendet ist...
+de.CloseApp=ProxyDock läuft noch mit Administratorrechten, daher kann Setup seine Dateien nicht ersetzen.%n%nProxyDock beenden und aktualisieren? (Windows fragt nach der Berechtigung.)
+de.AppRunning=ProxyDock läuft noch. Beenden Sie es über das Symbol im Infobereich und starten Sie Setup erneut.
 fr.DirProgramFiles=Program Files (tous les utilisateurs)
 fr.StartMenuIcon=Créer un raccourci dans le menu Démarrer
 fr.DirUser=AppData (cet utilisateur)
 fr.NeedAdmin=L'installation dans Program Files nécessite des droits administrateur.%n%nRelancer l'installation en tant qu'administrateur ?
 fr.RelaunchFailed=Impossible de relancer l'installation en tant qu'administrateur. Faites un clic droit sur le fichier d'installation et choisissez « Exécuter en tant qu'administrateur ».
+fr.WaitApp=En attente de la fermeture de ProxyDock...
+fr.CloseApp=ProxyDock s'exécute encore avec des droits administrateur : l'installation ne peut pas remplacer ses fichiers.%n%nFermer ProxyDock et mettre à jour ? (Windows demandera l'autorisation.)
+fr.AppRunning=ProxyDock est toujours en cours d'exécution. Quittez-le depuis son icône de la zone de notification et relancez l'installation.
 es.DirProgramFiles=Program Files (todos los usuarios)
 es.StartMenuIcon=Crear un acceso directo en el menú Inicio
 es.DirUser=AppData (solo este usuario)
 es.NeedAdmin=Instalar en Program Files requiere permisos de administrador.%n%n¿Reiniciar la instalación como administrador?
 es.RelaunchFailed=No se pudo reiniciar la instalación como administrador. Haz clic derecho en el archivo de instalación y elige «Ejecutar como administrador».
+es.WaitApp=Esperando a que ProxyDock se cierre...
+es.CloseApp=ProxyDock sigue ejecutándose con permisos de administrador, así que la instalación no puede reemplazar sus archivos.%n%n¿Cerrar ProxyDock y actualizar? (Windows pedirá permiso.)
+es.AppRunning=ProxyDock sigue en ejecución. Ciérralo desde su icono de la bandeja y vuelve a ejecutar la instalación.
 zh_CN.DirProgramFiles=Program Files (所有用户)
 zh_CN.StartMenuIcon=在开始菜单中创建快捷方式
 zh_CN.DirUser=AppData (仅当前用户)
 zh_CN.NeedAdmin=安装到 Program Files 需要管理员权限。%n%n以管理员身份重新启动安装程序?
 zh_CN.RelaunchFailed=无法以管理员身份重新启动安装程序。请右键单击安装文件并选择“以管理员身份运行”。
+zh_CN.WaitApp=正在等待 ProxyDock 退出...
+zh_CN.CloseApp=ProxyDock 仍以管理员权限运行，安装程序无法替换其文件。%n%n关闭 ProxyDock 并更新?(Windows 会请求权限。)
+zh_CN.AppRunning=ProxyDock 仍在运行。请从托盘图标退出它，然后重新运行安装程序。
 zh_TW.DirProgramFiles=Program Files (所有使用者)
 zh_TW.StartMenuIcon=在開始功能表中建立捷徑
 zh_TW.DirUser=AppData (僅目前使用者)
 zh_TW.NeedAdmin=安裝到 Program Files 需要系統管理員權限。%n%n以系統管理員身分重新啟動安裝程式?
 zh_TW.RelaunchFailed=無法以系統管理員身分重新啟動安裝程式。請在安裝檔案上按滑鼠右鍵，然後選擇「以系統管理員身分執行」。
+zh_TW.WaitApp=正在等待 ProxyDock 結束...
+zh_TW.CloseApp=ProxyDock 仍以系統管理員權限執行，安裝程式無法取代其檔案。%n%n關閉 ProxyDock 並更新?(Windows 會要求權限。)
+zh_TW.AppRunning=ProxyDock 仍在執行。請從系統匣圖示結束它，然後重新執行安裝程式。
 
 [Tasks]
 Name: "startmenuicon"; Description: "{cm:StartMenuIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -132,8 +156,136 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM ProxyDock.exe"; Flags: ru
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
+  GENERIC_WRITE = $40000000;
+  OPEN_EXISTING = 3;
+  EVENT_MODIFY_STATE = 2;
+
 var
   Relaunching: Boolean;
+
+function CreateFile(Name: String; Access, Share, Security, Disposition, Flags, Template: Cardinal): THandle;
+  external 'CreateFileW@kernel32.dll stdcall';
+function OpenEvent(Access: Cardinal; Inherit: BOOL; Name: String): THandle; external 'OpenEventW@kernel32.dll stdcall';
+function SetEvent(Event: THandle): BOOL; external 'SetEvent@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+
+{ a program of the install folder is running: its file cannot be opened for writing (a missing file is not in use) }
+function FileInUse(Path: String): Boolean;
+var
+  H: THandle;
+begin
+  Result := False;
+  if not FileExists(Path) then
+    Exit;
+  H := CreateFile(Path, GENERIC_WRITE, 7, 0, OPEN_EXISTING, 0, 0);
+  if (H = 0) or (H = THandle(-1)) then
+    Result := True
+  else
+    CloseHandle(H);
+end;
+
+function AppInUse: Boolean;
+var
+  Bin: String;
+begin
+  Bin := ExpandConstant('{app}\bin\windows-amd64\');
+  Result := FileInUse(ExpandConstant('{app}\ProxyDock.exe')) or FileInUse(ExpandConstant('{app}\proxydock-ui.exe')) or
+    FileInUse(Bin + 'sing-box.exe') or FileInUse(Bin + 'hysteria.exe');
+end;
+
+{ ProxyDock 3.8 and later quit cleanly when this event is set (main.rs quit_event_name builds the same name);
+  False: no such ProxyDock runs }
+function AskAppToQuit: Boolean;
+var
+  Name: String;
+  H: THandle;
+begin
+  Name := Lowercase(RemoveBackslash(ExpandConstant('{app}')));
+  StringChangeEx(Name, '\', '/', True);
+  H := OpenEvent(EVENT_MODIFY_STATE, False, 'Local\ProxyDockQuit:' + Name);
+  Result := (H <> 0) and (H <> THandle(-1));
+  if Result then
+  begin
+    SetEvent(H);
+    CloseHandle(H);
+  end;
+end;
+
+{ up to Seconds for the install folder's programs to end, asking ProxyDock to quit every second }
+function WaitUntilFree(Seconds: Integer): Boolean;
+var
+  I: Integer;
+begin
+  for I := 0 to Seconds * 4 do
+  begin
+    Result := not AppInUse;
+    if Result then
+      Exit;
+    if I mod 4 = 0 then
+      AskAppToQuit;
+    Sleep(250);
+  end;
+end;
+
+{ close the install folder's programs with PowerShell; as administrator (Windows asks first) for what runs elevated.
+  Through Exec and a script file: ShellExec here (before the copy) made the copy fail later ("Out of memory"), so the
+  script elevates itself (Start-Process -Verb RunAs). }
+function CloseApp(Elevated: Boolean): Boolean;
+var
+  Code: Integer;
+  Script, Params: String;
+begin
+  Script := ExpandConstant('{tmp}\close-proxydock.ps1');
+  SaveStringToFile(Script,
+    'param([string]$Dir, [switch]$Admin)' + #13#10 +
+    'if ($Admin) {' + #13#10 +
+    '  try { $p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @(' +
+      '''-NoProfile'', ''-ExecutionPolicy'', ''Bypass'', ''-File'', "`"$PSCommandPath`"", ''-Dir'', "`"$Dir`"")' +
+      '; exit $p.ExitCode } catch { exit 1223 }' + #13#10 +
+    '}' + #13#10 +
+    '$Dir = $Dir.TrimEnd(''\'') + ''\''' + #13#10 +
+    'Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($Dir, ''OrdinalIgnoreCase'') } | ' +
+      'Stop-Process -Force -ErrorAction SilentlyContinue' + #13#10, False);
+  Params := '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + Script + '" -Dir "' +
+    RemoveBackslash(ExpandConstant('{app}')) + '"';
+  if Elevated then
+    Params := Params + ' -Admin';
+  { (64-bit PowerShell: in the 32-bit one, setup's own kind, a 64-bit process has no Path) }
+  Result := Exec(ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe'), Params, '', SW_HIDE,
+    ewWaitUntilTerminated, Code) and (Code = 0);
+  Log(Format('Closing ProxyDock (elevated: %d): exit code %d', [Ord(Elevated), Code]));
+end;
+
+{ Before anything is copied (Restart Manager's own close comes later and cannot close a program running as
+  administrator: the copy then failed and setup rolled back). ProxyDock 3.8+ quits cleanly when asked; an older one is
+  closed; its elevated TUN / direct-line helper then stops its VMs and ends by itself. What still runs (ProxyDock
+  started as administrator) is closed as administrator if the user agrees (Yes is also a silent in-app update's
+  answer). Otherwise setup stops here with nothing changed. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Desc: String;
+begin
+  Result := '';
+  if not AppInUse then
+    Exit;
+  Log('ProxyDock is running: asking it to quit');
+  Desc := WizardForm.PageDescriptionLabel.Caption;
+  WizardForm.PageDescriptionLabel.Caption := CustomMessage('WaitApp');
+  if not (AskAppToQuit and WaitUntilFree(10)) then
+  begin
+    CloseApp(False);
+    if not WaitUntilFree(30) then
+    begin
+      Log('ProxyDock did not end: offering to close it as administrator');
+      if SuppressibleMsgBox(CustomMessage('CloseApp'), mbConfirmation, MB_YESNO, IDYES) = IDYES then
+        if CloseApp(True) then
+          WaitUntilFree(15);
+    end;
+  end;
+  WizardForm.PageDescriptionLabel.Caption := Desc;
+  if AppInUse then
+    Result := CustomMessage('AppRunning');
+end;
 
 function RelaunchRequested: Boolean;
 begin

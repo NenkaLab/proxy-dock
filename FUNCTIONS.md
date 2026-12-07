@@ -279,7 +279,8 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 ## 15. 업데이트와 배포
 
 - **앱 업데이트**: GitHub 릴리스 확인 → 이 PC용 파일 다운로드 → SHA256SUMS로 검증 → 설치(Windows 설치기, macOS
-  dmg, Linux AppImage 교체)
+  dmg, Linux AppImage 교체). Windows 설치기는 파일을 바꾸기 전에 실행 중인 ProxyDock을 정상 종료시키고(이전 버전은 닫음)
+  관리자 권한 도우미가 끝나기를 기다리며, 관리자 권한으로 실행 중이라 닫을 수 없으면 종료할지 묻습니다(UAC).
 - **배포 파일**: Windows 설치기(사용자 설치, 관리자 불필요)와 zip, macOS dmg와 zip(Apple Silicon), Linux
   AppImage와 tar.gz(x64), 회선 직결 VM 이미지(x64, arm64)
 - **빌드 도구**: `tools/build_rust.py`(앱·패키지), `tools/build_bypass_image.py`(VM 이미지, Docker),
