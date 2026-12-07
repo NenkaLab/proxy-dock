@@ -77,11 +77,19 @@ pub struct Hooks {
     pub restart: Arc<dyn Fn(bool) + Send + Sync>,
     /// the tray icon's tooltip (cards running, rates, connections), once a second when it changes
     pub tooltip: Notify,
+    /// open the window on page n (the tray's status panel: "Open ProxyDock", "Settings")
+    pub open: Arc<dyn Fn(u32) + Send + Sync>,
 }
 
 impl Default for Hooks {
     fn default() -> Self {
-        Hooks { notify: Arc::new(|_| {}), quit: Arc::new(|| {}), restart: Arc::new(|_| {}), tooltip: Arc::new(|_| {}) }
+        Hooks {
+            notify: Arc::new(|_| {}),
+            quit: Arc::new(|| {}),
+            restart: Arc::new(|_| {}),
+            tooltip: Arc::new(|_| {}),
+            open: Arc::new(|_| {}),
+        }
     }
 }
 
@@ -306,6 +314,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         bypass_working: false,
         bypass_progress: String::new(),
         bypass_health_rev: 0,
+        panel_point: Value::Null,
         fw_busy: false,
         engines: None,
         update: UpdateState { next_check: Some(Instant::now() + UPDATE_FIRST), ..Default::default() },
@@ -339,6 +348,8 @@ struct Client {
     stream: TcpStream,
     /// said hello with the right token
     ready: bool,
+    /// the tray's status panel (a small window): only its own state, the settings and the language
+    panel: bool,
 }
 
 struct Controller {
@@ -404,6 +415,8 @@ struct Controller {
     bypass_progress: String,
     /// the direct line watchdog's revision last sent to the window
     bypass_health_rev: u64,
+    /// the last second's rates, for the status panel
+    panel_point: Value,
     fw_busy: bool,
     /// the About page's engines: [name, program, version] (None while they are being asked)
     engines: Option<Vec<Value>>,
@@ -504,7 +517,7 @@ impl Controller {
 
     /// A message for the user (Python `on_notify`): in the open window, else in the tray.
     fn notify_user(&mut self, message: &str) {
-        if self.clients.values().any(|c| c.ready) {
+        if self.has_window() {
             self.broadcast(&json!({"ev": "info", "message": message}));
         } else {
             (self.hooks.notify)(message);
@@ -2955,9 +2968,62 @@ impl Controller {
             .collect();
     }
 
-    fn broadcast(&mut self, v: &Value) {
+    /// a window is open (the status panel does not count)
+    fn has_window(&self) -> bool {
+        self.clients.values().any(|c| c.ready && !c.panel)
+    }
+
+    /// what the tray's status panel shows: ProxyDock's switch, the cards, the rates and connections, the switch
+    /// blocks and the groups picked by hand
+    fn panel_json(&self) -> Value {
+        let (mut running, mut errors) = (0, 0);
+        for p in &self.proxies {
+            match self.manager.state(p["id"].as_str().unwrap_or("")) {
+                State::Running | State::Starting => running += 1,
+                State::Error(_) => errors += 1,
+                State::Stopped => {}
+            }
+        }
+        let all = &self.stats_json()[""];
+        let rate = &self.panel_point["cards"][""];
+        let q = self.quick.locked().clone();
+        let switches: Vec<Value> =
+            q.switches.iter().map(|(id, name, on)| json!({"id": id, "name": name, "on": on})).collect();
+        let groups: Vec<Value> = q
+            .groups
+            .iter()
+            .map(|(id, name, members, cur)| {
+                let members: Vec<Value> = members.iter().map(|(m, n)| json!({"id": m, "name": n})).collect();
+                json!({"id": id, "name": name, "members": members, "current": cur})
+            })
+            .collect();
+        json!({"app_on": self.app_on, "running": running, "errors": errors, "total": self.proxies.len(),
+            "up": rate[0].as_f64().unwrap_or(0.0), "down": rate[1].as_f64().unwrap_or(0.0),
+            "tcp": all["tcp"], "udp": all["udp"], "switches": switches, "groups": groups})
+    }
+
+    /// the state to every status panel that is open
+    fn send_panels(&mut self) {
+        if !self.clients.values().any(|c| c.ready && c.panel) {
+            return;
+        }
+        let msg = json!({"ev": "panel", "state": self.panel_json()});
         let mut gone = vec![];
-        for (id, c) in self.clients.iter_mut().filter(|(_, c)| c.ready) {
+        for (id, c) in self.clients.iter_mut().filter(|(_, c)| c.ready && c.panel) {
+            if ipc::send(&mut c.stream, &msg).is_err() {
+                gone.push(*id);
+            }
+        }
+        for id in gone {
+            self.clients.remove(&id);
+        }
+    }
+
+    fn broadcast(&mut self, v: &Value) {
+        // (a status panel only follows the settings and the language, and closes with the windows)
+        let panel_too = matches!(v["ev"].as_str(), Some("settings" | "language" | "close_window"));
+        let mut gone = vec![];
+        for (id, c) in self.clients.iter_mut().filter(|(_, c)| c.ready && (panel_too || !c.panel)) {
             if ipc::send(&mut c.stream, v).is_err() {
                 gone.push(*id);
             }
@@ -2973,7 +3039,13 @@ impl Controller {
                 Msg::Status(id, st) => self.on_status(&id, st),
                 Msg::Log(e) => self.add_log(e),
                 Msg::Client(n, s) => self.on_client(n, s),
-                Msg::Command(n, v) => self.on_command(n, &v),
+                Msg::Command(n, v) => {
+                    self.on_command(n, &v);
+                    // a status panel's switch or pick: its new state right away
+                    if v["cmd"] != json!("hello") && self.clients.get(&n).is_some_and(|c| c.panel) {
+                        self.send_panels();
+                    }
+                }
                 Msg::ClientGone(n) => {
                     self.clients.remove(&n);
                 }
@@ -3031,14 +3103,23 @@ impl Controller {
             }
             let _ = tx.send(Msg::ClientGone(n));
         });
-        self.clients.insert(n, Client { stream: s, ready: false });
+        self.clients.insert(n, Client { stream: s, ready: false, panel: false });
     }
 
     fn on_command(&mut self, n: u64, v: &Value) {
         let cmd = v["cmd"].as_str().unwrap_or("");
         let ready = self.clients.get(&n).is_some_and(|c| c.ready);
         if !ready {
-            if cmd == "hello" && ipc::same(v["token"].as_str().unwrap_or(""), &self.token) {
+            if cmd == "hello" && ipc::same(v["token"].as_str().unwrap_or(""), &self.token) && v["panel"] == json!(true)
+            {
+                // the tray's status panel: a small hello
+                let hello = json!({"ev": "hello", "language": self.glob["language"], "settings": self.settings_json(),
+                    "state": self.panel_json(), "history": self.stat_hist.get("").map(|h| h.iter().map(|(u, d)| [*u, *d]).collect::<Vec<_>>()).unwrap_or_default()});
+                if let Some(c) = self.clients.get_mut(&n) {
+                    c.panel = true;
+                    c.ready = ipc::send(&mut c.stream, &hello).is_ok();
+                }
+            } else if cmd == "hello" && ipc::same(v["token"].as_str().unwrap_or(""), &self.token) {
                 let cards: Vec<Value> = self.proxies.iter().map(|p| self.card_json(p)).collect();
                 let skip = self.logs.len().saturating_sub(LOG_SEND);
                 let logs: Vec<Value> = self.logs.iter().skip(skip).map(entry_json).collect();
@@ -3133,6 +3214,15 @@ impl Controller {
             "bypass_refresh" | "bypass_keep" | "bypass_add" | "bypass_set" | "bypass_prepare" | "bypass_remove"
             | "bypass_enable" | "bypass_auto" | "bypass_check" | "bypass_bandwidth" => self.bypass_command(v),
             "home_power" => self.home_power(v["on"] == json!(true)),
+            // the status panel's "Open ProxyDock" / "Settings"
+            "open_window" => {
+                let page = v["page"].as_u64().unwrap_or(0) as u32;
+                // (an open window comes to the front and turns to that page)
+                if page != 0 {
+                    self.broadcast(&json!({"ev": "go", "page": page}));
+                }
+                (self.hooks.open)(page);
+            }
             // "Restart now" (a new app scale: the window opens again) / the whole app
             "restart" => {
                 let app = v["app"] == json!(true);
@@ -3619,6 +3709,8 @@ impl Controller {
             self.send_settings();
         }
         let point = self.stat_tick();
+        self.panel_point = point.clone();
+        self.send_panels();
         // the tray icon's tooltip (Python `_tick`)
         let running = self
             .proxies
@@ -3653,7 +3745,7 @@ impl Controller {
             (self.hooks.tooltip)(&tip);
             self.tooltip = tip;
         }
-        if self.clients.values().any(|c| c.ready) {
+        if self.has_window() {
             let stats = self.stats_json();
             self.broadcast(&json!({"ev": "stats", "stats": stats, "point": point}));
             self.send_flow();

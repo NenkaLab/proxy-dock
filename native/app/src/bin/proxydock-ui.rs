@@ -2497,13 +2497,26 @@ fn system_accent() -> Option<String> {
 /// The window's colours from the theme colour ("" = the app's, "system" = Windows' accent, else a colour)
 fn apply_theme_color(app: &App, value: &str) {
     use proxydock_core::theme;
+    THEME_COLOR.with(|t| *t.borrow_mut() = value.to_string());
+    set_theme_roles(&app.global::<M3>(), value);
+    // the settings page's own dots
+    let st = app.global::<Settings>();
+    st.set_system_accent(hex(&system_accent().unwrap_or_else(|| theme::APP_SEED.to_string())));
+    let custom = value != "system" && !value.is_empty() && !theme::PRESETS.contains(&value);
+    st.set_theme_color_custom(custom);
+    if custom {
+        st.set_custom_color(hex_color(value).unwrap_or(hex(theme::APP_SEED)));
+    }
+}
+
+/// the colour roles from the theme colour ("" the app's, "system" the system's accent, else #rrggbb)
+fn set_theme_roles(m: &M3<'_>, value: &str) {
+    use proxydock_core::theme;
     let seed = match value {
         "" => theme::APP_SEED.to_string(),
         "system" => system_accent().unwrap_or_else(|| theme::APP_SEED.to_string()),
         c => c.to_string(),
     };
-    THEME_COLOR.with(|t| *t.borrow_mut() = value.to_string());
-    let m = app.global::<M3>();
     for (role, l, d) in theme::scheme(&seed) {
         let (l, d) = (hex(&l), hex(&d));
         match role {
@@ -2573,14 +2586,6 @@ fn apply_theme_color(app: &App, value: &str) {
             }
             _ => {}
         }
-    }
-    // the settings page's own dots
-    let st = app.global::<Settings>();
-    st.set_system_accent(hex(&system_accent().unwrap_or_else(|| theme::APP_SEED.to_string())));
-    let custom = value != "system" && !value.is_empty() && !theme::PRESETS.contains(&value);
-    st.set_theme_color_custom(custom);
-    if custom {
-        st.set_custom_color(hex_color(value).unwrap_or(hex(theme::APP_SEED)));
     }
 }
 
@@ -3168,18 +3173,325 @@ fn mac_title_bar(b: slint::BackendSelector) -> slint::BackendSelector {
     b
 }
 
+/// PROXYDOCK_PANEL="x y": this process is the tray's status panel, opened by a click on the icon at x, y (physical
+/// pixels)
+fn panel_anchor() -> Option<(i32, i32)> {
+    let v = std::env::var("PROXYDOCK_PANEL").ok()?;
+    let mut it = v.split_whitespace();
+    Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
+}
+
+/// the panel's size in logical pixels (as in app.slint `Panel`)
+const PANEL_SIZE: (f64, f64) = (360.0, 600.0);
+
+/// Where the panel goes: by the clicked icon, inside the work area of its display (the taskbar at the bottom, top
+/// or a side), a gap from its edges
+fn panel_place(at: (i32, i32), size: (i32, i32)) -> (i32, i32) {
+    let (w, h) = size;
+    #[cfg(windows)]
+    let (left, top, right, bottom) = unsafe {
+        use windows_sys::Win32::{Foundation::POINT, Graphics::Gdi::*};
+        let mon = MonitorFromPoint(POINT { x: at.0, y: at.1 }, MONITOR_DEFAULTTONEAREST);
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(mon, &mut mi) == 0 {
+            return (at.0 - w / 2, at.1 - h);
+        }
+        (mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom)
+    };
+    #[cfg(not(windows))]
+    let (left, top, right, bottom) = (0, 0, at.0 + w, at.1 + h);
+    let gap = (12.0 * (w as f64 / PANEL_SIZE.0)).round() as i32;
+    let x = if at.0 >= right {
+        right - w - gap // the taskbar on the right
+    } else if at.0 < left {
+        left + gap
+    } else {
+        (at.0 - w / 2).clamp(left + gap, (right - w - gap).max(left + gap))
+    };
+    let y = if at.1 >= bottom {
+        bottom - h - gap
+    } else if at.1 < top {
+        top + gap
+    } else {
+        (at.1 - h / 2).clamp(top + gap, (bottom - h - gap).max(top + gap))
+    };
+    (x, y)
+}
+
+/// The panel's window as winit makes it: no taskbar button, by the icon, its size in physical pixels
+fn panel_window(b: slint::BackendSelector, at: (i32, i32)) -> slint::BackendSelector {
+    let scale = std::env::var("SLINT_SCALE_FACTOR").ok().and_then(|s| s.parse::<f64>().ok()).unwrap_or(1.0);
+    let size = ((PANEL_SIZE.0 * scale).round() as i32, (PANEL_SIZE.1 * scale).round() as i32);
+    let (x, y) = panel_place(at, size);
+    b.with_winit_window_attributes_hook(move |a| {
+        #[cfg(windows)]
+        let a = {
+            use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+            a.with_skip_taskbar(true)
+        };
+        a.with_position(slint::winit_030::winit::dpi::PhysicalPosition::new(x, y))
+            .with_resizable(false)
+            .with_visible(true)
+    })
+}
+
+thread_local! {
+    /// the panel's last minute: (up, down) bytes per second
+    static PANEL_HIST: std::cell::RefCell<std::collections::VecDeque<(f64, f64)>> = Default::default();
+}
+
+/// the panel's state from the core (ev "panel", and the hello's)
+fn panel_show(p: &Panel, v: &Value) {
+    let n = |k: &str| v[k].as_u64().unwrap_or(0);
+    let on = v["app_on"] != json!(false);
+    p.set_on(on);
+    let (running, errors, total) = (n("running"), n("errors"), n("total"));
+    let mut status = tr("{running} of {total} proxies running")
+        .replace("{running}", &running.to_string())
+        .replace("{total}", &total.to_string());
+    if errors > 0 {
+        status += &format!(" · {}", tr("{n} with errors").replace("{n}", &errors.to_string()));
+    }
+    p.set_status(status.into());
+    p.set_has_errors(errors > 0);
+    let (up, down) = (v["up"].as_f64().unwrap_or(0.0), v["down"].as_f64().unwrap_or(0.0));
+    p.set_down_rate(format!("{}/s", fmt_size(down)).into());
+    p.set_up_rate(format!("{}/s", fmt_size(up)).into());
+    p.set_conns(format!("{} · TCP {} · UDP {}", tr("Connections"), n("tcp"), n("udp")).into());
+    let switches: Vec<PanelSwitch> = v["switches"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| PanelSwitch {
+            id: s["id"].as_str().unwrap_or("").into(),
+            name: s["name"].as_str().unwrap_or("").into(),
+            on: s["on"] == json!(true),
+        })
+        .collect();
+    p.set_switches(ModelRc::new(VecModel::from(switches)));
+    let mut picks: Vec<PanelPick> = vec![];
+    for g in v["groups"].as_array().into_iter().flatten() {
+        let gid: SharedString = g["id"].as_str().unwrap_or("").into();
+        picks.push(PanelPick {
+            header: true,
+            group: gid.clone(),
+            id: SharedString::new(),
+            name: g["name"].as_str().unwrap_or("").into(),
+            current: false,
+        });
+        for m in g["members"].as_array().into_iter().flatten() {
+            let id = m["id"].as_str().unwrap_or("");
+            picks.push(PanelPick {
+                header: false,
+                group: gid.clone(),
+                id: id.into(),
+                name: m["name"].as_str().unwrap_or("").into(),
+                current: g["current"].as_str() == Some(id),
+            });
+        }
+    }
+    p.set_picks(ModelRc::new(VecModel::from(picks)));
+}
+
+/// the last minute's lines (download filled, upload as a line) on one scale
+fn panel_chart(p: &Panel) {
+    PANEL_HIST.with(|h| {
+        let h = h.borrow();
+        let ups: Vec<f64> = h.iter().map(|x| x.0).collect();
+        let downs: Vec<f64> = h.iter().map(|x| x.1).collect();
+        let top = nice_top(ups.iter().chain(&downs).copied().fold(1024.0, f64::max));
+        // (the points are spread over the whole minute even before it is full: the newest on the right)
+        let pad = |v: Vec<f64>| -> Vec<f64> {
+            let mut out = vec![0.0; panel_points().saturating_sub(v.len())];
+            out.extend(v);
+            out
+        };
+        let (dl, da) = chart_path(&pad(downs), top, 300.0, 60.0);
+        let (ul, _) = chart_path(&pad(ups), top, 300.0, 60.0);
+        p.set_down_line(dl.into());
+        p.set_down_area(da.into());
+        p.set_up_line(ul.into());
+        p.set_chart_top(axis_rate(top).into());
+    });
+}
+
+/// seconds the panel's graph shows
+fn panel_points() -> usize {
+    proxydock::controller::STAT_POINTS
+}
+
+fn panel_labels(p: &Panel) {
+    let t = |s: &str| SharedString::from(tr(s));
+    p.set_t_on(t("ProxyDock is on"));
+    p.set_t_off(t("ProxyDock is off"));
+    p.set_t_open(t("Open ProxyDock"));
+    p.set_t_settings(t("Settings"));
+    p.set_t_down(t("Download"));
+    p.set_t_up(t("Upload"));
+    p.set_t_minute(t("Last 60 seconds"));
+    p.set_t_tabs(ModelRc::new(VecModel::from(vec![t("Switches"), t("Groups")])));
+    p.set_t_no_switch(t("No switch yet: an IF block set as a switch shows up here"));
+    p.set_t_no_group(t("No group yet: a group that picks its member by hand shows up here"));
+}
+
+/// the theme, the colours, the text size and the font from the settings
+fn panel_settings(p: &Panel, v: &Value) {
+    let vals = &v["values"];
+    p.set_theme(vals["theme"].as_i64().unwrap_or(0) as i32);
+    set_theme_roles(&p.global::<M3>(), vals["theme_color"].as_str().unwrap_or(""));
+    let size = proxydock_core::config::TEXT_SIZES
+        .get(vals["text_size"].as_i64().unwrap_or(0).max(0) as usize)
+        .copied()
+        .unwrap_or(115);
+    p.global::<Type>().set_scale(size as f32 / 115.0);
+    let font = vals["ui_font"].as_str().unwrap_or("");
+    let code = proxydock_core::i18n::current();
+    p.set_ui_font(if font.is_empty() { lang_font(&code).into() } else { font.into() });
+}
+
+/// The tray's status panel: a small window by the icon (ProxyDock's switch, the rates, the switch blocks and the
+/// groups). It ends when it loses the focus, on Esc, or when it opens the window.
+fn run_panel(writer: Arc<Mutex<TcpStream>>, stream: TcpStream) -> Result<(), slint::PlatformError> {
+    let p = Panel::new()?;
+    let send = move |v: Value| {
+        let _ = ipc::send(&mut writer.lock().unwrap(), &v);
+    };
+    let s = send.clone();
+    p.on_power(move |on| s(json!({"cmd": "home_power", "on": on})));
+    let s = send.clone();
+    p.on_set_switch(move |id, on| s(json!({"cmd": "set_switch", "id": id.as_str(), "on": on})));
+    let s = send.clone();
+    p.on_pick(move |g, m| s(json!({"cmd": "select_member", "group": g.as_str(), "member": m.as_str()})));
+    p.on_open(move |page| {
+        send(json!({"cmd": "open_window", "page": page}));
+        let _ = slint::quit_event_loop();
+    });
+    p.on_dismiss(|| {
+        let _ = slint::quit_event_loop();
+    });
+    {
+        // the arrows a control leaves: Tab / Shift+Tab (as in the window)
+        let weak = p.as_weak();
+        p.global::<Keys>().on_move(move |d| {
+            let weak = weak.clone();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                let Some(p) = weak.upgrade() else { return };
+                let key: SharedString =
+                    if d > 0 { slint::platform::Key::Tab } else { slint::platform::Key::Backtab }.into();
+                p.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: key.clone() });
+                p.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: key });
+            });
+        });
+    }
+    {
+        // away once another window takes the focus (it had it first: the tray let it take it)
+        use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+        let had = std::cell::Cell::new(false);
+        p.window().on_winit_window_event(move |_, e| {
+            if let WindowEvent::Focused(f) = e {
+                if *f {
+                    had.set(true);
+                } else if had.get() {
+                    let _ = slint::quit_event_loop();
+                }
+            }
+            EventResult::Propagate
+        });
+    }
+    panel_labels(&p);
+    // the core's events
+    let weak = p.as_weak();
+    std::thread::spawn(move || {
+        for v in ipc::messages(stream) {
+            let weak = weak.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(p) = weak.upgrade() else { return };
+                match v["ev"].as_str().unwrap_or("") {
+                    "hello" => {
+                        set_language(v["language"].as_str().unwrap_or("en"));
+                        panel_labels(&p);
+                        panel_settings(&p, &v["settings"]);
+                        PANEL_HIST.with(|h| {
+                            *h.borrow_mut() = v["history"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .map(|x| (x[0].as_f64().unwrap_or(0.0), x[1].as_f64().unwrap_or(0.0)))
+                                .collect();
+                        });
+                        panel_show(&p, &v["state"]);
+                        panel_chart(&p);
+                    }
+                    "panel" => {
+                        let st = &v["state"];
+                        PANEL_HIST.with(|h| {
+                            let mut h = h.borrow_mut();
+                            h.push_back((st["up"].as_f64().unwrap_or(0.0), st["down"].as_f64().unwrap_or(0.0)));
+                            while h.len() > panel_points() {
+                                h.pop_front();
+                            }
+                        });
+                        panel_show(&p, st);
+                        panel_chart(&p);
+                    }
+                    "settings" => panel_settings(&p, &v["settings"]),
+                    "language" => {
+                        set_language(v["language"].as_str().unwrap_or("en"));
+                        panel_labels(&p);
+                    }
+                    "close_window" => {
+                        let _ = slint::quit_event_loop();
+                    }
+                    _ => {}
+                }
+            });
+        }
+        let _ = slint::invoke_from_event_loop(|| {
+            let _ = slint::quit_event_loop();
+        });
+    });
+    p.show()?;
+    panel_corners(&p);
+    slint::run_event_loop()?;
+    let _ = p.hide();
+    Ok(())
+}
+
+/// Windows 11: the panel's corners rounded and its border drawn by the system, as for its own flyouts
+fn panel_corners(p: &Panel) {
+    #[cfg(windows)]
+    {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        use windows_sys::Win32::{Graphics::Dwm::DwmSetWindowAttribute, UI::WindowsAndMessaging::SetForegroundWindow};
+        let slint_handle = p.window().window_handle();
+        let Ok(handle) = slint_handle.window_handle() else { return };
+        let RawWindowHandle::Win32(h) = handle.as_raw() else { return };
+        let hwnd = h.hwnd.get() as *mut core::ffi::c_void;
+        let round: u32 = 2; // DWMWCP_ROUND
+        unsafe {
+            DwmSetWindowAttribute(hwnd, 33, &round as *const u32 as *const _, 4); // WINDOW_CORNER_PREFERENCE
+            SetForegroundWindow(hwnd);
+        }
+    }
+    let _ = p;
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     // Slint draws its own context menus
     unsafe { std::env::set_var("SLINT_NO_MUDA", "1") };
     // Skia on the GPU: the CPU renderer redraws every pixel of the canvas on each pan or zoom, which gets slow
     // on large windows (measured: 59 ms a frame at 1900x1100). The CPU renderer stays as the fallback.
+    let panel = panel_anchor();
+    let hooks = |b: slint::BackendSelector| match panel {
+        Some(at) => panel_window(b, at),
+        None => mac_title_bar(b),
+    };
     if std::env::var_os("SLINT_BACKEND").is_none() {
-        let gpu = mac_title_bar(slint::BackendSelector::new())
-            .backend_name("winit".into())
-            .renderer_name("skia".into())
-            .select();
+        let gpu =
+            hooks(slint::BackendSelector::new()).backend_name("winit".into()).renderer_name("skia".into()).select();
         if gpu.is_err() {
-            let _ = mac_title_bar(slint::BackendSelector::new())
+            let _ = hooks(slint::BackendSelector::new())
                 .backend_name("winit".into())
                 .renderer_name("software".into())
                 .select();
@@ -3193,9 +3505,12 @@ fn main() -> Result<(), slint::PlatformError> {
         std::process::exit(2);
     };
     let mut stream = TcpStream::connect(("127.0.0.1", port)).map_err(|e| slint::PlatformError::Other(e.to_string()))?;
-    ipc::send(&mut stream, &json!({"cmd": "hello", "token": token}))
+    ipc::send(&mut stream, &json!({"cmd": "hello", "token": token, "panel": panel.is_some()}))
         .map_err(|e| slint::PlatformError::Other(e.to_string()))?;
     let writer = Arc::new(Mutex::new(stream.try_clone().map_err(|e| slint::PlatformError::Other(e.to_string()))?));
+    if panel.is_some() {
+        return run_panel(writer, stream);
+    }
 
     let app = App::new()?;
     app.set_app_zoom(app_zoom());
@@ -4882,6 +5197,11 @@ fn main() -> Result<(), slint::PlatformError> {
                             }
                             "pick_programs" => open_picker(&app, v["key"].as_str().unwrap_or("")),
                             "warn" => show_toast(&app, v["message"].as_str().unwrap_or(""), false, 6.0),
+                            // the tray's status panel opened this window on a page (it is in front already)
+                            "go" => {
+                                let page = v["page"].as_i64().unwrap_or(0) as i32;
+                                jump(&app, if page == 0 { 10 } else { page });
+                            }
                             // the tray's "Close window", or "Restart now": keep the place, end this process only
                             "close_window" => {
                                 save_window_state(&app);

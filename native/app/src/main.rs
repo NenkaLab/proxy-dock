@@ -128,13 +128,19 @@ fn open_ui(page: u32) {
         focus_process_window(c.id());
         return;
     }
-    let exe = std::env::current_exe().unwrap().with_file_name(format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX));
-    let mut cmd = std::process::Command::new(exe);
-    cmd.env(proxydock::ipc::ENV, core.ipc_env());
+    let mut cmd = ui_command(core);
     // (debug builds: a PROXYDOCK_PAGE already set, as for screenshots, is kept)
     if !cfg!(debug_assertions) || std::env::var_os("PROXYDOCK_PAGE").is_none() {
         cmd.env("PROXYDOCK_PAGE", page.to_string());
     }
+    *child = cmd.spawn().ok();
+}
+
+/// proxydock-ui with the way back to the core and the app's scale
+fn ui_command(core: &Handle) -> std::process::Command {
+    let exe = std::env::current_exe().unwrap().with_file_name(format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX));
+    let mut cmd = std::process::Command::new(exe);
+    cmd.env(proxydock::ipc::ENV, core.ipc_env());
     // "App scale": on top of the display's own scale (Python QT_SCALE_FACTOR)
     // (100% is drawn a little smaller than the display's scale: the M3 sizes read large next to other apps)
     let scale = core.setting("ui_scale").as_f64().unwrap_or(100.0) / 100.0 * BASE_SCALE;
@@ -149,7 +155,55 @@ fn open_ui(page: u32) {
     if std::env::var_os("SLINT_SCALE_FACTOR").is_none() && (scale / BASE_SCALE - 1.0).abs() > 1e-6 {
         cmd.env("SLINT_SCALE_FACTOR", format!("{:.3}", scale / BASE_SCALE));
     }
-    *child = cmd.spawn().ok();
+    cmd
+}
+
+#[cfg(windows)]
+/// the status panel's process (0: none), and when the last one ended
+static PANEL_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+#[cfg(windows)]
+static PANEL_ENDED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+#[cfg(windows)]
+/// A left click on the icon: the status panel (a small window by the icon: ProxyDock's switch, the rates, the
+/// switch blocks and groups), or away with it when it is open. It closes itself when it loses the focus, which a
+/// click on the icon does first: that click does not open it again.
+fn toggle_panel(x: i32, y: i32) {
+    use std::sync::atomic::Ordering;
+    use windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
+    let Some(core) = CORE.get() else { return };
+    let pid = PANEL_PID.load(Ordering::SeqCst);
+    if pid != 0 {
+        close_panel(pid);
+        return;
+    }
+    if PANEL_ENDED.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(400)) {
+        return;
+    }
+    let mut cmd = ui_command(core);
+    cmd.env("PROXYDOCK_PANEL", format!("{x} {y}"));
+    let Ok(mut child) = cmd.spawn() else { return };
+    let pid = child.id();
+    PANEL_PID.store(pid, Ordering::SeqCst);
+    // (the click was this process's: the panel may take the focus, which it needs to close when it loses it)
+    unsafe { AllowSetForegroundWindow(pid) };
+    std::thread::spawn(move || {
+        let _ = child.wait();
+        let _ = PANEL_PID.compare_exchange(pid, 0, Ordering::SeqCst, Ordering::SeqCst);
+        *PANEL_ENDED.lock().unwrap() = Some(std::time::Instant::now());
+    });
+}
+
+#[cfg(windows)]
+fn close_panel(pid: u32) {
+    use windows_sys::Win32::{Foundation::CloseHandle, System::Threading::*};
+    unsafe {
+        let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if !h.is_null() {
+            TerminateProcess(h, 0);
+            CloseHandle(h);
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -240,6 +294,11 @@ fn restart(ui_only: bool) {
 fn quit() {
     if let Some(mut c) = UI_CHILD.lock().unwrap().take() {
         let _ = c.kill();
+    }
+    #[cfg(windows)]
+    match PANEL_PID.load(std::sync::atomic::Ordering::SeqCst) {
+        0 => {}
+        pid => close_panel(pid),
     }
     if let Some(core) = CORE.get() {
         core.quit(Duration::from_secs(10));
@@ -528,6 +587,9 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
             *TOOLTIP.lock().unwrap() = text.to_string();
             unsafe { PostThreadMessageW(main_thread, WM_TOOLTIP, 0, 0) };
         }),
+        open: std::sync::Arc::new(move |page: u32| unsafe {
+            PostThreadMessageW(main_thread, WM_SHOW_UI, page as usize, 0);
+        }),
     };
     let core = match controller::spawn_with(proxydock_core::paths::config_path(), hooks) {
         Ok(h) => h,
@@ -549,7 +611,10 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
         .unwrap();
     TRAY_HWND.store(_tray.window_handle() as usize, std::sync::atomic::Ordering::Relaxed);
     TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| match e {
-        TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => open_ui(0),
+        TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, position, .. } => {
+            toggle_panel(position.x as i32, position.y as i32)
+        }
+        TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => open_ui(0),
         TrayIconEvent::Click { button: MouseButton::Right, button_state: MouseButtonState::Up, position, .. } => {
             show_menu(position.x as i32, position.y as i32)
         }

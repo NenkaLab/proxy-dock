@@ -1186,5 +1186,13 @@
  "Paused": "已暫停",
  "Clear the graph": "清除圖表",
  "Seconds ago": "秒前",
- "Copied the graph's values to the clipboard.": "已將圖表數值複製到剪貼簿。"
+ "Copied the graph's values to the clipboard.": "已將圖表數值複製到剪貼簿。",
+ "{running} of {total} proxies running": "{total} 個代理中 {running} 個正在執行",
+ "Connections": "連線",
+ "Open ProxyDock": "開啟 ProxyDock",
+ "Last 60 seconds": "最近 60 秒",
+ "Switches": "開關",
+ "Groups": "群組",
+ "No switch yet: an IF block set as a switch shows up here": "還沒有開關：設為開關的 IF 區塊會顯示在這裡",
+ "No group yet: a group that picks its member by hand shows up here": "還沒有群組：手動選擇成員的群組會顯示在這裡"
 }

@@ -938,7 +938,12 @@ fn tray_switches_and_group_members() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    let h = controller::spawn(path.clone()).unwrap();
+    let (open_tx, open_rx) = channel();
+    let open_tx = std::sync::Mutex::new(open_tx);
+    let open = std::sync::Arc::new(move |page: u32| {
+        let _ = open_tx.lock().unwrap().send(page);
+    });
+    let h = controller::spawn_with(path.clone(), controller::Hooks { open, ..Default::default() }).unwrap();
     let until = Instant::now() + Duration::from_secs(5);
     while h.quick().switches.is_empty() && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(50));
@@ -964,6 +969,42 @@ fn tray_switches_and_group_members() {
     h.tray(json!({"cmd": "select_member", "group": "g", "member": "c"}));
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(saved(&path)["graph"]["outbounds"][2]["outbound"]["group_selected"], json!("d2"));
+
+    // the tray's status panel: a small hello with its own state, a change it makes comes back at once, and none
+    // of the window's events (canvas, log lines) reach it
+    let mut s = TcpStream::connect(("127.0.0.1", h.port)).unwrap();
+    ipc::send(&mut s, &json!({"cmd": "hello", "token": h.token, "panel": true})).unwrap();
+    let (tx, rx) = channel();
+    let r = s.try_clone().unwrap();
+    std::thread::spawn(move || {
+        for v in ipc::messages(r) {
+            if tx.send(v).is_err() {
+                break;
+            }
+        }
+    });
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("panel hello");
+    assert!(hello.get("canvas").is_none() && hello.get("logs").is_none(), "{hello}");
+    let st = &hello["state"];
+    assert_eq!((st["app_on"].clone(), st["total"].clone()), (json!(true), json!(1)));
+    assert_eq!(st["switches"], json!([{"id": "k", "name": "Kill", "on": true}]));
+    assert_eq!(st["groups"][0]["current"], json!("d2"));
+    assert_eq!(st["groups"][0]["members"].as_array().unwrap().len(), 2);
+    ipc::send(&mut s, &json!({"cmd": "set_switch", "id": "k", "on": false})).unwrap();
+    let after = expect(&rx, 5, |v| v["ev"] == "panel" && v["state"]["switches"][0]["on"] == json!(false));
+    assert!(after.is_some(), "the panel's switch did not come back");
+    // (a canvas edit makes the window's "graph" event; the panel gets only its own)
+    let (mut w, wrx) = connect(&h, &h.token);
+    expect(&wrx, 5, |v| v["ev"] == "hello").expect("window hello");
+    ipc::send(&mut w, &json!({"cmd": "rename", "id": "d1", "name": "Uno"})).unwrap();
+    expect(&wrx, 5, |v| v["ev"] == "graph").expect("graph to the window");
+    // (the settings it follows for its colours may come along)
+    let other = expect(&rx, 2, |v| !matches!(v["ev"].as_str(), Some("panel" | "settings")));
+    assert!(other.is_none(), "the panel got a window event: {other:?}");
+    // "Open ProxyDock" / "Settings": the tray opens the window on that page
+    ipc::send(&mut s, &json!({"cmd": "open_window", "page": 4})).unwrap();
+    assert_eq!(open_rx.recv_timeout(Duration::from_secs(5)), Ok(4));
+    expect(&wrx, 5, |v| v["ev"] == "go" && v["page"] == json!(4)).expect("an open window turns to the page");
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }

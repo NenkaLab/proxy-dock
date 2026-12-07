@@ -1186,5 +1186,13 @@
  "Paused": "En pausa",
  "Clear the graph": "Borrar el gráfico",
  "Seconds ago": "Hace (segundos)",
- "Copied the graph's values to the clipboard.": "Se copiaron los valores del gráfico al portapapeles."
+ "Copied the graph's values to the clipboard.": "Se copiaron los valores del gráfico al portapapeles.",
+ "{running} of {total} proxies running": "{running} de {total} proxies en ejecución",
+ "Connections": "Conexiones",
+ "Open ProxyDock": "Abrir ProxyDock",
+ "Last 60 seconds": "Últimos 60 segundos",
+ "Switches": "Interruptores",
+ "Groups": "Grupos",
+ "No switch yet: an IF block set as a switch shows up here": "Aún no hay interruptores: aquí aparece un bloque IF configurado como interruptor",
+ "No group yet: a group that picks its member by hand shows up here": "Aún no hay grupos: aquí aparece un grupo cuyo miembro se elige a mano"
 }

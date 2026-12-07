@@ -1186,5 +1186,13 @@
  "Paused": "一時停止",
  "Clear the graph": "グラフを消去",
  "Seconds ago": "秒前",
- "Copied the graph's values to the clipboard.": "グラフの値をクリップボードにコピーしました。"
+ "Copied the graph's values to the clipboard.": "グラフの値をクリップボードにコピーしました。",
+ "{running} of {total} proxies running": "{total} 個中 {running} 個のプロキシが実行中",
+ "Connections": "接続",
+ "Open ProxyDock": "ProxyDock を開く",
+ "Last 60 seconds": "直近 60 秒",
+ "Switches": "スイッチ",
+ "Groups": "グループ",
+ "No switch yet: an IF block set as a switch shows up here": "スイッチはまだありません。スイッチに設定した IF ブロックがここに表示されます",
+ "No group yet: a group that picks its member by hand shows up here": "グループはまだありません。メンバーを手動で選ぶグループがここに表示されます"
 }

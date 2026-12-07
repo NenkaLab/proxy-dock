@@ -7180,3 +7180,428 @@ export component App inherits Window {
     }
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The tray's status panel (a left click on the icon; proxydock-ui.rs `run_panel`): a small window by the icon with
+// ProxyDock's switch, how many cards run, the rates and connections of the last minute, and the switch blocks and
+// the groups picked by hand on two tabs. It closes when it loses the focus (Esc too).
+export struct PanelSwitch {
+    id: string,
+    name: string,
+    on: bool,
+}
+
+// a group's name (header) or one of its members (current: the one in use)
+export struct PanelPick {
+    header: bool,
+    group: string,
+    id: string,
+    name: string,
+    current: bool,
+}
+
+export component Panel inherits Window {
+    // the saved theme: 0 the system's, 1 light, 2 dark
+    in property <int> theme;
+    changed theme => {
+        Palette.color-scheme = self.theme == 1 ? ColorScheme.light : self.theme == 2 ? ColorScheme.dark : ColorScheme.unknown;
+    }
+    in property <string> ui-font;
+    default-font-family: root.ui-font;
+    title: "ProxyDock";
+    no-frame: true;
+    always-on-top: true;
+    width: 360px;
+    height: 600px;
+    background: M3.surface-container-low;
+    forward-focus: panel-keys;
+
+    in property <bool> on;
+    // "3 of 4 proxies running · 1 with errors"
+    in property <string> status;
+    in property <bool> has-errors;
+    in property <string> down-rate;
+    in property <string> up-rate;
+    in property <string> conns;
+    // the last minute: the download and upload lines (paths in a chart-w x chart-h box) and the scale's top
+    in property <string> down-line;
+    in property <string> down-area;
+    in property <string> up-line;
+    in property <string> chart-top;
+    property <float> chart-w: 300;
+    property <float> chart-h: 60;
+    in property <[PanelSwitch]> switches;
+    in property <[PanelPick]> picks;
+    in-out property <int> tab;
+
+    in property <string> t-on: "ProxyDock is on";
+    in property <string> t-off: "ProxyDock is off";
+    in property <string> t-power: "ProxyDock";
+    in property <string> t-open: "Open ProxyDock";
+    in property <string> t-settings: "Settings";
+    in property <string> t-down: "Download";
+    in property <string> t-up: "Upload";
+    in property <string> t-minute: "Last 60 seconds";
+    in property <[string]> t-tabs: ["Switches", "Groups"];
+    in property <string> t-no-switch: "No switch yet: an IF block set as a switch shows up here";
+    in property <string> t-no-group: "No group yet: a group that picks its member by hand shows up here";
+
+    callback power(bool);
+    callback set-switch(string, bool);
+    callback pick(string, string);
+    // the window on a page: 0 its default (home), 4 settings
+    callback open(int);
+    callback dismiss();
+
+    panel-keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape {
+                root.dismiss();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            // the app and its two ways into the window
+            HorizontalLayout {
+                spacing: 8px;
+                height: 40px;
+                Image {
+                    width: 28px;
+                    height: 28px;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("icons/app.svg");
+                }
+                Text {
+                    text: "ProxyDock";
+                    font-size: 18px * Type.scale;
+                    font-weight: 700;
+                    color: M3.on-surface;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                AppButton {
+                    icon: @image-url("icons/settings.svg");
+                    text: root.t-settings;
+                    icon-only: true;
+                    clicked => { root.open(4); }
+                }
+            }
+
+            // ProxyDock's switch: green when on (Mullvad-like), the error colours when every connection is refused
+            Rectangle {
+                border-radius: 20px;
+                background: root.on ? M3.green-container : M3.error-container;
+                animate background { duration: 200ms; }
+                height: 84px;
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 16px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: root.on ? root.t-on : root.t-off;
+                            font-size: 18px * Type.scale;
+                            font-weight: 700;
+                            color: root.on ? M3.on-green-container : M3.on-error-container;
+                            overflow: elide;
+                        }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            if root.has-errors: Image {
+                                width: 16px;
+                                height: 16px;
+                                y: (parent.height - self.height) / 2;
+                                source: @image-url("icons/warning.svg");
+                                colorize: root.on ? M3.on-green-container : M3.on-error-container;
+                            }
+                            Text {
+                                text: root.status;
+                                font-size: 13px * Type.scale;
+                                color: root.on ? M3.on-green-container : M3.on-error-container;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                    AppSwitch {
+                        y: (parent.height - self.height) / 2;
+                        checked: root.on;
+                        label: root.t-power;
+                        toggled => { root.power(self.checked); }
+                    }
+                }
+            }
+
+            // the rates now, the connections, and the last minute
+            Rectangle {
+                border-radius: 20px;
+                background: M3.surface-container;
+                height: 140px;
+                VerticalLayout {
+                    padding: 16px;
+                    padding-bottom: 12px;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        HorizontalLayout {
+                            spacing: 4px;
+                            horizontal-stretch: 1;
+                            Image {
+                                width: 18px;
+                                height: 18px;
+                                y: (parent.height - self.height) / 2;
+                                source: @image-url("icons/arrow_downward.svg");
+                                colorize: M3.primary;
+                                accessible-label: root.t-down;
+                            }
+                            Text {
+                                text: root.down-rate;
+                                font-size: 15px * Type.scale;
+                                font-weight: 600;
+                                color: M3.on-surface;
+                                overflow: elide;
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            horizontal-stretch: 1;
+                            Image {
+                                width: 18px;
+                                height: 18px;
+                                y: (parent.height - self.height) / 2;
+                                source: @image-url("icons/arrow_upward.svg");
+                                colorize: M3.warning;
+                                accessible-label: root.t-up;
+                            }
+                            Text {
+                                text: root.up-rate;
+                                font-size: 15px * Type.scale;
+                                font-weight: 600;
+                                color: M3.on-surface;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        Text {
+                            text: root.conns;
+                            font-size: 12px * Type.scale;
+                            color: M3.on-surface-variant;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        // the graph's top
+                        Text {
+                            text: root.chart-top;
+                            font-size: 11px * Type.scale;
+                            color: M3.on-surface-variant;
+                        }
+                    }
+                    chart := Rectangle {
+                        vertical-stretch: 1;
+                        accessible-role: image;
+                        accessible-label: root.t-minute;
+                        Path {
+                            width: chart.width;
+                            height: chart.height;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: root.chart-w;
+                            viewbox-height: root.chart-h;
+                            commands: root.down-area;
+                            fill: M3.primary.with-alpha(0.18);
+                            visible: root.down-area != "";
+                        }
+                        Path {
+                            width: chart.width;
+                            height: chart.height;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: root.chart-w;
+                            viewbox-height: root.chart-h;
+                            commands: root.down-line;
+                            stroke: M3.primary;
+                            stroke-width: 1.5px;
+                            visible: root.down-line != "";
+                        }
+                        Path {
+                            width: chart.width;
+                            height: chart.height;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: root.chart-w;
+                            viewbox-height: root.chart-h;
+                            commands: root.up-line;
+                            stroke: M3.warning;
+                            stroke-width: 1.5px;
+                            visible: root.up-line != "";
+                        }
+                    }
+                }
+            }
+
+            // the switch blocks and the groups picked by hand
+            Segmented {
+                items: root.t-tabs;
+                current <=> root.tab;
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: 20px;
+                background: M3.surface-container;
+                clip: true;
+                if root.tab == 0 && root.switches.length == 0: Text {
+                    x: 20px;
+                    width: parent.width - 40px;
+                    text: root.t-no-switch;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    font-size: 13px * Type.scale;
+                    color: M3.on-surface-variant;
+                }
+                if root.tab == 1 && root.picks.length == 0: Text {
+                    x: 20px;
+                    width: parent.width - 40px;
+                    text: root.t-no-group;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    font-size: 13px * Type.scale;
+                    color: M3.on-surface-variant;
+                }
+                if root.tab == 0: Rectangle {
+                sw-view := ListView {
+                    for s in root.switches: Rectangle {
+                        height: 52px;
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            Text {
+                                text: s.name;
+                                font-size: 14px * Type.scale;
+                                color: M3.on-surface;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            AppSwitch {
+                                y: (parent.height - self.height) / 2;
+                                checked: s.on;
+                                label: s.name;
+                                toggled => { root.set-switch(s.id, self.checked); }
+                            }
+                        }
+                    }
+                }
+                EdgeFade {
+                    x: 0;
+                    width: parent.width - 14px;
+                    offset: sw-view.content-y;
+                    content: sw-view.content-height;
+                    view: sw-view.visible-height;
+                    fade-color: M3.surface-container;
+                }
+                }
+                if root.tab == 1: Rectangle {
+                pick-view := ListView {
+                    for p in root.picks: Rectangle {
+                        height: p.header ? 36px : 44px;
+                        background: !p.header && pick-ta.has-hover ? M3.on-surface.with-alpha(0.06) : transparent;
+                        accessible-role: list-item;
+                        if p.header: Text {
+                            x: 16px;
+                            y: parent.height - self.height - 4px;
+                            text: p.name;
+                            font-size: 12px * Type.scale;
+                            font-weight: 600;
+                            color: M3.primary;
+                            overflow: elide;
+                        }
+                        if !p.header: HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            spacing: 12px;
+                            Rectangle {
+                                width: 20px;
+                                Image {
+                                    width: 20px;
+                                    height: 20px;
+                                    source: @image-url("icons/check.svg");
+                                    colorize: M3.primary;
+                                    visible: p.current;
+                                }
+                            }
+                            Text {
+                                text: p.name;
+                                font-size: 14px * Type.scale;
+                                font-weight: p.current ? 600 : 400;
+                                color: M3.on-surface;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                        accessible-label: p.name;
+                        accessible-item-selectable: !p.header;
+                        accessible-item-selected: p.current;
+                        accessible-action-default => { if !p.header { root.pick(p.group, p.id); } }
+                        if !p.header: KeyFocus {
+                            radius: 8px;
+                            activate => { root.pick(p.group, p.id); }
+                        }
+                        pick-ta := TouchArea {
+                            enabled: !p.header;
+                            mouse-cursor: p.header ? default : pointer;
+                            clicked => { root.pick(p.group, p.id); }
+                        }
+                    }
+                }
+                EdgeFade {
+                    x: 0;
+                    width: parent.width - 14px;
+                    offset: pick-view.content-y;
+                    content: pick-view.content-height;
+                    view: pick-view.visible-height;
+                    fade-color: M3.surface-container;
+                }
+                }
+            }
+
+            AppButton {
+                primary: true;
+                horizontal-stretch: 1;
+                icon: @image-url("icons/open_in_new.svg");
+                text: root.t-open;
+                clicked => { root.open(0); }
+            }
+        }
+    }
+
+    // the tooltip (Tipper), as in the window
+    if Tip.shown && Tip.text != "": Rectangle {
+        property <length> w: min(tip-text.preferred-width + 16px, 320px);
+        property <bool> below: Tip.y + Tip.h + 6px + self.height < root.height;
+        x: max(4px, min(Tip.x + Tip.w / 2 - self.w / 2, root.width - self.w - 4px));
+        y: self.below ? Tip.y + Tip.h + 6px : Tip.y - self.height - 6px;
+        width: self.w;
+        height: max(28px, tip-text.preferred-height + 8px);
+        border-radius: 4px;
+        background: M3.inverse-surface;
+        tip-text := Text {
+            x: 8px;
+            width: parent.width - 16px;
+            text: Tip.text;
+            color: M3.inverse-on-surface;
+            font-size: 12px * Type.scale;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+    }
+}

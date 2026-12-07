@@ -1186,5 +1186,13 @@
  "Paused": "已暂停",
  "Clear the graph": "清除图表",
  "Seconds ago": "秒前",
- "Copied the graph's values to the clipboard.": "已将图表数值复制到剪贴板。"
+ "Copied the graph's values to the clipboard.": "已将图表数值复制到剪贴板。",
+ "{running} of {total} proxies running": "{total} 个代理中 {running} 个正在运行",
+ "Connections": "连接",
+ "Open ProxyDock": "打开 ProxyDock",
+ "Last 60 seconds": "最近 60 秒",
+ "Switches": "开关",
+ "Groups": "分组",
+ "No switch yet: an IF block set as a switch shows up here": "还没有开关：设为开关的 IF 块会显示在这里",
+ "No group yet: a group that picks its member by hand shows up here": "还没有分组：手动选择成员的分组会显示在这里"
 }

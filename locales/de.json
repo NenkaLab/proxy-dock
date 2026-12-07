@@ -1186,5 +1186,13 @@
  "Paused": "Angehalten",
  "Clear the graph": "Diagramm leeren",
  "Seconds ago": "Sekunden zuvor",
- "Copied the graph's values to the clipboard.": "Die Werte des Diagramms in die Zwischenablage kopiert."
+ "Copied the graph's values to the clipboard.": "Die Werte des Diagramms in die Zwischenablage kopiert.",
+ "{running} of {total} proxies running": "{running} von {total} Proxys laufen",
+ "Connections": "Verbindungen",
+ "Open ProxyDock": "ProxyDock öffnen",
+ "Last 60 seconds": "Letzte 60 Sekunden",
+ "Switches": "Schalter",
+ "Groups": "Gruppen",
+ "No switch yet: an IF block set as a switch shows up here": "Noch kein Schalter: Ein als Schalter eingestellter IF-Block erscheint hier",
+ "No group yet: a group that picks its member by hand shows up here": "Noch keine Gruppe: Eine Gruppe, deren Mitglied von Hand gewählt wird, erscheint hier"
 }

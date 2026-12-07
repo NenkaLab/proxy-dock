@@ -1186,5 +1186,13 @@
  "Paused": "일시 정지",
  "Clear the graph": "그래프 지우기",
  "Seconds ago": "초 전",
- "Copied the graph's values to the clipboard.": "그래프 값을 클립보드에 복사했습니다."
+ "Copied the graph's values to the clipboard.": "그래프 값을 클립보드에 복사했습니다.",
+ "{running} of {total} proxies running": "프록시 {total}개 중 {running}개 실행 중",
+ "Connections": "연결",
+ "Open ProxyDock": "ProxyDock 열기",
+ "Last 60 seconds": "최근 60초",
+ "Switches": "스위치",
+ "Groups": "그룹",
+ "No switch yet: an IF block set as a switch shows up here": "아직 스위치가 없습니다. 스위치로 설정한 IF 블록이 여기에 나타납니다",
+ "No group yet: a group that picks its member by hand shows up here": "아직 그룹이 없습니다. 멤버를 직접 고르는 그룹이 여기에 나타납니다"
 }

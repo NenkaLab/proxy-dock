@@ -119,6 +119,7 @@ pub fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
         quit: std::sync::Arc::new(|| ask(Ask::Quit)),
         restart: std::sync::Arc::new(|app: bool| ask(Ask::Restart(!app))),
         tooltip: std::sync::Arc::new(|text: &str| ask(Ask::Tooltip(text.to_string()))),
+        open: std::sync::Arc::new(|page: u32| ask(Ask::Show(page))),
     };
     let core = match controller::spawn_with(proxydock_core::paths::config_path(), hooks) {
         Ok(h) => h,
