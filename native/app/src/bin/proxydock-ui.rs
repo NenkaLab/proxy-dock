@@ -1803,7 +1803,9 @@ fn field_rows(fields: &[Value]) -> Vec<FieldRow> {
                     key: key.into(),
                     label: f["label"].as_str().unwrap_or("").into(),
                     desc: f["desc"].as_str().unwrap_or("").into(),
-                    kind: kind.into(),
+                    kind: kind.as_str().into(),
+                    minimum: if kind == "int" { f["options"][0].as_i64().unwrap_or(0) as i32 } else { 0 },
+                    maximum: if kind == "int" { f["options"][1].as_i64().unwrap_or(i32::MAX as i64) as i32 } else { 0 },
                     text: text.into(),
                     checked: value == &json!(true),
                     heads: ModelRc::new(VecModel::from(heads)),
@@ -4986,6 +4988,24 @@ fn chart_path(values: &[f64], top: f64, w: f64, h: f64) -> (String, String) {
     (d, area)
 }
 
+/// The graph's top: four grid steps of 1, 2, 2.5 or 5 × 10^k in the unit the values are shown in (B, KB, MB, GB
+/// per second), so the lines read as round numbers
+fn nice_top(top: f64) -> f64 {
+    let mut unit = 1.0;
+    while top / unit >= 1024.0 && unit < 1024f64.powi(4) {
+        unit *= 1024.0;
+    }
+    let step = (top / unit / 4.0).max(1e-9);
+    let mag = 10f64.powf(step.log10().floor());
+    let m = [1.0, 2.0, 2.5, 5.0, 10.0].into_iter().find(|m| m * mag >= step * (1.0 - 1e-9)).unwrap_or(10.0);
+    4.0 * m * mag * unit
+}
+
+/// a rate on the graph ("250 KB/s", not "250.0 KB/s")
+fn axis_rate(b: f64) -> String {
+    format!("{}/s", fmt_size(b).replace(".0 ", " "))
+}
+
 fn hex(c: &str) -> Color {
     hex_color(c).unwrap_or(Color::from_rgb_u8(0x9a, 0xa0, 0xa6))
 }
@@ -5083,7 +5103,9 @@ fn stats_render(app: &App, running: &std::collections::HashSet<String>) {
                 series.push((tr("Upload"), hex(up_c), h.iter().map(|(u, _)| *u).collect(), false));
             }
         }
-        let top = series.iter().flat_map(|x| x.2.iter().copied()).fold(1024.0f64, f64::max);
+        let peak = series.iter().flat_map(|x| x.2.iter().copied()).fold(0.0f64, f64::max);
+        let top = nice_top(peak.max(1024.0));
+        let points = series.iter().map(|x| x.2.len()).max().unwrap_or(0);
         let lines: Vec<ChartLine> = series
             .iter()
             .map(|(name, color, values, fill)| {
@@ -5094,11 +5116,24 @@ fn stats_render(app: &App, running: &std::collections::HashSet<String>) {
                     color: *color,
                     commands: d.into(),
                     area: if *fill { area.into() } else { SharedString::new() },
+                    values: ModelRc::new(VecModel::from(
+                        values.iter().map(|v| SharedString::from(axis_rate(*v))).collect::<Vec<_>>(),
+                    )),
                 }
             })
             .collect();
         st.set_lines(ModelRc::new(VecModel::from(lines)));
-        st.set_max_text(tr("max {fmt_rate}").replace("{fmt_rate}", &rate(top)).into());
+        let axis: Vec<SharedString> = (0..5).map(|i| axis_rate(top * (4 - i) as f64 / 4.0).into()).collect();
+        st.set_axis(ModelRc::new(VecModel::from(axis)));
+        st.set_points(points as i32);
+        let ago: Vec<SharedString> = (0..points)
+            .map(|i| match points - 1 - i {
+                0 => tr("now").into(),
+                n => tr("{n} s ago").replace("{n}", &n.to_string()).into(),
+            })
+            .collect();
+        st.set_ago(ModelRc::new(VecModel::from(ago)));
+        st.set_max_text(tr("max {fmt_rate}").replace("{fmt_rate}", &rate(peak)).into());
         st.set_empty(empty.into());
     });
 }
@@ -6156,4 +6191,19 @@ fn home_labels(app: &App) {
         vm_off: t("off"),
         vm_not_ready: t("not set up"),
     });
+}
+
+#[cfg(test)]
+mod chart_tests {
+    use super::*;
+
+    #[test]
+    fn graph_tops_are_round() {
+        assert_eq!(nice_top(1024.0), 1024.0);
+        assert_eq!(nice_top(900.0), 1000.0);
+        assert_eq!(nice_top(3.1 * 1024.0 * 1024.0), 4.0 * 1024.0 * 1024.0);
+        assert_eq!(nice_top(1100.0 * 1024.0), 2.0 * 1024.0 * 1024.0);
+        assert_eq!(axis_rate(250.0 * 1024.0), "250 KB/s");
+        assert_eq!(axis_rate(2.5 * 1024.0 * 1024.0), "2.5 MB/s");
+    }
 }

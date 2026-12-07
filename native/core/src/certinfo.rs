@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(8);
-pub const QUIC_TYPES: [&str; 2] = ["hysteria2", "tuic"];
+pub const QUIC_TYPES: [&str; 3] = ["hysteria2", "hysteria", "tuic"];
 
 #[derive(Debug, PartialEq)]
 pub struct Detected {

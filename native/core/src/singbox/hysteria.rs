@@ -59,7 +59,7 @@ impl Shared {
 
     /// Decide one connection attempt; addr = "ip:port" of the client.
     fn check_auth(&self, addr: &str, password: &str) -> bool {
-        let ip = ip_of(addr);
+        let ip = crate::net::host_of(addr);
         if guard::is_banned(&ip) {
             self.blocked.fetch_add(1, Ordering::Relaxed);
             return false;
@@ -86,7 +86,7 @@ impl Shared {
         let (msg, addr) = (s("msg"), s("addr"));
         match msg.as_str() {
             "client connected" => {
-                *self.active.locked().entry(ip_of(&addr)).or_default() += 1;
+                *self.active.locked().entry(crate::net::host_of(&addr)).or_default() += 1;
                 self.log_conn(
                     Level::Tcp,
                     &tr("H2 {client} connected (Hysteria2 authenticated)").replace("{client}", &addr),
@@ -94,7 +94,7 @@ impl Shared {
             }
             "client disconnected" => {
                 let mut a = self.active.locked();
-                let ip = ip_of(&addr);
+                let ip = crate::net::host_of(&addr);
                 let n = a.get(&ip).copied().unwrap_or(1).saturating_sub(1);
                 if n > 0 {
                     a.insert(ip, n);
@@ -122,10 +122,6 @@ impl Shared {
 
 fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
-}
-
-fn ip_of(addr: &str) -> String {
-    crate::net::split_host_port(addr, Some(0)).map(|(h, _)| h).unwrap_or_else(|_| addr.to_string())
 }
 
 /// A running Hysteria2 server card.
@@ -357,27 +353,15 @@ impl HyEngine {
         #[cfg(windows)]
         super::process::attach_to_job(&child);
         let (tx, rx) = mpsc::channel::<Option<String>>();
-        for pipe in [
-            child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
-            child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            let tx = tx.clone();
-            hy.threads.push(std::thread::spawn(move || {
-                for line in BufReader::new(pipe).split(b'\n').map_while(Result::ok) {
-                    let _ = tx.send(Some(String::from_utf8_lossy(&line).into_owned()));
-                }
-                let _ = tx.send(None);
-            }));
-        }
+        let readers = super::process::read_pipes(&mut child, &tx);
+        let pipes = readers.len();
+        hy.threads.extend(readers);
         drop(tx);
         *hy.child.locked() = Some(child);
         let (started_tx, started_rx) = mpsc::channel::<Result<(), StartError>>();
         {
             let (shared, child) = (shared.clone(), hy.child.clone());
-            hy.threads.push(std::thread::spawn(move || read_output(&shared, &child, rx, started_tx)));
+            hy.threads.push(std::thread::spawn(move || read_output(&shared, &child, rx, pipes, started_tx)));
         }
         let result = started_rx
             .recv_timeout(START_TIMEOUT)
@@ -462,11 +446,12 @@ fn read_output(
     shared: &Shared,
     child: &Mutex<Option<Child>>,
     lines: mpsc::Receiver<Option<String>>,
+    pipes: usize,
     started: mpsc::Sender<Result<(), StartError>>,
 ) {
     let mut errors: Vec<String> = vec![];
     let mut is_started = false;
-    let mut open = 2;
+    let mut open = pipes;
     while open > 0 {
         let Ok(item) = lines.recv() else { break };
         let Some(raw) = item else {
@@ -482,16 +467,15 @@ fn read_output(
         };
         let msg = e.get("msg").and_then(Value::as_str).unwrap_or("");
         let level = e.get("level").and_then(Value::as_str).unwrap_or("");
-        if !is_started {
-            if msg == "server up and running" {
-                is_started = true;
-                let _ = started.send(Ok(()));
-                continue;
-            }
-            if matches!(level, "fatal" | "error" | "panic") {
-                let err = e.get("error").and_then(Value::as_str).unwrap_or("");
-                errors.push(format!("{msg}: {err}").trim_end_matches(": ").to_string());
-            }
+        if !is_started && msg == "server up and running" {
+            is_started = true;
+            let _ = started.send(Ok(()));
+            continue;
+        }
+        // (before the start: why it did not start; after: what ended it, if it says)
+        if matches!(level, "fatal" | "error" | "panic") && (!is_started || level != "error") {
+            let err = e.get("error").and_then(Value::as_str).unwrap_or("");
+            errors.push(format!("{msg}: {err}").trim_end_matches(": ").to_string());
         }
         shared.handle(&e);
     }
@@ -501,8 +485,12 @@ fn read_output(
     if !is_started {
         let _ = started.send(Err(start_error(&errors.last().cloned().unwrap_or(exited))));
     } else if !shared.stopping.load(Ordering::SeqCst) {
-        shared.log(Level::Error, &exited);
-        (shared.hooks.died)(exited);
+        let text = match errors.last() {
+            Some(e) => format!("{exited} - {}", tr("last error: {e}").replace("{e}", e)),
+            None => exited,
+        };
+        shared.log(Level::Error, &text);
+        (shared.hooks.died)(text);
     }
 }
 

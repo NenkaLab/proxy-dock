@@ -18,8 +18,8 @@ pub const SS_METHODS: [(&str, usize, bool); 6] = [
 ];
 pub const VMESS_CIPHERS: [&str; 5] = ["auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"];
 const NEEDS_UDP_VIA: [&str; 2] = ["wireguard", "tuic"];
-const UDP_VIA_OK: [&str; 9] =
-    ["shadowsocks", "hysteria2", "wireguard", "socks5", "vless", "vmess", "trojan", "tuic", "subscription"];
+const UDP_VIA_OK: [&str; 10] =
+    ["shadowsocks", "hysteria2", "hysteria", "wireguard", "socks5", "vless", "vmess", "trojan", "tuic", "subscription"];
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
@@ -170,6 +170,9 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
         if t == "hysteria2" {
             errs.push(tr("Hysteria2 uses QUIC (UDP), so it cannot go through another outbound"));
         }
+        if t == "hysteria" {
+            errs.push(tr("Hysteria uses QUIC (UDP), so it cannot go through another outbound"));
+        }
         if NEEDS_UDP_VIA.contains(&t) && !UDP_VIA_OK.contains(&s(via, "type")) {
             errs.push(
                 tr("{type} needs UDP, so it cannot go through an HTTP or SOCKS4 proxy")
@@ -223,8 +226,20 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
                 if let Some(e) = e {
                     errs.push(t1("Outbound: {e}", "e", &e));
                 }
-                if !matches!(s(ob, "ss_plugin"), "" | "obfs-local" | "v2ray-plugin") {
+                if !matches!(s(ob, "ss_plugin"), "" | "obfs-local" | "v2ray-plugin" | "shadow-tls") {
                     errs.push(t1("Shadowsocks plugin '{value}' is not supported", "value", s(ob, "ss_plugin")));
+                }
+                if s(ob, "ss_plugin") == "shadow-tls" {
+                    let o = crate::transport::plugin_opts(s(ob, "ss_plugin_opts"));
+                    let version = o.get("version").map_or("3", String::as_str);
+                    if o.get("host").is_none_or(|h| h.is_empty()) {
+                        errs.push(tr("ShadowTLS: enter the host it borrows the handshake of (host=...)"));
+                    }
+                    if !matches!(version, "1" | "2" | "3") {
+                        errs.push(tr("ShadowTLS: the version must be 1, 2 or 3"));
+                    } else if version != "1" && o.get("password").is_none_or(|p| p.is_empty()) {
+                        errs.push(tr("ShadowTLS: enter the password (password=...)"));
+                    }
                 }
             }
             if t == "hysteria2" {
@@ -241,6 +256,12 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
                 }
                 if !((0..=100000).contains(&n(ob, "hy2_up_mbps")) && (0..=100000).contains(&n(ob, "hy2_down_mbps"))) {
                     errs.push(tr("Bandwidth must be 0 to 100000 Mbps"));
+                }
+            }
+            if t == "hysteria" {
+                let (up, down) = (n(ob, "hy2_up_mbps"), n(ob, "hy2_down_mbps"));
+                if !((1..=100000).contains(&up) && (1..=100000).contains(&down)) {
+                    errs.push(tr("Hysteria (v1) needs both speeds: 1 to 100000 Mbps"));
                 }
             }
             if t == "vmess" {

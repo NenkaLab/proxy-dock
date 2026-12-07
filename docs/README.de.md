@@ -28,7 +28,7 @@ z. B. ein Shadowsocks-Server) verbunden; jede Karte lässt sich ein- und ausscha
 ## Funktionen
 
 - **Blöcke auf einer Arbeitsfläche verbinden**: Eingänge (SOCKS5, HTTP, Shadowsocks- / Hysteria2- / WireGuard-Server,
-  TUN, ...) mit Ausgängen (Direkt, vorgelagerter Proxy, Shadowsocks, Hysteria2, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC,
+  TUN, ...) mit Ausgängen (Direkt, vorgelagerter Proxy, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC,
   Abonnements)
 - **Routing**: Verkehr nach Domain, IP, Programm oder Land aufteilen; ein IF-Schalter dient als Kill-Switch; Gruppen
   nehmen den schnellsten Server oder wechseln bei Ausfall

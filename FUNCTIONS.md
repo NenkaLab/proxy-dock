@@ -64,8 +64,9 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
 |---|---|
 | Direct | 이 PC에서 바로 연결. 출발 주소(source IP) 지정 가능, IP 버전(자동 = 사이트마다 IPv4·IPv6 속도를 재서 빠른 쪽 먼저 / IPv4 먼저 / IPv6 먼저 / IPv4만 / IPv6만) |
 | HTTP / HTTPS / SOCKS4 / SOCKS5 프록시 | 상위 프록시. 계정 지정 |
-| Shadowsocks | 2022 및 AEAD 암호, 플러그인 obfs(simple-obfs) / v2ray-plugin(websocket) |
+| Shadowsocks | 2022 및 AEAD 암호, 플러그인 obfs(simple-obfs) / v2ray-plugin(websocket) / ShadowTLS(v1·v2·v3, uTLS 지문) |
 | Hysteria2 | SNI, 인증서 검증/고정, Salamander, Brutal(업/다운 Mbps), 포트 호핑(범위·간격) |
+| Hysteria (v1) | 인증 문자열, 난독화(obfs), 업/다운 Mbps(둘 다 필요), SNI·검증·ALPN(기본 `hysteria`). UDP 프로토콜만(faketcp 제외) |
 | WireGuard | 유저스페이스 터널. 키, 주소, peer, allowed IPs, MTU, keepalive. `.conf` 가져오기, 키 생성 |
 | VLESS | 보안 none / TLS / REALITY, flow `xtls-rprx-vision`, 전송 tcp / ws / grpc / httpupgrade / http(HTTP/2) / quic, uTLS 지문 |
 | VMess | 암호 선택, alterId, TLS, 전송 tcp / ws / grpc / httpupgrade / http / quic |
@@ -214,7 +215,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 ## 11. 통계·연결 테스트·로그
 
 - **통계**: 타일 6개(활성 TCP·UDP, 전체 연결, 다운로드, 업로드, 차단/실패), 최근 60초 그래프(합계 / 프록시별 /
-  출구별)
+  출구별). 눈금마다 속도 값, 마우스를 올리면 그 초의 줄별 값
 - **연결 테스트**: 기본 사이트 21개 + 사용자 사이트(최대 30개)를 6개씩 동시에 시험. 단계별 워터폴(TCP, TLS, 첫
   바이트), 정렬, 가로·세로 스크롤
 - **로그**: 레벨별 색, 필터(카드·레벨), 검색, 복사, 지우기. 연결 시작/종료 기록(종료 시 바이트·시간), 차단 이유
@@ -259,10 +260,10 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 ## 14. 가져오기·내보내기
 
 - **공유 링크**: `ss://`(SIP002·옛 base64, plugin 포함), `vless://`, `vmess://`, `trojan://`, `anytls://`, `tuic://`,
-  `hysteria2://`·`hy2://`(Salamander·포트 호핑 포함), `socks://`·`socks5://`, `http://`·`https://`(포트가 있고 경로가 없는
+  `hysteria2://`·`hy2://`(Salamander·포트 호핑 포함), `hysteria://`(v1), `socks://`·`socks5://`, `http://`·`https://`(포트가 있고 경로가 없는
   주소만 — 웹 페이지 주소는 프록시로 읽지 않음). 클립보드에서 블록 추가, 편집기에 붙여넣기, 서버 카드의 링크 복사
-- **구독**: 공유 링크 목록(평문 / base64), Clash YAML(`proxies:`의 ss(obfs·v2ray-plugin 포함), vmess, vless+REALITY,
-  trojan, anytls, hysteria2, tuic, socks5, http, wireguard. 전송 ws·grpc·h2·httpupgrade). 지원하지 않는 항목은 건너뜀. 비밀 정보는 암호화해 저장해서 오프라인에서도 시작 가능
+- **구독**: 공유 링크 목록(평문 / base64), Clash YAML(`proxies:`의 ss(obfs·v2ray-plugin·shadow-tls 포함), vmess, vless+REALITY,
+  trojan, anytls, hysteria2, hysteria(v1), tuic, socks5, http, wireguard. 전송 ws·grpc·h2·httpupgrade). 지원하지 않는 항목은 건너뜀. 비밀 정보는 암호화해 저장해서 오프라인에서도 시작 가능
 - **WireGuard**: `.conf` 가져오기(첫 peer), 서버 카드에서 기기별 `.conf` 저장·복사
 - **클라이언트 주소/링크 복사**: 받는 쪽 카드의 접속 주소 또는 공유 링크
 - **설정 백업**: 설정 → 백업에서 전체를 JSON 파일로 저장·복원(12절)

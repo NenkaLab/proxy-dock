@@ -221,6 +221,9 @@ export struct FieldRow {
     desc: string,
     // "text" / "secret" / "int" / "bool" / "choice"
     kind: string,
+    // an "int"'s range
+    minimum: int,
+    maximum: int,
     text: string,
     checked: bool,
     options: [string],
@@ -1420,6 +1423,8 @@ component AppSpinBox inherits Rectangle {
     in property <bool> enabled: true;
     // what it counts (the screen reader's name)
     in property <string> label;
+    // the user changed it (typing, the buttons, the arrow keys)
+    callback edited(int);
     height: Field.height;
     border-radius: Field.radius;
     background: M3.surface-container-high;
@@ -1438,6 +1443,7 @@ component AppSpinBox inherits Rectangle {
     function set(v: int) {
         root.value = max(root.minimum, min(root.maximum, v));
         num.text = root.value;
+        root.edited(root.value);
     }
     HorizontalLayout {
         padding-left: 14px;
@@ -1455,6 +1461,7 @@ component AppSpinBox inherits Rectangle {
             edited => {
                 if self.text.is-float() {
                     root.value = max(root.minimum, min(root.maximum, self.text.to-float()));
+                    root.edited(root.value);
                 }
             }
             accepted => { root.set(self.text.is-float() ? self.text.to-float() : root.value); }
@@ -1698,10 +1705,20 @@ component FormRow inherits Rectangle {
                             current-index: f.index;
                             selected => { root.changed(f.key, self.current-index); }
                         }
-                        if f.kind == "int": AppLineEdit {
-                            width: 160px;
+                        // (a number: the settings' spin box; an empty one, which means "the default", stays a text box)
+                        if f.kind == "int" && f.text.is-float(): AppSpinBox {
+                            width: 168px;
+                            value: f.text.to-float();
+                            minimum: f.minimum;
+                            maximum: f.maximum;
+                            label: f.label;
+                            edited(v) => { root.changed(f.key, v); }
+                        }
+                        if f.kind == "int" && !f.text.is-float(): AppLineEdit {
+                            width: 168px;
                             text: f.text;
                             input-type: InputType.number;
+                            label: f.label;
                             edited(t) => { root.changed(f.key, t); }
                         }
                         if f.kind == "button": AppButton {
@@ -1739,7 +1756,14 @@ component FormRow inherits Rectangle {
                     font-size: 12px * Type.scale;
                     font-family: Type.mono;
                 }
-                if !root.inline && (f.kind == "text" || f.kind == "secret" || f.kind == "int"): HorizontalLayout {
+                if !root.inline && f.kind == "int" && f.text.is-float(): AppSpinBox {
+                    value: f.text.to-float();
+                    minimum: f.minimum;
+                    maximum: f.maximum;
+                    label: f.label;
+                    edited(v) => { root.changed(f.key, v); }
+                }
+                if !root.inline && (f.kind == "text" || f.kind == "secret" || (f.kind == "int" && !f.text.is-float())): HorizontalLayout {
                     spacing: 8px;
                     AppLineEdit {
                         horizontal-stretch: 1;
@@ -3572,7 +3596,8 @@ component SettingsBackup inherits SettingsSection {
 
 export struct StatTileData { title: string, value: string, sub: string }
 // one graph line: its colour, the SVG path in a 0..59 x 0..1000 box (y down), and the filled area ("" = none)
-export struct ChartLine { name: string, color: color, commands: string, area: string }
+// values: each point as the hover box shows it
+export struct ChartLine { name: string, color: color, commands: string, area: string, values: [string] }
 
 export global Stats {
     in property <string> title;
@@ -3585,6 +3610,11 @@ export global Stats {
     in property <string> max-text;
     in property <[ChartLine]> lines;
     in property <string> empty;
+    // the values at the grid lines, top first (5)
+    in property <[string]> axis;
+    // how many points a line has, and how long ago each was ("12 s ago")
+    in property <int> points;
+    in property <[string]> ago;
     // the graph's size in px (the paths are drawn in it: a Path keeps its view box's aspect ratio)
     in-out property <float> chart-w: 600;
     in-out property <float> chart-h: 240;
@@ -3782,6 +3812,14 @@ component StatsPage inherits VerticalLayout {
                     height: 1px;
                     background: M3.on-surface.with-alpha(0.10);
                 }
+                // the value of each grid line, over it (the bottom one: 0)
+                for i in 4: Text {
+                    x: 4px;
+                    y: i == 0 ? 2px : chart.height * i / 4 - self.height - 1px;
+                    text: Stats.empty == "" ? Stats.axis[i] : "";
+                    font-size: 11px * Type.scale;
+                    color: M3.on-surface-variant;
+                }
                 for l in Stats.lines: Path {
                     width: chart.width;
                     height: chart.height;
@@ -3808,6 +3846,49 @@ component StatsPage inherits VerticalLayout {
                     text: Stats.empty;
                     color: M3.on-surface-variant;
                     font-size: 14px * Type.scale;
+                }
+                // the mouse over the graph: a line at that second and the value of each line there
+                hover := TouchArea { }
+                property <int> at: max(0, min(Stats.points - 1, round(hover.mouse-x / max(1px, chart.width) * (Stats.points - 1))));
+                property <length> at-x: Stats.points > 1 ? chart.width * self.at / (Stats.points - 1) : 0px;
+                if hover.has-hover && Stats.empty == "" && Stats.points > 1: Rectangle {
+                    x: chart.at-x;
+                    width: 1px;
+                    background: M3.on-surface.with-alpha(0.38);
+                }
+                if hover.has-hover && Stats.empty == "" && Stats.points > 1: Rectangle {
+                    x: chart.at-x + 12px + self.width > chart.width ? chart.at-x - 12px - self.width : chart.at-x + 12px;
+                    y: 8px;
+                    width: box.preferred-width;
+                    height: box.preferred-height;
+                    border-radius: 8px;
+                    background: M3.inverse-surface;
+                    box := VerticalLayout {
+                        padding: 8px;
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 4px;
+                        Text {
+                            text: Stats.ago[chart.at];
+                            font-size: 11px * Type.scale;
+                            color: M3.inverse-on-surface;
+                        }
+                        for l in Stats.lines: HorizontalLayout {
+                            spacing: 6px;
+                            Rectangle {
+                                width: 8px;
+                                height: 8px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 2px;
+                                background: l.color;
+                            }
+                            Text {
+                                text: l.name + "  " + l.values[chart.at];
+                                font-size: 12px * Type.scale;
+                                color: M3.inverse-on-surface;
+                            }
+                        }
+                    }
                 }
             }
         }

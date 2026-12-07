@@ -365,6 +365,7 @@ fn outbound_types() -> Kind {
         "socks5",
         "shadowsocks",
         "hysteria2",
+        "hysteria",
         "wireguard",
         "vless",
         "vmess",
@@ -615,9 +616,9 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     let ot = ot.as_str();
     let sec = st("security");
     let remote = !matches!(ot, "direct" | "block" | "subscription" | "group");
-    let tls = matches!(ot, "https" | "hysteria2" | "trojan" | "anytls" | "tuic")
+    let tls = matches!(ot, "https" | "hysteria2" | "hysteria" | "trojan" | "anytls" | "tuic")
         || (matches!(ot, "vless" | "vmess") && sec != "none");
-    let has_via = node["via"].is_string() && !matches!(ot, "direct" | "hysteria2" | "block");
+    let has_via = node["via"].is_string() && !matches!(ot, "direct" | "hysteria2" | "hysteria" | "block");
     let fp = (matches!(ot, "vless" | "vmess" | "trojan") && sec != "none") || matches!(ot, "tuic" | "anytls");
     let tr_kind = st("transport");
     let gm = st("group_mode");
@@ -692,7 +693,7 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
             .map(|x| (s(x, "id").into(), s(x, "name").into())),
     );
     b.push(field("via", "Through", "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.",
-        Kind::Choice(vias), json!(node["via"].as_str().unwrap_or("")), !matches!(ot, "direct" | "hysteria2" | "block" | "subscription" | "group"))).rerender = true;
+        Kind::Choice(vias), json!(node["via"].as_str().unwrap_or("")), !matches!(ot, "direct" | "hysteria2" | "hysteria" | "block" | "subscription" | "group"))).rerender = true;
     b.add(
         "bind",
         "Source address",
@@ -958,32 +959,50 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     b.add(
         "ss_plugin",
         "Plugin",
-        "Only if the server uses one (obfs or v2ray-plugin). Options as in the link, e.g. obfs=http;obfs-host=example.com",
+        "Only if the server uses one. Options as in the link, e.g. obfs=http;obfs-host=example.com, or for ShadowTLS host=www.microsoft.com;password=...;version=3",
         choice(&[
             ("", tr("(none)")),
             ("obfs-local", "obfs (simple-obfs)".into()),
             ("v2ray-plugin", "v2ray-plugin".into()),
+            ("shadow-tls", "ShadowTLS".into()),
         ]),
         ot == "shadowsocks",
     )
     .rerender = true;
     b.add("ss_plugin_opts", "", "", Kind::Text, ot == "shadowsocks" && !st("ss_plugin").is_empty());
-    b.add("hy2_password", "Hysteria2 password", "", Kind::Secret, ot == "hysteria2");
+    // (Hysteria 1 uses the same fields: its auth string, its obfs password, its speeds)
+    let hy1 = ot == "hysteria";
+    let hy = hy1 || ot == "hysteria2";
+    b.add(
+        "hy2_password",
+        if hy1 { "Authentication (auth)" } else { "Hysteria2 password" },
+        if hy1 { "Empty if the server asks for none" } else { "" },
+        Kind::Secret,
+        hy,
+    );
     b.add(
         "hy2_obfs_password",
-        "Salamander obfuscation",
-        "Only if the server uses it (obfs-password in the link)",
+        if hy1 { "Obfuscation password" } else { "Salamander obfuscation" },
+        if hy1 {
+            "Only if the server uses it (obfs or obfsParam in the link)"
+        } else {
+            "Only if the server uses it (obfs-password in the link)"
+        },
         Kind::Secret,
-        ot == "hysteria2",
+        hy,
     );
     b.add(
         "hy2_up_mbps",
         "Bandwidth up · down (Mbps)",
-        "Brutal: enter your real line speed to push through lossy networks. 0 = automatic (BBR)",
+        if hy1 {
+            "Your real line speed: Hysteria 1 sends at the speed given here (both are needed)"
+        } else {
+            "Brutal: enter your real line speed to push through lossy networks. 0 = automatic (BBR)"
+        },
         Kind::Int { min: 0, max: 100000 },
-        ot == "hysteria2",
+        hy,
     );
-    b.add("hy2_down_mbps", "", "", Kind::Int { min: 0, max: 100000 }, ot == "hysteria2");
+    b.add("hy2_down_mbps", "", "", Kind::Int { min: 0, max: 100000 }, hy);
     b.add(
         "hy2_ports",
         "Port hopping · interval (s)",

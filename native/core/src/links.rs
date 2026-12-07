@@ -6,8 +6,21 @@ use crate::py;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 
-pub const SCHEMES: [&str; 12] =
-    ["vless", "vmess", "trojan", "anytls", "tuic", "ss", "hysteria2", "hy2", "socks", "socks5", "http", "https"];
+pub const SCHEMES: [&str; 13] = [
+    "vless",
+    "vmess",
+    "trojan",
+    "anytls",
+    "tuic",
+    "ss",
+    "hysteria2",
+    "hy2",
+    "hysteria",
+    "socks",
+    "socks5",
+    "http",
+    "https",
+];
 
 type Fields = Map<String, Value>;
 
@@ -158,6 +171,27 @@ pub fn parse(link: &str) -> Result<(Fields, String), String> {
             ob.insert("ss_plugin_opts".into(), json!(opts));
         }
         return Ok((ob, named("Shadowsocks")));
+    }
+
+    // hysteria://host:port?auth=...&peer=sni&insecure=1&upmbps=10&downmbps=50&alpn=...&obfsParam=... (Hysteria 1)
+    if scheme == "hysteria" {
+        if q.get("protocol").is_some_and(|p| !p.is_empty() && p != "udp") {
+            return Err(tr("Hysteria protocol '{value}' is not supported").replace("{value}", &q["protocol"]));
+        }
+        let (host, port) = host_port(rsplit_last(&u.netloc, '@'))?;
+        let speed = |k: &str| q.get(k).and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0);
+        let mut ob = obj(json!({"type": "hysteria", "host": host, "port": port,
+            "hy2_password": q.get("auth").cloned().unwrap_or_default(),
+            "hy2_up_mbps": speed("upmbps"), "hy2_down_mbps": speed("downmbps")}));
+        merge(&mut ob, tls_fields(&q));
+        ob.shift_remove("fingerprint");
+        if let Some(sni) = q.get("peer").filter(|v| !v.is_empty()) {
+            ob.insert("sni".into(), json!(sni));
+        }
+        if let Some(o) = q.get("obfsParam").or(q.get("obfs-password")).filter(|v| !v.is_empty()) {
+            ob.insert("hy2_obfs_password".into(), json!(o));
+        }
+        return Ok((ob, named("Hysteria")));
     }
 
     if scheme == "hysteria2" || scheme == "hy2" {
@@ -329,6 +363,21 @@ fn vmess(link: &str) -> Result<(Fields, String), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hysteria_v1_links() {
+        let (ob, name) =
+            parse("hysteria://h.example:443?protocol=udp&auth=pw&peer=s.example&insecure=1&upmbps=20&downmbps=80&obfsParam=ob#H1")
+                .unwrap();
+        assert_eq!(name, "H1");
+        assert_eq!(
+            (ob["type"].as_str(), ob["hy2_password"].as_str(), ob["sni"].as_str(), ob["tls_verify"].as_bool()),
+            (Some("hysteria"), Some("pw"), Some("s.example"), Some(false))
+        );
+        assert_eq!((ob["hy2_up_mbps"].as_i64(), ob["hy2_down_mbps"].as_i64()), (Some(20), Some(80)));
+        assert_eq!(ob["hy2_obfs_password"], "ob");
+        assert!(parse("hysteria://h:443?protocol=faketcp&upmbps=1&downmbps=1").is_err());
+    }
 
     #[test]
     fn proxy_links_plugins_and_transports() {

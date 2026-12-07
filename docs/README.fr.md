@@ -28,7 +28,7 @@ p. ex. un serveur Shadowsocks), et chaque carte s'allume ou s'éteint.
 ## Fonctions
 
 - **Relier des blocs sur un canevas** : entrées (SOCKS5, HTTP, serveur Shadowsocks / Hysteria2 / WireGuard, TUN, ...)
-  vers sorties (Direct, proxy amont, Shadowsocks, Hysteria2, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, abonnements)
+  vers sorties (Direct, proxy amont, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, abonnements)
 - **Routage** : répartir le trafic par domaine, IP, programme ou pays ; un interrupteur IF sert de kill switch ; les
   groupes prennent le serveur le plus rapide ou basculent en cas de panne
 - **Chaînes** : faire passer une sortie par une autre, ou par Tailscale, une appli VPN ou le Wi-Fi

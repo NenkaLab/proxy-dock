@@ -10,12 +10,12 @@ use crate::i18n::tr;
 use serde_json::{Value, json};
 
 /// blocks that end a chain (their server connection dials out itself)
-const NO_VIA: [&str; 5] = ["direct", "hysteria2", "block", "subscription", "group"];
+const NO_VIA: [&str; 6] = ["direct", "hysteria2", "hysteria", "block", "subscription", "group"];
 const NO_MEMBER: [&str; 2] = ["group", "block"];
 /// UDP-based tunnels: only through blocks that carry UDP
 const NEEDS_UDP_VIA: [&str; 2] = ["wireguard", "tuic"];
-const UDP_VIA_OK: [&str; 9] =
-    ["shadowsocks", "hysteria2", "wireguard", "socks5", "vless", "vmess", "trojan", "tuic", "subscription"];
+const UDP_VIA_OK: [&str; 10] =
+    ["shadowsocks", "hysteria2", "hysteria", "wireguard", "socks5", "vless", "vmess", "trojan", "tuic", "subscription"];
 
 fn cannot(msg: &str) -> Result<(), String> {
     Err(format!("{}: {msg}", tr("Cannot connect")))
@@ -117,6 +117,8 @@ pub fn set_via(g: &mut Obj, oid: &str, vid: Option<&str>) -> Result<(), String> 
         if NO_VIA.contains(&own.as_str()) {
             return cannot(&if own == "hysteria2" {
                 tr("Hysteria2 uses QUIC (UDP), so it cannot go through another outbound")
+            } else if own == "hysteria" {
+                tr("Hysteria uses QUIC (UDP), so it cannot go through another outbound")
             } else {
                 tr("Direct is the end of a chain")
             });

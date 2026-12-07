@@ -422,7 +422,14 @@ fn ss_plugin(p: &Y) -> Option<(&'static str, String)> {
     let o = dict(p.get("plugin-opts"));
     let opt = |k: &str| s(o.and_then(|o| o.get(k)));
     let mut opts = vec![];
-    if name == "obfs-local" {
+    if name == "shadow-tls" {
+        // (Clash: plugin-opts host, password, version)
+        for k in ["host", "password", "version"] {
+            if !opt(k).is_empty() {
+                opts.push(format!("{k}={}", opt(k)));
+            }
+        }
+    } else if name == "obfs-local" {
         let mode = opt("mode");
         opts.push(format!("obfs={}", if mode.is_empty() { "http".into() } else { mode }));
         if !opt("host").is_empty() {
@@ -561,6 +568,24 @@ fn one(p: &Y) -> Option<Fields> {
             }
             ob
         }
+        "hysteria" => {
+            let protocol = s(p.get("protocol")).to_lowercase();
+            if !protocol.is_empty() && protocol != "udp" {
+                return None; // (faketcp, wechat-video: not in sing-box)
+            }
+            let mut ob = merged(
+                with(json!({"type": "hysteria", "hy2_password": s(or(p.get("auth-str"), p.get("auth_str")))})),
+                tls(p, "sni"),
+            );
+            ob.shift_remove("fingerprint");
+            let obfs = s(p.get("obfs"));
+            if !obfs.is_empty() {
+                ob.insert("hy2_obfs_password".into(), json!(obfs));
+            }
+            ob.insert("hy2_up_mbps".into(), json!(mbps(p.get("up"))?));
+            ob.insert("hy2_down_mbps".into(), json!(mbps(p.get("down"))?));
+            ob
+        }
         "tuic" => {
             let mut ob = merged(
                 with(json!({"type": "tuic", "uuid": s(p.get("uuid")), "password": s(p.get("password"))})),
@@ -694,7 +719,7 @@ mod tests {
 ",
             "  - {name: v, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p, plugin: v2ray-plugin, plugin-opts: {mode: websocket, host: h, path: /w, tls: true}}
 ",
-            "  - {name: t, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p, plugin: shadow-tls, plugin-opts: {host: h}}
+            "  - {name: t, type: ss, server: s, port: 1, cipher: aes-128-gcm, password: p, plugin: shadow-tls, plugin-opts: {host: h, password: sp, version: 3}}
 ",
             "  - {name: h, type: vmess, server: s, port: 1, uuid: u, network: h2, h2-opts: {host: [a.com, b.com], path: /h}}
 ",
@@ -704,16 +729,34 @@ mod tests {
 ",
         );
         let (list, skipped) = proxies(text).unwrap();
-        assert_eq!(skipped, 1, "shadow-tls");
+        assert_eq!(skipped, 0);
         assert_eq!(list[0].0["ss_plugin"], "obfs-local");
         assert_eq!(list[0].0["ss_plugin_opts"], "obfs=tls;obfs-host=bing.com");
         assert_eq!(list[1].0["ss_plugin"], "v2ray-plugin");
         assert_eq!(list[1].0["ss_plugin_opts"], "mode=websocket;host=h;path=/w;tls");
-        assert_eq!(list[2].0["transport"], "http");
-        assert_eq!(list[2].0["transport_host"], "a.com, b.com");
-        assert_eq!(list[2].0["transport_path"], "/h");
-        assert_eq!(list[3].0["transport"], "httpupgrade");
-        assert_eq!(list[3].0["transport_path"], "/u");
-        assert_eq!((list[4].0["type"].as_str(), list[4].0["sni"].as_str()), (Some("anytls"), Some("x.com")));
+        assert_eq!(list[2].0["ss_plugin"], "shadow-tls");
+        assert_eq!(list[2].0["ss_plugin_opts"], "host=h;password=sp;version=3");
+        assert_eq!(list[3].0["transport"], "http");
+        assert_eq!(list[3].0["transport_host"], "a.com, b.com");
+        assert_eq!(list[3].0["transport_path"], "/h");
+        assert_eq!(list[4].0["transport"], "httpupgrade");
+        assert_eq!(list[4].0["transport_path"], "/u");
+        assert_eq!((list[5].0["type"].as_str(), list[5].0["sni"].as_str()), (Some("anytls"), Some("x.com")));
+    }
+
+    #[test]
+    fn clash_hysteria_v1() {
+        let text = "proxies:\n  - {name: h, type: hysteria, server: s, port: 443, auth-str: a, obfs: o, up: 30 Mbps, down: 100, sni: x.com, alpn: [h3]}\n  - {name: f, type: hysteria, server: s, port: 1, protocol: faketcp, up: 1, down: 1}\n";
+        let (list, skipped) = proxies(text).unwrap();
+        assert_eq!(skipped, 1, "faketcp");
+        let ob = &list[0].0;
+        assert_eq!(
+            (ob["type"].as_str(), ob["hy2_password"].as_str(), ob["hy2_obfs_password"].as_str(), ob["sni"].as_str()),
+            (Some("hysteria"), Some("a"), Some("o"), Some("x.com"))
+        );
+        assert_eq!(
+            (ob["hy2_up_mbps"].as_i64(), ob["hy2_down_mbps"].as_i64(), ob["alpn"].as_str()),
+            (Some(30), Some(100), Some("h3"))
+        );
     }
 }

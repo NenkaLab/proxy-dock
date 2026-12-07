@@ -96,10 +96,6 @@ fn py_repr(s: &str) -> String {
     out
 }
 
-fn ip_of(addr: &str) -> String {
-    crate::net::split_host_port(addr, Some(0)).map(|(h, _)| h).unwrap_or_else(|_| addr.to_string())
-}
-
 /// Traffic and connection counters of a card (Python `common.Stats`), kept across restarts by the owner.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Stats {
@@ -299,6 +295,26 @@ pub struct Engine {
     config_path: PathBuf,
     api: (u16, String),
     threads: Vec<std::thread::JoinHandle<()>>,
+}
+
+/// A thread per output pipe of `child` (stdout, stderr) sending its lines, then None when the pipe closes
+pub(crate) fn read_pipes(child: &mut Child, tx: &mpsc::Sender<Option<String>>) -> Vec<std::thread::JoinHandle<()>> {
+    [
+        child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
+        child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|pipe| {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(pipe).split(b'\n').map_while(Result::ok) {
+                let _ = tx.send(Some(String::from_utf8_lossy(&line).into_owned()));
+            }
+            let _ = tx.send(None);
+        })
+    })
+    .collect()
 }
 
 #[cfg(windows)]
@@ -503,23 +519,9 @@ impl Engine {
             };
             #[cfg(windows)]
             attach_to_job(&child);
-            let mut n = 0;
-            for pipe in [
-                child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
-                child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
-            ]
-            .into_iter()
-            .flatten()
-            {
-                let tx = line_tx.clone();
-                n += 1;
-                threads.push(std::thread::spawn(move || {
-                    for line in BufReader::new(pipe).split(b'\n').map_while(Result::ok) {
-                        let _ = tx.send(Some(String::from_utf8_lossy(&line).into_owned()));
-                    }
-                    let _ = tx.send(None);
-                }));
-            }
+            let readers = read_pipes(&mut child, &line_tx);
+            let n = readers.len();
+            threads.extend(readers);
             (Proc::Local(child), n)
         };
         drop(line_tx);
@@ -936,7 +938,7 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
                     &format!("{client} {}", tr("authentication failed (wrong key or not Shadowsocks)")),
                 ),
             }
-            if let Some(m) = guard::auth_failure(&ip_of(&client)) {
+            if let Some(m) = guard::auth_failure(&crate::net::host_of(&client)) {
                 shared.log(Level::Blocked, &m);
             }
         } else if !BENIGN.iter().any(|b| err.contains(b)) {

@@ -22,6 +22,11 @@ pub fn valid_domain(addr: &str) -> bool {
 #[derive(Debug, PartialEq)]
 pub struct BadAddress;
 
+/// the host of 'host:port' / '[v6]:port' (a client's address in a log line: its IP), or the text itself
+pub fn host_of(addr: &str) -> String {
+    split_host_port(addr, Some(0)).map(|(h, _)| h).unwrap_or_else(|_| addr.to_string())
+}
+
 /// 'host:port' / '[v6]:port' -> (host, port); without a port, `default_port` (error if None).
 pub fn split_host_port(s: &str, default_port: Option<u16>) -> Result<(String, u16), BadAddress> {
     let s = s.trim();

@@ -30,7 +30,7 @@ pub const VMESS_CIPHERS: [&str; 5] = ["auto", "aes-128-gcm", "chacha20-poly1305"
 /// ("dns", a DNS server for other devices: Rust app only)
 pub const INBOUND_TYPES: [&str; 10] =
     ["socks5", "socks4", "http", "https", "shadowsocks", "hysteria2", "wireguard", "forward", "tun", "dns"];
-pub const OUTBOUND_TYPES: [&str; 16] = [
+pub const OUTBOUND_TYPES: [&str; 17] = [
     "direct",
     "http",
     "https",
@@ -38,6 +38,7 @@ pub const OUTBOUND_TYPES: [&str; 16] = [
     "socks5",
     "shadowsocks",
     "hysteria2",
+    "hysteria",
     "wireguard",
     "vless",
     "vmess",

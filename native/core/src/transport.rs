@@ -56,8 +56,22 @@ pub fn ss_plugin(name: &str) -> Option<&'static str> {
     match name.trim().to_lowercase().as_str() {
         "obfs" | "obfs-local" | "simple-obfs" => Some("obfs-local"),
         "v2ray-plugin" => Some("v2ray-plugin"),
+        // (not a sing-box plugin: a ShadowTLS outbound the Shadowsocks one goes through)
+        "shadow-tls" | "shadowtls" => Some("shadow-tls"),
         _ => None,
     }
+}
+
+/// `key=value;flag;...` plugin options (SIP003) as a map (a flag: "")
+pub fn plugin_opts(text: &str) -> std::collections::BTreeMap<String, String> {
+    text.split(';')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| match p.split_once('=') {
+            Some((k, v)) => (k.trim().to_lowercase(), v.trim().to_string()),
+            None => (p.to_lowercase(), String::new()),
+        })
+        .collect()
 }
 
 /// sing-box's `transport` of an outbound (None for TCP)
@@ -107,6 +121,13 @@ mod tests {
         assert!(fields("grpc", "svc", "h").unwrap().get("transport_host").is_none());
         assert!(fields("kcp", "", "").is_none());
         assert!(fields("xhttp", "", "").is_none());
+        assert_eq!(ss_plugin("ShadowTLS"), Some("shadow-tls"));
+        let o = plugin_opts("host=www.example.com; password=p=w ;version=3;tls");
+        assert_eq!(
+            (o["host"].as_str(), o["password"].as_str(), o["version"].as_str()),
+            ("www.example.com", "p=w", "3")
+        );
+        assert_eq!(o["tls"], "");
 
         assert_eq!(singbox(&json!({"transport": "tcp"})), None);
         assert_eq!(

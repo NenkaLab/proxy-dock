@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
 /// end a chain (their servers dial out themselves)
-pub const NO_VIA: [&str; 5] = ["direct", "hysteria2", "block", "subscription", "group"];
+pub const NO_VIA: [&str; 6] = ["direct", "hysteria2", "hysteria", "block", "subscription", "group"];
 /// cannot be a group member
 pub const NO_MEMBER: [&str; 2] = ["group", "block"];
 pub const MATCH_LISTS: [&str; 8] =
@@ -116,6 +116,7 @@ pub fn outbound_label(t: &str) -> String {
         "socks5" => tr("SOCKS5 proxy"),
         "shadowsocks" => tr("Shadowsocks tunnel"),
         "hysteria2" => tr("Hysteria2 tunnel"),
+        "hysteria" => tr("Hysteria tunnel (v1)"),
         "wireguard" => tr("WireGuard tunnel"),
         "vless" => tr("VLESS tunnel"),
         "vmess" => tr("VMess tunnel"),

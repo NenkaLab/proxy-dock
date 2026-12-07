@@ -28,7 +28,7 @@ turn each card on or off.
 ## Features
 
 - **Link blocks on a canvas**: inbounds (SOCKS5, HTTP, Shadowsocks / Hysteria2 / WireGuard server, TUN, ...) to
-  outbounds (Direct, upstream proxy, Shadowsocks, Hysteria2, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, subscriptions)
+  outbounds (Direct, upstream proxy, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, subscriptions)
 - **Routing**: send traffic by domain, IP, program or country; an IF switch works as a kill switch; groups use the
   fastest server or fail over
 - **Chains**: send one outbound through another, or through Tailscale, a VPN app or Wi-Fi

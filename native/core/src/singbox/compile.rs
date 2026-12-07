@@ -511,10 +511,28 @@ pub fn outbound(ob: &Value, tag: &str) -> R<Value> {
             let mut d = srv("shadowsocks")?;
             d.push(("method", get(ob, "ss_method")?.clone()));
             d.push(("password", get(ob, "ss_password")?.clone()));
-            if let Some(plugin) = opt(ob, "ss_plugin") {
+            // (ShadowTLS is not a sing-box plugin: `outbound_set` puts a ShadowTLS outbound under this one)
+            if let Some(plugin) = opt(ob, "ss_plugin").filter(|p| *p != &json!("shadow-tls")) {
                 d.push(("plugin", plugin.clone()));
                 d.push(("plugin_opts", ob.get("ss_plugin_opts").cloned().unwrap_or(json!(""))));
             }
+            Ok(obj(d))
+        }
+        "hysteria" => {
+            let mut d = srv("hysteria")?;
+            if let Some(a) = opt(ob, "hy2_password") {
+                d.push(("auth_str", a.clone()));
+            }
+            if let Some(p) = opt(ob, "hy2_obfs_password") {
+                d.push(("obfs", p.clone()));
+            }
+            d.push(("up_mbps", ob.get("hy2_up_mbps").cloned().unwrap_or(json!(0))));
+            d.push(("down_mbps", ob.get("hy2_down_mbps").cloned().unwrap_or(json!(0))));
+            // (QUIC: no uTLS fingerprint; Hysteria 1's own ALPN unless the block names one)
+            let mut t = tls(ob)?;
+            let alpn = split(ob.get("alpn").and_then(Value::as_str).unwrap_or(""));
+            t["alpn"] = if alpn.is_empty() { json!(["hysteria"]) } else { json!(alpn) };
+            d.push(("tls", t));
             Ok(obj(d))
         }
         "hysteria2" => {
@@ -610,6 +628,36 @@ pub fn outbound(ob: &Value, tag: &str) -> R<Value> {
     }
 }
 
+/// One block as sing-box outbounds: the one named `tag` first, the one that dials the server last (the same one
+/// for every block but Shadowsocks over ShadowTLS: <tag> -detour-> <tag>_stls)
+pub fn outbound_set(ob: &Value, tag: &str) -> R<Vec<Value>> {
+    let mut d = outbound(ob, tag)?;
+    if st(get(ob, "type")?) != "shadowsocks" || ob.get("ss_plugin") != Some(&json!("shadow-tls")) {
+        return Ok(vec![d]);
+    }
+    let o = crate::transport::plugin_opts(ob.get("ss_plugin_opts").and_then(Value::as_str).unwrap_or(""));
+    let host = o
+        .get("host")
+        .filter(|h| !h.is_empty())
+        .ok_or_else(|| BuildError::Unsupported("ShadowTLS without host".into()))?;
+    let version: u8 = o
+        .get("version")
+        .map_or(Ok(3), |v| v.parse())
+        .map_err(|_| BuildError::Unsupported("ShadowTLS version".into()))?;
+    let fp = opt(ob, "fingerprint").and_then(Value::as_str).unwrap_or("chrome");
+    let stls_tag = format!("{tag}_stls");
+    let mut stls = json!({
+        "type": "shadowtls", "tag": stls_tag, "server": d["server"].clone(), "server_port": d["server_port"].clone(),
+        "version": version,
+        "tls": {"enabled": true, "server_name": host, "utls": {"enabled": true, "fingerprint": fp}},
+    });
+    if version > 1 {
+        stls["password"] = json!(o.get("password").cloned().unwrap_or_default());
+    }
+    d["detour"] = json!(stls_tag);
+    Ok(vec![d, stls])
+}
+
 /// The via chain as sing-box outbounds: <prefix>0 (the card's outbound) -detour-> <prefix>1 -> ... A Block outbound
 /// has none (it becomes a reject rule). A network interface applies to the hop that dials out itself.
 pub fn outbounds(ob: &Value, prefix: &str) -> R<Vec<Value>> {
@@ -629,13 +677,14 @@ pub fn outbounds(ob: &Value, prefix: &str) -> R<Vec<Value>> {
             }
             _ => {}
         }
-        let mut d = outbound(cur, &tag)?;
+        let mut set = outbound_set(cur, &tag)?;
+        let d = set.last_mut().expect("one outbound at least");
         if cur.get("via").is_some_and(truthy) {
             d["detour"] = json!(format!("{prefix}{}", i + 1));
         } else if let Some(iface) = opt(cur, "interface") {
-            leave_through(&mut d, iface);
+            leave_through(d, iface);
         }
-        out.push(d);
+        out.extend(set);
         cur = cur.get("via").unwrap_or(&Value::Null);
         i += 1;
     }
@@ -672,16 +721,16 @@ pub fn subscription_outbounds(ob: &Value, tag: &str) -> R<Vec<Value>> {
     for (i, s) in servers_of(ob).iter().enumerate() {
         let mut m = s["outbound"].clone();
         m["via"] = Value::Null;
-        let mut d = match outbound(&m, &format!("{tag}_m{i}")) {
+        let mut set = match outbound_set(&m, &format!("{tag}_m{i}")) {
             Ok(d) => d,
             Err(_) => continue,
         };
         if let Some(iface) = opt(ob, "interface") {
-            leave_through(&mut d, iface);
+            leave_through(set.last_mut().expect("one outbound at least"), iface);
         }
         let name = get(s, "name")?.clone();
-        tags.push((name, st(&d["tag"]).to_string()));
-        members.push(d);
+        tags.push((name, st(&set[0]["tag"]).to_string()));
+        members.extend(set);
     }
     if tags.is_empty() {
         return Ok(vec![json!({"type": "block", "tag": tag})]);
@@ -1559,6 +1608,39 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
         conf["dns"] = d;
     }
     Ok((conf, reasons))
+}
+
+#[cfg(test)]
+mod shadowtls_and_hysteria1_tests {
+    use super::*;
+
+    #[test]
+    fn shadowsocks_over_shadowtls_and_hysteria1() {
+        let ss = json!({"type": "shadowsocks", "host": "198.51.100.2", "port": 443, "ss_method": "aes-128-gcm",
+            "ss_password": "p", "ss_plugin": "shadow-tls", "ss_plugin_opts": "host=www.example.com;password=sp;version=3",
+            "fingerprint": "firefox", "via": null, "interface": "eth9"});
+        let out = outbounds(&ss, "out").unwrap();
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0]["tag"], "out0");
+        assert_eq!(out[0]["detour"], "out0_stls");
+        assert!(out[0].get("plugin").is_none() && out[0].get("bind_interface").is_none());
+        assert_eq!(out[1]["type"], "shadowtls");
+        assert_eq!((out[1]["server"].as_str(), out[1]["server_port"].as_i64()), (Some("198.51.100.2"), Some(443)));
+        assert_eq!(out[1]["password"], "sp");
+        assert_eq!(out[1]["tls"]["server_name"], "www.example.com");
+        assert_eq!(out[1]["tls"]["utls"]["fingerprint"], "firefox");
+        // the hop that dials out takes the network interface
+        assert_eq!(out[1]["bind_interface"], "eth9");
+
+        let hy = json!({"type": "hysteria", "host": "h.example", "port": 443, "hy2_password": "a",
+            "hy2_obfs_password": "o", "hy2_up_mbps": 20, "hy2_down_mbps": 80, "sni": "", "tls_verify": false, "alpn": ""});
+        let d = outbound(&hy, "h").unwrap();
+        assert_eq!((d["auth_str"].as_str(), d["obfs"].as_str()), (Some("a"), Some("o")));
+        assert_eq!((d["up_mbps"].as_i64(), d["down_mbps"].as_i64()), (Some(20), Some(80)));
+        assert_eq!(d["tls"]["alpn"], json!(["hysteria"]));
+        assert_eq!(d["tls"]["server_name"], "h.example");
+        assert!(d["tls"].get("utls").is_none());
+    }
 }
 
 #[cfg(test)]
