@@ -6756,9 +6756,7 @@ mod caption {
     use super::App;
     use slint::ComponentHandle;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-    use windows_sys::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
     use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
-    use windows_sys::Win32::UI::Controls::MARGINS;
     use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent};
     use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
@@ -6822,9 +6820,9 @@ mod caption {
             if SetWindowSubclass(hwnd, Some(proc_), 1, 0) == 0 {
                 return false;
             }
-            // the shadow and the rounded corners stay with a frame extended one pixel into the client area
-            let margins = MARGINS { cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0 };
-            DwmExtendFrameIntoClientArea(hwnd, &margins);
+            // (no DwmExtendFrameIntoClientArea: Windows 11 keeps the shadow and the rounded corners without it,
+            // and a frame extended into a restored window that has no non-client area left stops the Snap
+            // Layouts flyout over the maximise button: it came only when maximised)
             SetWindowPos(
                 hwnd,
                 std::ptr::null_mut(),
@@ -6954,10 +6952,9 @@ mod caption {
                     }
                     HTCLIENT as LRESULT
                 }
-                // where the bar and its buttons are, in screen pixels. Windows 11 shows the Snap Layouts flyout
-                // only while the cursor is inside the maximise button's rectangle from here; the default answer,
-                // made for a caption this window has not got, is a 1px line along the top of a restored window
-                // (so the flyout came only when maximised, where that answer is empty).
+                // where the bar and its buttons are, in screen pixels (asked by the shell, e.g. to place the Snap
+                // Layouts flyout); the default answer, made for a caption this window has not got, is a 1px line
+                // along the top of a restored window
                 WM_GETTITLEBARINFOEX => {
                     let r = DefSubclassProc(hwnd, msg, wp, lp);
                     let info = lp as *mut TITLEBARINFOEX;
