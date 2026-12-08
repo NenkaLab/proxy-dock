@@ -3943,7 +3943,14 @@ component SettingsBypass inherits VerticalLayout {
 export struct HomeText {
     title-on: string, title-off: string, sub-on: string, sub-off: string, status: string, running: string,
     errors: string, cards: string, used-by: string, traffic: string, down: string, up: string, vms: string, vms-none: string,
-    vms-open: string, vm-running: string, vm-idle: string, vm-off: string, vm-not-ready: string,
+    vms-open: string, vm-running: string, vm-idle: string, vm-off: string, vm-not-ready: string, switches: string,
+    switches-none: string,
+}
+// a switch block (an IF set as a switch) on the home page: its key, its name and whether it is on
+export struct HomeSwitch {
+    key: string,
+    name: string,
+    on: bool,
 }
 export global Home {
     in property <HomeText> text;
@@ -3958,7 +3965,9 @@ export global Home {
     in property <string> up-rate;
     in property <string> down-total;
     in property <string> up-total;
+    in property <[HomeSwitch]> switches;
     callback power(bool);
+    callback set-switch(string, bool);
 }
 
 // the big switch of the home page (AdGuard-like): a wide track and a round knob with a mark
@@ -4106,6 +4115,21 @@ component HomePage inherits VerticalLayout {
             sub: Home.up-total;
             link: true;
             clicked => { root.open-page(5); }
+        }
+    }
+    // the switch blocks, each turned on / off here as on the canvas
+    SettingsSection {
+        title: Home.text.switches;
+        if Home.switches.length == 0: SettingRow {
+            label: Home.text.switches-none;
+        }
+        for sw in Home.switches: SettingRow {
+            label: sw.name;
+            AppSwitch {
+                label: parent.label;
+                checked: sw.on;
+                toggled => { Home.set-switch(sw.key, self.checked); }
+            }
         }
     }
     SettingsSection {
@@ -4284,10 +4308,72 @@ component SettingsSystem inherits VerticalLayout {
     if Settings.windows: SettingsFirewall {}
 }
 
-// "Display": the look and the fonts
+// the window's see-through look (Windows: a layered window), set here or from the title bar's icon; the
+// app's window shares it (its `win-opacity`)
+export global WindowLook {
+    in property <bool> available;
+    in-out property <float> opacity: 1;
+    // fully opaque while the mouse is over the window
+    in-out property <bool> opaque-hover;
+    in property <string> t-title: "Window";
+    in property <string> t-opacity: "Opacity";
+    in property <string> t-opacity-desc;
+    in property <string> t-hover: "Opaque under the mouse";
+    in property <string> t-hover-desc;
+    callback set-opacity(float);
+    callback set-opaque-hover(bool);
+}
+
+component SettingsWindowLook inherits SettingsSection {
+    title: WindowLook.t-title;
+    SettingRow {
+        label: WindowLook.t-opacity;
+        desc: WindowLook.t-opacity-desc;
+        HorizontalLayout {
+            spacing: 12px;
+            AppSlider {
+                width: 180px;
+                y: (parent.height - self.height) / 2;
+                label: WindowLook.t-opacity;
+                minimum: 30;
+                maximum: 100;
+                step: 5;
+                value: WindowLook.opacity * 100;
+                changed(v) => {
+                    WindowLook.opacity = v / 100;
+                    WindowLook.set-opacity(WindowLook.opacity);
+                }
+            }
+            Text {
+                width: 44px;
+                text: Math.round(WindowLook.opacity * 100) + "%";
+                font-size: 14px * Type.scale;
+                font-weight: 500;
+                color: M3.on-surface;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+            }
+        }
+    }
+    SettingRow {
+        label: WindowLook.t-hover;
+        desc: WindowLook.t-hover-desc;
+        AppSwitch {
+            label: parent.label;
+            checked: WindowLook.opaque-hover;
+            toggled => {
+                WindowLook.opaque-hover = self.checked;
+                WindowLook.set-opaque-hover(self.checked);
+            }
+        }
+    }
+}
+
+// "Display": the look, the window and the fonts
 component SettingsDisplayAll inherits VerticalLayout {
     spacing: 24px;
     SettingsDisplay {}
+    if WindowLook.available: SettingsWindowLook {}
     SettingsFonts {}
 }
 
@@ -5297,8 +5383,18 @@ component HelpBlockView inherits VerticalLayout {
 component TabRow inherits Rectangle {
     in property <[string]> tabs;
     in property <int> current;
+    // the colour behind the row (its fades end in it)
+    in property <color> fade-color: M3.surface;
     callback picked(int);
     height: 48px;
+    // tabs cut off on the left / on the right
+    property <bool> more-left: tab-flick.content-x < -1px;
+    property <bool> more-right: tab-flick.content-width + tab-flick.content-x > tab-flick.width + 1px;
+    // a page of tabs to one side (-1 left, 1 right): most of the row's width, so a cut tab comes in whole
+    function page(d: int) {
+        tab-flick.content-x = max(tab-flick.width - tab-flick.content-width,
+            min(0px, tab-flick.content-x - d * tab-flick.width * 0.7));
+    }
     Rectangle {
         y: parent.height - 1px;
         height: 1px;
@@ -5347,6 +5443,72 @@ component TabRow inherits Rectangle {
                     clicked => { root.picked(i); }
                 }
             }
+        }
+    }
+    // left: the tabs fade out under an arrow that brings the next ones in
+    Rectangle {
+        x: 0px;
+        width: 72px;
+        height: parent.height - 1px;
+        opacity: root.more-left ? 1 : 0;
+        animate opacity { duration: 150ms; }
+        background: @linear-gradient(90deg, root.fade-color 0%, root.fade-color 45%, root.fade-color.with-alpha(0) 100%);
+    }
+    if root.more-left: Rectangle {
+        x: 4px;
+        y: (parent.height - 1px - self.height) / 2;
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        left-layer := StateLayer {
+            border-radius: parent.border-radius;
+            hover: left-ta.has-hover;
+            pressed: left-ta.pressed;
+            press-x: left-ta.pressed-x;
+            press-y: left-ta.pressed-y;
+        }
+        Image {
+            width: 20px;
+            height: 20px;
+            source: @image-url("icons/chevron_left.svg");
+            colorize: M3.on-surface-variant;
+        }
+        left-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.page(-1); }
+        }
+    }
+    // right: the tabs fade out under an arrow that brings the next ones in
+    Rectangle {
+        x: parent.width - self.width;
+        width: 72px;
+        height: parent.height - 1px;
+        opacity: root.more-right ? 1 : 0;
+        animate opacity { duration: 150ms; }
+        background: @linear-gradient(270deg, root.fade-color 0%, root.fade-color 45%, root.fade-color.with-alpha(0) 100%);
+    }
+    if root.more-right: Rectangle {
+        x: parent.width - self.width - 4px;
+        y: (parent.height - 1px - self.height) / 2;
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        right-layer := StateLayer {
+            border-radius: parent.border-radius;
+            hover: right-ta.has-hover;
+            pressed: right-ta.pressed;
+            press-x: right-ta.pressed-x;
+            press-y: right-ta.pressed-y;
+        }
+        Image {
+            width: 20px;
+            height: 20px;
+            source: @image-url("icons/chevron_right.svg");
+            colorize: M3.on-surface-variant;
+        }
+        right-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.page(1); }
         }
     }
 }
@@ -5404,7 +5566,7 @@ component AboutPage inherits VerticalLayout {
                     Image {
                         width: 64px;
                         height: 64px;
-                        source: @image-url("icons/app.svg");
+                        source: @image-url("icons/app_squircle.svg");
                     }
                     VerticalLayout {
                         alignment: center;
@@ -6254,7 +6416,7 @@ export component App inherits Window {
         : root.rail-w + 24px + title-acts.width - title-acts.preferred-width - 12px;
     // the window's tools (see-through, keep on top): left of its buttons, or at the right of the page's title bar
     in-out property <bool> pinned;
-    in-out property <float> win-opacity: 1;
+    in-out property <float> win-opacity <=> WindowLook.opacity;
     in property <bool> show-opacity;
     in property <string> t-opacity: "Opacity";
     in property <string> t-pin: "Keep on top";
@@ -6265,6 +6427,8 @@ export component App inherits Window {
     // the opacity slider's popup: while its icon or the popup is hovered, the slider held, and a moment after
     property <bool> op-hover: win-tools.op-hover || op-pop-ta.has-hover;
     property <bool> op-open: root.op-hover || op-slider.dragging || op-linger.running;
+    // (the opacity being set from the title bar: the window shows it, even under the mouse)
+    out property <bool> op-adjusting: root.op-open;
     changed op-hover => {
         if !root.op-hover {
             op-linger.running = true;
@@ -7462,7 +7626,7 @@ export component App inherits Window {
                 width: 18px;
                 height: 18px;
                 y: (parent.height - self.height) / 2;
-                source: @image-url("icons/app.svg");
+                source: @image-url("icons/app_squircle.svg");
             }
             Text {
                 text: "ProxyDock";
@@ -8300,7 +8464,7 @@ export component Panel inherits Window {
                     width: 28px;
                     height: 28px;
                     y: (parent.height - self.height) / 2;
-                    source: @image-url("icons/app.svg");
+                    source: @image-url("icons/app_squircle.svg");
                 }
                 Text {
                     text: "ProxyDock";

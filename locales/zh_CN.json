@@ -1235,5 +1235,9 @@
  "Years": "年",
  "Every day": "每天",
  "Every week": "每周",
- "Every month": "每月"
+ "Every month": "每月",
+ "Window": "窗口",
+ "How much of what is behind the window shows through it": "窗口后面的内容透过窗口显示的程度",
+ "Opaque under the mouse": "鼠标悬停时不透明",
+ "A see-through window turns fully opaque while the mouse is over it": "半透明的窗口在鼠标悬停期间变为完全不透明"
 }

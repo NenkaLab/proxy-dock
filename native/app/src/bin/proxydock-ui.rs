@@ -1108,6 +1108,106 @@ fn apply_opacity(app: &App, value: f32) {
     let _ = (app, value);
 }
 
+/// "Opaque under the mouse": while it is on and the window is see-through, a timer looks where the mouse is and
+/// fades the window to fully opaque over it (and back when it leaves). Not while the opacity is being set: the
+/// window shows the value being chosen.
+mod see_through {
+    use super::App;
+    #[cfg(windows)]
+    use super::{WindowLook, owner_hwnd};
+    #[cfg(windows)]
+    use slint::ComponentHandle;
+
+    #[cfg(windows)]
+    thread_local! {
+        static TIMER: slint::Timer = slint::Timer::default();
+        /// the alpha the window has now (0.3 .. 1)
+        static NOW: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
+        /// when the opacity was last changed
+        static CHANGED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// the opacity was just set (from the title bar or Settings)
+    pub fn changed() {
+        #[cfg(windows)]
+        CHANGED.with(|c| c.set(Some(std::time::Instant::now())));
+    }
+
+    /// Start or stop following the mouse, as the settings now are
+    pub fn update(app: &App) {
+        #[cfg(windows)]
+        {
+            let look = app.global::<WindowLook>();
+            let base = look.get_opacity().clamp(0.3, 1.0);
+            NOW.with(|n| n.set(base));
+            if !(look.get_opaque_hover() && base < 1.0) {
+                // (back to the set value, if the mouse had made it opaque)
+                if TIMER.with(|t| t.running()) {
+                    TIMER.with(|t| t.stop());
+                    super::apply_opacity(app, base);
+                }
+                return;
+            }
+            let weak = app.as_weak();
+            TIMER.with(|t| {
+                t.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(30), move || {
+                    if let Some(a) = weak.upgrade() {
+                        tick(&a);
+                    }
+                })
+            });
+        }
+        #[cfg(not(windows))]
+        let _ = app;
+    }
+
+    #[cfg(windows)]
+    fn tick(app: &App) {
+        use windows_sys::Win32::Foundation::POINT;
+        use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowThreadProcessId, LWA_ALPHA,
+            SetLayeredWindowAttributes, SetWindowLongPtrW, WS_EX_LAYERED, WindowFromPoint,
+        };
+        let h = owner_hwnd(app);
+        if h == 0 {
+            return;
+        }
+        let base = app.global::<WindowLook>().get_opacity().clamp(0.3, 1.0);
+        let adjusting = app.get_op_adjusting()
+            || CHANGED.with(|c| c.get()).is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(1500));
+        // over the window, or over one of its own (a menu, a popup)
+        let over = unsafe {
+            let mut pt = POINT { x: 0, y: 0 };
+            GetCursorPos(&mut pt) != 0 && {
+                let w = WindowFromPoint(pt);
+                let mut pid = 0u32;
+                !w.is_null() && {
+                    GetWindowThreadProcessId(w, &mut pid);
+                    pid == GetCurrentProcessId()
+                }
+            }
+        };
+        let target = if over && !adjusting { 1.0 } else { base };
+        let now = NOW.with(|n| n.get());
+        if (now - target).abs() < 0.001 {
+            return;
+        }
+        // about 150 ms from end to end
+        let step = 0.2f32.max((1.0 - base) / 5.0);
+        let next = if now < target { (now + step).min(target) } else { (now - step).max(target) };
+        NOW.with(|n| n.set(next));
+        unsafe {
+            let ex = GetWindowLongPtrW(h as _, GWL_EXSTYLE);
+            // (stays layered at full alpha: taking the style off and on again flashes the window)
+            if ex & WS_EX_LAYERED as isize == 0 {
+                SetWindowLongPtrW(h as _, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize);
+            }
+            SetLayeredWindowAttributes(h as _, 0, (next * 255.0).round() as u8, LWA_ALPHA);
+        }
+    }
+}
+
 fn restore_window_state(app: &App) {
     {
         // keep on top and see-through, as they were
@@ -1116,12 +1216,14 @@ fn restore_window_state(app: &App) {
         let opacity = w["opacity"].as_f64().unwrap_or(1.0).clamp(0.3, 1.0) as f32;
         app.set_pinned(pinned);
         app.set_win_opacity(opacity);
+        app.global::<WindowLook>().set_opaque_hover(w["opaque_hover"] == json!(true));
         if pinned {
             apply_pinned(app, true);
         }
         if opacity < 1.0 {
             apply_opacity(app, opacity);
         }
+        see_through::update(app);
     }
     #[cfg(windows)]
     {
@@ -1350,6 +1452,8 @@ struct Models {
     /// the list page's outbound blocks and routers
     out_rows: Rc<VecModel<BlockRow>>,
     router_rows: Rc<VecModel<BlockRow>>,
+    /// the home page's switch blocks
+    home_switches: Rc<VecModel<HomeSwitch>>,
     /// the canvas groups' sheets
     groups: Rc<VecModel<GroupData>>,
 }
@@ -1649,6 +1753,14 @@ impl Models {
         }
         *self.menus.borrow_mut() = menus;
         self.out_rows.set_vec(outs);
+        // the home page's switches: the routers and IFs that are switches
+        self.home_switches.set_vec(
+            routers
+                .iter()
+                .filter(|r| r.has_switch)
+                .map(|r| HomeSwitch { key: r.key.clone(), name: r.title.clone(), on: r.switch_on })
+                .collect::<Vec<_>>(),
+        );
         self.router_rows.set_vec(routers);
         for i in 0..self.cards.row_count() {
             if let Some(row) = self.cards.row_data(i) {
@@ -3755,6 +3867,7 @@ fn main() -> Result<(), slint::PlatformError> {
         menus: Default::default(),
         out_rows: Rc::new(VecModel::default()),
         router_rows: Rc::new(VecModel::default()),
+        home_switches: Rc::new(VecModel::default()),
         groups: Rc::new(VecModel::default()),
     });
     app.set_groups(ModelRc::from(models.groups.clone()));
@@ -3780,6 +3893,7 @@ fn main() -> Result<(), slint::PlatformError> {
     app.set_links(ModelRc::from(models.links.clone()));
     app.set_out_rows(ModelRc::from(models.out_rows.clone()));
     app.set_router_rows(ModelRc::from(models.router_rows.clone()));
+    app.global::<Home>().set_switches(ModelRc::from(models.home_switches.clone()));
     {
         // the log's selection: a press (Shift: a range, Ctrl: one more or less), a drag, the keys
         let (logs, weak) = (models.logs.clone(), app.as_weak());
@@ -4247,12 +4361,32 @@ fn main() -> Result<(), slint::PlatformError> {
             apply_pinned(&a, on);
             write_window_state(json!({"pinned": on}));
         });
+        // see-through: from the title bar's icon or from Settings > Display > Window (one value, WindowLook's)
         let weak = app.as_weak();
-        app.on_set_opacity(move |v| {
+        let set_opacity = move |v: f32| {
             let Some(a) = weak.upgrade() else { return };
+            see_through::changed();
             apply_opacity(&a, v);
             write_window_state(json!({"opacity": (v * 100.0).round() / 100.0}));
+            see_through::update(&a);
+        };
+        let set_opacity2 = set_opacity.clone();
+        app.on_set_opacity(set_opacity);
+        let look = app.global::<WindowLook>();
+        look.on_set_opacity(set_opacity2);
+        let weak = app.as_weak();
+        look.on_set_opaque_hover(move |on| {
+            let Some(a) = weak.upgrade() else { return };
+            write_window_state(json!({"opaque_hover": on}));
+            see_through::update(&a);
         });
+        look.set_available(cfg!(windows));
+        let t = |s: &str| SharedString::from(tr(s));
+        look.set_t_title(t("Window"));
+        look.set_t_opacity(t("Opacity"));
+        look.set_t_opacity_desc(t("How much of what is behind the window shows through it"));
+        look.set_t_hover(t("Opaque under the mouse"));
+        look.set_t_hover_desc(t("A see-through window turns fully opaque while the mouse is over it"));
         app.set_show_opacity(cfg!(windows));
         let weak = app.as_weak();
         app.on_toggle_maximized(move || {
@@ -6623,7 +6757,7 @@ mod caption {
     use slint::ComponentHandle;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
-    use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
+    use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
     use windows_sys::Win32::UI::Controls::MARGINS;
     use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent};
@@ -6632,8 +6766,8 @@ mod caption {
         GetClientRect, HTCAPTION, HTCLIENT, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTTOP, HTTOPLEFT, HTTOPRIGHT, IsZoomed,
         MINMAXINFO, NCCALCSIZE_PARAMS, PostMessageW, SM_CXPADDEDBORDER, SM_CYCAPTION, SM_CYFRAME, SW_MAXIMIZE,
         SW_MINIMIZE, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow,
-        WM_ACTIVATE, WM_CLOSE, WM_GETMINMAXINFO, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDBLCLK,
-        WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSEMOVE, WM_SIZE,
+        TITLEBARINFOEX, WM_ACTIVATE, WM_CLOSE, WM_GETMINMAXINFO, WM_GETTITLEBARINFOEX, WM_MOUSEMOVE, WM_NCCALCSIZE,
+        WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSEMOVE, WM_SIZE,
     };
 
     /// the bar's height and each button's width (logical px, as in app.slint)
@@ -6819,6 +6953,33 @@ mod caption {
                         return hit as LRESULT;
                     }
                     HTCLIENT as LRESULT
+                }
+                // where the bar and its buttons are, in screen pixels. Windows 11 shows the Snap Layouts flyout
+                // only while the cursor is inside the maximise button's rectangle from here; the default answer,
+                // made for a caption this window has not got, is a 1px line along the top of a restored window
+                // (so the flyout came only when maximised, where that answer is empty).
+                WM_GETTITLEBARINFOEX => {
+                    let r = DefSubclassProc(hwnd, msg, wp, lp);
+                    let info = lp as *mut TITLEBARINFOEX;
+                    if info.is_null() {
+                        return r;
+                    }
+                    let mut rc = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+                    GetClientRect(hwnd, &mut rc);
+                    let mut origin = POINT { x: 0, y: 0 };
+                    ClientToScreen(hwnd, &mut origin);
+                    let mut scale = 1.0f32;
+                    with_app(|a| scale = a.window().scale_factor());
+                    let (h, bw) = ((HEIGHT * scale).round() as i32, (BUTTON_W * scale).round() as i32);
+                    let (top, right) = (origin.y, origin.x + rc.right);
+                    let at = |n: i32| RECT { left: right - bw * n, top, right: right - bw * (n - 1), bottom: top + h };
+                    (*info).rcTitleBar = RECT { left: origin.x, top, right, bottom: top + h };
+                    // 2 minimise, 3 maximise, 5 close (1 is reserved, 4 is help, which this window has not got)
+                    for (i, n) in [(2usize, 3), (3, 2), (5, 1)] {
+                        (*info).rgrect[i] = at(n);
+                        (*info).rgstate[i] = 0;
+                    }
+                    r
                 }
                 WM_NCMOUSEMOVE => {
                     let b = button_of(wp as u32);
@@ -7063,6 +7224,8 @@ fn bypass_callbacks(app: &App, send: impl Fn(Value) + Clone + 'static) {
     });
     let s = send.clone();
     app.global::<Home>().on_power(move |on| s(json!({"cmd": "home_power", "on": on})));
+    let s = send.clone();
+    app.global::<Home>().on_set_switch(move |key, on| s(json!({"cmd": "set_switch", "id": key.as_str(), "on": on})));
     bp.on_refresh(move || send(json!({"cmd": "bypass_refresh"})));
 }
 
@@ -7119,6 +7282,8 @@ fn home_labels(app: &App) {
         vm_idle: t("on · starts when a card needs it"),
         vm_off: t("off"),
         vm_not_ready: t("not set up"),
+        switches: t("Switches"),
+        switches_none: t("No switch yet: an IF block set as a switch shows up here"),
     });
 }
 

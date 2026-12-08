@@ -1235,5 +1235,9 @@
  "Years": "年",
  "Every day": "毎日",
  "Every week": "毎週",
- "Every month": "毎月"
+ "Every month": "毎月",
+ "Window": "ウィンドウ",
+ "How much of what is behind the window shows through it": "ウィンドウの後ろがどれだけ透けて見えるか",
+ "Opaque under the mouse": "マウスを重ねると不透明に",
+ "A see-through window turns fully opaque while the mouse is over it": "透明にしたウィンドウが、マウスを重ねている間は完全に不透明になります"
 }

@@ -1235,5 +1235,9 @@
  "Years": "Jahre",
  "Every day": "Täglich",
  "Every week": "Wöchentlich",
- "Every month": "Monatlich"
+ "Every month": "Monatlich",
+ "Window": "Fenster",
+ "How much of what is behind the window shows through it": "Wie viel von dem, was hinter dem Fenster liegt, durchscheint",
+ "Opaque under the mouse": "Unter der Maus deckend",
+ "A see-through window turns fully opaque while the mouse is over it": "Ein durchscheinendes Fenster wird ganz deckend, solange die Maus darüber ist"
 }

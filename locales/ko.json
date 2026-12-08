@@ -1235,5 +1235,9 @@
  "Years": "년",
  "Every day": "매일",
  "Every week": "매주",
- "Every month": "매달"
+ "Every month": "매달",
+ "Window": "창",
+ "How much of what is behind the window shows through it": "창 뒤에 있는 것이 얼마나 비쳐 보일지 정합니다",
+ "Opaque under the mouse": "마우스를 올리면 불투명하게",
+ "A see-through window turns fully opaque while the mouse is over it": "투명하게 해 둔 창이 마우스를 올린 동안 완전히 불투명해집니다"
 }
