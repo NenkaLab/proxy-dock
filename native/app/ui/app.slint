@@ -485,6 +485,9 @@ component StateLayer inherits Rectangle {
     // where it was pressed (the TouchArea's pressed-x / pressed-y)
     in property <length> press-x;
     in property <length> press-y;
+    // Slint lowers `clip` to a Clip child when it compiles this component, and that child takes its rounding only
+    // from a border-radius bound here: without this line the clip is square whatever a user of it sets.
+    border-radius: 0px;
     clip: true;
     background: !root.enabled ? transparent : root.pressed ? root.tint.with-alpha(0.10) : root.hover ? root.tint.with-alpha(0.08) : transparent;
     property <bool> rippling;
@@ -917,7 +920,14 @@ component ProxyNode inherits BaseNode {
         if root.kind <= 2: Rectangle {
             x: root.node-width - (root.state != "" ? 76px : 44px) - 28px; y: 12px;
             width: 24px; height: 24px; border-radius: 12px;
-            background: swatch-ta.has-hover ? root.on-container.with-alpha(0.14) : transparent;
+            StateLayer {
+                border-radius: parent.border-radius;
+                tint: root.on-container;
+                hover: swatch-ta.has-hover;
+                pressed: swatch-ta.pressed;
+                press-x: swatch-ta.pressed-x;
+                press-y: swatch-ta.pressed-y;
+            }
             Rectangle {
                 width: 14px; height: 14px; border-radius: 7px;
                 background: root.own-color ? root.swatch : transparent;
@@ -935,7 +945,15 @@ component ProxyNode inherits BaseNode {
             width: num-text.preferred-width + 20px;
             height: 24px;
             border-radius: 12px;
-            background: num-ta.has-hover ? root.on-container.with-alpha(0.22) : root.on-container.with-alpha(0.12);
+            background: root.on-container.with-alpha(0.12);
+            StateLayer {
+                border-radius: parent.border-radius;
+                tint: root.on-container;
+                hover: num-ta.has-hover;
+                pressed: num-ta.pressed;
+                press-x: num-ta.pressed-x;
+                press-y: num-ta.pressed-y;
+            }
             num-text := Text {
                 text: root.detail;
                 font-size: 12px * Type.scale;
@@ -948,7 +966,14 @@ component ProxyNode inherits BaseNode {
         if root.kind <= 3: Rectangle {
             x: root.node-width - (root.state != "" ? 76px : 44px); y: 8px;
             width: 32px; height: 32px; border-radius: 16px;
-            background: edit-ta.has-hover ? root.on-container.with-alpha(0.14) : transparent;
+            StateLayer {
+                border-radius: parent.border-radius;
+                tint: root.on-container;
+                hover: edit-ta.has-hover;
+                pressed: edit-ta.pressed;
+                press-x: edit-ta.pressed-x;
+                press-y: edit-ta.pressed-y;
+            }
             Image {
                 width: 18px;
                 height: 18px;
@@ -961,7 +986,14 @@ component ProxyNode inherits BaseNode {
         if root.relay: Rectangle {
             x: root.node-width - 76px; y: 8px;
             width: 32px; height: 32px; border-radius: 16px;
-            background: fold-ta.has-hover ? root.on-container.with-alpha(0.14) : transparent;
+            StateLayer {
+                border-radius: parent.border-radius;
+                tint: root.on-container;
+                hover: fold-ta.has-hover;
+                pressed: fold-ta.pressed;
+                press-x: fold-ta.pressed-x;
+                press-y: fold-ta.pressed-y;
+            }
             Image {
                 width: 20px;
                 height: 20px;
@@ -974,7 +1006,14 @@ component ProxyNode inherits BaseNode {
         if root.kind == 5: Rectangle {
             x: root.node-width - 44px; y: 8px;
             width: 32px; height: 32px; border-radius: 16px;
-            background: expand-ta.has-hover ? root.on-container.with-alpha(0.14) : transparent;
+            StateLayer {
+                border-radius: parent.border-radius;
+                tint: root.on-container;
+                hover: expand-ta.has-hover;
+                pressed: expand-ta.pressed;
+                press-x: expand-ta.pressed-x;
+                press-y: expand-ta.pressed-y;
+            }
             Image {
                 width: 20px;
                 height: 20px;
@@ -987,7 +1026,14 @@ component ProxyNode inherits BaseNode {
         if root.state != "": Rectangle {
             x: root.node-width - 44px; y: 8px;
             width: 32px; height: 32px; border-radius: 16px;
-            background: run-ta.has-hover ? root.on-container.with-alpha(0.14) : transparent;
+            StateLayer {
+                border-radius: parent.border-radius;
+                tint: root.on-container;
+                hover: run-ta.has-hover;
+                pressed: run-ta.pressed;
+                press-x: run-ta.pressed-x;
+                press-y: run-ta.pressed-y;
+            }
             Image {
                 width: 20px;
                 height: 20px;
@@ -1099,7 +1145,15 @@ component ProxyNode inherits BaseNode {
         width: self.w;
         height: 28px;
         border-radius: 14px;
-        background: add-ta.pressed ? root.on-container.with-alpha(0.16) : add-ta.has-hover ? root.on-container.with-alpha(0.12) : root.on-container.with-alpha(0.06);
+        background: root.on-container.with-alpha(0.06);
+        StateLayer {
+            border-radius: parent.border-radius;
+            tint: root.on-container;
+            hover: add-ta.has-hover;
+            pressed: add-ta.pressed;
+            press-x: add-ta.pressed-x;
+            press-y: add-ta.pressed-y;
+        }
         HorizontalLayout {
             alignment: center;
             spacing: 6px;
@@ -1158,7 +1212,14 @@ component ProxyNode inherits BaseNode {
         x: root.box ? root.node-width - root.inset + 18px : root.node-width - 38px;
         y: root.lane-y(o) - 12px;
         width: 24px; height: 24px; border-radius: 12px;
-        background: out-ta.has-hover ? root.on-container.with-alpha(0.14) : transparent;
+        StateLayer {
+            border-radius: parent.border-radius;
+            tint: root.on-container;
+            hover: out-ta.has-hover;
+            pressed: out-ta.pressed;
+            press-x: out-ta.pressed-x;
+            press-y: out-ta.pressed-y;
+        }
         out-label-w := Text {
             visible: false;
             text: root.out-labels[o];
@@ -1440,8 +1501,16 @@ component ComboItem inherits Rectangle {
     callback picked();
     height: root.head ? 32px : 44px;
     border-radius: 12px;
-    background: root.current ? M3.secondary-container
-        : item-ta.has-hover && !root.head ? M3.on-surface.with-alpha(0.08) : transparent;
+    background: root.current ? M3.secondary-container : transparent;
+    StateLayer {
+        border-radius: parent.border-radius;
+        tint: root.current ? M3.on-secondary-container : M3.on-surface;
+        enabled: !root.head;
+        hover: item-ta.has-hover;
+        pressed: item-ta.pressed;
+        press-x: item-ta.pressed-x;
+        press-y: item-ta.pressed-y;
+    }
     if root.head: Text {
         x: 14px;
         y: parent.height - self.height - 4px;
@@ -1501,10 +1570,18 @@ component AppComboBox inherits Rectangle {
     height: Field.height;
     min-width: 100px;
     border-radius: Field.radius;
-    background: ta.has-hover && root.enabled ? M3.surface-container-highest : M3.surface-container-high;
+    background: M3.surface-container-high;
     border-width: 1px;
     border-color: M3.outline-variant;
     opacity: root.enabled ? 1 : 0.5;
+    combo-layer := StateLayer {
+        border-radius: parent.border-radius;
+        enabled: root.enabled;
+        hover: ta.has-hover;
+        pressed: ta.pressed;
+        press-x: ta.pressed-x;
+        press-y: ta.pressed-y;
+    }
     accessible-role: combobox;
     accessible-label: root.label;
     accessible-value: root.model[root.current-index];
@@ -1558,6 +1635,7 @@ component AppComboBox inherits Rectangle {
     // the entry the arrows are on while the list is open (-1: none, the mouse's list)
     property <int> hot: -1;
     function open-list() {
+        combo-layer.flash();
         root.hot = root.current-index;
         popup.show();
     }
@@ -1725,7 +1803,14 @@ component AppSpinBox inherits Rectangle {
             height: 36px;
             y: (parent.height - self.height) / 2;
             border-radius: 16px;
-            background: step-ta.has-hover && root.enabled ? M3.on-surface.with-alpha(0.10) : transparent;
+            StateLayer {
+                border-radius: parent.border-radius;
+                enabled: root.enabled;
+                hover: step-ta.has-hover;
+                pressed: step-ta.pressed;
+                press-x: step-ta.pressed-x;
+                press-y: step-ta.pressed-y;
+            }
             Image {
                 width: 18px;
                 height: 18px;
@@ -3323,6 +3408,13 @@ component ThemeDot inherits VerticalLayout {
         border-radius: 22px;
         border-width: root.chosen ? 3px : 0px;
         border-color: M3.on-surface;
+        dot-layer := StateLayer {
+            border-radius: parent.border-radius;
+            hover: dot-ta.has-hover;
+            pressed: dot-ta.pressed;
+            press-x: dot-ta.pressed-x;
+            press-y: dot-ta.pressed-y;
+        }
         Rectangle {
             width: root.chosen ? 32px : 40px;
             height: self.width;
@@ -3346,9 +3438,12 @@ component ThemeDot inherits VerticalLayout {
         }
         KeyFocus {
             radius: 22px;
-            activate => { root.clicked(); }
+            activate => {
+                dot-layer.flash();
+                root.clicked();
+            }
         }
-        TouchArea { clicked => { root.clicked(); } }
+        dot-ta := TouchArea { clicked => { root.clicked(); } }
     }
     }
     accessible-role: radio-button;
@@ -3917,10 +4012,18 @@ component HomeCard inherits Rectangle {
     in property <bool> link;
     callback clicked();
     border-radius: 20px;
-    background: ta.has-hover && root.link ? M3.surface-container : M3.surface-container-low;
+    background: M3.surface-container-low;
     min-height: 92px;
     preferred-width: 100px;
     horizontal-stretch: 1;
+    home-layer := StateLayer {
+        border-radius: parent.border-radius;
+        enabled: root.link;
+        hover: ta.has-hover;
+        pressed: ta.pressed;
+        press-x: ta.pressed-x;
+        press-y: ta.pressed-y;
+    }
     VerticalLayout {
         padding: 16px;
         padding-left: 20px;
@@ -3936,7 +4039,10 @@ component HomeCard inherits Rectangle {
     accessible-action-default => { if root.link { root.clicked(); } }
     if root.link: KeyFocus {
         radius: 20px;
-        activate => { root.clicked(); }
+        activate => {
+            home-layer.flash();
+            root.clicked();
+        }
     }
     ta := TouchArea {
         enabled: root.link;
@@ -4842,7 +4948,12 @@ component ConnHead inherits Rectangle {
     in property <bool> right;
     in property <length> pad;
     property <bool> on: Conn.sort-col == root.column && root.column != 0;
-    background: ta.has-hover ? M3.on-surface.with-alpha(0.06) : transparent;
+    head-layer := StateLayer {
+        hover: ta.has-hover;
+        pressed: ta.pressed;
+        press-x: ta.pressed-x;
+        press-y: ta.pressed-y;
+    }
     HorizontalLayout {
         padding-left: root.pad;
         alignment: root.right ? end : start;
@@ -4867,7 +4978,10 @@ component ConnHead inherits Rectangle {
     accessible-label: root.text;
     accessible-action-default => { Conn.sort(root.column); }
     KeyFocus {
-        activate => { Conn.sort(root.column); }
+        activate => {
+            head-layer.flash();
+            Conn.sort(root.column);
+        }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -5033,7 +5147,14 @@ component ConnPage inherits VerticalLayout {
                                         width: 28px;
                                         height: 28px;
                                         border-radius: 14px;
-                                        background: rm-ta.has-hover && Conn.editable ? M3.on-surface.with-alpha(0.10) : transparent;
+                                        rm-layer := StateLayer {
+                                            border-radius: parent.border-radius;
+                                            enabled: Conn.editable;
+                                            hover: rm-ta.has-hover;
+                                            pressed: rm-ta.pressed;
+                                            press-x: rm-ta.pressed-x;
+                                            press-y: rm-ta.pressed-y;
+                                        }
                                         opacity: Conn.editable ? 1 : 0.38;
                                         Image {
                                             width: 16px;
@@ -5048,7 +5169,10 @@ component ConnPage inherits VerticalLayout {
                                         KeyFocus {
                                             enabled: Conn.editable;
                                             radius: 14px;
-                                            activate => { Conn.remove(r.host); }
+                                            activate => {
+                                                rm-layer.flash();
+                                                Conn.remove(r.host);
+                                            }
                                         }
                                         rm-ta := TouchArea {
                                             enabled: Conn.editable;
@@ -7579,7 +7703,14 @@ export component App inherits Window {
             width: 40px;
             height: 40px;
             border-radius: 20px;
-            background: close-ta.has-hover ? toast-text.color.with-alpha(0.08) : transparent;
+            close-layer := StateLayer {
+                border-radius: parent.border-radius;
+                tint: toast-text.color;
+                hover: close-ta.has-hover;
+                pressed: close-ta.pressed;
+                press-x: close-ta.pressed-x;
+                press-y: close-ta.pressed-y;
+            }
             accessible-role: button;
             accessible-label: root.t-close;
             accessible-action-default => { root.toast-dismiss(); }
@@ -7591,7 +7722,10 @@ export component App inherits Window {
             }
             KeyFocus {
                 radius: 20px;
-                activate => { root.toast-dismiss(); }
+                activate => {
+                    close-layer.flash();
+                    root.toast-dismiss();
+                }
             }
             Tipper {
                 text: root.t-close;
@@ -7642,7 +7776,13 @@ export component App inherits Window {
                         x: 38px + mod(i, 5) * 44px;
                         y: 4px + floor(i / 5) * 44px;
                         width: 44px; height: 44px; border-radius: 22px;
-                        background: pal-ta.has-hover ? M3.on-surface.with-alpha(0.08) : transparent;
+                        StateLayer {
+                            border-radius: parent.border-radius;
+                            hover: pal-ta.has-hover;
+                            pressed: pal-ta.pressed;
+                            press-x: pal-ta.pressed-x;
+                            press-y: pal-ta.pressed-y;
+                        }
                         Rectangle {
                             width: 28px; height: 28px; border-radius: 14px;
                             background: c;
@@ -7730,13 +7870,21 @@ export component App inherits Window {
                         ListView {
                             for item in root.picker-items: Rectangle {
                                 height: 56px;
-                                background: pick-touch.has-hover ? M3.on-surface.with-alpha(0.08) : transparent;
+                                pick-layer := StateLayer {
+                                    hover: pick-touch.has-hover;
+                                    pressed: pick-touch.pressed;
+                                    press-x: pick-touch.pressed-x;
+                                    press-y: pick-touch.pressed-y;
+                                }
                                 accessible-role: checkbox;
                                 accessible-label: item.name;
                                 accessible-checked: item.checked;
                                 accessible-action-default => { root.picker-toggle(item.name); }
                                 KeyFocus {
-                                    activate => { root.picker-toggle(item.name); }
+                                    activate => {
+                                        pick-layer.flash();
+                                        root.picker-toggle(item.name);
+                                    }
                                 }
                                 pick-touch := TouchArea {
                                     clicked => { root.picker-toggle(item.name); }
@@ -8391,7 +8539,13 @@ export component Panel inherits Window {
                 pick-view := ListView {
                     for p in root.picks: Rectangle {
                         height: p.header ? 36px : 44px;
-                        background: !p.header && pick-ta.has-hover ? M3.on-surface.with-alpha(0.06) : transparent;
+                        row-layer := StateLayer {
+                            enabled: !p.header;
+                            hover: pick-ta.has-hover;
+                            pressed: pick-ta.pressed;
+                            press-x: pick-ta.pressed-x;
+                            press-y: pick-ta.pressed-y;
+                        }
                         accessible-role: list-item;
                         if p.header: Text {
                             x: 16px;
@@ -8432,7 +8586,10 @@ export component Panel inherits Window {
                         accessible-action-default => { if !p.header { root.pick(p.group, p.id); } }
                         if !p.header: KeyFocus {
                             radius: 8px;
-                            activate => { root.pick(p.group, p.id); }
+                            activate => {
+                                row-layer.flash();
+                                root.pick(p.group, p.id);
+                            }
                         }
                         pick-ta := TouchArea {
                             enabled: !p.header;
