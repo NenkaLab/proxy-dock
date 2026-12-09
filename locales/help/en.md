@@ -101,6 +101,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 | SOCKS4 / 4a | No authentication, so use it on this PC only |
 | HTTP | Optional authentication. Can be the PC's system proxy |
 | HTTPS | An HTTP proxy over TLS. Give a certificate or one is generated (clients must skip verification) |
+| SOCKS5 + HTTP | SOCKS5 and HTTP on one port (the app picks by the first byte). Optional authentication. Can be the PC's system proxy |
 | Shadowsocks server | 2022 (blake3) and AEAD ciphers, password generator, share link |
 | Hysteria2 server | Password, Salamander obfuscation, speed limit per client. When open to the network it also uses the official Hysteria2 core and ProxyDock's auth server (blocking, per-IP limits) |
 | WireGuard server | Server key, add devices (key and address automatic), save or copy a `.conf` per device. Set the tunnel network and the address devices connect to |

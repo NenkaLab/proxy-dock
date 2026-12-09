@@ -1094,7 +1094,11 @@ pub fn chain_outbound(ib: &Value) -> Value {
         "::" => "::1",
         h => h,
     };
-    let t = ib["type"].as_str().unwrap_or("");
+    let t = match ib["type"].as_str().unwrap_or("") {
+        // (a mixed port speaks SOCKS5 too, which also carries UDP)
+        "mixed" => "socks5",
+        t => t,
+    };
     let mut ob = json!({"type": t, "host": host, "port": ib["port"], "tls_verify": false});
     if ["socks5", "http", "https"].contains(&t) && ib["auth_enabled"] == json!(true) {
         ob["username"] = ib["username"].clone();

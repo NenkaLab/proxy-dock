@@ -2354,7 +2354,7 @@ impl Controller {
             let host = ib["host"].as_str().unwrap_or("");
             let local = host.eq_ignore_ascii_case("localhost") || proxydock_core::singbox::guard::is_loopback_ip(host);
             if !local
-                && matches!(ib["type"].as_str(), Some("socks5" | "http" | "https"))
+                && proxydock_core::config::AUTH_INBOUND_TYPES.contains(&ib["type"].as_str().unwrap_or(""))
                 && ib["auth_enabled"] != json!(true)
             {
                 // (Python: a warning bar over the window as the editor closes; sent after the "saved" message so it stays)
@@ -3451,9 +3451,8 @@ impl Controller {
                 self.send_to(n, &msg);
             }
             "move" | "connect" | "disconnect" | "lane_map" | "delete" | "duplicate" | "rename" | "color" | "fill"
-            | "group" | "ungroup" | "group_delete" | "group_color" | "group_collapse" | "group_add" | "group_port_add" => {
-                self.edit(cmd, v)
-            }
+            | "group" | "ungroup" | "group_delete" | "group_color" | "group_collapse" | "group_add"
+            | "group_port_add" => self.edit(cmd, v),
             "add" => {
                 // (Python opens the editor for a new outbound other than Direct, and for a router / IF)
                 if let Some(open) = self.add_block(v) {

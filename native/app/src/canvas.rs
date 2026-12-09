@@ -227,7 +227,9 @@ fn outbound_summary(ob: &Obj) -> String {
     let iface = match s(ob, "interface") {
         "" => String::new(),
         i => match proxydock_core::bypass::instance_of(i) {
-            Some(n) => format!(" · {}", tr("Direct line ({name})").replace("{name}", &proxydock_core::bypass::label(&n))),
+            Some(n) => {
+                format!(" · {}", tr("Direct line ({name})").replace("{name}", &proxydock_core::bypass::label(&n)))
+            }
             None => format!(" · {i}"),
         },
     };
@@ -846,7 +848,8 @@ mod tests {
                 {"id": "u", "name": "U", "style": "if", "switch": true, "switch_on": false, "rules": [{"id": "c3", "name": "IF", "match": {}, "target": "x"}], "default": null},
             ],
         }));
-        let exit = |g: &Obj, id: &str| switch_exit(g, proxydock_core::graph::find(g, id).unwrap().1.as_object().unwrap());
+        let exit =
+            |g: &Obj, id: &str| switch_exit(g, proxydock_core::graph::find(g, id).unwrap().1.as_object().unwrap());
         assert_eq!(exit(&g, "s").as_deref(), Some("Exit"), "through the next switch as it stands");
         assert_eq!(exit(&g, "u"), None);
         let routers = g.get_mut("routers").unwrap().as_array_mut().unwrap();

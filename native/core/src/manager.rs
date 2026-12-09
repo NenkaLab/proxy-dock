@@ -398,6 +398,7 @@ fn summary_of(proxy: &Value, kind_: Kind) -> String {
         "socks4" => "SOCKS4".into(),
         "http" => "HTTP".into(),
         "https" => "HTTPS".into(),
+        "mixed" => "SOCKS5 + HTTP".into(),
         "shadowsocks" => "Shadowsocks".into(),
         "hysteria2" => "Hysteria2".into(),
         "wireguard" => "WireGuard".into(),
@@ -740,7 +741,7 @@ impl Worker {
                 &tr("SOCKS4 has no password authentication; anyone can use it if it is exposed"),
                 Some(proxy),
             );
-        } else if matches!(t, "socks5" | "http" | "https") && ib["auth_enabled"] != Value::Bool(true) {
+        } else if crate::config::AUTH_INBOUND_TYPES.contains(&t) && ib["auth_enabled"] != Value::Bool(true) {
             let hp = host_port(host, ib["port"].as_i64().unwrap_or(0));
             self.log(
                 Level::Warn,

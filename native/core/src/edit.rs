@@ -841,6 +841,7 @@ pub fn inbound_label(t: &str) -> String {
         "socks4" => "SOCKS4".into(),
         "http" => "HTTP".into(),
         "https" => "HTTPS".into(),
+        "mixed" => "SOCKS5 + HTTP".into(),
         "shadowsocks" => "Shadowsocks".into(),
         "hysteria2" => "Hysteria2".into(),
         "wireguard" => "WireGuard".into(),
@@ -857,6 +858,7 @@ fn default_port(t: &str) -> i64 {
     match t {
         "socks4" => 1084,
         "http" => 8080,
+        "mixed" => 7890,
         "https" | "hysteria2" => 8443,
         "shadowsocks" => 8388,
         "wireguard" => 51820,

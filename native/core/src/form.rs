@@ -347,6 +347,7 @@ fn inbound_types() -> Kind {
         ("socks4", "SOCKS4".into()),
         ("http", "HTTP".into()),
         ("https", "HTTPS".into()),
+        ("mixed", "SOCKS5 + HTTP".into()),
         ("shadowsocks", "Shadowsocks".into()),
         ("hysteria2", "Hysteria2".into()),
         ("wireguard", "WireGuard".into()),
@@ -414,7 +415,7 @@ fn peers(ib: &Value) -> Vec<Value> {
 pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Field> {
     let ib = &node["inbound"];
     let it = ib["type"].as_str().unwrap_or("socks5");
-    let can_auth = matches!(it, "socks5" | "http" | "https");
+    let can_auth = crate::config::AUTH_INBOUND_TYPES.contains(&it);
     let auth = ib["auth_enabled"] == json!(true);
     let mut b = Builder { node, prefix: "inbound", out: vec![] };
     b.add("name", "Name", "", Kind::Text, true);
@@ -1900,7 +1901,7 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
         }
         "inbound" => {
             let ib_type = s(&n["inbound"], "type").to_string();
-            if !matches!(ib_type.as_str(), "socks5" | "http" | "https") {
+            if !crate::config::AUTH_INBOUND_TYPES.contains(&ib_type.as_str()) {
                 n["inbound"]["auth_enabled"] = json!(false);
             }
             let target = n["target"].clone();

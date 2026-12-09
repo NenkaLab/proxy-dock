@@ -118,8 +118,7 @@ fn shorten_dials(err: &str) -> String {
         return err.to_string();
     }
     let shown = addrs.iter().find(|a| !a.starts_with('[')).unwrap_or(&addrs[0]);
-    let why: Vec<String> =
-        reasons.iter().map(|(r, n)| if *n > 1 { format!("{r} ×{n}") } else { r.clone() }).collect();
+    let why: Vec<String> = reasons.iter().map(|(r, n)| if *n > 1 { format!("{r} ×{n}") } else { r.clone() }).collect();
     let text = tr("{addr} and {n} more: {reasons}")
         .replace("{addr}", shown)
         .replace("{n}", &(addrs.len() - 1).to_string())
@@ -1254,10 +1253,7 @@ mod tests {
         let four = "(dial tcp [2606:4700:4700::1001]:81: connectex: A socket operation was attempted to an unreachable \
                     network. | dial tcp [2606:4700:4700::1111]:81: connectex: A socket operation was attempted to an \
                     unreachable network. | dial tcp 1.0.0.1:81: i/o timeout | dial tcp 1.1.1.1:81: i/o timeout)";
-        assert_eq!(
-            shorten_dials(four),
-            "1.0.0.1:81 and 3 more: Network unreachable ×2, Connection timed out ×2"
-        );
+        assert_eq!(shorten_dials(four), "1.0.0.1:81 and 3 more: Network unreachable ×2, Connection timed out ×2");
         let two = "(dial tcp 127.0.0.1:1: connectex: No connection could be made because the target machine actively \
                    refused it. | dial tcp [::1]:1: connectex: No connection could be made because the target machine \
                    actively refused it.)";

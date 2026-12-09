@@ -5068,8 +5068,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 .filter(|n| n.group_id == gid && n.kind < 5)
                 .map(|n| n.title.to_string())
                 .collect();
-            let name =
-                if members.is_empty() { row.title.to_string() } else { format!("{} ({})", row.title, members.join(", ")) };
+            let name = if members.is_empty() {
+                row.title.to_string()
+            } else {
+                format!("{} ({})", row.title, members.join(", "))
+            };
             ask_delete(&weak10, &[name], json!({"cmd": "group_delete", "id": group_key(gid)}));
         });
         let weak8 = weak.clone();
@@ -6287,10 +6290,11 @@ fn conn_labels(app: &App) {
     c.set_columns(ModelRc::new(VecModel::from(cols)));
     c.set_t_waterfall(tr("Waterfall").into());
     // (in probe.rs TEST_METHODS' order: auto, HEAD, GET, OPTIONS, all)
-    let methods: Vec<SharedString> = [tr("Auto (HEAD, then GET)"), "HEAD".into(), "GET".into(), "OPTIONS".into(), tr("All methods")]
-        .into_iter()
-        .map(SharedString::from)
-        .collect();
+    let methods: Vec<SharedString> =
+        [tr("Auto (HEAD, then GET)"), "HEAD".into(), "GET".into(), "OPTIONS".into(), tr("All methods")]
+            .into_iter()
+            .map(SharedString::from)
+            .collect();
     c.set_methods(ModelRc::new(VecModel::from(methods)));
     c.set_method_label(tr("Request method").into());
     let phases: Vec<SharedString> =

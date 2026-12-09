@@ -803,7 +803,10 @@ mod tests {
             ["HEAD", "405", true, ""], ["GET", "200", true, ""], ["OPTIONS", "", false, "Timed out"]]}));
         assert_eq!(site_result(&all).0, "HEAD 405 · GET 200 · OPTIONS -");
         let tip = site_tip(&all);
-        assert!(tip.contains("\nHEAD: HTTP 405 · the site does not take this method\nGET: HTTP 200 · answered\n"), "{tip}");
+        assert!(
+            tip.contains("\nHEAD: HTTP 405 · the site does not take this method\nGET: HTTP 200 · answered\n"),
+            "{tip}"
+        );
         assert!(tip.contains("\nOPTIONS: Timed out"), "{tip}");
     }
 

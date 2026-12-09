@@ -521,6 +521,7 @@ pub fn client_url(p: &Value, lan_ip: &str) -> String {
             let scheme = match t {
                 "socks4" => "socks4a",
                 "socks5" | "http" | "https" => t,
+                "mixed" => "socks5",
                 _ => return String::new(),
             };
             let auth = ib.get("auth_enabled").is_some_and(|v| v.as_bool().unwrap_or(false));

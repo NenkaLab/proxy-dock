@@ -99,7 +99,7 @@ fn transports(ib: &Value) -> Vec<&'static str> {
             "udp" => vec!["udp"],
             _ => vec!["tcp"],
         },
-        "socks5" | "shadowsocks" | "dns" => vec!["tcp", "udp"],
+        "socks5" | "mixed" | "shadowsocks" | "dns" => vec!["tcp", "udp"],
         "hysteria2" | "wireguard" => vec!["udp"],
         _ => vec!["tcp"],
     }
@@ -404,7 +404,7 @@ pub fn check_proxy(p: &Value, others: &[Value]) -> Vec<String> {
     if !tun && !(1..=65535).contains(&n(ib, "port")) {
         errs.push(tr("Invalid inbound port"));
     }
-    if ib["auth_enabled"] == Value::Bool(true) && ["socks5", "http", "https"].contains(&it) {
+    if ib["auth_enabled"] == Value::Bool(true) && crate::config::AUTH_INBOUND_TYPES.contains(&it) {
         let ok = |k: &str| (1..=255).contains(&s(ib, k).len());
         if !(ok("username") && ok("password")) {
             errs.push(tr("Enter a username and password to enable authentication (255 bytes max each)"));

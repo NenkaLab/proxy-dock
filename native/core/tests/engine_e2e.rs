@@ -208,6 +208,58 @@ fn socks5_card_relays_counts_and_logs() {
     assert!(died.lock().unwrap().is_empty(), "a stop is not a death");
 }
 
+/// HTTP CONNECT with basic authentication; Ok(stream) after a 200
+fn http_connect(proxy: u16, user: &str, pass: &str, dest_port: u16) -> std::io::Result<TcpStream> {
+    use base64::Engine as _;
+    let mut s = TcpStream::connect(("127.0.0.1", proxy))?;
+    s.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let cred = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"));
+    let req = format!(
+        "CONNECT 127.0.0.1:{dest_port} HTTP/1.1\r\nHost: 127.0.0.1:{dest_port}\r\nProxy-Authorization: Basic {cred}\r\n\r\n"
+    );
+    s.write_all(req.as_bytes())?;
+    let mut head = vec![];
+    let mut b = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        s.read_exact(&mut b)?;
+        head.push(b[0]);
+    }
+    let line = String::from_utf8_lossy(&head);
+    if !line.starts_with("HTTP/1.1 200") && !line.starts_with("HTTP/1.0 200") {
+        return Err(std::io::Error::other(line.lines().next().unwrap_or("").to_string()));
+    }
+    Ok(s)
+}
+
+#[test]
+fn mixed_card_answers_socks5_and_http_on_one_port() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let dir = temp_dir("mixed");
+    let port = free_port();
+    let echo = echo_server();
+    let p = card(
+        json!({"type": "mixed", "host": "127.0.0.1", "port": port, "auth_enabled": true, "username": "u", "password": "pw"}),
+        json!({"type": "direct"}),
+    );
+    let glob = config::validate_global(&json!({}));
+    let (hooks, log, _died) = Log::hooks();
+    let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+    for mut s in [socks5(port, "u", "pw", echo).expect("socks5"), http_connect(port, "u", "pw", echo).expect("http")] {
+        s.write_all(b"hi").unwrap();
+        let mut got = [0u8; 8];
+        s.read_exact(&mut got).unwrap();
+        assert_eq!(&got, b"echo: hi");
+    }
+    assert!(socks5(port, "mallory", "nope", echo).is_err());
+    assert!(http_connect(port, "mallory", "nope", echo).is_err());
+    assert!(log.wait_for(|(lv, m)| *lv == Level::Auth && m.contains("'mallory'"), 5), "{:?}", log.0.lock().unwrap());
+    engine.stop();
+}
+
 #[test]
 fn port_in_use_and_death_are_reported() {
     let _serial = serial();

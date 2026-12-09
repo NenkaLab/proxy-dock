@@ -48,6 +48,7 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
 | SOCKS4 / 4a | 인증 없음: 이 PC 안에서만 쓰기를 권장 |
 | HTTP | 인증 선택. 카드를 PC의 시스템 프록시로 쓸 수 있음 |
 | HTTPS | HTTP 프록시를 TLS로. 인증서 지정 또는 자동 생성 |
+| SOCKS5 + HTTP (mixed) | 한 포트에서 SOCKS5와 HTTP를 함께 받음. 인증 선택. PC의 시스템 프록시로 쓸 수 있음 |
 | Shadowsocks 서버 | 2022(blake3) 및 AEAD 암호. 다른 기기용 공유 링크 복사 |
 | Hysteria2 서버 | Salamander 난독화, Brutal 대역폭 설정. 외부에 열면 공식 Hysteria2 코어 + ProxyDock 인증 서버(차단·IP당 제한) |
 | WireGuard 서버 | 서버 키 생성, 기기 추가(키·주소 자동), 기기별 `.conf` 저장·복사 |

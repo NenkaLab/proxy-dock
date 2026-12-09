@@ -374,8 +374,8 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
             }
             Ok(obj(d))
         }
-        "http" | "https" => {
-            let mut d = base("http")?;
+        "http" | "https" | "mixed" => {
+            let mut d = base(if t == "mixed" { "mixed" } else { "http" })?;
             if truthy(get(ib, "auth_enabled")?) {
                 d.push(("users", users()?));
             }

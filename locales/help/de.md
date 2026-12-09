@@ -101,6 +101,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 | SOCKS4 / 4a | Keine Authentifizierung, daher nur auf diesem PC verwenden |
 | HTTP | Optionale Authentifizierung. Kann der System-Proxy des PCs sein |
 | HTTPS | HTTP-Proxy über TLS. Zertifikat angeben oder automatisch erzeugen (Clients müssen die Prüfung überspringen) |
+| SOCKS5 + HTTP | SOCKS5 und HTTP auf einem Port (Erkennung am ersten Byte). Optionale Authentifizierung. Kann der System-Proxy des PCs sein |
 | Shadowsocks-Server | 2022 (blake3) und AEAD-Chiffren, Passwort-Generator, Teilen-Link |
 | Hysteria2-Server | Passwort, Salamander-Verschleierung, Tempolimit je Client. Bei Öffnung nach außen nutzt er zusätzlich den offiziellen Hysteria2-Core und ProxyDocks Auth-Server (Sperren, Limits je IP) |
 | WireGuard-Server | Serverschlüssel, Geräte hinzufügen (Schlüssel und Adresse automatisch), je Gerät `.conf` speichern oder kopieren. Tunnelnetz und die Adresse, unter der Geräte verbinden, festlegen |

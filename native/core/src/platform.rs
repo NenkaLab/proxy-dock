@@ -15,8 +15,8 @@ pub const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 pub const INET_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 /// the WinINet values the PC block changes (and backs up)
 pub const INET_VALUES: [&str; 4] = ["ProxyEnable", "ProxyServer", "ProxyOverride", "AutoConfigURL"];
-/// inbounds Windows can use as the system proxy (WinINet's "socks=" is SOCKS4)
-pub const PC_INBOUND_TYPES: [&str; 2] = ["http", "socks4"];
+/// inbounds Windows can use as the system proxy (WinINet's "socks=" is SOCKS4; a mixed port answers HTTP too)
+pub const PC_INBOUND_TYPES: [&str; 3] = ["http", "mixed", "socks4"];
 pub const FW_RULE: &str = "ProxyDock - Block External";
 /// rule names of earlier versions (removed with ours)
 pub const FW_OLD_RULES: [&str; 5] = [
@@ -325,7 +325,7 @@ pub fn system_proxy_server(inbound: &Value) -> Result<String, String> {
         ));
     }
     // (macOS and Linux desktops also take a SOCKS5 proxy)
-    if !cfg!(windows) && !["http", "socks4", "socks5"].contains(&t) {
+    if !cfg!(windows) && !["http", "mixed", "socks4", "socks5"].contains(&t) {
         return Err(tr("The system proxy needs an HTTP or SOCKS inbound - add one for the PC"));
     }
     let host = match inbound["host"].as_str().unwrap_or("") {
@@ -335,7 +335,7 @@ pub fn system_proxy_server(inbound: &Value) -> Result<String, String> {
     };
     let port = inbound["port"].as_i64().unwrap_or(0);
     let hp = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
-    Ok(if t == "http" { hp } else { format!("socks={hp}") })
+    Ok(if t == "http" || t == "mixed" { hp } else { format!("socks={hp}") })
 }
 
 /// the current WinINet values (missing = null) (Python `get_system_proxy`)
