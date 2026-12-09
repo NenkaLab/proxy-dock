@@ -1,8 +1,14 @@
 {
- "\nInbound {value} · {in_msg}": "\nEntrée {value} · {in_msg}",
+ "\nInbound {value} · {in_msg}": {
+  "easy": "\nEntrée {value} · {in_msg}",
+  "prof": "\nInbound {value} · {in_msg}"
+ },
  "  ·  finished at {strftime}": "  ·  terminé à {strftime}",
  " (applies after restart: {join})": " (appliqué après redémarrage : {join})",
- " (check the outbound address/port)": " (vérifiez l'adresse/le port de sortie)",
+ " (check the outbound address/port)": {
+  "easy": " (vérifiez l'adresse/le port de sortie)",
+  "prof": " (vérifiez l'adresse/le port de l'outbound)"
+ },
  " (default)": " (par défaut)",
  " copy": " copie",
  " · average {avg:.0f} ms": " · moyenne {avg:.0f} ms",
@@ -21,15 +27,36 @@
  "0 = only when you click 'Update now'": "0 = seulement en cliquant sur « Mettre à jour »",
  "127.0.0.1 = this PC only, 0.0.0.0 = allow other PCs (check authentication and firewall)": "127.0.0.1 = ce PC uniquement, 0.0.0.0 = autoriser d'autres PC (vérifiez l'authentification et le pare-feu)",
  "2022 ciphers use a base64 key - click 'Generate' after changing the cipher": "Les chiffrements 2022 utilisent une clé base64 - cliquez sur 'Générer' après avoir changé de chiffrement",
- "A Block outbound refuses every connection, so there is nothing to check.": "Une sortie Blocage refuse toutes les connexions, il n'y a donc rien à vérifier.",
+ "A Block outbound refuses every connection, so there is nothing to check.": {
+  "easy": "Une sortie Blocage refuse toutes les connexions, il n'y a donc rien à vérifier.",
+  "prof": "Un outbound Blocage refuse toutes les connexions, il n'y a donc rien à vérifier."
+ },
  "A TUN card captures apps on this PC directly; there is no address for clients": "Une carte TUN capture directement les applications de ce PC ; il n'y a pas d'adresse pour les clients",
  "A TUN card needs ProxyDock to run as root": "Une carte TUN nécessite d'exécuter ProxyDock en root",
- "A TUN card takes traffic from apps; another inbound cannot relay into it": "Une carte TUN reçoit le trafic des applications ; une autre entrée ne peut pas relayer vers elle",
- "A WireGuard server takes traffic from devices; another inbound cannot relay into it": "Un serveur WireGuard reçoit le trafic des appareils ; une autre entrée ne peut pas y relayer",
- "A group's members can only be outbound blocks": "Les membres d'un groupe ne peuvent être que des blocs sortants",
- "A group's members can only be outbound blocks (not another group or Block)": "Les membres d'un groupe ne peuvent être que des blocs sortants (pas un autre groupe ni Bloquer)",
- "A pass-through lane can only go to an outbound block, a router or another pass-through": "Une voie de passe-plat ne peut aller que vers un bloc sortant, un routeur ou un autre passe-plat",
- "A router rule can only go to an outbound block, another router or a pass-through": "Une règle de routeur ne peut aller que vers un bloc sortant, un autre routeur ou un passe-plat",
+ "A TUN card takes traffic from apps; another inbound cannot relay into it": {
+  "easy": "Une carte TUN reçoit le trafic des applications ; une autre entrée ne peut pas relayer vers elle",
+  "prof": "Une carte TUN reçoit le trafic des applications ; un autre inbound ne peut pas relayer vers elle"
+ },
+ "A WireGuard server takes traffic from devices; another inbound cannot relay into it": {
+  "easy": "Un serveur WireGuard reçoit le trafic des appareils ; une autre entrée ne peut pas y relayer",
+  "prof": "Un serveur WireGuard reçoit le trafic des appareils ; un autre inbound ne peut pas y relayer"
+ },
+ "A group's members can only be outbound blocks": {
+  "easy": "Les membres d'un groupe ne peuvent être que des blocs sortants",
+  "prof": "Les membres d'un groupe ne peuvent être que des blocs outbound"
+ },
+ "A group's members can only be outbound blocks (not another group or Block)": {
+  "easy": "Les membres d'un groupe ne peuvent être que des blocs sortants (pas un autre groupe ni Bloquer)",
+  "prof": "Les membres d'un groupe ne peuvent être que des blocs outbound (pas un autre groupe ni Bloquer)"
+ },
+ "A pass-through lane can only go to an outbound block, a router or another pass-through": {
+  "easy": "Une voie de passe-plat ne peut aller que vers un bloc sortant, un routeur ou un autre passe-plat",
+  "prof": "Une voie de relais ne peut aller que vers un bloc outbound, un routeur ou un autre relais"
+ },
+ "A router rule can only go to an outbound block, another router or a pass-through": {
+  "easy": "Une règle de routeur ne peut aller que vers un bloc sortant, un autre routeur ou un passe-plat",
+  "prof": "Une règle de routeur ne peut aller que vers un bloc outbound, un autre routeur ou un relais"
+ },
  "About": "À propos",
  "Account": "Compte",
  "Active TCP connections": "Connexions TCP actives",
@@ -41,8 +68,14 @@
  "Add an output lane": "Ajouter une voie de sortie",
  "Add condition": "Ajouter une condition",
  "Add device": "Ajouter un appareil",
- "Add inbound": "Ajouter une entrée",
- "Add outbound": "Ajouter une sortie",
+ "Add inbound": {
+  "easy": "Ajouter une entrée",
+  "prof": "Ajouter un inbound"
+ },
+ "Add outbound": {
+  "easy": "Ajouter une sortie",
+  "prof": "Ajouter un outbound"
+ },
  "Add router": "Ajouter un routeur",
  "Add rule": "Ajouter une règle",
  "Added": "Ajouté",
@@ -113,7 +146,10 @@
  "Check for updates at startup": "Rechercher des mises à jour au démarrage",
  "Check that the cipher and password match the server (the server does not answer if they are wrong)": "Vérifiez que le chiffrement et le mot de passe correspondent au serveur (sinon le serveur ne répond pas)",
  "Check the Hysteria2 password": "Vérifiez le mot de passe Hysteria2",
- "Check the upstream proxy username/password": "Vérifiez le nom d'utilisateur/mot de passe du proxy amont",
+ "Check the upstream proxy username/password": {
+  "easy": "Vérifiez le nom d'utilisateur/mot de passe du proxy amont",
+  "prof": "Vérifiez le nom d'utilisateur/mot de passe du proxy upstream"
+ },
  "Checking for updates…": "Recherche de mises à jour…",
  "Checking…": "Vérification…",
  "China": "Chine",
@@ -135,12 +171,21 @@
  "Condition": "Condition",
  "Congestion control · UDP relay": "Contrôle de congestion · relais UDP",
  "Connect": "Connexion",
- "Connect at least one outbound block to the group's 'members' output": "Reliez au moins un bloc sortant à la sortie « membres » du groupe",
+ "Connect at least one outbound block to the group's 'members' output": {
+  "easy": "Reliez au moins un bloc sortant à la sortie « membres » du groupe",
+  "prof": "Reliez au moins un bloc outbound à la sortie « membres » du groupe"
+ },
  "Connect from this IP of the PC (choose a network card / VPN). Empty = automatic": "Se connecter depuis cette IP du PC (choisir une carte réseau / un VPN). Vide = automatique",
  "Connect to": "Connecter à",
- "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": "Se connecter à ce serveur en passant par un autre bloc de sortie (ex. un tunnel à travers le proxy de l'entreprise). Modifiable aussi sur le canevas.",
+ "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": {
+  "easy": "Se connecter à ce serveur en passant par un autre bloc de sortie (ex. un tunnel à travers le proxy de l'entreprise). Modifiable aussi sur le canevas.",
+  "prof": "Se connecter à ce serveur en passant par un autre bloc outbound (ex. un tunnel à travers le proxy de l'entreprise). Modifiable aussi sur le canevas."
+ },
  "Connected · {note}": "Connecté · {note}",
- "Connecting through the outbound…": "Connexion via la sortie…",
+ "Connecting through the outbound…": {
+  "easy": "Connexion via la sortie…",
+  "prof": "Connexion via l'outbound…"
+ },
  "Connecting…": "Connexion…",
  "Connection check ": "Vérification de connexion ",
  "Connection failures": "Échecs de connexion",
@@ -175,12 +220,18 @@
  "Country": "Pays",
  "Created block '{name}'": "Bloc '{name}' créé",
  "Created proxy '{name}'": "Proxy '{name}' créé",
- "Creates and runs proxies from inbound and outbound blocks.": "Crée et exécute des proxys à partir de blocs entrants et sortants.",
+ "Creates and runs proxies from inbound and outbound blocks.": {
+  "easy": "Crée et exécute des proxys à partir de blocs entrants et sortants.",
+  "prof": "Crée et exécute des proxys à partir de blocs inbound et outbound."
+ },
  "Custom colour…": "Couleur personnalisée…",
  "DNS from the file is not used (domains are resolved by ProxyDock)": "Le DNS du fichier n'est pas utilisé (ProxyDock résout les domaines)",
  "DNS server": "Serveur DNS",
  "DNS server: use an address like 1.1.1.1, tls://dns.google or https://cloudflare-dns.com/dns-query": "Serveur DNS : utilisez une adresse comme 1.1.1.1, tls://dns.google ou https://cloudflare-dns.com/dns-query",
- "DNS through the outbound": "DNS par la sortie",
+ "DNS through the outbound": {
+  "easy": "DNS par la sortie",
+  "prof": "DNS par l'outbound"
+ },
  "Dark": "Sombre",
  "Default": "Par défaut",
  "Default SOCKS5": "SOCKS5 par défaut",
@@ -225,21 +276,33 @@
  "Enter a username and password to enable authentication (255 bytes max each)": "Saisissez un nom d'utilisateur et un mot de passe pour activer l'authentification (255 octets max. chacun)",
  "Enter at least one (* allows all)": "Saisissez au moins une valeur (* autorise tout)",
  "Enter the Shadowsocks password": "Saisissez le mot de passe Shadowsocks",
- "Enter the outbound Hysteria2 password": "Saisissez le mot de passe Hysteria2 de sortie",
- "Enter the outbound server address and port": "Saisissez l'adresse et le port du serveur de sortie",
+ "Enter the outbound Hysteria2 password": {
+  "easy": "Saisissez le mot de passe Hysteria2 de sortie",
+  "prof": "Saisissez le mot de passe Hysteria2 de l'outbound"
+ },
+ "Enter the outbound server address and port": {
+  "easy": "Saisissez l'adresse et le port du serveur de sortie",
+  "prof": "Saisissez l'adresse et le port du serveur outbound"
+ },
  "Enter the output block's title": "Saisissez le titre du bloc de sortie",
  "Enter the password": "Saisissez le mot de passe",
  "Enter the server address and port first": "Saisissez d'abord l'adresse et le port du serveur",
  "Enter the subscription address (https://...)": "Saisissez l'adresse de l'abonnement (https://...)",
  "Enter the user UUID (e.g. 0b5b8d9e-...)": "Saisissez l'UUID utilisateur (p. ex. 0b5b8d9e-...)",
  "Errors & warnings": "Erreurs et avertissements",
- "Every connection to this port goes to this address, through the outbound below (e.g. a remote desktop or SSH server behind the VPN)": "Toute connexion à ce port va vers cette adresse, via la sortie ci-dessous (p. ex. un bureau à distance ou un serveur SSH derrière le VPN)",
+ "Every connection to this port goes to this address, through the outbound below (e.g. a remote desktop or SSH server behind the VPN)": {
+  "easy": "Toute connexion à ce port va vers cette adresse, via la sortie ci-dessous (p. ex. un bureau à distance ou un serveur SSH derrière le VPN)",
+  "prof": "Toute connexion à ce port va vers cette adresse, via l'outbound ci-dessous (p. ex. un bureau à distance ou un serveur SSH derrière le VPN)"
+ },
  "Experimental": "Expérimental",
  "Exposed without authentication": "Exposé sans authentification",
  "Failed to run (error {err})": "Échec de l'exécution (erreur {err})",
  "Failed to save settings: {e}": "Échec de l'enregistrement des paramètres : {e}",
  "Failed · {error}": "Échec · {error}",
- "Failover in order": "Basculement dans l'ordre",
+ "Failover in order": {
+  "easy": "Basculement dans l'ordre",
+  "prof": "Failover dans l'ordre"
+ },
  "Fake-IP DNS": "DNS Fake-IP",
  "Fastest": "Le plus rapide",
  "Fastest automatically": "Le plus rapide automatiquement",
@@ -286,7 +349,10 @@
  "Hide startup notification  ·  {value}": "Masquer la notification de démarrage  ·  {value}",
  "Hide startup notification {value}": "Masquer la notification de démarrage {value}",
  "Host unreachable": "Hôte inaccessible",
- "Host unreachable (DNS / route / upstream proxy)": "Hôte inaccessible (DNS / route / proxy amont)",
+ "Host unreachable (DNS / route / upstream proxy)": {
+  "easy": "Hôte inaccessible (DNS / route / proxy amont)",
+  "prof": "Hôte inaccessible (DNS / route / proxy upstream)"
+ },
  "How sing-box handles the captured packets. Try another one if some apps misbehave": "Façon dont sing-box traite les paquets capturés. Essayez-en une autre si certaines applications posent problème",
  "How to use": "Mode d'emploi",
  "Hysteria2 apps on other devices connect to it (QUIC)": "Les applications Hysteria2 d'autres appareils s'y connectent (QUIC)",
@@ -294,11 +360,20 @@
  "Hysteria2 password": "Mot de passe Hysteria2",
  "Hysteria2 server": "Serveur Hysteria2",
  "Hysteria2 tunnel": "Tunnel Hysteria2",
- "Hysteria2 uses QUIC (UDP), so it cannot go through another outbound": "Hysteria2 utilise QUIC (UDP) et ne peut donc pas passer par une autre sortie",
- "IF (one condition: then / else)": "IF (une condition : alors / sinon)",
+ "Hysteria2 uses QUIC (UDP), so it cannot go through another outbound": {
+  "easy": "Hysteria2 utilise QUIC (UDP) et ne peut donc pas passer par une autre sortie",
+  "prof": "Hysteria2 utilise QUIC (UDP) et ne peut donc pas passer par un autre outbound"
+ },
+ "IF (one condition: then / else)": {
+  "easy": "IF (une condition : alors / sinon)",
+  "prof": "IF (une condition : then / else)"
+ },
  "IF {name}": "IF {name}",
  "IF: add at least one condition": "IF : ajoutez au moins une condition",
- "IF: choose where 'then' goes": "IF : choisissez où va « alors »",
+ "IF: choose where 'then' goes": {
+  "easy": "IF : choisissez où va « alors »",
+  "prof": "IF : choisissez où va « then »"
+ },
  "IP / range": "IP / plage",
  "Idle timeout (s)": "Délai d'inactivité (s)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "S'il s'arrête tout seul ou ne démarre pas (moteur arrêté, port occupé), réessayer après 3 s, puis de moins en moins souvent, jusqu'à une fois par minute",
@@ -308,9 +383,18 @@
  "Imported": "Importé",
  "Imported settings from the previous version ({old_dir}) - {len} proxies": "Paramètres de la version précédente importés ({old_dir}) - {len} proxys",
  "In use: {name} ({server})": "Utilisé : {name} ({server})",
- "Inbound": "Entrée",
- "Inbound (how this PC accepts connections)": "Entrée (comment ce PC accepte les connexions)",
- "Inbound: {e}": "Entrée : {e}",
+ "Inbound": {
+  "easy": "Entrée",
+  "prof": "Inbound"
+ },
+ "Inbound (how this PC accepts connections)": {
+  "easy": "Entrée (comment ce PC accepte les connexions)",
+  "prof": "Inbound (comment ce PC accepte les connexions)"
+ },
+ "Inbound: {e}": {
+  "easy": "Entrée : {e}",
+  "prof": "Inbound : {e}"
+ },
  "India": "Inde",
  "Indigo": "Indigo",
  "Info": "Infos",
@@ -320,7 +404,10 @@
  "Install": "Installer",
  "Install the update?": "Installer la mise à jour ?",
  "Installed version: {version}": "Version installée : {version}",
- "Invalid inbound port": "Port d'entrée invalide",
+ "Invalid inbound port": {
+  "easy": "Port d'entrée invalide",
+  "prof": "Port inbound invalide"
+ },
  "Invalid {kind} name: {name}": "Nom {kind} invalide : {name}",
  "Japan": "Japon",
  "Keepalive 0 = off. 25 helps behind NAT": "Keepalive 0 = désactivé. 25 aide derrière un NAT",
@@ -349,7 +436,10 @@
  "Local settings (uncheck to use a value just for this proxy)": "Paramètres locaux (décochez pour une valeur propre à ce proxy)",
  "Local → Hysteria2 tunnel": "Local → tunnel Hysteria2",
  "Local → Shadowsocks tunnel": "Local → tunnel Shadowsocks",
- "Local → upstream proxy": "Local → proxy amont",
+ "Local → upstream proxy": {
+  "easy": "Local → proxy amont",
+  "prof": "Local → proxy upstream"
+ },
  "Log connection close details": "Journaliser les détails de fermeture",
  "Log connections": "Journaliser les connexions",
  "Log font": "Police du journal",
@@ -371,12 +461,21 @@
  "Name": "Nom",
  "Names in the certificate: {names}": "Noms dans le certificat : {names}",
  "Network interface": "Interface réseau",
- "Network stack": "Pile réseau",
+ "Network stack": {
+  "easy": "Pile réseau",
+  "prof": "Stack réseau"
+ },
  "Network unreachable": "Réseau inaccessible",
- "New outbound": "Nouvelle sortie",
+ "New outbound": {
+  "easy": "Nouvelle sortie",
+  "prof": "Nouvel outbound"
+ },
  "New proxy": "Nouveau proxy",
  "No internet route": "Aucune route Internet",
- "No outbound blocks.": "Aucun bloc de sortie.",
+ "No outbound blocks.": {
+  "easy": "Aucun bloc de sortie.",
+  "prof": "Aucun bloc outbound."
+ },
  "No proxies yet. Create one with 'New proxy'.": "Aucun proxy pour l'instant. Créez-en un avec 'Nouveau proxy'.",
  "No proxy is running": "Aucun proxy ne tourne",
  "No proxy is running. Start one on the Proxies page first.": "Aucun proxy en cours d'exécution. Démarrez-en un depuis la page Proxys.",
@@ -390,7 +489,10 @@
  "Not a WireGuard client config (needs [Interface] PrivateKey and a [Peer] with PublicKey and Endpoint)": "Ce n'est pas une configuration client WireGuard (il faut [Interface] PrivateKey et un [Peer] avec PublicKey et Endpoint)",
  "Not an HTTP response": "Pas une réponse HTTP",
  "Not connected - the PC uses its own settings": "Non connecté - le PC utilise ses propres paramètres",
- "Not connected to an outbound - connect it on the canvas or choose one in the editor": "Non relié à une sortie - reliez-le sur le canevas ou choisissez-en une dans l'éditeur",
+ "Not connected to an outbound - connect it on the canvas or choose one in the editor": {
+  "easy": "Non relié à une sortie - reliez-le sur le canevas ou choisissez-en une dans l'éditeur",
+  "prof": "Non relié à un outbound - reliez-le sur le canevas ou choisissez-en un dans l'éditeur"
+ },
  "Not found": "Introuvable",
  "Not running as administrator: {e}": "Exécution sans droits administrateur : {e}",
  "Nothing can go through a group; make the block a member of the group instead": "Rien ne peut passer par un groupe ; faites plutôt du bloc un membre du groupe",
@@ -408,11 +510,26 @@
  "Open window": "Ouvrir la fenêtre",
  "Orange": "Orange",
  "Outbound": "Sortie",
- "Outbound OK · {site} replied {value} · connect {ms} · total {ms2}": "Sortie OK · {site} a répondu {value} · connexion {ms} · total {ms2}",
- "Outbound block": "Bloc de sortie",
- "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": "Blocs sortants utilisés par ce groupe, le premier en haut. Vous pouvez aussi les relier sur le canevas depuis la sortie « membres » du groupe.",
- "Outbound failed · {value}": "Sortie en échec · {value}",
- "Outbound: {e}": "Sortie : {e}",
+ "Outbound OK · {site} replied {value} · connect {ms} · total {ms2}": {
+  "easy": "Sortie OK · {site} a répondu {value} · connexion {ms} · total {ms2}",
+  "prof": "Outbound OK · {site} a répondu {value} · connexion {ms} · total {ms2}"
+ },
+ "Outbound block": {
+  "easy": "Bloc de sortie",
+  "prof": "Bloc outbound"
+ },
+ "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": {
+  "easy": "Blocs sortants utilisés par ce groupe, le premier en haut. Vous pouvez aussi les relier sur le canevas depuis la sortie « membres » du groupe.",
+  "prof": "Blocs outbound utilisés par ce groupe, le premier en haut. Vous pouvez aussi les relier sur le canevas depuis la sortie « membres » du groupe."
+ },
+ "Outbound failed · {value}": {
+  "easy": "Sortie en échec · {value}",
+  "prof": "Outbound en échec · {value}"
+ },
+ "Outbound: {e}": {
+  "easy": "Sortie : {e}",
+  "prof": "Outbound : {e}"
+ },
  "Output block title": "Titre du bloc de sortie",
  "Output {n}": "Sortie {n}",
  "Outputs": "Sorties",
@@ -420,8 +537,14 @@
  "PC proxy: {name} - turn off": "Proxy du PC : {name} - désactiver",
  "PEM format. If empty, a self-signed certificate is generated (clients must skip certificate verification)": "Format PEM. Si vide, un certificat auto-signé est généré (les clients doivent ignorer la vérification du certificat)",
  "Pair number": "Numéro de paire",
- "Pass-through": "Passe-plat",
- "Pass-through (tidy up the wiring)": "Passe-plat (ranger le câblage)",
+ "Pass-through": {
+  "easy": "Passe-plat",
+  "prof": "Relais"
+ },
+ "Pass-through (tidy up the wiring)": {
+  "easy": "Passe-plat (ranger le câblage)",
+  "prof": "Relais (ranger le câblage)"
+ },
  "Password": "Mot de passe",
  "Paste share link": "Coller un lien de partage",
  "Per exit": "Par sortie",
@@ -434,9 +557,18 @@
  "Port forward": "Redirection de port",
  "Port forward: choose TCP, UDP or both": "Redirection de port : choisissez TCP, UDP ou les deux",
  "Port forward: enter the destination address and port": "Redirection de port : indiquez l'adresse et le port de destination",
- "Port hopping · interval (s)": "Saut de ports · intervalle (s)",
- "Port hopping: the interval must be 5 to 3600 seconds": "Saut de ports : l'intervalle doit être de 5 à 3600 secondes",
- "Port hopping: use ports or ranges like 20000-30000 or 443,5000-6000": "Saut de ports : indiquez des ports ou des plages comme 20000-30000 ou 443,5000-6000",
+ "Port hopping · interval (s)": {
+  "easy": "Saut de ports · intervalle (s)",
+  "prof": "Port hopping · intervalle (s)"
+ },
+ "Port hopping: the interval must be 5 to 3600 seconds": {
+  "easy": "Saut de ports : l'intervalle doit être de 5 à 3600 secondes",
+  "prof": "Port hopping : l'intervalle doit être de 5 à 3600 secondes"
+ },
+ "Port hopping: use ports or ranges like 20000-30000 or 443,5000-6000": {
+  "easy": "Saut de ports : indiquez des ports ou des plages comme 20000-30000 ou 443,5000-6000",
+  "prof": "Port hopping : indiquez des ports ou des plages comme 20000-30000 ou 443,5000-6000"
+ },
  "Port {port}": "Port {port}",
  "Port {port} ": "Port {port} ",
  "Port {port} available": "Port {port} disponible",
@@ -580,8 +712,14 @@
  "Succeeded {len} / {len2}": "Réussis {len} / {len2}",
  "Switch '{name}' turned {state}": "Interrupteur '{name}' {state}",
  "Switch only when another member is at least this much faster (avoids switching back and forth)": "Changer seulement si un autre membre est plus rapide d'au moins cette valeur (évite les allers-retours)",
- "Switch: off → else": "Interrupteur : éteint → sinon",
- "Switch: on → then": "Interrupteur : allumé → alors",
+ "Switch: off → else": {
+  "easy": "Interrupteur : éteint → sinon",
+  "prof": "Interrupteur : éteint → else"
+ },
+ "Switch: on → then": {
+  "easy": "Interrupteur : allumé → alors",
+  "prof": "Interrupteur : allumé → then"
+ },
  "Switched off": "Désactivé",
  "Switched on": "Activé",
  "System": "Système",
@@ -612,22 +750,40 @@
  "The AppImage file is replaced with the new version and ProxyDock restarts. Running proxies stop until then.": "Le fichier AppImage est remplacé par la nouvelle version et ProxyDock redémarre. Les proxys en cours s'arrêtent jusque-là.",
  "The Clash subscription has no 'proxies' list": "L'abonnement Clash n'a pas de liste 'proxies'",
  "The Clash subscription is not valid YAML: {e}": "L'abonnement Clash n'est pas un YAML valide : {e}",
- "The Hysteria2 core did not start in time": "Le cœur Hysteria2 n'a pas démarré à temps",
- "The Hysteria2 core exited (code {code})": "Le cœur Hysteria2 s'est arrêté (code {code})",
- "The Hysteria2 core was not found": "Cœur Hysteria2 introuvable",
+ "The Hysteria2 core did not start in time": {
+  "easy": "Le cœur Hysteria2 n'a pas démarré à temps",
+  "prof": "Le core Hysteria2 n'a pas démarré à temps"
+ },
+ "The Hysteria2 core exited (code {code})": {
+  "easy": "Le cœur Hysteria2 s'est arrêté (code {code})",
+  "prof": "Le core Hysteria2 s'est arrêté (code {code})"
+ },
+ "The Hysteria2 core was not found": {
+  "easy": "Cœur Hysteria2 introuvable",
+  "prof": "Core Hysteria2 introuvable"
+ },
  "The Hysteria2 password must be at least 8 characters": "Le mot de passe Hysteria2 doit comporter au moins 8 caractères",
  "The Shadowsocks password must be at least 8 characters": "Le mot de passe Shadowsocks doit comporter au moins 8 caractères",
  "The administrator helper did not connect": "L'assistant administrateur ne s'est pas connecté",
  "The administrator permission request was cancelled.": "La demande de droits administrateur a été annulée.",
- "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)": "Les résolutions de noms de la carte passent par son tunnel ou son proxy amont au lieu de partir directement de ce PC (nécessite un serveur DNS ci-dessus)",
+ "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)": {
+  "easy": "Les résolutions de noms de la carte passent par son tunnel ou son proxy amont au lieu de partir directement de ce PC (nécessite un serveur DNS ci-dessus)",
+  "prof": "Les résolutions de noms de la carte passent par son tunnel ou son proxy upstream au lieu de partir directement de ce PC (nécessite un serveur DNS ci-dessus)"
+ },
  "The certificate has no DNS name": "Le certificat n'a pas de nom DNS",
  "The disk image opens. Quit ProxyDock, then drag ProxyDock into Applications to replace the old version.": "L'image disque s'ouvre. Quittez ProxyDock, puis faites glisser ProxyDock dans Applications pour remplacer l'ancienne version.",
  "The downloaded file is damaged or was changed (its SHA-256 does not match)": "Le fichier téléchargé est endommagé ou a été modifié (son SHA-256 ne correspond pas)",
  "The file has {count} peers; only the first is used": "Le fichier contient {count} peers ; seul le premier est utilisé",
- "The inbound address must be an IP (e.g. 127.0.0.1, 0.0.0.0, ::)": "L'adresse d'entrée doit être une IP (ex. 127.0.0.1, 0.0.0.0, ::)",
+ "The inbound address must be an IP (e.g. 127.0.0.1, 0.0.0.0, ::)": {
+  "easy": "L'adresse d'entrée doit être une IP (ex. 127.0.0.1, 0.0.0.0, ::)",
+  "prof": "L'adresse inbound doit être une IP (ex. 127.0.0.1, 0.0.0.0, ::)"
+ },
  "The link has no valid server address and port": "Le lien n'a pas d'adresse ni de port de serveur valides",
  "The links would go round in a circle": "Les liens tourneraient en rond",
- "The name above is the input block's title.": "Le nom ci-dessus est le titre du bloc d'entrée.",
+ "The name above is the input block's title.": {
+  "easy": "Le nom ci-dessus est le titre du bloc d'entrée.",
+  "prof": "Le nom ci-dessus est le titre du bloc inbound."
+ },
  "The port is in a range reserved by Windows, or access was denied (Hyper-V/WSL reservations etc.).": "Le port fait partie d'une plage réservée par Windows, ou l'accès a été refusé (réservations Hyper-V/WSL etc.).",
  "The program path contains special characters (\" % ^ & | < >), so the rule cannot be created. Move it to another folder": "Le chemin du programme contient des caractères spéciaux (\" % ^ & | < >), la règle ne peut pas être créée. Déplacez-le dans un autre dossier",
  "The proxy chain loops: ": "La chaîne de proxys forme une boucle : ",
@@ -684,7 +840,10 @@
  "Upload": "Envoi",
  "Upload/download amount, duration and reason when a connection ends": "Volume envoyé/reçu, durée et motif à la fin d'une connexion",
  "Upper limit per client. 0 = no limit": "Plafond par client. 0 = aucune limite",
- "Upstream proxy account": "Compte du proxy amont",
+ "Upstream proxy account": {
+  "easy": "Compte du proxy amont",
+  "prof": "Compte du proxy upstream"
+ },
  "Use as the PC proxy": "Utiliser comme proxy du PC",
  "Use global": "Utiliser le global",
  "Use member": "Utiliser le membre",
@@ -712,9 +871,15 @@
  "Waiting…": "En attente…",
  "When off, successful connections are not logged (errors always are)": "Désactivé : les connexions réussies ne sont pas journalisées (les erreurs le sont toujours)",
  "When off, the app keeps running in the tray after X": "Désactivé : l'application continue dans la zone de notification après X",
- "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": "Où cette entrée envoie son trafic. Choisir une autre entrée relaie vers elle. Modifiable aussi sur le canevas.",
+ "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": {
+  "easy": "Où cette entrée envoie son trafic. Choisir une autre entrée relaie vers elle. Modifiable aussi sur le canevas.",
+  "prof": "Où cet inbound envoie son trafic. Choisir un autre inbound relaie vers lui. Modifiable aussi sur le canevas."
+ },
  "Windows Firewall": "Pare-feu Windows",
- "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": "Windows ne peut utiliser qu'une entrée HTTP (ou SOCKS4) comme proxy système - ajoutez une entrée HTTP pour le PC",
+ "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": {
+  "easy": "Windows ne peut utiliser qu'une entrée HTTP (ou SOCKS4) comme proxy système - ajoutez une entrée HTTP pour le PC",
+  "prof": "Windows ne peut utiliser qu'un inbound HTTP (ou SOCKS4) comme proxy système - ajoutez un inbound HTTP pour le PC"
+ },
  "Windows only for now": "Windows uniquement pour le moment",
  "WireGuard config (*.conf);;All files (*)": "Configuration WireGuard (*.conf);;Tous les fichiers (*)",
  "WireGuard server: '{name}' has no valid public key": "Serveur WireGuard : '{name}' n'a pas de clé publique valide",
@@ -737,7 +902,10 @@
  "Wiring": "Câblage",
  "Yellow": "Jaune",
  "[{name}] failed to start: {msg}": "[{name}] échec du démarrage : {msg}",
- "a Hysteria2 server open to other PCs needs the official Hysteria2 core, which was not found": "un serveur Hysteria2 ouvert aux autres PC a besoin du cœur Hysteria2 officiel, introuvable",
+ "a Hysteria2 server open to other PCs needs the official Hysteria2 core, which was not found": {
+  "easy": "un serveur Hysteria2 ouvert aux autres PC a besoin du cœur Hysteria2 officiel, introuvable",
+  "prof": "un serveur Hysteria2 ouvert aux autres PC a besoin du core Hysteria2 officiel, introuvable"
+ },
  "all apps": "toutes les applications",
  "authentication failed (wrong key or not Shadowsocks)": "échec d'authentification (mauvaise clé ou pas du Shadowsocks)",
  "auto (recommended)": "auto (recommandé)",
@@ -749,12 +917,18 @@
  "certificate pinning needs sing-box 1.15 or later": "l'épinglage de certificat nécessite sing-box 1.15 ou plus récent",
  "default": "par défaut",
  "default: {name}": "par défaut : {name}",
- "else": "sinon",
+ "else": {
+  "easy": "sinon",
+  "prof": "else"
+ },
  "error": "erreur",
  "failed": "échouée",
  "idle timeout": "délai d'inactivité",
  "in": "entrée",
- "inbound": "entrée",
+ "inbound": {
+  "easy": "entrée",
+  "prof": "inbound"
+ },
  "max {fmt_rate}": "max {fmt_rate}",
  "members": "membres",
  "mixed (recommended)": "mixed (recommandé)",
@@ -769,7 +943,10 @@
  "off": "éteint",
  "on": "allumé",
  "out": "sortie",
- "outbound": "sortie",
+ "outbound": {
+  "easy": "sortie",
+  "prof": "outbound"
+ },
  "partner deleted": "partenaire supprimé",
  "previous settings": "paramètres précédents",
  "private address {host}": "adresse privée {host}",
@@ -784,8 +961,14 @@
  "the chosen network interface does not exist (renamed or removed?)": "l'interface réseau choisie n'existe pas (renommée ou supprimée ?)",
  "the chosen network interface may be disconnected": "l'interface réseau choisie est peut-être déconnectée",
  "the file is incomplete": "le fichier est incomplet",
- "then": "alors",
- "then →": "alors →",
+ "then": {
+  "easy": "alors",
+  "prof": "then"
+ },
+ "then →": {
+  "easy": "alors →",
+  "prof": "then →"
+ },
  "total {fmt_size}": "total {fmt_size}",
  "unavailable": "indisponible",
  "unknown error": "erreur inconnue",
@@ -847,7 +1030,10 @@
  "This monitor cannot show this colour exactly; it is drawn as the nearest one": "Ce moniteur ne peut pas afficher exactement cette couleur ; la plus proche est utilisée",
  "Theme colour": "Couleur du thème",
  "Custom": "Personnalisée",
- "The system proxy needs an HTTP or SOCKS inbound - add one for the PC": "Le proxy système a besoin d'une entrée HTTP ou SOCKS - ajoutez-en une pour le PC",
+ "The system proxy needs an HTTP or SOCKS inbound - add one for the PC": {
+  "easy": "Le proxy système a besoin d'une entrée HTTP ou SOCKS - ajoutez-en une pour le PC",
+  "prof": "Le proxy système a besoin d'un inbound HTTP ou SOCKS - ajoutez-en un pour le PC"
+ },
  "This desktop has no system proxy setting ProxyDock can change": "Ce bureau n'a pas de réglage de proxy système que ProxyDock peut modifier",
  "No network service found": "Aucun service réseau trouvé",
  "Administrator permission was not given (the prompt was cancelled)": "Droits administrateur non accordés (la demande a été annulée)",
@@ -988,19 +1174,28 @@
  "Empty page (200)": "Page vide (200)",
  "Status code": "Code d'état",
  "Access denied": "Accès refusé",
- "Handshake failure": "Échec de la négociation",
+ "Handshake failure": {
+  "easy": "Échec de la négociation",
+  "prof": "Échec du handshake"
+ },
  "Unrecognized name": "Nom non reconnu",
  "Internal error": "Erreur interne",
  "DNS (servers, rules and records for the cards that pass it)": "DNS (serveurs, règles et enregistrements pour les cartes qui le traversent)",
  "link a card straight into it": "reliez-y une carte directement",
  "Other devices (or this PC) use this address as their DNS server. Link the card to a DNS block for its servers, rules and records; without one this PC's DNS answers. Port 53 is the usual one.": "D'autres appareils (ou ce PC) utilisent cette adresse comme serveur DNS. Reliez la carte à un bloc DNS pour ses serveurs, règles et enregistrements ; sans bloc, le DNS de ce PC répond. Le port habituel est 53.",
  "Answers for": "S'applique à",
- "No card yet: link a card (or a DNS server card) straight into it. Behind a router or an outbound it changes nothing.": "Pas encore de carte : reliez-y directement une carte (ou une carte serveur DNS). Derrière un routeur ou une sortie, il ne change rien.",
+ "No card yet: link a card (or a DNS server card) straight into it. Behind a router or an outbound it changes nothing.": {
+  "easy": "Pas encore de carte : reliez-y directement une carte (ou une carte serveur DNS). Derrière un routeur ou une sortie, il ne change rien.",
+  "prof": "Pas encore de carte : reliez-y directement une carte (ou une carte serveur DNS). Derrière un routeur ou un outbound, il ne change rien."
+ },
  "Their lookups use this block instead of their DNS settings; their traffic passes straight through.": "Leurs requêtes DNS utilisent ce bloc au lieu de leurs réglages DNS ; leur trafic le traverse tel quel.",
  "Servers": "Serveurs",
  "Where names are asked: 1.1.1.1, tcp://1.1.1.1, tls://dns.google, https://dns.google/dns-query, quic://dns.adguard-dns.com, or local (this PC's DNS). Without servers this PC's DNS answers.": "Où les noms sont demandés : 1.1.1.1, tcp://1.1.1.1, tls://dns.google, https://dns.google/dns-query, quic://dns.adguard-dns.com, ou local (le DNS de ce PC). Sans serveur, le DNS de ce PC répond.",
  "this PC's DNS": "DNS de ce PC",
- "Ask it through an outbound block (e.g. the company DNS through the company VPN)": "Le demander via un bloc de sortie (p. ex. le DNS de l'entreprise via le VPN de l'entreprise)",
+ "Ask it through an outbound block (e.g. the company DNS through the company VPN)": {
+  "easy": "Le demander via un bloc de sortie (p. ex. le DNS de l'entreprise via le VPN de l'entreprise)",
+  "prof": "Le demander via un bloc outbound (p. ex. le DNS de l'entreprise via le VPN de l'entreprise)"
+ },
  "Add server": "Ajouter un serveur",
  "Default server": "Serveur par défaut",
  "Answers what no rule or record takes": "Répond à ce qu'aucune règle ni aucun enregistrement ne prend",
@@ -1015,7 +1210,10 @@
  "IPv6 first": "IPv6 d'abord",
  "Rules": "Règles",
  "Checked from the top; the first match wins (records come first). Separate several values with commas.": "Vérifiées depuis le haut ; la première qui correspond l'emporte (les enregistrements d'abord). Séparez plusieurs valeurs par des virgules.",
- "Then": "Alors",
+ "Then": {
+  "easy": "Alors",
+  "prof": "Then"
+ },
  "Ask a server": "Demander à un serveur",
  "Records": "Enregistrements",
  "Fixed answers, like a hosts file (nas.home → 192.168.0.10). *.dev.test takes the names under dev.test. They count for every connection of the card, also through a tunnel.": "Réponses fixes, comme un fichier hosts (nas.home → 192.168.0.10). *.dev.test prend les noms sous dev.test. Elles valent pour toutes les connexions de la carte, aussi à travers un tunnel.",
@@ -1086,8 +1284,14 @@
  "Which addresses of a site it connects to. Automatic: now and then ProxyDock measures each site over IPv4 and IPv6 through this exit and uses the faster one first (IPv4 until it knows; measured again when it fails or after a day)": "À quelles adresses d'un site se connecter. Automatique : de temps en temps, ProxyDock mesure chaque site en IPv4 et en IPv6 par cette sortie et utilise d'abord la plus rapide (IPv4 en attendant ; nouvelle mesure en cas d'échec ou après un jour)",
  "Stopped: {why}": "Arrêté : {why}",
  "its listening address or port": "son adresse ou port d'écoute",
- "its core": "son cœur",
- "its core's version": "la version de son cœur",
+ "its core": {
+  "easy": "son cœur",
+  "prof": "son core"
+ },
+ "its core's version": {
+  "easy": "la version de son cœur",
+  "prof": "la version de son core"
+ },
  "settings that need a restart": "réglages qui demandent un redémarrage",
  "Restarting to apply: {what}": "Redémarrage pour appliquer : {what}",
  "Applied without a restart": "Appliqué sans redémarrage",
@@ -1103,8 +1307,14 @@
  "Auto-restart left out: it runs again already": "Redémarrage auto ignoré : elle tourne déjà",
  "Auto-restart: starting (attempt {n})": "Redémarrage auto : démarrage (tentative {n})",
  "its name": "son nom",
- "the inbound": "l'entrée",
- "the outbound": "la sortie",
+ "the inbound": {
+  "easy": "l'entrée",
+  "prof": "l'inbound"
+ },
+ "the outbound": {
+  "easy": "la sortie",
+  "prof": "l'outbound"
+ },
  "its options": "ses options",
  "the routing rules": "les règles de routage",
  "other settings": "autres réglages",
@@ -1164,8 +1374,14 @@
  "Hysteria (v1) needs both speeds: 1 to 100000 Mbps": "Hysteria (v1) a besoin des deux débits : de 1 à 100000 Mbit/s",
  "Hysteria protocol '{value}' is not supported": "Le protocole Hysteria « {value} » n'est pas pris en charge",
  "Hysteria tunnel (v1)": "Tunnel Hysteria (v1)",
- "Hysteria uses QUIC (UDP), so it cannot go through another outbound": "Hysteria utilise QUIC (UDP) et ne peut donc pas passer par une autre sortie",
- "ShadowTLS: enter the host it borrows the handshake of (host=...)": "ShadowTLS : saisissez l'hôte dont la poignée de main est empruntée (host=...)",
+ "Hysteria uses QUIC (UDP), so it cannot go through another outbound": {
+  "easy": "Hysteria utilise QUIC (UDP) et ne peut donc pas passer par une autre sortie",
+  "prof": "Hysteria utilise QUIC (UDP) et ne peut donc pas passer par un autre outbound"
+ },
+ "ShadowTLS: enter the host it borrows the handshake of (host=...)": {
+  "easy": "ShadowTLS : saisissez l'hôte dont la poignée de main est empruntée (host=...)",
+  "prof": "ShadowTLS : saisissez l'hôte dont le handshake est emprunté (host=...)"
+ },
  "ShadowTLS: enter the password (password=...)": "ShadowTLS : saisissez le mot de passe (password=...)",
  "ShadowTLS: the version must be 1, 2 or 3": "ShadowTLS : la version doit être 1, 2 ou 3",
  "Authentication (auth)": "Authentification (auth)",
@@ -1239,5 +1455,34 @@
  "Window": "Fenêtre",
  "How much of what is behind the window shows through it": "Ce qui se trouve derrière la fenêtre transparaît plus ou moins",
  "Opaque under the mouse": "Opaque sous la souris",
- "A see-through window turns fully opaque while the mouse is over it": "Une fenêtre transparente devient entièrement opaque tant que la souris la survole"
+ "A see-through window turns fully opaque while the mouse is over it": "Une fenêtre transparente devient entièrement opaque tant que la souris la survole",
+ "Router": "Routeur",
+ "WireGuard config (*.conf)": "Configuration WireGuard (*.conf)",
+ "No condition: switched on, everything goes to 'then'; off, to 'else' (a kill switch)": {
+  "easy": "Aucune condition : activé, tout va vers « alors » ; désactivé, vers « sinon » (un kill switch)",
+  "prof": "Aucune condition : activé, tout va vers « then » ; désactivé, vers « else » (un kill switch)"
+ },
+ "Where traffic goes when no rule matches": "Où va le trafic quand aucune règle ne correspond",
+ "Could not decrypt the saved {field} of '{name}': enter it again": "Impossible de déchiffrer le {field} enregistré de '{name}' : saisissez-le à nouveau",
+ "Not a number: {value}": "Ce n'est pas un nombre : {value}",
+ "Not an IP address: {value}": "Ce n'est pas une adresse IP : {value}",
+ "Not an IP range: {value}": "Ce n'est pas une plage d'IP : {value}",
+ "Unsupported inbound type: {value}": {
+  "easy": "Type d'entrée non pris en charge : {value}",
+  "prof": "Type d'inbound non pris en charge : {value}"
+ },
+ "Invalid certificate fingerprint: {value}": "Empreinte de certificat invalide : {value}",
+ "Unsupported outbound type: {value}": {
+  "easy": "Type de sortie non pris en charge : {value}",
+  "prof": "Type d'outbound non pris en charge : {value}"
+ },
+ "ShadowTLS needs a host": "ShadowTLS nécessite un hôte",
+ "Unsupported ShadowTLS version": "Version de ShadowTLS non prise en charge",
+ "The group has no members": "Le groupe n'a aucun membre",
+ "Direct line '{name}' is not running": "La ligne directe '{name}' n'est pas en marche",
+ "A required setting is missing: {value}": "Un paramètre requis est manquant : {value}",
+ "No certificate": "Aucun certificat",
+ "The host name has no address": "Le nom d'hôte n'a pas d'adresse",
+ "Technical terms": "Termes techniques",
+ "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "Les termes réseau tels qu'ils figurent dans les outils et la documentation (inbound, outbound, routeur) à la place des mots simples"
 }

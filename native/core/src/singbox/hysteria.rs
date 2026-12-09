@@ -256,7 +256,7 @@ impl HyEngine {
     ) -> Result<HyEngine, StartError> {
         let id = proxy["id"].as_str().unwrap_or("").to_string();
         let cfg = config::resolve(proxy, glob);
-        let cert = env.cert.clone().ok_or_else(|| StartError::Other("no certificate".into()))?;
+        let cert = env.cert.clone().ok_or_else(|| StartError::Other(crate::i18n::tr("No certificate")))?;
         let shared = Arc::new(Shared {
             hooks: hooks.clone(),
             inbound: Mutex::new(proxy["inbound"].clone()),

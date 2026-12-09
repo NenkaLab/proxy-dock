@@ -34,7 +34,9 @@ p. ej. un servidor Shadowsocks), y cada tarjeta se enciende o se apaga.
 - **Cadenas**: enviar una salida a través de otra, o a través de Tailscale, una app de VPN o el Wi-Fi
 - **Proxy del sistema**: usar una tarjeta como proxy del sistema de Windows mientras funciona
 - **Herramientas de uso diario**: enlaces para compartir, pruebas de conexión, registros y estadísticas en vivo,
-  8 idiomas, bandeja
+  8 idiomas, bandeja, una ventana que puede quedar encima o ser translúcida
+- **Copias de seguridad**: los ajustes y los registros copiados según un horario (los registros en un tar.xz al día), conservados
+  tantos días, meses o años como elijas
 - **Línea directa**: los bloques elegidos salen directamente por una tarjeta de red, saltándose una VPN, un TUN o
   cualquier app que tome la red de todo el PC, sin su túnel dividido (Windows: una pequeña VM de Hyper-V; Linux: un
   espacio de nombres de red; macOS: una pequeña VM, aún sin probar), con un vigilante que recupera una VM que

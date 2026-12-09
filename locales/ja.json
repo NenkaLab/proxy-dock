@@ -1,8 +1,14 @@
 {
- "\nInbound {value} · {in_msg}": "\n受信側 {value} · {in_msg}",
+ "\nInbound {value} · {in_msg}": {
+  "easy": "\n受信側 {value} · {in_msg}",
+  "prof": "\nインバウンド {value} · {in_msg}"
+ },
  "  ·  finished at {strftime}": "  ·  {strftime} 完了",
  " (applies after restart: {join})": " (再起動後に適用: {join})",
- " (check the outbound address/port)": " (送信側のアドレス/ポートを確認してください)",
+ " (check the outbound address/port)": {
+  "easy": " (送信側のアドレス/ポートを確認してください)",
+  "prof": " (アウトバウンドのアドレス/ポートを確認してください)"
+ },
  " (default)": " (既定)",
  " copy": " のコピー",
  " · average {avg:.0f} ms": " · 平均 {avg:.0f} ms",
@@ -24,12 +30,30 @@
  "A Block outbound refuses every connection, so there is nothing to check.": "ブロックはすべての接続を拒否するため、確認することはありません。",
  "A TUN card captures apps on this PC directly; there is no address for clients": "TUN カードはこの PC のアプリを直接捕まえるため、クライアントに入れるアドレスはありません",
  "A TUN card needs ProxyDock to run as root": "TUN カードには ProxyDock を root で実行する必要があります",
- "A TUN card takes traffic from apps; another inbound cannot relay into it": "TUN カードはアプリの通信を受け取ります。別の受信側から TUN へ中継はできません",
- "A WireGuard server takes traffic from devices; another inbound cannot relay into it": "WireGuard サーバーはデバイスからの通信を受けます。別の受信側から中継することはできません",
- "A group's members can only be outbound blocks": "グループのメンバーにできるのは送信側ブロックだけです",
- "A group's members can only be outbound blocks (not another group or Block)": "グループのメンバーにできるのは送信側ブロックだけです (別のグループやブロックは不可)",
- "A pass-through lane can only go to an outbound block, a router or another pass-through": "パススルーのレーンは送信側ブロック、ルーター、別のパススルーにのみ接続できます",
- "A router rule can only go to an outbound block, another router or a pass-through": "ルーターのルールは送信側ブロック、別のルーター、パススルーにのみ接続できます",
+ "A TUN card takes traffic from apps; another inbound cannot relay into it": {
+  "easy": "TUN カードはアプリの通信を受け取ります。別の受信側から TUN へ中継はできません",
+  "prof": "TUN カードはアプリの通信を受け取ります。別のインバウンドから TUN へリレーはできません"
+ },
+ "A WireGuard server takes traffic from devices; another inbound cannot relay into it": {
+  "easy": "WireGuard サーバーはデバイスからの通信を受けます。別の受信側から中継することはできません",
+  "prof": "WireGuard サーバーはデバイスからの通信を受けます。別のインバウンドからリレーすることはできません"
+ },
+ "A group's members can only be outbound blocks": {
+  "easy": "グループのメンバーにできるのは送信側ブロックだけです",
+  "prof": "グループのメンバーにできるのはアウトバウンドブロックだけです"
+ },
+ "A group's members can only be outbound blocks (not another group or Block)": {
+  "easy": "グループのメンバーにできるのは送信側ブロックだけです (別のグループやブロックは不可)",
+  "prof": "グループのメンバーにできるのはアウトバウンドブロックだけです (別のグループやブロックは不可)"
+ },
+ "A pass-through lane can only go to an outbound block, a router or another pass-through": {
+  "easy": "パススルーのレーンは送信側ブロック、ルーター、別のパススルーにのみ接続できます",
+  "prof": "パススルーのレーンはアウトバウンドブロック、ルーター、別のパススルーにのみ接続できます"
+ },
+ "A router rule can only go to an outbound block, another router or a pass-through": {
+  "easy": "ルーターのルールは送信側ブロック、別のルーター、パススルーにのみ接続できます",
+  "prof": "ルーターのルールはアウトバウンドブロック、別のルーター、パススルーにのみ接続できます"
+ },
  "About": "バージョン情報",
  "Account": "アカウント",
  "Active TCP connections": "アクティブな TCP 接続",
@@ -41,8 +65,14 @@
  "Add an output lane": "出力レーンを追加",
  "Add condition": "条件を追加",
  "Add device": "デバイスを追加",
- "Add inbound": "受信側を追加",
- "Add outbound": "送信側を追加",
+ "Add inbound": {
+  "easy": "受信側を追加",
+  "prof": "インバウンドを追加"
+ },
+ "Add outbound": {
+  "easy": "送信側を追加",
+  "prof": "アウトバウンドを追加"
+ },
  "Add router": "Router を追加",
  "Add rule": "ルールを追加",
  "Added": "追加",
@@ -82,9 +112,15 @@
  "Bandwidth up · down (Mbps)": "帯域 上り · 下り (Mbps)",
  "Block": "ブロック",
  "Block external access": "外部からの接続をブロック",
- "Block private network destinations": "内部ネットワークの宛先をブロック",
+ "Block private network destinations": {
+  "easy": "内部ネットワークの宛先をブロック",
+  "prof": "プライベートネットワークの宛先をブロック"
+ },
  "Blocked": "ブロック",
- "Blocked (allow list / private network)": "ブロック (許可リスト/内部ネットワーク)",
+ "Blocked (allow list / private network)": {
+  "easy": "ブロック (許可リスト/内部ネットワーク)",
+  "prof": "ブロック (許可リスト/プライベートネットワーク)"
+ },
  "Blocked / failed": "ブロック / 失敗",
  "Blocking {ip} for {value} min after repeated authentication failures": "{ip} で認証失敗が続いたため {value} 分間ブロックします",
  "Blocks connections from other PCs to ProxyDock (all proxies, needs administrator rights). Turn off to use servers for other devices (Shadowsocks, Hysteria2, etc.)": "他の PC から ProxyDock への接続をブロックします (全プロキシ、管理者権限が必要)。他のデバイス向けのサーバー (Shadowsocks・Hysteria2 など) を使う場合はオフにしてください",
@@ -113,7 +149,10 @@
  "Check for updates at startup": "起動時に更新を確認",
  "Check that the cipher and password match the server (the server does not answer if they are wrong)": "暗号方式とパスワードがサーバーと同じか確認してください (違うとサーバーは応答しません)",
  "Check the Hysteria2 password": "Hysteria2 のパスワードを確認してください",
- "Check the upstream proxy username/password": "上位プロキシのユーザー名/パスワードを確認してください",
+ "Check the upstream proxy username/password": {
+  "easy": "上位プロキシのユーザー名/パスワードを確認してください",
+  "prof": "アップストリームプロキシのユーザー名/パスワードを確認してください"
+ },
  "Checking for updates…": "更新を確認中…",
  "Checking…": "確認中…",
  "China": "中国",
@@ -133,14 +172,26 @@
  "Comma separated · * = all · *.example.com = including subdomains": "カンマ区切り · * = すべて · *.example.com = サブドメインを含む",
  "Command not supported": "未対応のコマンド",
  "Condition": "条件",
- "Congestion control · UDP relay": "輻輳制御 · UDP 中継",
+ "Congestion control · UDP relay": {
+  "easy": "輻輳制御 · UDP 中継",
+  "prof": "輻輳制御 · UDP リレー"
+ },
  "Connect": "接続",
- "Connect at least one outbound block to the group's 'members' output": "グループの「メンバー」出力に送信側ブロックを 1 つ以上つないでください",
+ "Connect at least one outbound block to the group's 'members' output": {
+  "easy": "グループの「メンバー」出力に送信側ブロックを 1 つ以上つないでください",
+  "prof": "グループの「メンバー」出力にアウトバウンドブロックを 1 つ以上つないでください"
+ },
  "Connect from this IP of the PC (choose a network card / VPN). Empty = automatic": "PC のこの IP から送信します (ネットワークカード / VPN を選択)。空なら自動",
  "Connect to": "接続先",
- "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": "このサーバーに別の送信側ブロックを経由して接続します (例: 会社のプロキシ越しのトンネル)。キャンバスでも変更できます。",
+ "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": {
+  "easy": "このサーバーに別の送信側ブロックを経由して接続します (例: 会社のプロキシ越しのトンネル)。キャンバスでも変更できます。",
+  "prof": "このサーバーに別のアウトバウンドブロックを経由して接続します (例: 会社のプロキシ越しのトンネル)。キャンバスでも変更できます。"
+ },
  "Connected · {note}": "接続済み · {note}",
- "Connecting through the outbound…": "送信側を経由して接続しています…",
+ "Connecting through the outbound…": {
+  "easy": "送信側を経由して接続しています…",
+  "prof": "アウトバウンドを経由して接続しています…"
+ },
  "Connecting…": "接続中…",
  "Connection check ": "接続確認 ",
  "Connection failures": "接続失敗",
@@ -175,12 +226,18 @@
  "Country": "国",
  "Created block '{name}'": "ブロック '{name}' を作成しました",
  "Created proxy '{name}'": "プロキシ '{name}' を作成しました",
- "Creates and runs proxies from inbound and outbound blocks.": "受信ブロックと送信ブロックからプロキシを作成して実行します。",
+ "Creates and runs proxies from inbound and outbound blocks.": {
+  "easy": "受信ブロックと送信ブロックからプロキシを作成して実行します。",
+  "prof": "インバウンドブロックと送信ブロックからプロキシを作成して実行します。"
+ },
  "Custom colour…": "色を指定…",
  "DNS from the file is not used (domains are resolved by ProxyDock)": "ファイルの DNS は使いません (ドメインは ProxyDock が解決)",
  "DNS server": "DNS サーバー",
  "DNS server: use an address like 1.1.1.1, tls://dns.google or https://cloudflare-dns.com/dns-query": "DNS サーバー: 1.1.1.1、tls://dns.google、https://cloudflare-dns.com/dns-query のようなアドレスを使ってください",
- "DNS through the outbound": "DNS も送信側経由で",
+ "DNS through the outbound": {
+  "easy": "DNS も送信側経由で",
+  "prof": "DNS もアウトバウンド経由で"
+ },
  "Dark": "ダーク",
  "Default": "既定",
  "Default SOCKS5": "デフォルト SOCKS5",
@@ -225,21 +282,33 @@
  "Enter a username and password to enable authentication (255 bytes max each)": "認証を有効にするにはユーザー名とパスワードを入力してください (各 255 バイト以下)",
  "Enter at least one (* allows all)": "1 つ以上入力してください (すべて許可は *)",
  "Enter the Shadowsocks password": "Shadowsocks のパスワードを入力してください",
- "Enter the outbound Hysteria2 password": "送信側の Hysteria2 パスワードを入力してください",
- "Enter the outbound server address and port": "送信側のサーバーアドレスとポートを入力してください",
+ "Enter the outbound Hysteria2 password": {
+  "easy": "送信側の Hysteria2 パスワードを入力してください",
+  "prof": "アウトバウンドの Hysteria2 パスワードを入力してください"
+ },
+ "Enter the outbound server address and port": {
+  "easy": "送信側のサーバーアドレスとポートを入力してください",
+  "prof": "アウトバウンドのサーバーアドレスとポートを入力してください"
+ },
  "Enter the output block's title": "出力ブロックのタイトルを入力してください",
  "Enter the password": "パスワードを入力してください",
  "Enter the server address and port first": "先にサーバーのアドレスとポートを入れてください",
  "Enter the subscription address (https://...)": "サブスクリプションのアドレスを入力してください (https://...)",
  "Enter the user UUID (e.g. 0b5b8d9e-...)": "ユーザー UUID を入力してください (例: 0b5b8d9e-...)",
  "Errors & warnings": "エラー・警告",
- "Every connection to this port goes to this address, through the outbound below (e.g. a remote desktop or SSH server behind the VPN)": "このポートへの接続はすべてこのアドレスへ、下の送信側を経由して送られます (例: VPN の先のリモートデスクトップや SSH サーバー)",
+ "Every connection to this port goes to this address, through the outbound below (e.g. a remote desktop or SSH server behind the VPN)": {
+  "easy": "このポートへの接続はすべてこのアドレスへ、下の送信側を経由して送られます (例: VPN の先のリモートデスクトップや SSH サーバー)",
+  "prof": "このポートへの接続はすべてこのアドレスへ、下のアウトバウンドを経由して送られます (例: VPN の先のリモートデスクトップや SSH サーバー)"
+ },
  "Experimental": "試験的",
  "Exposed without authentication": "認証なしで外部に公開されます",
  "Failed to run (error {err})": "実行に失敗しました (エラー {err})",
  "Failed to save settings: {e}": "設定の保存に失敗しました: {e}",
  "Failed · {error}": "失敗 · {error}",
- "Failover in order": "順番に自動切り替え",
+ "Failover in order": {
+  "easy": "順番に自動切り替え",
+  "prof": "順番にフェイルオーバー"
+ },
  "Fake-IP DNS": "Fake-IP DNS",
  "Fastest": "最速",
  "Fastest automatically": "最速を自動で選ぶ",
@@ -286,7 +355,10 @@
  "Hide startup notification  ·  {value}": "起動通知を隠す  ·  {value}",
  "Hide startup notification {value}": "起動通知を隠す {value}",
  "Host unreachable": "ホストに到達できません",
- "Host unreachable (DNS / route / upstream proxy)": "ホストに到達できません (DNS/経路/上位プロキシ)",
+ "Host unreachable (DNS / route / upstream proxy)": {
+  "easy": "ホストに到達できません (DNS/経路/上位プロキシ)",
+  "prof": "ホストに到達できません (DNS/ルート/アップストリームプロキシ)"
+ },
  "How sing-box handles the captured packets. Try another one if some apps misbehave": "sing-box が捕まえたパケットの処理方法です。一部のアプリがおかしいときは別のものを試してください",
  "How to use": "使い方",
  "Hysteria2 apps on other devices connect to it (QUIC)": "他のデバイスの Hysteria2 アプリが接続 (QUIC)",
@@ -294,11 +366,20 @@
  "Hysteria2 password": "Hysteria2 パスワード",
  "Hysteria2 server": "Hysteria2 サーバー",
  "Hysteria2 tunnel": "Hysteria2 トンネル",
- "Hysteria2 uses QUIC (UDP), so it cannot go through another outbound": "Hysteria2 は QUIC (UDP) を使うため、別の送信側を経由できません",
- "IF (one condition: then / else)": "IF (条件 1 つ: 一致 / それ以外)",
+ "Hysteria2 uses QUIC (UDP), so it cannot go through another outbound": {
+  "easy": "Hysteria2 は QUIC (UDP) を使うため、別の送信側を経由できません",
+  "prof": "Hysteria2 は QUIC (UDP) を使うため、別のアウトバウンドを経由できません"
+ },
+ "IF (one condition: then / else)": {
+  "easy": "IF (条件 1 つ: 一致 / それ以外)",
+  "prof": "IF (条件 1 つ: then / else)"
+ },
  "IF {name}": "IF {name}",
  "IF: add at least one condition": "IF: 条件を 1 つ以上入れてください",
- "IF: choose where 'then' goes": "IF: 「一致」の送り先を選んでください",
+ "IF: choose where 'then' goes": {
+  "easy": "IF: 「一致」の送り先を選んでください",
+  "prof": "IF: 「then」の送り先を選んでください"
+ },
  "IP / range": "IP / 範囲",
  "Idle timeout (s)": "アイドルタイムアウト (秒)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "勝手に止まったり起動に失敗したりしたら (エンジン終了、ポート使用中)、3 秒後に再試行し、間隔を広げながら最大 1 分ごとに試します",
@@ -308,19 +389,34 @@
  "Imported": "読み込みました",
  "Imported settings from the previous version ({old_dir}) - {len} proxies": "以前のバージョンの設定を取り込みました ({old_dir}) - プロキシ {len} 個",
  "In use: {name} ({server})": "使用中: {name} ({server})",
- "Inbound": "受信側",
- "Inbound (how this PC accepts connections)": "受信側 (この PC で接続を受ける方式)",
- "Inbound: {e}": "受信側: {e}",
+ "Inbound": {
+  "easy": "受信側",
+  "prof": "インバウンド"
+ },
+ "Inbound (how this PC accepts connections)": {
+  "easy": "受信側 (この PC で接続を受ける方式)",
+  "prof": "インバウンド (この PC で接続を受ける方式)"
+ },
+ "Inbound: {e}": {
+  "easy": "受信側: {e}",
+  "prof": "インバウンド: {e}"
+ },
  "India": "インド",
  "Indigo": "藍",
  "Info": "情報",
  "Input {n}": "入力 {n}",
  "Inputs": "入力",
- "Inside one rule, any one of the address conditions (domains, IPs, GeoIP, Geosite, private network) is enough; port and program must also match. Separate several values with commas. Program rules work for connections from this PC. GeoIP and Geosite data is downloaded once a day.": "1 つのルールの中では、アドレス条件 (ドメイン、IP、GeoIP、Geosite、内部ネットワーク) はどれか 1 つ合えば十分で、ポートとプログラムは一緒に合う必要があります。複数の値はカンマで区切ります。プログラムのルールはこの PC からの接続にだけ効きます。GeoIP と Geosite のデータは 1 日 1 回ダウンロードします。",
+ "Inside one rule, any one of the address conditions (domains, IPs, GeoIP, Geosite, private network) is enough; port and program must also match. Separate several values with commas. Program rules work for connections from this PC. GeoIP and Geosite data is downloaded once a day.": {
+  "easy": "1 つのルールの中では、アドレス条件 (ドメイン、IP、GeoIP、Geosite、内部ネットワーク) はどれか 1 つ合えば十分で、ポートとプログラムは一緒に合う必要があります。複数の値はカンマで区切ります。プログラムのルールはこの PC からの接続にだけ効きます。GeoIP と Geosite のデータは 1 日 1 回ダウンロードします。",
+  "prof": "1 つのルールの中では、アドレス条件 (ドメイン、IP、GeoIP、Geosite、プライベートネットワーク) はどれか 1 つ合えば十分で、ポートとプログラムは一緒に合う必要があります。複数の値はカンマで区切ります。プログラムのルールはこの PC からの接続にだけ効きます。GeoIP と Geosite のデータは 1 日 1 回ダウンロードします。"
+ },
  "Install": "インストール",
  "Install the update?": "更新をインストールしますか?",
  "Installed version: {version}": "インストール済みのバージョン: {version}",
- "Invalid inbound port": "受信側のポートが正しくありません",
+ "Invalid inbound port": {
+  "easy": "受信側のポートが正しくありません",
+  "prof": "インバウンドのポートが正しくありません"
+ },
  "Invalid {kind} name: {name}": "{kind} の名前が正しくありません: {name}",
  "Japan": "日本",
  "Keepalive 0 = off. 25 helps behind NAT": "keepalive 0 = オフ。NAT の内側では 25 が有効です",
@@ -330,15 +426,24 @@
  "Lanes": "レーン",
  "Language": "言語",
  "Language changed": "言語を変更しました",
- "Latency test finished": "遅延の測定が完了",
+ "Latency test finished": {
+  "easy": "遅延の測定が完了",
+  "prof": "レイテンシーの測定が完了"
+ },
  "Later": "後で",
  "Leave through this network card, e.g. Tailscale, WireGuard, a VPN app or Wi-Fi, without changing the PC's routes. Needs the sing-box engine.": "このネットワークカードから出ます。例: Tailscale、WireGuard、VPN アプリ、Wi-Fi。PC のルートは変更しません。sing-box エンジンが必要です。",
  "Licenses": "ライセンス",
  "Licenses of the fonts and open source components included in this program": "このプログラムに含まれるフォントとオープンソース コンポーネントのライセンス",
  "Light": "ライト",
  "Links": "リンク",
- "Listen address · port": "待ち受けアドレス · ポート",
- "Listening on {host_port} without authentication (open proxy)": "{host_port} で認証なしで待ち受けています (オープンプロキシ)",
+ "Listen address · port": {
+  "easy": "待ち受けアドレス · ポート",
+  "prof": "リッスンアドレス · ポート"
+ },
+ "Listening on {host_port} without authentication (open proxy)": {
+  "easy": "{host_port} で認証なしで待ち受けています (オープンプロキシ)",
+  "prof": "{host_port} で認証なしでリッスンしています (オープンプロキシ)"
+ },
  "Local HTTP": "ローカル HTTP",
  "Local SOCKS5": "ローカル SOCKS5",
  "Local SOCKS5, encrypted to a remote Shadowsocks server": "ローカル SOCKS5 で受け、リモート Shadowsocks サーバーへ暗号化",
@@ -349,7 +454,10 @@
  "Local settings (uncheck to use a value just for this proxy)": "ローカル設定 (チェックを外すとこのプロキシ独自の値を使います)",
  "Local → Hysteria2 tunnel": "ローカル → Hysteria2 トンネル",
  "Local → Shadowsocks tunnel": "ローカル → Shadowsocks トンネル",
- "Local → upstream proxy": "ローカル → 上位プロキシ",
+ "Local → upstream proxy": {
+  "easy": "ローカル → 上位プロキシ",
+  "prof": "ローカル → アップストリームプロキシ"
+ },
  "Log connection close details": "接続終了の詳細を記録",
  "Log connections": "接続をログに記録",
  "Log font": "ログのフォント",
@@ -373,10 +481,19 @@
  "Network interface": "ネットワークインターフェース",
  "Network stack": "ネットワークスタック",
  "Network unreachable": "ネットワークに到達できません",
- "New outbound": "新しい送信側",
+ "New outbound": {
+  "easy": "新しい送信側",
+  "prof": "新しいアウトバウンド"
+ },
  "New proxy": "新しいプロキシ",
- "No internet route": "インターネット経路なし",
- "No outbound blocks.": "送信側ブロックがありません。",
+ "No internet route": {
+  "easy": "インターネット経路なし",
+  "prof": "インターネットルートなし"
+ },
+ "No outbound blocks.": {
+  "easy": "送信側ブロックがありません。",
+  "prof": "アウトバウンドブロックがありません。"
+ },
  "No proxies yet. Create one with 'New proxy'.": "プロキシがありません。「新しいプロキシ」で作成してください。",
  "No proxy is running": "実行中のプロキシはありません",
  "No proxy is running. Start one on the Proxies page first.": "実行中のプロキシがありません。先にプロキシ画面で起動してください。",
@@ -390,7 +507,10 @@
  "Not a WireGuard client config (needs [Interface] PrivateKey and a [Peer] with PublicKey and Endpoint)": "WireGuard のクライアント設定ではありません ([Interface] の PrivateKey と、PublicKey・Endpoint のある [Peer] が必要)",
  "Not an HTTP response": "HTTP 応答ではありません",
  "Not connected - the PC uses its own settings": "未接続 - PC は独自の設定を使います",
- "Not connected to an outbound - connect it on the canvas or choose one in the editor": "送信側に接続されていません - キャンバスでつなぐか、編集画面で選んでください",
+ "Not connected to an outbound - connect it on the canvas or choose one in the editor": {
+  "easy": "送信側に接続されていません - キャンバスでつなぐか、編集画面で選んでください",
+  "prof": "アウトバウンドに接続されていません - キャンバスでつなぐか、編集画面で選んでください"
+ },
  "Not found": "見つかりません",
  "Not running as administrator: {e}": "管理者権限なしで実行中: {e}",
  "Nothing can go through a group; make the block a member of the group instead": "グループを経由することはできません。代わりにそのブロックをグループのメンバーにしてください",
@@ -407,12 +527,30 @@
  "Open the release page": "リリース ページを開く",
  "Open window": "ウィンドウを開く",
  "Orange": "オレンジ",
- "Outbound": "送信側",
- "Outbound OK · {site} replied {value} · connect {ms} · total {ms2}": "送信側 OK · {site} 応答 {value} · 接続 {ms} · 合計 {ms2}",
- "Outbound block": "送信側ブロック",
- "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": "このグループが使う送信側ブロックです。上にあるものが優先です。キャンバスでグループの「メンバー」出力からつないでも構いません。",
- "Outbound failed · {value}": "送信側 失敗 · {value}",
- "Outbound: {e}": "送信側: {e}",
+ "Outbound": {
+  "easy": "送信側",
+  "prof": "アウトバウンド"
+ },
+ "Outbound OK · {site} replied {value} · connect {ms} · total {ms2}": {
+  "easy": "送信側 OK · {site} 応答 {value} · 接続 {ms} · 合計 {ms2}",
+  "prof": "アウトバウンド OK · {site} 応答 {value} · 接続 {ms} · 合計 {ms2}"
+ },
+ "Outbound block": {
+  "easy": "送信側ブロック",
+  "prof": "アウトバウンドブロック"
+ },
+ "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": {
+  "easy": "このグループが使う送信側ブロックです。上にあるものが優先です。キャンバスでグループの「メンバー」出力からつないでも構いません。",
+  "prof": "このグループが使うアウトバウンドブロックです。上にあるものが優先です。キャンバスでグループの「メンバー」出力からつないでも構いません。"
+ },
+ "Outbound failed · {value}": {
+  "easy": "送信側 失敗 · {value}",
+  "prof": "アウトバウンド 失敗 · {value}"
+ },
+ "Outbound: {e}": {
+  "easy": "送信側: {e}",
+  "prof": "アウトバウンド: {e}"
+ },
  "Output block title": "出力ブロックのタイトル",
  "Output {n}": "出力 {n}",
  "Outputs": "出力",
@@ -444,12 +582,18 @@
  "Port {port} conflicts with '{name}'": "ポート {port} が '{name}' と重複しています",
  "Port {port} is already in use by another program": "ポート {port} は別のプログラムが使用しています",
  "Port {port}: {msg}": "ポート {port}: {msg}",
- "Ports the server listens on, e.g. 20000-30000 or 443,5000-6000. Empty = off": "サーバーが待ち受けるポート。例: 20000-30000 または 443,5000-6000。空欄 = オフ",
+ "Ports the server listens on, e.g. 20000-30000 or 443,5000-6000. Empty = off": {
+  "easy": "サーバーが待ち受けるポート。例: 20000-30000 または 443,5000-6000。空欄 = オフ",
+  "prof": "サーバーがリッスンするポート。例: 20000-30000 または 443,5000-6000。空欄 = オフ"
+ },
  "Preparing…": "準備中…",
  "Preshared key": "事前共有鍵",
  "Private key": "秘密鍵",
  "Private keys (*.key *.pem);;All files (*)": "秘密鍵 (*.key *.pem);;すべてのファイル (*)",
- "Private network addresses": "内部ネットワークのアドレス",
+ "Private network addresses": {
+  "easy": "内部ネットワークのアドレス",
+  "prof": "プライベートネットワークのアドレス"
+ },
  "Program": "プログラム",
  "Programs": "プログラム",
  "Programs (*.exe);;All files (*)": "プログラム (*.exe);;すべてのファイル (*)",
@@ -495,7 +639,10 @@
  "Restart required": "再起動が必要",
  "Restore previous": "以前に戻す",
  "Result": "結果",
- "Routed (wire lanes freely)": "経路指定（レーンを自由に配線）",
+ "Routed (wire lanes freely)": {
+  "easy": "経路指定（レーンを自由に配線）",
+  "prof": "ルーティング（レーンを自由に配線）"
+ },
  "Router (several rules)": "ルーター (複数のルール)",
  "Router {name}": "Router {name}",
  "Routers": "ルーター",
@@ -580,8 +727,14 @@
  "Succeeded {len} / {len2}": "成功 {len} / {len2}",
  "Switch '{name}' turned {state}": "スイッチ '{name}' を{state}",
  "Switch only when another member is at least this much faster (avoids switching back and forth)": "別のメンバーがこれ以上速いときだけ切り替えます (行ったり来たりしないように)",
- "Switch: off → else": "スイッチ: オフ → それ以外",
- "Switch: on → then": "スイッチ: オン → 一致",
+ "Switch: off → else": {
+  "easy": "スイッチ: オフ → それ以外",
+  "prof": "スイッチ: オフ → else"
+ },
+ "Switch: on → then": {
+  "easy": "スイッチ: オン → 一致",
+  "prof": "スイッチ: オン → then"
+ },
  "Switched off": "オフ",
  "Switched on": "オン",
  "System": "システム",
@@ -599,13 +752,22 @@
  "Test again": "再テスト",
  "Test again ({cooldown}s)": "再テスト ({cooldown} 秒)",
  "Test connection failed: {describe_error}": "テスト接続に失敗: {describe_error}",
- "Test latency": "遅延を測定",
+ "Test latency": {
+  "easy": "遅延を測定",
+  "prof": "レイテンシーを測定"
+ },
  "Testing '{name}'… 0 / {len}": "'{name}' をテスト中… 0 / {len}",
  "Testing…": "テスト中…",
  "Testing… {done}/{total}": "測定中… {done}/{total}",
  "Testing… {len} / {len2}": "テスト中… {len} / {len2}",
- "Tests the current, unsaved settings: connects to an HTTPS site through the outbound and checks that the inbound port can be opened (including the certificate).": "保存していない現在の設定で確認します: 送信側を経由して HTTPS サイトに接続し、受信側のポートを開けるか (証明書を含む) を調べます。",
- "Tests the current, unsaved settings: connects to an HTTPS site through this outbound.": "保存していない現在の設定で確認します: この送信側を経由して HTTPS サイトに接続します。",
+ "Tests the current, unsaved settings: connects to an HTTPS site through the outbound and checks that the inbound port can be opened (including the certificate).": {
+  "easy": "保存していない現在の設定で確認します: 送信側を経由して HTTPS サイトに接続し、受信側のポートを開けるか (証明書を含む) を調べます。",
+  "prof": "保存していない現在の設定で確認します: アウトバウンドを経由して HTTPS サイトに接続し、インバウンドのポートを開けるか (証明書を含む) を調べます。"
+ },
+ "Tests the current, unsaved settings: connects to an HTTPS site through this outbound.": {
+  "easy": "保存していない現在の設定で確認します: この送信側を経由して HTTPS サイトに接続します。",
+  "prof": "保存していない現在の設定で確認します: このアウトバウンドを経由して HTTPS サイトに接続します。"
+ },
  "Text size": "文字サイズ",
  "The 2022 key must be {key_len} bytes (currently {len} bytes)": "2022 の鍵は {key_len} バイトである必要があります (現在 {len} バイト)",
  "The 2022 password must be a base64 key (use the 'Generate' button)": "2022 のパスワードは base64 鍵である必要があります ('生成' ボタンを使用)",
@@ -619,12 +781,18 @@
  "The Shadowsocks password must be at least 8 characters": "Shadowsocks のパスワードは 8 文字以上にしてください",
  "The administrator helper did not connect": "管理者ヘルパーが接続しませんでした",
  "The administrator permission request was cancelled.": "管理者権限の要求がキャンセルされました。",
- "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)": "カード自身の名前解決を、この PC から直接ではなくカードのトンネルや上位プロキシ経由で行います (上で DNS サーバーを指定する必要があります)",
+ "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)": {
+  "easy": "カード自身の名前解決を、この PC から直接ではなくカードのトンネルや上位プロキシ経由で行います (上で DNS サーバーを指定する必要があります)",
+  "prof": "カード自身の名前解決を、この PC から直接ではなくカードのトンネルやアップストリームプロキシ経由で行います (上で DNS サーバーを指定する必要があります)"
+ },
  "The certificate has no DNS name": "証明書に DNS 名がありません",
  "The disk image opens. Quit ProxyDock, then drag ProxyDock into Applications to replace the old version.": "ディスク イメージが開きます。ProxyDock を終了してから、ProxyDock をアプリケーション フォルダーにドラッグして古いバージョンを置き換えてください。",
  "The downloaded file is damaged or was changed (its SHA-256 does not match)": "ダウンロードしたファイルが破損しているか変更されています (SHA-256 が一致しません)",
  "The file has {count} peers; only the first is used": "ファイルに peer が {count} 個あります。最初のものだけを使います",
- "The inbound address must be an IP (e.g. 127.0.0.1, 0.0.0.0, ::)": "受信側のアドレスは IP である必要があります (例: 127.0.0.1, 0.0.0.0, ::)",
+ "The inbound address must be an IP (e.g. 127.0.0.1, 0.0.0.0, ::)": {
+  "easy": "受信側のアドレスは IP である必要があります (例: 127.0.0.1, 0.0.0.0, ::)",
+  "prof": "インバウンドのアドレスは IP である必要があります (例: 127.0.0.1, 0.0.0.0, ::)"
+ },
  "The link has no valid server address and port": "リンクに正しいサーバーアドレスとポートがありません",
  "The links would go round in a circle": "接続が一周して元に戻ってしまいます",
  "The name above is the input block's title.": "上の名前は入力ブロックのタイトルです。",
@@ -684,7 +852,10 @@
  "Upload": "アップロード",
  "Upload/download amount, duration and reason when a connection ends": "接続終了時のアップロード/ダウンロード量、継続時間、終了理由",
  "Upper limit per client. 0 = no limit": "クライアントごとの上限。0 = 制限なし",
- "Upstream proxy account": "上位プロキシのアカウント",
+ "Upstream proxy account": {
+  "easy": "上位プロキシのアカウント",
+  "prof": "アップストリームプロキシのアカウント"
+ },
  "Use as the PC proxy": "PC のプロキシとして使う",
  "Use global": "全体に従う",
  "Use member": "使うメンバー",
@@ -712,9 +883,15 @@
  "Waiting…": "待機中…",
  "When off, successful connections are not logged (errors always are)": "オフにすると成功した接続は記録しません (エラーは常に記録)",
  "When off, the app keeps running in the tray after X": "オフにすると X を押してもトレイで動き続けます",
- "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": "この受信側がトラフィックを送る先。別の受信側を選ぶとそこへ中継します。キャンバスでも変更できます。",
+ "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": {
+  "easy": "この受信側がトラフィックを送る先。別の受信側を選ぶとそこへ中継します。キャンバスでも変更できます。",
+  "prof": "このインバウンドがトラフィックを送る先。別のインバウンドを選ぶとそこへリレーします。キャンバスでも変更できます。"
+ },
  "Windows Firewall": "Windows ファイアウォール",
- "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": "Windows のシステムプロキシにできるのは HTTP (または SOCKS4) 受信側だけです - PC 用に HTTP 受信側を追加してください",
+ "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": {
+  "easy": "Windows のシステムプロキシにできるのは HTTP (または SOCKS4) 受信側だけです - PC 用に HTTP 受信側を追加してください",
+  "prof": "Windows のシステムプロキシにできるのは HTTP (または SOCKS4) インバウンドだけです - PC 用に HTTP インバウンドを追加してください"
+ },
  "Windows only for now": "現在は Windows のみ対応",
  "WireGuard config (*.conf);;All files (*)": "WireGuard 設定 (*.conf);;すべてのファイル (*)",
  "WireGuard server: '{name}' has no valid public key": "WireGuard サーバー: '{name}' の公開鍵が正しくありません",
@@ -749,18 +926,27 @@
  "certificate pinning needs sing-box 1.15 or later": "証明書ピン留めには sing-box 1.15 以降が必要です",
  "default": "既定",
  "default: {name}": "既定: {name}",
- "else": "それ以外",
+ "else": {
+  "easy": "それ以外",
+  "prof": "else"
+ },
  "error": "エラー",
  "failed": "失敗",
  "idle timeout": "アイドルタイムアウト",
  "in": "入力",
- "inbound": "受信側",
+ "inbound": {
+  "easy": "受信側",
+  "prof": "インバウンド"
+ },
  "max {fmt_rate}": "最大 {fmt_rate}",
  "members": "メンバー",
  "mixed (recommended)": "mixed (推奨)",
  "netsh failed (exit code {value})": "netsh が失敗しました (終了コード {value})",
  "no default target": "既定の送り先がありません",
- "no internet route": "インターネット経路なし",
+ "no internet route": {
+  "easy": "インターネット経路なし",
+  "prof": "インターネットルートなし"
+ },
  "no members": "メンバーなし",
  "normal close": "正常終了",
  "not a rule-set file": "rule-set ファイルではありません",
@@ -769,13 +955,25 @@
  "off": "オフにしました",
  "on": "オンにしました",
  "out": "出力",
- "outbound": "送信側",
+ "outbound": {
+  "easy": "送信側",
+  "prof": "アウトバウンド"
+ },
  "partner deleted": "相手が削除済み",
  "previous settings": "以前の設定",
- "private address {host}": "内部ネットワークのアドレス {host}",
+ "private address {host}": {
+  "easy": "内部ネットワークのアドレス {host}",
+  "prof": "プライベートネットワークのアドレス {host}"
+ },
  "problem": "問題あり",
- "relay in": "中継入力",
- "relay → {name}": "中継 → {name}",
+ "relay in": {
+  "easy": "中継入力",
+  "prof": "リレー入力"
+ },
+ "relay → {name}": {
+  "easy": "中継 → {name}",
+  "prof": "リレー → {name}"
+ },
  "server not set": "サーバー未設定",
  "sing-box did not start in time": "sing-box が時間内に起動しませんでした",
  "sing-box exited (code {code})": "sing-box が終了しました (コード {code})",
@@ -784,8 +982,14 @@
  "the chosen network interface does not exist (renamed or removed?)": "選んだネットワークインターフェースがありません (名前の変更または削除?)",
  "the chosen network interface may be disconnected": "選んだネットワークインターフェースが切断されている可能性があります",
  "the file is incomplete": "ファイルが不完全です",
- "then": "一致",
- "then →": "一致 →",
+ "then": {
+  "easy": "一致",
+  "prof": "then"
+ },
+ "then →": {
+  "easy": "一致 →",
+  "prof": "then →"
+ },
  "total {fmt_size}": "累計 {fmt_size}",
  "unavailable": "使用不可",
  "unknown error": "不明なエラー",
@@ -847,7 +1051,10 @@
  "This monitor cannot show this colour exactly; it is drawn as the nearest one": "このモニターではこの色を正確に表示できないため、最も近い色で表示します",
  "Theme colour": "テーマの色",
  "Custom": "カスタム",
- "The system proxy needs an HTTP or SOCKS inbound - add one for the PC": "システムプロキシには HTTP または SOCKS の受信側が必要です - PC 用に追加してください",
+ "The system proxy needs an HTTP or SOCKS inbound - add one for the PC": {
+  "easy": "システムプロキシには HTTP または SOCKS の受信側が必要です - PC 用に追加してください",
+  "prof": "システムプロキシには HTTP または SOCKS のインバウンドが必要です - PC 用に追加してください"
+ },
  "This desktop has no system proxy setting ProxyDock can change": "このデスクトップには ProxyDock が変更できるシステムプロキシ設定がありません",
  "No network service found": "ネットワークサービスが見つかりません",
  "Administrator permission was not given (the prompt was cancelled)": "管理者権限が得られませんでした (要求がキャンセルされました)",
@@ -1085,7 +1292,10 @@
  "Automatic (measured per site)": "自動 (サイトごとに測定)",
  "Which addresses of a site it connects to. Automatic: now and then ProxyDock measures each site over IPv4 and IPv6 through this exit and uses the faster one first (IPv4 until it knows; measured again when it fails or after a day)": "サイトのどのアドレスに接続するかを決めます。自動: ProxyDock がときどきこの出口を通してサイトごとに IPv4 と IPv6 を測定し、速い方を先に使います (測定前は IPv4、失敗したときや 1 日たつと再測定)",
  "Stopped: {why}": "停止: {why}",
- "its listening address or port": "受信アドレスまたはポート",
+ "its listening address or port": {
+  "easy": "受信アドレスまたはポート",
+  "prof": "リッスンアドレスまたはポート"
+ },
  "its core": "コア",
  "its core's version": "コアのバージョン",
  "settings that need a restart": "再起動が必要な設定",
@@ -1103,8 +1313,14 @@
  "Auto-restart left out: it runs again already": "自動再起動しない: すでに再び実行中",
  "Auto-restart: starting (attempt {n})": "自動再起動: 起動します ({n} 回目)",
  "its name": "名前",
- "the inbound": "受信側",
- "the outbound": "送信側",
+ "the inbound": {
+  "easy": "受信側",
+  "prof": "インバウンド"
+ },
+ "the outbound": {
+  "easy": "送信側",
+  "prof": "アウトバウンド"
+ },
  "its options": "オプション",
  "the routing rules": "ルーティング規則",
  "other settings": "その他の設定",
@@ -1239,5 +1455,34 @@
  "Window": "ウィンドウ",
  "How much of what is behind the window shows through it": "ウィンドウの後ろがどれだけ透けて見えるか",
  "Opaque under the mouse": "マウスを重ねると不透明に",
- "A see-through window turns fully opaque while the mouse is over it": "透明にしたウィンドウが、マウスを重ねている間は完全に不透明になります"
+ "A see-through window turns fully opaque while the mouse is over it": "透明にしたウィンドウが、マウスを重ねている間は完全に不透明になります",
+ "Router": "ルーター",
+ "WireGuard config (*.conf)": "WireGuard 設定 (*.conf)",
+ "No condition: switched on, everything goes to 'then'; off, to 'else' (a kill switch)": {
+  "easy": "条件なし: オンならすべて「一致」へ、オフなら「それ以外」へ送ります (キルスイッチ)",
+  "prof": "条件なし: オンならすべて「then」へ、オフなら「else」へ送ります (キルスイッチ)"
+ },
+ "Where traffic goes when no rule matches": "どのルールにも合わないときの送り先",
+ "Could not decrypt the saved {field} of '{name}': enter it again": "'{name}' の保存済みの {field} を復号できませんでした: もう一度入力してください",
+ "Not a number: {value}": "数値ではありません: {value}",
+ "Not an IP address: {value}": "IP アドレスではありません: {value}",
+ "Not an IP range: {value}": "IP 範囲ではありません: {value}",
+ "Unsupported inbound type: {value}": {
+  "easy": "未対応の受信側の種類: {value}",
+  "prof": "未対応のインバウンドの種類: {value}"
+ },
+ "Invalid certificate fingerprint: {value}": "証明書フィンガープリントが正しくありません: {value}",
+ "Unsupported outbound type: {value}": {
+  "easy": "未対応の送信側の種類: {value}",
+  "prof": "未対応のアウトバウンドの種類: {value}"
+ },
+ "ShadowTLS needs a host": "ShadowTLS にはホストが必要です",
+ "Unsupported ShadowTLS version": "未対応の ShadowTLS バージョン",
+ "The group has no members": "グループにメンバーがありません",
+ "Direct line '{name}' is not running": "回線直結 '{name}' は実行されていません",
+ "A required setting is missing: {value}": "必要な設定がありません: {value}",
+ "No certificate": "証明書なし",
+ "The host name has no address": "ホスト名にアドレスがありません",
+ "Technical terms": "技術用語",
+ "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "ツールや資料で使われるネットワーク用語(インバウンド、アウトバウンド、ルーター)を、やさしい言い換えの代わりに表示します"
 }

@@ -5,7 +5,7 @@
 
 use proxydock::ipc;
 use proxydock_core::form::CAPTION;
-use proxydock_core::i18n::{set_language, tr};
+use proxydock_core::i18n::tr;
 use proxydock_core::log::fmt_size;
 use serde_json::{Value, json};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -2932,6 +2932,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_logfile(b("log_to_file"));
     st.set_logmask(b("log_mask"));
     st.set_language(i("language"));
+    st.set_terms(b("tech_terms"));
     st.set_theme(i("theme"));
     st.set_scale(i("ui_scale"));
     st.set_logsize(i("log_font_size"));
@@ -2948,6 +2949,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_saved_logfile(b("log_to_file"));
     st.set_saved_logmask(b("log_mask"));
     st.set_saved_language(i("language"));
+    st.set_saved_terms(b("tech_terms"));
     st.set_saved_theme(i("theme"));
     let tc = vals["theme_color"].as_str().unwrap_or("").to_string();
     st.set_theme_color(tc.as_str().into());
@@ -3203,6 +3205,8 @@ fn settings_text() -> SettingsText {
         display: t("Display"),
         language: t("Language"),
         language_desc: t("Applies right away"),
+        terms: t("Technical terms"),
+        terms_desc: t("Networking words as tools and documents write them (inbound, outbound, router) instead of plain words"),
         theme: t("Theme"),
         theme_desc: t("Follow the system or force light/dark"),
         scale: t("App scale"),
@@ -3348,6 +3352,14 @@ fn bk_labels(app: &App) {
 fn labels(app: &App) {
     app.global::<Settings>().set_text(settings_text());
     bk_labels(app);
+    // (here, not where the window look is set up: a language change redoes them)
+    let look = app.global::<WindowLook>();
+    let t = |s: &str| SharedString::from(tr(s));
+    look.set_t_title(t("Window"));
+    look.set_t_opacity(t("Opacity"));
+    look.set_t_opacity_desc(t("How much of what is behind the window shows through it"));
+    look.set_t_hover(t("Opaque under the mouse"));
+    look.set_t_hover_desc(t("A see-through window turns fully opaque while the mouse is over it"));
     app.set_t_opacity(tr("Opacity").into());
     app.set_t_pin(tr("Keep on top").into());
     app.set_t_unpin(tr("Stop keeping on top").into());
@@ -3379,7 +3391,7 @@ fn labels(app: &App) {
     app.set_t_save(tr("Save").into());
     app.set_t_cancel(tr("Cancel").into());
     app.set_t_add_inbound(tr("Inbound").into());
-    app.set_t_add_router("Router".into());
+    app.set_t_add_router(tr("Router").into());
     app.set_t_add_relay(tr("Pass-through").into());
     app.set_t_add_outbound(tr("Outbound").into());
     app.set_t_delete(tr("Delete").into());
@@ -3745,7 +3757,7 @@ fn run_panel(writer: Arc<Mutex<TcpStream>>, stream: TcpStream) -> Result<(), sli
                 let Some(p) = weak.upgrade() else { return };
                 match v["ev"].as_str().unwrap_or("") {
                     "hello" => {
-                        set_language(v["language"].as_str().unwrap_or("en"));
+                        proxydock_core::i18n::apply(&v);
                         panel_labels(&p);
                         panel_settings(&p, &v["settings"]);
                         PANEL_HIST.with(|h| {
@@ -3773,7 +3785,7 @@ fn run_panel(writer: Arc<Mutex<TcpStream>>, stream: TcpStream) -> Result<(), sli
                     }
                     "settings" => panel_settings(&p, &v["settings"]),
                     "language" => {
-                        set_language(v["language"].as_str().unwrap_or("en"));
+                        proxydock_core::i18n::apply(&v);
                         panel_labels(&p);
                     }
                     "close_window" => {
@@ -4381,12 +4393,6 @@ fn main() -> Result<(), slint::PlatformError> {
             see_through::update(&a);
         });
         look.set_available(cfg!(windows));
-        let t = |s: &str| SharedString::from(tr(s));
-        look.set_t_title(t("Window"));
-        look.set_t_opacity(t("Opacity"));
-        look.set_t_opacity_desc(t("How much of what is behind the window shows through it"));
-        look.set_t_hover(t("Opaque under the mouse"));
-        look.set_t_hover_desc(t("A see-through window turns fully opaque while the mouse is over it"));
         app.set_show_opacity(cfg!(windows));
         let weak = app.as_weak();
         app.on_toggle_maximized(move || {
@@ -5171,7 +5177,7 @@ fn main() -> Result<(), slint::PlatformError> {
             send(json!({"cmd": "settings_save", "values": {
                 "allowed_domains": st.get_allowed().as_str(), "block_private": st.get_private(), "timeout": st.get_timeout(),
                 "log_connections": st.get_logconn(), "log_close": st.get_logclose(), "dns_server": st.get_dns().as_str(),
-                "dns_via_outbound": st.get_dnsvia(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(),
+                "dns_via_outbound": st.get_dnsvia(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
                 "theme": st.get_theme(), "ui_scale": st.get_scale(), "log_font_size": st.get_logsize(),
                 "close_exits": st.get_close(), "flow_fins": st.get_fins(), "singbox_latest": st.get_latest(), "run_as_admin": st.get_admin(), "check_updates": st.get_check_updates(),
                 "text_size": st.get_text_size(), "theme_color": st.get_theme_color().as_str(),
@@ -5516,7 +5522,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                         .collect();
                                     t.set_templates(ModelRc::new(VecModel::from(templates)));
                                 }
-                                set_language(v["language"].as_str().unwrap_or("en"));
+                                proxydock_core::i18n::apply(&v);
                                 apply_fonts(&app, v["language"].as_str().unwrap_or("en"));
                                 labels(&app);
                                 m.cards.set_vec(
@@ -5612,7 +5618,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                 let (owner, weak) = (owner_hwnd(&app), app.as_weak());
                                 std::thread::spawn(move || {
                                     let Some(path) =
-                                        proxydock::filedlg::save(owner, &tr("Save .conf"), "WireGuard (*.conf)", &name)
+                                        proxydock::filedlg::save(owner, &tr("Save .conf"), &tr("WireGuard config (*.conf)"), &name)
                                     else {
                                         return;
                                     };
@@ -5675,7 +5681,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             "settings" => show_settings(&app, &v["settings"]),
                             "bypass_consent" => open_bypass_consent(&app, &v),
                             "language" => {
-                                set_language(v["language"].as_str().unwrap_or("en"));
+                                proxydock_core::i18n::apply(&v);
                                 apply_fonts(&app, v["language"].as_str().unwrap_or("en"));
                                 labels(&app);
                             }

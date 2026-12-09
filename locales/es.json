@@ -1,8 +1,14 @@
 {
- "\nInbound {value} · {in_msg}": "\nEntrada {value} · {in_msg}",
+ "\nInbound {value} · {in_msg}": {
+  "easy": "\nEntrada {value} · {in_msg}",
+  "prof": "\nInbound {value} · {in_msg}"
+ },
  "  ·  finished at {strftime}": "  ·  terminada a las {strftime}",
  " (applies after restart: {join})": " (se aplica tras reiniciar: {join})",
- " (check the outbound address/port)": " (revisa la dirección/puerto de salida)",
+ " (check the outbound address/port)": {
+  "easy": " (revisa la dirección/puerto de salida)",
+  "prof": " (revisa la dirección/puerto del outbound)"
+ },
  " (default)": " (predeterminado)",
  " copy": " copia",
  " · average {avg:.0f} ms": " · media {avg:.0f} ms",
@@ -21,15 +27,36 @@
  "0 = only when you click 'Update now'": "0 = solo al pulsar «Actualizar ahora»",
  "127.0.0.1 = this PC only, 0.0.0.0 = allow other PCs (check authentication and firewall)": "127.0.0.1 = solo este PC, 0.0.0.0 = permitir otros PC (revisa la autenticación y el firewall)",
  "2022 ciphers use a base64 key - click 'Generate' after changing the cipher": "Los cifrados 2022 usan una clave base64 - pulsa 'Generar' tras cambiar el cifrado",
- "A Block outbound refuses every connection, so there is nothing to check.": "Una salida Bloquear rechaza todas las conexiones, así que no hay nada que comprobar.",
+ "A Block outbound refuses every connection, so there is nothing to check.": {
+  "easy": "Una salida Bloquear rechaza todas las conexiones, así que no hay nada que comprobar.",
+  "prof": "Un outbound Bloquear rechaza todas las conexiones, así que no hay nada que comprobar."
+ },
  "A TUN card captures apps on this PC directly; there is no address for clients": "Una tarjeta TUN captura directamente las apps de este PC; no hay dirección para clientes",
  "A TUN card needs ProxyDock to run as root": "Una tarjeta TUN necesita ejecutar ProxyDock como root",
- "A TUN card takes traffic from apps; another inbound cannot relay into it": "Una tarjeta TUN recibe el tráfico de las apps; otra entrada no puede retransmitir hacia ella",
- "A WireGuard server takes traffic from devices; another inbound cannot relay into it": "Un servidor WireGuard recibe tráfico de dispositivos; otra entrada no puede retransmitir hacia él",
- "A group's members can only be outbound blocks": "Los miembros de un grupo solo pueden ser bloques de salida",
- "A group's members can only be outbound blocks (not another group or Block)": "Los miembros de un grupo solo pueden ser bloques de salida (ni otro grupo ni Bloquear)",
- "A pass-through lane can only go to an outbound block, a router or another pass-through": "Un carril de paso directo solo puede ir a un bloque de salida, un router u otro paso directo",
- "A router rule can only go to an outbound block, another router or a pass-through": "Una regla de router solo puede ir a un bloque de salida, otro router o un paso directo",
+ "A TUN card takes traffic from apps; another inbound cannot relay into it": {
+  "easy": "Una tarjeta TUN recibe el tráfico de las apps; otra entrada no puede retransmitir hacia ella",
+  "prof": "Una tarjeta TUN recibe el tráfico de las apps; otro inbound no puede hacer relay hacia ella"
+ },
+ "A WireGuard server takes traffic from devices; another inbound cannot relay into it": {
+  "easy": "Un servidor WireGuard recibe tráfico de dispositivos; otra entrada no puede retransmitir hacia él",
+  "prof": "Un servidor WireGuard recibe tráfico de dispositivos; otro inbound no puede hacer relay hacia él"
+ },
+ "A group's members can only be outbound blocks": {
+  "easy": "Los miembros de un grupo solo pueden ser bloques de salida",
+  "prof": "Los miembros de un grupo solo pueden ser bloques outbound"
+ },
+ "A group's members can only be outbound blocks (not another group or Block)": {
+  "easy": "Los miembros de un grupo solo pueden ser bloques de salida (ni otro grupo ni Bloquear)",
+  "prof": "Los miembros de un grupo solo pueden ser bloques outbound (ni otro grupo ni Bloquear)"
+ },
+ "A pass-through lane can only go to an outbound block, a router or another pass-through": {
+  "easy": "Un carril de paso directo solo puede ir a un bloque de salida, un router u otro paso directo",
+  "prof": "Un carril de relay solo puede ir a un bloque outbound, un router u otro relay"
+ },
+ "A router rule can only go to an outbound block, another router or a pass-through": {
+  "easy": "Una regla de router solo puede ir a un bloque de salida, otro router o un paso directo",
+  "prof": "Una regla de router solo puede ir a un bloque outbound, otro router o un relay"
+ },
  "About": "Acerca de",
  "Account": "Cuenta",
  "Active TCP connections": "Conexiones TCP activas",
@@ -41,9 +68,18 @@
  "Add an output lane": "Añadir un carril de salida",
  "Add condition": "Añadir condición",
  "Add device": "Añadir dispositivo",
- "Add inbound": "Añadir entrada",
- "Add outbound": "Añadir salida",
- "Add router": "Añadir enrutador",
+ "Add inbound": {
+  "easy": "Añadir entrada",
+  "prof": "Añadir inbound"
+ },
+ "Add outbound": {
+  "easy": "Añadir salida",
+  "prof": "Añadir outbound"
+ },
+ "Add router": {
+  "easy": "Añadir enrutador",
+  "prof": "Añadir router"
+ },
  "Add rule": "Añadir regla",
  "Added": "Añadido",
  "Added the external block rule": "Regla de bloqueo externo añadida",
@@ -113,7 +149,10 @@
  "Check for updates at startup": "Buscar actualizaciones al iniciar",
  "Check that the cipher and password match the server (the server does not answer if they are wrong)": "Comprueba que el cifrado y la contraseña coinciden con el servidor (si no, el servidor no responde)",
  "Check the Hysteria2 password": "Revisa la contraseña de Hysteria2",
- "Check the upstream proxy username/password": "Revisa el usuario/contraseña del proxy superior",
+ "Check the upstream proxy username/password": {
+  "easy": "Revisa el usuario/contraseña del proxy superior",
+  "prof": "Revisa el usuario/contraseña del proxy upstream"
+ },
  "Checking for updates…": "Buscando actualizaciones…",
  "Checking…": "Comprobando…",
  "China": "China",
@@ -133,14 +172,26 @@
  "Comma separated · * = all · *.example.com = including subdomains": "Separados por comas · * = todos · *.example.com = con subdominios",
  "Command not supported": "Comando no admitido",
  "Condition": "Condición",
- "Congestion control · UDP relay": "Control de congestión · retransmisión UDP",
+ "Congestion control · UDP relay": {
+  "easy": "Control de congestión · retransmisión UDP",
+  "prof": "Control de congestión · relay UDP"
+ },
  "Connect": "Conexión",
- "Connect at least one outbound block to the group's 'members' output": "Conecta al menos un bloque de salida a la salida «miembros» del grupo",
+ "Connect at least one outbound block to the group's 'members' output": {
+  "easy": "Conecta al menos un bloque de salida a la salida «miembros» del grupo",
+  "prof": "Conecta al menos un bloque outbound a la salida «miembros» del grupo"
+ },
  "Connect from this IP of the PC (choose a network card / VPN). Empty = automatic": "Conectar desde esta IP del PC (elige una tarjeta de red / VPN). Vacío = automático",
  "Connect to": "Conectar a",
- "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": "Conectar a este servidor a través de otro bloque de salida (p. ej. un túnel a través del proxy de la empresa). También se puede cambiar en el lienzo.",
+ "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": {
+  "easy": "Conectar a este servidor a través de otro bloque de salida (p. ej. un túnel a través del proxy de la empresa). También se puede cambiar en el lienzo.",
+  "prof": "Conectar a este servidor a través de otro bloque outbound (p. ej. un túnel a través del proxy de la empresa). También se puede cambiar en el lienzo."
+ },
  "Connected · {note}": "Conectado · {note}",
- "Connecting through the outbound…": "Conectando a través de la salida…",
+ "Connecting through the outbound…": {
+  "easy": "Conectando a través de la salida…",
+  "prof": "Conectando a través del outbound…"
+ },
  "Connecting…": "Conectando…",
  "Connection check ": "Comprobación de conexión ",
  "Connection failures": "Fallos de conexión",
@@ -162,7 +213,10 @@
  "Could not create the check connection": "No se pudo crear la conexión de comprobación",
  "Could not create the test connection": "No se pudo crear la conexión de prueba",
  "Could not download the subscription: {e}": "No se pudo descargar la suscripción: {e}",
- "Could not download {kind} '{name}' for a router rule: {e}": "No se pudo descargar {kind} '{name}' para una regla de enrutador: {e}",
+ "Could not download {kind} '{name}' for a router rule: {e}": {
+  "easy": "No se pudo descargar {kind} '{name}' para una regla de enrutador: {e}",
+  "prof": "No se pudo descargar {kind} '{name}' para una regla de router: {e}"
+ },
  "Could not reach GitHub: {e}": "No se pudo conectar con GitHub: {e}",
  "Could not read the certificate/key: {e}": "No se pudo leer el certificado/la clave: {e}",
  "Could not read the certificate: {e}": "No se pudo leer el certificado: {e}",
@@ -175,12 +229,18 @@
  "Country": "País",
  "Created block '{name}'": "Bloque '{name}' creado",
  "Created proxy '{name}'": "Proxy '{name}' creado",
- "Creates and runs proxies from inbound and outbound blocks.": "Crea y ejecuta proxies a partir de bloques de entrada y de salida.",
+ "Creates and runs proxies from inbound and outbound blocks.": {
+  "easy": "Crea y ejecuta proxies a partir de bloques de entrada y de salida.",
+  "prof": "Crea y ejecuta proxies a partir de bloques inbound y outbound."
+ },
  "Custom colour…": "Color personalizado…",
  "DNS from the file is not used (domains are resolved by ProxyDock)": "No se usa el DNS del archivo (ProxyDock resuelve los dominios)",
  "DNS server": "Servidor DNS",
  "DNS server: use an address like 1.1.1.1, tls://dns.google or https://cloudflare-dns.com/dns-query": "Servidor DNS: usa una dirección como 1.1.1.1, tls://dns.google o https://cloudflare-dns.com/dns-query",
- "DNS through the outbound": "DNS por la salida",
+ "DNS through the outbound": {
+  "easy": "DNS por la salida",
+  "prof": "DNS por el outbound"
+ },
  "Dark": "Oscuro",
  "Default": "Predeterminado",
  "Default SOCKS5": "SOCKS5 predeterminado",
@@ -209,7 +269,10 @@
  "Downloaded and verified (SHA-256): {path}": "Descargado y verificado (SHA-256): {path}",
  "Downloading the update": "Descargando la actualización",
  "Downloading {name}": "Descargando {name}",
- "Downloads the newest sing-box release from GitHub (checked once a day, SHA-256 verified) and runs it instead of the bundled version. Pre-releases can have bugs or change behaviour. Certificate pinning needs sing-box 1.15 or later.": "Descarga la versión más reciente de sing-box desde GitHub (se comprueba una vez al día, verificada con SHA-256) y la ejecuta en lugar de la incluida. Las versiones preliminares pueden tener errores o cambiar de comportamiento. Fijar el certificado requiere sing-box 1.15 o posterior.",
+ "Downloads the newest sing-box release from GitHub (checked once a day, SHA-256 verified) and runs it instead of the bundled version. Pre-releases can have bugs or change behaviour. Certificate pinning needs sing-box 1.15 or later.": {
+  "easy": "Descarga la versión más reciente de sing-box desde GitHub (se comprueba una vez al día, verificada con SHA-256) y la ejecuta en lugar de la incluida. Las versiones preliminares pueden tener errores o cambiar de comportamiento. Fijar el certificado requiere sing-box 1.15 o posterior.",
+  "prof": "Descarga la versión más reciente de sing-box desde GitHub (se comprueba una vez al día, verificada con SHA-256) y la ejecuta en lugar de la incluida. Las versiones preliminares pueden tener errores o cambiar de comportamiento. El pinning de certificados requiere sing-box 1.15 o posterior."
+ },
  "Duplicate": "Duplicar",
  "Each member is measured by loading this address through it": "Cada miembro se mide cargando esta dirección a través de él",
  "Each phone or PC gets its own key. Copy or save its config and import it in the WireGuard app on that device": "Cada teléfono o PC tiene su propia clave. Copia o guarda su configuración e impórtala en la aplicación WireGuard de ese dispositivo",
@@ -225,21 +288,33 @@
  "Enter a username and password to enable authentication (255 bytes max each)": "Introduce un usuario y una contraseña para activar la autenticación (máx. 255 bytes cada uno)",
  "Enter at least one (* allows all)": "Introduce al menos uno (* permite todo)",
  "Enter the Shadowsocks password": "Introduce la contraseña de Shadowsocks",
- "Enter the outbound Hysteria2 password": "Introduce la contraseña de Hysteria2 de salida",
- "Enter the outbound server address and port": "Introduce la dirección y el puerto del servidor de salida",
+ "Enter the outbound Hysteria2 password": {
+  "easy": "Introduce la contraseña de Hysteria2 de salida",
+  "prof": "Introduce la contraseña de Hysteria2 del outbound"
+ },
+ "Enter the outbound server address and port": {
+  "easy": "Introduce la dirección y el puerto del servidor de salida",
+  "prof": "Introduce la dirección y el puerto del servidor del outbound"
+ },
  "Enter the output block's title": "Escribe el título del bloque de salida",
  "Enter the password": "Escribe la contraseña",
  "Enter the server address and port first": "Escribe primero la dirección y el puerto del servidor",
  "Enter the subscription address (https://...)": "Escribe la dirección de la suscripción (https://...)",
  "Enter the user UUID (e.g. 0b5b8d9e-...)": "Escribe el UUID de usuario (p. ej. 0b5b8d9e-...)",
  "Errors & warnings": "Errores y avisos",
- "Every connection to this port goes to this address, through the outbound below (e.g. a remote desktop or SSH server behind the VPN)": "Toda conexión a este puerto va a esta dirección, a través de la salida de abajo (p. ej. un escritorio remoto o un servidor SSH tras la VPN)",
+ "Every connection to this port goes to this address, through the outbound below (e.g. a remote desktop or SSH server behind the VPN)": {
+  "easy": "Toda conexión a este puerto va a esta dirección, a través de la salida de abajo (p. ej. un escritorio remoto o un servidor SSH tras la VPN)",
+  "prof": "Toda conexión a este puerto va a esta dirección, a través del outbound de abajo (p. ej. un escritorio remoto o un servidor SSH tras la VPN)"
+ },
  "Experimental": "Experimental",
  "Exposed without authentication": "Expuesto sin autenticación",
  "Failed to run (error {err})": "Error al ejecutar (error {err})",
  "Failed to save settings: {e}": "Error al guardar la configuración: {e}",
  "Failed · {error}": "Error · {error}",
- "Failover in order": "Conmutación en orden",
+ "Failover in order": {
+  "easy": "Conmutación en orden",
+  "prof": "Failover en orden"
+ },
  "Fake-IP DNS": "DNS Fake-IP",
  "Fastest": "El más rápido",
  "Fastest automatically": "El más rápido automáticamente",
@@ -286,7 +361,10 @@
  "Hide startup notification  ·  {value}": "Ocultar notificación de inicio  ·  {value}",
  "Hide startup notification {value}": "Ocultar notificación de inicio {value}",
  "Host unreachable": "Host inaccesible",
- "Host unreachable (DNS / route / upstream proxy)": "Host inaccesible (DNS / ruta / proxy superior)",
+ "Host unreachable (DNS / route / upstream proxy)": {
+  "easy": "Host inaccesible (DNS / ruta / proxy superior)",
+  "prof": "Host inaccesible (DNS / ruta / proxy upstream)"
+ },
  "How sing-box handles the captured packets. Try another one if some apps misbehave": "Cómo procesa sing-box los paquetes capturados. Prueba otra opción si alguna app falla",
  "How to use": "Cómo se usa",
  "Hysteria2 apps on other devices connect to it (QUIC)": "Las aplicaciones Hysteria2 de otros dispositivos se conectan a él (QUIC)",
@@ -294,23 +372,44 @@
  "Hysteria2 password": "Contraseña de Hysteria2",
  "Hysteria2 server": "Servidor Hysteria2",
  "Hysteria2 tunnel": "Túnel Hysteria2",
- "Hysteria2 uses QUIC (UDP), so it cannot go through another outbound": "Hysteria2 usa QUIC (UDP), así que no puede pasar por otra salida",
- "IF (one condition: then / else)": "IF (una condición: entonces / si no)",
+ "Hysteria2 uses QUIC (UDP), so it cannot go through another outbound": {
+  "easy": "Hysteria2 usa QUIC (UDP), así que no puede pasar por otra salida",
+  "prof": "Hysteria2 usa QUIC (UDP), así que no puede pasar por otro outbound"
+ },
+ "IF (one condition: then / else)": {
+  "easy": "IF (una condición: entonces / si no)",
+  "prof": "IF (una condición: then / else)"
+ },
  "IF {name}": "IF {name}",
  "IF: add at least one condition": "IF: añade al menos una condición",
- "IF: choose where 'then' goes": "IF: elige adónde va «entonces»",
+ "IF: choose where 'then' goes": {
+  "easy": "IF: elige adónde va «entonces»",
+  "prof": "IF: elige adónde va «then»"
+ },
  "IP / range": "IP / rango",
  "Idle timeout (s)": "Tiempo de inactividad (s)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "Si se detiene solo o no arranca (el motor se cierra, puerto ocupado), reintentar a los 3 s y luego con menos frecuencia, hasta una vez por minuto",
  "If set, only a certificate with this fingerprint is accepted": "Si se indica, solo se acepta un certificado con esta huella",
- "If the server uses a self-signed certificate, turn off 'Verify server certificate' or pin its fingerprint": "Si el servidor usa un certificado autofirmado, desactiva 'Verificar certificado del servidor' o fija su huella",
+ "If the server uses a self-signed certificate, turn off 'Verify server certificate' or pin its fingerprint": {
+  "easy": "Si el servidor usa un certificado autofirmado, desactiva 'Verificar certificado del servidor' o fija su huella",
+  "prof": "Si el servidor usa un certificado autofirmado, desactiva 'Verificar certificado del servidor' o haz pinning de su huella"
+ },
  "Import .conf…": "Importar .conf…",
  "Imported": "Importado",
  "Imported settings from the previous version ({old_dir}) - {len} proxies": "Configuración de la versión anterior importada ({old_dir}) - {len} proxies",
  "In use: {name} ({server})": "En uso: {name} ({server})",
- "Inbound": "Entrada",
- "Inbound (how this PC accepts connections)": "Entrada (cómo acepta conexiones este PC)",
- "Inbound: {e}": "Entrada: {e}",
+ "Inbound": {
+  "easy": "Entrada",
+  "prof": "Inbound"
+ },
+ "Inbound (how this PC accepts connections)": {
+  "easy": "Entrada (cómo acepta conexiones este PC)",
+  "prof": "Inbound (cómo acepta conexiones este PC)"
+ },
+ "Inbound: {e}": {
+  "easy": "Entrada: {e}",
+  "prof": "Inbound: {e}"
+ },
  "India": "India",
  "Indigo": "Índigo",
  "Info": "Información",
@@ -320,7 +419,10 @@
  "Install": "Instalar",
  "Install the update?": "¿Instalar la actualización?",
  "Installed version: {version}": "Versión instalada: {version}",
- "Invalid inbound port": "Puerto de entrada no válido",
+ "Invalid inbound port": {
+  "easy": "Puerto de entrada no válido",
+  "prof": "Puerto de inbound no válido"
+ },
  "Invalid {kind} name: {name}": "Nombre de {kind} no válido: {name}",
  "Japan": "Japón",
  "Keepalive 0 = off. 25 helps behind NAT": "Keepalive 0 = desactivado. 25 ayuda detrás de NAT",
@@ -349,7 +451,10 @@
  "Local settings (uncheck to use a value just for this proxy)": "Configuración local (desmarca para usar un valor propio de este proxy)",
  "Local → Hysteria2 tunnel": "Local → túnel Hysteria2",
  "Local → Shadowsocks tunnel": "Local → túnel Shadowsocks",
- "Local → upstream proxy": "Local → proxy superior",
+ "Local → upstream proxy": {
+  "easy": "Local → proxy superior",
+  "prof": "Local → proxy upstream"
+ },
  "Log connection close details": "Registrar detalles de cierre",
  "Log connections": "Registrar conexiones",
  "Log font": "Fuente del registro",
@@ -371,12 +476,21 @@
  "Name": "Nombre",
  "Names in the certificate: {names}": "Nombres del certificado: {names}",
  "Network interface": "Interfaz de red",
- "Network stack": "Pila de red",
+ "Network stack": {
+  "easy": "Pila de red",
+  "prof": "Stack de red"
+ },
  "Network unreachable": "Red inaccesible",
- "New outbound": "Nueva salida",
+ "New outbound": {
+  "easy": "Nueva salida",
+  "prof": "Nuevo outbound"
+ },
  "New proxy": "Nuevo proxy",
  "No internet route": "Sin ruta a Internet",
- "No outbound blocks.": "No hay bloques de salida.",
+ "No outbound blocks.": {
+  "easy": "No hay bloques de salida.",
+  "prof": "No hay bloques outbound."
+ },
  "No proxies yet. Create one with 'New proxy'.": "Aún no hay proxies. Crea uno con 'Nuevo proxy'.",
  "No proxy is running": "No hay ningún proxy en marcha",
  "No proxy is running. Start one on the Proxies page first.": "No hay ningún proxy en ejecución. Inicia uno primero en la página Proxies.",
@@ -390,7 +504,10 @@
  "Not a WireGuard client config (needs [Interface] PrivateKey and a [Peer] with PublicKey and Endpoint)": "No es una configuración de cliente WireGuard (necesita [Interface] PrivateKey y un [Peer] con PublicKey y Endpoint)",
  "Not an HTTP response": "No es una respuesta HTTP",
  "Not connected - the PC uses its own settings": "Sin conectar - el PC usa su propia configuración",
- "Not connected to an outbound - connect it on the canvas or choose one in the editor": "No está conectada a una salida - conéctala en el lienzo o elige una en el editor",
+ "Not connected to an outbound - connect it on the canvas or choose one in the editor": {
+  "easy": "No está conectada a una salida - conéctala en el lienzo o elige una en el editor",
+  "prof": "No está conectada a un outbound - conéctala en el lienzo o elige uno en el editor"
+ },
  "Not found": "No encontrado",
  "Not running as administrator: {e}": "Ejecutándose sin permisos de administrador: {e}",
  "Nothing can go through a group; make the block a member of the group instead": "Nada puede pasar por un grupo; haz que el bloque sea miembro del grupo",
@@ -407,12 +524,30 @@
  "Open the release page": "Abrir la página de la versión",
  "Open window": "Abrir ventana",
  "Orange": "Naranja",
- "Outbound": "Salida",
- "Outbound OK · {site} replied {value} · connect {ms} · total {ms2}": "Salida correcta · {site} respondió {value} · conexión {ms} · total {ms2}",
- "Outbound block": "Bloque de salida",
- "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": "Bloques de salida que usa este grupo, el de arriba primero. También puedes conectarlos en el lienzo desde la salida «miembros» del grupo.",
- "Outbound failed · {value}": "Error en la salida · {value}",
- "Outbound: {e}": "Salida: {e}",
+ "Outbound": {
+  "easy": "Salida",
+  "prof": "Outbound"
+ },
+ "Outbound OK · {site} replied {value} · connect {ms} · total {ms2}": {
+  "easy": "Salida correcta · {site} respondió {value} · conexión {ms} · total {ms2}",
+  "prof": "Outbound correcto · {site} respondió {value} · conexión {ms} · total {ms2}"
+ },
+ "Outbound block": {
+  "easy": "Bloque de salida",
+  "prof": "Bloque outbound"
+ },
+ "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": {
+  "easy": "Bloques de salida que usa este grupo, el de arriba primero. También puedes conectarlos en el lienzo desde la salida «miembros» del grupo.",
+  "prof": "Bloques outbound que usa este grupo, el de arriba primero. También puedes conectarlos en el lienzo desde la salida «miembros» del grupo."
+ },
+ "Outbound failed · {value}": {
+  "easy": "Error en la salida · {value}",
+  "prof": "Error en el outbound · {value}"
+ },
+ "Outbound: {e}": {
+  "easy": "Salida: {e}",
+  "prof": "Outbound: {e}"
+ },
  "Output block title": "Título del bloque de salida",
  "Output {n}": "Salida {n}",
  "Outputs": "Salidas",
@@ -420,23 +555,41 @@
  "PC proxy: {name} - turn off": "Proxy del PC: {name} - desactivar",
  "PEM format. If empty, a self-signed certificate is generated (clients must skip certificate verification)": "Formato PEM. Si está vacío, se genera un certificado autofirmado (los clientes deben omitir la verificación del certificado)",
  "Pair number": "Número de par",
- "Pass-through": "Paso directo",
- "Pass-through (tidy up the wiring)": "Paso directo (ordenar el cableado)",
+ "Pass-through": {
+  "easy": "Paso directo",
+  "prof": "Relay"
+ },
+ "Pass-through (tidy up the wiring)": {
+  "easy": "Paso directo (ordenar el cableado)",
+  "prof": "Relay (ordenar el cableado)"
+ },
  "Password": "Contraseña",
  "Paste share link": "Pegar enlace compartido",
  "Per exit": "Por salida",
  "Per proxy": "Por proxy",
  "Permission denied (ports below 1024 need administrator rights).": "Permiso denegado (los puertos inferiores a 1024 requieren permisos de administrador).",
  "Pick a server": "Elegir un servidor",
- "Pin certificate fingerprint": "Fijar huella del certificado",
+ "Pin certificate fingerprint": {
+  "easy": "Fijar huella del certificado",
+  "prof": "Pinning de la huella del certificado"
+ },
  "Pink": "Rosa",
  "Please fix first": "Corrígelo primero",
  "Port forward": "Reenvío de puertos",
  "Port forward: choose TCP, UDP or both": "Reenvío de puertos: elige TCP, UDP o ambos",
  "Port forward: enter the destination address and port": "Reenvío de puertos: escribe la dirección y el puerto de destino",
- "Port hopping · interval (s)": "Salto de puertos · intervalo (s)",
- "Port hopping: the interval must be 5 to 3600 seconds": "Salto de puertos: el intervalo debe ser de 5 a 3600 segundos",
- "Port hopping: use ports or ranges like 20000-30000 or 443,5000-6000": "Salto de puertos: usa puertos o rangos como 20000-30000 o 443,5000-6000",
+ "Port hopping · interval (s)": {
+  "easy": "Salto de puertos · intervalo (s)",
+  "prof": "Port hopping · intervalo (s)"
+ },
+ "Port hopping: the interval must be 5 to 3600 seconds": {
+  "easy": "Salto de puertos: el intervalo debe ser de 5 a 3600 segundos",
+  "prof": "Port hopping: el intervalo debe ser de 5 a 3600 segundos"
+ },
+ "Port hopping: use ports or ranges like 20000-30000 or 443,5000-6000": {
+  "easy": "Salto de puertos: usa puertos o rangos como 20000-30000 o 443,5000-6000",
+  "prof": "Port hopping: usa puertos o rangos como 20000-30000 o 443,5000-6000"
+ },
  "Port {port}": "Puerto {port}",
  "Port {port} ": "Puerto {port} ",
  "Port {port} available": "Puerto {port} disponible",
@@ -478,7 +631,10 @@
  "Refresh the list": "Actualizar la lista",
  "Refuse connections to loopback and private IPs": "Rechazar conexiones a loopback e IP privadas",
  "Refuses connections to loopback, private and link-local addresses": "Rechaza conexiones a direcciones loopback, privadas y de enlace local",
- "Refuses every connection (use it as a router target)": "Rechaza todas las conexiones (úsalo como destino de enrutador)",
+ "Refuses every connection (use it as a router target)": {
+  "easy": "Rechaza todas las conexiones (úsalo como destino de enrutador)",
+  "prof": "Rechaza todas las conexiones (úsalo como destino de router)"
+ },
  "Region": "Región",
  "Releases": "Versiones",
  "Remove": "Quitar",
@@ -497,7 +653,10 @@
  "Result": "Resultado",
  "Routed (wire lanes freely)": "Enrutado (cablear carriles libremente)",
  "Router (several rules)": "Router (varias reglas)",
- "Router {name}": "Enrutador {name}",
+ "Router {name}": {
+  "easy": "Enrutador {name}",
+  "prof": "Router {name}"
+ },
  "Routers": "Routers",
  "Rule '{name}': '{value}' is not a Geosite category name": "Regla '{name}': '{value}' no es un nombre de categoría Geosite",
  "Rule '{name}': '{value}' is not a country code (e.g. kr)": "Regla '{name}': '{value}' no es un código de país (p. ej. kr)",
@@ -580,8 +739,14 @@
  "Succeeded {len} / {len2}": "Correctos {len} / {len2}",
  "Switch '{name}' turned {state}": "Interruptor '{name}' {state}",
  "Switch only when another member is at least this much faster (avoids switching back and forth)": "Cambiar solo cuando otro miembro sea más rápido al menos en este valor (evita cambiar de un lado a otro)",
- "Switch: off → else": "Interruptor: apagado → si no",
- "Switch: on → then": "Interruptor: encendido → entonces",
+ "Switch: off → else": {
+  "easy": "Interruptor: apagado → si no",
+  "prof": "Interruptor: apagado → else"
+ },
+ "Switch: on → then": {
+  "easy": "Interruptor: encendido → entonces",
+  "prof": "Interruptor: encendido → then"
+ },
  "Switched off": "Apagado",
  "Switched on": "Encendido",
  "System": "Sistema",
@@ -604,8 +769,14 @@
  "Testing…": "Probando…",
  "Testing… {done}/{total}": "Midiendo… {done}/{total}",
  "Testing… {len} / {len2}": "Probando… {len} / {len2}",
- "Tests the current, unsaved settings: connects to an HTTPS site through the outbound and checks that the inbound port can be opened (including the certificate).": "Prueba la configuración actual sin guardar: se conecta a un sitio HTTPS a través de la salida y comprueba que se puede abrir el puerto de entrada (incluido el certificado).",
- "Tests the current, unsaved settings: connects to an HTTPS site through this outbound.": "Prueba la configuración actual sin guardar: se conecta a un sitio HTTPS a través de esta salida.",
+ "Tests the current, unsaved settings: connects to an HTTPS site through the outbound and checks that the inbound port can be opened (including the certificate).": {
+  "easy": "Prueba la configuración actual sin guardar: se conecta a un sitio HTTPS a través de la salida y comprueba que se puede abrir el puerto de entrada (incluido el certificado).",
+  "prof": "Prueba la configuración actual sin guardar: se conecta a un sitio HTTPS a través del outbound y comprueba que se puede abrir el puerto del inbound (incluido el certificado)."
+ },
+ "Tests the current, unsaved settings: connects to an HTTPS site through this outbound.": {
+  "easy": "Prueba la configuración actual sin guardar: se conecta a un sitio HTTPS a través de esta salida.",
+  "prof": "Prueba la configuración actual sin guardar: se conecta a un sitio HTTPS a través de este outbound."
+ },
  "Text size": "Tamaño del texto",
  "The 2022 key must be {key_len} bytes (currently {len} bytes)": "La clave 2022 debe tener {key_len} bytes (ahora tiene {len} bytes)",
  "The 2022 password must be a base64 key (use the 'Generate' button)": "La contraseña 2022 debe ser una clave base64 (usa el botón 'Generar')",
@@ -619,12 +790,18 @@
  "The Shadowsocks password must be at least 8 characters": "La contraseña de Shadowsocks debe tener al menos 8 caracteres",
  "The administrator helper did not connect": "El asistente de administrador no se conectó",
  "The administrator permission request was cancelled.": "Se canceló la solicitud de permisos de administrador.",
- "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)": "Las consultas de nombres de la propia tarjeta van por su túnel o proxy superior en lugar de salir directamente de este PC (requiere un servidor DNS arriba)",
+ "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)": {
+  "easy": "Las consultas de nombres de la propia tarjeta van por su túnel o proxy superior en lugar de salir directamente de este PC (requiere un servidor DNS arriba)",
+  "prof": "Las consultas de nombres de la propia tarjeta van por su túnel o proxy upstream en lugar de salir directamente de este PC (requiere un servidor DNS arriba)"
+ },
  "The certificate has no DNS name": "El certificado no tiene nombre DNS",
  "The disk image opens. Quit ProxyDock, then drag ProxyDock into Applications to replace the old version.": "Se abre la imagen de disco. Cierra ProxyDock y arrastra ProxyDock a Aplicaciones para sustituir la versión anterior.",
  "The downloaded file is damaged or was changed (its SHA-256 does not match)": "El archivo descargado está dañado o fue modificado (su SHA-256 no coincide)",
  "The file has {count} peers; only the first is used": "El archivo tiene {count} peers; solo se usa el primero",
- "The inbound address must be an IP (e.g. 127.0.0.1, 0.0.0.0, ::)": "La dirección de entrada debe ser una IP (p. ej. 127.0.0.1, 0.0.0.0, ::)",
+ "The inbound address must be an IP (e.g. 127.0.0.1, 0.0.0.0, ::)": {
+  "easy": "La dirección de entrada debe ser una IP (p. ej. 127.0.0.1, 0.0.0.0, ::)",
+  "prof": "La dirección del inbound debe ser una IP (p. ej. 127.0.0.1, 0.0.0.0, ::)"
+ },
  "The link has no valid server address and port": "El enlace no tiene una dirección y un puerto de servidor válidos",
  "The links would go round in a circle": "Las conexiones darían una vuelta en círculo",
  "The name above is the input block's title.": "El nombre de arriba es el título del bloque de entrada.",
@@ -633,7 +810,10 @@
  "The proxy chain loops: ": "La cadena de proxies forma un bucle: ",
  "The proxy closed the connection": "El proxy cerró la conexión",
  "The response from GitHub is too large": "La respuesta de GitHub es demasiado grande",
- "The routers point at each other in a loop": "Los enrutadores se apuntan entre sí en un bucle",
+ "The routers point at each other in a loop": {
+  "easy": "Los enrutadores se apuntan entre sí en un bucle",
+  "prof": "Los routers se apuntan entre sí en un bucle"
+ },
  "The server sent no certificate": "El servidor no envió ningún certificado",
  "The server's public key and short ID. SNI = the site the server imitates": "Clave pública y short ID del servidor. SNI = el sitio que imita el servidor",
  "The source address must be an IP of this PC": "La dirección de origen debe ser una IP de este PC",
@@ -662,7 +842,10 @@
  "Tunnel network · address for devices": "Red del túnel · dirección para dispositivos",
  "Turn block off": "Desactivar bloqueo",
  "Turn block on": "Activar bloqueo",
- "Turn off for servers with self-signed certificates (pinning the fingerprint is recommended)": "Desactívalo para servidores con certificado autofirmado (se recomienda fijar la huella)",
+ "Turn off for servers with self-signed certificates (pinning the fingerprint is recommended)": {
+  "easy": "Desactívalo para servidores con certificado autofirmado (se recomienda fijar la huella)",
+  "prof": "Desactívalo para servidores con certificado autofirmado (se recomienda hacer pinning de la huella)"
+ },
  "Type": "Tipo",
  "UI font": "Fuente de la interfaz",
  "UK": "Reino Unido",
@@ -684,7 +867,10 @@
  "Upload": "Subida",
  "Upload/download amount, duration and reason when a connection ends": "Cantidad subida/bajada, duración y motivo al terminar una conexión",
  "Upper limit per client. 0 = no limit": "Límite por cliente. 0 = sin límite",
- "Upstream proxy account": "Cuenta del proxy superior",
+ "Upstream proxy account": {
+  "easy": "Cuenta del proxy superior",
+  "prof": "Cuenta del proxy upstream"
+ },
  "Use as the PC proxy": "Usar como proxy del PC",
  "Use global": "Usar global",
  "Use member": "Usar miembro",
@@ -712,9 +898,15 @@
  "Waiting…": "Esperando…",
  "When off, successful connections are not logged (errors always are)": "Desactivado: no se registran las conexiones correctas (los errores siempre)",
  "When off, the app keeps running in the tray after X": "Desactivado: la aplicación sigue en la bandeja tras pulsar X",
- "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": "Adónde envía su tráfico esta entrada. Elegir otra entrada lo retransmite a ella. También se puede cambiar en el lienzo.",
+ "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": {
+  "easy": "Adónde envía su tráfico esta entrada. Elegir otra entrada lo retransmite a ella. También se puede cambiar en el lienzo.",
+  "prof": "Adónde envía su tráfico este inbound. Elegir otro inbound hace relay hacia él. También se puede cambiar en el lienzo."
+ },
  "Windows Firewall": "Firewall de Windows",
- "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": "Windows solo puede usar una entrada HTTP (o SOCKS4) como proxy del sistema - añade una entrada HTTP para el PC",
+ "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": {
+  "easy": "Windows solo puede usar una entrada HTTP (o SOCKS4) como proxy del sistema - añade una entrada HTTP para el PC",
+  "prof": "Windows solo puede usar un inbound HTTP (o SOCKS4) como proxy del sistema - añade un inbound HTTP para el PC"
+ },
  "Windows only for now": "Solo Windows por ahora",
  "WireGuard config (*.conf);;All files (*)": "Configuración WireGuard (*.conf);;Todos los archivos (*)",
  "WireGuard server: '{name}' has no valid public key": "Servidor WireGuard: '{name}' no tiene una clave pública válida",
@@ -744,17 +936,29 @@
  "available": "disponible",
  "blocked (temporarily banned IP)": "bloqueado (IP bloqueada temporalmente)",
  "blocked (this proxy's own port)": "bloqueado (puerto propio de este proxy)",
- "blocked by router rule '{name}'": "bloqueado por la regla de enrutador '{name}'",
+ "blocked by router rule '{name}'": {
+  "easy": "bloqueado por la regla de enrutador '{name}'",
+  "prof": "bloqueado por la regla de router '{name}'"
+ },
  "cancelled": "cancelado",
- "certificate pinning needs sing-box 1.15 or later": "fijar el certificado requiere sing-box 1.15 o posterior",
+ "certificate pinning needs sing-box 1.15 or later": {
+  "easy": "fijar el certificado requiere sing-box 1.15 o posterior",
+  "prof": "el pinning de certificados requiere sing-box 1.15 o posterior"
+ },
  "default": "predeterminado",
  "default: {name}": "predeterminado: {name}",
- "else": "si no",
+ "else": {
+  "easy": "si no",
+  "prof": "else"
+ },
  "error": "error",
  "failed": "fallida",
  "idle timeout": "tiempo de inactividad agotado",
  "in": "entrada",
- "inbound": "entrada",
+ "inbound": {
+  "easy": "entrada",
+  "prof": "inbound"
+ },
  "max {fmt_rate}": "máx. {fmt_rate}",
  "members": "miembros",
  "mixed (recommended)": "mixed (recomendado)",
@@ -769,13 +973,22 @@
  "off": "apagado",
  "on": "encendido",
  "out": "salida",
- "outbound": "salida",
+ "outbound": {
+  "easy": "salida",
+  "prof": "outbound"
+ },
  "partner deleted": "pareja eliminada",
  "previous settings": "configuración anterior",
  "private address {host}": "dirección privada {host}",
  "problem": "problema",
- "relay in": "entrada de relé",
- "relay → {name}": "relé → {name}",
+ "relay in": {
+  "easy": "entrada de relé",
+  "prof": "inbound de relay"
+ },
+ "relay → {name}": {
+  "easy": "relé → {name}",
+  "prof": "relay → {name}"
+ },
  "server not set": "servidor sin configurar",
  "sing-box did not start in time": "sing-box no se inició a tiempo",
  "sing-box exited (code {code})": "sing-box se cerró (código {code})",
@@ -784,8 +997,14 @@
  "the chosen network interface does not exist (renamed or removed?)": "la interfaz de red elegida no existe (¿renombrada o eliminada?)",
  "the chosen network interface may be disconnected": "puede que la interfaz de red elegida esté desconectada",
  "the file is incomplete": "el archivo está incompleto",
- "then": "entonces",
- "then →": "entonces →",
+ "then": {
+  "easy": "entonces",
+  "prof": "then"
+ },
+ "then →": {
+  "easy": "entonces →",
+  "prof": "then →"
+ },
  "total {fmt_size}": "total {fmt_size}",
  "unavailable": "no disponible",
  "unknown error": "error desconocido",
@@ -847,7 +1066,10 @@
  "This monitor cannot show this colour exactly; it is drawn as the nearest one": "Este monitor no puede mostrar este color con exactitud; se dibuja el más cercano",
  "Theme colour": "Color del tema",
  "Custom": "Personalizado",
- "The system proxy needs an HTTP or SOCKS inbound - add one for the PC": "El proxy del sistema necesita una entrada HTTP o SOCKS: añade una para el PC",
+ "The system proxy needs an HTTP or SOCKS inbound - add one for the PC": {
+  "easy": "El proxy del sistema necesita una entrada HTTP o SOCKS: añade una para el PC",
+  "prof": "El proxy del sistema necesita un inbound HTTP o SOCKS: añade uno para el PC"
+ },
  "This desktop has no system proxy setting ProxyDock can change": "Este escritorio no tiene un ajuste de proxy del sistema que ProxyDock pueda cambiar",
  "No network service found": "No se encontró ningún servicio de red",
  "Administrator permission was not given (the prompt was cancelled)": "No se concedieron permisos de administrador (se canceló la solicitud)",
@@ -912,7 +1134,10 @@
  "Add the VM first": "Añade primero la VM",
  "Direct line: make a VM in Settings > Direct line, then pick it here.": "Línea directa: crea una VM en Ajustes > Línea directa y luego elígela aquí.",
  "Give it a name, then choose its network card and memory below and press Create. Each VM gets its own address.": "Ponle un nombre, elige abajo su tarjeta de red y memoria y pulsa Crear. Cada VM tiene su propia dirección.",
- "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine (Hyper-V) connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": "Envía los bloques elegidos directamente por una tarjeta de red, saltándose una VPN, un TUN o cualquier otra app que tome la red de todo el PC, sin su túnel dividido: una pequeña máquina virtual (Hyper-V) conectada directamente a la tarjeta lleva su tráfico. Crea aquí una VM (tantas como necesites) y elígela por su nombre como interfaz de red de un bloque.",
+ "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine (Hyper-V) connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": {
+  "easy": "Envía los bloques elegidos directamente por una tarjeta de red, saltándose una VPN, un TUN o cualquier otra app que tome la red de todo el PC, sin su túnel dividido: una pequeña máquina virtual (Hyper-V) conectada directamente a la tarjeta lleva su tráfico. Crea aquí una VM (tantas como necesites) y elígela por su nombre como interfaz de red de un bloque.",
+  "prof": "Envía los bloques elegidos directamente por una tarjeta de red, saltándose una VPN, un TUN o cualquier otra app que tome la red de todo el PC, sin su split tunneling: una pequeña máquina virtual (Hyper-V) conectada directamente a la tarjeta lleva su tráfico. Crea aquí una VM (tantas como necesites) y elígela por su nombre como interfaz de red de un bloque."
+ },
  "VM name": "Nombre de la VM",
  "Direct line VMs": "VM de línea directa",
  "Home": "Inicio",
@@ -988,7 +1213,10 @@
  "Empty page (200)": "Página vacía (200)",
  "Status code": "Código de estado",
  "Access denied": "Acceso denegado",
- "Handshake failure": "Fallo de negociación",
+ "Handshake failure": {
+  "easy": "Fallo de negociación",
+  "prof": "Fallo de handshake"
+ },
  "Unrecognized name": "Nombre no reconocido",
  "Internal error": "Error interno",
  "DNS (servers, rules and records for the cards that pass it)": "DNS (servidores, reglas y registros para las tarjetas que lo cruzan)",
@@ -1015,7 +1243,10 @@
  "IPv6 first": "IPv6 primero",
  "Rules": "Reglas",
  "Checked from the top; the first match wins (records come first). Separate several values with commas.": "Se revisan desde arriba; gana la primera que coincide (los registros van antes). Separa varios valores con comas.",
- "Then": "Entonces",
+ "Then": {
+  "easy": "Entonces",
+  "prof": "Then"
+ },
  "Ask a server": "Preguntar a un servidor",
  "Records": "Registros",
  "Fixed answers, like a hosts file (nas.home → 192.168.0.10). *.dev.test takes the names under dev.test. They count for every connection of the card, also through a tunnel.": "Respuestas fijas, como un archivo hosts (nas.home → 192.168.0.10). *.dev.test toma los nombres bajo dev.test. Valen para todas las conexiones de la tarjeta, también por un túnel.",
@@ -1103,10 +1334,19 @@
  "Auto-restart left out: it runs again already": "Reinicio automático omitido: ya vuelve a funcionar",
  "Auto-restart: starting (attempt {n})": "Reinicio automático: iniciando (intento {n})",
  "its name": "su nombre",
- "the inbound": "la entrada",
- "the outbound": "la salida",
+ "the inbound": {
+  "easy": "la entrada",
+  "prof": "el inbound"
+ },
+ "the outbound": {
+  "easy": "la salida",
+  "prof": "el outbound"
+ },
  "its options": "sus opciones",
- "the routing rules": "las reglas de enrutamiento",
+ "the routing rules": {
+  "easy": "las reglas de enrutamiento",
+  "prof": "las reglas de routing"
+ },
  "other settings": "otros ajustes",
  "No saved log files": "No hay archivos de registro guardados",
  "{n} files, {size} (the event log keeps {days} days)": "{n} archivos, {size} (el registro de eventos guarda {days} días)",
@@ -1164,8 +1404,14 @@
  "Hysteria (v1) needs both speeds: 1 to 100000 Mbps": "Hysteria (v1) necesita ambas velocidades: de 1 a 100000 Mbps",
  "Hysteria protocol '{value}' is not supported": "El protocolo de Hysteria «{value}» no es compatible",
  "Hysteria tunnel (v1)": "Túnel Hysteria (v1)",
- "Hysteria uses QUIC (UDP), so it cannot go through another outbound": "Hysteria usa QUIC (UDP), así que no puede pasar por otra salida",
- "ShadowTLS: enter the host it borrows the handshake of (host=...)": "ShadowTLS: indica el host cuyo saludo TLS se toma prestado (host=...)",
+ "Hysteria uses QUIC (UDP), so it cannot go through another outbound": {
+  "easy": "Hysteria usa QUIC (UDP), así que no puede pasar por otra salida",
+  "prof": "Hysteria usa QUIC (UDP), así que no puede pasar por otro outbound"
+ },
+ "ShadowTLS: enter the host it borrows the handshake of (host=...)": {
+  "easy": "ShadowTLS: indica el host cuyo saludo TLS se toma prestado (host=...)",
+  "prof": "ShadowTLS: indica el host cuyo handshake TLS se toma prestado (host=...)"
+ },
  "ShadowTLS: enter the password (password=...)": "ShadowTLS: introduce la contraseña (password=...)",
  "ShadowTLS: the version must be 1, 2 or 3": "ShadowTLS: la versión debe ser 1, 2 o 3",
  "Authentication (auth)": "Autenticación (auth)",
@@ -1239,5 +1485,34 @@
  "Window": "Ventana",
  "How much of what is behind the window shows through it": "Cuánto se ve a través de la ventana lo que hay detrás",
  "Opaque under the mouse": "Opaca bajo el ratón",
- "A see-through window turns fully opaque while the mouse is over it": "Una ventana translúcida se vuelve totalmente opaca mientras el ratón está sobre ella"
+ "A see-through window turns fully opaque while the mouse is over it": "Una ventana translúcida se vuelve totalmente opaca mientras el ratón está sobre ella",
+ "Router": "Router",
+ "WireGuard config (*.conf)": "Configuración WireGuard (*.conf)",
+ "No condition: switched on, everything goes to 'then'; off, to 'else' (a kill switch)": {
+  "easy": "Sin condición: encendido, todo va a «entonces»; apagado, a «si no» (un kill switch)",
+  "prof": "Sin condición: encendido, todo va a «then»; apagado, a «else» (un kill switch)"
+ },
+ "Where traffic goes when no rule matches": "Adónde va el tráfico cuando ninguna regla coincide",
+ "Could not decrypt the saved {field} of '{name}': enter it again": "No se pudo descifrar el {field} guardado de '{name}': vuelve a introducirlo",
+ "Not a number: {value}": "No es un número: {value}",
+ "Not an IP address: {value}": "No es una dirección IP: {value}",
+ "Not an IP range: {value}": "No es un rango de IP: {value}",
+ "Unsupported inbound type: {value}": {
+  "easy": "Tipo de entrada no admitido: {value}",
+  "prof": "Tipo de inbound no admitido: {value}"
+ },
+ "Invalid certificate fingerprint: {value}": "Huella de certificado no válida: {value}",
+ "Unsupported outbound type: {value}": {
+  "easy": "Tipo de salida no admitido: {value}",
+  "prof": "Tipo de outbound no admitido: {value}"
+ },
+ "ShadowTLS needs a host": "ShadowTLS necesita un host",
+ "Unsupported ShadowTLS version": "Versión de ShadowTLS no admitida",
+ "The group has no members": "El grupo no tiene miembros",
+ "Direct line '{name}' is not running": "La línea directa '{name}' no está en marcha",
+ "A required setting is missing: {value}": "Falta un ajuste obligatorio: {value}",
+ "No certificate": "Sin certificado",
+ "The host name has no address": "El nombre de host no tiene dirección",
+ "Technical terms": "Términos técnicos",
+ "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "Los términos de red tal como los escriben las herramientas y los documentos (inbound, outbound, router) en lugar de palabras sencillas"
 }

@@ -31,5 +31,6 @@ panic = "abort"
 slint-node-editor = { path = "vendor/slint-node-editor" }
 # its material menus restyled to the app's M3 colours at desktop size (28px rows, 12px text; widgets/material/
 # menu.slint, styling.slint is-dark), a drawn check mark (widgets/common/menu-base.slint), and
-# menus taller than the window scroll (widgets/common/menus.slint, Palette.window-height)
+# menus taller than the window scroll (widgets/common/menus.slint, Palette.window-height), and Palette.is-dark
+# (color-scheme unknown = the system's light/dark; widgets/material/style-base.slint)
 i-slint-compiler = { path = "vendor/i-slint-compiler" }

@@ -34,7 +34,9 @@ p. ex. un serveur Shadowsocks), et chaque carte s'allume ou s'éteint.
 - **Chaînes** : faire passer une sortie par une autre, ou par Tailscale, une appli VPN ou le Wi-Fi
 - **Proxy système** : utiliser une carte comme proxy système Windows tant qu'elle tourne
 - **Outils du quotidien** : liens de partage, tests de connexion, journaux et statistiques en direct, 8 langues,
-  zone de notification
+  zone de notification, une fenêtre qui peut rester au premier plan ou être transparente
+- **Sauvegardes** : les réglages et les journaux sauvegardés selon un calendrier (les journaux en un tar.xz par jour),
+  conservés autant de jours, de mois ou d'années que vous le choisissez
 - **Ligne directe** : les blocs choisis sortent directement par une carte réseau, en passant outre un VPN, un TUN ou
   toute app qui prend en charge le réseau de tout le PC, sans son split tunneling (Windows : une petite VM Hyper-V ;
   Linux : un espace de noms réseau ; macOS : une petite VM, pas encore essayée), avec un gardien qui rétablit une VM

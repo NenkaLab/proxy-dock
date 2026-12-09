@@ -392,7 +392,7 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
         } else {
             rules.iter().map(|r| s(r, "name").to_string()).chain([tr("Default")]).collect()
         };
-        n.detail = if is_if { "IF".into() } else { "Router".into() };
+        n.detail = if is_if { "IF".into() } else { tr("Router") };
         n.switch = (b.get("switch") == Some(&json!(true))).then(|| b.get("switch_on") == Some(&json!(true)));
         n.conds =
             rules.iter().map(|r| r.get("match").and_then(Value::as_object).is_some_and(|m| !m.is_empty())).collect();

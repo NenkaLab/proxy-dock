@@ -1,8 +1,14 @@
 {
- "\nInbound {value} · {in_msg}": "\n接收端 {value} · {in_msg}",
+ "\nInbound {value} · {in_msg}": {
+  "easy": "\n接收端 {value} · {in_msg}",
+  "prof": "\n入站 {value} · {in_msg}"
+ },
  "  ·  finished at {strftime}": "  ·  {strftime} 完成",
  " (applies after restart: {join})": " (重新啟動後套用: {join})",
- " (check the outbound address/port)": " (請檢查傳出端位址/連接埠)",
+ " (check the outbound address/port)": {
+  "easy": " (請檢查傳出端位址/連接埠)",
+  "prof": " (請檢查出站位址/連接埠)"
+ },
  " (default)": " (預設)",
  " copy": " 複本",
  " · average {avg:.0f} ms": " · 平均 {avg:.0f} ms",
@@ -24,12 +30,24 @@
  "A Block outbound refuses every connection, so there is nothing to check.": "封鎖區塊會拒絕所有連線，因此不需要檢查。",
  "A TUN card captures apps on this PC directly; there is no address for clients": "TUN 卡片直接擷取這台電腦的應用程式，沒有給用戶端用的位址",
  "A TUN card needs ProxyDock to run as root": "TUN 卡片需要以 root 身分執行 ProxyDock",
- "A TUN card takes traffic from apps; another inbound cannot relay into it": "TUN 卡片接收應用程式的流量，其他接收端不能轉送到 TUN",
- "A WireGuard server takes traffic from devices; another inbound cannot relay into it": "WireGuard 伺服器接收裝置的流量; 其他傳入端不能中繼到它",
+ "A TUN card takes traffic from apps; another inbound cannot relay into it": {
+  "easy": "TUN 卡片接收應用程式的流量，其他接收端不能轉送到 TUN",
+  "prof": "TUN 卡片接收應用程式的流量，其他入站不能中繼到 TUN"
+ },
+ "A WireGuard server takes traffic from devices; another inbound cannot relay into it": {
+  "easy": "WireGuard 伺服器接收裝置的流量; 其他傳入端不能中繼到它",
+  "prof": "WireGuard 伺服器接收裝置的流量; 其他入站不能中繼到它"
+ },
  "A group's members can only be outbound blocks": "群組的成員只能是出站區塊",
  "A group's members can only be outbound blocks (not another group or Block)": "群組的成員只能是出站區塊 (不能是其他群組或封鎖)",
- "A pass-through lane can only go to an outbound block, a router or another pass-through": "直通通道只能連接到出站區塊、路由器或其他直通",
- "A router rule can only go to an outbound block, another router or a pass-through": "路由規則只能連接到出站區塊、其他路由器或直通",
+ "A pass-through lane can only go to an outbound block, a router or another pass-through": {
+  "easy": "直通通道只能連接到出站區塊、路由器或其他直通",
+  "prof": "透通通道只能連接到出站區塊、路由器或其他透通"
+ },
+ "A router rule can only go to an outbound block, another router or a pass-through": {
+  "easy": "路由規則只能連接到出站區塊、其他路由器或直通",
+  "prof": "路由規則只能連接到出站區塊、其他路由器或透通"
+ },
  "About": "關於",
  "Account": "帳戶",
  "Active TCP connections": "作用中的 TCP 連線",
@@ -41,9 +59,18 @@
  "Add an output lane": "新增輸出通道",
  "Add condition": "新增條件",
  "Add device": "新增裝置",
- "Add inbound": "新增接收端",
- "Add outbound": "新增傳出端",
- "Add router": "新增路由",
+ "Add inbound": {
+  "easy": "新增接收端",
+  "prof": "新增入站"
+ },
+ "Add outbound": {
+  "easy": "新增傳出端",
+  "prof": "新增出站"
+ },
+ "Add router": {
+  "easy": "新增路由",
+  "prof": "新增路由器"
+ },
  "Add rule": "新增規則",
  "Added": "已新增",
  "Added the external block rule": "已新增外部封鎖規則",
@@ -133,14 +160,23 @@
  "Comma separated · * = all · *.example.com = including subdomains": "以逗號分隔 · * = 全部 · *.example.com = 包括子網域",
  "Command not supported": "不支援的指令",
  "Condition": "條件",
- "Congestion control · UDP relay": "壅塞控制 · UDP 轉送",
+ "Congestion control · UDP relay": {
+  "easy": "壅塞控制 · UDP 轉送",
+  "prof": "壅塞控制 · UDP relay"
+ },
  "Connect": "連線",
  "Connect at least one outbound block to the group's 'members' output": "請把至少一個出站區塊連到群組的「成員」輸出",
  "Connect from this IP of the PC (choose a network card / VPN). Empty = automatic": "從這台電腦的這個 IP 送出 (選擇網路卡 / VPN)。留空 = 自動",
  "Connect to": "連線至",
- "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": "經由另一個傳出端區塊連線至此伺服器 (例如穿過公司代理的通道)。也可以在畫布上變更。",
+ "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": {
+  "easy": "經由另一個傳出端區塊連線至此伺服器 (例如穿過公司代理的通道)。也可以在畫布上變更。",
+  "prof": "經由另一個出站區塊連線至此伺服器 (例如穿過公司代理的隧道)。也可以在畫布上變更。"
+ },
  "Connected · {note}": "已連線 · {note}",
- "Connecting through the outbound…": "正在透過傳出端連線…",
+ "Connecting through the outbound…": {
+  "easy": "正在透過傳出端連線…",
+  "prof": "正在透過出站連線…"
+ },
  "Connecting…": "正在連線…",
  "Connection check ": "檢查連線 ",
  "Connection failures": "連線失敗",
@@ -187,7 +223,10 @@
  "Delete": "刪除",
  "Delete '{name}'? It will be stopped if it is running.": "要刪除 '{name}' 嗎? 如果正在執行將會停止。",
  "Destination port": "目的地連接埠",
- "Destinations sent into the tunnel. 0.0.0.0/0, ::/0 = everything": "送進通道的目的地。0.0.0.0/0, ::/0 = 全部",
+ "Destinations sent into the tunnel. 0.0.0.0/0, ::/0 = everything": {
+  "easy": "送進通道的目的地。0.0.0.0/0, ::/0 = 全部",
+  "prof": "送進隧道的目的地。0.0.0.0/0, ::/0 = 全部"
+ },
  "Details": "詳細資訊",
  "Detect from server": "從伺服器偵測",
  "Device {n}": "裝置 {n}",
@@ -225,15 +264,24 @@
  "Enter a username and password to enable authentication (255 bytes max each)": "要啟用驗證，請輸入使用者名稱和密碼 (各不超過 255 位元組)",
  "Enter at least one (* allows all)": "請至少輸入一項 (* 表示全部允許)",
  "Enter the Shadowsocks password": "請輸入 Shadowsocks 密碼",
- "Enter the outbound Hysteria2 password": "請輸入傳出端 Hysteria2 密碼",
- "Enter the outbound server address and port": "請輸入傳出端伺服器位址和連接埠",
+ "Enter the outbound Hysteria2 password": {
+  "easy": "請輸入傳出端 Hysteria2 密碼",
+  "prof": "請輸入出站 Hysteria2 密碼"
+ },
+ "Enter the outbound server address and port": {
+  "easy": "請輸入傳出端伺服器位址和連接埠",
+  "prof": "請輸入出站伺服器位址和連接埠"
+ },
  "Enter the output block's title": "請輸入輸出區塊標題",
  "Enter the password": "請輸入密碼",
  "Enter the server address and port first": "請先填入伺服器位址與連接埠",
  "Enter the subscription address (https://...)": "請輸入訂閱位址 (https://...)",
  "Enter the user UUID (e.g. 0b5b8d9e-...)": "請輸入使用者 UUID (例如 0b5b8d9e-...)",
  "Errors & warnings": "錯誤與警告",
- "Every connection to this port goes to this address, through the outbound below (e.g. a remote desktop or SSH server behind the VPN)": "到這個連接埠的所有連線都會經下方傳出端轉到這個位址 (例如 VPN 另一端的遠端桌面或 SSH 伺服器)",
+ "Every connection to this port goes to this address, through the outbound below (e.g. a remote desktop or SSH server behind the VPN)": {
+  "easy": "到這個連接埠的所有連線都會經下方傳出端轉到這個位址 (例如 VPN 另一端的遠端桌面或 SSH 伺服器)",
+  "prof": "到這個連接埠的所有連線都會經下方出站轉到這個位址 (例如 VPN 另一端的遠端桌面或 SSH 伺服器)"
+ },
  "Experimental": "實驗性",
  "Exposed without authentication": "將在未經驗證的情況下對外公開",
  "Failed to run (error {err})": "執行失敗 (錯誤 {err})",
@@ -276,7 +324,10 @@
  "Group '{group}' now uses '{name}'": "群組 '{group}' 現在使用 '{name}'",
  "Group: the interval must be 10 to 3600 seconds": "群組: 間隔必須介於 10 到 3600 秒",
  "Group: the test address must start with http:// or https://": "群組: 測試位址必須以 http:// 或 https:// 開頭",
- "Group: the tolerance must be 0 to 5000 ms": "群組: 容許差必須介於 0 到 5000 ms",
+ "Group: the tolerance must be 0 to 5000 ms": {
+  "easy": "群組: 容許差必須介於 0 到 5000 ms",
+  "prof": "群組: 容差必須介於 0 到 5000 ms"
+ },
  "H2 {client} authentication failed": "H2 {client} 驗證失敗",
  "H2 {client} connected (Hysteria2 authenticated)": "H2 {client} 已連線 (Hysteria2 驗證成功)",
  "HTTP proxy": "HTTP 代理",
@@ -293,12 +344,24 @@
  "Hysteria2 obfuscation '{value}' is not supported": "不支援 Hysteria2 混淆 '{value}'",
  "Hysteria2 password": "Hysteria2 密碼",
  "Hysteria2 server": "Hysteria2 伺服器",
- "Hysteria2 tunnel": "Hysteria2 通道",
- "Hysteria2 uses QUIC (UDP), so it cannot go through another outbound": "Hysteria2 使用 QUIC (UDP)，無法經由另一個傳出端",
- "IF (one condition: then / else)": "IF (一個條件: 符合 / 否則)",
+ "Hysteria2 tunnel": {
+  "easy": "Hysteria2 通道",
+  "prof": "Hysteria2 隧道"
+ },
+ "Hysteria2 uses QUIC (UDP), so it cannot go through another outbound": {
+  "easy": "Hysteria2 使用 QUIC (UDP)，無法經由另一個傳出端",
+  "prof": "Hysteria2 使用 QUIC (UDP)，無法經由另一個出站"
+ },
+ "IF (one condition: then / else)": {
+  "easy": "IF (一個條件: 符合 / 否則)",
+  "prof": "IF (一個條件: then / else)"
+ },
  "IF {name}": "IF {name}",
  "IF: add at least one condition": "IF: 請至少新增一個條件",
- "IF: choose where 'then' goes": "IF: 請選擇「符合」時送往哪裡",
+ "IF: choose where 'then' goes": {
+  "easy": "IF: 請選擇「符合」時送往哪裡",
+  "prof": "IF: 請選擇「then」時送往哪裡"
+ },
  "IP / range": "IP / 範圍",
  "Idle timeout (s)": "閒置逾時 (秒)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "如果它自行停止或啟動失敗 (引擎結束、連接埠被占用)，3 秒後重試，之後逐漸拉長間隔，最多每分鐘一次",
@@ -308,9 +371,18 @@
  "Imported": "已匯入",
  "Imported settings from the previous version ({old_dir}) - {len} proxies": "已匯入舊版的設定 ({old_dir}) - {len} 個代理",
  "In use: {name} ({server})": "使用中: {name} ({server})",
- "Inbound": "接收端",
- "Inbound (how this PC accepts connections)": "接收端 (這台電腦接收連線的方式)",
- "Inbound: {e}": "接收端: {e}",
+ "Inbound": {
+  "easy": "接收端",
+  "prof": "入站"
+ },
+ "Inbound (how this PC accepts connections)": {
+  "easy": "接收端 (這台電腦接收連線的方式)",
+  "prof": "入站 (這台電腦接收連線的方式)"
+ },
+ "Inbound: {e}": {
+  "easy": "接收端: {e}",
+  "prof": "入站: {e}"
+ },
  "India": "印度",
  "Indigo": "靛藍",
  "Info": "資訊",
@@ -320,7 +392,10 @@
  "Install": "安裝",
  "Install the update?": "安裝更新?",
  "Installed version: {version}": "已安裝版本: {version}",
- "Invalid inbound port": "接收端連接埠無效",
+ "Invalid inbound port": {
+  "easy": "接收端連接埠無效",
+  "prof": "入站連接埠無效"
+ },
  "Invalid {kind} name: {name}": "無效的 {kind} 名稱: {name}",
  "Japan": "日本",
  "Keepalive 0 = off. 25 helps behind NAT": "keepalive 0 = 關閉。在 NAT 後方時 25 會有幫助",
@@ -337,18 +412,39 @@
  "Licenses of the fonts and open source components included in this program": "本程式包含的字型和開放原始碼元件的授權",
  "Light": "淺色",
  "Links": "連結",
- "Listen address · port": "接聽位址 · 連接埠",
- "Listening on {host_port} without authentication (open proxy)": "正在 {host_port} 上不經驗證接聽 (開放代理)",
+ "Listen address · port": {
+  "easy": "接聽位址 · 連接埠",
+  "prof": "監聽位址 · 連接埠"
+ },
+ "Listening on {host_port} without authentication (open proxy)": {
+  "easy": "正在 {host_port} 上不經驗證接聽 (開放代理)",
+  "prof": "正在 {host_port} 上不經驗證監聽 (開放代理)"
+ },
  "Local HTTP": "本機 HTTP",
  "Local SOCKS5": "本機 SOCKS5",
- "Local SOCKS5, encrypted to a remote Shadowsocks server": "以本機 SOCKS5 接收，加密送到遠端 Shadowsocks 伺服器",
- "Local SOCKS5, forwarded to a company/other HTTP or SOCKS proxy": "以本機 SOCKS5 接收，轉送到公司/其他 HTTP 或 SOCKS 代理",
- "Local SOCKS5, to a remote Hysteria2 server (QUIC)": "以本機 SOCKS5 接收，送到遠端 Hysteria2 伺服器 (QUIC)",
+ "Local SOCKS5, encrypted to a remote Shadowsocks server": {
+  "easy": "以本機 SOCKS5 接收，加密送到遠端 Shadowsocks 伺服器",
+  "prof": "本機 SOCKS5 入站，加密送到遠端 Shadowsocks 伺服器"
+ },
+ "Local SOCKS5, forwarded to a company/other HTTP or SOCKS proxy": {
+  "easy": "以本機 SOCKS5 接收，轉送到公司/其他 HTTP 或 SOCKS 代理",
+  "prof": "本機 SOCKS5 入站，轉送到公司/其他 HTTP 或 SOCKS 代理"
+ },
+ "Local SOCKS5, to a remote Hysteria2 server (QUIC)": {
+  "easy": "以本機 SOCKS5 接收，送到遠端 Hysteria2 伺服器 (QUIC)",
+  "prof": "本機 SOCKS5 入站，送到遠端 Hysteria2 伺服器 (QUIC)"
+ },
  "Local network": "本機網路",
  "Local network (LAN, private IPs)": "本機網路 (區域網路、私人 IP)",
  "Local settings (uncheck to use a value just for this proxy)": "本機設定 (取消勾選則使用此代理自己的值)",
- "Local → Hysteria2 tunnel": "本機 → Hysteria2 通道",
- "Local → Shadowsocks tunnel": "本機 → Shadowsocks 通道",
+ "Local → Hysteria2 tunnel": {
+  "easy": "本機 → Hysteria2 通道",
+  "prof": "本機 → Hysteria2 隧道"
+ },
+ "Local → Shadowsocks tunnel": {
+  "easy": "本機 → Shadowsocks 通道",
+  "prof": "本機 → Shadowsocks 隧道"
+ },
  "Local → upstream proxy": "本機 → 上游代理",
  "Log connection close details": "記錄連線關閉詳細資訊",
  "Log connections": "記錄連線",
@@ -373,10 +469,16 @@
  "Network interface": "網路介面",
  "Network stack": "網路堆疊",
  "Network unreachable": "無法連上網路",
- "New outbound": "新增傳出端",
+ "New outbound": {
+  "easy": "新增傳出端",
+  "prof": "新增出站"
+ },
  "New proxy": "新增代理",
  "No internet route": "無網際網路路由",
- "No outbound blocks.": "沒有傳出端區塊。",
+ "No outbound blocks.": {
+  "easy": "沒有傳出端區塊。",
+  "prof": "沒有出站區塊。"
+ },
  "No proxies yet. Create one with 'New proxy'.": "還沒有代理。用「新增代理」建立一個吧。",
  "No proxy is running": "沒有正在執行的代理",
  "No proxy is running. Start one on the Proxies page first.": "沒有執行中的代理。請先在代理頁面啟動一個。",
@@ -390,7 +492,10 @@
  "Not a WireGuard client config (needs [Interface] PrivateKey and a [Peer] with PublicKey and Endpoint)": "不是 WireGuard 用戶端設定 (需要 [Interface] 的 PrivateKey，以及含 PublicKey 與 Endpoint 的 [Peer])",
  "Not an HTTP response": "不是 HTTP 回應",
  "Not connected - the PC uses its own settings": "未連線 - 電腦使用自己的設定",
- "Not connected to an outbound - connect it on the canvas or choose one in the editor": "未連線至傳出端 - 請在畫布上連線或在編輯頁面中選擇",
+ "Not connected to an outbound - connect it on the canvas or choose one in the editor": {
+  "easy": "未連線至傳出端 - 請在畫布上連線或在編輯頁面中選擇",
+  "prof": "未連線至出站 - 請在畫布上連線或在編輯頁面中選擇"
+ },
  "Not found": "找不到",
  "Not running as administrator: {e}": "未以系統管理員身分執行: {e}",
  "Nothing can go through a group; make the block a member of the group instead": "不能經過群組; 請改為把該區塊設為群組成員",
@@ -407,12 +512,27 @@
  "Open the release page": "開啟發行頁面",
  "Open window": "開啟視窗",
  "Orange": "橙色",
- "Outbound": "傳出端",
- "Outbound OK · {site} replied {value} · connect {ms} · total {ms2}": "傳出端正常 · {site} 回應 {value} · 連線 {ms} · 總計 {ms2}",
- "Outbound block": "傳出端區塊",
+ "Outbound": {
+  "easy": "傳出端",
+  "prof": "出站"
+ },
+ "Outbound OK · {site} replied {value} · connect {ms} · total {ms2}": {
+  "easy": "傳出端正常 · {site} 回應 {value} · 連線 {ms} · 總計 {ms2}",
+  "prof": "出站正常 · {site} 回應 {value} · 連線 {ms} · 總計 {ms2}"
+ },
+ "Outbound block": {
+  "easy": "傳出端區塊",
+  "prof": "出站區塊"
+ },
  "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": "這個群組使用的出站區塊，上面的優先。也可以在畫布上從群組的「成員」輸出連接。",
- "Outbound failed · {value}": "傳出端失敗 · {value}",
- "Outbound: {e}": "傳出端: {e}",
+ "Outbound failed · {value}": {
+  "easy": "傳出端失敗 · {value}",
+  "prof": "出站失敗 · {value}"
+ },
+ "Outbound: {e}": {
+  "easy": "傳出端: {e}",
+  "prof": "出站: {e}"
+ },
  "Output block title": "輸出區塊標題",
  "Output {n}": "輸出 {n}",
  "Outputs": "輸出",
@@ -420,8 +540,14 @@
  "PC proxy: {name} - turn off": "PC 代理：{name} - 關閉",
  "PEM format. If empty, a self-signed certificate is generated (clients must skip certificate verification)": "PEM 格式。留空則產生自我簽署憑證 (用戶端需要略過憑證驗證)",
  "Pair number": "配對編號",
- "Pass-through": "直通",
- "Pass-through (tidy up the wiring)": "直通（整理連線）",
+ "Pass-through": {
+  "easy": "直通",
+  "prof": "透通"
+ },
+ "Pass-through (tidy up the wiring)": {
+  "easy": "直通（整理連線）",
+  "prof": "透通（整理連線）"
+ },
  "Password": "密碼",
  "Paste share link": "貼上分享連結",
  "Per exit": "依出口",
@@ -444,7 +570,10 @@
  "Port {port} conflicts with '{name}'": "連接埠 {port} 與 '{name}' 衝突",
  "Port {port} is already in use by another program": "連接埠 {port} 已被其他程式使用",
  "Port {port}: {msg}": "連接埠 {port}: {msg}",
- "Ports the server listens on, e.g. 20000-30000 or 443,5000-6000. Empty = off": "伺服器接聽的連接埠，例如 20000-30000 或 443,5000-6000。空白 = 關閉",
+ "Ports the server listens on, e.g. 20000-30000 or 443,5000-6000. Empty = off": {
+  "easy": "伺服器接聽的連接埠，例如 20000-30000 或 443,5000-6000。空白 = 關閉",
+  "prof": "伺服器監聽的連接埠，例如 20000-30000 或 443,5000-6000。空白 = 關閉"
+ },
  "Preparing…": "準備中…",
  "Preshared key": "預先共用金鑰",
  "Private key": "私密金鑰",
@@ -497,7 +626,10 @@
  "Result": "結果",
  "Routed (wire lanes freely)": "自訂路由（自由連接通道）",
  "Router (several rules)": "路由器 (多條規則)",
- "Router {name}": "路由 {name}",
+ "Router {name}": {
+  "easy": "路由 {name}",
+  "prof": "路由器 {name}"
+ },
  "Routers": "路由器",
  "Rule '{name}': '{value}' is not a Geosite category name": "規則 '{name}': '{value}' 不是 Geosite 分類名稱",
  "Rule '{name}': '{value}' is not a country code (e.g. kr)": "規則 '{name}': '{value}' 不是國家代碼 (例如 kr)",
@@ -548,7 +680,10 @@
  "Shadowsocks apps on other devices connect to it": "供其他裝置的 Shadowsocks 應用程式連線",
  "Shadowsocks password": "Shadowsocks 密碼",
  "Shadowsocks server": "Shadowsocks 伺服器",
- "Shadowsocks tunnel": "Shadowsocks 通道",
+ "Shadowsocks tunnel": {
+  "easy": "Shadowsocks 通道",
+  "prof": "Shadowsocks 隧道"
+ },
  "Simple": "簡易",
  "Site": "網站",
  "Sites of one country (GeoIP + Geosite)": "某個國家的網站 (GeoIP + Geosite)",
@@ -580,8 +715,14 @@
  "Succeeded {len} / {len2}": "成功 {len} / {len2}",
  "Switch '{name}' turned {state}": "開關 '{name}' 已{state}",
  "Switch only when another member is at least this much faster (avoids switching back and forth)": "只有當其他成員至少快這麼多時才切換 (避免來回切換)",
- "Switch: off → else": "開關: 關 → 否則",
- "Switch: on → then": "開關: 開 → 符合",
+ "Switch: off → else": {
+  "easy": "開關: 關 → 否則",
+  "prof": "開關: 關 → else"
+ },
+ "Switch: on → then": {
+  "easy": "開關: 開 → 符合",
+  "prof": "開關: 開 → then"
+ },
  "Switched off": "關",
  "Switched on": "開",
  "System": "跟隨系統",
@@ -592,7 +733,10 @@
  "TLS error ({value})": "TLS 錯誤 ({value})",
  "TLS private key": "TLS 私密金鑰",
  "TTL expired": "TTL 已過期",
- "TUIC tunnel": "TUIC 通道",
+ "TUIC tunnel": {
+  "easy": "TUIC 通道",
+  "prof": "TUIC 隧道"
+ },
  "TUN: checked when it starts (needs administrator permission)": "TUN: 啟動時檢查 (需要系統管理員權限)",
  "Teal": "青色",
  "Test address · interval (s)": "測試位址 · 間隔 (秒)",
@@ -604,8 +748,14 @@
  "Testing…": "測試中…",
  "Testing… {done}/{total}": "測試中… {done}/{total}",
  "Testing… {len} / {len2}": "測試中… {len} / {len2}",
- "Tests the current, unsaved settings: connects to an HTTPS site through the outbound and checks that the inbound port can be opened (including the certificate).": "以目前未儲存的設定檢查: 透過傳出端連線 HTTPS 網站，並檢查能否開啟接收端連接埠 (包括憑證)。",
- "Tests the current, unsaved settings: connects to an HTTPS site through this outbound.": "以目前未儲存的設定檢查: 透過此傳出端連線 HTTPS 網站。",
+ "Tests the current, unsaved settings: connects to an HTTPS site through the outbound and checks that the inbound port can be opened (including the certificate).": {
+  "easy": "以目前未儲存的設定檢查: 透過傳出端連線 HTTPS 網站，並檢查能否開啟接收端連接埠 (包括憑證)。",
+  "prof": "以目前未儲存的設定檢查: 透過出站連線 HTTPS 網站，並檢查能否開啟入站連接埠 (包括憑證)。"
+ },
+ "Tests the current, unsaved settings: connects to an HTTPS site through this outbound.": {
+  "easy": "以目前未儲存的設定檢查: 透過此傳出端連線 HTTPS 網站。",
+  "prof": "以目前未儲存的設定檢查: 透過此出站連線 HTTPS 網站。"
+ },
  "Text size": "文字大小",
  "The 2022 key must be {key_len} bytes (currently {len} bytes)": "2022 金鑰必須為 {key_len} 位元組 (目前 {len} 位元組)",
  "The 2022 password must be a base64 key (use the 'Generate' button)": "2022 密碼必須是 base64 金鑰 (使用「產生」按鈕)",
@@ -619,12 +769,18 @@
  "The Shadowsocks password must be at least 8 characters": "Shadowsocks 密碼至少需要 8 個字元",
  "The administrator helper did not connect": "系統管理員協助程式沒有連線",
  "The administrator permission request was cancelled.": "系統管理員權限要求已取消。",
- "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)": "這張卡片自己的名稱查詢不直接從本機送出，而是透過它的通道或上游代理 (需要在上面設定 DNS 伺服器)",
+ "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)": {
+  "easy": "這張卡片自己的名稱查詢不直接從本機送出，而是透過它的通道或上游代理 (需要在上面設定 DNS 伺服器)",
+  "prof": "這張卡片自己的名稱查詢不直接從本機送出，而是透過它的隧道或上游代理 (需要在上面設定 DNS 伺服器)"
+ },
  "The certificate has no DNS name": "憑證中沒有 DNS 名稱",
  "The disk image opens. Quit ProxyDock, then drag ProxyDock into Applications to replace the old version.": "磁碟映像將開啟。請結束 ProxyDock，然後把 ProxyDock 拖到「應用程式」中取代舊版本。",
  "The downloaded file is damaged or was changed (its SHA-256 does not match)": "下載的檔案已損毀或遭到修改 (SHA-256 不符)",
  "The file has {count} peers; only the first is used": "檔案中有 {count} 個 peer，只使用第一個",
- "The inbound address must be an IP (e.g. 127.0.0.1, 0.0.0.0, ::)": "接收端位址必須是 IP (例如 127.0.0.1、0.0.0.0、::)",
+ "The inbound address must be an IP (e.g. 127.0.0.1, 0.0.0.0, ::)": {
+  "easy": "接收端位址必須是 IP (例如 127.0.0.1、0.0.0.0、::)",
+  "prof": "入站位址必須是 IP (例如 127.0.0.1、0.0.0.0、::)"
+ },
  "The link has no valid server address and port": "連結中沒有有效的伺服器位址與連接埠",
  "The links would go round in a circle": "連線會繞成一個環",
  "The name above is the input block's title.": "上面的名稱是輸入區塊的標題。",
@@ -633,7 +789,10 @@
  "The proxy chain loops: ": "代理鏈形成了迴圈: ",
  "The proxy closed the connection": "代理關閉了連線",
  "The response from GitHub is too large": "GitHub 的回應過大",
- "The routers point at each other in a loop": "路由之間會互相指向形成迴圈",
+ "The routers point at each other in a loop": {
+  "easy": "路由之間會互相指向形成迴圈",
+  "prof": "路由器之間會互相指向形成迴圈"
+ },
  "The server sent no certificate": "伺服器沒有傳送憑證",
  "The server's public key and short ID. SNI = the site the server imitates": "伺服器的公開金鑰與 short ID。SNI = 伺服器偽裝的網站",
  "The source address must be an IP of this PC": "來源位址必須是這台電腦的 IP",
@@ -647,19 +806,34 @@
  "This is the latest version": "已是最新版本",
  "This proxy is running on this port.": "此代理正在這個連接埠上執行。",
  "This release has no {sums}, so its files cannot be verified": "此版本沒有 {sums}，無法驗證其檔案",
- "This side's address inside the tunnel (Address in the .conf)": "本端在通道中的位址 (.conf 中的 Address)",
+ "This side's address inside the tunnel (Address in the .conf)": {
+  "easy": "本端在通道中的位址 (.conf 中的 Address)",
+  "prof": "本端在隧道中的位址 (.conf 中的 Address)"
+ },
  "This wireless block has no partner. Recreate the partner first.": "此無線區塊沒有另一半。請先重新建立另一半。",
  "Through": "經由",
  "Throughput (last 60 s)": "輸送量 (最近 60 秒)",
  "Time after which an idle TCP connection is closed": "沒有資料往來的 TCP 連線被中斷前的時間",
  "Timed out": "逾時",
- "Tolerance (ms)": "容許差 (ms)",
+ "Tolerance (ms)": {
+  "easy": "容許差 (ms)",
+  "prof": "容差 (ms)"
+ },
  "Total": "總計",
  "Total connections": "累計連線",
  "Transport": "傳輸",
- "Trojan tunnel": "Trojan 通道",
- "Tunnel address": "通道位址",
- "Tunnel network · address for devices": "通道網路 · 裝置連線位址",
+ "Trojan tunnel": {
+  "easy": "Trojan 通道",
+  "prof": "Trojan 隧道"
+ },
+ "Tunnel address": {
+  "easy": "通道位址",
+  "prof": "隧道位址"
+ },
+ "Tunnel network · address for devices": {
+  "easy": "通道網路 · 裝置連線位址",
+  "prof": "隧道網路 · 裝置連線位址"
+ },
  "Turn block off": "關閉封鎖",
  "Turn block on": "開啟封鎖",
  "Turn off for servers with self-signed certificates (pinning the fingerprint is recommended)": "伺服器使用自我簽署憑證時請關閉 (基於安全建議固定指紋)",
@@ -699,10 +873,16 @@
  "Uses the member that answers fastest, and moves away from members that stop working": "使用回應最快的成員，並離開停止運作的成員",
  "Uses the member you choose. Switch it here or from the block's right-click menu (running cards restart)": "使用你選擇的成員。可在這裡或區塊的右鍵選單中切換 (執行中的卡片會重新啟動)",
  "VLESS security '{value}' is not supported": "不支援 VLESS 安全方式 '{value}'",
- "VLESS tunnel": "VLESS 通道",
+ "VLESS tunnel": {
+  "easy": "VLESS 通道",
+  "prof": "VLESS 隧道"
+ },
  "VMess alterId must be 0 to 65535": "VMess alterId 必須介於 0 到 65535",
  "VMess security: choose none or TLS": "VMess 安全性: 請選擇無或 TLS",
- "VMess tunnel": "VMess 通道",
+ "VMess tunnel": {
+  "easy": "VMess 通道",
+  "prof": "VMess 隧道"
+ },
  "Verify": "驗證",
  "Verify server certificate": "驗證伺服器憑證",
  "Version": "版本",
@@ -712,23 +892,38 @@
  "Waiting…": "等待中…",
  "When off, successful connections are not logged (errors always are)": "關閉時不記錄成功的連線 (錯誤一律會記錄)",
  "When off, the app keeps running in the tray after X": "關閉時，按 X 後應用程式仍在系統匣中執行",
- "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": "此接收端傳送流量的去處。選擇另一個接收端會中繼到它。也可以在畫布上變更。",
+ "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": {
+  "easy": "此接收端傳送流量的去處。選擇另一個接收端會中繼到它。也可以在畫布上變更。",
+  "prof": "此入站傳送流量的去處。選擇另一個入站會中繼到它。也可以在畫布上變更。"
+ },
  "Windows Firewall": "Windows 防火牆",
- "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": "Windows 只能把 HTTP (或 SOCKS4) 接收端用作系統代理 - 請為電腦新增一個 HTTP 接收端",
+ "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": {
+  "easy": "Windows 只能把 HTTP (或 SOCKS4) 接收端用作系統代理 - 請為電腦新增一個 HTTP 接收端",
+  "prof": "Windows 只能把 HTTP (或 SOCKS4) 入站用作系統代理 - 請為電腦新增一個 HTTP 入站"
+ },
  "Windows only for now": "目前僅支援 Windows",
  "WireGuard config (*.conf);;All files (*)": "WireGuard 設定 (*.conf);;所有檔案 (*)",
  "WireGuard server: '{name}' has no valid public key": "WireGuard 伺服器: '{name}' 的公開金鑰無效",
  "WireGuard server: '{name}' needs its own address inside {net}": "WireGuard 伺服器: '{name}' 需要 {net} 內自己的位址",
  "WireGuard server: add at least one device": "WireGuard 伺服器: 請至少新增一台裝置",
  "WireGuard server: generate the server key": "WireGuard 伺服器: 請產生伺服器金鑰",
- "WireGuard server: the tunnel address must be like 10.66.0.1/24": "WireGuard 伺服器: 通道位址應類似 10.66.0.1/24",
- "WireGuard tunnel": "WireGuard 通道",
+ "WireGuard server: the tunnel address must be like 10.66.0.1/24": {
+  "easy": "WireGuard 伺服器: 通道位址應類似 10.66.0.1/24",
+  "prof": "WireGuard 伺服器: 隧道位址應類似 10.66.0.1/24"
+ },
+ "WireGuard tunnel": {
+  "easy": "WireGuard 通道",
+  "prof": "WireGuard 隧道"
+ },
  "WireGuard: MTU must be 576 to 9000": "WireGuard: MTU 必須介於 576 到 9000",
  "WireGuard: MTU must be between 576 and 9200": "WireGuard: MTU 必須介於 576 到 9200",
  "WireGuard: allowed IPs must be IP ranges, e.g. 0.0.0.0/0, ::/0": "WireGuard: 允許的 IP 必須是 IP 範圍，例如 0.0.0.0/0, ::/0",
  "WireGuard: enter a valid private key (base64, or click Generate)": "WireGuard: 請輸入有效的私密金鑰 (base64，或按產生)",
  "WireGuard: enter the server's public key (base64)": "WireGuard: 請輸入伺服器公開金鑰 (base64)",
- "WireGuard: enter this side's tunnel address, e.g. 10.0.0.2/32": "WireGuard: 請輸入本端通道位址，例如 10.0.0.2/32",
+ "WireGuard: enter this side's tunnel address, e.g. 10.0.0.2/32": {
+  "easy": "WireGuard: 請輸入本端通道位址，例如 10.0.0.2/32",
+  "prof": "WireGuard: 請輸入本端隧道位址，例如 10.0.0.2/32"
+ },
  "WireGuard: the preshared key is not valid (base64, 32 bytes)": "WireGuard: 預先共用金鑰無效 (base64，32 位元組)",
  "Wireless in": "無線輸入",
  "Wireless out": "無線輸出",
@@ -749,12 +944,18 @@
  "certificate pinning needs sing-box 1.15 or later": "憑證固定需要 sing-box 1.15 或更新版本",
  "default": "預設",
  "default: {name}": "預設: {name}",
- "else": "否則",
+ "else": {
+  "easy": "否則",
+  "prof": "else"
+ },
  "error": "錯誤",
  "failed": "失敗",
  "idle timeout": "閒置逾時",
  "in": "輸入",
- "inbound": "接收端",
+ "inbound": {
+  "easy": "接收端",
+  "prof": "入站"
+ },
  "max {fmt_rate}": "最高 {fmt_rate}",
  "members": "成員",
  "mixed (recommended)": "mixed (建議)",
@@ -769,7 +970,10 @@
  "off": "關閉",
  "on": "開啟",
  "out": "輸出",
- "outbound": "傳出端",
+ "outbound": {
+  "easy": "傳出端",
+  "prof": "出站"
+ },
  "partner deleted": "另一半已刪除",
  "previous settings": "舊版設定",
  "private address {host}": "內部網路位址 {host}",
@@ -784,8 +988,14 @@
  "the chosen network interface does not exist (renamed or removed?)": "所選的網路介面不存在 (已重新命名或移除?)",
  "the chosen network interface may be disconnected": "所選的網路介面可能未連線",
  "the file is incomplete": "檔案不完整",
- "then": "符合",
- "then →": "符合 →",
+ "then": {
+  "easy": "符合",
+  "prof": "then"
+ },
+ "then →": {
+  "easy": "符合 →",
+  "prof": "then →"
+ },
  "total {fmt_size}": "累計 {fmt_size}",
  "unavailable": "不可用",
  "unknown error": "未知的錯誤",
@@ -854,8 +1064,14 @@
  "A TUN card needs ProxyDock to run as root (pkexec was not found)": "TUN 卡片需要以 root 身分執行 ProxyDock (找不到 pkexec)",
  "Output": "輸出",
  "Direct line": "線路直連",
- "ProxyDock will create a small virtual machine on this PC (memory: {memory} MB) and connect it directly to the network card {adapter}.\n\n• The traffic of the blocks that use this exit does not go through the VPN running on this PC: it leaves straight through your real internet line. The sites you reach and your internet provider see your real IP address, and the VPN's kill switch and DNS protection do not apply to it.\n• Your router sees it as a new device (its own MAC and IP address). If your provider gives only one address per line, it may not get one.\n• While it is being set up the network may drop for a moment, and Windows asks for administrator permission.\n• With a company or school VPN, getting around it like this may break their rules.\n\nYou are responsible for what follows from allowing this (your real IP address being seen, breaking a policy, network problems and the like). ProxyDock does not protect the traffic that leaves through this exit.": "ProxyDock 將在這台電腦上建立一台小型虛擬機（記憶體 {memory} MB），並將其直接連接到網路卡 {adapter}。\n\n• 使用此出口的區塊流量不會經過這台電腦上執行的 VPN，而是直接透過你的實際網路線路送出。你連線的網站和網路服務商會看到你的真實 IP 位址，VPN 的斷線保護和 DNS 保護也不適用。\n• 路由器會把它視為一台新裝置（擁有自己的 MAC 和 IP 位址）。如果服務商每條線路只分配一個位址，它可能取得不到位址。\n• 設定期間網路可能會短暫中斷，Windows 會要求系統管理員權限。\n• 對於公司或學校的 VPN，這樣繞過可能違反其規定。\n\n允許此功能所產生的後果（真實 IP 位址被看到、違反規定、網路問題等）由你自行負責。ProxyDock 不保護從此出口送出的流量。",
- "This exit goes straight out through the network card, past any VPN, TUN or other app holding this PC's network: the sites it reaches and your internet provider see your real IP address, and a VPN's kill switch and DNS protection do not apply to it.": "此出口繞過接管這台電腦網路的 VPN、TUN 或其他應用程式，直接從網路卡送出：你連線的網站和網路服務商會看到你的真實 IP 位址，VPN 的斷線保護和 DNS 保護對其不適用。",
+ "ProxyDock will create a small virtual machine on this PC (memory: {memory} MB) and connect it directly to the network card {adapter}.\n\n• The traffic of the blocks that use this exit does not go through the VPN running on this PC: it leaves straight through your real internet line. The sites you reach and your internet provider see your real IP address, and the VPN's kill switch and DNS protection do not apply to it.\n• Your router sees it as a new device (its own MAC and IP address). If your provider gives only one address per line, it may not get one.\n• While it is being set up the network may drop for a moment, and Windows asks for administrator permission.\n• With a company or school VPN, getting around it like this may break their rules.\n\nYou are responsible for what follows from allowing this (your real IP address being seen, breaking a policy, network problems and the like). ProxyDock does not protect the traffic that leaves through this exit.": {
+  "easy": "ProxyDock 將在這台電腦上建立一台小型虛擬機（記憶體 {memory} MB），並將其直接連接到網路卡 {adapter}。\n\n• 使用此出口的區塊流量不會經過這台電腦上執行的 VPN，而是直接透過你的實際網路線路送出。你連線的網站和網路服務商會看到你的真實 IP 位址，VPN 的斷線保護和 DNS 保護也不適用。\n• 路由器會把它視為一台新裝置（擁有自己的 MAC 和 IP 位址）。如果服務商每條線路只分配一個位址，它可能取得不到位址。\n• 設定期間網路可能會短暫中斷，Windows 會要求系統管理員權限。\n• 對於公司或學校的 VPN，這樣繞過可能違反其規定。\n\n允許此功能所產生的後果（真實 IP 位址被看到、違反規定、網路問題等）由你自行負責。ProxyDock 不保護從此出口送出的流量。",
+  "prof": "ProxyDock 將在這台電腦上建立一台小型虛擬機（記憶體 {memory} MB），並將其直接連接到網路卡 {adapter}。\n\n• 使用此出口的區塊流量不會經過這台電腦上執行的 VPN，而是直接透過你的實際網路線路送出。你連線的網站和網路服務商會看到你的真實 IP 位址，VPN 的 Kill Switch 和 DNS 保護也不適用。\n• 路由器會把它視為一台新裝置（擁有自己的 MAC 和 IP 位址）。如果服務商每條線路只分配一個位址，它可能取得不到位址。\n• 設定期間網路可能會短暫中斷，Windows 會要求系統管理員權限。\n• 對於公司或學校的 VPN，這樣繞過可能違反其規定。\n\n允許此功能所產生的後果（真實 IP 位址被看到、違反規定、網路問題等）由你自行負責。ProxyDock 不保護從此出口送出的流量。"
+ },
+ "This exit goes straight out through the network card, past any VPN, TUN or other app holding this PC's network: the sites it reaches and your internet provider see your real IP address, and a VPN's kill switch and DNS protection do not apply to it.": {
+  "easy": "此出口繞過接管這台電腦網路的 VPN、TUN 或其他應用程式，直接從網路卡送出：你連線的網站和網路服務商會看到你的真實 IP 位址，VPN 的斷線保護和 DNS 保護對其不適用。",
+  "prof": "此出口繞過接管這台電腦網路的 VPN、TUN 或其他應用程式，直接從網路卡送出：你連線的網站和網路服務商會看到你的真實 IP 位址，VPN 的 Kill Switch 和 DNS 保護對其不適用。"
+ },
  "A name: up to 24 letters, digits, spaces, - or _": "名稱：最多 24 個字母、數字、空格、- 或 _",
  "Address: like 192.168.0.50/24": "位址：例如 192.168.0.50/24",
  "An exit that does not go through the VPN": "不經過 VPN 的出口",
@@ -912,7 +1128,10 @@
  "Add the VM first": "請先新增虛擬機",
  "Direct line: make a VM in Settings > Direct line, then pick it here.": "線路直連：先在 設定 > 線路直連 中建立虛擬機，然後在這裡選擇。",
  "Give it a name, then choose its network card and memory below and press Create. Each VM gets its own address.": "先取個名稱，再在下方選擇網路卡和記憶體，然後按「建立」。每台虛擬機都有自己的位址。",
- "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine (Hyper-V) connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": "讓選定的區塊直接從網路卡送出，繞過接管整台電腦網路的 VPN、TUN 或其他應用程式，不需它們的分流功能：由直接連接到網路卡的小型虛擬機 (Hyper-V) 送出它們的流量。在這裡建立虛擬機（可建立多台），然後在區塊的網路介面中依名稱選擇。",
+ "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine (Hyper-V) connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": {
+  "easy": "讓選定的區塊直接從網路卡送出，繞過接管整台電腦網路的 VPN、TUN 或其他應用程式，不需它們的分流功能：由直接連接到網路卡的小型虛擬機 (Hyper-V) 送出它們的流量。在這裡建立虛擬機（可建立多台），然後在區塊的網路介面中依名稱選擇。",
+  "prof": "讓選定的區塊直接從網路卡送出，繞過接管整台電腦網路的 VPN、TUN 或其他應用程式，不需它們的分割隧道功能：由直接連接到網路卡的小型虛擬機 (Hyper-V) 送出它們的流量。在這裡建立虛擬機（可建立多台），然後在區塊的網路介面中依名稱選擇。"
+ },
  "VM name": "虛擬機名稱",
  "Direct line VMs": "線路直連虛擬機",
  "Home": "首頁",
@@ -935,7 +1154,10 @@
  "{n} with errors": "{n} 個出錯",
  "cards using it:": "使用的卡片：",
  "Each proxy runs as you set it": "每個代理依設定執行",
- "Every connection is refused (a kill switch). Each proxy keeps its own on / off": "正在拒絕所有連線（斷線開關）。每個代理的開關狀態保持不變",
+ "Every connection is refused (a kill switch). Each proxy keeps its own on / off": {
+  "easy": "正在拒絕所有連線（斷線開關）。每個代理的開關狀態保持不變",
+  "prof": "正在拒絕所有連線（Kill Switch）。每個代理的開關狀態保持不變"
+ },
  "ProxyDock is off": "ProxyDock 已關閉",
  "ProxyDock is on": "ProxyDock 已開啟",
  "blocked (ProxyDock is switched off)": "已封鎖（ProxyDock 已關閉）",
@@ -1000,7 +1222,10 @@
  "Servers": "伺服器",
  "Where names are asked: 1.1.1.1, tcp://1.1.1.1, tls://dns.google, https://dns.google/dns-query, quic://dns.adguard-dns.com, or local (this PC's DNS). Without servers this PC's DNS answers.": "查詢名稱的地方：1.1.1.1、tcp://1.1.1.1、tls://dns.google、https://dns.google/dns-query、quic://dns.adguard-dns.com，或 local（本機的 DNS）。沒有伺服器時由本機的 DNS 回答。",
  "this PC's DNS": "本機的 DNS",
- "Ask it through an outbound block (e.g. the company DNS through the company VPN)": "透過出口區塊查詢（例如透過公司 VPN 查詢公司 DNS）",
+ "Ask it through an outbound block (e.g. the company DNS through the company VPN)": {
+  "easy": "透過出口區塊查詢（例如透過公司 VPN 查詢公司 DNS）",
+  "prof": "透過出站區塊查詢（例如透過公司 VPN 查詢公司 DNS）"
+ },
  "Add server": "新增伺服器",
  "Default server": "預設伺服器",
  "Answers what no rule or record takes": "回答沒有規則或記錄負責的名稱",
@@ -1018,7 +1243,10 @@
  "Then": "然後",
  "Ask a server": "詢問伺服器",
  "Records": "記錄",
- "Fixed answers, like a hosts file (nas.home → 192.168.0.10). *.dev.test takes the names under dev.test. They count for every connection of the card, also through a tunnel.": "像 hosts 檔那樣的固定回答（nas.home → 192.168.0.10）。*.dev.test 負責 dev.test 底下的所有名稱。對卡的所有連線都有效，包括經過通道的連線。",
+ "Fixed answers, like a hosts file (nas.home → 192.168.0.10). *.dev.test takes the names under dev.test. They count for every connection of the card, also through a tunnel.": {
+  "easy": "像 hosts 檔那樣的固定回答（nas.home → 192.168.0.10）。*.dev.test 負責 dev.test 底下的所有名稱。對卡的所有連線都有效，包括經過通道的連線。",
+  "prof": "像 hosts 檔那樣的固定回答（nas.home → 192.168.0.10）。*.dev.test 負責 dev.test 底下的所有名稱。對卡的所有連線都有效，包括經過隧道的連線。"
+ },
  "Record {n}": "記錄 {n}",
  "Type · value": "類型 · 值",
  "Add record": "新增記錄",
@@ -1103,8 +1331,14 @@
  "Auto-restart left out: it runs again already": "略過自動重新啟動：已在執行",
  "Auto-restart: starting (attempt {n})": "自動重新啟動：正在啟動（第 {n} 次）",
  "its name": "名稱",
- "the inbound": "接收端",
- "the outbound": "傳出端",
+ "the inbound": {
+  "easy": "接收端",
+  "prof": "入站"
+ },
+ "the outbound": {
+  "easy": "傳出端",
+  "prof": "出站"
+ },
  "its options": "選項",
  "the routing rules": "路由規則",
  "other settings": "其他設定",
@@ -1153,7 +1387,10 @@
  "Plugin": "外掛程式",
  "Shadowsocks plugin '{value}' is not supported": "不支援 Shadowsocks 外掛程式「{value}」",
  "Not a share link (vless://, vmess://, trojan://, anytls://, tuic://, ss://, hysteria2://, socks:// or http(s)://)": "不是分享連結（vless://、vmess://、trojan://、anytls://、tuic://、ss://、hysteria2://、socks:// 或 http(s)://）",
- "AnyTLS tunnel": "AnyTLS 通道",
+ "AnyTLS tunnel": {
+  "easy": "AnyTLS 通道",
+  "prof": "AnyTLS 隧道"
+ },
  "Copy a share link first (vless://, vmess://, trojan://, anytls://, tuic://, ss://, hysteria2://, socks:// or http(s)://)": "請先複製分享連結（vless://、vmess://、trojan://、anytls://、tuic://、ss://、hysteria2://、socks:// 或 http(s)://）",
  "{used} of {total} used": "已用 {used} / {total}",
  "until {date}": "到期 {date}",
@@ -1163,8 +1400,14 @@
  "{n} s ago": "{n} 秒前",
  "Hysteria (v1) needs both speeds: 1 to 100000 Mbps": "Hysteria (v1) 需要兩個速度：1 到 100000 Mbps",
  "Hysteria protocol '{value}' is not supported": "不支援 Hysteria 協定「{value}」",
- "Hysteria tunnel (v1)": "Hysteria 通道 (v1)",
- "Hysteria uses QUIC (UDP), so it cannot go through another outbound": "Hysteria 使用 QUIC (UDP)，因此不能經過另一個出口",
+ "Hysteria tunnel (v1)": {
+  "easy": "Hysteria 通道 (v1)",
+  "prof": "Hysteria 隧道 (v1)"
+ },
+ "Hysteria uses QUIC (UDP), so it cannot go through another outbound": {
+  "easy": "Hysteria 使用 QUIC (UDP)，因此不能經過另一個出口",
+  "prof": "Hysteria 使用 QUIC (UDP)，因此不能經過另一個出站"
+ },
  "ShadowTLS: enter the host it borrows the handshake of (host=...)": "ShadowTLS：請輸入借用其交握的主機 (host=...)",
  "ShadowTLS: enter the password (password=...)": "ShadowTLS：請輸入密碼 (password=...)",
  "ShadowTLS: the version must be 1, 2 or 3": "ShadowTLS：版本必須是 1、2 或 3",
@@ -1239,5 +1482,34 @@
  "Window": "視窗",
  "How much of what is behind the window shows through it": "視窗後方的內容透過視窗顯示的程度",
  "Opaque under the mouse": "滑鼠停留時不透明",
- "A see-through window turns fully opaque while the mouse is over it": "半透明的視窗在滑鼠停留期間變為完全不透明"
+ "A see-through window turns fully opaque while the mouse is over it": "半透明的視窗在滑鼠停留期間變為完全不透明",
+ "Router": "路由器",
+ "WireGuard config (*.conf)": "WireGuard 設定 (*.conf)",
+ "No condition: switched on, everything goes to 'then'; off, to 'else' (a kill switch)": {
+  "easy": "無條件: 開啟時全部送往「符合」，關閉時送往「否則」 (斷線開關)",
+  "prof": "無條件: 開啟時全部送往「then」，關閉時送往「else」 (Kill Switch)"
+ },
+ "Where traffic goes when no rule matches": "沒有規則符合時要送到哪裡",
+ "Could not decrypt the saved {field} of '{name}': enter it again": "無法解密 '{name}' 已儲存的 {field}: 請重新輸入",
+ "Not a number: {value}": "不是數字: {value}",
+ "Not an IP address: {value}": "不是 IP 位址: {value}",
+ "Not an IP range: {value}": "不是 IP 範圍: {value}",
+ "Unsupported inbound type: {value}": {
+  "easy": "不支援的接收端類型: {value}",
+  "prof": "不支援的入站類型: {value}"
+ },
+ "Invalid certificate fingerprint: {value}": "無效的憑證指紋: {value}",
+ "Unsupported outbound type: {value}": {
+  "easy": "不支援的傳出端類型: {value}",
+  "prof": "不支援的出站類型: {value}"
+ },
+ "ShadowTLS needs a host": "ShadowTLS 需要主機",
+ "Unsupported ShadowTLS version": "不支援的 ShadowTLS 版本",
+ "The group has no members": "群組沒有成員",
+ "Direct line '{name}' is not running": "線路直連 '{name}' 未執行",
+ "A required setting is missing: {value}": "缺少必要的設定: {value}",
+ "No certificate": "沒有憑證",
+ "The host name has no address": "主機名稱沒有對應的位址",
+ "Technical terms": "技術術語",
+ "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "顯示工具與文件中通用的網路術語(入站、出站、路由),而不是白話說法"
 }

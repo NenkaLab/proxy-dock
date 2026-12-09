@@ -1,8 +1,14 @@
 {
- "\nInbound {value} · {in_msg}": "\n받는 쪽 {value} · {in_msg}",
+ "\nInbound {value} · {in_msg}": {
+  "easy": "\n받는 쪽 {value} · {in_msg}",
+  "prof": "\n인바운드 {value} · {in_msg}"
+ },
  "  ·  finished at {strftime}": "  ·  {strftime} 완료",
  " (applies after restart: {join})": " (재시작 후 적용: {join})",
- " (check the outbound address/port)": " (내보내는 쪽 주소/포트를 확인하세요)",
+ " (check the outbound address/port)": {
+  "easy": " (내보내는 쪽 주소/포트를 확인하세요)",
+  "prof": " (아웃바운드 주소/포트를 확인하세요)"
+ },
  " (default)": " (기본)",
  " copy": " 복사본",
  " · average {avg:.0f} ms": " · 평균 {avg:.0f} ms",
@@ -24,12 +30,30 @@
  "A Block outbound refuses every connection, so there is nothing to check.": "차단 블록은 모든 연결을 거부하므로 확인할 것이 없습니다.",
  "A TUN card captures apps on this PC directly; there is no address for clients": "TUN 카드는 이 PC의 앱을 직접 잡으므로 클라이언트에 넣을 주소가 없습니다",
  "A TUN card needs ProxyDock to run as root": "TUN 카드는 ProxyDock을 root로 실행해야 합니다",
- "A TUN card takes traffic from apps; another inbound cannot relay into it": "TUN 카드는 앱의 트래픽을 받습니다. 다른 받는 쪽이 TUN으로 중계할 수 없습니다",
- "A WireGuard server takes traffic from devices; another inbound cannot relay into it": "WireGuard 서버는 기기에서 트래픽을 받습니다. 다른 받는 쪽이 이쪽으로 중계할 수 없습니다",
- "A group's members can only be outbound blocks": "그룹의 멤버는 내보내는 쪽 블록만 될 수 있습니다",
- "A group's members can only be outbound blocks (not another group or Block)": "그룹의 멤버는 내보내는 쪽 블록만 될 수 있습니다(다른 그룹이나 차단은 안 됨)",
- "A pass-through lane can only go to an outbound block, a router or another pass-through": "패스스루 레인은 내보내는 쪽 블록, 라우터 또는 다른 패스스루로만 연결할 수 있습니다",
- "A router rule can only go to an outbound block, another router or a pass-through": "라우터 규칙은 내보내는 쪽 블록, 다른 라우터 또는 패스스루로만 연결할 수 있습니다",
+ "A TUN card takes traffic from apps; another inbound cannot relay into it": {
+  "easy": "TUN 카드는 앱의 트래픽을 받습니다. 다른 받는 쪽이 TUN으로 중계할 수 없습니다",
+  "prof": "TUN 카드는 앱의 트래픽을 받습니다. 다른 인바운드가 TUN으로 릴레이할 수 없습니다"
+ },
+ "A WireGuard server takes traffic from devices; another inbound cannot relay into it": {
+  "easy": "WireGuard 서버는 기기에서 트래픽을 받습니다. 다른 받는 쪽이 이쪽으로 중계할 수 없습니다",
+  "prof": "WireGuard 서버는 기기에서 트래픽을 받습니다. 다른 인바운드가 이쪽으로 릴레이할 수 없습니다"
+ },
+ "A group's members can only be outbound blocks": {
+  "easy": "그룹의 멤버는 내보내는 쪽 블록만 될 수 있습니다",
+  "prof": "그룹의 멤버는 아웃바운드 블록만 될 수 있습니다"
+ },
+ "A group's members can only be outbound blocks (not another group or Block)": {
+  "easy": "그룹의 멤버는 내보내는 쪽 블록만 될 수 있습니다(다른 그룹이나 차단은 안 됨)",
+  "prof": "그룹의 멤버는 아웃바운드 블록만 될 수 있습니다(다른 그룹이나 차단은 안 됨)"
+ },
+ "A pass-through lane can only go to an outbound block, a router or another pass-through": {
+  "easy": "패스스루 레인은 내보내는 쪽 블록, 라우터 또는 다른 패스스루로만 연결할 수 있습니다",
+  "prof": "패스스루 레인은 아웃바운드 블록, 라우터 또는 다른 패스스루로만 연결할 수 있습니다"
+ },
+ "A router rule can only go to an outbound block, another router or a pass-through": {
+  "easy": "라우터 규칙은 내보내는 쪽 블록, 다른 라우터 또는 패스스루로만 연결할 수 있습니다",
+  "prof": "라우터 규칙은 아웃바운드 블록, 다른 라우터 또는 패스스루로만 연결할 수 있습니다"
+ },
  "About": "정보",
  "Account": "계정",
  "Active TCP connections": "활성 TCP 연결",
@@ -41,9 +65,15 @@
  "Add an output lane": "출력 레인 추가",
  "Add condition": "조건 추가",
  "Add device": "기기 추가",
- "Add inbound": "받는 쪽 추가",
- "Add outbound": "내보내는 쪽 추가",
- "Add router": "Router 추가",
+ "Add inbound": {
+  "easy": "받는 쪽 추가",
+  "prof": "인바운드 추가"
+ },
+ "Add outbound": {
+  "easy": "내보내는 쪽 추가",
+  "prof": "아웃바운드 추가"
+ },
+ "Add router": "라우터 추가",
  "Add rule": "규칙 추가",
  "Added": "추가함",
  "Added the external block rule": "외부 차단 규칙을 추가했습니다",
@@ -113,7 +143,10 @@
  "Check for updates at startup": "시작할 때 업데이트 확인",
  "Check that the cipher and password match the server (the server does not answer if they are wrong)": "서버와 암호화 방식·비밀번호가 같은지 확인하세요 (틀리면 서버가 응답하지 않습니다)",
  "Check the Hysteria2 password": "Hysteria2 비밀번호를 확인하세요",
- "Check the upstream proxy username/password": "상위 프록시 아이디/비밀번호를 확인하세요",
+ "Check the upstream proxy username/password": {
+  "easy": "상위 프록시 아이디/비밀번호를 확인하세요",
+  "prof": "업스트림 프록시 아이디/비밀번호를 확인하세요"
+ },
  "Checking for updates…": "업데이트 확인 중…",
  "Checking…": "확인 중…",
  "China": "중국",
@@ -133,14 +166,29 @@
  "Comma separated · * = all · *.example.com = including subdomains": "쉼표로 구분 · * = 전체 · *.example.com = 하위 도메인 포함",
  "Command not supported": "지원하지 않는 명령",
  "Condition": "조건",
- "Congestion control · UDP relay": "혼잡 제어 · UDP 중계",
+ "Congestion control · UDP relay": {
+  "easy": "혼잡 제어 · UDP 중계",
+  "prof": "혼잡 제어 · UDP 릴레이"
+ },
  "Connect": "목적지 연결",
- "Connect at least one outbound block to the group's 'members' output": "그룹의 '멤버' 출력에 내보내는 쪽 블록을 하나 이상 이으세요",
- "Connect from this IP of the PC (choose a network card / VPN). Empty = automatic": "PC 의 이 IP 로 나갑니다 (네트워크 카드 / VPN 선택). 비우면 자동",
+ "Connect at least one outbound block to the group's 'members' output": {
+  "easy": "그룹의 '멤버' 출력에 내보내는 쪽 블록을 하나 이상 이으세요",
+  "prof": "그룹의 '멤버' 출력에 아웃바운드 블록을 하나 이상 이으세요"
+ },
+ "Connect from this IP of the PC (choose a network card / VPN). Empty = automatic": {
+  "easy": "PC 의 이 IP 로 나갑니다 (네트워크 카드 / VPN 선택). 비우면 자동",
+  "prof": "PC 의 이 IP 로 나갑니다 (네트워크 어댑터 / VPN 선택). 비우면 자동"
+ },
  "Connect to": "연결 대상",
- "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": "이 서버에 다른 내보내는 쪽 블록을 거쳐 접속합니다 (예: 회사 프록시 너머로 터널). 캔버스에서도 바꿀 수 있습니다.",
+ "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": {
+  "easy": "이 서버에 다른 내보내는 쪽 블록을 거쳐 접속합니다 (예: 회사 프록시 너머로 터널). 캔버스에서도 바꿀 수 있습니다.",
+  "prof": "이 서버에 다른 아웃바운드 블록을 거쳐 접속합니다 (예: 회사 프록시 너머로 터널). 캔버스에서도 바꿀 수 있습니다."
+ },
  "Connected · {note}": "연결됨 · {note}",
- "Connecting through the outbound…": "내보내는 쪽을 거쳐 접속해 보는 중…",
+ "Connecting through the outbound…": {
+  "easy": "내보내는 쪽을 거쳐 접속해 보는 중…",
+  "prof": "아웃바운드를 거쳐 접속해 보는 중…"
+ },
  "Connecting…": "연결 중…",
  "Connection check ": "연결 확인 ",
  "Connection failures": "연결 실패",
@@ -162,7 +210,7 @@
  "Could not create the check connection": "확인용 연결을 만들지 못했습니다",
  "Could not create the test connection": "테스트 연결을 만들지 못했습니다",
  "Could not download the subscription: {e}": "구독을 내려받지 못했습니다: {e}",
- "Could not download {kind} '{name}' for a router rule: {e}": "Router 규칙에 필요한 {kind} '{name}'을(를) 내려받지 못했습니다: {e}",
+ "Could not download {kind} '{name}' for a router rule: {e}": "라우터 규칙에 필요한 {kind} '{name}'을(를) 내려받지 못했습니다: {e}",
  "Could not reach GitHub: {e}": "GitHub에 연결하지 못했습니다: {e}",
  "Could not read the certificate/key: {e}": "인증서/키를 읽지 못했습니다: {e}",
  "Could not read the certificate: {e}": "인증서를 읽지 못했습니다: {e}",
@@ -175,12 +223,18 @@
  "Country": "국가",
  "Created block '{name}'": "블록 '{name}' 을(를) 만들었습니다",
  "Created proxy '{name}'": "프록시 '{name}' 을(를) 만들었습니다",
- "Creates and runs proxies from inbound and outbound blocks.": "받는 쪽·내보내는 쪽 블록으로 프록시를 만들고 실행합니다.",
+ "Creates and runs proxies from inbound and outbound blocks.": {
+  "easy": "받는 쪽·내보내는 쪽 블록으로 프록시를 만들고 실행합니다.",
+  "prof": "인바운드·아웃바운드 블록으로 프록시를 만들고 실행합니다."
+ },
  "Custom colour…": "직접 고르기…",
  "DNS from the file is not used (domains are resolved by ProxyDock)": "파일의 DNS는 쓰지 않습니다 (도메인은 ProxyDock이 해석)",
  "DNS server": "DNS 서버",
  "DNS server: use an address like 1.1.1.1, tls://dns.google or https://cloudflare-dns.com/dns-query": "DNS 서버: 1.1.1.1, tls://dns.google, https://cloudflare-dns.com/dns-query 같은 주소를 쓰세요",
- "DNS through the outbound": "DNS도 내보내는 쪽으로",
+ "DNS through the outbound": {
+  "easy": "DNS도 내보내는 쪽으로",
+  "prof": "DNS도 아웃바운드로"
+ },
  "Dark": "다크",
  "Default": "기본",
  "Default SOCKS5": "기본 SOCKS5",
@@ -209,7 +263,10 @@
  "Downloaded and verified (SHA-256): {path}": "다운로드 및 검증 완료 (SHA-256): {path}",
  "Downloading the update": "업데이트 다운로드 중",
  "Downloading {name}": "{name} 다운로드 중",
- "Downloads the newest sing-box release from GitHub (checked once a day, SHA-256 verified) and runs it instead of the bundled version. Pre-releases can have bugs or change behaviour. Certificate pinning needs sing-box 1.15 or later.": "GitHub에서 가장 새로운 sing-box 릴리스를 받아(하루에 한 번 확인, SHA-256 검증) 내장 버전 대신 실행합니다. 사전 릴리스에는 버그가 있거나 동작이 바뀔 수 있습니다. 인증서 고정은 sing-box 1.15 이상에서만 동작합니다.",
+ "Downloads the newest sing-box release from GitHub (checked once a day, SHA-256 verified) and runs it instead of the bundled version. Pre-releases can have bugs or change behaviour. Certificate pinning needs sing-box 1.15 or later.": {
+  "easy": "GitHub에서 가장 새로운 sing-box 릴리스를 받아(하루에 한 번 확인, SHA-256 검증) 내장 버전 대신 실행합니다. 사전 릴리스에는 버그가 있거나 동작이 바뀔 수 있습니다. 인증서 고정은 sing-box 1.15 이상에서만 동작합니다.",
+  "prof": "GitHub에서 가장 새로운 sing-box 릴리스를 받아(하루에 한 번 확인, SHA-256 검증) 내장 버전 대신 실행합니다. 사전 릴리스에는 버그가 있거나 동작이 바뀔 수 있습니다. 인증서 핀닝은 sing-box 1.15 이상에서만 동작합니다."
+ },
  "Duplicate": "복제",
  "Each member is measured by loading this address through it": "각 멤버를 거쳐 이 주소를 불러와 측정합니다",
  "Each phone or PC gets its own key. Copy or save its config and import it in the WireGuard app on that device": "휴대폰이나 PC마다 키가 따로 생깁니다. 설정을 복사하거나 저장해서 그 기기의 WireGuard 앱으로 가져오세요",
@@ -225,21 +282,33 @@
  "Enter a username and password to enable authentication (255 bytes max each)": "인증을 켜려면 아이디와 비밀번호를 입력하세요 (각 255바이트 이하)",
  "Enter at least one (* allows all)": "하나 이상 입력하세요 (전체 허용은 *)",
  "Enter the Shadowsocks password": "Shadowsocks 비밀번호를 입력하세요",
- "Enter the outbound Hysteria2 password": "내보내는 쪽 Hysteria2 비밀번호를 입력하세요",
- "Enter the outbound server address and port": "내보내는 쪽 서버 주소와 포트를 입력하세요",
+ "Enter the outbound Hysteria2 password": {
+  "easy": "내보내는 쪽 Hysteria2 비밀번호를 입력하세요",
+  "prof": "아웃바운드 Hysteria2 비밀번호를 입력하세요"
+ },
+ "Enter the outbound server address and port": {
+  "easy": "내보내는 쪽 서버 주소와 포트를 입력하세요",
+  "prof": "아웃바운드 서버 주소와 포트를 입력하세요"
+ },
  "Enter the output block's title": "출력 블록 제목을 입력하세요",
  "Enter the password": "비밀번호를 입력하세요",
  "Enter the server address and port first": "먼저 서버 주소와 포트를 넣으세요",
  "Enter the subscription address (https://...)": "구독 주소를 입력하세요 (https://...)",
  "Enter the user UUID (e.g. 0b5b8d9e-...)": "사용자 UUID를 입력하세요 (예: 0b5b8d9e-...)",
  "Errors & warnings": "오류·경고",
- "Every connection to this port goes to this address, through the outbound below (e.g. a remote desktop or SSH server behind the VPN)": "이 포트로 오는 모든 연결이 이 주소로 갑니다. 아래 내보내는 쪽을 거칩니다(예: VPN 너머의 원격 데스크톱이나 SSH 서버)",
+ "Every connection to this port goes to this address, through the outbound below (e.g. a remote desktop or SSH server behind the VPN)": {
+  "easy": "이 포트로 오는 모든 연결이 이 주소로 갑니다. 아래 내보내는 쪽을 거칩니다(예: VPN 너머의 원격 데스크톱이나 SSH 서버)",
+  "prof": "이 포트로 오는 모든 연결이 이 주소로 갑니다. 아래 아웃바운드를 거칩니다(예: VPN 너머의 원격 데스크톱이나 SSH 서버)"
+ },
  "Experimental": "실험적",
  "Exposed without authentication": "인증 없이 외부에 공개됩니다",
  "Failed to run (error {err})": "실행 실패 (오류 {err})",
  "Failed to save settings: {e}": "설정 저장 실패: {e}",
  "Failed · {error}": "실패 · {error}",
- "Failover in order": "순서대로 자동 전환",
+ "Failover in order": {
+  "easy": "순서대로 자동 전환",
+  "prof": "순서대로 페일오버"
+ },
  "Fake-IP DNS": "Fake-IP DNS",
  "Fastest": "가장 빠른 것",
  "Fastest automatically": "가장 빠른 서버 자동",
@@ -247,8 +316,14 @@
  "File not found: {ib}": "파일이 없습니다: {ib}",
  "Fill everything in from a .conf file from your VPN provider or WireGuard server": "VPN 업체나 WireGuard 서버에서 받은 .conf 파일로 모든 칸을 채웁니다",
  "Filled in from the link": "링크로 채웠습니다",
- "Fingerprint (SHA-256): {fp}": "지문 (SHA-256): {fp}",
- "Fingerprint · ALPN": "지문 · ALPN",
+ "Fingerprint (SHA-256): {fp}": {
+  "easy": "지문 (SHA-256): {fp}",
+  "prof": "핑거프린트 (SHA-256): {fp}"
+ },
+ "Fingerprint · ALPN": {
+  "easy": "지문 · ALPN",
+  "prof": "핑거프린트 · ALPN"
+ },
  "Firewall change failed": "방화벽 설정 실패",
  "Firewall: {msg}": "방화벽: {msg}",
  "Fit": "맞추기",
@@ -286,7 +361,10 @@
  "Hide startup notification  ·  {value}": "시작 알림 숨기기  ·  {value}",
  "Hide startup notification {value}": "시작 알림 숨기기 {value}",
  "Host unreachable": "호스트 연결 불가",
- "Host unreachable (DNS / route / upstream proxy)": "호스트 연결 불가 (DNS/경로/상위 프록시)",
+ "Host unreachable (DNS / route / upstream proxy)": {
+  "easy": "호스트 연결 불가 (DNS/경로/상위 프록시)",
+  "prof": "호스트 연결 불가 (DNS/경로/업스트림 프록시)"
+ },
  "How sing-box handles the captured packets. Try another one if some apps misbehave": "sing-box가 잡은 패킷을 처리하는 방식입니다. 일부 앱이 이상하면 다른 것으로 바꿔 보세요",
  "How to use": "사용 방법",
  "Hysteria2 apps on other devices connect to it (QUIC)": "다른 기기의 Hysteria2 앱이 접속 (QUIC)",
@@ -294,23 +372,47 @@
  "Hysteria2 password": "Hysteria2 비밀번호",
  "Hysteria2 server": "Hysteria2 서버",
  "Hysteria2 tunnel": "Hysteria2 터널",
- "Hysteria2 uses QUIC (UDP), so it cannot go through another outbound": "Hysteria2 는 QUIC(UDP)을 써서 다른 내보내는 쪽을 거칠 수 없습니다",
- "IF (one condition: then / else)": "IF (조건 하나: 맞으면 / 아니면)",
+ "Hysteria2 uses QUIC (UDP), so it cannot go through another outbound": {
+  "easy": "Hysteria2 는 QUIC(UDP)을 써서 다른 내보내는 쪽을 거칠 수 없습니다",
+  "prof": "Hysteria2 는 QUIC(UDP)을 써서 다른 아웃바운드를 거칠 수 없습니다"
+ },
+ "IF (one condition: then / else)": {
+  "easy": "IF (조건 하나: 맞으면 / 아니면)",
+  "prof": "IF (조건 하나: then / else)"
+ },
  "IF {name}": "IF {name}",
  "IF: add at least one condition": "IF: 조건을 하나 이상 넣으세요",
- "IF: choose where 'then' goes": "IF: '맞으면' 보낼 곳을 고르세요",
+ "IF: choose where 'then' goes": {
+  "easy": "IF: '맞으면' 보낼 곳을 고르세요",
+  "prof": "IF: 'then'으로 보낼 곳을 고르세요"
+ },
  "IP / range": "IP / 대역",
  "Idle timeout (s)": "유휴 타임아웃(초)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "저절로 멈추거나 시작에 실패하면(엔진 종료, 포트 사용 중) 3초 뒤 다시 시도하고, 점점 간격을 늘려 최대 1분마다 시도합니다",
- "If set, only a certificate with this fingerprint is accepted": "입력하면 이 지문의 인증서만 허용합니다",
- "If the server uses a self-signed certificate, turn off 'Verify server certificate' or pin its fingerprint": "자체 서명 인증서 서버라면 '서버 인증서 확인'을 끄거나 지문을 고정하세요",
+ "If set, only a certificate with this fingerprint is accepted": {
+  "easy": "입력하면 이 지문의 인증서만 허용합니다",
+  "prof": "입력하면 이 핑거프린트의 인증서만 허용합니다"
+ },
+ "If the server uses a self-signed certificate, turn off 'Verify server certificate' or pin its fingerprint": {
+  "easy": "자체 서명 인증서 서버라면 '서버 인증서 확인'을 끄거나 지문을 고정하세요",
+  "prof": "자체 서명 인증서 서버라면 '서버 인증서 확인'을 끄거나 핑거프린트를 핀닝하세요"
+ },
  "Import .conf…": ".conf 가져오기…",
  "Imported": "가져왔습니다",
  "Imported settings from the previous version ({old_dir}) - {len} proxies": "이전 버전 설정을 가져왔습니다 ({old_dir}) - 프록시 {len}개",
  "In use: {name} ({server})": "사용 중: {name} ({server})",
- "Inbound": "받는 쪽",
- "Inbound (how this PC accepts connections)": "받는 쪽 (이 PC 에서 연결을 받는 방식)",
- "Inbound: {e}": "받는 쪽 {e}",
+ "Inbound": {
+  "easy": "받는 쪽",
+  "prof": "인바운드"
+ },
+ "Inbound (how this PC accepts connections)": {
+  "easy": "받는 쪽 (이 PC 에서 연결을 받는 방식)",
+  "prof": "인바운드 (이 PC 에서 연결을 받는 방식)"
+ },
+ "Inbound: {e}": {
+  "easy": "받는 쪽 {e}",
+  "prof": "인바운드 {e}"
+ },
  "India": "인도",
  "Indigo": "남색",
  "Info": "정보",
@@ -320,7 +422,10 @@
  "Install": "설치",
  "Install the update?": "업데이트를 설치할까요?",
  "Installed version: {version}": "설치된 버전: {version}",
- "Invalid inbound port": "받는 쪽 포트가 잘못되었습니다",
+ "Invalid inbound port": {
+  "easy": "받는 쪽 포트가 잘못되었습니다",
+  "prof": "인바운드 포트가 잘못되었습니다"
+ },
  "Invalid {kind} name: {name}": "잘못된 {kind} 이름: {name}",
  "Japan": "일본",
  "Keepalive 0 = off. 25 helps behind NAT": "keepalive 0 = 끔. NAT 뒤에서는 25가 도움이 됩니다",
@@ -332,13 +437,22 @@
  "Language changed": "언어를 바꿨습니다",
  "Latency test finished": "지연 시간 측정 끝",
  "Later": "나중에",
- "Leave through this network card, e.g. Tailscale, WireGuard, a VPN app or Wi-Fi, without changing the PC's routes. Needs the sing-box engine.": "이 네트워크 카드로 내보냅니다. 예: Tailscale, WireGuard, VPN 앱, Wi-Fi. PC의 라우팅은 바꾸지 않습니다. sing-box 엔진이 필요합니다.",
+ "Leave through this network card, e.g. Tailscale, WireGuard, a VPN app or Wi-Fi, without changing the PC's routes. Needs the sing-box engine.": {
+  "easy": "이 네트워크 카드로 내보냅니다. 예: Tailscale, WireGuard, VPN 앱, Wi-Fi. PC의 라우팅은 바꾸지 않습니다. sing-box 엔진이 필요합니다.",
+  "prof": "이 네트워크 어댑터로 내보냅니다. 예: Tailscale, WireGuard, VPN 앱, Wi-Fi. PC의 라우팅은 바꾸지 않습니다. sing-box 엔진이 필요합니다."
+ },
  "Licenses": "라이선스",
  "Licenses of the fonts and open source components included in this program": "이 프로그램에 포함된 글꼴과 오픈 소스 구성 요소의 라이선스",
  "Light": "라이트",
  "Links": "링크",
- "Listen address · port": "수신 주소 · 포트",
- "Listening on {host_port} without authentication (open proxy)": "{host_port} 에서 인증 없이 수신 중입니다 (오픈 프록시)",
+ "Listen address · port": {
+  "easy": "수신 주소 · 포트",
+  "prof": "리슨 주소 · 포트"
+ },
+ "Listening on {host_port} without authentication (open proxy)": {
+  "easy": "{host_port} 에서 인증 없이 수신 중입니다 (오픈 프록시)",
+  "prof": "{host_port} 에서 인증 없이 리스닝 중입니다 (오픈 프록시)"
+ },
  "Local HTTP": "로컬 HTTP",
  "Local SOCKS5": "로컬 SOCKS5",
  "Local SOCKS5, encrypted to a remote Shadowsocks server": "로컬 SOCKS5 로 받아 원격 Shadowsocks 서버로 암호화",
@@ -349,7 +463,10 @@
  "Local settings (uncheck to use a value just for this proxy)": "로컬 설정 (체크를 풀면 이 프록시만의 값을 씁니다)",
  "Local → Hysteria2 tunnel": "로컬 → Hysteria2 터널",
  "Local → Shadowsocks tunnel": "로컬 → Shadowsocks 터널",
- "Local → upstream proxy": "로컬 → 상위 프록시",
+ "Local → upstream proxy": {
+  "easy": "로컬 → 상위 프록시",
+  "prof": "로컬 → 업스트림 프록시"
+ },
  "Log connection close details": "연결 종료 상세 기록",
  "Log connections": "연결 로그 기록",
  "Log font": "로그 글꼴",
@@ -373,10 +490,16 @@
  "Network interface": "네트워크 인터페이스",
  "Network stack": "네트워크 스택",
  "Network unreachable": "네트워크 연결 불가",
- "New outbound": "새 내보내는 쪽",
+ "New outbound": {
+  "easy": "새 내보내는 쪽",
+  "prof": "새 아웃바운드"
+ },
  "New proxy": "새 프록시",
  "No internet route": "인터넷 경로 없음",
- "No outbound blocks.": "내보내는 쪽 블록이 없습니다.",
+ "No outbound blocks.": {
+  "easy": "내보내는 쪽 블록이 없습니다.",
+  "prof": "아웃바운드 블록이 없습니다."
+ },
  "No proxies yet. Create one with 'New proxy'.": "프록시가 없습니다. '새 프록시' 로 만들어 보세요.",
  "No proxy is running": "실행 중인 프록시가 없습니다",
  "No proxy is running. Start one on the Proxies page first.": "실행 중인 프록시가 없습니다. 프록시 화면에서 먼저 시작하세요.",
@@ -390,7 +513,10 @@
  "Not a WireGuard client config (needs [Interface] PrivateKey and a [Peer] with PublicKey and Endpoint)": "WireGuard 클라이언트 설정이 아닙니다 ([Interface] PrivateKey와 PublicKey·Endpoint가 있는 [Peer]가 필요)",
  "Not an HTTP response": "HTTP 응답이 아님",
  "Not connected - the PC uses its own settings": "연결 안 됨 - PC 는 자체 설정을 씁니다",
- "Not connected to an outbound - connect it on the canvas or choose one in the editor": "내보내는 쪽과 연결되지 않았습니다 - 캔버스에서 잇거나 편집 화면에서 고르세요",
+ "Not connected to an outbound - connect it on the canvas or choose one in the editor": {
+  "easy": "내보내는 쪽과 연결되지 않았습니다 - 캔버스에서 잇거나 편집 화면에서 고르세요",
+  "prof": "아웃바운드와 연결되지 않았습니다 - 캔버스에서 잇거나 편집 화면에서 고르세요"
+ },
  "Not found": "찾을 수 없음",
  "Not running as administrator: {e}": "관리자 권한 없이 실행 중: {e}",
  "Nothing can go through a group; make the block a member of the group instead": "그룹을 거쳐 갈 수는 없습니다. 대신 그 블록을 그룹의 멤버로 넣으세요",
@@ -407,12 +533,30 @@
  "Open the release page": "릴리스 페이지 열기",
  "Open window": "창 열기",
  "Orange": "주황",
- "Outbound": "내보내는 쪽",
- "Outbound OK · {site} replied {value} · connect {ms} · total {ms2}": "내보내는 쪽 정상 · {site} 응답 {value} · 목적지 연결 {ms} · 전체 {ms2}",
- "Outbound block": "내보내는 쪽 블록",
- "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": "이 그룹이 쓰는 내보내는 쪽 블록입니다. 위에 있는 것이 먼저입니다. 캔버스에서 그룹의 '멤버' 출력으로 이어도 됩니다.",
- "Outbound failed · {value}": "내보내는 쪽 실패 · {value}",
- "Outbound: {e}": "내보내는 쪽 {e}",
+ "Outbound": {
+  "easy": "내보내는 쪽",
+  "prof": "아웃바운드"
+ },
+ "Outbound OK · {site} replied {value} · connect {ms} · total {ms2}": {
+  "easy": "내보내는 쪽 정상 · {site} 응답 {value} · 목적지 연결 {ms} · 전체 {ms2}",
+  "prof": "아웃바운드 정상 · {site} 응답 {value} · 목적지 연결 {ms} · 전체 {ms2}"
+ },
+ "Outbound block": {
+  "easy": "내보내는 쪽 블록",
+  "prof": "아웃바운드 블록"
+ },
+ "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": {
+  "easy": "이 그룹이 쓰는 내보내는 쪽 블록입니다. 위에 있는 것이 먼저입니다. 캔버스에서 그룹의 '멤버' 출력으로 이어도 됩니다.",
+  "prof": "이 그룹이 쓰는 아웃바운드 블록입니다. 위에 있는 것이 먼저입니다. 캔버스에서 그룹의 '멤버' 출력으로 이어도 됩니다."
+ },
+ "Outbound failed · {value}": {
+  "easy": "내보내는 쪽 실패 · {value}",
+  "prof": "아웃바운드 실패 · {value}"
+ },
+ "Outbound: {e}": {
+  "easy": "내보내는 쪽 {e}",
+  "prof": "아웃바운드 {e}"
+ },
  "Output block title": "출력 블록 제목",
  "Output {n}": "출력 {n}",
  "Outputs": "출력",
@@ -428,7 +572,10 @@
  "Per proxy": "프록시별",
  "Permission denied (ports below 1024 need administrator rights).": "권한이 없습니다 (1024 미만 포트는 관리자 권한 필요).",
  "Pick a server": "서버 직접 고르기",
- "Pin certificate fingerprint": "인증서 지문 고정",
+ "Pin certificate fingerprint": {
+  "easy": "인증서 지문 고정",
+  "prof": "인증서 핑거프린트 핀닝"
+ },
  "Pink": "분홍",
  "Please fix first": "먼저 확인해 주세요",
  "Port forward": "포트 포워딩",
@@ -444,7 +591,10 @@
  "Port {port} conflicts with '{name}'": "'{name}' 와 포트 {port} 가 겹칩니다",
  "Port {port} is already in use by another program": "포트 {port} 를 이미 다른 프로그램이 쓰고 있습니다",
  "Port {port}: {msg}": "포트 {port}: {msg}",
- "Ports the server listens on, e.g. 20000-30000 or 443,5000-6000. Empty = off": "서버가 받는 포트들. 예: 20000-30000 또는 443,5000-6000. 비우면 끔",
+ "Ports the server listens on, e.g. 20000-30000 or 443,5000-6000. Empty = off": {
+  "easy": "서버가 받는 포트들. 예: 20000-30000 또는 443,5000-6000. 비우면 끔",
+  "prof": "서버가 리슨하는 포트들. 예: 20000-30000 또는 443,5000-6000. 비우면 끔"
+ },
  "Preparing…": "준비 중…",
  "Preshared key": "사전 공유 키",
  "Private key": "개인 키",
@@ -466,8 +616,14 @@
  "Quit": "종료",
  "Quit with the X button": "X 버튼으로 종료",
  "REALITY": "REALITY",
- "REALITY needs a browser fingerprint": "REALITY에는 브라우저 지문이 필요합니다",
- "REALITY: enter the server name (SNI) of the site the server imitates": "REALITY: 서버가 흉내 내는 사이트의 서버 이름(SNI)을 넣으세요",
+ "REALITY needs a browser fingerprint": {
+  "easy": "REALITY에는 브라우저 지문이 필요합니다",
+  "prof": "REALITY에는 브라우저 핑거프린트가 필요합니다"
+ },
+ "REALITY: enter the server name (SNI) of the site the server imitates": {
+  "easy": "REALITY: 서버가 흉내 내는 사이트의 서버 이름(SNI)을 넣으세요",
+  "prof": "REALITY: 서버가 흉내 내는 사이트의 SNI를 넣으세요"
+ },
  "REALITY: enter the server's public key": "REALITY: 서버 공개 키를 넣으세요",
  "REALITY: the short ID is up to 16 hex digits": "REALITY: short ID는 16자 이하의 16진수입니다",
  "Read the server's certificate and use its name": "서버 인증서를 읽어 그 이름을 씁니다",
@@ -478,7 +634,7 @@
  "Refresh the list": "목록 새로 고침",
  "Refuse connections to loopback and private IPs": "루프백·사설 IP 로의 연결 거부",
  "Refuses connections to loopback, private and link-local addresses": "루프백·사설 IP·링크로컬 주소로의 연결을 거부합니다",
- "Refuses every connection (use it as a router target)": "모든 연결을 거부합니다 (Router 대상으로 쓰세요)",
+ "Refuses every connection (use it as a router target)": "모든 연결을 거부합니다 (라우터 대상으로 쓰세요)",
  "Region": "구분",
  "Releases": "릴리스",
  "Remove": "삭제",
@@ -495,10 +651,13 @@
  "Restart required": "재시작 필요",
  "Restore previous": "이전으로 되돌리기",
  "Result": "결과",
- "Routed (wire lanes freely)": "경로 지정 (레인 자유 연결)",
- "Router (several rules)": "Router (규칙 여러 개)",
- "Router {name}": "Router {name}",
- "Routers": "Router",
+ "Routed (wire lanes freely)": {
+  "easy": "경로 지정 (레인 자유 연결)",
+  "prof": "라우팅 (레인 자유 연결)"
+ },
+ "Router (several rules)": "라우터 (규칙 여러 개)",
+ "Router {name}": "라우터 {name}",
+ "Routers": "라우터",
  "Rule '{name}': '{value}' is not a Geosite category name": "규칙 '{name}': '{value}'은(는) Geosite 분류 이름이 아닙니다",
  "Rule '{name}': '{value}' is not a country code (e.g. kr)": "규칙 '{name}': '{value}'은(는) 국가 코드가 아닙니다 (예: kr)",
  "Rule '{name}': '{value}' is not a port or port range (1-65535)": "규칙 '{name}': '{value}'은(는) 포트나 포트 범위가 아닙니다 (1-65535)",
@@ -580,8 +739,14 @@
  "Succeeded {len} / {len2}": "성공 {len} / {len2}",
  "Switch '{name}' turned {state}": "스위치 '{name}'을(를) {state}",
  "Switch only when another member is at least this much faster (avoids switching back and forth)": "다른 멤버가 이만큼 이상 빠를 때만 바꿉니다(왔다 갔다 하지 않게)",
- "Switch: off → else": "스위치: 꺼짐 → 아니면",
- "Switch: on → then": "스위치: 켜짐 → 맞으면",
+ "Switch: off → else": {
+  "easy": "스위치: 꺼짐 → 아니면",
+  "prof": "스위치: 꺼짐 → else"
+ },
+ "Switch: on → then": {
+  "easy": "스위치: 켜짐 → 맞으면",
+  "prof": "스위치: 켜짐 → then"
+ },
  "Switched off": "꺼짐",
  "Switched on": "켜짐",
  "System": "기기 설정",
@@ -604,8 +769,14 @@
  "Testing…": "테스트 중…",
  "Testing… {done}/{total}": "측정 중… {done}/{total}",
  "Testing… {len} / {len2}": "테스트 중… {len} / {len2}",
- "Tests the current, unsaved settings: connects to an HTTPS site through the outbound and checks that the inbound port can be opened (including the certificate).": "저장하지 않은 지금 설정으로 확인합니다: 내보내는 쪽을 거쳐 HTTPS 사이트에 접속하고, 받는 쪽 포트를 열 수 있는지(인증서 포함) 봅니다.",
- "Tests the current, unsaved settings: connects to an HTTPS site through this outbound.": "저장하지 않은 지금 설정으로 확인합니다: 이 내보내는 쪽을 거쳐 HTTPS 사이트에 접속합니다.",
+ "Tests the current, unsaved settings: connects to an HTTPS site through the outbound and checks that the inbound port can be opened (including the certificate).": {
+  "easy": "저장하지 않은 지금 설정으로 확인합니다: 내보내는 쪽을 거쳐 HTTPS 사이트에 접속하고, 받는 쪽 포트를 열 수 있는지(인증서 포함) 봅니다.",
+  "prof": "저장하지 않은 지금 설정으로 확인합니다: 아웃바운드를 거쳐 HTTPS 사이트에 접속하고, 인바운드 포트를 열 수 있는지(인증서 포함) 봅니다."
+ },
+ "Tests the current, unsaved settings: connects to an HTTPS site through this outbound.": {
+  "easy": "저장하지 않은 지금 설정으로 확인합니다: 이 내보내는 쪽을 거쳐 HTTPS 사이트에 접속합니다.",
+  "prof": "저장하지 않은 지금 설정으로 확인합니다: 이 아웃바운드를 거쳐 HTTPS 사이트에 접속합니다."
+ },
  "Text size": "글자 크기",
  "The 2022 key must be {key_len} bytes (currently {len} bytes)": "2022 키 길이는 {key_len}바이트여야 합니다 (현재 {len}바이트)",
  "The 2022 password must be a base64 key (use the 'Generate' button)": "2022 비밀번호는 base64 키여야 합니다 ('생성' 버튼 사용)",
@@ -619,12 +790,18 @@
  "The Shadowsocks password must be at least 8 characters": "Shadowsocks 비밀번호는 8자 이상이어야 합니다",
  "The administrator helper did not connect": "관리자 도우미가 연결하지 않았습니다",
  "The administrator permission request was cancelled.": "관리자 권한 요청이 취소되었습니다.",
- "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)": "카드가 직접 하는 이름 조회를 이 PC에서 바로 내보내지 않고 카드의 터널이나 상위 프록시로 보냅니다(위에서 DNS 서버를 정해야 함)",
+ "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)": {
+  "easy": "카드가 직접 하는 이름 조회를 이 PC에서 바로 내보내지 않고 카드의 터널이나 상위 프록시로 보냅니다(위에서 DNS 서버를 정해야 함)",
+  "prof": "카드가 직접 하는 이름 조회를 이 PC에서 바로 내보내지 않고 카드의 터널이나 업스트림 프록시로 보냅니다(위에서 DNS 서버를 정해야 함)"
+ },
  "The certificate has no DNS name": "인증서에 DNS 이름이 없습니다",
  "The disk image opens. Quit ProxyDock, then drag ProxyDock into Applications to replace the old version.": "디스크 이미지가 열립니다. ProxyDock을 종료한 뒤 ProxyDock을 응용 프로그램 폴더로 끌어 이전 버전을 바꾸세요.",
  "The downloaded file is damaged or was changed (its SHA-256 does not match)": "다운로드한 파일이 손상되었거나 변경되었습니다 (SHA-256 불일치)",
  "The file has {count} peers; only the first is used": "파일에 peer가 {count}개 있습니다. 첫 번째만 씁니다",
- "The inbound address must be an IP (e.g. 127.0.0.1, 0.0.0.0, ::)": "받는 쪽 주소는 IP 여야 합니다 (예: 127.0.0.1, 0.0.0.0, ::)",
+ "The inbound address must be an IP (e.g. 127.0.0.1, 0.0.0.0, ::)": {
+  "easy": "받는 쪽 주소는 IP 여야 합니다 (예: 127.0.0.1, 0.0.0.0, ::)",
+  "prof": "인바운드 주소는 IP 여야 합니다 (예: 127.0.0.1, 0.0.0.0, ::)"
+ },
  "The link has no valid server address and port": "링크에 올바른 서버 주소와 포트가 없습니다",
  "The links would go round in a circle": "연결이 한 바퀴 돌아 제자리로 오게 됩니다",
  "The name above is the input block's title.": "위의 이름은 입력 블록의 제목입니다.",
@@ -633,7 +810,7 @@
  "The proxy chain loops: ": "프록시 체인이 순환합니다: ",
  "The proxy closed the connection": "프록시가 연결을 닫음",
  "The response from GitHub is too large": "GitHub 응답이 너무 큽니다",
- "The routers point at each other in a loop": "Router끼리 서로를 가리키는 고리가 생깁니다",
+ "The routers point at each other in a loop": "라우터끼리 서로를 가리키는 고리가 생깁니다",
  "The server sent no certificate": "서버가 인증서를 보내지 않았습니다",
  "The server's public key and short ID. SNI = the site the server imitates": "서버의 공개 키와 short ID. SNI = 서버가 흉내 내는 사이트",
  "The source address must be an IP of this PC": "보낼 주소는 이 PC 의 IP 여야 합니다",
@@ -656,13 +833,19 @@
  "Tolerance (ms)": "허용 오차 (ms)",
  "Total": "전체 합계",
  "Total connections": "누적 연결",
- "Transport": "전송",
+ "Transport": {
+  "easy": "전송",
+  "prof": "트랜스포트"
+ },
  "Trojan tunnel": "Trojan 터널",
  "Tunnel address": "터널 주소",
  "Tunnel network · address for devices": "터널 네트워크 · 기기가 접속할 주소",
  "Turn block off": "차단 끄기",
  "Turn block on": "차단 켜기",
- "Turn off for servers with self-signed certificates (pinning the fingerprint is recommended)": "자체 서명 인증서 서버라면 끄세요 (보안상 지문 고정 권장)",
+ "Turn off for servers with self-signed certificates (pinning the fingerprint is recommended)": {
+  "easy": "자체 서명 인증서 서버라면 끄세요 (보안상 지문 고정 권장)",
+  "prof": "자체 서명 인증서 서버라면 끄세요 (보안상 핑거프린트 핀닝 권장)"
+ },
  "Type": "방식",
  "UI font": "UI 글꼴",
  "UK": "영국",
@@ -684,7 +867,10 @@
  "Upload": "업로드",
  "Upload/download amount, duration and reason when a connection ends": "연결이 끝날 때 업/다운로드 양, 지속 시간, 종료 사유",
  "Upper limit per client. 0 = no limit": "클라이언트당 상한. 0 = 제한 없음",
- "Upstream proxy account": "상위 프록시 계정",
+ "Upstream proxy account": {
+  "easy": "상위 프록시 계정",
+  "prof": "업스트림 프록시 계정"
+ },
  "Use as the PC proxy": "PC 프록시로 사용",
  "Use global": "전역 따름",
  "Use member": "사용할 멤버",
@@ -712,9 +898,15 @@
  "Waiting…": "대기 중…",
  "When off, successful connections are not logged (errors always are)": "끄면 성공한 연결은 기록하지 않습니다 (오류는 항상 기록)",
  "When off, the app keeps running in the tray after X": "끄면 X 를 눌러도 트레이에서 계속 동작합니다",
- "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": "이 받는 쪽이 트래픽을 보낼 곳. 다른 받는 쪽을 고르면 그쪽으로 중계합니다. 캔버스에서도 바꿀 수 있습니다.",
+ "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": {
+  "easy": "이 받는 쪽이 트래픽을 보낼 곳. 다른 받는 쪽을 고르면 그쪽으로 중계합니다. 캔버스에서도 바꿀 수 있습니다.",
+  "prof": "이 인바운드가 트래픽을 보낼 곳. 다른 인바운드를 고르면 그쪽으로 릴레이합니다. 캔버스에서도 바꿀 수 있습니다."
+ },
  "Windows Firewall": "Windows 방화벽",
- "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": "Windows 는 HTTP (또는 SOCKS4) 받는 쪽만 시스템 프록시로 쓸 수 있습니다 - PC 용 HTTP 받는 쪽을 추가하세요",
+ "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": {
+  "easy": "Windows 는 HTTP (또는 SOCKS4) 받는 쪽만 시스템 프록시로 쓸 수 있습니다 - PC 용 HTTP 받는 쪽을 추가하세요",
+  "prof": "Windows 는 HTTP (또는 SOCKS4) 인바운드만 시스템 프록시로 쓸 수 있습니다 - PC 용 HTTP 인바운드를 추가하세요"
+ },
  "Windows only for now": "지금은 Windows 만 지원",
  "WireGuard config (*.conf);;All files (*)": "WireGuard 설정 (*.conf);;모든 파일 (*)",
  "WireGuard server: '{name}' has no valid public key": "WireGuard 서버: '{name}'의 공개 키가 올바르지 않습니다",
@@ -744,17 +936,26 @@
  "available": "사용 가능",
  "blocked (temporarily banned IP)": "차단됨 (임시 차단된 IP)",
  "blocked (this proxy's own port)": "차단됨 (이 프록시 자신의 포트)",
- "blocked by router rule '{name}'": "Router 규칙 '{name}'(으)로 차단됨",
+ "blocked by router rule '{name}'": "라우터 규칙 '{name}'(으)로 차단됨",
  "cancelled": "취소됨",
- "certificate pinning needs sing-box 1.15 or later": "인증서 고정은 sing-box 1.15 이상이 필요합니다",
+ "certificate pinning needs sing-box 1.15 or later": {
+  "easy": "인증서 고정은 sing-box 1.15 이상이 필요합니다",
+  "prof": "인증서 핀닝은 sing-box 1.15 이상이 필요합니다"
+ },
  "default": "기본",
  "default: {name}": "기본: {name}",
- "else": "아니면",
+ "else": {
+  "easy": "아니면",
+  "prof": "else"
+ },
  "error": "오류",
  "failed": "실패",
  "idle timeout": "유휴 타임아웃",
  "in": "입력",
- "inbound": "받는 쪽",
+ "inbound": {
+  "easy": "받는 쪽",
+  "prof": "인바운드"
+ },
  "max {fmt_rate}": "최대 {fmt_rate}",
  "members": "멤버",
  "mixed (recommended)": "mixed (권장)",
@@ -769,13 +970,22 @@
  "off": "껐습니다",
  "on": "켰습니다",
  "out": "출력",
- "outbound": "내보내는 쪽",
+ "outbound": {
+  "easy": "내보내는 쪽",
+  "prof": "아웃바운드"
+ },
  "partner deleted": "짝 삭제됨",
  "previous settings": "이전 설정",
  "private address {host}": "내부망 주소 {host}",
  "problem": "문제",
- "relay in": "중계 입력",
- "relay → {name}": "중계 → {name}",
+ "relay in": {
+  "easy": "중계 입력",
+  "prof": "릴레이 입력"
+ },
+ "relay → {name}": {
+  "easy": "중계 → {name}",
+  "prof": "릴레이 → {name}"
+ },
  "server not set": "서버 미설정",
  "sing-box did not start in time": "sing-box가 제시간에 시작되지 않았습니다",
  "sing-box exited (code {code})": "sing-box가 종료되었습니다 (코드 {code})",
@@ -784,8 +994,14 @@
  "the chosen network interface does not exist (renamed or removed?)": "선택한 네트워크 인터페이스가 없습니다 (이름이 바뀌었거나 제거됨?)",
  "the chosen network interface may be disconnected": "선택한 네트워크 인터페이스가 연결되지 않았을 수 있습니다",
  "the file is incomplete": "파일이 완전하지 않습니다",
- "then": "맞으면",
- "then →": "맞으면 →",
+ "then": {
+  "easy": "맞으면",
+  "prof": "then"
+ },
+ "then →": {
+  "easy": "맞으면 →",
+  "prof": "then →"
+ },
  "total {fmt_size}": "누적 {fmt_size}",
  "unavailable": "사용 불가",
  "unknown error": "알 수 없는 오류",
@@ -847,22 +1063,34 @@
  "This monitor cannot show this colour exactly; it is drawn as the nearest one": "이 모니터는 이 색을 그대로 표시할 수 없어 가장 가까운 색으로 그립니다",
  "Theme colour": "테마 색",
  "Custom": "직접 선택",
- "The system proxy needs an HTTP or SOCKS inbound - add one for the PC": "시스템 프록시에는 HTTP 또는 SOCKS 받는 쪽이 필요합니다 - PC용으로 하나 추가하세요",
+ "The system proxy needs an HTTP or SOCKS inbound - add one for the PC": {
+  "easy": "시스템 프록시에는 HTTP 또는 SOCKS 받는 쪽이 필요합니다 - PC용으로 하나 추가하세요",
+  "prof": "시스템 프록시에는 HTTP 또는 SOCKS 인바운드가 필요합니다 - PC용으로 하나 추가하세요"
+ },
  "This desktop has no system proxy setting ProxyDock can change": "이 데스크톱에는 ProxyDock이 바꿀 수 있는 시스템 프록시 설정이 없습니다",
  "No network service found": "네트워크 서비스를 찾지 못했습니다",
  "Administrator permission was not given (the prompt was cancelled)": "관리자 권한을 받지 못했습니다(요청이 취소됨)",
  "A TUN card needs ProxyDock to run as root (pkexec was not found)": "TUN 카드는 ProxyDock을 root로 실행해야 합니다(pkexec를 찾지 못함)",
  "Output": "출력",
  "Direct line": "회선 직결",
- "ProxyDock will create a small virtual machine on this PC (memory: {memory} MB) and connect it directly to the network card {adapter}.\n\n• The traffic of the blocks that use this exit does not go through the VPN running on this PC: it leaves straight through your real internet line. The sites you reach and your internet provider see your real IP address, and the VPN's kill switch and DNS protection do not apply to it.\n• Your router sees it as a new device (its own MAC and IP address). If your provider gives only one address per line, it may not get one.\n• While it is being set up the network may drop for a moment, and Windows asks for administrator permission.\n• With a company or school VPN, getting around it like this may break their rules.\n\nYou are responsible for what follows from allowing this (your real IP address being seen, breaking a policy, network problems and the like). ProxyDock does not protect the traffic that leaves through this exit.": "ProxyDock이 이 PC에 작은 가상 머신(메모리 {memory}MB)을 만들고 네트워크 카드 {adapter}에 직접 연결합니다.\n\n• 이 출구를 쓰는 블록의 트래픽은 이 PC에 켜진 VPN을 거치지 않고 실제 인터넷 회선으로 바로 나갑니다. 접속하는 사이트와 인터넷 회사(ISP)는 실제 IP 주소를 보게 되고, VPN의 킬스위치·DNS 보호도 적용되지 않습니다.\n• 공유기에는 새 기기(새 MAC 주소·IP)로 보입니다. 회선당 주소를 하나만 주는 인터넷 회사라면 주소를 받지 못할 수 있습니다.\n• 준비하는 동안 잠깐 네트워크가 끊길 수 있고, Windows가 관리자 권한을 묻습니다.\n• 회사·학교 VPN이라면 이렇게 우회하는 것이 정책 위반일 수 있습니다.\n\n이 기능을 허용해서 생기는 결과(실제 IP 노출, 정책 위반, 네트워크 문제 등)는 사용자 책임입니다. ProxyDock은 이 출구로 나가는 트래픽을 보호하지 않습니다.",
- "This exit goes straight out through the network card, past any VPN, TUN or other app holding this PC's network: the sites it reaches and your internet provider see your real IP address, and a VPN's kill switch and DNS protection do not apply to it.": "이 출구는 이 PC의 네트워크를 잡고 있는 VPN·TUN·다른 앱을 건너뛰고 네트워크 카드로 바로 나갑니다. 접속하는 사이트와 인터넷 회사(ISP)가 실제 IP 주소를 보게 되고, VPN의 킬스위치·DNS 보호가 적용되지 않습니다.",
+ "ProxyDock will create a small virtual machine on this PC (memory: {memory} MB) and connect it directly to the network card {adapter}.\n\n• The traffic of the blocks that use this exit does not go through the VPN running on this PC: it leaves straight through your real internet line. The sites you reach and your internet provider see your real IP address, and the VPN's kill switch and DNS protection do not apply to it.\n• Your router sees it as a new device (its own MAC and IP address). If your provider gives only one address per line, it may not get one.\n• While it is being set up the network may drop for a moment, and Windows asks for administrator permission.\n• With a company or school VPN, getting around it like this may break their rules.\n\nYou are responsible for what follows from allowing this (your real IP address being seen, breaking a policy, network problems and the like). ProxyDock does not protect the traffic that leaves through this exit.": {
+  "easy": "ProxyDock이 이 PC에 작은 가상 머신(메모리 {memory}MB)을 만들고 네트워크 카드 {adapter}에 직접 연결합니다.\n\n• 이 출구를 쓰는 블록의 트래픽은 이 PC에 켜진 VPN을 거치지 않고 실제 인터넷 회선으로 바로 나갑니다. 접속하는 사이트와 인터넷 회사(ISP)는 실제 IP 주소를 보게 되고, VPN의 킬스위치·DNS 보호도 적용되지 않습니다.\n• 공유기에는 새 기기(새 MAC 주소·IP)로 보입니다. 회선당 주소를 하나만 주는 인터넷 회사라면 주소를 받지 못할 수 있습니다.\n• 준비하는 동안 잠깐 네트워크가 끊길 수 있고, Windows가 관리자 권한을 묻습니다.\n• 회사·학교 VPN이라면 이렇게 우회하는 것이 정책 위반일 수 있습니다.\n\n이 기능을 허용해서 생기는 결과(실제 IP 노출, 정책 위반, 네트워크 문제 등)는 사용자 책임입니다. ProxyDock은 이 출구로 나가는 트래픽을 보호하지 않습니다.",
+  "prof": "ProxyDock이 이 PC에 작은 가상 머신(메모리 {memory}MB)을 만들고 네트워크 어댑터 {adapter}에 직접 연결합니다.\n\n• 이 출구를 쓰는 블록의 트래픽은 이 PC에 켜진 VPN을 거치지 않고 실제 인터넷 회선으로 바로 나갑니다. 접속하는 사이트와 인터넷 회사(ISP)는 실제 IP 주소를 보게 되고, VPN의 킬 스위치·DNS 보호도 적용되지 않습니다.\n• 공유기에는 새 기기(새 MAC 주소·IP)로 보입니다. 회선당 주소를 하나만 주는 인터넷 회사라면 주소를 받지 못할 수 있습니다.\n• 준비하는 동안 잠깐 네트워크가 끊길 수 있고, Windows가 관리자 권한을 묻습니다.\n• 회사·학교 VPN이라면 이렇게 우회하는 것이 정책 위반일 수 있습니다.\n\n이 기능을 허용해서 생기는 결과(실제 IP 노출, 정책 위반, 네트워크 문제 등)는 사용자 책임입니다. ProxyDock은 이 출구로 나가는 트래픽을 보호하지 않습니다."
+ },
+ "This exit goes straight out through the network card, past any VPN, TUN or other app holding this PC's network: the sites it reaches and your internet provider see your real IP address, and a VPN's kill switch and DNS protection do not apply to it.": {
+  "easy": "이 출구는 이 PC의 네트워크를 잡고 있는 VPN·TUN·다른 앱을 건너뛰고 네트워크 카드로 바로 나갑니다. 접속하는 사이트와 인터넷 회사(ISP)가 실제 IP 주소를 보게 되고, VPN의 킬스위치·DNS 보호가 적용되지 않습니다.",
+  "prof": "이 출구는 이 PC의 네트워크를 잡고 있는 VPN·TUN·다른 앱을 건너뛰고 네트워크 어댑터로 바로 나갑니다. 접속하는 사이트와 인터넷 회사(ISP)가 실제 IP 주소를 보게 되고, VPN의 킬 스위치·DNS 보호가 적용되지 않습니다."
+ },
  "A name: up to 24 letters, digits, spaces, - or _": "이름: 24자 이하의 글자, 숫자, 공백, - 또는 _",
  "Address: like 192.168.0.50/24": "주소: 192.168.0.50/24 형식",
  "An exit that does not go through the VPN": "VPN을 거치지 않는 출구를 만듭니다",
  "Apply again": "다시 적용",
  "Automatic (DHCP)": "자동 (DHCP)",
  "Cancelled": "취소됨",
- "Choose a network card": "네트워크 카드를 고르세요",
+ "Choose a network card": {
+  "easy": "네트워크 카드를 고르세요",
+  "prof": "네트워크 어댑터를 고르세요"
+ },
  "Create": "만들기",
  "Creating the VM (the network may drop for a moment)...": "VM을 만드는 중 (잠깐 네트워크가 끊길 수 있음)...",
  "DNS servers": "DNS 서버",
@@ -880,7 +1108,10 @@
  "Keep the VMs running": "VM 계속 켜 두기",
  "Memory": "메모리",
  "More memory keeps many connections at once steadier; it does not make it faster": "메모리가 많으면 동시 연결이 많을 때 더 안정적입니다. 속도가 빨라지지는 않습니다",
- "Network card": "네트워크 카드",
+ "Network card": {
+  "easy": "네트워크 카드",
+  "prof": "네트워크 어댑터"
+ },
  "Direct line ({name})": "회선 직결 ({name})",
  "Preparing...": "준비하는 중...",
  "Removing the VM...": "VM을 지우는 중...",
@@ -896,7 +1127,10 @@
  "The direct line VM is not prepared yet (Settings > Direct line)": "회선 직결 VM이 아직 준비되지 않았습니다 (설정 > 회선 직결)",
  "The administrator helper stopped": "관리자 도우미가 멈췄습니다",
  "The gateway must be in the address's network": "게이트웨이는 주소와 같은 네트워크여야 합니다",
- "The physical card the VM is connected to (wired or Wi-Fi)": "VM을 연결할 실제 네트워크 카드 (유선 또는 Wi-Fi)",
+ "The physical card the VM is connected to (wired or Wi-Fi)": {
+  "easy": "VM을 연결할 실제 네트워크 카드 (유선 또는 Wi-Fi)",
+  "prof": "VM을 연결할 실제 네트워크 어댑터 (유선 또는 Wi-Fi)"
+ },
  "Direct line \"{name}\" could not be prepared: {e}": "회선 직결 \"{name}\"을(를) 준비하지 못했습니다: {e}",
  "Direct line \"{name}\" is ready": "회선 직결 \"{name}\" 준비 완료",
  "Direct line: consent given for \"{name}\" on {adapter}": "회선 직결: \"{name}\" ({adapter})에 대해 동의함",
@@ -907,12 +1141,21 @@
  "ready": "준비됨",
  "set up in Settings > Direct line": "설정 > 회선 직결에서 준비 필요",
  "shared": "공용",
- "the network card has no connection": "네트워크 카드가 연결되어 있지 않음",
+ "the network card has no connection": {
+  "easy": "네트워크 카드가 연결되어 있지 않음",
+  "prof": "네트워크 어댑터가 연결되어 있지 않음"
+ },
  "Add a VM": "VM 추가",
  "Add the VM first": "VM을 먼저 추가하세요",
  "Direct line: make a VM in Settings > Direct line, then pick it here.": "회선 직결: 설정 > 회선 직결에서 VM을 만든 뒤 여기서 고르세요.",
- "Give it a name, then choose its network card and memory below and press Create. Each VM gets its own address.": "이름을 정한 뒤 아래에서 네트워크 카드와 메모리를 고르고 [만들기]를 누르세요. VM마다 주소를 따로 받습니다.",
- "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine (Hyper-V) connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": "고른 블록만 네트워크 카드로 바로 내보냅니다. PC 전체 네트워크를 잡는 VPN, TUN, 다른 앱을 그 앱의 스플릿 터널링 없이 건너뜁니다. 카드에 직접 연결한 작은 가상 머신(Hyper-V)이 그 트래픽을 내보냅니다. 여기서 VM을 만들고(여러 개 가능) 블록의 네트워크 인터페이스에서 이름으로 고르세요.",
+ "Give it a name, then choose its network card and memory below and press Create. Each VM gets its own address.": {
+  "easy": "이름을 정한 뒤 아래에서 네트워크 카드와 메모리를 고르고 [만들기]를 누르세요. VM마다 주소를 따로 받습니다.",
+  "prof": "이름을 정한 뒤 아래에서 네트워크 어댑터와 메모리를 고르고 [만들기]를 누르세요. VM마다 주소를 따로 받습니다."
+ },
+ "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine (Hyper-V) connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": {
+  "easy": "고른 블록만 네트워크 카드로 바로 내보냅니다. PC 전체 네트워크를 잡는 VPN, TUN, 다른 앱을 그 앱의 스플릿 터널링 없이 건너뜁니다. 카드에 직접 연결한 작은 가상 머신(Hyper-V)이 그 트래픽을 내보냅니다. 여기서 VM을 만들고(여러 개 가능) 블록의 네트워크 인터페이스에서 이름으로 고르세요.",
+  "prof": "고른 블록만 네트워크 어댑터로 바로 내보냅니다. PC 전체 네트워크를 잡는 VPN, TUN, 다른 앱을 그 앱의 스플릿 터널링 없이 건너뜁니다. 어댑터에 직접 연결한 작은 가상 머신(Hyper-V)이 그 트래픽을 내보냅니다. 여기서 VM을 만들고(여러 개 가능) 블록의 네트워크 인터페이스에서 이름으로 고르세요."
+ },
  "VM name": "VM 이름",
  "Direct line VMs": "회선 직결 VM",
  "Home": "홈",
@@ -995,12 +1238,18 @@
  "link a card straight into it": "카드를 바로 이어 주세요",
  "Other devices (or this PC) use this address as their DNS server. Link the card to a DNS block for its servers, rules and records; without one this PC's DNS answers. Port 53 is the usual one.": "다른 기기(또는 이 PC)가 이 주소를 DNS 서버로 씁니다. 서버·규칙·레코드는 카드를 DNS 블록에 이어서 정하고, 잇지 않으면 이 PC의 DNS가 답합니다. 보통 포트는 53입니다.",
  "Answers for": "적용되는 카드",
- "No card yet: link a card (or a DNS server card) straight into it. Behind a router or an outbound it changes nothing.": "아직 카드가 없습니다: 카드(또는 DNS 서버 카드)를 바로 이어 주세요. 라우터나 출구 뒤에 두면 아무 효과가 없습니다.",
+ "No card yet: link a card (or a DNS server card) straight into it. Behind a router or an outbound it changes nothing.": {
+  "easy": "아직 카드가 없습니다: 카드(또는 DNS 서버 카드)를 바로 이어 주세요. 라우터나 출구 뒤에 두면 아무 효과가 없습니다.",
+  "prof": "아직 카드가 없습니다: 카드(또는 DNS 서버 카드)를 바로 이어 주세요. 라우터나 아웃바운드 뒤에 두면 아무 효과가 없습니다."
+ },
  "Their lookups use this block instead of their DNS settings; their traffic passes straight through.": "이 카드들은 자기 DNS 설정 대신 이 블록으로 이름을 찾고, 트래픽은 그대로 지나갑니다.",
  "Servers": "서버",
  "Where names are asked: 1.1.1.1, tcp://1.1.1.1, tls://dns.google, https://dns.google/dns-query, quic://dns.adguard-dns.com, or local (this PC's DNS). Without servers this PC's DNS answers.": "이름을 물어볼 곳: 1.1.1.1, tcp://1.1.1.1, tls://dns.google, https://dns.google/dns-query, quic://dns.adguard-dns.com, 또는 local(이 PC의 DNS). 서버가 없으면 이 PC의 DNS가 답합니다.",
  "this PC's DNS": "이 PC의 DNS",
- "Ask it through an outbound block (e.g. the company DNS through the company VPN)": "출구 블록을 거쳐 물어봅니다 (예: 회사 DNS를 회사 VPN으로)",
+ "Ask it through an outbound block (e.g. the company DNS through the company VPN)": {
+  "easy": "출구 블록을 거쳐 물어봅니다 (예: 회사 DNS를 회사 VPN으로)",
+  "prof": "아웃바운드 블록을 거쳐 물어봅니다 (예: 회사 DNS를 회사 VPN으로)"
+ },
  "Add server": "서버 추가",
  "Default server": "기본 서버",
  "Answers what no rule or record takes": "규칙이나 레코드가 맡지 않은 이름에 답합니다",
@@ -1041,7 +1290,10 @@
  "Checking": "확인 중",
  "Working": "정상",
  "Unsteady": "불안정",
- "Network card not connected": "네트워크 카드 연결 없음",
+ "Network card not connected": {
+  "easy": "네트워크 카드 연결 없음",
+  "prof": "네트워크 어댑터 연결 없음"
+ },
  "No address from the router": "공유기에서 주소를 받지 못함",
  "Gateway does not answer": "게이트웨이 응답 없음",
  "No internet past the gateway": "게이트웨이 너머 인터넷 안 됨",
@@ -1075,7 +1327,10 @@
  "When the VM stops reaching the internet, ask the router for an address again, then restart the VM (at most 3 times an hour). Cards that use it keep running": "VM이 인터넷에 닿지 않으면 공유기에 주소를 다시 요청하고, 그래도 안 되면 VM을 재시작합니다 (1시간에 최대 3번). 이 VM을 쓰는 카드는 멈추지 않습니다",
  "Check now": "지금 확인",
  "Speed limit": "최대 속도",
- "The most the VM's network card may carry, for all the cards that use it together. Keeps big downloads through this line from filling your internet connection; applied at once": "VM 네트워크 카드가 낼 수 있는 최대 속도입니다. 이 VM을 쓰는 카드 전체에 함께 걸립니다. 이 회선으로 큰 다운로드를 받아도 인터넷 회선을 다 차지하지 않게 막아 줍니다. 바로 적용됩니다",
+ "The most the VM's network card may carry, for all the cards that use it together. Keeps big downloads through this line from filling your internet connection; applied at once": {
+  "easy": "VM 네트워크 카드가 낼 수 있는 최대 속도입니다. 이 VM을 쓰는 카드 전체에 함께 걸립니다. 이 회선으로 큰 다운로드를 받아도 인터넷 회선을 다 차지하지 않게 막아 줍니다. 바로 적용됩니다",
+  "prof": "VM 네트워크 어댑터가 낼 수 있는 최대 속도입니다. 이 VM을 쓰는 카드 전체에 함께 걸립니다. 이 회선으로 큰 다운로드를 받아도 인터넷 회선을 다 차지하지 않게 막아 줍니다. 바로 적용됩니다"
+ },
  "No limit": "제한 없음",
  "no limit": "제한 없음",
  "Direct line \"{name}\": speed limit {value}": "직결선 \"{name}\": 최대 속도 {value}",
@@ -1085,7 +1340,10 @@
  "Automatic (measured per site)": "자동 (사이트마다 측정)",
  "Which addresses of a site it connects to. Automatic: now and then ProxyDock measures each site over IPv4 and IPv6 through this exit and uses the faster one first (IPv4 until it knows; measured again when it fails or after a day)": "사이트의 어떤 주소로 연결할지 정합니다. 자동: ProxyDock이 가끔 이 출구를 통해 사이트마다 IPv4와 IPv6 연결 속도를 재서 더 빠른 쪽을 먼저 씁니다 (측정 전에는 IPv4 우선, 연결이 실패하거나 하루가 지나면 다시 측정)",
  "Stopped: {why}": "중지됨: {why}",
- "its listening address or port": "받는 주소나 포트",
+ "its listening address or port": {
+  "easy": "받는 주소나 포트",
+  "prof": "리슨 주소나 포트"
+ },
  "its core": "코어",
  "its core's version": "코어 버전",
  "settings that need a restart": "재시작이 필요한 설정",
@@ -1103,8 +1361,14 @@
  "Auto-restart left out: it runs again already": "자동 재시작 안 함: 이미 다시 실행 중",
  "Auto-restart: starting (attempt {n})": "자동 재시작: 시작합니다 ({n}번째)",
  "its name": "이름",
- "the inbound": "받는 쪽",
- "the outbound": "내보내는 쪽",
+ "the inbound": {
+  "easy": "받는 쪽",
+  "prof": "인바운드"
+ },
+ "the outbound": {
+  "easy": "내보내는 쪽",
+  "prof": "아웃바운드"
+ },
  "its options": "옵션",
  "the routing rules": "라우팅 규칙",
  "other settings": "기타 설정",
@@ -1147,8 +1411,14 @@
  "Settings backed up to {path}": "설정을 {path}에 백업했습니다",
  "Settings restored from {path}": "{path}에서 설정을 복원했습니다",
  "This is not a ProxyDock settings file: {e}": "ProxyDock 설정 파일이 아닙니다: {e}",
- "Transport '{value}' is not supported": "전송 방식 '{value}'은(는) 지원하지 않습니다",
- "Choose a transport": "전송 방식을 고르세요",
+ "Transport '{value}' is not supported": {
+  "easy": "전송 방식 '{value}'은(는) 지원하지 않습니다",
+  "prof": "트랜스포트 '{value}'은(는) 지원하지 않습니다"
+ },
+ "Choose a transport": {
+  "easy": "전송 방식을 고르세요",
+  "prof": "트랜스포트를 고르세요"
+ },
  "WebSocket, HTTPUpgrade and gRPC are used behind CDNs. Then the path (the service name for gRPC) and the host name": "WebSocket·HTTPUpgrade·gRPC는 CDN 뒤에서 씁니다. 그다음 칸은 경로(gRPC는 서비스 이름)와 호스트 이름",
  "Plugin": "플러그인",
  "Shadowsocks plugin '{value}' is not supported": "Shadowsocks 플러그인 '{value}'은(는) 지원하지 않습니다",
@@ -1239,5 +1509,37 @@
  "Window": "창",
  "How much of what is behind the window shows through it": "창 뒤에 있는 것이 얼마나 비쳐 보일지 정합니다",
  "Opaque under the mouse": "마우스를 올리면 불투명하게",
- "A see-through window turns fully opaque while the mouse is over it": "투명하게 해 둔 창이 마우스를 올린 동안 완전히 불투명해집니다"
+ "A see-through window turns fully opaque while the mouse is over it": "투명하게 해 둔 창이 마우스를 올린 동안 완전히 불투명해집니다",
+ "Router": "라우터",
+ "WireGuard config (*.conf)": "WireGuard 설정 (*.conf)",
+ "No condition: switched on, everything goes to 'then'; off, to 'else' (a kill switch)": {
+  "easy": "조건 없음: 켜면 모든 트래픽이 '맞으면'으로, 끄면 '아니면'으로 갑니다 (킬 스위치)",
+  "prof": "조건 없음: 켜면 모든 트래픽이 'then'으로, 끄면 'else'로 갑니다 (킬 스위치)"
+ },
+ "Where traffic goes when no rule matches": "어떤 규칙에도 맞지 않을 때 보낼 곳",
+ "Could not decrypt the saved {field} of '{name}': enter it again": "'{name}'의 저장된 {field}을(를) 복호화하지 못했습니다: 다시 입력하세요",
+ "Not a number: {value}": "숫자가 아닙니다: {value}",
+ "Not an IP address: {value}": "IP 주소가 아닙니다: {value}",
+ "Not an IP range: {value}": "IP 대역이 아닙니다: {value}",
+ "Unsupported inbound type: {value}": {
+  "easy": "지원하지 않는 받는 쪽 형식: {value}",
+  "prof": "지원하지 않는 인바운드 형식: {value}"
+ },
+ "Invalid certificate fingerprint: {value}": {
+  "easy": "잘못된 인증서 지문: {value}",
+  "prof": "잘못된 인증서 핑거프린트: {value}"
+ },
+ "Unsupported outbound type: {value}": {
+  "easy": "지원하지 않는 내보내는 쪽 형식: {value}",
+  "prof": "지원하지 않는 아웃바운드 형식: {value}"
+ },
+ "ShadowTLS needs a host": "ShadowTLS에는 호스트가 필요합니다",
+ "Unsupported ShadowTLS version": "지원하지 않는 ShadowTLS 버전",
+ "The group has no members": "그룹에 멤버가 없습니다",
+ "Direct line '{name}' is not running": "회선 직결 '{name}'이(가) 실행 중이 아닙니다",
+ "A required setting is missing: {value}": "필요한 설정이 없습니다: {value}",
+ "No certificate": "인증서 없음",
+ "The host name has no address": "호스트 이름에 해당하는 주소가 없습니다",
+ "Technical terms": "기술 용어",
+ "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "도구와 문서에서 쓰는 네트워크 용어(인바운드, 아웃바운드, 라우터)를 쉬운 말 대신 그대로 보여 줍니다"
 }

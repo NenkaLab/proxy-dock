@@ -642,7 +642,7 @@ impl Controller {
                 "log_connections": g["log_connections"], "log_close": g["log_close"],
                 "dns_server": config::dns_list_text(g["dns_server"].as_str().unwrap_or(""), &g["dns_extra"]),
                 "dns_via_outbound": g["dns_via_outbound"], "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
-                "language": index(&codes, &g["language"]), "theme": index(&config::THEMES, &g["theme"]), "ui_scale": scale,
+                "language": index(&codes, &g["language"]), "tech_terms": g["tech_terms"], "theme": index(&config::THEMES, &g["theme"]), "ui_scale": scale,
                 "theme_color": g["theme_color"],
                 "log_font_size": g["log_font_size"], "close_exits": g["close_exits"], "flow_fins": g["flow_fins"], "singbox_latest": g["singbox_latest"],
                 "run_as_admin": g["run_as_admin"], "check_updates": g["check_updates"],
@@ -1306,6 +1306,7 @@ impl Controller {
             "log_mask",
             "close_exits",
             "flow_fins",
+            "tech_terms",
             "singbox_latest",
             "run_as_admin",
             "check_updates",
@@ -1378,9 +1379,9 @@ impl Controller {
         if self.glob["singbox_latest"] != old["singbox_latest"] {
             self.engine_text = engine_text(&self.glob);
         }
-        if self.glob["language"] != old["language"] {
-            proxydock_core::i18n::set_language(self.glob["language"].as_str().unwrap_or("en"));
-            let lang = json!({"ev": "language", "language": self.glob["language"]});
+        if self.glob["language"] != old["language"] || self.glob["tech_terms"] != old["tech_terms"] {
+            proxydock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
+            let lang = json!({"ev": "language", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"]});
             self.broadcast(&lang);
             self.rebuild();
             self.send_canvas();
@@ -1639,7 +1640,7 @@ impl Controller {
                         let msg = if startup {
                             tr(if on { "Start at login" } else { "Removed from startup" })
                         } else {
-                            tr("Hide startup notification {value}").replace("{value}", if on { "ON" } else { "OFF" })
+                            tr("Hide startup notification {value}").replace("{value}", &tr(if on { "On" } else { "Off" }))
                         };
                         self.app_log(Level::Setting, &msg);
                     }
@@ -2016,11 +2017,15 @@ impl Controller {
         match config::load_from(&self.config_path) {
             Ok(l) => {
                 self.glob = l.global;
-                proxydock_core::i18n::set_language(self.glob["language"].as_str().unwrap_or("en"));
+                proxydock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
                 self.graph = graph::validate(&Value::Object(l.graph));
                 self.can_save = true;
-                for (id, field) in &l.notes.undecryptable {
-                    let msg = format!("{id}: {field:?}");
+                for (id, failed) in &l.notes.undecryptable {
+                    // (the card's name when there is one, else its id)
+                    let name = self.proxy(id).map(name_of).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
+                    let msg = tr("Could not decrypt the saved {field} of '{name}': enter it again")
+                        .replace("{field}", &failed.field)
+                        .replace("{name}", &name);
                     self.app_log(Level::Warn, &msg);
                 }
                 let to_file = self.glob["log_to_file"] == json!(true);
@@ -2036,7 +2041,7 @@ impl Controller {
                 let old = proxydock_core::paths::old_app_dir();
                 if let Some((g, graph_old, n)) = old.as_deref().and_then(config::migrate_from_old) {
                     self.glob = g;
-                    proxydock_core::i18n::set_language(self.glob["language"].as_str().unwrap_or("en"));
+                    proxydock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
                     self.graph = graph::validate(&Value::Object(graph_old));
                     let msg = tr("Imported settings from the previous version ({old_dir}) - {len} proxies")
                         .replace("{old_dir}", &old.unwrap_or_default().display().to_string())
@@ -2458,9 +2463,9 @@ impl Controller {
         self.manager.apply_global(&self.glob, &self.proxies);
         let to_file = self.glob["log_to_file"] == json!(true);
         self.apply_file_logging(to_file);
-        if self.glob["language"] != old["language"] {
-            proxydock_core::i18n::set_language(self.glob["language"].as_str().unwrap_or("en"));
-            let lang = json!({"ev": "language", "language": self.glob["language"]});
+        if self.glob["language"] != old["language"] || self.glob["tech_terms"] != old["tech_terms"] {
+            proxydock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
+            let lang = json!({"ev": "language", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"]});
             self.broadcast(&lang);
         }
         self.send_settings();
@@ -3358,7 +3363,7 @@ impl Controller {
             if cmd == "hello" && ipc::same(v["token"].as_str().unwrap_or(""), &self.token) && v["panel"] == json!(true)
             {
                 // the tray's status panel: a small hello
-                let hello = json!({"ev": "hello", "language": self.glob["language"], "settings": self.settings_json(),
+                let hello = json!({"ev": "hello", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"], "settings": self.settings_json(),
                     "state": self.panel_json(), "history": self.stat_hist.get("").map(|h| h.iter().map(|(u, d)| [*u, *d]).collect::<Vec<_>>()).unwrap_or_default()});
                 if let Some(c) = self.clients.get_mut(&n) {
                     c.panel = true;
@@ -3369,7 +3374,7 @@ impl Controller {
                 let skip = self.logs.len().saturating_sub(LOG_SEND);
                 let logs: Vec<Value> = self.logs.iter().skip(skip).map(entry_json).collect();
                 let canvas = self.canvas_json();
-                let hello = json!({"ev": "hello", "language": self.glob["language"], "cards": cards, "logs": logs, "stats": self.stats_json(), "canvas": canvas, "undo": !self.undo.is_empty(), "redo": !self.redo.is_empty(),
+                let hello = json!({"ev": "hello", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"], "cards": cards, "logs": logs, "stats": self.stats_json(), "canvas": canvas, "undo": !self.undo.is_empty(), "redo": !self.redo.is_empty(),
                     "add_menu": self.add_menu_json(),
                     "settings": self.settings_json(), "latency": self.latency_json(),
                     "history": self.stat_history_json(), "conn": self.conn_sites_json(), "about": self.about_json(),

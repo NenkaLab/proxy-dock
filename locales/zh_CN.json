@@ -11,7 +11,10 @@
  "'{name}' failed to start: {msg}": "'{name}' 启动失败: {msg}",
  "'{name}' has no gateway, so it only reaches its own network (e.g. VMs or a LAN). Connections to the internet through it will fail.": "“{name}”没有网关，只能访问其所在网络（如虚拟机或局域网）。通过它连接互联网将会失败。",
  "'{name}' stopped; restarting in {sec} s (attempt {n})": "'{name}' 已停止; {sec} 秒后重启 (第 {n} 次)",
- "(directly)": "(直接连接)",
+ "(directly)": {
+  "easy": "(直接连接)",
+  "prof": "(直连)"
+ },
  "(no condition)": "(无条件)",
  "(no flow)": "(无 flow)",
  "(no servers yet)": "(还没有服务器)",
@@ -28,8 +31,14 @@
  "A WireGuard server takes traffic from devices; another inbound cannot relay into it": "WireGuard 服务器接收设备的流量; 其他入站不能中继到它",
  "A group's members can only be outbound blocks": "分组的成员只能是出站块",
  "A group's members can only be outbound blocks (not another group or Block)": "分组的成员只能是出站块 (不能是其他分组或阻止)",
- "A pass-through lane can only go to an outbound block, a router or another pass-through": "直通通道只能连接到出站块、路由器或其他直通",
- "A router rule can only go to an outbound block, another router or a pass-through": "路由规则只能连接到出站块、其他路由器或直通",
+ "A pass-through lane can only go to an outbound block, a router or another pass-through": {
+  "easy": "直通通道只能连接到出站块、路由器或其他直通",
+  "prof": "中继通道只能连接到出站块、路由器或其他中继"
+ },
+ "A router rule can only go to an outbound block, another router or a pass-through": {
+  "easy": "路由规则只能连接到出站块、其他路由器或直通",
+  "prof": "路由规则只能连接到出站块、其他路由器或中继"
+ },
  "About": "关于",
  "Account": "账户",
  "Active TCP connections": "活动 TCP 连接",
@@ -43,7 +52,10 @@
  "Add device": "添加设备",
  "Add inbound": "添加入站",
  "Add outbound": "添加出站",
- "Add router": "添加路由",
+ "Add router": {
+  "easy": "添加路由",
+  "prof": "添加路由器"
+ },
  "Add rule": "添加规则",
  "Added": "已添加",
  "Added the external block rule": "已添加外部阻止规则",
@@ -193,8 +205,14 @@
  "Device {n}": "设备 {n}",
  "Devices": "设备",
  "Devices get addresses from this network. The second box is the address devices use to reach this PC (empty = this PC's LAN IP; for the internet use your public IP or DDNS name and forward the UDP port on the router)": "设备从这个网络获得地址。第二个框是设备连接本机用的地址 (留空 = 本机的局域网 IP; 通过互联网连接请填公网 IP 或 DDNS 名称，并在路由器上转发 UDP 端口)",
- "Direct = connect straight from this PC. The others go through another proxy/server": "Direct = 从本机直接连接。其他类型会经过另一个代理/服务器",
- "Direct from this PC": "从本机直接连接",
+ "Direct = connect straight from this PC. The others go through another proxy/server": {
+  "easy": "Direct = 从本机直接连接。其他类型会经过另一个代理/服务器",
+  "prof": "Direct = 从本机直连。其他类型会经过另一个代理/服务器"
+ },
+ "Direct from this PC": {
+  "easy": "从本机直接连接",
+  "prof": "从本机直连"
+ },
  "Direct is the end of a chain": "Direct 是链的终点",
  "Disconnect": "断开连接",
  "Disconnect all links": "断开所有连线",
@@ -295,10 +313,16 @@
  "Hysteria2 server": "Hysteria2 服务器",
  "Hysteria2 tunnel": "Hysteria2 隧道",
  "Hysteria2 uses QUIC (UDP), so it cannot go through another outbound": "Hysteria2 使用 QUIC (UDP)，不能经由另一个出站",
- "IF (one condition: then / else)": "IF (一个条件: 满足 / 否则)",
+ "IF (one condition: then / else)": {
+  "easy": "IF (一个条件: 满足 / 否则)",
+  "prof": "IF (一个条件: 则 / 否则)"
+ },
  "IF {name}": "IF {name}",
  "IF: add at least one condition": "IF: 请至少添加一个条件",
- "IF: choose where 'then' goes": "IF: 请选择“满足”时发往哪里",
+ "IF: choose where 'then' goes": {
+  "easy": "IF: 请选择“满足”时发往哪里",
+  "prof": "IF: 请选择“则”发往哪里"
+ },
  "IP / range": "IP / 范围",
  "Idle timeout (s)": "空闲超时 (秒)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "如果它自行停止或启动失败 (引擎退出、端口被占用)，3 秒后重试，之后逐渐拉长间隔，最多每分钟一次",
@@ -341,9 +365,18 @@
  "Listening on {host_port} without authentication (open proxy)": "正在 {host_port} 上无认证监听 (开放代理)",
  "Local HTTP": "本地 HTTP",
  "Local SOCKS5": "本地 SOCKS5",
- "Local SOCKS5, encrypted to a remote Shadowsocks server": "本地 SOCKS5 接收，加密发送到远程 Shadowsocks 服务器",
- "Local SOCKS5, forwarded to a company/other HTTP or SOCKS proxy": "本地 SOCKS5 接收，转发到公司/其他 HTTP 或 SOCKS 代理",
- "Local SOCKS5, to a remote Hysteria2 server (QUIC)": "本地 SOCKS5 接收，发送到远程 Hysteria2 服务器 (QUIC)",
+ "Local SOCKS5, encrypted to a remote Shadowsocks server": {
+  "easy": "本地 SOCKS5 接收，加密发送到远程 Shadowsocks 服务器",
+  "prof": "本地 SOCKS5 入站，加密发送到远程 Shadowsocks 服务器"
+ },
+ "Local SOCKS5, forwarded to a company/other HTTP or SOCKS proxy": {
+  "easy": "本地 SOCKS5 接收，转发到公司/其他 HTTP 或 SOCKS 代理",
+  "prof": "本地 SOCKS5 入站，转发到公司/其他 HTTP 或 SOCKS 代理"
+ },
+ "Local SOCKS5, to a remote Hysteria2 server (QUIC)": {
+  "easy": "本地 SOCKS5 接收，发送到远程 Hysteria2 服务器 (QUIC)",
+  "prof": "本地 SOCKS5 入站，发送到远程 Hysteria2 服务器 (QUIC)"
+ },
  "Local network": "本地网络",
  "Local network (LAN, private IPs)": "本地网络 (局域网、私有 IP)",
  "Local settings (uncheck to use a value just for this proxy)": "本地设置 (取消勾选则使用此代理自己的值)",
@@ -420,8 +453,14 @@
  "PC proxy: {name} - turn off": "PC 代理：{name} - 关闭",
  "PEM format. If empty, a self-signed certificate is generated (clients must skip certificate verification)": "PEM 格式。留空则生成自签名证书 (客户端需要跳过证书验证)",
  "Pair number": "配对编号",
- "Pass-through": "直通",
- "Pass-through (tidy up the wiring)": "直通（整理连线）",
+ "Pass-through": {
+  "easy": "直通",
+  "prof": "中继"
+ },
+ "Pass-through (tidy up the wiring)": {
+  "easy": "直通（整理连线）",
+  "prof": "中继（整理连线）"
+ },
  "Password": "密码",
  "Paste share link": "粘贴分享链接",
  "Per exit": "按出口",
@@ -478,7 +517,10 @@
  "Refresh the list": "刷新列表",
  "Refuse connections to loopback and private IPs": "拒绝连接到回环地址和私有 IP",
  "Refuses connections to loopback, private and link-local addresses": "拒绝连接到回环、私有和链路本地地址",
- "Refuses every connection (use it as a router target)": "拒绝所有连接 (作为路由目标使用)",
+ "Refuses every connection (use it as a router target)": {
+  "easy": "拒绝所有连接 (作为路由目标使用)",
+  "prof": "拒绝所有连接 (作为路由器目标使用)"
+ },
  "Region": "地区",
  "Releases": "发布",
  "Remove": "移除",
@@ -497,7 +539,10 @@
  "Result": "结果",
  "Routed (wire lanes freely)": "自定义路由（自由连接通道）",
  "Router (several rules)": "路由器 (多条规则)",
- "Router {name}": "路由 {name}",
+ "Router {name}": {
+  "easy": "路由 {name}",
+  "prof": "路由器 {name}"
+ },
  "Routers": "路由器",
  "Rule '{name}': '{value}' is not a Geosite category name": "规则 '{name}': '{value}' 不是 Geosite 分类名称",
  "Rule '{name}': '{value}' is not a country code (e.g. kr)": "规则 '{name}': '{value}' 不是国家代码 (例如 kr)",
@@ -581,7 +626,10 @@
  "Switch '{name}' turned {state}": "开关 '{name}' 已{state}",
  "Switch only when another member is at least this much faster (avoids switching back and forth)": "只有当其他成员至少快这么多时才切换 (避免来回切换)",
  "Switch: off → else": "开关: 关 → 否则",
- "Switch: on → then": "开关: 开 → 满足",
+ "Switch: on → then": {
+  "easy": "开关: 开 → 满足",
+  "prof": "开关: 开 → 则"
+ },
  "Switched off": "关",
  "Switched on": "开",
  "System": "跟随系统",
@@ -612,9 +660,18 @@
  "The AppImage file is replaced with the new version and ProxyDock restarts. Running proxies stop until then.": "AppImage 文件将替换为新版本，然后 ProxyDock 重新启动。在此之前运行中的代理会停止。",
  "The Clash subscription has no 'proxies' list": "Clash 订阅中没有 'proxies' 列表",
  "The Clash subscription is not valid YAML: {e}": "Clash 订阅不是有效的 YAML: {e}",
- "The Hysteria2 core did not start in time": "Hysteria2 核心未能按时启动",
- "The Hysteria2 core exited (code {code})": "Hysteria2 核心已退出 (代码 {code})",
- "The Hysteria2 core was not found": "未找到 Hysteria2 核心",
+ "The Hysteria2 core did not start in time": {
+  "easy": "Hysteria2 核心未能按时启动",
+  "prof": "Hysteria2 内核未能按时启动"
+ },
+ "The Hysteria2 core exited (code {code})": {
+  "easy": "Hysteria2 核心已退出 (代码 {code})",
+  "prof": "Hysteria2 内核已退出 (代码 {code})"
+ },
+ "The Hysteria2 core was not found": {
+  "easy": "未找到 Hysteria2 核心",
+  "prof": "未找到 Hysteria2 内核"
+ },
  "The Hysteria2 password must be at least 8 characters": "Hysteria2 密码至少需要 8 个字符",
  "The Shadowsocks password must be at least 8 characters": "Shadowsocks 密码至少需要 8 个字符",
  "The administrator helper did not connect": "管理员助手没有连接",
@@ -633,7 +690,10 @@
  "The proxy chain loops: ": "代理链形成了循环: ",
  "The proxy closed the connection": "代理关闭了连接",
  "The response from GitHub is too large": "GitHub 的响应过大",
- "The routers point at each other in a loop": "路由之间会互相指向形成循环",
+ "The routers point at each other in a loop": {
+  "easy": "路由之间会互相指向形成循环",
+  "prof": "路由器之间会互相指向形成循环"
+ },
  "The server sent no certificate": "服务器没有发送证书",
  "The server's public key and short ID. SNI = the site the server imitates": "服务器的公钥和 short ID。SNI = 服务器伪装的网站",
  "The source address must be an IP of this PC": "源地址必须是本机的 IP",
@@ -737,7 +797,10 @@
  "Wiring": "连线方式",
  "Yellow": "黄色",
  "[{name}] failed to start: {msg}": "[{name}] 启动失败: {msg}",
- "a Hysteria2 server open to other PCs needs the official Hysteria2 core, which was not found": "对其他电脑开放的 Hysteria2 服务器需要官方 Hysteria2 核心，但未找到",
+ "a Hysteria2 server open to other PCs needs the official Hysteria2 core, which was not found": {
+  "easy": "对其他电脑开放的 Hysteria2 服务器需要官方 Hysteria2 核心，但未找到",
+  "prof": "对其他电脑开放的 Hysteria2 服务器需要官方 Hysteria2 内核，但未找到"
+ },
  "all apps": "所有应用",
  "authentication failed (wrong key or not Shadowsocks)": "认证失败 (密钥错误或不是 Shadowsocks)",
  "auto (recommended)": "auto (推荐)",
@@ -784,8 +847,14 @@
  "the chosen network interface does not exist (renamed or removed?)": "所选的网络接口不存在 (已重命名或移除?)",
  "the chosen network interface may be disconnected": "所选的网络接口可能未连接",
  "the file is incomplete": "文件不完整",
- "then": "满足",
- "then →": "满足 →",
+ "then": {
+  "easy": "满足",
+  "prof": "则"
+ },
+ "then →": {
+  "easy": "满足 →",
+  "prof": "则 →"
+ },
  "total {fmt_size}": "累计 {fmt_size}",
  "unavailable": "不可用",
  "unknown error": "未知错误",
@@ -854,8 +923,14 @@
  "A TUN card needs ProxyDock to run as root (pkexec was not found)": "TUN 卡片需要以 root 身份运行 ProxyDock (找不到 pkexec)",
  "Output": "输出",
  "Direct line": "线路直连",
- "ProxyDock will create a small virtual machine on this PC (memory: {memory} MB) and connect it directly to the network card {adapter}.\n\n• The traffic of the blocks that use this exit does not go through the VPN running on this PC: it leaves straight through your real internet line. The sites you reach and your internet provider see your real IP address, and the VPN's kill switch and DNS protection do not apply to it.\n• Your router sees it as a new device (its own MAC and IP address). If your provider gives only one address per line, it may not get one.\n• While it is being set up the network may drop for a moment, and Windows asks for administrator permission.\n• With a company or school VPN, getting around it like this may break their rules.\n\nYou are responsible for what follows from allowing this (your real IP address being seen, breaking a policy, network problems and the like). ProxyDock does not protect the traffic that leaves through this exit.": "ProxyDock 将在这台电脑上创建一台小型虚拟机（内存 {memory} MB），并将其直接连接到网卡 {adapter}。\n\n• 使用此出口的块的流量不经过这台电脑上运行的 VPN，而是直接通过你的真实网络线路发出。你访问的网站和网络服务商会看到你的真实 IP 地址，VPN 的断网保护和 DNS 保护也不适用。\n• 路由器会把它当作一台新设备（拥有自己的 MAC 和 IP 地址）。如果服务商每条线路只分配一个地址，它可能获取不到地址。\n• 设置期间网络可能会短暂中断，Windows 会请求管理员权限。\n• 对于公司或学校的 VPN，这样绕过可能违反其规定。\n\n允许此功能所产生的后果（真实 IP 地址被看到、违反规定、网络问题等）由你自行负责。ProxyDock 不保护从此出口发出的流量。",
- "This exit goes straight out through the network card, past any VPN, TUN or other app holding this PC's network: the sites it reaches and your internet provider see your real IP address, and a VPN's kill switch and DNS protection do not apply to it.": "此出口绕过接管这台电脑网络的 VPN、TUN 或其他应用，直接从网卡发出：你访问的网站和网络服务商会看到你的真实 IP 地址，VPN 的断网保护和 DNS 保护对其不适用。",
+ "ProxyDock will create a small virtual machine on this PC (memory: {memory} MB) and connect it directly to the network card {adapter}.\n\n• The traffic of the blocks that use this exit does not go through the VPN running on this PC: it leaves straight through your real internet line. The sites you reach and your internet provider see your real IP address, and the VPN's kill switch and DNS protection do not apply to it.\n• Your router sees it as a new device (its own MAC and IP address). If your provider gives only one address per line, it may not get one.\n• While it is being set up the network may drop for a moment, and Windows asks for administrator permission.\n• With a company or school VPN, getting around it like this may break their rules.\n\nYou are responsible for what follows from allowing this (your real IP address being seen, breaking a policy, network problems and the like). ProxyDock does not protect the traffic that leaves through this exit.": {
+  "easy": "ProxyDock 将在这台电脑上创建一台小型虚拟机（内存 {memory} MB），并将其直接连接到网卡 {adapter}。\n\n• 使用此出口的块的流量不经过这台电脑上运行的 VPN，而是直接通过你的真实网络线路发出。你访问的网站和网络服务商会看到你的真实 IP 地址，VPN 的断网保护和 DNS 保护也不适用。\n• 路由器会把它当作一台新设备（拥有自己的 MAC 和 IP 地址）。如果服务商每条线路只分配一个地址，它可能获取不到地址。\n• 设置期间网络可能会短暂中断，Windows 会请求管理员权限。\n• 对于公司或学校的 VPN，这样绕过可能违反其规定。\n\n允许此功能所产生的后果（真实 IP 地址被看到、违反规定、网络问题等）由你自行负责。ProxyDock 不保护从此出口发出的流量。",
+  "prof": "ProxyDock 将在这台电脑上创建一台小型虚拟机（内存 {memory} MB），并将其直接连接到网卡 {adapter}。\n\n• 使用此出口的块的流量不经过这台电脑上运行的 VPN，而是直接通过你的真实网络线路发出。你访问的网站和网络服务商会看到你的真实 IP 地址，VPN 的Kill Switch和 DNS 保护也不适用。\n• 路由器会把它当作一台新设备（拥有自己的 MAC 和 IP 地址）。如果服务商每条线路只分配一个地址，它可能获取不到地址。\n• 设置期间网络可能会短暂中断，Windows 会请求管理员权限。\n• 对于公司或学校的 VPN，这样绕过可能违反其规定。\n\n允许此功能所产生的后果（真实 IP 地址被看到、违反规定、网络问题等）由你自行负责。ProxyDock 不保护从此出口发出的流量。"
+ },
+ "This exit goes straight out through the network card, past any VPN, TUN or other app holding this PC's network: the sites it reaches and your internet provider see your real IP address, and a VPN's kill switch and DNS protection do not apply to it.": {
+  "easy": "此出口绕过接管这台电脑网络的 VPN、TUN 或其他应用，直接从网卡发出：你访问的网站和网络服务商会看到你的真实 IP 地址，VPN 的断网保护和 DNS 保护对其不适用。",
+  "prof": "此出口绕过接管这台电脑网络的 VPN、TUN 或其他应用，直接从网卡发出：你访问的网站和网络服务商会看到你的真实 IP 地址，VPN 的Kill Switch和 DNS 保护对其不适用。"
+ },
  "A name: up to 24 letters, digits, spaces, - or _": "名称：最多 24 个字母、数字、空格、- 或 _",
  "Address: like 192.168.0.50/24": "地址：例如 192.168.0.50/24",
  "An exit that does not go through the VPN": "不经过 VPN 的出口",
@@ -935,7 +1010,10 @@
  "{n} with errors": "{n} 个出错",
  "cards using it:": "使用的卡片：",
  "Each proxy runs as you set it": "每个代理按设置运行",
- "Every connection is refused (a kill switch). Each proxy keeps its own on / off": "正在拒绝所有连接（断网开关）。每个代理的开关状态保持不变",
+ "Every connection is refused (a kill switch). Each proxy keeps its own on / off": {
+  "easy": "正在拒绝所有连接（断网开关）。每个代理的开关状态保持不变",
+  "prof": "正在拒绝所有连接（Kill Switch）。每个代理的开关状态保持不变"
+ },
  "ProxyDock is off": "ProxyDock 已关闭",
  "ProxyDock is on": "ProxyDock 已开启",
  "blocked (ProxyDock is switched off)": "已阻止（ProxyDock 已关闭）",
@@ -995,12 +1073,18 @@
  "link a card straight into it": "请把卡直接连到它",
  "Other devices (or this PC) use this address as their DNS server. Link the card to a DNS block for its servers, rules and records; without one this PC's DNS answers. Port 53 is the usual one.": "其他设备（或本机）把这个地址用作 DNS 服务器。把卡连到 DNS 块来设定服务器、规则和记录；不连时由本机的 DNS 回答。通常端口是 53。",
  "Answers for": "作用于",
- "No card yet: link a card (or a DNS server card) straight into it. Behind a router or an outbound it changes nothing.": "还没有卡：请把卡（或 DNS 服务器卡）直接连到它。放在路由器或出口后面不起作用。",
+ "No card yet: link a card (or a DNS server card) straight into it. Behind a router or an outbound it changes nothing.": {
+  "easy": "还没有卡：请把卡（或 DNS 服务器卡）直接连到它。放在路由器或出口后面不起作用。",
+  "prof": "还没有卡：请把卡（或 DNS 服务器卡）直接连到它。放在路由器或出站后面不起作用。"
+ },
  "Their lookups use this block instead of their DNS settings; their traffic passes straight through.": "这些卡用这个块代替自己的 DNS 设置查询名称，流量照常通过。",
  "Servers": "服务器",
  "Where names are asked: 1.1.1.1, tcp://1.1.1.1, tls://dns.google, https://dns.google/dns-query, quic://dns.adguard-dns.com, or local (this PC's DNS). Without servers this PC's DNS answers.": "查询名称的地方：1.1.1.1、tcp://1.1.1.1、tls://dns.google、https://dns.google/dns-query、quic://dns.adguard-dns.com，或 local（本机的 DNS）。没有服务器时由本机的 DNS 回答。",
  "this PC's DNS": "本机的 DNS",
- "Ask it through an outbound block (e.g. the company DNS through the company VPN)": "通过出口块查询（例如通过公司 VPN 查询公司 DNS）",
+ "Ask it through an outbound block (e.g. the company DNS through the company VPN)": {
+  "easy": "通过出口块查询（例如通过公司 VPN 查询公司 DNS）",
+  "prof": "通过出站块查询（例如通过公司 VPN 查询公司 DNS）"
+ },
  "Add server": "添加服务器",
  "Default server": "默认服务器",
  "Answers what no rule or record takes": "回答没有规则或记录负责的名称",
@@ -1086,8 +1170,14 @@
  "Which addresses of a site it connects to. Automatic: now and then ProxyDock measures each site over IPv4 and IPv6 through this exit and uses the faster one first (IPv4 until it knows; measured again when it fails or after a day)": "连接网站的哪些地址。自动：ProxyDock 会不时通过此出口按网站测量 IPv4 和 IPv6，优先使用更快的一个（测量前用 IPv4；失败或一天后重新测量）",
  "Stopped: {why}": "已停止：{why}",
  "its listening address or port": "监听地址或端口",
- "its core": "核心",
- "its core's version": "核心版本",
+ "its core": {
+  "easy": "核心",
+  "prof": "内核"
+ },
+ "its core's version": {
+  "easy": "核心版本",
+  "prof": "内核版本"
+ },
  "settings that need a restart": "需要重启的设置",
  "Restarting to apply: {what}": "为应用更改而重启：{what}",
  "Applied without a restart": "已应用，无需重启",
@@ -1164,7 +1254,10 @@
  "Hysteria (v1) needs both speeds: 1 to 100000 Mbps": "Hysteria (v1) 需要两个速度：1 到 100000 Mbps",
  "Hysteria protocol '{value}' is not supported": "不支持 Hysteria 协议“{value}”",
  "Hysteria tunnel (v1)": "Hysteria 隧道 (v1)",
- "Hysteria uses QUIC (UDP), so it cannot go through another outbound": "Hysteria 使用 QUIC (UDP)，因此不能经过另一个出口",
+ "Hysteria uses QUIC (UDP), so it cannot go through another outbound": {
+  "easy": "Hysteria 使用 QUIC (UDP)，因此不能经过另一个出口",
+  "prof": "Hysteria 使用 QUIC (UDP)，因此不能经过另一个出站"
+ },
  "ShadowTLS: enter the host it borrows the handshake of (host=...)": "ShadowTLS：请输入借用其握手的主机 (host=...)",
  "ShadowTLS: enter the password (password=...)": "ShadowTLS：请输入密码 (password=...)",
  "ShadowTLS: the version must be 1, 2 or 3": "ShadowTLS：版本必须是 1、2 或 3",
@@ -1239,5 +1332,28 @@
  "Window": "窗口",
  "How much of what is behind the window shows through it": "窗口后面的内容透过窗口显示的程度",
  "Opaque under the mouse": "鼠标悬停时不透明",
- "A see-through window turns fully opaque while the mouse is over it": "半透明的窗口在鼠标悬停期间变为完全不透明"
+ "A see-through window turns fully opaque while the mouse is over it": "半透明的窗口在鼠标悬停期间变为完全不透明",
+ "Router": "路由器",
+ "WireGuard config (*.conf)": "WireGuard 配置 (*.conf)",
+ "No condition: switched on, everything goes to 'then'; off, to 'else' (a kill switch)": {
+  "easy": "无条件: 开启时全部发往“满足”，关闭时发往“否则” (断网开关)",
+  "prof": "无条件: 开启时全部发往“则”，关闭时发往“否则” (Kill Switch)"
+ },
+ "Where traffic goes when no rule matches": "没有规则匹配时发送到哪里",
+ "Could not decrypt the saved {field} of '{name}': enter it again": "无法解密 '{name}' 已保存的 {field}: 请重新输入",
+ "Not a number: {value}": "不是数字: {value}",
+ "Not an IP address: {value}": "不是 IP 地址: {value}",
+ "Not an IP range: {value}": "不是 IP 范围: {value}",
+ "Unsupported inbound type: {value}": "不支持的入站类型: {value}",
+ "Invalid certificate fingerprint: {value}": "无效的证书指纹: {value}",
+ "Unsupported outbound type: {value}": "不支持的出站类型: {value}",
+ "ShadowTLS needs a host": "ShadowTLS 需要主机",
+ "Unsupported ShadowTLS version": "不支持的 ShadowTLS 版本",
+ "The group has no members": "分组没有成员",
+ "Direct line '{name}' is not running": "线路直连 '{name}' 未运行",
+ "A required setting is missing: {value}": "缺少必需的设置: {value}",
+ "No certificate": "没有证书",
+ "The host name has no address": "主机名没有对应的地址",
+ "Technical terms": "技术术语",
+ "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "显示工具和文档中通用的网络术语(入站、出站、路由),而不是通俗说法"
 }

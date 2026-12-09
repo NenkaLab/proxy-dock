@@ -16,7 +16,7 @@ export global StyleMetrics {
     out property <color> textedit-text-color: MaterialPalette.foreground;
     out property <color> textedit-background-disabled: transparent;
     out property <color> textedit-text-color-disabled: MaterialPalette.foreground;
-    out property <bool> dark-color-scheme: Palette.color-scheme == ColorScheme.dark;
+    out property <bool> dark-color-scheme: MaterialPalette.is-dark;
     out property <string> default-font-family: "Roboto";
     out property <color> window-background: MaterialPalette.background;
 }
@@ -36,4 +36,6 @@ export global Palette {
     in-out property <ColorScheme> color-scheme <=> MaterialPalette.color-scheme;
     // ProxyDock: the app window's height (the app keeps it), so a menu is never taller than the window
     in-out property <length> window-height: 100000px;
+    // ProxyDock: dark or not, with color-scheme unknown resolved to the system's light/dark
+    out property <bool> is-dark: MaterialPalette.is-dark;
 }

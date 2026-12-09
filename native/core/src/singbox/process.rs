@@ -487,7 +487,7 @@ impl Engine {
             Ok(x) => x,
             Err(e) => {
                 release_tun();
-                return Err(StartError::Other(format!("{e:?}")));
+                return Err(StartError::Other(e.to_string()));
             }
         };
         let config_path = env.run_dir.join(format!("{id}.json"));

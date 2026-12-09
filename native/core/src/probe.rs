@@ -279,7 +279,7 @@ pub fn probe_site(host: &str, port: u16) -> Map<String, Value> {
             } else if e.to_string() == CLOSED {
                 res.insert(
                     "error".into(),
-                    json!(format!("ConnectionError: {}", tr("The proxy closed the connection"))),
+                    json!(tr("The proxy closed the connection")),
                 );
                 res.insert("kind".into(), json!("closed"));
             } else {
@@ -400,7 +400,7 @@ fn load_cert_key(cert: &str, key: &str) -> Result<(), String> {
         .collect::<Result<_, _>>()
         .map_err(|e| e.to_string())?;
     if certs.is_empty() {
-        return Err("no certificate".into());
+        return Err(tr("No certificate"));
     }
     let key = PrivateKeyDer::from_pem_file(key).map_err(|e| e.to_string())?;
     rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))

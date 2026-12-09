@@ -104,7 +104,7 @@ fn resolve(host: &str, port: u16) -> Result<SocketAddr, String> {
         .to_socket_addrs()
         .map_err(|e| e.to_string())?
         .next()
-        .ok_or_else(|| "no address".to_string())
+        .ok_or_else(|| crate::i18n::tr("The host name has no address"))
 }
 
 /// the server's certificate (DER) over TLS on TCP

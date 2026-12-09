@@ -34,7 +34,9 @@ z. B. ein Shadowsocks-Server) verbunden; jede Karte lässt sich ein- und ausscha
   nehmen den schnellsten Server oder wechseln bei Ausfall
 - **Ketten**: einen Ausgang über einen anderen schicken, oder über Tailscale, eine VPN-App oder WLAN
 - **Systemproxy**: eine Karte, solange sie läuft, als Windows-Systemproxy verwenden
-- **Alltagswerkzeuge**: Teilen-Links, Verbindungstests, Protokolle und Live-Statistik, 8 Sprachen, Tray
+- **Alltagswerkzeuge**: Teilen-Links, Verbindungstests, Protokolle und Live-Statistik, 8 Sprachen, Tray, ein Fenster, das im Vordergrund bleiben oder durchsichtig sein kann
+- **Sicherungen**: die Einstellungen und die Protokolle nach Zeitplan gesichert (Protokolle als ein tar.xz pro Tag), aufbewahrt so
+  viele Tage, Monate oder Jahre, wie du wählst
 - **Direktleitung**: ausgewählte Blöcke gehen direkt über eine Netzwerkkarte hinaus, an einem VPN, einem TUN oder
   jeder App vorbei, die das Netzwerk des ganzen PCs übernimmt, ohne deren Split-Tunneling (Windows: eine kleine
   Hyper-V-VM; Linux: ein Netzwerk-Namespace; macOS: eine kleine VM, noch nicht ausprobiert), mit einem Wächter, der eine VM

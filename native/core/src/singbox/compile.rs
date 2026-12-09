@@ -2,6 +2,7 @@
 //! functions, no I/O (certificate and rule-set paths come in).
 
 use crate::config::dns_server_spec;
+use crate::i18n::tr;
 use crate::net::{is_ip_literal, strip_scope};
 use crate::secret::truthy;
 use serde_json::{Map, Value, json};
@@ -42,6 +43,16 @@ pub enum BuildError {
     Missing(String),
     /// a type ProxyDock cannot turn into sing-box, or a value it cannot read
     Unsupported(String),
+}
+
+/// what a card's error says (`Unsupported` is already in the user's language)
+impl std::fmt::Display for BuildError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            BuildError::Missing(k) => f.write_str(&tr("A required setting is missing: {value}").replace("{value}", k)),
+            BuildError::Unsupported(s) => f.write_str(s),
+        }
+    }
 }
 
 type R<T> = Result<T, BuildError>;
@@ -244,7 +255,7 @@ pub fn py_str(v: &Value) -> String {
 }
 
 fn py_int(s: &str) -> R<i64> {
-    crate::py::int(s).ok_or_else(|| BuildError::Unsupported(format!("not a number: {s}")))
+    crate::py::int(s).ok_or_else(|| BuildError::Unsupported(tr("Not a number: {value}").replace("{value}", s)))
 }
 
 fn strip(s: &str) -> String {
@@ -257,14 +268,14 @@ pub fn split(text: &str) -> Vec<String> {
 }
 
 fn host_cidr(x: &str) -> R<String> {
-    let a: IpAddr = strip_scope(x).parse().map_err(|_| BuildError::Unsupported(format!("not an IP: {x}")))?;
+    let a: IpAddr = strip_scope(x).parse().map_err(|_| BuildError::Unsupported(tr("Not an IP address: {value}").replace("{value}", x)))?;
     Ok(format!("{a}/{}", if a.is_ipv4() { 32 } else { 128 }))
 }
 
 /// Python `ipaddress.ip_network(x, strict=False)` / a single address -> "net/prefix"
 fn cidr(x: &str) -> R<String> {
     let Some((addr, prefix)) = x.split_once('/') else { return host_cidr(x) };
-    let bad = || BuildError::Unsupported(format!("not an IP range: {x}"));
+    let bad = || BuildError::Unsupported(tr("Not an IP range: {value}").replace("{value}", x));
     let a: IpAddr = addr.parse().map_err(|_| bad())?;
     let p: u32 = prefix.parse().map_err(|_| bad())?;
     match a {
@@ -392,7 +403,7 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
             }
             Ok(obj(d))
         }
-        _ => Err(BuildError::Unsupported(format!("unsupported inbound {t}"))),
+        _ => Err(BuildError::Unsupported(tr("Unsupported inbound type: {value}").replace("{value}", t))),
     }
 }
 
@@ -420,7 +431,7 @@ pub fn pin_base64(pin: &str) -> R<String> {
         .flatten();
     match bytes {
         Some(b) => Ok(base64::engine::general_purpose::STANDARD.encode(b)),
-        None => Err(BuildError::Unsupported(format!("invalid certificate fingerprint {pin}"))),
+        None => Err(BuildError::Unsupported(tr("Invalid certificate fingerprint: {value}").replace("{value}", pin))),
     }
 }
 
@@ -624,7 +635,7 @@ pub fn outbound(ob: &Value, tag: &str) -> R<Value> {
                 ("peers", json!([peer])),
             ]))
         }
-        _ => Err(BuildError::Unsupported(format!("unsupported outbound {t}"))),
+        _ => Err(BuildError::Unsupported(tr("Unsupported outbound type: {value}").replace("{value}", &t.to_string()))),
     }
 }
 
@@ -639,11 +650,11 @@ pub fn outbound_set(ob: &Value, tag: &str) -> R<Vec<Value>> {
     let host = o
         .get("host")
         .filter(|h| !h.is_empty())
-        .ok_or_else(|| BuildError::Unsupported("ShadowTLS without host".into()))?;
+        .ok_or_else(|| BuildError::Unsupported(tr("ShadowTLS needs a host")))?;
     let version: u8 = o
         .get("version")
         .map_or(Ok(3), |v| v.parse())
-        .map_err(|_| BuildError::Unsupported("ShadowTLS version".into()))?;
+        .map_err(|_| BuildError::Unsupported(tr("Unsupported ShadowTLS version")))?;
     let fp = opt(ob, "fingerprint").and_then(Value::as_str).unwrap_or("chrome");
     let stls_tag = format!("{tag}_stls");
     let mut stls = json!({
@@ -785,7 +796,7 @@ pub fn group_outbounds(ob: &Value, tag: &str) -> R<Vec<Value>> {
         }
     }
     if heads.is_empty() {
-        return Err(BuildError::Unsupported("group without members".into()));
+        return Err(BuildError::Unsupported(tr("The group has no members")));
     }
     if ob.get("group_mode") == Some(&json!("select")) {
         let mut ids = vec![];
@@ -1525,7 +1536,7 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
     }
     for name in crate::bypass::instances_in(proxy) {
         let ep = env.bypass.iter().find(|(n, _)| *n == name).map(|(_, e)| e);
-        let ep = ep.ok_or_else(|| BuildError::Unsupported(format!("VPN bypass {name:?} is not running")))?;
+        let ep = ep.ok_or_else(|| BuildError::Unsupported(tr("Direct line '{name}' is not running").replace("{name}", &name)))?;
         obs.push(json!({
             "type": "socks", "tag": crate::bypass::tag_for(&name), "server": "127.0.0.1", "server_port": ep.port,
             "username": ep.user, "password": ep.pass, "udp_over_tcp": {"enabled": true, "version": 2},
