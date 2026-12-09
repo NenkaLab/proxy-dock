@@ -5901,7 +5901,9 @@ component ColorPickerDialog inherits Rectangle {
                         picked => { Pick.space-picked(self.current); }
                     }
                 }
-                for value[i] in Pick.sliders: HorizontalLayout {
+                // a fixed count, not Pick.sliders: that model is replaced on every drag step,
+                // and a repeater over it would rebuild the rows and drop the TouchArea's grab
+                for i in 3: HorizontalLayout {
                     spacing: 12px;
                     height: 28px;
                     Text {
@@ -5924,7 +5926,7 @@ component ColorPickerDialog inherits Rectangle {
                             Image { width: 100%; height: 100%; source: Pick.slider-images[i]; image-fit: fill; }
                         }
                         PickThumb {
-                            x: value * parent.width - self.width / 2;
+                            x: Pick.sliders[i] * parent.width - self.width / 2;
                             y: (parent.height - self.height) / 2;
                         }
                         TouchArea {
