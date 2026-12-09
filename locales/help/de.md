@@ -133,6 +133,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 | Trojan | Passwort, TLS, dieselben Transporte |
 | AnyTLS | Passwort, TLS (SNI, Prüfung, uTLS-Fingerabdruck) |
 | TUIC | v5, Überlastkontrolle bbr / cubic / new_reno, UDP-Relay native / quic |
+| SSH | Benutzer mit Passwort oder privatem Schlüssel (eingefügt oder Dateipfad), Schlüssel-Passphrase, Host-Schlüssel des Servers (leer = nicht geprüft). Nur TCP: UDP geht nicht durch |
 | Abo | Eine Abo-URL ist ein Block. Server selbst wählen (select) oder den schnellsten automatisch (auto). Automatische Aktualisierung, Verbrauch und Ablauf werden angezeigt |
 | Gruppe | Mehrere Ausgänge als einer (siehe Tab **Routing und Gruppen**) |
 | Block | Ein Ausgang, der Verbindungen ablehnt (siehe die Ablehnungsarten unten) |

@@ -1533,5 +1533,16 @@
  "Speed test failed": "速度測定に失敗しました",
  "Speed test address": "速度測定のアドレス",
  "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test": "「ダウンロード速度を測定」が出口を通して最大 10 秒ダウンロードする大きなファイル。空欄 = Cloudflare の速度測定",
- "The test address must start with http:// or https://": "測定アドレスは http:// または https:// で始めてください"
+ "The test address must start with http:// or https://": "測定アドレスは http:// または https:// で始めてください",
+ "SSH tunnel": "SSH トンネル",
+ "SSH user": "SSH ユーザー",
+ "Empty when signing in with a private key": "秘密鍵でログインするときは空欄",
+ "Paste the key (-----BEGIN … PRIVATE KEY-----) or give the path of its file. Empty = password only": "鍵（-----BEGIN … PRIVATE KEY-----）を貼り付けるか、鍵ファイルのパスを入力。空欄 = パスワードのみ",
+ "Key passphrase": "鍵のパスフレーズ",
+ "Only for a key that has one": "パスフレーズ付きの鍵のときだけ",
+ "Server host key": "サーバーのホスト鍵",
+ "The server's public key line(s), e.g. ssh-ed25519 AAAA…, comma separated. Empty = any server is accepted, so a server in the middle could pretend to be yours": "サーバーの公開鍵の行（例: ssh-ed25519 AAAA…）、複数はカンマ区切り。空欄 = どのサーバーも受け入れるため、途中のサーバーがなりすませます",
+ "Enter the SSH user": "SSH ユーザーを入力してください",
+ "Enter the password or a private key": "パスワードか秘密鍵を入力してください",
+ "Invalid private key: paste the whole key, from -----BEGIN to -----END": "秘密鍵が正しくありません: -----BEGIN から -----END まで全体を貼り付けてください"
 }

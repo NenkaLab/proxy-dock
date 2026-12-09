@@ -1533,5 +1533,16 @@
  "Speed test failed": "Échec de la mesure de débit",
  "Speed test address": "Adresse de mesure de débit",
  "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test": "Un gros fichier que « Mesurer le débit de téléchargement » télécharge par la sortie pendant 10 secondes au plus. Vide = test de débit de Cloudflare",
- "The test address must start with http:// or https://": "L’adresse de test doit commencer par http:// ou https://"
+ "The test address must start with http:// or https://": "L’adresse de test doit commencer par http:// ou https://",
+ "SSH tunnel": "Tunnel SSH",
+ "SSH user": "Utilisateur SSH",
+ "Empty when signing in with a private key": "Vide pour une connexion par clé privée",
+ "Paste the key (-----BEGIN … PRIVATE KEY-----) or give the path of its file. Empty = password only": "Collez la clé (-----BEGIN … PRIVATE KEY-----) ou indiquez le chemin de son fichier. Vide = mot de passe seul",
+ "Key passphrase": "Phrase de passe de la clé",
+ "Only for a key that has one": "Seulement pour une clé qui en a une",
+ "Server host key": "Clé d’hôte du serveur",
+ "The server's public key line(s), e.g. ssh-ed25519 AAAA…, comma separated. Empty = any server is accepted, so a server in the middle could pretend to be yours": "La ou les lignes de clé publique du serveur, ex. ssh-ed25519 AAAA…, séparées par des virgules. Vide = tout serveur est accepté, un serveur intermédiaire pourrait se faire passer pour le vôtre",
+ "Enter the SSH user": "Saisissez l’utilisateur SSH",
+ "Enter the password or a private key": "Saisissez le mot de passe ou une clé privée",
+ "Invalid private key: paste the whole key, from -----BEGIN to -----END": "Clé privée invalide : collez toute la clé, de -----BEGIN à -----END"
 }

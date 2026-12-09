@@ -32,7 +32,7 @@ pub const INBOUND_TYPES: [&str; 11] =
     ["socks5", "socks4", "http", "https", "mixed", "shadowsocks", "hysteria2", "wireguard", "forward", "tun", "dns"];
 /// inbounds that take a username and password
 pub const AUTH_INBOUND_TYPES: [&str; 4] = ["socks5", "http", "https", "mixed"];
-pub const OUTBOUND_TYPES: [&str; 17] = [
+pub const OUTBOUND_TYPES: [&str; 18] = [
     "direct",
     "http",
     "https",
@@ -47,6 +47,7 @@ pub const OUTBOUND_TYPES: [&str; 17] = [
     "trojan",
     "anytls",
     "tuic",
+    "ssh",
     "subscription",
     "group",
     "block",
@@ -123,6 +124,8 @@ pub fn outbound_defaults() -> Map<String, Value> {
         "sub_updated": 0, "sub_used": 0, "sub_total": 0, "sub_expire": 0, "sub_ua": "", "sub_test_url": "https://www.gstatic.com/generate_204",
         "group_mode": "auto", "group_test_url": "https://www.gstatic.com/generate_204", "group_interval": 180,
         "group_tolerance": 50, "group_selected": "", "tls_fragment": "", "ech": false, "ech_config": "",
+        // SSH: the private key (its text or a file path), its passphrase, and the server's host keys
+        "ssh_private_key": "", "ssh_key_passphrase": "", "ssh_host_key": "",
     }))
 }
 

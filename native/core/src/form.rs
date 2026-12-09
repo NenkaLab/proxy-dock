@@ -390,6 +390,7 @@ fn outbound_types() -> Kind {
         "trojan",
         "anytls",
         "tuic",
+        "ssh",
         "subscription",
         "group",
         "block",
@@ -767,14 +768,29 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         json!(ob["ip_version"].as_str().unwrap_or("auto")),
         ot == "direct",
     ));
-    let user_shown = matches!(ot, "http" | "https" | "socks4" | "socks5");
-    b.add("username", "Upstream proxy account", "", Kind::Text, user_shown);
+    let user_shown = matches!(ot, "http" | "https" | "socks4" | "socks5" | "ssh");
+    b.add("username", if ot == "ssh" { "SSH user" } else { "Upstream proxy account" }, "", Kind::Text, user_shown);
     b.add(
         "password",
-        if user_shown { "" } else { "Password" },
-        "",
+        if user_shown && ot != "ssh" { "" } else { "Password" },
+        if ot == "ssh" { "Empty when signing in with a private key" } else { "" },
         Kind::Secret,
-        matches!(ot, "http" | "https" | "socks5" | "trojan" | "anytls" | "tuic"),
+        matches!(ot, "http" | "https" | "socks5" | "trojan" | "anytls" | "tuic" | "ssh"),
+    );
+    b.add(
+        "ssh_private_key",
+        "Private key",
+        "Paste the key (-----BEGIN … PRIVATE KEY-----) or give the path of its file. Empty = password only",
+        Kind::Secret,
+        ot == "ssh",
+    );
+    b.add("ssh_key_passphrase", "Key passphrase", "Only for a key that has one", Kind::Secret, ot == "ssh");
+    b.add(
+        "ssh_host_key",
+        "Server host key",
+        "The server's public key line(s), e.g. ssh-ed25519 AAAA…, comma separated. Empty = any server is accepted, so a server in the middle could pretend to be yours",
+        Kind::Text,
+        ot == "ssh",
     );
     // subscription
     let servers: Vec<(String, String)> = crate::singbox::compile::servers_of(ob)

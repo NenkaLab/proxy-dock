@@ -281,6 +281,17 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
             if ["trojan", "anytls", "tuic"].contains(&t) && s(ob, "password").is_empty() {
                 errs.push(tr("Enter the password"));
             }
+            if t == "ssh" {
+                if py::strip(s(ob, "username")).is_empty() {
+                    errs.push(tr("Enter the SSH user"));
+                }
+                if s(ob, "password").is_empty() && py::strip(s(ob, "ssh_private_key")).is_empty() {
+                    errs.push(tr("Enter the password or a private key"));
+                }
+                if let Err(e) = crate::singbox::compile::ssh_key(s(ob, "ssh_private_key")) {
+                    errs.push(e.to_string());
+                }
+            }
             if ob["ech"] == Value::Bool(true)
                 && let Err(e) = crate::singbox::compile::ech_config_lines(s(ob, "ech_config"))
             {

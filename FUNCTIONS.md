@@ -74,6 +74,7 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
 | Trojan | TLS, 전송 tcp / ws / grpc / httpupgrade / http / quic |
 | AnyTLS | 비밀번호, TLS(SNI·검증·uTLS 지문) |
 | TUIC | v5, 혼잡 제어 bbr / cubic / new_reno, UDP 릴레이 native / quic |
+| SSH | 사용자 + 비밀번호 또는 개인 키(붙여 넣기·파일 경로, 한 줄로 붙여도 줄바꿈 복원), 키 암호, 서버 호스트 키(비우면 확인 안 함). TCP만. Clash `type: ssh` 가져오기 |
 | 구독 | 구독 URL 하나 = 블록 하나. 서버를 직접 고르거나(select) 가장 빠른 서버 자동(auto). 주기적 자동 갱신, 제공자가 알려 주는 사용량·만료일 표시, 받을 때 앱 이름(ProxyDock / Clash / v2rayN) |
 | 그룹 | 4장 참고 |
 | 차단(Block) | 연결을 거부하는 출구. 차단 방식(드롭다운에서 묶음별로): 연결 — 거부(TCP RST, UDP ICMP) / 버리기(응답 없음, TUN에서) / 정상 종료(TCP FIN) / 붙잡아 두기(타르핏, 최대 15분). DNS(TUN 카드, 도메인·geosite 조건만) — 없는 이름(NXDOMAIN) / 널 주소(0.0.0.0, ::). TLS — TLS 경고(종류 선택) / 자체 인증서(이름별 자체 서명, 인증서 오류). HTTP — 상태 코드(403·404·410·451·503) / 빈 페이지(200). HTTPS에 HTTP 방식이면 TLS 경고 '접근 거부', UDP는 거부(타르핏은 버림) |

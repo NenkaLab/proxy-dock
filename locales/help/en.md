@@ -133,6 +133,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 | Trojan | Password, TLS, the same transports |
 | AnyTLS | Password, TLS (SNI, verification, uTLS fingerprint) |
 | TUIC | v5, congestion control bbr / cubic / new_reno, UDP relay native / quic |
+| SSH | user with password or private key (pasted or a file path), key passphrase, server host key (empty = not checked). TCP only: UDP does not pass |
 | Subscription | One subscription URL is one block. Pick a server yourself (select) or the fastest automatically (auto). Auto refresh, usage and expiry shown |
 | Group | Several outbounds as one (see the **Routing and groups** tab) |
 | Block | An exit that refuses connections (see the refusal methods below) |

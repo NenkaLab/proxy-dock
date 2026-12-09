@@ -1590,5 +1590,16 @@
  "Speed test failed": "속도 측정 실패",
  "Speed test address": "속도 측정 주소",
  "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test": "\"다운로드 속도 측정\"이 출구를 거쳐 최대 10초 동안 내려받는 큰 파일입니다. 비우면 Cloudflare 속도 측정",
- "The test address must start with http:// or https://": "측정 주소는 http:// 또는 https://로 시작해야 합니다"
+ "The test address must start with http:// or https://": "측정 주소는 http:// 또는 https://로 시작해야 합니다",
+ "SSH tunnel": "SSH 터널",
+ "SSH user": "SSH 사용자",
+ "Empty when signing in with a private key": "개인 키로 로그인하면 비워 둡니다",
+ "Paste the key (-----BEGIN … PRIVATE KEY-----) or give the path of its file. Empty = password only": "키(-----BEGIN … PRIVATE KEY-----)를 붙여 넣거나 키 파일 경로를 적습니다. 비우면 비밀번호만",
+ "Key passphrase": "키 암호",
+ "Only for a key that has one": "암호가 걸린 키일 때만",
+ "Server host key": "서버 호스트 키",
+ "The server's public key line(s), e.g. ssh-ed25519 AAAA…, comma separated. Empty = any server is accepted, so a server in the middle could pretend to be yours": "서버의 공개 키 줄, 예: ssh-ed25519 AAAA…, 여러 개는 쉼표로. 비우면 어떤 서버든 받아들이므로 중간의 서버가 내 서버인 척할 수 있습니다",
+ "Enter the SSH user": "SSH 사용자를 입력하세요",
+ "Enter the password or a private key": "비밀번호나 개인 키를 입력하세요",
+ "Invalid private key: paste the whole key, from -----BEGIN to -----END": "개인 키가 올바르지 않습니다: -----BEGIN부터 -----END까지 전체를 붙여 넣으세요"
 }

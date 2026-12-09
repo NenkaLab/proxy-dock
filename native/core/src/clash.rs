@@ -545,6 +545,15 @@ fn one(p: &Y) -> Option<Fields> {
             ob
         }
         "anytls" => merged(with(json!({"type": "anytls", "password": s(p.get("password"))})), tls(p, "sni")),
+        "ssh" => {
+            let keys: Vec<String> = match p.get("host-key") {
+                Some(Y::Seq(l)) => l.iter().map(|k| s(Some(k))).filter(|k| !k.is_empty()).collect(),
+                other => vec![s(other)].into_iter().filter(|k| !k.is_empty()).collect(),
+            };
+            with(json!({"type": "ssh", "username": s(p.get("username")), "password": s(p.get("password")),
+                "ssh_private_key": s(p.get("private-key")), "ssh_key_passphrase": s(p.get("private-key-passphrase")),
+                "ssh_host_key": keys.join(", ")}))
+        }
         "trojan" => merged(
             merged(with(json!({"type": "trojan", "password": s(p.get("password"))})), tls(p, "sni")),
             transport(p)?,
@@ -685,6 +694,20 @@ pub fn proxies(text: &str) -> Result<(Vec<(Fields, String)>, usize), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ssh_proxy() {
+        let y = "proxies:
+  - {name: box, type: ssh, server: h.example, port: 2222, username: me, password: pw, host-key: [ssh-ed25519 AAAA]}
+";
+        let list = proxies(y).unwrap().0;
+        let ob = &list[0].0;
+        assert_eq!(
+            (ob["type"].as_str(), ob["port"].as_i64(), ob["username"].as_str()),
+            (Some("ssh"), Some(2222), Some("me"))
+        );
+        assert_eq!(ob["ssh_host_key"], "ssh-ed25519 AAAA");
+    }
 
     #[test]
     fn pyyaml_scalars() {

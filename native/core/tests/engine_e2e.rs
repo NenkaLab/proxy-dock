@@ -397,6 +397,35 @@ fn speed_test_real_site() {
     engine.stop();
 }
 
+/// a key made for this test only (ssh-keygen -t ed25519), pasted into one line as a line edit would
+const TEST_SSH_KEY: &str = "-----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW QyNTUxOQAAACBsJlbw/4Hnkmd46dM/u6UtVFvYm88ekIjDSutOYVXiNgAAAIhGg74iRoO+ IgAAAAtzc2gtZWQyNTUxOQAAACBsJlbw/4Hnkmd46dM/u6UtVFvYm88ekIjDSutOYVXiNg AAAEBaSz3gXUX0rtxYvANuJDqQiS3kl+TWbB54IEgNXUkqdmwmVvD/geeSZ3jp0z+7pS1U W9ibzx6QiMNK605hVeI2AAAABHRlc3QB -----END OPENSSH PRIVATE KEY-----";
+
+#[test]
+fn ssh_exit_starts_with_a_pasted_key() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let glob = config::validate_global(&json!({}));
+    // no SSH server here: the card starts (sing-box read the key) and a connection through it fails
+    let dir = temp_dir("ssh");
+    let port = free_port();
+    let ob = json!({"type": "ssh", "host": "127.0.0.1", "port": free_port(), "username": "me", "ssh_private_key": TEST_SSH_KEY});
+    let p = card(json!({"type": "socks5", "host": "127.0.0.1", "port": port}), ob);
+    let (hooks, _log, _) = Log::hooks();
+    let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+    assert!(proxydock_core::probe::download_via_socks(port, "http://example.com/", 2.0, 10).is_err());
+    engine.stop();
+    // a key that is not one: the card does not start
+    let dir = temp_dir("sshbad");
+    let bad = "-----BEGIN OPENSSH PRIVATE KEY----- AAAAAAAA -----END OPENSSH PRIVATE KEY-----";
+    let ob = json!({"type": "ssh", "host": "127.0.0.1", "port": 22, "username": "me", "ssh_private_key": bad});
+    let p = card(json!({"type": "socks5", "host": "127.0.0.1", "port": free_port()}), ob);
+    let (hooks, _log, _) = Log::hooks();
+    assert!(Engine::start(&p, &glob, &env(&dir), hooks).is_err());
+}
+
 #[test]
 fn port_in_use_and_death_are_reported() {
     let _serial = serial();

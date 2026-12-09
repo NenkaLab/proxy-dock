@@ -133,6 +133,7 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 | Trojan | Mot de passe, TLS, les mêmes transports |
 | AnyTLS | Mot de passe, TLS (SNI, vérification, empreinte uTLS) |
 | TUIC | v5, contrôle de congestion bbr / cubic / new_reno, relais UDP native / quic |
+| SSH | utilisateur avec mot de passe ou clé privée (collée ou chemin de fichier), phrase de passe, clé d’hôte du serveur (vide = non vérifiée). TCP seulement : l’UDP ne passe pas |
 | Abonnement | Une URL d'abonnement est un bloc. Choisissez le serveur vous-même (select) ou le plus rapide automatiquement (auto). Actualisation automatique, consommation et expiration affichées |
 | Groupe | Plusieurs sorties comme une seule (voir l'onglet **Routage et groupes**) |
 | Block | Une sortie qui refuse les connexions (voir les modes de refus plus bas) |

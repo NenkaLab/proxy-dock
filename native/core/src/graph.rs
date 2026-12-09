@@ -135,6 +135,7 @@ pub fn outbound_label(t: &str) -> String {
         "trojan" => tr("Trojan tunnel"),
         "anytls" => tr("AnyTLS tunnel"),
         "tuic" => tr("TUIC tunnel"),
+        "ssh" => tr("SSH tunnel"),
         "subscription" => tr("Subscription"),
         "group" => tr("Group"),
         "block" => tr("Block"),

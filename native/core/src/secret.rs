@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 mod key;
 
 /// Fields saved encrypted (subscription URLs carry tokens, the server list has passwords).
-pub const SECRET_FIELDS: [&str; 10] = [
+pub const SECRET_FIELDS: [&str; 12] = [
     "password",
     // (VLESS, VMess and TUIC sign in with it: a password by another name)
     "uuid",
@@ -22,6 +22,8 @@ pub const SECRET_FIELDS: [&str; 10] = [
     "wg_peers",
     "sub_url",
     "sub_servers",
+    "ssh_private_key",
+    "ssh_key_passphrase",
 ];
 
 /// What the field's encrypted copy is called in the file

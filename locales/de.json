@@ -1716,5 +1716,16 @@
  "Speed test failed": "Geschwindigkeitsmessung fehlgeschlagen",
  "Speed test address": "Adresse für die Geschwindigkeitsmessung",
  "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test": "Eine große Datei, die „Download-Geschwindigkeit messen“ bis zu 10 Sekunden über den Ausgang lädt. Leer = Cloudflares Geschwindigkeitstest",
- "The test address must start with http:// or https://": "Die Testadresse muss mit http:// oder https:// beginnen"
+ "The test address must start with http:// or https://": "Die Testadresse muss mit http:// oder https:// beginnen",
+ "SSH tunnel": "SSH-Tunnel",
+ "SSH user": "SSH-Benutzer",
+ "Empty when signing in with a private key": "Leer bei Anmeldung mit privatem Schlüssel",
+ "Paste the key (-----BEGIN … PRIVATE KEY-----) or give the path of its file. Empty = password only": "Schlüssel einfügen (-----BEGIN … PRIVATE KEY-----) oder Pfad der Schlüsseldatei angeben. Leer = nur Passwort",
+ "Key passphrase": "Schlüssel-Passphrase",
+ "Only for a key that has one": "Nur für einen Schlüssel mit Passphrase",
+ "Server host key": "Host-Schlüssel des Servers",
+ "The server's public key line(s), e.g. ssh-ed25519 AAAA…, comma separated. Empty = any server is accepted, so a server in the middle could pretend to be yours": "Die öffentliche(n) Schlüsselzeile(n) des Servers, z. B. ssh-ed25519 AAAA…, durch Komma getrennt. Leer = jeder Server wird angenommen, ein Server dazwischen könnte sich als deiner ausgeben",
+ "Enter the SSH user": "SSH-Benutzer eingeben",
+ "Enter the password or a private key": "Passwort oder privaten Schlüssel eingeben",
+ "Invalid private key: paste the whole key, from -----BEGIN to -----END": "Ungültiger privater Schlüssel: den ganzen Schlüssel von -----BEGIN bis -----END einfügen"
 }

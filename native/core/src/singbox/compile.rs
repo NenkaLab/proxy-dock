@@ -457,6 +457,41 @@ pub fn ech_config_lines(raw: &str) -> R<Vec<String>> {
     Ok(vec!["-----BEGIN ECH CONFIGS-----".into(), body, "-----END ECH CONFIGS-----".into()])
 }
 
+/// an SSH exit's private key: its text (as PEM lines) or the path of its file
+#[derive(Debug, PartialEq)]
+pub enum SshKey {
+    Text(Vec<String>),
+    Path(String),
+}
+
+/// The SSH private key field: empty = none, `-----BEGIN … PRIVATE KEY-----` = the key itself (its line breaks
+/// may have been lost when pasted into one line: put back), anything else = a file path.
+pub fn ssh_key(raw: &str) -> R<Option<SshKey>> {
+    use base64::Engine;
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    if !raw.starts_with("-----BEGIN ") {
+        return Ok(Some(SshKey::Path(raw.trim_matches('"').to_string())));
+    }
+    let bad = || BuildError::Unsupported(tr("Invalid private key: paste the whole key, from -----BEGIN to -----END"));
+    let head_end = raw[5..].find("-----").map(|i| i + 10).ok_or_else(bad)?;
+    let head = &raw[..head_end];
+    let label = head.trim_start_matches("-----BEGIN ").trim_end_matches("-----");
+    let foot = format!("-----END {label}-----");
+    let foot_at = raw.find(&foot).ok_or_else(bad)?;
+    let body: String = raw[head_end..foot_at].chars().filter(|c| !c.is_whitespace()).collect();
+    if !label.ends_with("PRIVATE KEY") || body.contains(':') {
+        return Err(bad());
+    }
+    base64::engine::general_purpose::STANDARD.decode(&body).map_err(|_| bad())?;
+    let mut lines = vec![head.to_string()];
+    lines.extend(body.as_bytes().chunks(70).map(|c| String::from_utf8_lossy(c).to_string()));
+    lines.push(foot);
+    Ok(Some(SshKey::Text(lines)))
+}
+
 /// ProxyDock's pin_sha256 (hex SHA-256 of the whole DER certificate, colons allowed, as in Hysteria2 share links)
 /// as sing-box 1.15 certificate_sha256 wants it: base64 of the same 32 bytes
 pub fn pin_base64(pin: &str) -> R<String> {
@@ -633,6 +668,26 @@ pub fn outbound(ob: &Value, tag: &str) -> R<Value> {
             d.push(("password", get(ob, "password")?.clone()));
             d.push(("tls", tls_full(ob, None)?));
             Ok(with_transport(d))
+        }
+        "ssh" => {
+            let mut d = srv("ssh")?;
+            d.push(("user", json!(strip(st(get(ob, "username")?)))));
+            if let Some(pw) = opt(ob, "password") {
+                d.push(("password", pw.clone()));
+            }
+            match ssh_key(ob.get("ssh_private_key").and_then(Value::as_str).unwrap_or(""))? {
+                Some(SshKey::Text(lines)) => d.push(("private_key", json!(lines))),
+                Some(SshKey::Path(p)) => d.push(("private_key_path", json!(p))),
+                None => {}
+            }
+            if let Some(pp) = opt(ob, "ssh_key_passphrase") {
+                d.push(("private_key_passphrase", pp.clone()));
+            }
+            let keys = split(ob.get("ssh_host_key").and_then(Value::as_str).unwrap_or(""));
+            if !keys.is_empty() {
+                d.push(("host_key", json!(keys)));
+            }
+            Ok(obj(d))
         }
         "anytls" => {
             let mut d = srv("anytls")?;
@@ -1702,6 +1757,36 @@ mod shadowtls_and_hysteria1_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ssh_exit() {
+        let key = "-----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ== -----END OPENSSH PRIVATE KEY-----";
+        let ob = json!({"type": "ssh", "host": "h.example", "port": 22, "username": " me ", "password": "",
+            "ssh_private_key": key, "ssh_key_passphrase": "pp", "ssh_host_key": "ssh-ed25519 AAAAC3Nz, ssh-rsa AAAAB3"});
+        let o = outbound(&ob, "out").unwrap();
+        assert_eq!(o["type"], "ssh");
+        assert_eq!(o["user"], "me");
+        assert!(o.get("password").is_none());
+        assert_eq!(
+            o["private_key"],
+            json!([
+                "-----BEGIN OPENSSH PRIVATE KEY-----",
+                "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ==",
+                "-----END OPENSSH PRIVATE KEY-----"
+            ])
+        );
+        assert_eq!(o["private_key_passphrase"], "pp");
+        assert_eq!(o["host_key"], json!(["ssh-ed25519 AAAAC3Nz", "ssh-rsa AAAAB3"]));
+        // a file, a password
+        let ob = json!({"type": "ssh", "host": "h", "port": 22, "username": "me", "password": "pw",
+            "ssh_private_key": "\"C:/keys/id_ed25519\"", "ssh_host_key": ""});
+        let o = outbound(&ob, "out").unwrap();
+        assert_eq!(o["private_key_path"], "C:/keys/id_ed25519");
+        assert_eq!(o["password"], "pw");
+        assert!(o.get("host_key").is_none());
+        assert!(ssh_key("-----BEGIN OPENSSH PRIVATE KEY----- !!! -----END OPENSSH PRIVATE KEY-----").is_err());
+        assert!(ssh_key("-----BEGIN CERTIFICATE----- AAAA -----END CERTIFICATE-----").is_err());
+    }
 
     #[test]
     fn router_rules_for_some_cards_and_clients() {

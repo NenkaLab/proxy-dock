@@ -133,6 +133,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 | Trojan | Contraseña, TLS, los mismos transportes |
 | AnyTLS | Contraseña, TLS (SNI, verificación, huella uTLS) |
 | TUIC | v5, control de congestión bbr / cubic / new_reno, retransmisión UDP native / quic |
+| SSH | usuario con contraseña o clave privada (pegada o ruta de archivo), frase de contraseña, clave de host del servidor (vacío = sin comprobar). Solo TCP: el UDP no pasa |
 | Suscripción | Una URL de suscripción es un bloque. Elige tú el servidor (select) o el más rápido automáticamente (auto). Actualización automática, se muestran consumo y caducidad |
 | Grupo | Varias salidas como una (consulta la pestaña **Enrutamiento y grupos**) |
 | Block | Una salida que rechaza conexiones (consulta los métodos de rechazo abajo) |

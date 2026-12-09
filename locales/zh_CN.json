@@ -1404,5 +1404,16 @@
  "Speed test failed": "速度测试失败",
  "Speed test address": "测速地址",
  "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test": "“测试下载速度”通过出口下载最多 10 秒的大文件。留空 = Cloudflare 测速",
- "The test address must start with http:// or https://": "测试地址必须以 http:// 或 https:// 开头"
+ "The test address must start with http:// or https://": "测试地址必须以 http:// 或 https:// 开头",
+ "SSH tunnel": "SSH 隧道",
+ "SSH user": "SSH 用户",
+ "Empty when signing in with a private key": "使用私钥登录时留空",
+ "Paste the key (-----BEGIN … PRIVATE KEY-----) or give the path of its file. Empty = password only": "粘贴密钥（-----BEGIN … PRIVATE KEY-----）或填写密钥文件路径。留空 = 仅密码",
+ "Key passphrase": "密钥密码",
+ "Only for a key that has one": "仅用于有密码的密钥",
+ "Server host key": "服务器主机密钥",
+ "The server's public key line(s), e.g. ssh-ed25519 AAAA…, comma separated. Empty = any server is accepted, so a server in the middle could pretend to be yours": "服务器的公钥行，例如 ssh-ed25519 AAAA…，多个用逗号分隔。留空 = 接受任何服务器，中间的服务器可能冒充你的服务器",
+ "Enter the SSH user": "请输入 SSH 用户",
+ "Enter the password or a private key": "请输入密码或私钥",
+ "Invalid private key: paste the whole key, from -----BEGIN to -----END": "私钥无效：请粘贴从 -----BEGIN 到 -----END 的完整密钥"
 }
