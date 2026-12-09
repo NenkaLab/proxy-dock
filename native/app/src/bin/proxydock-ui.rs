@@ -2565,6 +2565,40 @@ fn pick_image(img: proxydock::colorpick::Rgba) -> slint::Image {
     slint::Image::from_rgba8(buf)
 }
 
+/// `text` as a QR code (black modules on white, a 2-module margin; the card under it is white too); None when it
+/// is too long for one
+fn qr_image(text: &str) -> Option<slint::Image> {
+    let code = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M).ok()?;
+    let (w, margin, scale) = (code.width(), 2usize, 4usize);
+    let side = (w + margin * 2) * scale;
+    let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(side as u32, side as u32);
+    let px = buf.make_mut_slice();
+    px.fill(slint::Rgba8Pixel { r: 255, g: 255, b: 255, a: 255 });
+    for (i, c) in code.to_colors().into_iter().enumerate() {
+        if c != qrcode::Color::Dark {
+            continue;
+        }
+        let (mx, my) = ((i % w + margin) * scale, (i / w + margin) * scale);
+        for y in my..my + scale {
+            px[y * side + mx..y * side + mx + scale].fill(slint::Rgba8Pixel { r: 0, g: 0, b: 0, a: 255 });
+        }
+    }
+    Some(slint::Image::from_rgba8(buf))
+}
+
+/// Show `text` as a QR code in a dialog (or say why not)
+fn show_qr(app: &App, title: &str, text: &str) {
+    let Some(img) = qr_image(text) else {
+        show_toast(app, &tr("Too long for a QR code"), false, 5.0);
+        return;
+    };
+    let q = app.global::<Qr>();
+    q.set_title(title.into());
+    q.set_text(text.into());
+    q.set_code(img);
+    q.set_open(true);
+}
+
 /// Open the colour picker at `initial` ("#rrggbb" / "oklch(...)"); OK hands the stored colour to `apply`
 fn open_color_picker(app: &App, initial: &str, title: &str, apply: Rc<dyn Fn(String)>) {
     let monitor = proxydock::gamut::monitor_of(owner_hwnd(app) as isize);
@@ -3393,6 +3427,10 @@ fn labels(app: &App) {
     stats_labels(app);
     conn_labels(app);
     info_labels(app, &proxydock_core::i18n::current());
+    let q = app.global::<Qr>();
+    q.set_t_hint(tr("Scan it with the phone's camera or its app (WireGuard, v2rayNG, Shadowrocket...)").into());
+    q.set_t_copy(tr("Copy").into());
+    q.set_t_close(tr("Close").into());
     let u = app.global::<Upd>();
     u.set_t_check(tr("Check for updates").into());
     u.set_t_details(tr("Details").into());
@@ -5490,6 +5528,18 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
+        // the QR dialog's Copy: its text to the clipboard
+        let weak = app.as_weak();
+        app.global::<Qr>().on_copy(move || {
+            let Some(a) = weak.upgrade() else { return };
+            if set_clipboard_text(a.global::<Qr>().get_text().as_str()) {
+                show_toast(&a, &tr("Copied"), true, 2.5);
+            } else {
+                show_toast(&a, &tr("Cannot use the clipboard"), false, 5.0);
+            }
+        });
+    }
+    {
         // updates: check, then download (or the release page), then install
         let u = app.global::<Upd>();
         let send_c = send.clone();
@@ -5710,6 +5760,9 @@ fn main() -> Result<(), slint::PlatformError> {
                                 } else {
                                     show_toast(&app, &tr("Cannot use the clipboard"), false, 5.0);
                                 }
+                            }
+                            "show_qr" => {
+                                show_qr(&app, v["title"].as_str().unwrap_or(""), v["text"].as_str().unwrap_or(""))
                             }
                             "form_errors" => {
                                 let errs: Vec<SharedString> = v["errors"]

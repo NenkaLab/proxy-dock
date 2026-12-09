@@ -1517,5 +1517,9 @@
  "Hides the site name in the TLS handshake. The server must support it. Empty config = look it up in the server name's DNS HTTPS record": "Masque le nom du site dans la poignée de main TLS. Le serveur doit le prendre en charge. Configuration vide = recherchée dans l'enregistrement DNS HTTPS du nom du serveur",
  "ECH config": "Configuration ECH",
  "base64 or PEM (-----BEGIN ECH CONFIGS-----)": "base64 ou PEM (-----BEGIN ECH CONFIGS-----)",
- "Invalid ECH config: paste it as base64 or PEM": "Configuration ECH invalide : collez-la en base64 ou PEM"
+ "Invalid ECH config: paste it as base64 or PEM": "Configuration ECH invalide : collez-la en base64 ou PEM",
+ "QR code": "Code QR",
+ "QR code for clients": "Code QR pour les clients",
+ "Scan it with the phone's camera or its app (WireGuard, v2rayNG, Shadowrocket...)": "Scannez-le avec l'appareil photo du téléphone ou son application (WireGuard, v2rayNG, Shadowrocket...)",
+ "Too long for a QR code": "Trop long pour un code QR"
 }

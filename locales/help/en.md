@@ -22,6 +22,7 @@ ProxyDock is a desktop app that runs several proxies and tunnels side by side. O
 ## Use it in an app
 
 - Right-click an inbound block → **Copy address/link for clients**, then enter it in the app's proxy settings.
+  On a phone, **QR code for clients** shows the same address or link as a QR code to scan; a WireGuard server's devices have a **QR code** button for their config.
 - The address is `127.0.0.1:port`. Enter it as SOCKS5 or HTTP in a browser or game launcher.
 - For programs with no proxy setting (SSH, remote desktop and so on), a **port forward** inbound connects a fixed address and port for them.
 - To catch every app at once, use a **TUN** inbound (needs administrator rights, see the **Block types** tab).

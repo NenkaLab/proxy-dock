@@ -207,6 +207,7 @@ proc-macro2 1.0.107                          MIT OR Apache-2.0  https://github.c
 profiling 1.0.18                             MIT OR Apache-2.0  https://github.com/aclysma/profiling
 pulldown-cmark 0.13.6                        MIT  https://github.com/raphlinus/pulldown-cmark
 pxfm 0.1.30                                  BSD-3-Clause OR Apache-2.0  https://github.com/awxkee/pxfm
+qrcode 0.15.0                                MIT OR Apache-2.0  https://github.com/kennytm/qrcode-rust
 quick-error 2.0.1                            MIT/Apache-2.0  http://github.com/tailhook/quick-error
 quinn-proto 0.11.19                          MIT OR Apache-2.0  https://github.com/quinn-rs/quinn
 quote 1.0.47                                 MIT OR Apache-2.0  https://github.com/dtolnay/quote

@@ -495,6 +495,7 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     for (i, p) in devices.iter().enumerate() {
         let buttons = vec![
             (format!("wgdev.conf.{i}"), tr("Copy config")),
+            (format!("wgdev.qr.{i}"), tr("QR code")),
             (format!("wgdev.save.{i}"), tr("Save .conf")),
             (format!("wgdev.del.{i}"), tr("Remove")),
         ];
@@ -2025,6 +2026,8 @@ pub fn on_open(kind: &str, node: &mut Value) {
 pub struct Acted {
     pub node: Value,
     pub show: Option<(String, String)>,
+    /// text for the window to show as a QR code: title, text (a WireGuard device's config)
+    pub qr: Option<(String, String)>,
     pub notice: Option<(bool, String, String)>,
     /// a file for the window to save: suggested name, text (a WireGuard device's .conf)
     pub save: Option<(String, String)>,
@@ -2073,6 +2076,7 @@ fn py_strip(t: &str) -> String {
 pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String, Value>) -> Result<Acted, String> {
     let mut n = node.clone();
     let mut show = None;
+    let mut qr = None;
     let mut notice = None;
     let mut save = None;
     let mut pick = None;
@@ -2113,7 +2117,7 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
             n["inbound"]["wg_peers"] =
                 json!(if devs.is_empty() { String::new() } else { serde_json::to_string(&devs).unwrap() });
         }
-        ["wgdev", "conf", i] => {
+        ["wgdev", which @ ("conf" | "qr"), i] => {
             let devs = peers(&n["inbound"]);
             let Some(p) = idx(i).and_then(|i| devs.get(i)) else { return Err(String::new()) };
             let endpoint = match s(&n["inbound"], "wg_endpoint") {
@@ -2121,7 +2125,12 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
                 e => e.to_string(),
             };
             let title = p.get("name").map_or_else(|| "?".to_string(), crate::singbox::compile::py_str);
-            show = Some((title, crate::wg::client_conf(&n["inbound"], p, &endpoint)));
+            let shown = Some((title, crate::wg::client_conf(&n["inbound"], p, &endpoint)));
+            if *which == "qr" {
+                qr = shown;
+            } else {
+                show = shown;
+            }
         }
         ["wgdev", "save", i] => {
             let devs = peers(&n["inbound"]);
@@ -2319,7 +2328,7 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
         _ => return Err(String::new()),
     }
     let node = apply(kind, &n, &Map::new());
-    Ok(Acted { node, show, notice, save, pick })
+    Ok(Acted { node, show, qr, notice, save, pick })
 }
 
 /// The graph with node replaced (same id).
@@ -2611,6 +2620,9 @@ mod tests {
         assert_eq!((devs[0]["name"].as_str(), devs[0]["address"].as_str()), (Some("phone"), Some("10.66.0.2/32")));
         assert_eq!(devs[1]["address"], "10.66.0.3/32");
         let conf = act(&g, "inbound", &n, "wgdev.conf.0", &Map::new()).unwrap().show.unwrap().1;
+        // the same config as a QR code (shown by the window, not put on the clipboard)
+        let qr = act(&g, "inbound", &n, "wgdev.qr.0", &Map::new()).unwrap();
+        assert!(qr.show.is_none() && qr.qr.as_ref().is_some_and(|q| q.1 == conf));
         assert!(
             conf.contains("Address = 10.66.0.2/32")
                 && conf.contains(":51820")

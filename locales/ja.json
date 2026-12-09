@@ -1517,5 +1517,9 @@
  "Hides the site name in the TLS handshake. The server must support it. Empty config = look it up in the server name's DNS HTTPS record": "TLS ハンドシェイク内のサイト名を隠します。サーバーの対応が必要です。設定が空なら、サーバー名の DNS HTTPS レコードから取得します",
  "ECH config": "ECH 設定",
  "base64 or PEM (-----BEGIN ECH CONFIGS-----)": "base64 または PEM（-----BEGIN ECH CONFIGS-----）",
- "Invalid ECH config: paste it as base64 or PEM": "ECH 設定が正しくありません：base64 か PEM で貼り付けてください"
+ "Invalid ECH config: paste it as base64 or PEM": "ECH 設定が正しくありません：base64 か PEM で貼り付けてください",
+ "QR code": "QR コード",
+ "QR code for clients": "クライアント用 QR コード",
+ "Scan it with the phone's camera or its app (WireGuard, v2rayNG, Shadowrocket...)": "スマートフォンのカメラかアプリ（WireGuard、v2rayNG、Shadowrocket など）で読み取ってください",
+ "Too long for a QR code": "QR コードにするには長すぎます"
 }

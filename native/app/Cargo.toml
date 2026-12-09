@@ -24,6 +24,8 @@ slint = { version = "1.19", default-features = false, features = [
 ] }
 raw-window-handle = "0.6"
 slint-node-editor = "2.0.0"
+# QR codes of client links and WireGuard device configs (the window draws the modules itself)
+qrcode = { version = "0.15", default-features = false }
 # the tray only
 tray-icon = "0.26"
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }

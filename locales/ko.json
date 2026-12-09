@@ -1574,5 +1574,9 @@
  "Hides the site name in the TLS handshake. The server must support it. Empty config = look it up in the server name's DNS HTTPS record": "TLS 핸드셰이크의 사이트 이름을 숨깁니다. 서버가 지원해야 합니다. 설정이 비어 있으면 서버 이름의 DNS HTTPS 레코드에서 찾습니다",
  "ECH config": "ECH 설정",
  "base64 or PEM (-----BEGIN ECH CONFIGS-----)": "base64 또는 PEM (-----BEGIN ECH CONFIGS-----)",
- "Invalid ECH config: paste it as base64 or PEM": "ECH 설정이 올바르지 않습니다: base64나 PEM으로 붙여 넣으세요"
+ "Invalid ECH config: paste it as base64 or PEM": "ECH 설정이 올바르지 않습니다: base64나 PEM으로 붙여 넣으세요",
+ "QR code": "QR 코드",
+ "QR code for clients": "클라이언트용 QR 코드",
+ "Scan it with the phone's camera or its app (WireGuard, v2rayNG, Shadowrocket...)": "휴대폰 카메라나 앱(WireGuard, v2rayNG, Shadowrocket 등)으로 스캔하세요",
+ "Too long for a QR code": "QR 코드로 만들기에 너무 깁니다"
 }

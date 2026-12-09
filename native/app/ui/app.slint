@@ -5783,6 +5783,18 @@ export global Upd {
     callback install();
 }
 
+// a QR code for a phone to scan (a client link, a WireGuard device's config), with the text under it
+export global Qr {
+    in-out property <bool> open;
+    in property <string> title;
+    in property <string> text;
+    in property <image> code;
+    in property <string> t-hint;
+    in property <string> t-copy: "Copy";
+    in property <string> t-close: "Close";
+    callback copy();
+}
+
 // a dialog over the window: a scrim and a rounded card
 component Dialog inherits Rectangle {
     in property <length> card-width: 560px;
@@ -6042,6 +6054,46 @@ component ColorPickerDialog inherits Rectangle {
             spacing: 8px;
             AppButton { text: Pick.t-cancel; clicked => { Pick.cancel(); } }
             AppButton { text: Pick.t-ok; primary: true; clicked => { Pick.ok(); } }
+        }
+    }
+}
+
+component QrDialog inherits Rectangle {
+    if Qr.open: Dialog {
+        card-width: 440px;
+        Text { text: Qr.title; font-size: 20px * Type.scale; font-weight: 700; color: M3.on-surface; wrap: word-wrap; }
+        Text { text: Qr.t-hint; font-size: 13px * Type.scale; color: M3.on-surface-variant; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: center;
+            // (white under the code in both themes: scanners want dark modules on light)
+            Rectangle {
+                width: 296px;
+                height: 296px;
+                border-radius: 16px;
+                background: white;
+                Image {
+                    width: 264px;
+                    height: 264px;
+                    source: Qr.code;
+                    image-rendering: pixelated;
+                    accessible-role: image;
+                    accessible-label: Qr.title;
+                }
+            }
+        }
+        Text {
+            text: Qr.text;
+            font-size: 11px * Type.scale;
+            color: M3.on-surface-variant;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: 64px * Type.scale;
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            AppButton { text: Qr.t-copy; clicked => { Qr.copy(); } }
+            AppButton { text: Qr.t-close; primary: true; clicked => { Qr.open = false; } }
         }
     }
 }
@@ -6580,6 +6632,10 @@ export component App inherits Window {
                 Upd.dialog = false;
                 return accept;
             }
+            if Qr.open {
+                Qr.open = false;
+                return accept;
+            }
             if root.page == 2 && root.log-selected > 0 {
                 root.log-key("none", false, 0);
                 return accept;
@@ -6598,7 +6654,7 @@ export component App inherits Window {
         // (not under a dialog)
         if (event.modifiers.alt != event.modifiers.control) && !event.modifiers.shift && root.confirm-text == ""
             && !Bypass.consent-open && !root.picker-open && !root.palette-open && !root.rename-open && !Pick.open
-            && !Upd.dialog {
+            && !Upd.dialog && !Qr.open {
             if event.text == "1" { root.go(10); return accept; }
             if event.text == "2" { root.go(0); return accept; }
             if event.text == "3" { root.go(1); return accept; }
@@ -7869,6 +7925,7 @@ export component App inherits Window {
         }
     }
     UpdateDialogs { }
+    QrDialog { }
     ColorPickerDialog { }
     if root.toast != "": Rectangle {
         // above the canvas toolbar on the canvas, at the bottom elsewhere

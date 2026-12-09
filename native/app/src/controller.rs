@@ -2322,6 +2322,9 @@ impl Controller {
                     if let Some((title, text)) = done.show {
                         reply(self, json!({"ev": "show_text", "title": title, "text": text}));
                     }
+                    if let Some((title, text)) = done.qr {
+                        reply(self, json!({"ev": "show_qr", "title": title, "text": text}));
+                    }
                     if let Some((ok, title, text)) = done.notice {
                         reply(self, json!({"ev": "notice", "ok": ok, "title": title, "text": text}));
                     }
@@ -3039,8 +3042,8 @@ impl Controller {
                 self.toggle(&bid);
                 return;
             }
-            "copy" => {
-                self.on_command(n, &json!({"cmd": "copy_client", "id": bid}));
+            "copy" | "qr" => {
+                self.on_command(n, &json!({"cmd": "copy_client", "id": bid, "qr": action == "qr"}));
                 return;
             }
             "pc" => {
@@ -3445,6 +3448,9 @@ impl Controller {
                         tr("Nothing to copy")
                     };
                     json!({"ev": "error", "message": why})
+                } else if v["qr"] == json!(true) {
+                    let title = self.proxy(id).and_then(|p| p["name"].as_str()).unwrap_or("").to_string();
+                    json!({"ev": "show_qr", "title": title, "text": url})
                 } else {
                     json!({"ev": "show_text", "title": "", "text": url})
                 };

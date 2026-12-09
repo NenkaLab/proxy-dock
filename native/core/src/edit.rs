@@ -1219,6 +1219,7 @@ pub fn block_menu(g: &Obj, key: &str) -> Value {
         "inbound" => {
             head.push(item("toggle", String::new()));
             head.push(item("copy", tr("Copy address/link for clients")));
+            head.push(item("qr", tr("QR code for clients")));
             if crate::platform::PC_INBOUND_TYPES.contains(&b["inbound"]["type"].as_str().unwrap_or("")) {
                 head.push(item("pc", tr("Use as the PC proxy")));
             }

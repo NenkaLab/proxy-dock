@@ -22,6 +22,7 @@ ProxyDock es una aplicación de escritorio que ejecuta varios proxies y túneles
 ## Usarlo en una aplicación
 
 - Clic derecho en una entrada → **Copiar dirección/enlace para clientes** y escríbelo en los ajustes de proxy de la aplicación.
+  Para un teléfono, **Código QR para clientes** muestra la misma dirección o enlace como código QR para escanear; los dispositivos de un servidor WireGuard tienen un botón **Código QR** para su configuración.
 - La dirección es `127.0.0.1:puerto`. Introdúcela como SOCKS5 o HTTP en un navegador o lanzador de juegos.
 - Para programas sin ajuste de proxy (SSH, escritorio remoto, etc.), una entrada de **reenvío de puerto** conecta por ellos una dirección y un puerto fijos.
 - Para capturar todas las aplicaciones a la vez, usa una entrada **TUN** (necesita derechos de administrador, consulta la pestaña **Tipos de bloque**).
