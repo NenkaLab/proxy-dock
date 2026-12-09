@@ -277,10 +277,7 @@ pub fn probe_site(host: &str, port: u16) -> Map<String, Value> {
                 );
                 res.insert("kind".into(), json!("tls"));
             } else if e.to_string() == CLOSED {
-                res.insert(
-                    "error".into(),
-                    json!(tr("The proxy closed the connection")),
-                );
+                res.insert("error".into(), json!(tr("The proxy closed the connection")));
                 res.insert("kind".into(), json!("closed"));
             } else {
                 use std::io::ErrorKind::*;

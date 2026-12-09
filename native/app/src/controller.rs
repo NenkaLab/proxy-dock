@@ -1380,8 +1380,11 @@ impl Controller {
             self.engine_text = engine_text(&self.glob);
         }
         if self.glob["language"] != old["language"] || self.glob["tech_terms"] != old["tech_terms"] {
-            proxydock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
-            let lang = json!({"ev": "language", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"]});
+            proxydock_core::i18n::apply(
+                &json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}),
+            );
+            let lang =
+                json!({"ev": "language", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"]});
             self.broadcast(&lang);
             self.rebuild();
             self.send_canvas();
@@ -1640,7 +1643,8 @@ impl Controller {
                         let msg = if startup {
                             tr(if on { "Start at login" } else { "Removed from startup" })
                         } else {
-                            tr("Hide startup notification {value}").replace("{value}", &tr(if on { "On" } else { "Off" }))
+                            tr("Hide startup notification {value}")
+                                .replace("{value}", &tr(if on { "On" } else { "Off" }))
                         };
                         self.app_log(Level::Setting, &msg);
                     }
@@ -2017,7 +2021,9 @@ impl Controller {
         match config::load_from(&self.config_path) {
             Ok(l) => {
                 self.glob = l.global;
-                proxydock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
+                proxydock_core::i18n::apply(
+                    &json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}),
+                );
                 self.graph = graph::validate(&Value::Object(l.graph));
                 self.can_save = true;
                 for (id, failed) in &l.notes.undecryptable {
@@ -2041,7 +2047,9 @@ impl Controller {
                 let old = proxydock_core::paths::old_app_dir();
                 if let Some((g, graph_old, n)) = old.as_deref().and_then(config::migrate_from_old) {
                     self.glob = g;
-                    proxydock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
+                    proxydock_core::i18n::apply(
+                        &json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}),
+                    );
                     self.graph = graph::validate(&Value::Object(graph_old));
                     let msg = tr("Imported settings from the previous version ({old_dir}) - {len} proxies")
                         .replace("{old_dir}", &old.unwrap_or_default().display().to_string())
@@ -2464,8 +2472,11 @@ impl Controller {
         let to_file = self.glob["log_to_file"] == json!(true);
         self.apply_file_logging(to_file);
         if self.glob["language"] != old["language"] || self.glob["tech_terms"] != old["tech_terms"] {
-            proxydock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
-            let lang = json!({"ev": "language", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"]});
+            proxydock_core::i18n::apply(
+                &json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}),
+            );
+            let lang =
+                json!({"ev": "language", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"]});
             self.broadcast(&lang);
         }
         self.send_settings();

@@ -259,7 +259,7 @@ Les réglages forment une liste de catégories : Valeurs par défaut des proxys 
 
 ## Affichage
 
-Langue (8), thème (système / clair / sombre), couleur du thème (défaut de l'application / accent du système / préréglage / personnalisée), échelle de l'application, taille du texte, police de l'interface et police du journal.
+Langue (8), **Termes techniques** (les mots réseau comme inbound, outbound et routeur tels que les outils et la documentation les écrivent, au lieu de mots simples), thème (système / clair / sombre), couleur du thème (défaut de l'application / accent du système / préréglage / personnalisée), échelle de l'application, taille du texte, police de l'interface et police du journal.
 
 ## Moteur
 

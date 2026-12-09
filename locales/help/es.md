@@ -259,7 +259,7 @@ Ajustes es una lista de categorías: Valores predeterminados de proxy / Sistema 
 
 ## Pantalla
 
-Idioma (8), tema (sistema / claro / oscuro), color del tema (predeterminado de la aplicación / acento del sistema / preajuste / personalizado), escala de la aplicación, tamaño del texto, fuente de la interfaz y fuente del registro.
+Idioma (8), **Términos técnicos** (palabras de red como inbound, outbound y router tal como las escriben las herramientas y la documentación, en lugar de palabras sencillas), tema (sistema / claro / oscuro), color del tema (predeterminado de la aplicación / acento del sistema / preajuste / personalizado), escala de la aplicación, tamaño del texto, fuente de la interfaz y fuente del registro.
 
 ## Motor
 

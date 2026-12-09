@@ -259,7 +259,7 @@ Settings is a list of categories: Proxy defaults / System / Display / Engine / L
 
 ## Display
 
-Language (8), theme (system / light / dark), theme colour (app default / system accent / preset / custom), app scale, text size, UI font and log font.
+Language (8), **Technical terms** (networking words such as inbound, outbound and router as tools and documents write them, instead of plain words), theme (system / light / dark), theme colour (app default / system accent / preset / custom), app scale, text size, UI font and log font.
 
 ## Engine
 

@@ -259,7 +259,7 @@ Die Einstellungen sind eine Liste von Kategorien: Proxy-Standards / System / Anz
 
 ## Anzeige
 
-Sprache (8), Design (System / hell / dunkel), Designfarbe (App-Standard / Systemakzent / Vorgabe / eigene), App-Skalierung, Textgröße, UI-Schrift und Protokollschrift.
+Sprache (8), **Fachbegriffe** (Netzwerkwörter wie Inbound, Outbound und Router so, wie Werkzeuge und Dokumentationen sie schreiben, statt einfacher Wörter), Design (System / hell / dunkel), Designfarbe (App-Standard / Systemakzent / Vorgabe / eigene), App-Skalierung, Textgröße, UI-Schrift und Protokollschrift.
 
 ## Engine
 

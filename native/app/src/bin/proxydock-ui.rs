@@ -3206,7 +3206,9 @@ fn settings_text() -> SettingsText {
         language: t("Language"),
         language_desc: t("Applies right away"),
         terms: t("Technical terms"),
-        terms_desc: t("Networking words as tools and documents write them (inbound, outbound, router) instead of plain words"),
+        terms_desc: t(
+            "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words",
+        ),
         theme: t("Theme"),
         theme_desc: t("Follow the system or force light/dark"),
         scale: t("App scale"),
@@ -5617,9 +5619,12 @@ fn main() -> Result<(), slint::PlatformError> {
                                 );
                                 let (owner, weak) = (owner_hwnd(&app), app.as_weak());
                                 std::thread::spawn(move || {
-                                    let Some(path) =
-                                        proxydock::filedlg::save(owner, &tr("Save .conf"), &tr("WireGuard config (*.conf)"), &name)
-                                    else {
+                                    let Some(path) = proxydock::filedlg::save(
+                                        owner,
+                                        &tr("Save .conf"),
+                                        &tr("WireGuard config (*.conf)"),
+                                        &name,
+                                    ) else {
                                         return;
                                     };
                                     let result = std::fs::write(&path, text);

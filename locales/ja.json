@@ -644,7 +644,7 @@
   "prof": "ルーティング（レーンを自由に配線）"
  },
  "Router (several rules)": "ルーター (複数のルール)",
- "Router {name}": "Router {name}",
+ "Router {name}": "ルーター {name}",
  "Routers": "ルーター",
  "Rule '{name}': '{value}' is not a Geosite category name": "ルール '{name}': '{value}' は Geosite の分類名ではありません",
  "Rule '{name}': '{value}' is not a country code (e.g. kr)": "ルール '{name}': '{value}' は国コードではありません (例: kr)",

@@ -268,7 +268,9 @@ pub fn split(text: &str) -> Vec<String> {
 }
 
 fn host_cidr(x: &str) -> R<String> {
-    let a: IpAddr = strip_scope(x).parse().map_err(|_| BuildError::Unsupported(tr("Not an IP address: {value}").replace("{value}", x)))?;
+    let a: IpAddr = strip_scope(x)
+        .parse()
+        .map_err(|_| BuildError::Unsupported(tr("Not an IP address: {value}").replace("{value}", x)))?;
     Ok(format!("{a}/{}", if a.is_ipv4() { 32 } else { 128 }))
 }
 
@@ -647,10 +649,8 @@ pub fn outbound_set(ob: &Value, tag: &str) -> R<Vec<Value>> {
         return Ok(vec![d]);
     }
     let o = crate::transport::plugin_opts(ob.get("ss_plugin_opts").and_then(Value::as_str).unwrap_or(""));
-    let host = o
-        .get("host")
-        .filter(|h| !h.is_empty())
-        .ok_or_else(|| BuildError::Unsupported(tr("ShadowTLS needs a host")))?;
+    let host =
+        o.get("host").filter(|h| !h.is_empty()).ok_or_else(|| BuildError::Unsupported(tr("ShadowTLS needs a host")))?;
     let version: u8 = o
         .get("version")
         .map_or(Ok(3), |v| v.parse())
@@ -1536,7 +1536,9 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
     }
     for name in crate::bypass::instances_in(proxy) {
         let ep = env.bypass.iter().find(|(n, _)| *n == name).map(|(_, e)| e);
-        let ep = ep.ok_or_else(|| BuildError::Unsupported(tr("Direct line '{name}' is not running").replace("{name}", &name)))?;
+        let ep = ep.ok_or_else(|| {
+            BuildError::Unsupported(tr("Direct line '{name}' is not running").replace("{name}", &name))
+        })?;
         obs.push(json!({
             "type": "socks", "tag": crate::bypass::tag_for(&name), "server": "127.0.0.1", "server_port": ep.port,
             "username": ep.user, "password": ep.pass, "udp_over_tcp": {"enabled": true, "version": 2},
