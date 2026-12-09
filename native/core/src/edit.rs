@@ -340,6 +340,17 @@ pub fn ungroup(g: &mut Obj, gid: &str) -> bool {
     g.get("groups").and_then(Value::as_array).map_or(0, Vec::len) != before
 }
 
+/// the group goes with its blocks (each deleted as `delete` does) and its ports; false when it is unknown
+pub fn delete_group(g: &mut Obj, gid: &str) -> bool {
+    let Some(members) = group_mut(g, gid).map(|x| x["members"].as_array().cloned().unwrap_or_default()) else {
+        return false;
+    };
+    for k in members.iter().filter_map(Value::as_str) {
+        delete(g, k);
+    }
+    ungroup(g, gid)
+}
+
 /// Groups left without blocks go, and their ports with them (what ran through a port joined up); true when any
 /// went. Run before `graph::clean_groups`, which would drop such a group but leave its ports behind.
 pub fn drop_empty_groups(g: &mut Obj) -> bool {
@@ -1548,6 +1559,21 @@ mod tests {
         assert!(ungroup(&mut g, &gid));
         assert!(graph::find(&g, &p).is_none() && graph::find(&g, &q).is_none());
         assert_eq!(graph::find(&g, "a").unwrap().1["target"], json!("h"));
+    }
+
+    #[test]
+    fn deleting_a_group_takes_its_blocks_and_ports() {
+        let mut g = sample();
+        connect(&mut g, "a", 0, "h", 0).unwrap();
+        let gid = group_blocks(&mut g, &["h", "w"]).unwrap();
+        let p = add_group_port(&mut g, &gid, "in", 0.0, 0.0).unwrap();
+        connect(&mut g, "a", 0, &p, 0).unwrap();
+        connect(&mut g, &p, 0, "h", 0).unwrap();
+        assert!(delete_group(&mut g, &gid));
+        assert!(graph::find(&g, "h").is_none() && graph::find(&g, "w").is_none() && graph::find(&g, &p).is_none());
+        assert!(graph::find(&g, "a").unwrap().1["target"].is_null(), "the link into the group is cut");
+        assert!(!g.contains_key("groups"));
+        assert!(!delete_group(&mut g, &gid), "already gone");
     }
 
     #[test]

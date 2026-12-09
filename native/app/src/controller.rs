@@ -2887,10 +2887,11 @@ impl Controller {
                 self.auto_ports(&s("id"));
                 Ok(())
             }
-            "ungroup" | "group_color" | "group_collapse" => {
+            "ungroup" | "group_delete" | "group_color" | "group_collapse" => {
                 let id = s("id");
                 let changed = match cmd {
                     "ungroup" => edit::ungroup(&mut self.graph, &id),
+                    "group_delete" => edit::delete_group(&mut self.graph, &id),
                     "group_color" => edit::set_group_color(&mut self.graph, &id, &s("color")),
                     _ => edit::set_group_collapsed(&mut self.graph, &id, v["collapsed"] == json!(true)),
                 };
@@ -3447,7 +3448,7 @@ impl Controller {
                 self.send_to(n, &msg);
             }
             "move" | "connect" | "disconnect" | "lane_map" | "delete" | "duplicate" | "rename" | "color" | "fill"
-            | "group" | "ungroup" | "group_color" | "group_collapse" | "group_add" | "group_port_add" => {
+            | "group" | "ungroup" | "group_delete" | "group_color" | "group_collapse" | "group_add" | "group_port_add" => {
                 self.edit(cmd, v)
             }
             "add" => {

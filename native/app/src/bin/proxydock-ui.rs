@@ -816,6 +816,7 @@ fn group_menu(collapsed: bool) -> ModelRc<MenuLeaf> {
         if collapsed { leaf("group.expand", "Expand") } else { leaf("group.collapse", "Collapse") },
         leaf("group.edit", "Settings"),
         leaf("group.ungroup", "Ungroup"),
+        leaf("group.delete", "Delete"),
     ]))
 }
 
@@ -832,6 +833,7 @@ fn group_menu_action(app: &App, gid: i32, action: &str) {
         }
         "group.collapse" | "group.expand" => app.invoke_group_collapse(),
         "group.ungroup" => app.invoke_ungroup(),
+        "group.delete" => app.invoke_group_delete(),
         "group.edit" => app.invoke_edit_card(format!("group:{}", group_key(gid)).into()),
         _ => {}
     }
@@ -4947,6 +4949,11 @@ fn main() -> Result<(), slint::PlatformError> {
             if keys.is_empty() {
                 if !links.is_empty() {
                     send(json!({"cmd": "delete", "keys": keys, "links": links}));
+                } else if let Some(a) = weak.upgrade()
+                    && a.get_group_sel() != 0
+                {
+                    // only a group selected: the group with its blocks
+                    a.invoke_group_delete();
                 }
                 return;
             }
@@ -5034,6 +5041,22 @@ fn main() -> Result<(), slint::PlatformError> {
         app.on_ungroup(move || {
             let Some(a) = weak7.upgrade() else { return };
             send7(json!({"cmd": "ungroup", "id": group_key(a.get_group_sel())}));
+        });
+        // the selected group with its blocks and ports, after the question (its name, then its blocks')
+        let (models10, weak10) = (models.clone(), weak.clone());
+        app.on_group_delete(move || {
+            let Some(a) = weak10.upgrade() else { return };
+            let gid = a.get_group_sel();
+            let Some(row) = a.get_groups().iter().find(|g| g.id == gid) else { return };
+            let members: Vec<String> = models10
+                .nodes
+                .iter()
+                .filter(|n| n.group_id == gid && n.kind < 5)
+                .map(|n| n.title.to_string())
+                .collect();
+            let name =
+                if members.is_empty() { row.title.to_string() } else { format!("{} ({})", row.title, members.join(", ")) };
+            ask_delete(&weak10, &[name], json!({"cmd": "group_delete", "id": group_key(gid)}));
         });
         let weak8 = weak.clone();
         app.on_group_color(move |x, y| {

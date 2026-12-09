@@ -6321,6 +6321,7 @@ export component App inherits Window {
     callback group-color(length, length);
     callback group-collapse();
     callback ungroup();
+    callback group-delete();
     callback box-selection-committed <=> editor.box-selection-committed;
     callback compute-link-at <=> editor.compute-link-at;
     public function focus-editor() { editor.focus(); }
@@ -7104,6 +7105,7 @@ export component App inherits Window {
                                     clicked => { root.group-collapse(); }
                                 }
                                 ToolbarButton { text: root.t-ungroup; icon: @image-url("icons/remove.svg"); clicked => { root.ungroup(); } }
+                                ToolbarButton { text: root.t-delete; icon: @image-url("icons/delete.svg"); clicked => { root.group-delete(); } }
                             }
                         }
                     }
