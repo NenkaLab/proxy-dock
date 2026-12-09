@@ -443,6 +443,136 @@ pub fn check_outbound(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, ch
     res
 }
 
+// --- download speed ---
+
+/// where an exit's speed is measured unless the settings name another (`speed_test_url`)
+pub const SPEED_URL: &str = "https://speed.cloudflare.com/__down?bytes=25000000";
+/// a speed test stops after this long or this much, whichever comes first
+pub const SPEED_SECS: f64 = 10.0;
+pub const SPEED_BYTES: u64 = 25_000_000;
+
+/// GET `url` (http or https) through the SOCKS5 proxy on 127.0.0.1:`port` and read the body for at most `secs`
+/// seconds or `limit` bytes: (body bytes read, seconds from the first body byte to the last)
+pub fn download_via_socks(port: u16, url: &str, secs: f64, limit: u64) -> Result<(u64, f64), String> {
+    let u = crate::py::urlsplit(url)?;
+    let https = match u.scheme.as_str() {
+        "https" => true,
+        "http" => false,
+        _ => return Err(tr("The test address must start with http:// or https://")),
+    };
+    let (host, dest_port) = match u.netloc.rsplit_once(':') {
+        Some((h, p)) if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => {
+            (h.trim_matches(['[', ']']).to_string(), p.parse::<u16>().map_err(|e| e.to_string())?)
+        }
+        _ => (u.netloc.trim_matches(['[', ']']).to_string(), if https { 443 } else { 80 }),
+    };
+    let path = if u.path.is_empty() { "/".to_string() } else { u.path.clone() };
+    let target = if u.query.is_empty() { path } else { format!("{path}?{}", u.query) };
+    let fail = |e: Fail| match e {
+        Fail::Socks(m) => m,
+        Fail::Io(e) => describe_error(&e),
+    };
+    let local: SocketAddr = ([127, 0, 0, 1], port).into();
+    let mut s = TcpStream::connect_timeout(&local, PROBE_TIMEOUT).map_err(|e| describe_error(&e))?;
+    let _ = s.set_read_timeout(Some(PROBE_TIMEOUT));
+    let _ = s.set_write_timeout(Some(PROBE_TIMEOUT));
+    s.write_all(b"\x05\x01\x00").map_err(|e| describe_error(&e))?;
+    recvn(&mut s, 2).map_err(fail)?;
+    let mut req = vec![5, 1, 0, 3, host.len() as u8];
+    req.extend_from_slice(host.as_bytes());
+    req.extend_from_slice(&dest_port.to_be_bytes());
+    s.write_all(&req).map_err(|e| describe_error(&e))?;
+    let rep = recvn(&mut s, 4).map_err(fail)?;
+    if rep[1] != 0 {
+        return Err(rep_name(rep[1]));
+    }
+    recvn(&mut s, if rep[3] == 4 { 18 } else { 6 }).map_err(fail)?;
+    let head = format!(
+        "GET {target} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: ProxyDock\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
+    );
+    let mut stream: Box<dyn Read> = if https {
+        let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| e.to_string())?;
+        let conn = rustls::ClientConnection::new(roots(), name).map_err(|e| e.to_string())?;
+        let mut tls = rustls::StreamOwned::new(conn, s);
+        tls.write_all(head.as_bytes()).map_err(|e| describe_error(&e))?;
+        Box::new(tls)
+    } else {
+        s.write_all(head.as_bytes()).map_err(|e| describe_error(&e))?;
+        Box::new(s)
+    };
+    // the status line and headers, then the body as it comes
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut header = vec![];
+    let mut body = 0u64;
+    let mut first: Option<Instant> = None;
+    let mut last = Instant::now();
+    loop {
+        let n = match stream.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+            Err(e) if body > 0 && matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                break;
+            }
+            Err(e) => return Err(describe_error(&e)),
+        };
+        let mut chunk = &buf[..n];
+        if first.is_none() {
+            header.extend_from_slice(chunk);
+            let Some(end) = header.windows(4).position(|w| w == b"\r\n\r\n") else {
+                if header.len() > 64 * 1024 {
+                    return Err(tr("No response"));
+                }
+                continue;
+            };
+            let line_end = header.iter().position(|b| *b == b'\r').unwrap_or(0);
+            let line = String::from_utf8_lossy(&header[..line_end]).to_string();
+            let status = line.split_whitespace().nth(1).unwrap_or("").to_string();
+            if !status.starts_with('2') {
+                return Err(format!("HTTP {}", if status.is_empty() { tr("No response") } else { status }));
+            }
+            let rest = header.len() - (end + 4);
+            first = Some(Instant::now());
+            chunk = &buf[n - rest..n];
+        }
+        body += chunk.len() as u64;
+        last = Instant::now();
+        if body >= limit || first.is_some_and(|f| f.elapsed().as_secs_f64() >= secs) {
+            break;
+        }
+    }
+    let Some(f) = first else { return Err(tr("No response")) };
+    Ok((body, last.duration_since(f).as_secs_f64()))
+}
+
+/// The download speed through an exit (a temporary card like `check_outbound`): Ok(Mbit/s) or the reason
+pub fn speed_test(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, check_id: &str) -> Result<f64, String> {
+    let url = glob.get("speed_test_url").and_then(Value::as_str).filter(|u| !u.is_empty()).unwrap_or(SPEED_URL);
+    let port = free_port();
+    let checker = checker_for(proxy, glob, check_id, port);
+    if !mgr.start(&checker, glob).recv_timeout(Duration::from_secs(20)).unwrap_or(false) {
+        let msg = match mgr.state(check_id) {
+            State::Error(m) if !m.is_empty() => m,
+            _ => tr("Could not create the check connection"),
+        };
+        let _ = mgr.stop(check_id).recv_timeout(Duration::from_secs(5));
+        return Err(msg);
+    }
+    let r = download_via_socks(port, url, SPEED_SECS, SPEED_BYTES);
+    let detail = mgr.last_error(check_id);
+    let _ = mgr.stop(check_id).recv_timeout(Duration::from_secs(5));
+    match r {
+        Ok((bytes, secs)) if bytes > 0 => Ok(mbps(bytes, secs)),
+        Ok(_) => Err(tr("No response")),
+        Err(e) => Err(if detail.is_empty() { e } else { detail }),
+    }
+}
+
+/// bytes in `secs` seconds as Mbit/s (a body that came at once counts as taking 1 ms)
+pub fn mbps(bytes: u64, secs: f64) -> f64 {
+    bytes as f64 * 8.0 / secs.max(0.001) / 1_000_000.0
+}
+
 /// `_check_inbound`: (ok, description) of the edited card's inbound
 pub fn check_inbound(p: &Value, running: bool) -> (bool, String) {
     let ib = &p["inbound"];

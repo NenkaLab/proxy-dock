@@ -82,6 +82,8 @@ pub fn global_defaults() -> Map<String, Value> {
         "test_sites": [],
         // the connection test's request: auto (HEAD, then GET if refused), HEAD, GET, OPTIONS or all of them
         "test_method": "auto",
+        // where "Test download speed" downloads from ("" = probe::SPEED_URL); an http(s) address
+        "speed_test_url": "",
         "check_updates": true, "update_checked": 0,
         // the log folder ("" = `logs` next to config.json) and its daily backup (logs-YYYY-MM-DD.tar.xz)
         "log_dir": "", "log_backup": false, "log_backup_dir": "", "log_backup_keep": 3, "log_backup_unit": "month",
@@ -248,6 +250,10 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
     let tc = s(&g, "theme_color");
     if !tc.is_empty() && tc != "system" {
         g.insert("theme_color".into(), json!(crate::graph::valid_color(Some(&json!(tc)))));
+    }
+    let su = s(&g, "speed_test_url");
+    if !su.is_empty() && !(su.starts_with("https://") || su.starts_with("http://")) {
+        g.insert("speed_test_url".into(), json!(""));
     }
     if !LANGUAGE_CODES.contains(&s(&g, "language").as_str()) {
         g.insert("language".into(), json!("en"));

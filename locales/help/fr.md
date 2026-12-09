@@ -244,6 +244,8 @@ Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent 
 
 Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour toutes les sorties. Les abonnements et les groupes auto mesurent eux-mêmes leurs serveurs et prennent le plus rapide.
 
+**Mesurer le débit de téléchargement** (menu clic droit d’une sortie) télécharge un gros fichier par cette sortie pendant 10 secondes au plus et affiche le débit dans le badge, par ex. `↓ 85 Mbps`. Une seule mesure à la fois. L’adresse du fichier est dans les Réglages (vide = test de débit de Cloudflare).
+
 # Réglages et sauvegarde
 
 ## La page des réglages

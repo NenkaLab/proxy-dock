@@ -2979,6 +2979,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_logclose(b("log_close"));
     st.set_dns(vals["dns_server"].as_str().unwrap_or("").into());
     st.set_dnsvia(b("dns_via_outbound"));
+    st.set_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
     st.set_logfile(b("log_to_file"));
     st.set_logmask(b("log_mask"));
     st.set_language(i("language"));
@@ -2996,6 +2997,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_saved_logclose(b("log_close"));
     st.set_saved_dns(vals["dns_server"].as_str().unwrap_or("").into());
     st.set_saved_dnsvia(b("dns_via_outbound"));
+    st.set_saved_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
     st.set_saved_logfile(b("log_to_file"));
     st.set_saved_logmask(b("log_mask"));
     st.set_saved_language(i("language"));
@@ -3238,6 +3240,10 @@ fn settings_text() -> SettingsText {
         dnsvia: t("DNS through the outbound"),
         dnsvia_desc: t(
             "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)",
+        ),
+        speedurl: t("Speed test address"),
+        speedurl_desc: t(
+            "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test",
         ),
         engine: t("Proxy engine"),
         latest: t(latest::SETTING_LABEL),
@@ -5257,7 +5263,7 @@ fn main() -> Result<(), slint::PlatformError> {
             send(json!({"cmd": "settings_save", "values": {
                 "allowed_domains": st.get_allowed().as_str(), "block_private": st.get_private(), "timeout": st.get_timeout(),
                 "log_connections": st.get_logconn(), "log_close": st.get_logclose(), "dns_server": st.get_dns().as_str(),
-                "dns_via_outbound": st.get_dnsvia(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
+                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
                 "theme": st.get_theme(), "ui_scale": st.get_scale(), "log_font_size": st.get_logsize(),
                 "close_exits": st.get_close(), "flow_fins": st.get_fins(), "singbox_latest": st.get_latest(), "run_as_admin": st.get_admin(), "check_updates": st.get_check_updates(),
                 "text_size": st.get_text_size(), "theme_color": st.get_theme_color().as_str(),

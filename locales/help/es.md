@@ -244,6 +244,8 @@ Los campos del editor que necesitan el motor sing-box incluido lo indican: elegi
 
 La insignia de latencia del lienzo se mide para el bloque seleccionado o para todas las salidas. Las suscripciones y los grupos auto miden sus servidores por sí mismos y eligen el más rápido.
 
+**Medir velocidad de descarga** (menú contextual de una salida) descarga un archivo grande por esa salida durante 10 segundos como máximo y muestra la velocidad en la insignia, p. ej. `↓ 85 Mbps`. Solo se mide una a la vez. La dirección del archivo está en Ajustes (vacío = prueba de velocidad de Cloudflare).
+
 # Ajustes y copia de seguridad
 
 ## La página de ajustes

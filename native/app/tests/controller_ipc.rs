@@ -1109,3 +1109,68 @@ fn unreadable_settings_are_kept_aside() {
     h.quit(std::time::Duration::from_secs(5));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// an HTTP server that answers every request with `size` bytes
+fn big_http(size: usize) -> u16 {
+    use std::io::{Read, Write};
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in l.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut s = s;
+                let mut buf = [0u8; 2048];
+                let _ = s.read(&mut buf);
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n");
+                let _ = s.write_all(&vec![b'x'; size]);
+            });
+        }
+    });
+    port
+}
+
+#[test]
+fn speed_test_badge() {
+    let _serial = serial();
+    let Some(exe) = singbox() else {
+        eprintln!("sing-box not found: skipped");
+        return;
+    };
+    let home = std::env::temp_dir().join(format!("proxydock-speed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let web = big_http(4_000_000);
+    let settings = json!({
+        "version": 3,
+        "global": {"singbox_path": exe.display().to_string(), "speed_test_url": format!("http://127.0.0.1:{web}/x")},
+        "graph": {
+            "outbounds": [
+                {"id": "d", "name": "Direct", "outbound": {"type": "direct"}},
+                {"id": "s", "name": "Dead", "outbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port()}},
+            ],
+        },
+    });
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    // the menu entry, "…" while it runs, then the speed in the block's badge and a message
+    ipc::send(&mut w, &json!({"cmd": "node_action", "key": "d", "action": "speed"})).unwrap();
+    let busy = expect(&rx, 5, |v| v["ev"] == "latency" && v["latency"]["badges"]["d"][0] == "…").expect("busy");
+    assert!(busy["latency"]["badges"].get("s").is_none());
+    let done = expect(&rx, 30, |v| v["ev"] == "info" || v["ev"] == "warn").expect("finished");
+    assert_eq!(done["ev"], "info", "{done}");
+    let badge = expect(&rx, 5, |v| v["ev"] == "latency").expect("badge");
+    let text = badge["latency"]["badges"]["d"][0].as_str().unwrap().to_string();
+    assert!(text.starts_with("↓ ") && text.contains("bps"), "{text}");
+    // a dead exit: a warning and ✕
+    ipc::send(&mut w, &json!({"cmd": "node_action", "key": "s", "action": "speed"})).unwrap();
+    let done = expect(&rx, 40, |v| v["ev"] == "warn").expect("failed");
+    eprintln!("{}", done["message"]);
+    let badge = expect(&rx, 5, |v| v["ev"] == "latency").expect("badge");
+    assert_eq!(badge["latency"]["badges"]["s"], json!(["✕", 3]));
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

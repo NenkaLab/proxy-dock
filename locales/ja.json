@@ -1526,5 +1526,12 @@
  "From cards": "送信元カード",
  "Card names, comma separated. Other cards skip this rule. Cards:": "カード名をカンマ区切りで。ほかのカードはこのルールを飛ばします。カード：",
  "One device (client IP)": "1 台のデバイス（クライアント IP）",
- "Device": "デバイス"
+ "Device": "デバイス",
+ "Test download speed": "ダウンロード速度を測定",
+ "A speed test is already running": "速度測定はすでに実行中です",
+ "Speed test finished": "速度測定が完了しました",
+ "Speed test failed": "速度測定に失敗しました",
+ "Speed test address": "速度測定のアドレス",
+ "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test": "「ダウンロード速度を測定」が出口を通して最大 10 秒ダウンロードする大きなファイル。空欄 = Cloudflare の速度測定",
+ "The test address must start with http:// or https://": "測定アドレスは http:// または https:// で始めてください"
 }

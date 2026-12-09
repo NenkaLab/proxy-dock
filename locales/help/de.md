@@ -244,6 +244,8 @@ Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Ne
 
 Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für alle Ausgänge gemessen. Abos und auto-Gruppen messen ihre Server selbst und wählen den schnelleren.
 
+**Download-Geschwindigkeit messen** (Rechtsklickmenü eines Ausgangs) lädt bis zu 10 Sekunden eine große Datei über diesen Ausgang und zeigt die Geschwindigkeit im Abzeichen, z. B. `↓ 85 Mbps`. Es läuft immer nur eine Messung. Die Adresse der Datei steht in den Einstellungen (leer = Cloudflares Geschwindigkeitstest).
+
 # Einstellungen und Backup
 
 ## Die Einstellungsseite

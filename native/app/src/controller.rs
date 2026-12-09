@@ -328,6 +328,8 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         latency: HashMap::new(),
         latency_busy: std::collections::HashSet::new(),
         latency_round: None,
+        speed: HashMap::new(),
+        speed_busy: None,
         stat_last: HashMap::new(),
         stat_last_t: Instant::now(),
         stat_hist: HashMap::new(),
@@ -440,6 +442,9 @@ struct Controller {
     latency_busy: std::collections::HashSet<String>,
     /// the running test: (total, done, ok)
     latency_round: Option<(usize, usize, usize)>,
+    /// download speed of outbound blocks: id -> (Mbit/s or the reason, what it depends on); one test at a time
+    speed: HashMap<String, (Result<f64, String>, Value)>,
+    speed_busy: Option<String>,
     /// statistics: each card's up / down bytes at the last tick, and the last minute per second of each card
     /// ("" = all of them: up, down) and of each outbound block (up + down)
     stat_last: HashMap<String, (f64, f64)>,
@@ -641,7 +646,7 @@ impl Controller {
                 "allowed_domains": domains.join(", "), "block_private": g["block_private"], "timeout": g["timeout"],
                 "log_connections": g["log_connections"], "log_close": g["log_close"],
                 "dns_server": config::dns_list_text(g["dns_server"].as_str().unwrap_or(""), &g["dns_extra"]),
-                "dns_via_outbound": g["dns_via_outbound"], "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
+                "dns_via_outbound": g["dns_via_outbound"], "speed_test_url": g["speed_test_url"], "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
                 "language": index(&codes, &g["language"]), "tech_terms": g["tech_terms"], "theme": index(&config::THEMES, &g["theme"]), "ui_scale": scale,
                 "theme_color": g["theme_color"],
                 "log_font_size": g["log_font_size"], "close_exits": g["close_exits"], "flow_fins": g["flow_fins"], "singbox_latest": g["singbox_latest"],
@@ -1288,6 +1293,12 @@ impl Controller {
             self.broadcast(&msg);
             return;
         };
+        let speed_url = proxydock_core::py::strip(&text("speed_test_url")).to_string();
+        if !speed_url.is_empty() && !(speed_url.starts_with("https://") || speed_url.starts_with("http://")) {
+            let msg = json!({"ev": "error", "message": format!("{}: {}", tr("Speed test address"), tr("The test address must start with http:// or https://"))});
+            self.broadcast(&msg);
+            return;
+        }
         if !self.can_save {
             self.broadcast(&json!({"ev": "error", "message": tr("Save failed")}));
             return;
@@ -1332,6 +1343,7 @@ impl Controller {
         g.insert("allowed_domains".into(), json!(domains));
         g.insert("dns_server".into(), json!(dns_main));
         g.insert("dns_extra".into(), json!(dns_extra));
+        g.insert("speed_test_url".into(), json!(speed_url));
         g.insert("language".into(), json!(pick(&codes, "language")));
         g.insert("theme".into(), json!(pick(&config::THEMES, "theme")));
         g.insert("theme_color".into(), json!(vals["theme_color"].as_str().unwrap_or("")));
@@ -1447,6 +1459,10 @@ impl Controller {
             })
             .collect();
         self.latency_busy.extend(ids.iter().cloned());
+        // (a new latency shows instead of an older speed)
+        for id in &ids {
+            self.speed.remove(id);
+        }
         self.latency_round = Some((ids.len(), 0, 0));
         self.send_latency();
         let queue = Arc::new(Mutex::new(jobs));
@@ -1466,6 +1482,46 @@ impl Controller {
                 }
             });
         }
+    }
+
+    /// "Test download speed" on an outbound block: one at a time, through a temporary card like the latency test
+    fn test_speed(&mut self, id: String) {
+        if self.speed_busy.is_some() {
+            self.broadcast(&json!({"ev": "warn", "message": tr("A speed test is already running")}));
+            return;
+        }
+        if !proxydock_core::probe::latency_targets(&self.graph).contains(&id) {
+            return;
+        }
+        let proxy = proxydock_core::probe::outbound_proxy(&self.graph, &id);
+        let key = proxydock_core::probe::latency_key(&self.graph, &id);
+        self.speed_busy = Some(id.clone());
+        self.send_latency();
+        let (tx, remote, glob) = (self.tx.clone(), self.manager.remote(), self.glob.clone());
+        std::thread::spawn(move || {
+            let r = proxydock_core::probe::speed_test(&remote, &proxy, &glob, &format!("__speed_{id}__"));
+            let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.on_speed(id, r, key))));
+        });
+    }
+
+    fn on_speed(&mut self, id: String, r: Result<f64, String>, key: Value) {
+        self.speed_busy = None;
+        let name = self.graph_node_name(&id);
+        let msg = match &r {
+            Ok(m) => json!({"ev": "info", "message": format!("{}
+{name}: ↓ {}", tr("Speed test finished"), mbps_text(*m))}),
+            Err(e) => json!({"ev": "warn", "message": format!("{}
+{name}: {e}", tr("Speed test failed"))}),
+        };
+        self.speed.insert(id, (r, key));
+        self.broadcast(&msg);
+        self.send_latency();
+    }
+
+    fn graph_node_name(&self, id: &str) -> String {
+        proxydock_core::graph::find(&self.graph, id)
+            .and_then(|(_, n)| n["name"].as_str().map(String::from))
+            .unwrap_or_default()
     }
 
     fn on_latency(&mut self, id: String, result: (bool, Option<i64>, String, Value)) {
@@ -1500,8 +1556,17 @@ impl Controller {
         let mut badges = Map::new();
         for n in self.graph.get("outbounds").and_then(Value::as_array).into_iter().flatten() {
             let id = n["id"].as_str().unwrap_or("");
-            let badge = if self.latency_busy.contains(id) {
+            let key = || proxydock_core::probe::latency_key(&self.graph, id);
+            // (a speed result shows instead of the latency until the block changes)
+            let speed = match self.speed.get(id) {
+                Some((Ok(m), k)) if *k == key() => Some((format!("↓ {}", mbps_text(*m)), 1)),
+                Some((Err(_), k)) if *k == key() => Some(("✕".to_string(), 3)),
+                _ => None,
+            };
+            let badge = if self.latency_busy.contains(id) || self.speed_busy.as_deref() == Some(id) {
                 Some(("…".to_string(), 0))
+            } else if speed.is_some() {
+                speed
             } else {
                 match self.latency.get(id) {
                     Some((ok, ms, _, key)) if *key == proxydock_core::probe::latency_key(&self.graph, id) => {
@@ -3059,6 +3124,10 @@ impl Controller {
                 self.test_latency(&[bid]);
                 return;
             }
+            "speed" => {
+                self.test_speed(bid.to_string());
+                return;
+            }
             "duplicate" | "delete" => {
                 self.edit(&action, &json!({"keys": [key]}));
                 return;
@@ -4226,6 +4295,17 @@ fn push_point<T: Default + Clone>(h: &mut VecDeque<T>, v: T) {
     h.push_back(v);
     while h.len() > STAT_POINTS {
         h.pop_front();
+    }
+}
+
+/// a speed for a badge: "85 Mbps", "4.2 Mbps", "1.2 Gbps"
+fn mbps_text(m: f64) -> String {
+    if m >= 1000.0 {
+        format!("{:.1} Gbps", m / 1000.0)
+    } else if m >= 10.0 {
+        format!("{m:.0} Mbps")
+    } else {
+        format!("{m:.1} Mbps")
     }
 }
 

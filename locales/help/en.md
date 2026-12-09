@@ -244,6 +244,8 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 
 The latency badge on the canvas is measured for the selected block or for all exits. Subscriptions and auto groups measure their servers themselves and pick the faster one.
 
+**Test download speed** (an exit's right-click menu) downloads a large file through that exit for up to 10 seconds and shows the speed in the badge, e.g. `↓ 85 Mbps`. One test runs at a time. The file's address is in Settings (empty = Cloudflare's speed test).
+
 # Settings and backup
 
 ## The settings page

@@ -1583,5 +1583,12 @@
  "From cards": "보낸 카드",
  "Card names, comma separated. Other cards skip this rule. Cards:": "카드 이름을 쉼표로 구분해 적습니다. 다른 카드는 이 규칙을 건너뜁니다. 카드:",
  "One device (client IP)": "한 기기만 (클라이언트 IP)",
- "Device": "기기"
+ "Device": "기기",
+ "Test download speed": "다운로드 속도 측정",
+ "A speed test is already running": "속도 측정이 이미 진행 중입니다",
+ "Speed test finished": "속도 측정 완료",
+ "Speed test failed": "속도 측정 실패",
+ "Speed test address": "속도 측정 주소",
+ "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test": "\"다운로드 속도 측정\"이 출구를 거쳐 최대 10초 동안 내려받는 큰 파일입니다. 비우면 Cloudflare 속도 측정",
+ "The test address must start with http:// or https://": "측정 주소는 http:// 또는 https://로 시작해야 합니다"
 }

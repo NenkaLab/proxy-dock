@@ -1553,5 +1553,12 @@
  "From cards": "來源卡片",
  "Card names, comma separated. Other cards skip this rule. Cards:": "卡片名稱，以逗號分隔。其他卡片會略過此規則。卡片：",
  "One device (client IP)": "單一裝置（用戶端 IP）",
- "Device": "裝置"
+ "Device": "裝置",
+ "Test download speed": "測試下載速度",
+ "A speed test is already running": "速度測試已在進行",
+ "Speed test finished": "速度測試完成",
+ "Speed test failed": "速度測試失敗",
+ "Speed test address": "測速位址",
+ "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test": "「測試下載速度」透過出口下載最多 10 秒的大檔案。留空 = Cloudflare 測速",
+ "The test address must start with http:// or https://": "測試位址必須以 http:// 或 https:// 開頭"
 }

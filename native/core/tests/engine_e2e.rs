@@ -323,6 +323,80 @@ fn client_ip_rule_picks_the_exit() {
     }
 }
 
+/// an HTTP server that answers every request with `size` bytes
+fn big_http(size: usize) -> u16 {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in l.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut s = s;
+                let mut buf = [0u8; 2048];
+                let _ = s.read(&mut buf);
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n");
+                let chunk = vec![b'x'; 64 * 1024];
+                let mut left = size;
+                while left > 0 {
+                    let n = left.min(chunk.len());
+                    if s.write_all(&chunk[..n]).is_err() {
+                        break;
+                    }
+                    left -= n;
+                }
+            });
+        }
+    });
+    port
+}
+
+#[test]
+fn speed_test_downloads_through_a_card() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let dir = temp_dir("speed");
+    let port = free_port();
+    let web = big_http(8_000_000);
+    let p = card(json!({"type": "socks5", "host": "127.0.0.1", "port": port}), json!({"type": "direct"}));
+    let glob = config::validate_global(&json!({}));
+    let (hooks, _log, _) = Log::hooks();
+    let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+    let url = format!("http://127.0.0.1:{web}/big");
+    let (bytes, secs) = proxydock_core::probe::download_via_socks(port, &url, 10.0, 100_000_000).expect("download");
+    assert_eq!(bytes, 8_000_000);
+    assert!(proxydock_core::probe::mbps(bytes, secs) > 1.0, "{bytes} in {secs}s");
+    // the byte limit ends it early
+    let (bytes, _) = proxydock_core::probe::download_via_socks(port, &url, 10.0, 1_000_000).expect("download");
+    assert!((1_000_000..2_000_000).contains(&bytes), "{bytes}");
+    // not a web address
+    assert!(proxydock_core::probe::download_via_socks(port, "ftp://x/y", 1.0, 1).is_err());
+    engine.stop();
+}
+
+/// the real test address over HTTPS (needs the internet: `cargo test -- --ignored speed_test_real`)
+#[test]
+#[ignore]
+fn speed_test_real_site() {
+    let _serial = serial();
+    if exe().is_none() {
+        return;
+    }
+    let dir = temp_dir("speedreal");
+    let port = free_port();
+    let p = card(json!({"type": "socks5", "host": "127.0.0.1", "port": port}), json!({"type": "direct"}));
+    let glob = config::validate_global(&json!({}));
+    let (hooks, _log, _) = Log::hooks();
+    let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+    let (bytes, secs) =
+        proxydock_core::probe::download_via_socks(port, proxydock_core::probe::SPEED_URL, 5.0, 25_000_000)
+            .expect("download");
+    eprintln!("{bytes} bytes in {secs:.2}s = {:.1} Mbit/s", proxydock_core::probe::mbps(bytes, secs));
+    assert!(bytes > 0);
+    engine.stop();
+}
+
 #[test]
 fn port_in_use_and_death_are_reported() {
     let _serial = serial();

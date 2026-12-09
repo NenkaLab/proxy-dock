@@ -1709,5 +1709,12 @@
  "From cards": "Von Karten",
  "Card names, comma separated. Other cards skip this rule. Cards:": "Kartennamen, durch Komma getrennt. Andere Karten überspringen diese Regel. Karten:",
  "One device (client IP)": "Ein Gerät (Client-IP)",
- "Device": "Gerät"
+ "Device": "Gerät",
+ "Test download speed": "Download-Geschwindigkeit messen",
+ "A speed test is already running": "Eine Geschwindigkeitsmessung läuft bereits",
+ "Speed test finished": "Geschwindigkeitsmessung fertig",
+ "Speed test failed": "Geschwindigkeitsmessung fehlgeschlagen",
+ "Speed test address": "Adresse für die Geschwindigkeitsmessung",
+ "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test": "Eine große Datei, die „Download-Geschwindigkeit messen“ bis zu 10 Sekunden über den Ausgang lädt. Leer = Cloudflares Geschwindigkeitstest",
+ "The test address must start with http:// or https://": "Die Testadresse muss mit http:// oder https:// beginnen"
 }

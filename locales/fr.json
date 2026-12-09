@@ -1526,5 +1526,12 @@
  "From cards": "Depuis les cartes",
  "Card names, comma separated. Other cards skip this rule. Cards:": "Noms des cartes, séparés par des virgules. Les autres cartes ignorent cette règle. Cartes :",
  "One device (client IP)": "Un appareil (IP du client)",
- "Device": "Appareil"
+ "Device": "Appareil",
+ "Test download speed": "Mesurer le débit de téléchargement",
+ "A speed test is already running": "Une mesure de débit est déjà en cours",
+ "Speed test finished": "Mesure de débit terminée",
+ "Speed test failed": "Échec de la mesure de débit",
+ "Speed test address": "Adresse de mesure de débit",
+ "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test": "Un gros fichier que « Mesurer le débit de téléchargement » télécharge par la sortie pendant 10 secondes au plus. Vide = test de débit de Cloudflare",
+ "The test address must start with http:// or https://": "L’adresse de test doit commencer par http:// ou https://"
 }

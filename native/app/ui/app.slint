@@ -224,7 +224,7 @@ export struct SettingsText {
     title: string, apply: string, changed: string, revert: string,
     defaults: string, allowed: string, allowed-desc: string, private: string, private-desc: string,
     timeout: string, timeout-desc: string, logconn: string, logconn-desc: string, logclose: string, logclose-desc: string,
-    dns: string, dns-desc: string, dnsvia: string, dnsvia-desc: string,
+    dns: string, dns-desc: string, dnsvia: string, dnsvia-desc: string, speedurl: string, speedurl-desc: string,
     engine: string, latest: string, latest-badge: string, latest-desc: string,
     logs: string, logfile: string, open-folder: string, logmask: string, logmask-desc: string, saved-logs: string,
     delete-logs: string,
@@ -3154,6 +3154,9 @@ export global Settings {
     in-out property <bool> logclose;
     in-out property <string> dns;
     in-out property <bool> dnsvia;
+    // where "Test download speed" downloads from ("" = the built-in address)
+    in-out property <string> speedurl;
+    in property <string> saved-speedurl;
     in-out property <bool> logfile;
     // "Hide addresses in saved logs"
     in-out property <bool> logmask;
@@ -3237,7 +3240,7 @@ export global Settings {
     in property <bool> saved-fins: true;
     in property <bool> saved-latest;
     out property <bool> dirty: Bk.dirty || admin != saved-admin || check-updates != saved-check-updates || text-size != saved-text-size || ui-font != saved-ui-font
-        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || terms != saved-terms || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
+        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || speedurl != saved-speedurl || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || terms != saved-terms || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
     public function revert() {
         self.allowed = self.saved-allowed;
         self.private = self.saved-private;
@@ -3246,6 +3249,7 @@ export global Settings {
         self.logclose = self.saved-logclose;
         self.dns = self.saved-dns;
         self.dnsvia = self.saved-dnsvia;
+        self.speedurl = self.saved-speedurl;
         self.logfile = self.saved-logfile;
         self.logmask = self.saved-logmask;
         self.language = self.saved-language;
@@ -3643,6 +3647,14 @@ component SettingsDefaults inherits SettingsSection {
         label: Settings.text.dnsvia;
         desc: Settings.text.dnsvia-desc;
         AppSwitch { label: parent.label; checked <=> Settings.dnsvia; }
+    }
+    SettingField {
+        label: Settings.text.speedurl;
+        desc: Settings.text.speedurl-desc;
+        AppLineEdit {
+            text <=> Settings.speedurl;
+            placeholder-text: "https://speed.cloudflare.com/__down?bytes=25000000";
+        }
     }
 }
 

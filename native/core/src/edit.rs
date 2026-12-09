@@ -1257,6 +1257,7 @@ pub fn block_menu(g: &Obj, key: &str) -> Value {
             let t = b["outbound"]["type"].as_str().unwrap_or("");
             if t != "block" {
                 head.push(item("latency", tr("Test latency")));
+                head.push(item("speed", tr("Test download speed")));
             }
             if !b["via"].is_null() {
                 head.push(item("disconnect", tr("Disconnect")));
