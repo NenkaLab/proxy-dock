@@ -2527,7 +2527,47 @@ impl Controller {
         let ob: Vec<Value> =
             proxydock_core::config::OUTBOUND_TYPES.iter().map(|t| json!([t, graph::outbound_label(t)])).collect();
         let templates: Vec<Value> = edit::templates().into_iter().map(|(n, d, _, _)| json!([n, d])).collect();
-        json!({"inbounds": ib, "outbounds": ob, "templates": templates})
+        json!({"inbounds": ib, "outbounds": ob, "templates": templates, "snippets": self.snippet_names()})
+    }
+
+    /// where the snippets are kept: beside the settings file
+    fn snippets_path(&self) -> PathBuf {
+        self.config_path.with_file_name("snippets.json")
+    }
+
+    fn snippet_names(&self) -> Vec<String> {
+        proxydock_core::snippets::load(&self.snippets_path())
+            .iter()
+            .map(|s| s["name"].as_str().unwrap_or("").to_string())
+            .collect()
+    }
+
+    /// "Save as snippet" (the selected blocks) and deleting one: the file, then every window's menus
+    fn snippet_command(&mut self, cmd: &str, v: &Value) {
+        let path = self.snippets_path();
+        let mut list = proxydock_core::snippets::load(&path);
+        let msg = if cmd == "snippet_save" {
+            let keys: Vec<&str> = v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            let name = proxydock_core::snippets::default_name(&self.graph, &keys);
+            let Some(s) = proxydock_core::snippets::take(&self.graph, &keys, &name) else { return };
+            list.push(s);
+            tr("Saved snippet '{name}'").replace("{name}", &name)
+        } else {
+            let i = v["index"].as_u64().unwrap_or(u64::MAX) as usize;
+            if i >= list.len() {
+                return;
+            }
+            let s = list.remove(i);
+            tr("Deleted snippet '{name}'").replace("{name}", s["name"].as_str().unwrap_or(""))
+        };
+        if let Err(e) = proxydock_core::snippets::save(&path, &list) {
+            self.broadcast(&json!({"ev": "error", "message": format!("{}
+{e}", tr("Could not save the snippets"))}));
+            return;
+        }
+        self.app_log(Level::Setting, &msg);
+        self.broadcast(&json!({"ev": "info", "message": msg}));
+        self.broadcast(&json!({"ev": "snippets", "list": self.snippet_names()}));
     }
 
     fn send_canvas(&mut self) {
@@ -3303,6 +3343,18 @@ impl Controller {
                 }
             },
             "" => edit::add(&mut self.graph, v["kind"].as_i64().unwrap_or(2) as i32, x, y),
+            // a saved snippet, its top-left corner where the menu was opened
+            "snippet" => {
+                let list = proxydock_core::snippets::load(&self.snippets_path());
+                let s = list.get(t.parse::<usize>().unwrap_or(usize::MAX))?;
+                if proxydock_core::snippets::insert(&mut self.graph, s, x, y).is_empty() {
+                    return None;
+                }
+                let name = s["name"].as_str().unwrap_or("");
+                self.app_log(Level::Setting, &tr("Inserted snippet '{name}'").replace("{name}", name));
+                self.graph_changed();
+                return None;
+            }
             _ => return None,
         };
         // (a wireless pair is named by its number: Python `graph.wireless_label`)
@@ -3772,6 +3824,7 @@ impl Controller {
                 }
             }
             "node_action" => self.node_action(n, v),
+            "snippet_save" | "snippet_delete" => self.snippet_command(cmd, v),
             "settings_save" => self.save_settings(v),
             "latency" => {
                 let keys: Vec<String> =

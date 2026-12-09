@@ -1772,5 +1772,15 @@
  "Clients may carry many connections inside one (smux, yamux, h2mux; TCP Brutal too)": "Clients dürfen viele Verbindungen in einer tragen (smux, yamux, h2mux; auch TCP Brutal)",
  "Unsupported multiplex: {value}": "Nicht unterstütztes Multiplex: {value}",
  "Multiplex does not work with a VLESS flow (Vision): turn one off": "Multiplex geht nicht mit einem VLESS-Flow (Vision): eines ausschalten",
- "TCP Brutal needs both speeds": "TCP Brutal braucht beide Geschwindigkeiten"
+ "TCP Brutal needs both speeds": "TCP Brutal braucht beide Geschwindigkeiten",
+ "Snippets": "Bausteine",
+ "None saved yet: select blocks, then More options → Save as snippet": "Noch keine: Blöcke auswählen, dann Weitere Optionen → Als Baustein speichern",
+ "Delete a snippet": "Baustein löschen",
+ "Save as snippet": "Als Baustein speichern",
+ "Saved snippet '{name}'": "Baustein „{name}“ gespeichert",
+ "Deleted snippet '{name}'": "Baustein „{name}“ gelöscht",
+ "Inserted snippet '{name}'": "Baustein „{name}“ eingefügt",
+ "Could not save the snippets": "Die Bausteine können nicht gespeichert werden",
+ "Snippet": "Baustein",
+ "{n} more": "{n} weitere"
 }

@@ -57,6 +57,7 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 - Ajoutez des blocs de chaque type depuis le menu du haut. Faites glisser la broche de sortie d'un bloc vers la broche d'entrée d'un autre pour les relier.
 - Un double-clic modifie un bloc, la molette zoome, Maj+molette ou un geste horizontal déplace la vue.
 - Menu du clic droit d'un bloc : modifier, renommer, dupliquer, supprimer, copier l'adresse/le lien pour les clients, utiliser comme proxy du PC, choisir le membre du groupe, interrupteur IF, couleur du bloc, etc.
+- **Extraits** : sélectionnez des blocs, puis Plus d’options → **Enregistrer comme extrait**. Le menu du canevas vide → Extraits en place une copie à l’endroit cliqué, autant de fois que voulu (nouveaux noms et ports, liens entre eux conservés). Les mots de passe et clés ne sont pas gardés : saisissez-les à nouveau. Stockés dans snippets.json à côté des réglages.
 - Un bloc affiche une ligne d'info, des noms de ports, des pastilles (Exécuter / Démarrer avec l'application / Redémarrer automatiquement) et un badge de latence.
 
 ## Travailler avec les lignes

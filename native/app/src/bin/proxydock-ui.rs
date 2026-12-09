@@ -239,6 +239,18 @@ fn leaves(v: &Value) -> ModelRc<MenuLeaf> {
 }
 
 /// [[type, name]] -> menu entries (the add menus)
+/// the saved snippets' names as menu entries (action = index)
+fn snippet_leaves(v: &Value) -> ModelRc<MenuLeaf> {
+    let items: Vec<MenuLeaf> = v
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(i, n)| MenuLeaf { action: i.to_string().into(), title: n.as_str().unwrap_or("").into(), checked: false })
+        .collect();
+    ModelRc::new(VecModel::from(items))
+}
+
 fn type_leaves(v: &Value) -> ModelRc<MenuLeaf> {
     let items: Vec<MenuLeaf> = v
         .as_array()
@@ -3502,6 +3514,7 @@ fn labels(app: &App) {
     app.set_t_redo(tr("Redo").into());
     app.set_t_rename(tr("Rename").into());
     app.set_t_duplicate(tr("Duplicate").into());
+    app.set_t_snippet_save(tr("Save as snippet").into());
     app.set_t_canvas(tr("Canvas").into());
     app.set_t_no_graph(tr("No proxies yet. Create one with 'New proxy'.").into());
     app.set_t_proxy(tr("Proxy").into());
@@ -3519,6 +3532,9 @@ fn labels(app: &App) {
         t.set_add_outbound(tr("Add outbound").into());
         t.set_add_router(tr("Add router").into());
         t.set_from_link(tr("From a share link (clipboard)").into());
+        t.set_snippets_title(tr("Snippets").into());
+        t.set_snippets_none(tr("None saved yet: select blocks, then More options → Save as snippet").into());
+        t.set_snippet_delete(tr("Delete a snippet").into());
     }
     {
         let u = app.global::<UiText>();
@@ -5077,6 +5093,23 @@ fn main() -> Result<(), slint::PlatformError> {
                 send2(json!({"cmd": "duplicate", "keys": keys}));
             }
         });
+        let (models_s, key_of_s, send_s) = (models.clone(), key_of.clone(), send.clone());
+        app.on_snippet_save(move || {
+            let keys: Vec<String> = models_s
+                .nodes
+                .iter()
+                .filter(|n| n.selected && n.kind < 5)
+                .map(|n| key_of_s(n.id))
+                .filter(|k| k != "pc")
+                .collect();
+            if !keys.is_empty() {
+                send_s(json!({"cmd": "snippet_save", "keys": keys}));
+            }
+        });
+        let send_d = send.clone();
+        app.on_snippet_delete(move |i| {
+            send_d(json!({"cmd": "snippet_delete", "index": i.parse::<u64>().unwrap_or(u64::MAX)}))
+        });
         let (models3, key_of3, weak) = (models.clone(), key_of.clone(), app.as_weak());
         app.on_rename_selected(move || {
             // one selected block (not the PC block): its title in the rename box
@@ -5670,6 +5703,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                         })
                                         .collect();
                                     t.set_templates(ModelRc::new(VecModel::from(templates)));
+                                    t.set_snippets(snippet_leaves(&v["add_menu"]["snippets"]));
                                 }
                                 proxydock_core::i18n::apply(&v);
                                 apply_fonts(&app, v["language"].as_str().unwrap_or("en"));
@@ -5831,6 +5865,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             "error" => show_toast(&app, v["message"].as_str().unwrap_or(""), false, 5.0),
                             // a settings change (Python `on_notify` while the window is open: an InfoBar for 2.5 s)
                             "info" => show_toast(&app, v["message"].as_str().unwrap_or(""), true, 2.5),
+                            "snippets" => app.global::<CanvasText>().set_snippets(snippet_leaves(&v["list"])),
                             "latency" => show_latency(&app, &m, &v["latency"]),
                             "route" => show_route(&app, &m, &v),
                             "settings" => show_settings(&app, &v["settings"]),

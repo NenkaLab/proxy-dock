@@ -1646,5 +1646,15 @@
  "Clients may carry many connections inside one (smux, yamux, h2mux; TCP Brutal too)": "클라이언트가 여러 연결을 하나에 실어 보낼 수 있습니다(smux, yamux, h2mux, TCP Brutal 포함)",
  "Unsupported multiplex: {value}": "지원하지 않는 멀티플렉스: {value}",
  "Multiplex does not work with a VLESS flow (Vision): turn one off": "멀티플렉스는 VLESS flow(Vision)와 함께 쓸 수 없습니다: 하나를 끄세요",
- "TCP Brutal needs both speeds": "TCP Brutal은 두 속도가 모두 필요합니다"
+ "TCP Brutal needs both speeds": "TCP Brutal은 두 속도가 모두 필요합니다",
+ "Snippets": "스니펫",
+ "None saved yet: select blocks, then More options → Save as snippet": "아직 없음: 블록을 고른 뒤 더 보기 → 스니펫으로 저장",
+ "Delete a snippet": "스니펫 삭제",
+ "Save as snippet": "스니펫으로 저장",
+ "Saved snippet '{name}'": "스니펫 '{name}' 저장함",
+ "Deleted snippet '{name}'": "스니펫 '{name}' 삭제함",
+ "Inserted snippet '{name}'": "스니펫 '{name}' 넣음",
+ "Could not save the snippets": "스니펫을 저장할 수 없습니다",
+ "Snippet": "스니펫",
+ "{n} more": "{n}개 더"
 }

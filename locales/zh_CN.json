@@ -1460,5 +1460,15 @@
  "Clients may carry many connections inside one (smux, yamux, h2mux; TCP Brutal too)": "客户端可将多个连接装进一个（smux、yamux、h2mux，也支持 TCP Brutal）",
  "Unsupported multiplex: {value}": "不支持的多路复用：{value}",
  "Multiplex does not work with a VLESS flow (Vision): turn one off": "多路复用不能与 VLESS flow（Vision）同时使用：请关闭其一",
- "TCP Brutal needs both speeds": "TCP Brutal 需要两个速度"
+ "TCP Brutal needs both speeds": "TCP Brutal 需要两个速度",
+ "Snippets": "片段",
+ "None saved yet: select blocks, then More options → Save as snippet": "尚未保存：先选中块，再点 更多选项 → 保存为片段",
+ "Delete a snippet": "删除片段",
+ "Save as snippet": "保存为片段",
+ "Saved snippet '{name}'": "已保存片段“{name}”",
+ "Deleted snippet '{name}'": "已删除片段“{name}”",
+ "Inserted snippet '{name}'": "已插入片段“{name}”",
+ "Could not save the snippets": "无法保存片段",
+ "Snippet": "片段",
+ "{n} more": "另外 {n} 个"
 }

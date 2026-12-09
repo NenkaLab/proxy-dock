@@ -57,6 +57,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 - Añade bloques de cada tipo desde el menú superior. Arrastra el pin de salida de un bloque al pin de entrada de otro para unirlos.
 - Doble clic edita un bloque, la rueda hace zoom, Mayús+rueda o un gesto horizontal desplaza la vista.
 - Menú de clic derecho de un bloque: editar, renombrar, duplicar, eliminar, copiar dirección/enlace para clientes, usar como proxy del PC, elegir miembro del grupo, interruptor IF, color del bloque y más.
+- **Fragmentos**: selecciona bloques y luego Más opciones → **Guardar como fragmento**. El menú del lienzo vacío → Fragmentos pone una copia donde hiciste clic, cuantas veces quieras (nombres y puertos nuevos, se conservan los enlaces entre ellos). Las contraseñas y claves no se guardan: escríbelas de nuevo. Se guardan en snippets.json junto a los ajustes.
 - Un bloque muestra una línea de información, nombres de puertos, chips (Ejecutar / Iniciar con la aplicación / Reiniciar automáticamente) y una insignia de latencia.
 
 ## Trabajar con líneas

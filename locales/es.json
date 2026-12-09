@@ -1619,5 +1619,15 @@
  "Clients may carry many connections inside one (smux, yamux, h2mux; TCP Brutal too)": "Los clientes pueden llevar muchas conexiones dentro de una (smux, yamux, h2mux; también TCP Brutal)",
  "Unsupported multiplex: {value}": "Multiplexación no compatible: {value}",
  "Multiplex does not work with a VLESS flow (Vision): turn one off": "La multiplexación no funciona con un flow de VLESS (Vision): desactiva uno",
- "TCP Brutal needs both speeds": "TCP Brutal necesita ambas velocidades"
+ "TCP Brutal needs both speeds": "TCP Brutal necesita ambas velocidades",
+ "Snippets": "Fragmentos",
+ "None saved yet: select blocks, then More options → Save as snippet": "Aún no hay: selecciona bloques y luego Más opciones → Guardar como fragmento",
+ "Delete a snippet": "Eliminar un fragmento",
+ "Save as snippet": "Guardar como fragmento",
+ "Saved snippet '{name}'": "Fragmento «{name}» guardado",
+ "Deleted snippet '{name}'": "Fragmento «{name}» eliminado",
+ "Inserted snippet '{name}'": "Fragmento «{name}» insertado",
+ "Could not save the snippets": "No se pudieron guardar los fragmentos",
+ "Snippet": "Fragmento",
+ "{n} more": "{n} más"
 }

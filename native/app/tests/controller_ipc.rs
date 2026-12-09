@@ -1375,3 +1375,37 @@ fn exit_ip_and_dns_real() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// "Save as snippet", then the snippet put on the canvas (fresh names, the inside link kept) and deleted
+#[test]
+fn snippets_are_saved_inserted_and_deleted() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-snip-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({"version": 3, "global": {}, "graph": {
+        "inbounds": [{"id": "a1", "name": "web", "target": "o",
+            "inbound": {"type": "socks5", "host": "127.0.0.1", "port": 1080, "password": "secret"}}],
+        "outbounds": [{"id": "o", "name": "Exit", "outbound": {"type": "direct"}}],
+    }});
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    assert_eq!(hello["add_menu"]["snippets"], json!([]));
+    ipc::send(&mut w, &json!({"cmd": "snippet_save", "keys": ["a1", "o"]})).unwrap();
+    let ev = expect(&rx, 5, |v| v["ev"] == "snippets").expect("snippets");
+    assert_eq!(ev["list"], json!(["web + Exit"]));
+    let file = std::fs::read_to_string(home.join("snippets.json")).unwrap();
+    assert!(!file.contains("secret"), "no passwords in the file");
+    ipc::send(&mut w, &json!({"cmd": "add", "what": "snippet", "type": "0", "x": 500.0, "y": 500.0})).unwrap();
+    let g = expect(&rx, 5, |v| v["ev"] == "graph" && v.to_string().contains("web 2")).expect("inserted");
+    assert!(g.to_string().contains("Exit 2"));
+    ipc::send(&mut w, &json!({"cmd": "snippet_delete", "index": 0})).unwrap();
+    let ev = expect(&rx, 5, |v| v["ev"] == "snippets").expect("deleted");
+    assert_eq!(ev["list"], json!([]));
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

@@ -57,6 +57,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 - Add blocks of each kind from the top menu. Drag a block's output pin to another block's input pin to link them.
 - Double-click a block to edit, wheel to zoom, Shift+wheel or a horizontal gesture to pan.
 - Right-click menu of a block: edit, rename, duplicate, delete, copy address/link for clients, use as the PC proxy, choose group member, IF switch, block colour and more.
+- **Snippets**: select blocks, then More options → **Save as snippet**. The empty canvas's menu → Snippets puts a copy where you clicked, any number of times (new names and ports, the links among them kept). Passwords and keys are not kept: type them again. They are stored in snippets.json beside the settings.
 - A block shows an info line, port names, chips (Run / Start with the app / Restart automatically) and a latency badge.
 
 ## Working with lines

@@ -1589,5 +1589,15 @@
  "Clients may carry many connections inside one (smux, yamux, h2mux; TCP Brutal too)": "クライアントは複数の接続を 1 つにまとめられます（smux、yamux、h2mux、TCP Brutal も）",
  "Unsupported multiplex: {value}": "未対応のマルチプレックス: {value}",
  "Multiplex does not work with a VLESS flow (Vision): turn one off": "マルチプレックスは VLESS flow（Vision）と併用できません: どちらかをオフにしてください",
- "TCP Brutal needs both speeds": "TCP Brutal には両方の速度が必要です"
+ "TCP Brutal needs both speeds": "TCP Brutal には両方の速度が必要です",
+ "Snippets": "スニペット",
+ "None saved yet: select blocks, then More options → Save as snippet": "まだありません: ブロックを選んで、その他 → スニペットとして保存",
+ "Delete a snippet": "スニペットを削除",
+ "Save as snippet": "スニペットとして保存",
+ "Saved snippet '{name}'": "スニペット '{name}' を保存しました",
+ "Deleted snippet '{name}'": "スニペット '{name}' を削除しました",
+ "Inserted snippet '{name}'": "スニペット '{name}' を挿入しました",
+ "Could not save the snippets": "スニペットを保存できません",
+ "Snippet": "スニペット",
+ "{n} more": "ほか {n} 個"
 }

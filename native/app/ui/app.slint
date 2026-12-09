@@ -217,6 +217,11 @@ export global CanvasText {
     in property <[MenuLeaf]> outbounds;
     // the list page's "New proxy" templates: [index, "name — what it is for"]
     in property <[MenuLeaf]> templates;
+    // saved snippets: [index, name]
+    in property <[MenuLeaf]> snippets;
+    in property <string> snippets-title: "Snippets";
+    in property <string> snippets-none: "None saved yet: select blocks, then More options → Save as snippet";
+    in property <string> snippet-delete: "Delete a snippet";
 }
 
 // the settings page's texts (translated in proxydock-ui.rs)
@@ -6470,6 +6475,10 @@ export component App inherits Window {
     callback rename-selected();
     callback rename-apply(string);
     callback duplicate-selected();
+    // the selected blocks kept as a snippet; a saved one deleted (its index)
+    callback snippet-save();
+    callback snippet-delete(string);
+    in property <string> t-snippet-save: "Save as snippet";
     changed rename-open => {
         if self.rename-open {
             rename-input.focus();
@@ -7099,6 +7108,25 @@ export component App inherits Window {
                                         activated => { root.canvas-add("wireless", ""); }
                                     }
                                 }
+                                Menu {
+                                    title: CanvasText.snippets-title;
+                                    if CanvasText.snippets.length == 0: MenuItem {
+                                        title: CanvasText.snippets-none;
+                                        enabled: false;
+                                    }
+                                    for t in CanvasText.snippets: MenuItem {
+                                        title: t.title;
+                                        activated => { root.canvas-add("snippet", t.action); }
+                                    }
+                                    if CanvasText.snippets.length > 0: MenuSeparator {}
+                                    if CanvasText.snippets.length > 0: Menu {
+                                        title: CanvasText.snippet-delete;
+                                        for t in CanvasText.snippets: MenuItem {
+                                            title: t.title;
+                                            activated => { root.snippet-delete(t.action); }
+                                        }
+                                    }
+                                }
                                 MenuSeparator {}
                                 MenuItem {
                                     title: CanvasText.fit;
@@ -7294,6 +7322,7 @@ export component App inherits Window {
                                     MenuItem { title: root.t-redo; enabled: root.can-redo; activated => { root.redo(); } }
                                     MenuItem { title: root.t-rename; enabled: root.sel-count == 1; activated => { root.rename-selected(); } }
                                     MenuItem { title: root.t-duplicate; enabled: root.sel-count >= 1; activated => { root.duplicate-selected(); } }
+                                    MenuItem { title: root.t-snippet-save; enabled: root.sel-count >= 1; activated => { root.snippet-save(); } }
                                     MenuItem { title: root.t-group; enabled: root.sel-count >= 2; activated => { root.group-make(); } }
                                     MenuItem {
                                         title: root.latency-progress != "" ? root.latency-progress : root.t-latency;
