@@ -1630,5 +1630,6 @@
  "Not 'HH:MM member': {value}": "「HH:MM メンバー」の形式ではありません: {value}",
  "Not a member of this group: {value}": "このグループのメンバーではありません: {value}",
  "Started by its schedule": "スケジュールにより開始しました",
- "by its schedule": "スケジュールにより"
+ "by its schedule": "スケジュールにより",
+ "from the command line": "コマンドラインから"
 }

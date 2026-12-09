@@ -1660,5 +1660,6 @@
  "Not 'HH:MM member': {value}": "No es «HH:MM miembro»: {value}",
  "Not a member of this group: {value}": "No es miembro de este grupo: {value}",
  "Started by its schedule": "Iniciado por su programación",
- "by its schedule": "por su programación"
+ "by its schedule": "por su programación",
+ "from the command line": "desde la línea de comandos"
 }

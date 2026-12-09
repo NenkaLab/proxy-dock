@@ -15,6 +15,10 @@ path = "src/main.rs"
 name = "proxydock-ui"
 path = "src/bin/proxydock-ui.rs"
 
+[[bin]]
+name = "proxydock-ctl"
+path = "src/bin/proxydock-ctl.rs"
+
 [dependencies]
 proxydock-core = { path = "../core" }
 serde_json = { version = "1", features = ["preserve_order"] }

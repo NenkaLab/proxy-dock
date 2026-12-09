@@ -273,6 +273,7 @@ HTTP の受け側ブロックを右クリック → **PC のプロキシとし�
 - **ログイン時に起動**、**起動通知を隠す**（Windows では `--hidden` で起動）。
 - **管理者として実行**（Windows）：次回の起動から UAC で昇格したコピーが 1 つだけ開きます。UAC を拒否すると通常権限のまま動き続け、ログに警告が残ります。
 - **ショートカットキー**: ProxyDock の実行中はどのプログラムでも働きます。ProxyDock のオン/オフ、IF スイッチの切り替え、手動選択グループの次のメンバー。欄をクリックしてキーを押すと記録されます（Ctrl・Alt・Win + キー、F1〜F24 は単独でも可）。ほかのプログラムが使っているキーは赤字で表示します。Linux は X11 のみ。
+- **コマンドライン**: ProxyDock と同じ場所の `proxydock-ctl` で、実行中のアプリをターミナルやスクリプトから操作します: `proxydock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`。名前の大文字小文字は区別しません。終了コード 0 = 完了、1 = 失敗、3 = ProxyDock が実行されていない。
 - **Windows ファイアウォール**の外部アクセス遮断：他の PC から ProxyDock・sing-box・Hysteria へ入ってくる接続を止めるルールをオン／オフします（UAC）。同じ PC（127.0.0.1）からは使えます。
 
 ## 表示

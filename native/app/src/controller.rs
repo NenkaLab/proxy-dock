@@ -374,6 +374,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         undo_quiet: false,
     };
     c.load();
+    crate::ctl::publish(&c.config_path, port, &token);
     std::thread::Builder::new().name("controller".into()).spawn(move || c.run(rx))?;
     Ok(Handle { tx, port, token, cards, glob: shared_glob, pc, quick })
 }
@@ -3691,6 +3692,7 @@ impl Controller {
                         self.app_log(Level::Setting, &tr("System proxy restored to the previous settings"));
                         self.save();
                     }
+                    crate::ctl::unpublish(&self.config_path, &self.token);
                     let _ = done.send(());
                     break;
                 }
@@ -3739,7 +3741,15 @@ impl Controller {
         let cmd = v["cmd"].as_str().unwrap_or("");
         let ready = self.clients.get(&n).is_some_and(|c| c.ready);
         if !ready {
-            if cmd == "hello" && ipc::same(v["token"].as_str().unwrap_or(""), &self.token) && v["panel"] == json!(true)
+            if cmd == "hello" && ipc::same(v["token"].as_str().unwrap_or(""), &self.token) && v["ctl"] == json!(true) {
+                // `proxydock-ctl`: a bare hello; it follows nothing (as a status panel: few events)
+                if let Some(c) = self.clients.get_mut(&n) {
+                    c.panel = true;
+                    c.ready = ipc::send(&mut c.stream, &json!({"ev": "hello"})).is_ok();
+                }
+            } else if cmd == "hello"
+                && ipc::same(v["token"].as_str().unwrap_or(""), &self.token)
+                && v["panel"] == json!(true)
             {
                 // the tray's status panel: a small hello
                 let hello = json!({"ev": "hello", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"], "settings": self.settings_json(),
@@ -3792,6 +3802,12 @@ impl Controller {
             }
             "route_of" => self.route_of(n, id, v["message"].as_str().unwrap_or("")),
             "rule_test" => self.rule_test(n, v),
+            "ctl" => {
+                let args: Vec<String> =
+                    v["args"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
+                let (ok, text) = self.ctl(&args);
+                self.send_to(n, &json!({"ev": "ctl", "ok": ok, "text": text}));
+            }
             // the log page's Clear: one card's lines ("" = all of them) are forgotten
             "log_clear" => {
                 if id.is_empty() {
@@ -4576,6 +4592,108 @@ impl Controller {
 impl Controller {
     /// The canvas links a logged connection of card `id` went along (answered to the asking window only):
     /// the exit from the engine's recent connections, or the card's only exit.
+    /// `proxydock-ctl <args>`: (done, what to print). Cards, switches and groups by name (any case) or id.
+    fn ctl(&mut self, args: &[String]) -> (bool, String) {
+        let a: Vec<&str> = args.iter().map(String::as_str).collect();
+        let same = |n: &Value, x: &str| {
+            n["id"].as_str() == Some(x) || n["name"].as_str().is_some_and(|m| m.eq_ignore_ascii_case(x))
+        };
+        let card = |c: &Controller, x: &str| c.proxies.iter().find(|p| same(p, x)).cloned();
+        let q = self.quick.locked().clone();
+        match a.as_slice() {
+            [] | ["status"] => {
+                let mut out = vec![format!("ProxyDock: {}", if self.app_on { "on" } else { "off" })];
+                for p in &self.proxies {
+                    let id = p["id"].as_str().unwrap_or("");
+                    let ib = &p["inbound"];
+                    out.push(format!(
+                        "card    {:<24} {:<9} {} {}:{}",
+                        p["name"].as_str().unwrap_or(""),
+                        state_name(&self.manager.state(id)),
+                        ib["type"].as_str().unwrap_or(""),
+                        ib["host"].as_str().unwrap_or(""),
+                        ib["port"]
+                    ));
+                }
+                for (_, name, on) in &q.switches {
+                    out.push(format!("switch  {name:<24} {}", if *on { "on" } else { "off" }));
+                }
+                for (_, name, members, cur) in &q.groups {
+                    let now = members.iter().find(|(m, _)| m == cur).map(|(_, n)| n.as_str()).unwrap_or("?");
+                    out.push(format!("group   {name:<24} {now}"));
+                }
+                (true, out.join("\n"))
+            }
+            [verb @ ("start" | "stop" | "restart"), "all"] => {
+                let ids: Vec<String> = self.proxies.iter().filter_map(|p| p["id"].as_str().map(String::from)).collect();
+                if *verb == "stop" {
+                    self.stop_all();
+                } else {
+                    for id in &ids {
+                        self.ctl(&[verb.to_string(), id.clone()]);
+                    }
+                }
+                (true, format!("{verb}: {} cards", ids.len()))
+            }
+            [verb @ ("start" | "stop" | "restart"), name] => {
+                let Some(p) = card(self, name) else { return (false, format!("no card '{name}'")) };
+                let id = p["id"].as_str().unwrap_or("").to_string();
+                self.restart_at.remove(&id);
+                self.waiting_link.remove(&id);
+                if *verb != "start" {
+                    let _ = self
+                        .manager
+                        .stop_because(&id, &tr("from the command line"))
+                        .recv_timeout(Duration::from_secs(10));
+                }
+                if *verb != "stop" {
+                    if p["unlinked"] == json!(true) {
+                        return (
+                            false,
+                            format!("'{}' leads to no exit: it cannot start", p["name"].as_str().unwrap_or("")),
+                        );
+                    }
+                    let _ = self.manager.start(&p, &self.glob);
+                }
+                (true, format!("{verb}: {}", p["name"].as_str().unwrap_or("")))
+            }
+            ["switch", name, state @ ("on" | "off" | "toggle")] => {
+                let Some((id, sname, on)) =
+                    q.switches.iter().find(|(id, n, _)| id == name || n.eq_ignore_ascii_case(name))
+                else {
+                    return (false, format!("no switch '{name}'"));
+                };
+                let to = match *state {
+                    "on" => true,
+                    "off" => false,
+                    _ => !on,
+                };
+                self.platform_command(&json!({"cmd": "set_switch", "id": id, "on": to}));
+                (true, format!("switch {sname}: {}", if to { "on" } else { "off" }))
+            }
+            ["group", name, member @ ..] if !member.is_empty() => {
+                let member = member.join(" ");
+                let Some((gid, gname, members, _)) =
+                    q.groups.iter().find(|(id, n, _, _)| id == name || n.eq_ignore_ascii_case(name))
+                else {
+                    return (false, format!("no hand-picked group '{name}'"));
+                };
+                let Some((mid, mname)) =
+                    members.iter().find(|(id, n)| *id == member || n.eq_ignore_ascii_case(&member))
+                else {
+                    return (false, format!("'{member}' is not a member of '{gname}'"));
+                };
+                self.platform_command(&json!({"cmd": "select_member", "group": gid, "member": mid}));
+                (true, format!("group {gname}: {mname}"))
+            }
+            [state @ ("on" | "off")] => {
+                self.home_power(*state == "on");
+                (true, format!("ProxyDock: {state}"))
+            }
+            _ => (false, crate::ctl::USAGE.to_string()),
+        }
+    }
+
     /// The rule tester: which way a card would send a site / address (port, program, client), as text, and that
     /// way's links lit on the canvas
     fn rule_test(&mut self, client: u64, v: &Value) {

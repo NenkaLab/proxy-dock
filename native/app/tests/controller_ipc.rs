@@ -1472,3 +1472,53 @@ fn schedule_turns_a_switch_on() {
     assert_eq!(saved["graph"]["routers"][0]["schedule"]["on"], json!(at));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// `proxydock-ctl`: status, a switch, a group member, a card started and stopped, wrong names, and nothing to
+/// talk to after quitting
+#[test]
+fn command_line_control() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-ctl-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let exe = singbox();
+    let port = free_port();
+    let settings = json!({"version": 3,
+        "global": {"singbox_path": exe.as_ref().map(|e| e.display().to_string()).unwrap_or_default()},
+        "graph": {
+        "inbounds": [{"id": "a1", "name": "web", "target": "o",
+            "inbound": {"type": "socks5", "host": "127.0.0.1", "port": port}}],
+        "routers": [{"id": "s", "name": "Kill", "style": "if", "switch": true}],
+        "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}},
+            {"id": "x", "name": "Other", "outbound": {"type": "direct"}},
+            {"id": "g", "name": "Pick", "outbound": {"type": "group", "group_mode": "select", "group_selected": "o"},
+             "members": ["o", "x"]}],
+    }});
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let run = |a: &[&str]| proxydock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    let (code, text) = run(&["status"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("web") && text.contains("switch  Kill") && text.contains("group   Pick"), "{text}");
+    assert_eq!(run(&["switch", "kill", "on"]), (0, "switch Kill: on".into()));
+    assert!(run(&["status"]).1.contains("Kill                     on"));
+    assert_eq!(run(&["group", "Pick", "other"]).0, 0);
+    assert!(run(&["status"]).1.lines().any(|l| l.starts_with("group   Pick") && l.ends_with("Other")));
+    assert_eq!(run(&["start", "nobody"]).0, 1);
+    assert_eq!(run(&["fly"]).0, 1);
+    if exe.is_some() {
+        assert_eq!(run(&["start", "web"]).0, 0);
+        let up = (0..50).any(|_| {
+            std::thread::sleep(Duration::from_millis(200));
+            h.cards().iter().any(|c| c.state == proxydock_core::manager::State::Running)
+        });
+        assert!(up, "the card runs");
+        assert_eq!(run(&["stop", "web"]).0, 0);
+    }
+    h.quit(Duration::from_secs(10));
+    assert!(!home.join("ctl.json").exists(), "the file goes with the app");
+    assert_eq!(run(&["status"]).0, 3);
+    let _ = std::fs::remove_dir_all(&home);
+}

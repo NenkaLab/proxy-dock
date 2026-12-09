@@ -1657,5 +1657,6 @@
  "Not 'HH:MM member': {value}": "不是「HH:MM 成員」格式：{value}",
  "Not a member of this group: {value}": "不是此群組的成員：{value}",
  "Started by its schedule": "依排程啟動",
- "by its schedule": "依排程"
+ "by its schedule": "依排程",
+ "from the command line": "來自命令列"
 }

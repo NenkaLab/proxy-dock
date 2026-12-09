@@ -273,6 +273,7 @@ HTTP 받는 쪽 블록 우클릭 → **PC 프록시로 사용**을 누르면 켜
 - **로그인 시 시작**, **시작 알림 숨기기**(Windows는 `--hidden`으로 시작).
 - **관리자 권한으로 실행**(Windows): 다음 시작부터 UAC로 승격된 복사본이 하나만 뜹니다. UAC를 거절하면 일반 권한으로 계속 돌고 로그에 경고가 남습니다.
 - **단축키**: ProxyDock이 실행 중이면 어느 프로그램에서나 동작합니다. ProxyDock 켜기/끄기, IF 스위치 전환, 직접 고르는 그룹의 다음 멤버. 칸을 누르고 키를 누르면 기록됩니다(Ctrl·Alt·Win + 키, F1~F24는 단독도 가능). 다른 프로그램이 이미 쓰는 키는 빨간 글씨로 알려 줍니다. Linux는 X11에서만 됩니다.
+- **명령줄**: ProxyDock 옆의 `proxydock-ctl`로 실행 중인 앱을 터미널이나 스크립트에서 제어합니다: `proxydock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. 이름은 대소문자를 구분하지 않습니다. 종료 코드 0 = 완료, 1 = 실패, 3 = ProxyDock이 실행 중이 아님.
 - **Windows 방화벽**의 외부 접근 차단: 다른 PC에서 ProxyDock·sing-box·Hysteria로 들어오는 연결을 막는 규칙을 켜고 끕니다(UAC). 같은 PC(127.0.0.1)는 그대로 됩니다.
 
 ## 화면

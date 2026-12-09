@@ -4,7 +4,7 @@
     python tools/build_rust.py --current           # print the version (native/Cargo.toml)
 
 Steps: cargo build --release (the version is built in through PROXYDOCK_VERSION), then the program with the
-tray + core (proxydock), the window (proxydock-ui), bin/<os>-<arch> (sing-box, Hysteria; from bin/ - fetch them
+tray + core (proxydock), the window (proxydock-ui), the command line (proxydock-ctl), bin/<os>-<arch> (sing-box, Hysteria; from bin/ - fetch them
 with tools/fetch_singbox.py first) and licenses/, then into dist/release-rust, each with a .sha256:
 
   Windows  dist/rust/ProxyDock          -> ProxyDock-<version>-windows-x64.zip and -setup.exe (Inno Setup 6, the
@@ -151,6 +151,7 @@ def fill(app_dir, licenses_dir):
     shutil.copy2(os.path.join(target, "proxydock" + EXE),
                  os.path.join(app_dir, "ProxyDock.exe" if SYSTEM == "windows" else "proxydock"))
     shutil.copy2(os.path.join(target, "proxydock-ui" + EXE), os.path.join(app_dir, "proxydock-ui" + EXE))
+    shutil.copy2(os.path.join(target, "proxydock-ctl" + EXE), os.path.join(app_dir, "proxydock-ctl" + EXE))
     for exe in ("sing-box", "hysteria"):
         shutil.copy2(os.path.join(engines, exe + EXE), os.path.join(app_dir, "bin", engines_dir(), exe + EXE))
     for name in LICENSES:

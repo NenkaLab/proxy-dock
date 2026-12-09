@@ -191,6 +191,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **스니펫**: 선택 블록 → 더 보기 "스니펫으로 저장"(`snippets::take`, 바깥 연결 끊고 비밀값 비움, snippets.json). 빈 캔버스 메뉴 "스니펫"으로 넣기(새 id·이름·포트, 내부 연결 유지)·삭제.
 - **규칙 시험기**: 빈 캔버스 메뉴·더 보기 "규칙 시험" → 캔버스 오른쪽 아래 패널. 카드·사이트/주소·포트·프로그램·클라이언트 주소로 `ruletest::test`(컴파일된 routes를 sing-box 순서로: 목적지 조건 OR, 포트·출발지·프로그램 AND). 결과 문구 + `view.paths`로 경로 강조. GeoIP/GeoSite는 확인 못 함으로 표시.
 - **스케줄**: 블록의 `schedule` {days: all|weekdays|weekend, on/off "HH:MM" 또는 slots "HH:MM 멤버, …"}. 카드 시작/정지, IF 스위치 켜기/끄기, 직접 선택 그룹 멤버. `schedule::due`를 컨트롤러 틱에서 분 단위로(놓친 분은 최대 2시간까지 따라잡음). 로컬 시각은 `log::local_clock`(Windows 외에는 UTC).
+- **명령줄 제어**: `proxydock-ctl`(새 콘솔 바이너리). 코어가 설정 옆 `ctl.json`(port·token·pid, 종료 시 삭제)을 남기고, ctl은 `{"cmd":"hello","ctl":true}` 후 `{"cmd":"ctl","args":[…]}` → `{"ev":"ctl","ok","text"}`. status / start|stop|restart <카드|all> / switch <이름> on|off|toggle / group <이름> <멤버> / on|off. 종료 코드 0·1·3.
 
 ## 8. 프록시 목록과 카드
 

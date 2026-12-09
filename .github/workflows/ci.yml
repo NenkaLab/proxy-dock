@@ -87,4 +87,5 @@ jobs:
           path: |
             native/target/release/proxydock${{ runner.os == 'Windows' && '.exe' || '' }}
             native/target/release/proxydock-ui${{ runner.os == 'Windows' && '.exe' || '' }}
+            native/target/release/proxydock-ctl${{ runner.os == 'Windows' && '.exe' || '' }}
           if-no-files-found: error

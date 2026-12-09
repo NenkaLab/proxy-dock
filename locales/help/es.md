@@ -273,6 +273,7 @@ Ajustes es una lista de categorías: Valores predeterminados de proxy / Sistema 
 - **Iniciar al iniciar sesión** y **ocultar el aviso de inicio** (en Windows arranca con `--hidden`).
 - **Ejecutar como administrador** (Windows): desde el próximo inicio se abre una única copia elevada mediante UAC. Si rechazas UAC, sigue funcionando sin derechos de administrador y el registro recibe un aviso.
 - **Atajos de teclado**: funcionan en cualquier programa mientras ProxyDock está abierto: encender o apagar ProxyDock, cambiar un interruptor IF, pasar un grupo elegido a mano a su siguiente miembro. Haz clic en el campo y pulsa las teclas (Ctrl, Alt o Win con una tecla; F1–F24 solas). Una tecla que ya usa otro programa se muestra en rojo. En Linux, solo con X11.
+- **Línea de comandos**: `proxydock-ctl` (junto a ProxyDock) controla la app en ejecución desde una terminal o un script: `proxydock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Los nombres no distinguen mayúsculas. Código de salida 0 = hecho, 1 = no hecho, 3 = ProxyDock no está en ejecución.
 - **Cortafuegos de Windows**, bloquear acceso externo: activa o desactiva una regla que bloquea las conexiones de otros PC hacia ProxyDock, sing-box y Hysteria (UAC). El mismo PC (127.0.0.1) sigue funcionando.
 
 ## Pantalla

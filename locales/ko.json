@@ -1687,5 +1687,6 @@
  "Not 'HH:MM member': {value}": "'HH:MM 멤버' 형식이 아닙니다: {value}",
  "Not a member of this group: {value}": "이 그룹의 멤버가 아닙니다: {value}",
  "Started by its schedule": "스케줄에 따라 시작함",
- "by its schedule": "스케줄에 따라"
+ "by its schedule": "스케줄에 따라",
+ "from the command line": "명령줄에서"
 }
