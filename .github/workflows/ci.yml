@@ -1,9 +1,13 @@
 name: CI
 
+# Documents only (READMEs, the guide, licences) do not run it: nothing here reads them. (The guide's text is
+# compiled in, but its words cannot break a build.) Run it by hand with `gh workflow run CI`.
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**", "licenses/**", "LICENSE"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "licenses/**", "LICENSE"]
   workflow_dispatch:
 
 concurrency:
@@ -18,6 +22,8 @@ jobs:
   rust:
     # the app (native/) on every system it builds for: format, lints, tests, a release build
     name: rust (${{ matrix.name }})
+    # a version commit ("ProxyDock 3.10.0") is built and tested by the Release workflow of its tag already
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'ProxyDock ')
     strategy:
       fail-fast: false
       matrix:
