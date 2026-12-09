@@ -697,6 +697,23 @@ pub fn latency_targets(g: &crate::graph::Obj) -> Vec<String> {
         .collect()
 }
 
+/// The exit blocks the compiled cards `cards` send to (their default and each rule's), that a latency test can
+/// measure, in the graph's order
+pub fn exits_in_use(g: &crate::graph::Obj, cards: &[&Value]) -> Vec<String> {
+    let mut used = std::collections::HashSet::new();
+    for p in cards {
+        if let Some(e) = p["exit"].as_str() {
+            used.insert(e.to_string());
+        }
+        for r in p["routes"].as_array().into_iter().flatten() {
+            if let Some(b) = r["block"].as_str() {
+                used.insert(b.to_string());
+            }
+        }
+    }
+    latency_targets(g).into_iter().filter(|t| used.contains(t)).collect()
+}
+
 /// A proxy that leaves through outbound block `oid`, for `check_outbound` (Python `probe.outbound_proxy`)
 pub fn outbound_proxy(g: &crate::graph::Obj, oid: &str) -> Value {
     let name = crate::graph::find(g, oid).map_or(Value::String(oid.into()), |(_, n)| n["name"].clone());

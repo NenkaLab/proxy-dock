@@ -1292,3 +1292,58 @@ fn hotkeys_are_saved_and_act() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn exit_watch_reports_a_dead_exit() {
+    let _serial = serial();
+    let Some(exe) = singbox() else {
+        eprintln!("sing-box not found: skipped");
+        return;
+    };
+    let home = std::env::temp_dir().join(format!("proxydock-watch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({
+        "version": 3,
+        "global": {"singbox_path": exe.display().to_string()},
+        "graph": {
+            "inbounds": [{"id": "a1", "name": "c", "autostart": true, "target": "s",
+                "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port()}}],
+            "outbounds": [
+                {"id": "s", "name": "Dead", "outbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port()}},
+                {"id": "d", "name": "Unused", "outbound": {"type": "direct"}},
+            ],
+        },
+    });
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let (ntx, nrx) = channel::<String>();
+    let ntx = std::sync::Mutex::new(ntx);
+    let notify: std::sync::Arc<dyn Fn(&str) + Send + Sync> =
+        std::sync::Arc::new(move |t: &str| drop(ntx.lock().unwrap().send(t.to_string())));
+    let h = controller::spawn_with(path.clone(), controller::Hooks { notify, ..Default::default() }).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let until = Instant::now() + Duration::from_secs(20);
+    while !h.cards().iter().any(|c| c.state == proxydock_core::manager::State::Running) {
+        assert!(Instant::now() < until, "the card did not start");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // turned on: the running card's exit is measured at once, quietly (no progress), not the unused one
+    let mut vals = hello["settings"]["values"].clone();
+    vals["watch_exits"] = json!(true);
+    vals["watch_minutes"] = json!(1);
+    ipc::send(&mut w, &json!({"cmd": "settings_save", "values": vals})).unwrap();
+    let busy = expect(&rx, 5, |v| v["ev"] == "latency" && v["latency"]["badges"]["s"][0] == "…").expect("measured");
+    assert_eq!(busy["latency"]["progress"], "");
+    assert!(busy["latency"]["badges"].get("d").is_none());
+    expect(&rx, 40, |v| v["ev"] == "latency" && v["latency"]["badges"]["s"][0] == "✕").expect("failed once");
+    assert!(nrx.try_recv().is_err(), "one failure is not reported");
+    // a second failure (here from a manual test) is
+    ipc::send(&mut w, &json!({"cmd": "latency", "keys": ["s"]})).unwrap();
+    let said = nrx.recv_timeout(Duration::from_secs(40)).expect("reported");
+    assert!(said.contains("Dead"), "{said}");
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

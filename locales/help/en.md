@@ -248,6 +248,8 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 **Test download speed** (an exit's right-click menu) downloads a large file through that exit for up to 10 seconds and shows the speed in the badge, e.g. `↓ 85 Mbps`. One test runs at a time. The file's address is in Settings (empty = Cloudflare's speed test).
 
+**Watch exits** (Settings > Proxy defaults) measures the exits of running cards every few minutes. When one fails twice in a row, a notification and a log line say so, and again when it answers.
+
 # Settings and backup
 
 ## The settings page

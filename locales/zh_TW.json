@@ -1591,5 +1591,10 @@
  "No group picks its member by hand": "沒有手動選擇成員的群組",
  "Some hotkeys could not be registered": "部分快速鍵無法註冊",
  "Hotkeys are not available here": "此環境無法使用快速鍵",
- "used by another program or by Windows": "已被其他程式或 Windows 占用"
+ "used by another program or by Windows": "已被其他程式或 Windows 占用",
+ "Exit '{name}' stopped answering": "出口「{name}」停止回應",
+ "Exit '{name}' answers again": "出口「{name}」恢復回應",
+ "Watch exits": "監視出口",
+ "Every few minutes (the number, in minutes) the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "每隔幾分鐘（數字，單位為分鐘）量測執行中卡片的出口；出口停止或恢復回應時以通知和記錄提示",
+ "Minutes between checks": "檢查間隔（分鐘）"
 }

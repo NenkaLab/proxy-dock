@@ -2991,6 +2991,8 @@ fn show_settings(app: &App, v: &Value) {
     st.set_dns(vals["dns_server"].as_str().unwrap_or("").into());
     st.set_dnsvia(b("dns_via_outbound"));
     st.set_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
+    st.set_watch(b("watch_exits"));
+    st.set_watchmin(i("watch_minutes"));
     st.set_logfile(b("log_to_file"));
     st.set_logmask(b("log_mask"));
     st.set_language(i("language"));
@@ -3009,6 +3011,8 @@ fn show_settings(app: &App, v: &Value) {
     st.set_saved_dns(vals["dns_server"].as_str().unwrap_or("").into());
     st.set_saved_dnsvia(b("dns_via_outbound"));
     st.set_saved_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
+    st.set_saved_watch(b("watch_exits"));
+    st.set_saved_watchmin(i("watch_minutes"));
     st.set_saved_logfile(b("log_to_file"));
     st.set_saved_logmask(b("log_mask"));
     st.set_saved_language(i("language"));
@@ -3256,6 +3260,11 @@ fn settings_text() -> SettingsText {
         speedurl_desc: t(
             "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test",
         ),
+        watch: t("Watch exits"),
+        watch_desc: t(
+            "Every few minutes (the number, in minutes) the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so",
+        ),
+        watch_minutes: t("Minutes between checks"),
         engine: t("Proxy engine"),
         latest: t(latest::SETTING_LABEL),
         latest_badge: t(latest::SETTING_BADGE),
@@ -5298,7 +5307,7 @@ fn main() -> Result<(), slint::PlatformError> {
             send(json!({"cmd": "settings_save", "values": {
                 "allowed_domains": st.get_allowed().as_str(), "block_private": st.get_private(), "timeout": st.get_timeout(),
                 "log_connections": st.get_logconn(), "log_close": st.get_logclose(), "dns_server": st.get_dns().as_str(),
-                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
+                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
                 "theme": st.get_theme(), "ui_scale": st.get_scale(), "log_font_size": st.get_logsize(),
                 "close_exits": st.get_close(), "flow_fins": st.get_fins(), "singbox_latest": st.get_latest(), "run_as_admin": st.get_admin(), "check_updates": st.get_check_updates(),
                 "text_size": st.get_text_size(), "theme_color": st.get_theme_color().as_str(),

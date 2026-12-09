@@ -1594,5 +1594,10 @@
  "No group picks its member by hand": "Ningún grupo elige su miembro a mano",
  "Some hotkeys could not be registered": "No se pudieron registrar algunos atajos",
  "Hotkeys are not available here": "Los atajos no están disponibles aquí",
- "used by another program or by Windows": "ya lo usa otro programa o Windows"
+ "used by another program or by Windows": "ya lo usa otro programa o Windows",
+ "Exit '{name}' stopped answering": "La salida '{name}' dejó de responder",
+ "Exit '{name}' answers again": "La salida '{name}' vuelve a responder",
+ "Watch exits": "Vigilar salidas",
+ "Every few minutes (the number, in minutes) the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "Cada pocos minutos (el número, en minutos) se miden las salidas de las tarjetas en marcha; cuando una deja de responder, o vuelve a hacerlo, lo indican una notificación y una línea del registro",
+ "Minutes between checks": "Minutos entre comprobaciones"
 }

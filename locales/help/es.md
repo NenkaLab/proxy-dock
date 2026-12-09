@@ -248,6 +248,8 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 **Medir velocidad de descarga** (menú contextual de una salida) descarga un archivo grande por esa salida durante 10 segundos como máximo y muestra la velocidad en la insignia, p. ej. `↓ 85 Mbps`. Solo se mide una a la vez. La dirección del archivo está en Ajustes (vacío = prueba de velocidad de Cloudflare).
 
+**Vigilar salidas** (Ajustes > Valores predeterminados) mide cada pocos minutos las salidas de las tarjetas en marcha. Cuando una falla dos veces seguidas, lo indican una notificación y una línea del registro, y también cuando vuelve a responder.
+
 # Ajustes y copia de seguridad
 
 ## La página de ajustes

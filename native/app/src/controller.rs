@@ -122,6 +122,8 @@ const SUB_FIRST: Duration = Duration::from_secs(20);
 const SUB_EVERY: Duration = Duration::from_secs(15 * 60);
 /// the log and settings backups: looked at this long after the start, then every hour
 const BACKUP_FIRST: Duration = Duration::from_secs(30);
+/// the exit watch measures first this long after the start (the cards are up by then)
+const WATCH_FIRST: Duration = Duration::from_secs(60);
 const BACKUP_EVERY: Duration = Duration::from_secs(3600);
 
 /// the label of an editor button while its work runs
@@ -346,6 +348,9 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         latency_round: None,
         speed: HashMap::new(),
         speed_busy: None,
+        next_watch: Instant::now() + WATCH_FIRST,
+        watch_pending: std::collections::HashSet::new(),
+        health: HashMap::new(),
         stat_last: HashMap::new(),
         stat_last_t: Instant::now(),
         stat_hist: HashMap::new(),
@@ -465,6 +470,10 @@ struct Controller {
     /// download speed of outbound blocks: id -> (Mbit/s or the reason, what it depends on); one test at a time
     speed: HashMap<String, (Result<f64, String>, Value)>,
     speed_busy: Option<String>,
+    /// exit watch: when it measures next, the exits it measures now, and each exit's (answering, failures in a row)
+    next_watch: Instant,
+    watch_pending: std::collections::HashSet<String>,
+    health: HashMap<String, (bool, u32)>,
     /// statistics: each card's up / down bytes at the last tick, and the last minute per second of each card
     /// ("" = all of them: up, down) and of each outbound block (up + down)
     stat_last: HashMap<String, (f64, f64)>,
@@ -666,7 +675,7 @@ impl Controller {
                 "allowed_domains": domains.join(", "), "block_private": g["block_private"], "timeout": g["timeout"],
                 "log_connections": g["log_connections"], "log_close": g["log_close"],
                 "dns_server": config::dns_list_text(g["dns_server"].as_str().unwrap_or(""), &g["dns_extra"]),
-                "dns_via_outbound": g["dns_via_outbound"], "speed_test_url": g["speed_test_url"], "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
+                "dns_via_outbound": g["dns_via_outbound"], "speed_test_url": g["speed_test_url"], "watch_exits": g["watch_exits"], "watch_minutes": g["watch_minutes"], "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
                 "language": index(&codes, &g["language"]), "tech_terms": g["tech_terms"], "theme": index(&config::THEMES, &g["theme"]), "ui_scale": scale,
                 "theme_color": g["theme_color"],
                 "log_font_size": g["log_font_size"], "close_exits": g["close_exits"], "flow_fins": g["flow_fins"], "singbox_latest": g["singbox_latest"],
@@ -1451,6 +1460,7 @@ impl Controller {
             "settings_backup",
             "settings_backup_prune",
             "settings_backup_plain",
+            "watch_exits",
         ] {
             g.insert(k.into(), json!(vals[k] == json!(true)));
         }
@@ -1460,7 +1470,7 @@ impl Controller {
         g.insert("log_backup_unit".into(), json!(pick(&config::BACKUP_UNITS, "log_backup_unit")));
         g.insert("settings_backup_unit".into(), json!(pick(&config::BACKUP_UNITS, "settings_backup_unit")));
         g.insert("settings_backup_every".into(), json!(pick(&config::BACKUP_EVERY, "settings_backup_every")));
-        for k in ["timeout", "log_font_size", "log_backup_keep", "settings_backup_keep"] {
+        for k in ["timeout", "log_font_size", "log_backup_keep", "settings_backup_keep", "watch_minutes"] {
             if let Some(n) = vals[k].as_i64() {
                 g.insert(k.into(), json!(n));
             }
@@ -1484,6 +1494,11 @@ impl Controller {
         *self.shared_glob.locked() = self.glob.clone();
         self.save();
         self.manager.apply_global(&self.glob, &self.proxies);
+        // (the watch just turned on: measure now, from what is known so far)
+        if self.glob["watch_exits"] == json!(true) && old["watch_exits"] != json!(true) {
+            self.health.clear();
+            self.next_watch = Instant::now();
+        }
         if self.glob["log_dir"] != old["log_dir"] {
             // (the files open again in the new folder with the next line)
             self.file_log = None;
@@ -1558,6 +1573,47 @@ impl Controller {
     }
 
     /// Measure outbound blocks (the given ones, else every one but Block), 4 at a time (Python `test_latency`).
+    /// Exit watch (Settings): every few minutes the exits that cards use are measured quietly; an exit that fails
+    /// twice in a row is reported (tray and log), and again when it answers.
+    fn watch_exits(&mut self) {
+        let running: Vec<&Value> = self
+            .proxies
+            .iter()
+            .filter(|p| matches!(self.manager.state(p["id"].as_str().unwrap_or("")), State::Running))
+            .collect();
+        if running.is_empty() || self.latency_round.is_some() || !self.watch_pending.is_empty() {
+            return;
+        }
+        let used = proxydock_core::probe::exits_in_use(&self.graph, &running);
+        let ids: Vec<String> = used.into_iter().filter(|i| !self.latency_busy.contains(i)).collect();
+        if ids.is_empty() {
+            return;
+        }
+        self.watch_pending.extend(ids.iter().cloned());
+        self.measure(ids);
+    }
+
+    /// what one measurement says about an exit's health (watched or not): a change is reported
+    fn note_health(&mut self, id: &str, ok: bool, error: &str) {
+        if !self.glob["watch_exits"].as_bool().unwrap_or(false) {
+            return;
+        }
+        let (alive, fails) = self.health.get(id).copied().unwrap_or((true, 0));
+        let name = self.graph_node_name(id);
+        let (now_alive, fails) = if ok { (true, 0) } else { (fails + 1 < 2 && alive, fails + 1) };
+        if alive && !now_alive {
+            let text = tr("Exit '{name}' stopped answering").replace("{name}", &name);
+            let detail = if error.is_empty() { text.clone() } else { format!("{text}: {error}") };
+            self.app_log(Level::Warn, &detail);
+            (self.hooks.notify)(&text);
+        } else if !alive && now_alive {
+            let text = tr("Exit '{name}' answers again").replace("{name}", &name);
+            self.app_log(Level::Info, &text);
+            (self.hooks.notify)(&text);
+        }
+        self.health.insert(id.to_string(), (now_alive, fails));
+    }
+
     fn test_latency(&mut self, keys: &[String]) {
         let targets = proxydock_core::probe::latency_targets(&self.graph);
         let mut ids: Vec<String> = keys
@@ -1573,6 +1629,16 @@ impl Controller {
         if ids.is_empty() {
             return;
         }
+        // (a new latency shows instead of an older speed)
+        for id in &ids {
+            self.speed.remove(id);
+        }
+        self.latency_round = Some((ids.len(), 0, 0));
+        self.measure(ids);
+    }
+
+    /// measure the latency of exits `ids` in the background (badges "…" meanwhile)
+    fn measure(&mut self, ids: Vec<String>) {
         let jobs: Vec<(String, Value, Value)> = ids
             .iter()
             .map(|id| {
@@ -1584,11 +1650,6 @@ impl Controller {
             })
             .collect();
         self.latency_busy.extend(ids.iter().cloned());
-        // (a new latency shows instead of an older speed)
-        for id in &ids {
-            self.speed.remove(id);
-        }
-        self.latency_round = Some((ids.len(), 0, 0));
         self.send_latency();
         let queue = Arc::new(Mutex::new(jobs));
         for _ in 0..LATENCY_WORKERS.min(ids.len()) {
@@ -1652,9 +1713,14 @@ impl Controller {
     fn on_latency(&mut self, id: String, result: (bool, Option<i64>, String, Value)) {
         self.latency_busy.remove(&id);
         let ok = result.0;
+        self.note_health(&id, ok, &result.2);
+        let watched = self.watch_pending.remove(&id);
+        self.speed.remove(&id);
         self.latency.insert(id, result);
         let mut finished = None;
-        if let Some((total, done, oks)) = self.latency_round.as_mut() {
+        if watched {
+            // (a quiet measurement: no round, no message)
+        } else if let Some((total, done, oks)) = self.latency_round.as_mut() {
             *done += 1;
             *oks += usize::from(ok);
             if *done >= *total {
@@ -4264,6 +4330,13 @@ impl Controller {
             self.next_sub_check = now + SUB_EVERY;
             self.update_due_subscriptions();
             self.refresh_rulesets();
+        }
+        if now >= self.next_watch {
+            let minutes = self.glob["watch_minutes"].as_u64().unwrap_or(5).max(1);
+            self.next_watch = now + Duration::from_secs(minutes * 60);
+            if self.glob["watch_exits"] == json!(true) {
+                self.watch_exits();
+            }
         }
         if now >= self.next_backup_check {
             self.next_backup_check = now + BACKUP_EVERY;

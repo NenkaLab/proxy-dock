@@ -1564,5 +1564,10 @@
  "No group picks its member by hand": "メンバーを手動で選ぶグループがありません",
  "Some hotkeys could not be registered": "一部のショートカットキーを登録できませんでした",
  "Hotkeys are not available here": "この環境ではショートカットキーを使えません",
- "used by another program or by Windows": "ほかのプログラムか Windows が使用中"
+ "used by another program or by Windows": "ほかのプログラムか Windows が使用中",
+ "Exit '{name}' stopped answering": "出口「{name}」が応答しなくなりました",
+ "Exit '{name}' answers again": "出口「{name}」が再び応答しています",
+ "Watch exits": "出口を監視",
+ "Every few minutes (the number, in minutes) the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "数分ごと（数値、分単位）に実行中のカードの出口を測定し、応答しなくなったときや再び応答したときに通知とログでお知らせします",
+ "Minutes between checks": "確認の間隔（分）"
 }

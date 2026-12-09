@@ -1435,5 +1435,10 @@
  "No group picks its member by hand": "没有手动选择成员的分组",
  "Some hotkeys could not be registered": "部分快捷键无法注册",
  "Hotkeys are not available here": "此环境无法使用快捷键",
- "used by another program or by Windows": "已被其他程序或 Windows 占用"
+ "used by another program or by Windows": "已被其他程序或 Windows 占用",
+ "Exit '{name}' stopped answering": "出口“{name}”停止响应",
+ "Exit '{name}' answers again": "出口“{name}”恢复响应",
+ "Watch exits": "监视出口",
+ "Every few minutes (the number, in minutes) the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "每隔几分钟（数字，单位为分钟）测量运行中卡片的出口；出口停止或恢复响应时以通知和日志提示",
+ "Minutes between checks": "检查间隔（分钟）"
 }

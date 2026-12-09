@@ -1621,5 +1621,10 @@
  "No group picks its member by hand": "멤버를 직접 고르는 그룹이 없습니다",
  "Some hotkeys could not be registered": "일부 단축키를 등록하지 못했습니다",
  "Hotkeys are not available here": "이 환경에서는 단축키를 쓸 수 없습니다",
- "used by another program or by Windows": "다른 프로그램이나 Windows가 쓰고 있음"
+ "used by another program or by Windows": "다른 프로그램이나 Windows가 쓰고 있음",
+ "Exit '{name}' stopped answering": "출구 '{name}'이(가) 응답하지 않습니다",
+ "Exit '{name}' answers again": "출구 '{name}'이(가) 다시 응답합니다",
+ "Watch exits": "출구 감시",
+ "Every few minutes (the number, in minutes) the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "몇 분마다(숫자, 분 단위) 실행 중인 카드의 출구를 측정해, 응답이 끊기거나 다시 응답하면 알림과 로그로 알려 줍니다",
+ "Minutes between checks": "확인 간격(분)"
 }

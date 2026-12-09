@@ -85,6 +85,8 @@ pub fn global_defaults() -> Map<String, Value> {
         "test_method": "auto",
         // where "Test download speed" downloads from ("" = probe::SPEED_URL); an http(s) address
         "speed_test_url": "",
+        // measure the exits every few minutes and say when one stops or starts answering again
+        "watch_exits": false, "watch_minutes": 5,
         "check_updates": true, "update_checked": 0,
         // global hotkeys ("Ctrl+Alt+P"; "" = none): ProxyDock's switch, one IF switch, the next member of one group
         "hotkey_app": "", "hotkey_switch": "", "hotkey_switch_id": "", "hotkey_group": "", "hotkey_group_id": "",
@@ -258,6 +260,8 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
     if !tc.is_empty() && tc != "system" {
         g.insert("theme_color".into(), json!(crate::graph::valid_color(Some(&json!(tc)))));
     }
+    let wm = g["watch_minutes"].as_i64().unwrap_or(5).clamp(1, 1440);
+    g.insert("watch_minutes".into(), json!(wm));
     let su = s(&g, "speed_test_url");
     if !su.is_empty() && !(su.starts_with("https://") || su.starts_with("http://")) {
         g.insert("speed_test_url".into(), json!(""));
