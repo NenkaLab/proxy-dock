@@ -481,6 +481,25 @@ pub fn check_proxy(p: &Value, others: &[Value]) -> Vec<String> {
             );
         }
     }
+    // the PAC file's port: not the card's own, nor another card's (or its PAC file's) on the same address
+    let pac = n(ib, "pac_port");
+    if pac > 0 && crate::pac::PAC_TYPES.contains(&it) {
+        if pac == n(ib, "port") {
+            errs.push(tr("The PAC file needs a port other than the card's own"));
+        }
+        for other in others.iter().filter(|o| o["id"] != p["id"]) {
+            let oi = &other["inbound"];
+            let theirs =
+                [n(oi, "port"), if crate::pac::PAC_TYPES.contains(&s(oi, "type")) { n(oi, "pac_port") } else { 0 }];
+            if s(oi, "type") != "tun" && theirs.contains(&pac) && binds_overlap(s(ib, "host"), s(oi, "host"), false) {
+                errs.push(
+                    tr("Port {port} conflicts with '{name}'")
+                        .replace("{name}", s(other, "name"))
+                        .replace("{port}", &pac.to_string()),
+                );
+            }
+        }
+    }
     let mut all: Vec<Value> = others.iter().filter(|o| o["id"] != p["id"]).cloned().collect();
     all.push(p.clone());
     if let Some(cycle) = find_cycle(p, &all) {

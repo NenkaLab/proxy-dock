@@ -1220,6 +1220,11 @@ pub fn block_menu(g: &Obj, key: &str) -> Value {
             head.push(item("toggle", String::new()));
             head.push(item("copy", tr("Copy address/link for clients")));
             head.push(item("qr", tr("QR code for clients")));
+            if crate::pac::pac_url(&b["inbound"]).is_some()
+                && crate::pac::PAC_TYPES.contains(&b["inbound"]["type"].as_str().unwrap_or(""))
+            {
+                head.push(item("pac", tr("Copy PAC file address")));
+            }
             if crate::platform::PC_INBOUND_TYPES.contains(&b["inbound"]["type"].as_str().unwrap_or("")) {
                 head.push(item("pc", tr("Use as the PC proxy")));
             }

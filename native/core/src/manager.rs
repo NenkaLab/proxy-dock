@@ -140,6 +140,8 @@ struct Running {
     generation: u64,
     /// the VPN bypass instances it holds (released when it stops)
     bypass: Vec<String>,
+    /// its PAC file server (stops when dropped)
+    pac: Option<crate::pac::Server>,
 }
 
 #[derive(Default)]
@@ -668,12 +670,14 @@ impl Worker {
                     engine_choice: choice,
                     generation,
                     bypass: held.clone(),
+                    pac: None,
                 })
                 .map_err(|e| start_message(&e, proxy))
         });
         match started {
-            Ok(r) => {
+            Ok(mut r) => {
                 let kind = r.engine_choice.0;
+                r.pac = self.start_pac(proxy);
                 self.shared.locked().running.insert(id.clone(), r);
                 self.set(&id, State::Running);
                 self.log(
@@ -752,9 +756,36 @@ impl Worker {
     }
 
     /// take a card out of the running set and stop its engine (counters carried over)
+    /// the card's PAC file, when it has one (a port that cannot be opened is logged; the card still runs)
+    fn start_pac(&self, proxy: &Value) -> Option<crate::pac::Server> {
+        let ib = &proxy["inbound"];
+        let t = ib["type"].as_str().unwrap_or("");
+        let pac_port = ib["pac_port"].as_u64().filter(|p| (1..=65535).contains(p))? as u16;
+        if !crate::pac::PAC_TYPES.contains(&t) {
+            return None;
+        }
+        let host = ib["host"].as_str().unwrap_or("127.0.0.1");
+        let port = ib["port"].as_u64().unwrap_or(0) as u16;
+        match crate::pac::Server::start(t, host, port, pac_port) {
+            Ok(s) => {
+                let url = crate::pac::pac_url(ib).unwrap_or_default();
+                self.log(Level::Info, &tr("PAC file: {url}").replace("{url}", &url), Some(proxy));
+                Some(s)
+            }
+            Err(e) => {
+                let m = tr("Could not open the PAC file on port {port}: {error}")
+                    .replace("{port}", &pac_port.to_string())
+                    .replace("{error}", &e.to_string());
+                self.log(Level::Warn, &m, Some(proxy));
+                None
+            }
+        }
+    }
+
     fn take_and_stop(&self, id: &str) -> Option<Value> {
         let r = self.shared.locked().running.remove(id)?;
-        let Running { mut engine, proxy, bypass, .. } = r;
+        let Running { mut engine, proxy, bypass, pac, .. } = r;
+        drop(pac);
         engine.stop();
         release_bypass(&bypass);
         let s = engine.stats();

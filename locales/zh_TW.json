@@ -1571,5 +1571,11 @@
  "The server's public key line(s), e.g. ssh-ed25519 AAAA…, comma separated. Empty = any server is accepted, so a server in the middle could pretend to be yours": "伺服器的公開金鑰行，例如 ssh-ed25519 AAAA…，多個以逗號分隔。留空 = 接受任何伺服器，中間的伺服器可能冒充你的伺服器",
  "Enter the SSH user": "請輸入 SSH 使用者",
  "Enter the password or a private key": "請輸入密碼或私密金鑰",
- "Invalid private key: paste the whole key, from -----BEGIN to -----END": "私密金鑰無效：請貼上從 -----BEGIN 到 -----END 的完整金鑰"
+ "Invalid private key: paste the whole key, from -----BEGIN to -----END": "私密金鑰無效：請貼上從 -----BEGIN 到 -----END 的完整金鑰",
+ "PAC file port": "PAC 檔案連接埠",
+ "While the card runs, http://<card address>:<this port>/proxy.pac tells browsers and phones set to automatic proxy to use this card (local addresses go direct). 0 = off": "卡片執行時，http://<卡片位址>:<此連接埠>/proxy.pac 會讓設為自動代理的瀏覽器和手機使用此卡片（本機位址直連）。0 = 關閉",
+ "PAC file: {url}": "PAC 檔案：{url}",
+ "Could not open the PAC file on port {port}: {error}": "無法在連接埠 {port} 開啟 PAC 檔案：{error}",
+ "The PAC file needs a port other than the card's own": "PAC 檔案需要與卡片本身不同的連接埠",
+ "Copy PAC file address": "複製 PAC 檔案位址"
 }

@@ -3107,6 +3107,12 @@ impl Controller {
                 self.toggle(&bid);
                 return;
             }
+            "pac" => {
+                let url =
+                    self.proxy(&bid).and_then(|p| proxydock_core::pac::pac_url(&p["inbound"])).unwrap_or_default();
+                self.send_to(n, &json!({"ev": "show_text", "title": "", "text": url}));
+                return;
+            }
             "copy" | "qr" => {
                 self.on_command(n, &json!({"cmd": "copy_client", "id": bid, "qr": action == "qr"}));
                 return;

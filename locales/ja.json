@@ -1544,5 +1544,11 @@
  "The server's public key line(s), e.g. ssh-ed25519 AAAA…, comma separated. Empty = any server is accepted, so a server in the middle could pretend to be yours": "サーバーの公開鍵の行（例: ssh-ed25519 AAAA…）、複数はカンマ区切り。空欄 = どのサーバーも受け入れるため、途中のサーバーがなりすませます",
  "Enter the SSH user": "SSH ユーザーを入力してください",
  "Enter the password or a private key": "パスワードか秘密鍵を入力してください",
- "Invalid private key: paste the whole key, from -----BEGIN to -----END": "秘密鍵が正しくありません: -----BEGIN から -----END まで全体を貼り付けてください"
+ "Invalid private key: paste the whole key, from -----BEGIN to -----END": "秘密鍵が正しくありません: -----BEGIN から -----END まで全体を貼り付けてください",
+ "PAC file port": "PAC ファイルのポート",
+ "While the card runs, http://<card address>:<this port>/proxy.pac tells browsers and phones set to automatic proxy to use this card (local addresses go direct). 0 = off": "カードの実行中、http://<カードのアドレス>:<このポート>/proxy.pac が自動プロキシ設定のブラウザーやスマホにこのカードを使うよう伝えます（ローカルのアドレスは直接）。0 = オフ",
+ "PAC file: {url}": "PAC ファイル: {url}",
+ "Could not open the PAC file on port {port}: {error}": "ポート {port} で PAC ファイルを開けません: {error}",
+ "The PAC file needs a port other than the card's own": "PAC ファイルにはカード自身と別のポートが必要です",
+ "Copy PAC file address": "PAC ファイルのアドレスをコピー"
 }

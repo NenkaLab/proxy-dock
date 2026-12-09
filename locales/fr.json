@@ -1544,5 +1544,11 @@
  "The server's public key line(s), e.g. ssh-ed25519 AAAA…, comma separated. Empty = any server is accepted, so a server in the middle could pretend to be yours": "La ou les lignes de clé publique du serveur, ex. ssh-ed25519 AAAA…, séparées par des virgules. Vide = tout serveur est accepté, un serveur intermédiaire pourrait se faire passer pour le vôtre",
  "Enter the SSH user": "Saisissez l’utilisateur SSH",
  "Enter the password or a private key": "Saisissez le mot de passe ou une clé privée",
- "Invalid private key: paste the whole key, from -----BEGIN to -----END": "Clé privée invalide : collez toute la clé, de -----BEGIN à -----END"
+ "Invalid private key: paste the whole key, from -----BEGIN to -----END": "Clé privée invalide : collez toute la clé, de -----BEGIN à -----END",
+ "PAC file port": "Port du fichier PAC",
+ "While the card runs, http://<card address>:<this port>/proxy.pac tells browsers and phones set to automatic proxy to use this card (local addresses go direct). 0 = off": "Tant que la carte tourne, http://<adresse de la carte>:<ce port>/proxy.pac indique aux navigateurs et téléphones en proxy automatique d’utiliser cette carte (les adresses locales vont en direct). 0 = désactivé",
+ "PAC file: {url}": "Fichier PAC : {url}",
+ "Could not open the PAC file on port {port}: {error}": "Impossible d’ouvrir le fichier PAC sur le port {port} : {error}",
+ "The PAC file needs a port other than the card's own": "Le fichier PAC doit utiliser un autre port que celui de la carte",
+ "Copy PAC file address": "Copier l’adresse du fichier PAC"
 }

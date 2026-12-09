@@ -106,6 +106,8 @@ pub fn inbound_defaults() -> Map<String, Value> {
         "tun_strict_route": false, "tun_fakeip": false, "wg_private_key": "", "wg_address": "10.66.0.1/24",
         "wg_peers": "", "wg_endpoint": "", "wg_mtu": 1408, "fwd_host": "", "fwd_port": 0, "fwd_network": "tcp",
         "sniff": false,
+        // a PAC file on this port while the card runs (0 = none; HTTP, Mixed and SOCKS5 cards)
+        "pac_port": 0,
     }))
 }
 

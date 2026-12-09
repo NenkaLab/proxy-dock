@@ -1601,5 +1601,11 @@
  "The server's public key line(s), e.g. ssh-ed25519 AAAA…, comma separated. Empty = any server is accepted, so a server in the middle could pretend to be yours": "서버의 공개 키 줄, 예: ssh-ed25519 AAAA…, 여러 개는 쉼표로. 비우면 어떤 서버든 받아들이므로 중간의 서버가 내 서버인 척할 수 있습니다",
  "Enter the SSH user": "SSH 사용자를 입력하세요",
  "Enter the password or a private key": "비밀번호나 개인 키를 입력하세요",
- "Invalid private key: paste the whole key, from -----BEGIN to -----END": "개인 키가 올바르지 않습니다: -----BEGIN부터 -----END까지 전체를 붙여 넣으세요"
+ "Invalid private key: paste the whole key, from -----BEGIN to -----END": "개인 키가 올바르지 않습니다: -----BEGIN부터 -----END까지 전체를 붙여 넣으세요",
+ "PAC file port": "PAC 파일 포트",
+ "While the card runs, http://<card address>:<this port>/proxy.pac tells browsers and phones set to automatic proxy to use this card (local addresses go direct). 0 = off": "카드가 실행 중일 때 http://<카드 주소>:<이 포트>/proxy.pac가 자동 프록시로 설정한 브라우저·휴대폰에 이 카드를 쓰라고 알려 줍니다(내부 주소는 바로 연결). 0 = 끔",
+ "PAC file: {url}": "PAC 파일: {url}",
+ "Could not open the PAC file on port {port}: {error}": "포트 {port}에서 PAC 파일을 열 수 없습니다: {error}",
+ "The PAC file needs a port other than the card's own": "PAC 파일은 카드 자신과 다른 포트를 써야 합니다",
+ "Copy PAC file address": "PAC 파일 주소 복사"
 }

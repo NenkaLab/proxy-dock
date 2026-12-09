@@ -1174,3 +1174,56 @@ fn speed_test_badge() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn pac_file_while_the_card_runs() {
+    use std::io::{Read, Write};
+    let _serial = serial();
+    let Some(exe) = singbox() else {
+        eprintln!("sing-box not found: skipped");
+        return;
+    };
+    let home = std::env::temp_dir().join(format!("proxydock-pac-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let (port, pac) = (free_port(), free_port());
+    let settings = json!({
+        "version": 3,
+        "global": {"singbox_path": exe.display().to_string()},
+        "graph": {
+            "inbounds": [{"id": "a1", "name": "web", "autostart": true, "target": "o",
+                "inbound": {"type": "mixed", "host": "127.0.0.1", "port": port, "pac_port": pac}}],
+            "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}],
+        },
+    });
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let get = || -> Option<String> {
+        let mut s = TcpStream::connect(("127.0.0.1", pac)).ok()?;
+        write!(s, "GET /proxy.pac HTTP/1.1\r\nHost: x\r\n\r\n").ok()?;
+        let mut out = String::new();
+        s.read_to_string(&mut out).ok()?;
+        Some(out)
+    };
+    let until = Instant::now() + Duration::from_secs(20);
+    let mut got = None;
+    while got.is_none() && Instant::now() < until {
+        got = get();
+        if got.is_none() {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+    let got = got.expect("the PAC file is served");
+    assert!(got.contains(&format!("PROXY 127.0.0.1:{port}")), "{got}");
+    // the menu entry gives its address
+    ipc::send(&mut w, &json!({"cmd": "node_action", "key": "a1", "action": "pac"})).unwrap();
+    let shown = expect(&rx, 5, |v| v["ev"] == "show_text").expect("address");
+    assert_eq!(shown["text"], format!("http://127.0.0.1:{pac}/proxy.pac"));
+    h.quit(Duration::from_secs(10));
+    assert!(get().is_none(), "closed with the card");
+    let _ = std::fs::remove_dir_all(&home);
+}

@@ -495,6 +495,13 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
         Kind::Bool,
         !matches!(it, "tun" | "dns"),
     );
+    b.add(
+        "pac_port",
+        "PAC file port",
+        "While the card runs, http://<card address>:<this port>/proxy.pac tells browsers and phones set to automatic proxy to use this card (local addresses go direct). 0 = off",
+        Kind::Int { min: 0, max: 65535 },
+        crate::pac::PAC_TYPES.contains(&it),
+    );
     // WireGuard server: key, network, devices
     let wg = it == "wireguard";
     b.add("wg_private_key", "Server private key", "Generated automatically. Keep it secret", Kind::Secret, wg);
