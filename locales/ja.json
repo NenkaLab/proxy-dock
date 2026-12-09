@@ -1521,5 +1521,10 @@
  "QR code": "QR コード",
  "QR code for clients": "クライアント用 QR コード",
  "Scan it with the phone's camera or its app (WireGuard, v2rayNG, Shadowrocket...)": "スマートフォンのカメラかアプリ（WireGuard、v2rayNG、Shadowrocket など）で読み取ってください",
- "Too long for a QR code": "QR コードにするには長すぎます"
+ "Too long for a QR code": "QR コードにするには長すぎます",
+ "Client IP / range": "クライアント IP / 範囲",
+ "From cards": "送信元カード",
+ "Card names, comma separated. Other cards skip this rule. Cards:": "カード名をカンマ区切りで。ほかのカードはこのルールを飛ばします。カード：",
+ "One device (client IP)": "1 台のデバイス（クライアント IP）",
+ "Device": "デバイス"
 }

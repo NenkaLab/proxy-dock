@@ -1548,5 +1548,10 @@
  "QR code": "QR 碼",
  "QR code for clients": "用戶端 QR 碼",
  "Scan it with the phone's camera or its app (WireGuard, v2rayNG, Shadowrocket...)": "用手機相機或 App（WireGuard、v2rayNG、Shadowrocket 等）掃描",
- "Too long for a QR code": "內容太長，無法產生 QR 碼"
+ "Too long for a QR code": "內容太長，無法產生 QR 碼",
+ "Client IP / range": "用戶端 IP / 範圍",
+ "From cards": "來源卡片",
+ "Card names, comma separated. Other cards skip this rule. Cards:": "卡片名稱，以逗號分隔。其他卡片會略過此規則。卡片：",
+ "One device (client IP)": "單一裝置（用戶端 IP）",
+ "Device": "裝置"
 }

@@ -1704,5 +1704,10 @@
  "QR code": "QR-Code",
  "QR code for clients": "QR-Code für Clients",
  "Scan it with the phone's camera or its app (WireGuard, v2rayNG, Shadowrocket...)": "Mit der Handykamera oder der App (WireGuard, v2rayNG, Shadowrocket ...) scannen",
- "Too long for a QR code": "Zu lang für einen QR-Code"
+ "Too long for a QR code": "Zu lang für einen QR-Code",
+ "Client IP / range": "Client-IP / Bereich",
+ "From cards": "Von Karten",
+ "Card names, comma separated. Other cards skip this rule. Cards:": "Kartennamen, durch Komma getrennt. Andere Karten überspringen diese Regel. Karten:",
+ "One device (client IP)": "Ein Gerät (Client-IP)",
+ "Device": "Gerät"
 }

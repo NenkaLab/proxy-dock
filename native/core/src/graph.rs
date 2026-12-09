@@ -16,8 +16,20 @@ use std::collections::{HashMap, HashSet};
 pub const NO_VIA: [&str; 6] = ["direct", "hysteria2", "hysteria", "block", "subscription", "group"];
 /// cannot be a group member
 pub const NO_MEMBER: [&str; 2] = ["group", "block"];
-pub const MATCH_LISTS: [&str; 8] =
-    ["domain", "domain_suffix", "domain_keyword", "ip_cidr", "port", "process_name", "geoip", "geosite"];
+/// ("source_ip_cidr": the client's address; "inbound": the cards the rule is for, by id - a card's own sing-box
+/// gets only its rules, see `compile`)
+pub const MATCH_LISTS: [&str; 10] = [
+    "domain",
+    "domain_suffix",
+    "domain_keyword",
+    "ip_cidr",
+    "port",
+    "process_name",
+    "geoip",
+    "geosite",
+    "source_ip_cidr",
+    "inbound",
+];
 pub const LOWER_KEYS: [&str; 5] = ["domain", "domain_suffix", "domain_keyword", "geoip", "geosite"];
 pub const MAX_LANES: usize = 24;
 pub const MAX_GAP: i64 = 4;
@@ -680,6 +692,25 @@ pub fn validate(raw: &Value) -> Obj {
             arr_mut(&mut g, "relays")[i]["number"] = json!(n);
         }
     }
+    // a rule's cards as typed (names) become ids, so renaming a card keeps its rules
+    let cards: Vec<(String, String)> = list(&g, "inbounds")
+        .iter()
+        .map(|n| (n["id"].as_str().unwrap_or("").to_string(), n["name"].as_str().unwrap_or("").to_lowercase()))
+        .collect();
+    for r in arr_mut(&mut g, "routers") {
+        for rule in r["rules"].as_array_mut().into_iter().flatten() {
+            if let Some(a) = rule["match"]["inbound"].as_array_mut() {
+                for x in a.iter_mut() {
+                    let t = x.as_str().unwrap_or("").to_string();
+                    if !cards.iter().any(|c| c.0 == t)
+                        && let Some(c) = cards.iter().find(|c| c.1 == t.to_lowercase())
+                    {
+                        *x = json!(c.0);
+                    }
+                }
+            }
+        }
+    }
     let lanes_in: HashSet<String> = lane_index(&g).ins.keys().cloned().collect();
     let mut ids = ids_of(&g, "inbounds");
     ids.extend(ids_of(&g, "outbounds"));
@@ -1175,6 +1206,19 @@ pub fn flatten_router(g: &Obj, rid: &str, prefix: &[Value], seen: &HashSet<Strin
     }
 }
 
+/// Whether a route's conditions hold for card `card` ("inbound": the rule is only for the cards named); the card
+/// condition is taken out (the card's own sing-box has only that card)
+fn for_card(conds: &mut [Value], card: &str) -> bool {
+    let mut ok = true;
+    for c in conds.iter_mut() {
+        if let Some(a) = c.get("inbound").and_then(Value::as_array) {
+            ok &= a.iter().any(|x| x.as_str() == Some(card));
+            c.as_object_mut().unwrap().remove("inbound");
+        }
+    }
+    ok
+}
+
 /// Runtime proxies, one per inbound block (Python `graph.compile`): the inbound, the resolved outbound (via
 /// chain, group members), router routes, overrides. "unlinked" = nothing to send to: cannot start.
 pub fn compile(graph: &Obj) -> Vec<Obj> {
@@ -1193,8 +1237,10 @@ pub fn compile(graph: &Obj) -> Vec<Obj> {
             Some(("router", t)) => {
                 let (flat, default) = flatten_router(&g, t["id"].as_str().unwrap(), &[], &HashSet::new());
                 exit_id = opt(default.clone());
+                let card = n["id"].as_str().unwrap_or("").to_string();
                 routes = flat
                     .into_iter()
+                    .filter_map(|mut x| for_card(&mut x.conds, &card).then_some(x))
                     .map(|x| {
                         json!({"match": x.conds, "outbound": resolve_outbound(&g, &x.outbound), "name": x.name,
                                "block": x.outbound})

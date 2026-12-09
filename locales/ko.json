@@ -1578,5 +1578,10 @@
  "QR code": "QR 코드",
  "QR code for clients": "클라이언트용 QR 코드",
  "Scan it with the phone's camera or its app (WireGuard, v2rayNG, Shadowrocket...)": "휴대폰 카메라나 앱(WireGuard, v2rayNG, Shadowrocket 등)으로 스캔하세요",
- "Too long for a QR code": "QR 코드로 만들기에 너무 깁니다"
+ "Too long for a QR code": "QR 코드로 만들기에 너무 깁니다",
+ "Client IP / range": "클라이언트 IP / 대역",
+ "From cards": "보낸 카드",
+ "Card names, comma separated. Other cards skip this rule. Cards:": "카드 이름을 쉼표로 구분해 적습니다. 다른 카드는 이 규칙을 건너뜁니다. 카드:",
+ "One device (client IP)": "한 기기만 (클라이언트 IP)",
+ "Device": "기기"
 }

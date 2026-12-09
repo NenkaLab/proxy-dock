@@ -177,6 +177,7 @@ Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Ne
 - **Bedingungen**: Domain (mit Subdomains / exakt / Stichwort), IP oder Bereich, GeoIP-Land (`kr, jp, us`), Geosite-Kategorie (`google, netflix, category-ads-all`), Zielport (`443, 8000-9000`), Programmname (`chrome.exe`), privates Netz.
 - In einer Regel genügt eine der Adressbedingungen (Domain, IP, GeoIP, Geosite, privates Netz); Port und Programm müssen zusätzlich passen. Mehrere Werte trennst du mit Kommas.
 - Die Ansicht **Einfach** zeigt eine Zeile je Bedingung, mit Programmauswahl und Vorlagen (Werbung und Tracker → Block, lokales Netz → Direct, Seiten eines Landes usw.). **Erweitert** zeigt alle Felder.
+- **Client-IP / Bereich** (`192.168.0.10, 10.0.0.0/24`) schickt jedes Gerät im LAN seinen eigenen Weg, und **Von Karten** lässt eine Regel nur für die genannten Karten gelten (ein Router für mehrere Karten). Beide müssen wie Port und Programm zusätzlich passen.
 - Programmregeln gelten für Verbindungen von diesem PC. ProxyDock lädt die GeoIP- und Geosite-Regeldateien selbst herunter und aktualisiert sie täglich; klappt das nicht, bleibt die vorherige Kopie.
 
 ## IF

@@ -177,6 +177,7 @@ Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent 
 - **Conditions** : domaine (avec sous-domaines / exact / mot-clé), IP ou plage, pays GeoIP (`kr, jp, us`), catégorie Geosite (`google, netflix, category-ads-all`), port de destination (`443, 8000-9000`), nom de programme (`chrome.exe`), réseau privé.
 - Dans une règle, une seule des conditions d'adresse (domaine, IP, GeoIP, Geosite, réseau privé) suffit ; le port et le programme doivent en plus correspondre. Séparez plusieurs valeurs par des virgules.
 - La vue **Simple** montre une ligne par condition, avec sélecteur de programmes et modèles (publicités et traceurs → Block, réseau local → Direct, sites d'un pays, etc.). **Avancée** montre tous les champs.
+- **IP / plage du client** (`192.168.0.10, 10.0.0.0/24`) envoie chaque appareil du réseau local par son propre chemin, et **Depuis les cartes** limite une règle aux cartes nommées (un Router partagé par plusieurs cartes). Les deux doivent aussi correspondre, comme le port et le programme.
 - Les règles de programme valent pour les connexions de ce PC. ProxyDock télécharge lui-même les fichiers de règles GeoIP et Geosite et les actualise chaque jour ; s'il n'y arrive pas, il garde la copie précédente.
 
 ## IF

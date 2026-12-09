@@ -131,7 +131,7 @@ fn block_rules(rule: Value, ob: &Value) -> Vec<Value> {
 /// lookup does not tell: on Windows the system's DNS client asks, not the app)
 fn dns_conditions(r: &Value) -> Option<Value> {
     let conds = r["match"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-    let unknown = ["ip_cidr", "ip_private", "geoip", "port", "process_name"];
+    let unknown = ["ip_cidr", "ip_private", "geoip", "port", "process_name", "source_ip_cidr"];
     if conds.is_empty() || conds.iter().any(|m| unknown.iter().any(|k| opt(m, k).is_some())) {
         return None;
     }
@@ -902,6 +902,12 @@ pub fn match_fields(m: &Value) -> R<Value> {
     }
     if opt(m, "ip_private").is_some() {
         d.insert("ip_is_private".into(), json!(true));
+    }
+    if opt(m, "source_ip_cidr").is_some() {
+        d.insert(
+            "source_ip_cidr".into(),
+            json!(strs(m.get("source_ip_cidr")).iter().map(|x| cidr(x)).collect::<R<Vec<_>>>()?),
+        );
     }
     let mut sets: Vec<String> = strs(m.get("geoip")).iter().map(|x| ruleset_tag("geoip", x)).collect();
     sets.extend(strs(m.get("geosite")).iter().map(|x| ruleset_tag("geosite", x)));
@@ -1696,6 +1702,31 @@ mod shadowtls_and_hysteria1_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn router_rules_for_some_cards_and_clients() {
+        let g = crate::graph::validate(&json!({
+            "inbounds": [
+                {"id": "a", "name": "Phone", "inbound": {"type": "socks5", "port": 1080}, "target": "r"},
+                {"id": "b", "name": "PC", "inbound": {"type": "socks5", "port": 1081}, "target": "r"}
+            ],
+            "outbounds": [{"id": "d", "outbound": {"type": "direct"}}, {"id": "x", "outbound": {"type": "block"}}],
+            "routers": [{"id": "r", "default": "d", "rules": [
+                {"id": "1", "match": {"inbound": ["phone"], "source_ip_cidr": ["192.168.0.10"]}, "target": "x"}
+            ]}]
+        }));
+        // the card's name as typed is kept as its id
+        assert_eq!(g["routers"][0]["rules"][0]["match"]["inbound"], json!(["a"]));
+        let cards = crate::graph::compile(&g);
+        let routes = |i: usize| cards[i]["routes"].as_array().cloned().unwrap_or_default();
+        assert_eq!(routes(1).len(), 0, "the PC card skips the phone's rule");
+        let r = routes(0);
+        assert_eq!(r.len(), 1);
+        let rule = route_rule(r[0]["match"].as_array().unwrap()).unwrap();
+        assert_eq!(rule, json!({"source_ip_cidr": ["192.168.0.10/32"]}));
+        // a DNS lookup has no client address: not a DNS rule
+        assert!(dns_conditions(&r[0]).is_none());
+    }
 
     #[test]
     fn tls_fragment_and_ech() {

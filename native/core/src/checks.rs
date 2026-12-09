@@ -499,7 +499,7 @@ pub fn match_errors(name: &str, m: &Value) -> Vec<String> {
     };
     let e = |t: &str, v: &str| tr(t).replace("{name}", name).replace("{value}", v);
     let mut errs = vec![];
-    for x in list("ip_cidr") {
+    for x in list("ip_cidr").into_iter().chain(list("source_ip_cidr")) {
         if py::ip_interface(&x).is_none() {
             errs.push(e("Rule '{name}': '{value}' is not an IP or IP range", &x));
         }

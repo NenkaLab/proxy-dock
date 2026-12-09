@@ -1392,5 +1392,10 @@
  "QR code": "二维码",
  "QR code for clients": "客户端二维码",
  "Scan it with the phone's camera or its app (WireGuard, v2rayNG, Shadowrocket...)": "用手机相机或应用（WireGuard、v2rayNG、Shadowrocket 等）扫描",
- "Too long for a QR code": "内容太长，无法生成二维码"
+ "Too long for a QR code": "内容太长，无法生成二维码",
+ "Client IP / range": "客户端 IP / 范围",
+ "From cards": "来源卡片",
+ "Card names, comma separated. Other cards skip this rule. Cards:": "卡片名称，用逗号分隔。其他卡片跳过此规则。卡片：",
+ "One device (client IP)": "单个设备（客户端 IP）",
+ "Device": "设备"
 }

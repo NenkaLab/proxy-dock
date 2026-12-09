@@ -247,7 +247,7 @@ fn outbound_summary(ob: &Obj) -> String {
 
 /// Python `match_summary`: a rule's conditions in short, e.g. "Program: game.exe + GeoIP country: kr"
 pub fn match_summary(m: &Value, limit: usize) -> String {
-    const FIELDS: [(&str, &str); 8] = [
+    const FIELDS: [(&str, &str); 9] = [
         ("domain_suffix", "Domain (with subdomains)"),
         ("domain", "Domain (exact)"),
         ("domain_keyword", "Domain keyword"),
@@ -256,6 +256,7 @@ pub fn match_summary(m: &Value, limit: usize) -> String {
         ("geosite", "Geosite category"),
         ("port", "Destination port"),
         ("process_name", "Program"),
+        ("source_ip_cidr", "Client IP / range"),
     ];
     let mut parts: Vec<String> = FIELDS
         .iter()
@@ -266,6 +267,10 @@ pub fn match_summary(m: &Value, limit: usize) -> String {
         .collect();
     if m["ip_private"] == json!(true) {
         parts.push(tr("Private network addresses"));
+    }
+    // (kept by id: only how many)
+    if let Some(n) = m["inbound"].as_array().map(Vec::len).filter(|n| *n > 0) {
+        parts.push(format!("{}: {n}", tr("From cards")));
     }
     let text = parts.join(" + ");
     if text.chars().count() <= limit { text } else { text.chars().take(limit - 1).collect::<String>() + "…" }

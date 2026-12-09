@@ -177,6 +177,7 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 - **Conditions**: domain (with subdomains / exact / keyword), IP or range, GeoIP country (`kr, jp, us`), Geosite category (`google, netflix, category-ads-all`), destination port (`443, 8000-9000`), program name (`chrome.exe`), private network.
 - Inside one rule, any one of the address conditions (domain, IP, GeoIP, Geosite, private network) is enough, while port and program must also match. Separate several values with commas.
 - The **Simple** view is one row per condition, with a program picker and templates (ads and trackers → Block, local network → Direct, sites of one country and so on). **Advanced** shows every field.
+- **Client IP / range** (`192.168.0.10, 10.0.0.0/24`) sends each device on the LAN its own way, and **From cards** makes a rule count only for the cards named (one Router shared by several cards). Both must match too, like port and program.
 - Program rules work for connections from this PC. ProxyDock downloads the GeoIP and Geosite rule files itself and refreshes them every day; if it cannot, it keeps the previous copy.
 
 ## IF

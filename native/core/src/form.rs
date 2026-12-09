@@ -63,7 +63,7 @@ fn iface_choices(current: &str) -> Kind {
 }
 
 /// the router conditions: (key, label, example) as the Python router editor
-const CONDS: [(&str, &str, &str); 8] = [
+const CONDS: [(&str, &str, &str); 10] = [
     ("domain_suffix", "Domain (with subdomains)", "example.com, ads.example.net"),
     ("domain", "Domain (exact)", "www.example.com"),
     ("domain_keyword", "Domain keyword", "google"),
@@ -72,6 +72,8 @@ const CONDS: [(&str, &str, &str); 8] = [
     ("geosite", "Geosite category", "google, netflix, category-ads-all"),
     ("port", "Destination port", "443, 8000-9000"),
     ("process_name", "Program", "chrome.exe, game.exe"),
+    ("source_ip_cidr", "Client IP / range", "192.168.0.10, 10.0.0.0/24"),
+    ("inbound", "From cards", ""),
 ];
 
 /// "Add rule"'s templates (Python `router.templates`): menu label, rule name, conditions, target block type
@@ -94,6 +96,7 @@ fn rule_templates() -> Vec<Template> {
             json!({"geoip": ["kr"], "geosite": ["kr"]}),
             None,
         ),
+        (tr("One device (client IP)"), Some(tr("Device")), json!({"source_ip_cidr": []}), None),
     ]
 }
 
@@ -109,6 +112,20 @@ fn addable_members(g: &Obj, node: &Value) -> Vec<(String, String)> {
         })
         .map(|x| (s(x, "id").into(), s(x, "name").into()))
         .collect()
+}
+
+/// a card's name for a rule's "From cards" (an id no card has: as it is)
+fn card_name(g: &Obj, id: &str) -> String {
+    list(g, "inbounds").find(|n| s(n, "id") == id).map_or_else(|| id.to_string(), |n| s(n, "name").to_string())
+}
+
+/// the example under a condition; "From cards" lists the cards there are
+fn cond_example(g: &Obj, k: &str, example: &str) -> String {
+    if k != "inbound" {
+        return example.into();
+    }
+    let names: Vec<&str> = list(g, "inbounds").map(|n| s(n, "name")).filter(|n| !n.is_empty()).collect();
+    format!("{} {}", tr("Card names, comma separated. Other cards skip this rule. Cards:"), names.join(", "))
 }
 
 /// the conditions a rule shows in the simple view: the ones in use and the ones just added (a new rule: domain)
@@ -1159,10 +1176,17 @@ pub fn router_form(g: &Obj, node: &Value) -> Vec<Field> {
         if !is_if {
             out.push(field(&format!("{base}.name"), "Name", "", Kind::Text, r["name"].clone(), true));
         }
+        // (the cards are kept by id and shown by name)
         let text_of = |k: &str| {
             r["match"][k]
                 .as_array()
-                .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(|x| if k == "inbound" { card_name(g, x) } else { x.to_string() })
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
                 .unwrap_or_default()
         };
         let private = json!(r["match"]["ip_private"] == json!(true));
@@ -1171,7 +1195,7 @@ pub fn router_form(g: &Obj, node: &Value) -> Vec<Field> {
                 out.push(Field {
                     key: format!("{base}.match.{k}"),
                     label: tr(label),
-                    desc: example.into(),
+                    desc: cond_example(g, k, example),
                     kind: Kind::Text,
                     value: json!(text_of(k)),
                     visible: !switch,
@@ -1214,7 +1238,7 @@ pub fn router_form(g: &Obj, node: &Value) -> Vec<Field> {
                     out.push(Field {
                         key: format!("{base}.match.{k}"),
                         label: tr(label),
-                        desc: example.into(),
+                        desc: cond_example(g, k, example),
                         kind: Kind::Text,
                         value: json!(text_of(k)),
                         visible: !switch,
@@ -2318,6 +2342,9 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
             if m.get("process_name").is_some() {
                 SHOWN.lock().unwrap().push((id.clone(), "process_name".into()));
                 pick = Some(format!("rules.{k}.match.process_name"));
+            }
+            if m.get("source_ip_cidr").is_some() {
+                SHOWN.lock().unwrap().push((id.clone(), "source_ip_cidr".into()));
             }
             let name = name.unwrap_or_else(|| tr("Rule {n}").replace("{n}", &(k + 1).to_string()));
             n["rules"]

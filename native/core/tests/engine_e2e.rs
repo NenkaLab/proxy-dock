@@ -293,6 +293,37 @@ fn sniffing_card_applies_domain_rules_to_ip_connections() {
 }
 
 #[test]
+fn client_ip_rule_picks_the_exit() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let echo = echo_server();
+    // this test's client is 127.0.0.1: a rule for it blocks, a rule for another network lets it through
+    for (net, through) in [("127.0.0.1", false), ("10.0.0.0/8", true)] {
+        let dir = temp_dir(&format!("srcip{through}"));
+        let port = free_port();
+        let p = card_graph(json!({
+            "inbounds": [{"id": "card1", "name": "s", "target": "r1",
+                "inbound": {"type": "socks5", "host": "127.0.0.1", "port": port}}],
+            "outbounds": [{"id": "out1", "outbound": {"type": "direct"}}, {"id": "out2", "outbound": {"type": "block"}}],
+            "routers": [{"id": "r1", "rules": [{"id": "x", "match": {"source_ip_cidr": [net], "inbound": ["s"]}, "target": "out2"}], "default": "out1"}],
+        }));
+        let glob = config::validate_global(&json!({}));
+        let (hooks, _log, _) = Log::hooks();
+        let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+        let echoed = socks5_noauth(port, echo).is_ok_and(|mut s| {
+            s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            let mut got = [0u8; 8];
+            s.write_all(b"hi").is_ok() && s.read_exact(&mut got).is_ok() && &got == b"echo: hi"
+        });
+        assert_eq!(echoed, through, "{net}");
+        engine.stop();
+    }
+}
+
+#[test]
 fn port_in_use_and_death_are_reported() {
     let _serial = serial();
     if exe().is_none() {
