@@ -197,7 +197,15 @@ fn outbound_summary(ob: &Obj) -> String {
     if t == "block" {
         return tr("Refuses every connection (use it as a router target)");
     }
-    let iface = if s(ob, "interface").is_empty() { String::new() } else { format!(" · ⇢ {}", s(ob, "interface")) };
+    // the network interface by its name, a Direct line VM as the editor names it (not "@bypass:<name>"); no
+    // arrow glyph: the UI fonts lack "⇢" (the via line below uses "→", which they have)
+    let iface = match s(ob, "interface") {
+        "" => String::new(),
+        i => match proxydock_core::bypass::instance_of(i) {
+            Some(n) => format!(" · {}", tr("Direct line ({name})").replace("{name}", &proxydock_core::bypass::label(&n))),
+            None => format!(" · {i}"),
+        },
+    };
     if t == "direct" {
         let bind = if s(ob, "bind").is_empty() { String::new() } else { format!(" · {}", s(ob, "bind")) };
         return tr("Direct from this PC") + &bind + &iface;
@@ -288,7 +296,7 @@ fn outbound_lines(g: &Obj, idx: &LaneIndex, b: &Obj) -> Vec<(String, i32)> {
     }
     if let Some(via) = b.get("via").and_then(Value::as_str) {
         let chain = proxydock_core::graph::chain_names(g, via);
-        lines.push((format!("⇢ {}", chain.join(" ⇢ ")), VIA));
+        lines.push((format!("→ {}", chain.join(" → ")), VIA));
     }
     lines.push(used_line(&used_by(g, idx, id)));
     lines
@@ -733,7 +741,7 @@ mod tests {
         assert_eq!(v.links.iter().find(|l| l.from == "a").unwrap().color, "#e5534b");
         let node = |k: &str| v.nodes.iter().find(|n| n.key == k).unwrap();
         assert_eq!(node("o1").lines.last().unwrap().0, tr("used by: {names}").replace("{names}", "A, B"));
-        assert_eq!(node("o1").lines[1].0, "⇢ Exit");
+        assert_eq!(node("o1").lines[1].0, "→ Exit");
         assert_eq!(node("o2").out_labels, vec![tr("via")]);
         assert_eq!(node("a").out_labels, vec![tr("Connect to")]);
         assert!(node("b").lines.iter().any(|(_, tone)| *tone == WARN));

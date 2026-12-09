@@ -3357,6 +3357,14 @@ fn labels(app: &App) {
     app.global::<Settings>().set_text(settings_text());
     bk_labels(app);
     // (here, not where the window look is set up: a language change redoes them)
+    // a group's header: "Add input port" / "Add output port" (a port at the bottom of the box's left / right
+    // side); its sheet's right-click menu: the same entries as a collapsed group's block (but Collapse)
+    let gs = app.global::<GroupStyleDefaults>();
+    gs.set_header_actions(ModelRc::new(VecModel::from(vec![
+        SharedString::from(tr("Add input port")),
+        SharedString::from(tr("Add output port")),
+    ])));
+    gs.set_menu_items(ModelRc::new(VecModel::from(group_menu(false).iter().map(|l| l.title).collect::<Vec<_>>())));
     let look = app.global::<WindowLook>();
     let t = |s: &str| SharedString::from(tr(s));
     look.set_t_title(t("Window"));
@@ -4169,15 +4177,7 @@ fn main() -> Result<(), slint::PlatformError> {
             app.global::<NodeEditorEvents>().on_group_collapse_requested(move |gid, collapsed| {
                 send_c(json!({"cmd": "group_collapse", "id": group_key(gid), "collapsed": collapsed}));
             });
-            // the header's "Add input port" / "Add output port": a port at the bottom of the box's left / right side
-            app.global::<GroupStyleDefaults>().set_header_actions(ModelRc::new(VecModel::from(vec![
-                SharedString::from(tr("Add input port")),
-                SharedString::from(tr("Add output port")),
-            ])));
-            // a sheet's right-click menu: the same entries as a collapsed group's block (but Collapse)
-            app.global::<GroupStyleDefaults>().set_menu_items(ModelRc::new(VecModel::from(
-                group_menu(false).iter().map(|l| l.title).collect::<Vec<_>>(),
-            )));
+            // (the header's port buttons and the sheet's menu get their text in `labels`)
             let weak_m = app.as_weak();
             app.global::<NodeEditorEvents>().on_group_menu_requested(move |gid, i| {
                 let Some(a) = weak_m.upgrade() else { return };
