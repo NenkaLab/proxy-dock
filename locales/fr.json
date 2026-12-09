@@ -1599,5 +1599,18 @@
  "Inserted snippet '{name}'": "Extrait « {name} » inséré",
  "Could not save the snippets": "Impossible d’enregistrer les extraits",
  "Snippet": "Extrait",
- "{n} more": "{n} de plus"
+ "{n} more": "{n} de plus",
+ "Test rules": "Tester les règles",
+ "Card": "Carte",
+ "Site or address": "Site ou adresse",
+ "Port": "Port",
+ "Program (optional)": "Programme (facultatif)",
+ "Client address (optional)": "Adresse du client (facultatif)",
+ "Test": "Tester",
+ "No cards yet": "Aucune carte pour l’instant",
+ "Type a site name or an address": "Saisissez un nom de site ou une adresse",
+ "Rule '{rule}' takes it → {exit}": "La règle « {rule} » le prend → {exit}",
+ "No rule takes it: the default way → {exit}": "Aucune règle ne le prend : chemin par défaut → {exit}",
+ "Not checked here (GeoIP / GeoSite data): {rules}. If one of them matches, it goes there instead": "Non vérifié ici (données GeoIP / GeoSite) : {rules}. Si l’une d’elles correspond, il y va à la place",
+ "A site name is not looked up here: rules by IP address are checked only with an address": "Un nom de site n’est pas résolu ici : les règles par adresse IP ne sont vérifiées qu’avec une adresse"
 }

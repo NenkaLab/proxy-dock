@@ -1629,5 +1629,18 @@
  "Inserted snippet '{name}'": "Fragmento «{name}» insertado",
  "Could not save the snippets": "No se pudieron guardar los fragmentos",
  "Snippet": "Fragmento",
- "{n} more": "{n} más"
+ "{n} more": "{n} más",
+ "Test rules": "Probar reglas",
+ "Card": "Tarjeta",
+ "Site or address": "Sitio o dirección",
+ "Port": "Puerto",
+ "Program (optional)": "Programa (opcional)",
+ "Client address (optional)": "Dirección del cliente (opcional)",
+ "Test": "Probar",
+ "No cards yet": "Aún no hay tarjetas",
+ "Type a site name or an address": "Escribe un nombre de sitio o una dirección",
+ "Rule '{rule}' takes it → {exit}": "La regla «{rule}» lo toma → {exit}",
+ "No rule takes it: the default way → {exit}": "Ninguna regla lo toma: camino predeterminado → {exit}",
+ "Not checked here (GeoIP / GeoSite data): {rules}. If one of them matches, it goes there instead": "No comprobado aquí (datos GeoIP / GeoSite): {rules}. Si alguna coincide, va allí",
+ "A site name is not looked up here: rules by IP address are checked only with an address": "Aquí no se resuelve el nombre del sitio: las reglas por dirección IP solo se comprueban con una dirección"
 }

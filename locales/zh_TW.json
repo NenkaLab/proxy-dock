@@ -1626,5 +1626,18 @@
  "Inserted snippet '{name}'": "已插入片段「{name}」",
  "Could not save the snippets": "無法儲存片段",
  "Snippet": "片段",
- "{n} more": "另外 {n} 個"
+ "{n} more": "另外 {n} 個",
+ "Test rules": "測試規則",
+ "Card": "卡片",
+ "Site or address": "網站或位址",
+ "Port": "連接埠",
+ "Program (optional)": "程式（選填）",
+ "Client address (optional)": "用戶端位址（選填）",
+ "Test": "測試",
+ "No cards yet": "還沒有卡片",
+ "Type a site name or an address": "請輸入網站名稱或位址",
+ "Rule '{rule}' takes it → {exit}": "規則「{rule}」接收 → {exit}",
+ "No rule takes it: the default way → {exit}": "沒有符合的規則，走預設路徑 → {exit}",
+ "Not checked here (GeoIP / GeoSite data): {rules}. If one of them matches, it goes there instead": "此處無法檢查（GeoIP / GeoSite 資料）：{rules}。若其中之一符合，則改走那裡",
+ "A site name is not looked up here: rules by IP address are checked only with an address": "此處不查詢網站名稱：IP 位址規則僅在輸入位址時檢查"
 }

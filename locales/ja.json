@@ -1599,5 +1599,18 @@
  "Inserted snippet '{name}'": "スニペット '{name}' を挿入しました",
  "Could not save the snippets": "スニペットを保存できません",
  "Snippet": "スニペット",
- "{n} more": "ほか {n} 個"
+ "{n} more": "ほか {n} 個",
+ "Test rules": "ルールのテスト",
+ "Card": "カード",
+ "Site or address": "サイトまたはアドレス",
+ "Port": "ポート",
+ "Program (optional)": "プログラム（任意）",
+ "Client address (optional)": "クライアントのアドレス（任意）",
+ "Test": "テスト",
+ "No cards yet": "まだカードがありません",
+ "Type a site name or an address": "サイト名かアドレスを入力してください",
+ "Rule '{rule}' takes it → {exit}": "ルール '{rule}' が受け取ります → {exit}",
+ "No rule takes it: the default way → {exit}": "一致するルールがないため既定の経路 → {exit}",
+ "Not checked here (GeoIP / GeoSite data): {rules}. If one of them matches, it goes there instead": "ここでは確認できません（GeoIP / GeoSite データ）: {rules}。いずれかに一致すればそちらへ送られます",
+ "A site name is not looked up here: rules by IP address are checked only with an address": "ここではサイト名を検索しません: IP アドレスのルールはアドレスを入れたときだけ確認します"
 }

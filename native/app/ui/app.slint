@@ -186,6 +186,29 @@ export struct NodeData {
 
 
 // the canvas menus' texts (proxydock-ui.rs `labels`)
+// the rule tester (a panel over the canvas): which way a card sends a site; the window fills in the cards
+export global RuleTest {
+    in-out property <bool> open;
+    in property <[string]> cards;
+    in-out property <int> card;
+    in-out property <string> host;
+    in-out property <string> port: "443";
+    in-out property <string> process;
+    in-out property <string> source;
+    in property <string> result;
+    in property <string> t-title: "Test rules";
+    in property <string> t-card: "Card";
+    in property <string> t-host: "Site or address";
+    in property <string> t-port: "Port";
+    in property <string> t-process: "Program (optional)";
+    in property <string> t-source: "Client address (optional)";
+    in property <string> t-run: "Test";
+    in property <string> t-close: "Close";
+    in property <string> t-none: "No cards yet";
+    callback run();
+    callback closed();
+}
+
 export global CanvasText {
     in property <string> run: "Run";
     in property <string> at-start: "At start";
@@ -7136,6 +7159,10 @@ export component App inherits Window {
                                     title: CanvasText.latency;
                                     activated => { root.test-latency(); }
                                 }
+                                MenuItem {
+                                    title: RuleTest.t-title;
+                                    activated => { RuleTest.open = true; }
+                                }
                                 MenuSeparator {}
                                 MenuItem {
                                     title: CanvasText.undo;
@@ -7323,6 +7350,7 @@ export component App inherits Window {
                                     MenuItem { title: root.t-rename; enabled: root.sel-count == 1; activated => { root.rename-selected(); } }
                                     MenuItem { title: root.t-duplicate; enabled: root.sel-count >= 1; activated => { root.duplicate-selected(); } }
                                     MenuItem { title: root.t-snippet-save; enabled: root.sel-count >= 1; activated => { root.snippet-save(); } }
+                                    MenuItem { title: RuleTest.t-title; activated => { RuleTest.open = true; } }
                                     MenuItem { title: root.t-group; enabled: root.sel-count >= 2; activated => { root.group-make(); } }
                                     MenuItem {
                                         title: root.latency-progress != "" ? root.latency-progress : root.t-latency;
@@ -8644,6 +8672,93 @@ export component App inherits Window {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // the rule tester: over the canvas's lower right corner, the way it finds lit on the canvas behind it
+    if RuleTest.open && root.page == 0: Rectangle {
+        width: min(root.width - 48px, 380px);
+        height: rt-lay.preferred-height;
+        x: root.width - self.width - 24px;
+        // (above the canvas toolbar)
+        y: max(56px, root.height - self.height - 100px);
+        border-radius: 20px;
+        background: M3.surface-container-high;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000050;
+        TouchArea { }
+        rt-lay := VerticalLayout {
+            padding: 18px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: RuleTest.t-title;
+                    font-size: 18px * Type.scale;
+                    font-weight: 700;
+                    color: M3.on-surface;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                IconButton {
+                    icon: @image-url("icons/close.svg");
+                    tip: RuleTest.t-close;
+                    clicked => {
+                        RuleTest.open = false;
+                        RuleTest.closed();
+                    }
+                }
+            }
+            if RuleTest.cards.length == 0: Text {
+                text: RuleTest.t-none;
+                color: M3.on-surface-variant;
+            }
+            if RuleTest.cards.length > 0: AppComboBox {
+                label: RuleTest.t-card;
+                model: RuleTest.cards;
+                current-index <=> RuleTest.card;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                AppLineEdit {
+                    horizontal-stretch: 3;
+                    placeholder-text: RuleTest.t-host;
+                    text <=> RuleTest.host;
+                    accepted => { RuleTest.run(); }
+                }
+                AppLineEdit {
+                    horizontal-stretch: 1;
+                    min-width: 70px;
+                    placeholder-text: RuleTest.t-port;
+                    input-type: InputType.number;
+                    text <=> RuleTest.port;
+                    accepted => { RuleTest.run(); }
+                }
+            }
+            AppLineEdit {
+                placeholder-text: RuleTest.t-process;
+                text <=> RuleTest.process;
+                accepted => { RuleTest.run(); }
+            }
+            AppLineEdit {
+                placeholder-text: RuleTest.t-source;
+                text <=> RuleTest.source;
+                accepted => { RuleTest.run(); }
+            }
+            if RuleTest.result != "": Text {
+                text: RuleTest.result;
+                wrap: word-wrap;
+                color: M3.on-surface;
+            }
+            HorizontalLayout {
+                alignment: end;
+                AppButton {
+                    text: RuleTest.t-run;
+                    primary: true;
+                    enabled: RuleTest.cards.length > 0;
+                    clicked => { RuleTest.run(); }
                 }
             }
         }

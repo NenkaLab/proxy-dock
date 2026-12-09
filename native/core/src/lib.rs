@@ -27,6 +27,7 @@ pub mod paths;
 pub mod platform;
 pub mod probe;
 pub mod py;
+pub mod ruletest;
 pub mod secret;
 pub mod singbox;
 pub mod snippets;

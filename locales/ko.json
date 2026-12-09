@@ -1656,5 +1656,18 @@
  "Inserted snippet '{name}'": "스니펫 '{name}' 넣음",
  "Could not save the snippets": "스니펫을 저장할 수 없습니다",
  "Snippet": "스니펫",
- "{n} more": "{n}개 더"
+ "{n} more": "{n}개 더",
+ "Test rules": "규칙 시험",
+ "Card": "카드",
+ "Site or address": "사이트 또는 주소",
+ "Port": "포트",
+ "Program (optional)": "프로그램(선택)",
+ "Client address (optional)": "클라이언트 주소(선택)",
+ "Test": "시험",
+ "No cards yet": "아직 카드가 없습니다",
+ "Type a site name or an address": "사이트 이름이나 주소를 입력하세요",
+ "Rule '{rule}' takes it → {exit}": "'{rule}' 규칙이 받습니다 → {exit}",
+ "No rule takes it: the default way → {exit}": "맞는 규칙이 없어 기본 경로로 갑니다 → {exit}",
+ "Not checked here (GeoIP / GeoSite data): {rules}. If one of them matches, it goes there instead": "여기서 확인하지 못함(GeoIP / GeoSite 데이터): {rules}. 이 중 하나가 맞으면 그쪽으로 갑니다",
+ "A site name is not looked up here: rules by IP address are checked only with an address": "여기서는 사이트 이름을 조회하지 않습니다: IP 주소 규칙은 주소를 넣었을 때만 확인합니다"
 }

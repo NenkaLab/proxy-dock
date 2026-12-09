@@ -1470,5 +1470,18 @@
  "Inserted snippet '{name}'": "已插入片段“{name}”",
  "Could not save the snippets": "无法保存片段",
  "Snippet": "片段",
- "{n} more": "另外 {n} 个"
+ "{n} more": "另外 {n} 个",
+ "Test rules": "测试规则",
+ "Card": "卡片",
+ "Site or address": "网站或地址",
+ "Port": "端口",
+ "Program (optional)": "程序（可选）",
+ "Client address (optional)": "客户端地址（可选）",
+ "Test": "测试",
+ "No cards yet": "还没有卡片",
+ "Type a site name or an address": "请输入网站名称或地址",
+ "Rule '{rule}' takes it → {exit}": "规则“{rule}”接收 → {exit}",
+ "No rule takes it: the default way → {exit}": "没有匹配的规则，走默认路径 → {exit}",
+ "Not checked here (GeoIP / GeoSite data): {rules}. If one of them matches, it goes there instead": "此处无法检查（GeoIP / GeoSite 数据）：{rules}。若其中之一匹配，则改走那里",
+ "A site name is not looked up here: rules by IP address are checked only with an address": "此处不解析网站名称：IP 地址规则仅在输入地址时检查"
 }

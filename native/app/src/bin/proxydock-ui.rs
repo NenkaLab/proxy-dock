@@ -3537,6 +3537,18 @@ fn labels(app: &App) {
         t.set_snippet_delete(tr("Delete a snippet").into());
     }
     {
+        let r = app.global::<RuleTest>();
+        r.set_t_title(tr("Test rules").into());
+        r.set_t_card(tr("Card").into());
+        r.set_t_host(tr("Site or address").into());
+        r.set_t_port(tr("Port").into());
+        r.set_t_process(tr("Program (optional)").into());
+        r.set_t_source(tr("Client address (optional)").into());
+        r.set_t_run(tr("Test").into());
+        r.set_t_close(tr("Close").into());
+        r.set_t_none(tr("No cards yet").into());
+    }
+    {
         let u = app.global::<UiText>();
         u.set_more(tr("More options").into());
         u.set_show(tr("Show").into());
@@ -4443,9 +4455,13 @@ fn main() -> Result<(), slint::PlatformError> {
             app.on_link_cancelled(put_back);
         }
     }
-    if let Some(p) = std::env::var("PROXYDOCK_PAGE").ok().and_then(|p| p.parse::<i32>().ok()) {
-        // (0: the window's default page, which is home)
-        app.set_page(if p == 0 { 10 } else { p });
+    if let Ok(p) = std::env::var("PROXYDOCK_PAGE") {
+        // (0: the window's default page, which is home; "canvas" for the canvas, page 0)
+        match p.parse::<i32>() {
+            Ok(n) => app.set_page(if n == 0 { 10 } else { n }),
+            Err(_) if p == "canvas" => app.set_page(0),
+            Err(_) => {}
+        }
     }
     labels(&app);
     // debug builds (screenshots without clicking): PROXYDOCK_SETTINGS_CAT=<n> picks a settings category,
@@ -5106,6 +5122,23 @@ fn main() -> Result<(), slint::PlatformError> {
                 send_s(json!({"cmd": "snippet_save", "keys": keys}));
             }
         });
+        // the rule tester: the cards to choose from when it opens; its answer lights the way; closing clears it
+        {
+            let rt = app.global::<RuleTest>();
+            let (models_r, send_r, weak_r) = (models.clone(), send.clone(), app.as_weak());
+            rt.on_run(move || {
+                let Some(a) = weak_r.upgrade() else { return };
+                let t = a.global::<RuleTest>();
+                let Some(card) = models_r.cards.row_data(t.get_card().max(0) as usize) else { return };
+                send_r(json!({"cmd": "rule_test", "card": card.id.as_str(), "host": t.get_host().as_str(),
+                    "port": t.get_port().as_str(), "process": t.get_process().as_str(), "source": t.get_source().as_str()}));
+            });
+            let models_c = models.clone();
+            rt.on_closed(move || {
+                ROUTE_SEQ.with(|n| n.set(n.get() + 1));
+                set_route(&models_c, None);
+            });
+        }
         let send_d = send.clone();
         app.on_snippet_delete(move |i| {
             send_d(json!({"cmd": "snippet_delete", "index": i.parse::<u64>().unwrap_or(u64::MAX)}))
@@ -5868,6 +5901,18 @@ fn main() -> Result<(), slint::PlatformError> {
                             "snippets" => app.global::<CanvasText>().set_snippets(snippet_leaves(&v["list"])),
                             "latency" => show_latency(&app, &m, &v["latency"]),
                             "route" => show_route(&app, &m, &v),
+                            "rule_test" => {
+                                app.global::<RuleTest>().set_result(v["text"].as_str().unwrap_or("").into());
+                                let ways: std::collections::HashSet<usize> = v["links"]
+                                    .as_array()
+                                    .into_iter()
+                                    .flatten()
+                                    .filter_map(|l| l.as_u64())
+                                    .map(|l| l as usize)
+                                    .collect();
+                                ROUTE_SEQ.with(|n| n.set(n.get() + 1));
+                                set_route(&m, (!ways.is_empty()).then_some(&ways));
+                            }
                             "settings" => show_settings(&app, &v["settings"]),
                             "bypass_consent" => open_bypass_consent(&app, &v),
                             "language" => {
@@ -6539,6 +6584,13 @@ fn conn_sites(app: &App, v: &Value) {
 
 /// the running cards in the choice box (kept on the same card)
 fn conn_cards(app: &App, m: &Models) {
+    // (the rule tester chooses among all the cards, in the list's order)
+    let rt = app.global::<RuleTest>();
+    let all: Vec<SharedString> = m.cards.iter().map(|r| r.name.clone()).collect();
+    if rt.get_cards().iter().collect::<Vec<_>>() != all {
+        rt.set_cards(ModelRc::new(VecModel::from(all)));
+        rt.set_card(0);
+    }
     let c = app.global::<Conn>();
     let running: Vec<(String, String)> =
         m.cards.iter().filter(|r| r.state == "running").map(|r| (r.id.to_string(), r.name.to_string())).collect();

@@ -3784,6 +3784,7 @@ impl Controller {
                 self.run_backups(what == "logs", what == "settings", true);
             }
             "route_of" => self.route_of(n, id, v["message"].as_str().unwrap_or("")),
+            "rule_test" => self.rule_test(n, v),
             // the log page's Clear: one card's lines ("" = all of them) are forgotten
             "log_clear" => {
                 if id.is_empty() {
@@ -4518,6 +4519,60 @@ impl Controller {
 impl Controller {
     /// The canvas links a logged connection of card `id` went along (answered to the asking window only):
     /// the exit from the engine's recent connections, or the card's only exit.
+    /// The rule tester: which way a card would send a site / address (port, program, client), as text, and that
+    /// way's links lit on the canvas
+    fn rule_test(&mut self, client: u64, v: &Value) {
+        use proxydock_core::ruletest;
+        let card = v["card"].as_str().unwrap_or("");
+        let Some(p) = self.proxies.iter().find(|p| p["id"] == json!(card)) else { return };
+        let host = v["host"].as_str().unwrap_or("").trim().to_string();
+        if host.is_empty() {
+            self.send_to(
+                client,
+                &json!({"ev": "rule_test", "text": tr("Type a site name or an address"), "links": []}),
+            );
+            return;
+        }
+        let q = ruletest::Query {
+            host: host.clone(),
+            port: v["port"].as_str().and_then(|s| s.trim().parse().ok()).unwrap_or(443),
+            process: v["process"].as_str().unwrap_or("").trim().to_string(),
+            source: v["source"].as_str().and_then(|s| s.trim().parse().ok()),
+        };
+        let o = ruletest::test(p, &q);
+        let mut lines = vec![];
+        let exit = o.block.as_deref().map(|b| self.graph_node_name(b)).unwrap_or_else(|| "?".into());
+        lines.push(match &o.rule {
+            Some(r) => tr("Rule '{rule}' takes it → {exit}").replace("{rule}", r).replace("{exit}", &exit),
+            None => tr("No rule takes it: the default way → {exit}").replace("{exit}", &exit),
+        });
+        if !o.unknown.is_empty() {
+            lines.push(
+                tr("Not checked here (GeoIP / GeoSite data): {rules}. If one of them matches, it goes there instead")
+                    .replace("{rules}", &o.unknown.join(", ")),
+            );
+        }
+        if q.host.parse::<std::net::IpAddr>().is_err()
+            && p["routes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|r| r.to_string().contains("ip_cidr") || r.to_string().contains("ip_private"))
+        {
+            lines.push(tr("A site name is not looked up here: rules by IP address are checked only with an address"));
+        }
+        let links: Vec<usize> = o
+            .block
+            .map(|b| (card.to_string(), b, o.rule.is_some()))
+            .and_then(|w| self.view.paths.get(&w).cloned())
+            .unwrap_or_default();
+        self.send_to(
+            client,
+            &json!({"ev": "rule_test", "text": lines.join("
+"), "links": links}),
+        );
+    }
+
     fn route_of(&mut self, client: u64, id: &str, message: &str) {
         let ways: Vec<(String, bool)> = self
             .view

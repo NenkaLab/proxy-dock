@@ -1782,5 +1782,18 @@
  "Inserted snippet '{name}'": "Baustein „{name}“ eingefügt",
  "Could not save the snippets": "Die Bausteine können nicht gespeichert werden",
  "Snippet": "Baustein",
- "{n} more": "{n} weitere"
+ "{n} more": "{n} weitere",
+ "Test rules": "Regeln testen",
+ "Card": "Karte",
+ "Site or address": "Seite oder Adresse",
+ "Port": "Port",
+ "Program (optional)": "Programm (optional)",
+ "Client address (optional)": "Client-Adresse (optional)",
+ "Test": "Testen",
+ "No cards yet": "Noch keine Karten",
+ "Type a site name or an address": "Seitenname oder Adresse eingeben",
+ "Rule '{rule}' takes it → {exit}": "Regel „{rule}“ nimmt es → {exit}",
+ "No rule takes it: the default way → {exit}": "Keine Regel passt: der Standardweg → {exit}",
+ "Not checked here (GeoIP / GeoSite data): {rules}. If one of them matches, it goes there instead": "Hier nicht geprüft (GeoIP-/GeoSite-Daten): {rules}. Passt eine davon, geht es stattdessen dorthin",
+ "A site name is not looked up here: rules by IP address are checked only with an address": "Ein Seitenname wird hier nicht aufgelöst: Regeln nach IP-Adresse werden nur mit einer Adresse geprüft"
 }

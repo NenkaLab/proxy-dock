@@ -1409,3 +1409,38 @@ fn snippets_are_saved_inserted_and_deleted() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// the rule tester: the rule that takes a site, the default way otherwise, and the links of that way
+#[test]
+fn rule_tester_finds_the_way() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-rt-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({"version": 3, "global": {}, "graph": {
+        "inbounds": [{"id": "a1", "name": "web", "target": "r",
+            "inbound": {"type": "socks5", "host": "127.0.0.1", "port": 1080}}],
+        "routers": [{"id": "r", "name": "R", "default": "d",
+            "rules": [{"id": "q", "name": "Work", "match": {"domain_suffix": ["corp.example"]}, "target": "w"}]}],
+        "outbounds": [{"id": "w", "name": "WorkExit", "outbound": {"type": "direct"}},
+                      {"id": "d", "name": "Home", "outbound": {"type": "direct"}}],
+    }});
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let ask = |w: &mut _, host: &str| {
+        ipc::send(w, &json!({"cmd": "rule_test", "card": "a1", "host": host, "port": "443"})).unwrap();
+        expect(&rx, 5, |v| v["ev"] == "rule_test").expect("answer")
+    };
+    let a = ask(&mut w, "git.corp.example");
+    assert!(a["text"].as_str().unwrap().contains("WorkExit"), "{a}");
+    assert!(!a["links"].as_array().unwrap().is_empty(), "the way is lit");
+    let b = ask(&mut w, "example.org");
+    assert!(b["text"].as_str().unwrap().contains("Home"), "{b}");
+    assert_ne!(a["links"], b["links"]);
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}
