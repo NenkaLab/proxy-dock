@@ -1507,5 +1507,15 @@
  "All methods": "すべてのメソッド",
  "Request method": "リクエストメソッド",
  "Detect site names": "サイト名を検出",
- "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "各接続の先頭（TLS、HTTP、QUIC）からサイト名を読み取り、IP アドレスで接続するアプリにもドメインルールと許可ドメインが効くようにします"
+ "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "各接続の先頭（TLS、HTTP、QUIC）からサイト名を読み取り、IP アドレスで接続するアプリにもドメインルールと許可ドメインが効くようにします",
+ "Split TLS handshake": "TLS ハンドシェイクを分割",
+ "Splits the first TLS message so filters that read the site name in it miss it. Slightly slower to connect. Try TCP segments first": "最初の TLS メッセージを分割し、その中のサイト名を読むフィルターに見逃させます。接続が少し遅くなります。まず TCP セグメントを試してください",
+ "TCP segments": "TCP セグメント",
+ "TLS records": "TLS レコード",
+ "Both": "両方",
+ "Encrypted Client Hello (ECH)": "ECH (Encrypted Client Hello)",
+ "Hides the site name in the TLS handshake. The server must support it. Empty config = look it up in the server name's DNS HTTPS record": "TLS ハンドシェイク内のサイト名を隠します。サーバーの対応が必要です。設定が空なら、サーバー名の DNS HTTPS レコードから取得します",
+ "ECH config": "ECH 設定",
+ "base64 or PEM (-----BEGIN ECH CONFIGS-----)": "base64 または PEM（-----BEGIN ECH CONFIGS-----）",
+ "Invalid ECH config: paste it as base64 or PEM": "ECH 設定が正しくありません：base64 か PEM で貼り付けてください"
 }

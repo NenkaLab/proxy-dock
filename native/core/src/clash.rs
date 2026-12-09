@@ -378,6 +378,12 @@ fn tls(p: &Y, sni_key: &str) -> Fields {
     if !fp.is_empty() {
         out.insert("fingerprint".into(), json!(fp));
     }
+    if let Some(ech) = dict(p.get("ech-opts"))
+        && b(ech.get("enable"))
+    {
+        out.insert("ech".into(), json!(true));
+        out.insert("ech_config".into(), json!(s(ech.get("config"))));
+    }
     out
 }
 

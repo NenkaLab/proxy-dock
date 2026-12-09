@@ -141,6 +141,7 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 - **Via** : la propre connexion de cette sortie passe par une autre sortie (une chaîne). Vous pouvez aussi la relier sur le canevas.
 - **Interface réseau** : sortir par une carte réseau précise (Tailscale, WireGuard, une application VPN, Wi-Fi...) sans changer les routes du PC. Choisissez **Ligne directe** pour sortir par une machine virtuelle (voir l'onglet **Ligne directe**).
 - **SNI** : **Détecter depuis le serveur** lit le certificat du serveur, remplit le SNI et affiche son empreinte SHA-256. Utile en se connectant par IP ou à des serveurs qui vérifient le nom (comme le Hysteria2 officiel).
+- **Fractionner la poignée de main TLS** (segments TCP / enregistrements TLS / les deux) et **ECH** (Encrypted Client Hello) : cachent aux filtres le nom du site dans la poignée de main TLS. ECH demande un serveur compatible ; sans configuration, elle est cherchée dans le DNS. Pas avec REALITY ; le fractionnement ne s'applique pas à QUIC (Hysteria, TUIC).
 - **Épingler l'empreinte du certificat** : seul un certificat avec cette empreinte est accepté. Pour un serveur à certificat autosigné, désactivez la vérification et épinglez l'empreinte.
 - **Vérifier la connexion** : se connecte à un site HTTPS via cette sortie avec les réglages actuels non enregistrés.
 

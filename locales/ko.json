@@ -1564,5 +1564,15 @@
  "All methods": "모든 메서드",
  "Request method": "요청 메서드",
  "Detect site names": "사이트 이름 알아내기",
- "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "연결 첫 부분(TLS, HTTP, QUIC)에서 사이트 이름을 읽어, IP 주소로 접속하는 앱에도 도메인 규칙과 허용 도메인이 적용되게 합니다"
+ "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "연결 첫 부분(TLS, HTTP, QUIC)에서 사이트 이름을 읽어, IP 주소로 접속하는 앱에도 도메인 규칙과 허용 도메인이 적용되게 합니다",
+ "Split TLS handshake": "TLS 핸드셰이크 나누기",
+ "Splits the first TLS message so filters that read the site name in it miss it. Slightly slower to connect. Try TCP segments first": "첫 TLS 메시지를 나눠, 그 안의 사이트 이름을 읽는 필터가 놓치게 합니다. 연결이 조금 느려집니다. TCP 조각부터 써 보세요",
+ "TCP segments": "TCP 조각",
+ "TLS records": "TLS 레코드",
+ "Both": "둘 다",
+ "Encrypted Client Hello (ECH)": "ECH (Encrypted Client Hello)",
+ "Hides the site name in the TLS handshake. The server must support it. Empty config = look it up in the server name's DNS HTTPS record": "TLS 핸드셰이크의 사이트 이름을 숨깁니다. 서버가 지원해야 합니다. 설정이 비어 있으면 서버 이름의 DNS HTTPS 레코드에서 찾습니다",
+ "ECH config": "ECH 설정",
+ "base64 or PEM (-----BEGIN ECH CONFIGS-----)": "base64 또는 PEM (-----BEGIN ECH CONFIGS-----)",
+ "Invalid ECH config: paste it as base64 or PEM": "ECH 설정이 올바르지 않습니다: base64나 PEM으로 붙여 넣으세요"
 }

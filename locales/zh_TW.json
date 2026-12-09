@@ -1534,5 +1534,15 @@
  "All methods": "所有方法",
  "Request method": "要求方法",
  "Detect site names": "辨識網站名稱",
- "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "從每個連線的開頭（TLS、HTTP、QUIC）讀取網站名稱，讓以 IP 位址連線的應用程式也能套用網域規則與允許的網域"
+ "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "從每個連線的開頭（TLS、HTTP、QUIC）讀取網站名稱，讓以 IP 位址連線的應用程式也能套用網域規則與允許的網域",
+ "Split TLS handshake": "拆分 TLS 交握",
+ "Splits the first TLS message so filters that read the site name in it miss it. Slightly slower to connect. Try TCP segments first": "拆分第一則 TLS 訊息，讓讀取其中網站名稱的過濾器漏掉它。連線會稍慢。請先試 TCP 分段",
+ "TCP segments": "TCP 分段",
+ "TLS records": "TLS 記錄",
+ "Both": "兩者",
+ "Encrypted Client Hello (ECH)": "ECH（Encrypted Client Hello）",
+ "Hides the site name in the TLS handshake. The server must support it. Empty config = look it up in the server name's DNS HTTPS record": "隱藏 TLS 交握中的網站名稱。需要伺服器支援。設定留空則從伺服器名稱的 DNS HTTPS 記錄查詢",
+ "ECH config": "ECH 設定",
+ "base64 or PEM (-----BEGIN ECH CONFIGS-----)": "base64 或 PEM（-----BEGIN ECH CONFIGS-----）",
+ "Invalid ECH config: paste it as base64 or PEM": "ECH 設定無效：請以 base64 或 PEM 貼上"
 }

@@ -281,6 +281,11 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
             if ["trojan", "anytls", "tuic"].contains(&t) && s(ob, "password").is_empty() {
                 errs.push(tr("Enter the password"));
             }
+            if ob["ech"] == Value::Bool(true)
+                && let Err(e) = crate::singbox::compile::ech_config_lines(s(ob, "ech_config"))
+            {
+                errs.push(e.to_string());
+            }
             if t == "vless" {
                 if !["none", "tls", "reality"].contains(&s(ob, "security")) {
                     errs.push(tr("Choose the VLESS security (none, TLS or REALITY)"));

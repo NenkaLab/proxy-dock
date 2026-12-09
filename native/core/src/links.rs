@@ -93,6 +93,12 @@ fn tls_fields(q: &HashMap<String, String>) -> Fields {
     if let Some(fp) = q.get("fp") {
         out.insert("fingerprint".into(), json!(fp));
     }
+    // ECH: a config list in base64, or something else (a DNS name to ask): then the server name's own record
+    if let Some(ech) = get("ech") {
+        out.insert("ech".into(), json!(true));
+        let config = if crate::singbox::compile::ech_config_lines(ech).is_ok() { ech.as_str() } else { "" };
+        out.insert("ech_config".into(), json!(config));
+    }
     out
 }
 
@@ -363,6 +369,15 @@ fn vmess(link: &str) -> Result<(Fields, String), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ech_in_links() {
+        let (ob, _) = parse("trojan://pw@s.example:443?sni=s.example&ech=AEX%2BDQBBpQAgACCAAQABAAEAAQAB#a").unwrap();
+        assert_eq!((ob["ech"].clone(), ob["ech_config"].clone()), (json!(true), json!("AEX+DQBBpQAgACCAAQABAAEAAQAB")));
+        let (ob, _) =
+            parse("trojan://pw@s.example:443?ech=cloudflare-ech.com%2Bhttps%3A%2F%2F1.1.1.1%2Fdns-query#a").unwrap();
+        assert_eq!((ob["ech"].clone(), ob["ech_config"].clone()), (json!(true), json!("")));
+    }
 
     #[test]
     fn hysteria_v1_links() {

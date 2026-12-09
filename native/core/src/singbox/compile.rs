@@ -420,7 +420,41 @@ fn tls(ob: &Value) -> R<Value> {
     if let (Some(pin), true) = (opt(ob, "pin_sha256"), kind == "https" || kind == "hysteria2") {
         t["certificate_sha256"] = json!([pin_base64(st(pin))?]);
     }
+    let reality = kind == "vless" && ob.get("security") == Some(&json!("reality"));
+    // splitting the ClientHello (into TCP segments, TLS records or both) gets past filters that read the name in it
+    let quic = matches!(kind, "hysteria2" | "hysteria" | "tuic");
+    match ob.get("tls_fragment").and_then(Value::as_str).unwrap_or("") {
+        _ if quic || reality => {}
+        "packet" => t["fragment"] = json!(true),
+        "record" => t["record_fragment"] = json!(true),
+        "both" => {
+            t["fragment"] = json!(true);
+            t["record_fragment"] = json!(true);
+        }
+        _ => {}
+    }
+    // Encrypted Client Hello: the config as given, or (empty) from the server name's DNS HTTPS record
+    if ob.get("ech").is_some_and(truthy) && !reality {
+        let lines = ech_config_lines(ob.get("ech_config").and_then(Value::as_str).unwrap_or(""))?;
+        t["ech"] = if lines.is_empty() { json!({"enabled": true}) } else { json!({"enabled": true, "config": lines}) };
+    }
     Ok(t)
+}
+
+/// an ECH config as sing-box wants it (PEM lines) from PEM or the bare base64 that links and Clash carry;
+/// empty: none (asked from DNS)
+pub fn ech_config_lines(raw: &str) -> R<Vec<String>> {
+    use base64::Engine;
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(vec![]);
+    }
+    let body: String = raw.lines().map(str::trim).filter(|l| !l.starts_with("-----")).collect();
+    let ok = base64::engine::general_purpose::STANDARD.decode(&body).is_ok_and(|b| b.len() > 4);
+    if !ok || (raw.contains("-----") && !raw.contains("-----BEGIN ECH CONFIGS-----")) {
+        return Err(BuildError::Unsupported(tr("Invalid ECH config: paste it as base64 or PEM")));
+    }
+    Ok(vec!["-----BEGIN ECH CONFIGS-----".into(), body, "-----END ECH CONFIGS-----".into()])
 }
 
 /// ProxyDock's pin_sha256 (hex SHA-256 of the whole DER certificate, colons allowed, as in Hysteria2 share links)
@@ -1662,6 +1696,34 @@ mod shadowtls_and_hysteria1_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tls_fragment_and_ech() {
+        let ob = |v: Value| Value::Object(crate::config::validate_outbound(&v));
+        let base = json!({"type": "trojan", "host": "s.example", "port": 443, "password": "p"});
+        let mut o = base.clone();
+        o["tls_fragment"] = json!("both");
+        o["ech"] = json!(true);
+        let t = tls_full(&ob(o.clone()), None).unwrap();
+        assert_eq!((t["fragment"].clone(), t["record_fragment"].clone()), (json!(true), json!(true)));
+        assert_eq!(t["ech"], json!({"enabled": true}));
+        // a bare base64 config becomes PEM lines; anything else is refused
+        o["ech_config"] = json!("AEX+DQBBpQAgACCAAQABAAEAAQAB");
+        let t = tls_full(&ob(o.clone()), None).unwrap();
+        assert_eq!(t["ech"]["config"][1], json!("AEX+DQBBpQAgACCAAQABAAEAAQAB"));
+        assert_eq!(t["ech"]["config"][0], json!("-----BEGIN ECH CONFIGS-----"));
+        o["ech_config"] = json!("not base64!");
+        assert!(tls_full(&ob(o.clone()), None).is_err());
+        // not over QUIC, not with REALITY
+        let hy2 = ob(json!({"type": "hysteria2", "host": "h", "port": 1, "tls_fragment": "packet"}));
+        assert!(tls(&hy2).unwrap().get("fragment").is_none());
+        let reality = ob(json!({"type": "vless", "security": "reality", "tls_fragment": "record", "ech": true}));
+        let t = tls(&reality).unwrap();
+        assert!(t.get("record_fragment").is_none() && t.get("ech").is_none());
+        // off by default
+        let t = tls(&ob(base)).unwrap();
+        assert!(t.get("fragment").is_none() && t.get("ech").is_none());
+    }
 
     #[test]
     fn block_exits_refuse_drop_or_answer() {

@@ -1507,5 +1507,15 @@
  "All methods": "Toutes les méthodes",
  "Request method": "Méthode de requête",
  "Detect site names": "Détecter le nom des sites",
- "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "Lit le nom du site au début de chaque connexion (TLS, HTTP, QUIC) pour que les règles de domaine et les domaines autorisés s'appliquent aussi aux applications qui se connectent par adresse IP"
+ "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "Lit le nom du site au début de chaque connexion (TLS, HTTP, QUIC) pour que les règles de domaine et les domaines autorisés s'appliquent aussi aux applications qui se connectent par adresse IP",
+ "Split TLS handshake": "Fractionner la poignée de main TLS",
+ "Splits the first TLS message so filters that read the site name in it miss it. Slightly slower to connect. Try TCP segments first": "Fractionne le premier message TLS pour que les filtres qui y lisent le nom du site le manquent. Connexion un peu plus lente. Essayez d'abord les segments TCP",
+ "TCP segments": "Segments TCP",
+ "TLS records": "Enregistrements TLS",
+ "Both": "Les deux",
+ "Encrypted Client Hello (ECH)": "Encrypted Client Hello (ECH)",
+ "Hides the site name in the TLS handshake. The server must support it. Empty config = look it up in the server name's DNS HTTPS record": "Masque le nom du site dans la poignée de main TLS. Le serveur doit le prendre en charge. Configuration vide = recherchée dans l'enregistrement DNS HTTPS du nom du serveur",
+ "ECH config": "Configuration ECH",
+ "base64 or PEM (-----BEGIN ECH CONFIGS-----)": "base64 ou PEM (-----BEGIN ECH CONFIGS-----)",
+ "Invalid ECH config: paste it as base64 or PEM": "Configuration ECH invalide : collez-la en base64 ou PEM"
 }

@@ -141,6 +141,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 - **A través de**: la propia conexión de esta salida pasa por otra salida (una cadena). También puedes unirla en el lienzo.
 - **Interfaz de red**: salir por una tarjeta de red concreta (Tailscale, WireGuard, una aplicación VPN, Wi-Fi...) sin cambiar las rutas del PC. Elige **Línea directa** para salir por una máquina virtual (consulta la pestaña **Línea directa**).
 - **SNI**: **Detectar desde el servidor** lee el certificado del servidor, rellena el SNI y muestra su huella SHA-256. Útil al conectar por IP o a servidores que comprueban el nombre (como el Hysteria2 oficial).
+- **Dividir el handshake TLS** (segmentos TCP / registros TLS / ambos) y **ECH** (Encrypted Client Hello): ocultan a los filtros el nombre del sitio en el handshake TLS. ECH necesita un servidor compatible; sin configuración se busca en el DNS. No con REALITY; la división no vale para QUIC (Hysteria, TUIC).
 - **Fijar la huella del certificado**: solo se acepta un certificado con esta huella. Para un servidor con certificado autofirmado, desactiva la verificación y fija la huella.
 - **Comprobar conexión**: se conecta a un sitio HTTPS a través de esta salida con los ajustes actuales sin guardar.
 

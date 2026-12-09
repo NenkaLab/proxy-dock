@@ -120,7 +120,7 @@ pub fn outbound_defaults() -> Map<String, Value> {
         "sub_url": "", "sub_servers": "", "sub_mode": "auto", "sub_selected": "", "sub_interval": 24,
         "sub_updated": 0, "sub_used": 0, "sub_total": 0, "sub_expire": 0, "sub_ua": "", "sub_test_url": "https://www.gstatic.com/generate_204",
         "group_mode": "auto", "group_test_url": "https://www.gstatic.com/generate_204", "group_interval": 180,
-        "group_tolerance": 50, "group_selected": "",
+        "group_tolerance": 50, "group_selected": "", "tls_fragment": "", "ech": false, "ech_config": "",
     }))
 }
 

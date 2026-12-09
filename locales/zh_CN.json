@@ -1378,5 +1378,15 @@
  "All methods": "所有方法",
  "Request method": "请求方法",
  "Detect site names": "识别网站名称",
- "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "从每个连接的开头（TLS、HTTP、QUIC）读取网站名称，使通过 IP 地址连接的应用也能应用域名规则和允许的域名"
+ "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "从每个连接的开头（TLS、HTTP、QUIC）读取网站名称，使通过 IP 地址连接的应用也能应用域名规则和允许的域名",
+ "Split TLS handshake": "拆分 TLS 握手",
+ "Splits the first TLS message so filters that read the site name in it miss it. Slightly slower to connect. Try TCP segments first": "拆分第一条 TLS 消息，让读取其中网站名称的过滤器漏掉它。连接会稍慢。请先试 TCP 分段",
+ "TCP segments": "TCP 分段",
+ "TLS records": "TLS 记录",
+ "Both": "两者",
+ "Encrypted Client Hello (ECH)": "ECH（Encrypted Client Hello）",
+ "Hides the site name in the TLS handshake. The server must support it. Empty config = look it up in the server name's DNS HTTPS record": "隐藏 TLS 握手中的网站名称。需要服务器支持。配置留空则从服务器名称的 DNS HTTPS 记录中查找",
+ "ECH config": "ECH 配置",
+ "base64 or PEM (-----BEGIN ECH CONFIGS-----)": "base64 或 PEM（-----BEGIN ECH CONFIGS-----）",
+ "Invalid ECH config: paste it as base64 or PEM": "ECH 配置无效：请以 base64 或 PEM 粘贴"
 }

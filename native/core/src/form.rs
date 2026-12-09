@@ -954,6 +954,35 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         json!(null),
         tls,
     ));
+    let reality = ot == "vless" && sec == "reality";
+    let quic = matches!(ot, "hysteria2" | "hysteria" | "tuic");
+    b.add(
+        "tls_fragment",
+        "Split TLS handshake",
+        "Splits the first TLS message so filters that read the site name in it miss it. Slightly slower to connect. Try TCP segments first",
+        choice(&[
+            ("", tr("Off")),
+            ("packet", tr("TCP segments")),
+            ("record", tr("TLS records")),
+            ("both", tr("Both")),
+        ]),
+        tls && !quic && !reality,
+    );
+    b.add(
+        "ech",
+        "Encrypted Client Hello (ECH)",
+        "Hides the site name in the TLS handshake. The server must support it. Empty config = look it up in the server name's DNS HTTPS record",
+        Kind::Bool,
+        tls && !reality,
+    )
+    .rerender = true;
+    b.add(
+        "ech_config",
+        "ECH config",
+        "base64 or PEM (-----BEGIN ECH CONFIGS-----)",
+        Kind::Text,
+        tls && !reality && ob["ech"] == json!(true),
+    );
     b.add(
         "pin_sha256",
         "Pin certificate fingerprint",
