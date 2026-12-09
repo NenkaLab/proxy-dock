@@ -1576,5 +1576,18 @@
  "Address sites see": "サイトから見えるアドレス",
  "No DNS server was seen (the names were not looked up)": "DNS サーバーは見えませんでした（名前の検索がありませんでした）",
  "DNS servers that look names up": "名前を検索する DNS サーバー",
- "Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice": "一部の DNS サーバーが出口と別の国にあります: 訪れるサイトがそこで見え、位置を見るサイトに気付かれることがあります"
+ "Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice": "一部の DNS サーバーが出口と別の国にあります: 訪れるサイトがそこで見え、位置を見るサイトに気付かれることがあります",
+ "Multiplex": "マルチプレックス",
+ "Carries many connections inside a few to the server: fewer handshakes, faster page loads. The server must have the same multiplex on": "複数の接続をサーバーへの少数の接続にまとめて運びます: ハンドシェイクが減り、ページが速く開きます。サーバーでも同じマルチプレックスが有効である必要があります",
+ "Connections at most": "最大接続数",
+ "0 = automatic": "0 = 自動",
+ "Padding": "パディング",
+ "Hides the size of the traffic (the server must allow it)": "通信量の大きさを隠します（サーバーが許可している必要があります）",
+ "TCP Brutal · upload / download Mbps": "TCP Brutal · アップロード / ダウンロード Mbps",
+ "Sends at a fixed speed whatever the losses, for lines that drop packets. Set both to your line's real speeds; 0 = off. The server needs the Brutal kernel module (Linux)": "損失に関係なく一定の速度で送ります。パケットが落ちやすい回線向けです。両方を回線の実際の速度にしてください。0 = オフ。サーバーに Brutal カーネルモジュール（Linux）が必要です",
+ "Accept multiplex": "マルチプレックスを受け入れる",
+ "Clients may carry many connections inside one (smux, yamux, h2mux; TCP Brutal too)": "クライアントは複数の接続を 1 つにまとめられます（smux、yamux、h2mux、TCP Brutal も）",
+ "Unsupported multiplex: {value}": "未対応のマルチプレックス: {value}",
+ "Multiplex does not work with a VLESS flow (Vision): turn one off": "マルチプレックスは VLESS flow（Vision）と併用できません: どちらかをオフにしてください",
+ "TCP Brutal needs both speeds": "TCP Brutal には両方の速度が必要です"
 }

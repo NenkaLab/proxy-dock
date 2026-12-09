@@ -145,6 +145,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 - **Network interface**: leave through a specific network card (Tailscale, WireGuard, a VPN app, Wi-Fi...) without changing the PC's routes. Pick **Direct line** to go out through a VM (see the **Direct line** tab).
 - **SNI**: **Detect from server** reads the server's certificate, fills in the SNI and shows its SHA-256 fingerprint. Useful when connecting by IP or to servers that check the name (such as the official Hysteria2).
 - **Split TLS handshake** (TCP segments / TLS records / both) and **ECH** (Encrypted Client Hello): hide the site name in the TLS handshake from filters. ECH needs a server that supports it; with no config it is looked up in DNS. Not for REALITY; splitting is not for QUIC (Hysteria, TUIC).
+- **Multiplex** (Shadowsocks, Trojan, VMess, VLESS without Vision): h2mux, smux or yamux carries many connections in a few, with padding and **TCP Brutal** (fixed upload / download speed for lossy lines). The server must have it on: a ProxyDock Shadowsocks server card has "Accept multiplex". Clash `smux` is read.
 - **Pin certificate fingerprint**: only a certificate with this fingerprint is accepted. For a server with a self-signed certificate, turn verification off and pin the fingerprint.
 - **Check connection**: connects to an HTTPS site through this exit using the current, unsaved settings.
 

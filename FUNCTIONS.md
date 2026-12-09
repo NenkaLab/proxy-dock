@@ -87,6 +87,7 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
   그대로). 또는 **회선 직결 VM**(5장)으로 내보냄.
 - **SNI 서버에서 감지**: 서버 인증서를 읽어 SNI를 채우고 SHA-256 지문을 보여 줌(TCP TLS와 QUIC 모두).
 - **TLS 핸드셰이크 나누기·ECH**: 첫 TLS 메시지를 TCP 조각 / TLS 레코드 / 둘 다로 나누거나(QUIC 제외), ECH로 사이트 이름을 숨김(설정이 없으면 DNS HTTPS 레코드에서 찾음, REALITY 제외). 공유 링크 `ech=`·Clash `ech-opts`도 읽음.
+- **멀티플렉스**(SS·Trojan·VMess·VLESS, Vision과 함께 불가): h2mux/smux/yamux, 최대 연결 수, 패딩, TCP Brutal 업/다운 Mbps(둘 다 필요). ProxyDock SS 서버 카드 "멀티플렉스 받기"(`mux_accept`). Clash `smux` 가져오기.
 - **연결 확인**: 저장하지 않은 지금 설정으로 이 출구를 거쳐 HTTPS 사이트에 접속해 봄.
 - **지연 시간 측정**: 캔버스에 지연 시간 배지 표시(선택한 블록 또는 전체).
 - **다운로드 속도 측정**: 출구 블록 메뉴에서. 임시 카드로 큰 파일을 최대 10초·25MB 내려받아 배지에 `↓ 85 Mbps`. 한 번에 하나. 주소는 설정 "속도 측정 주소"(비우면 Cloudflare).

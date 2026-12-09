@@ -561,6 +561,13 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
         it == "shadowsocks",
     );
     b.push(field("gen.inbound.ss_password", "Generate", "", Kind::Button, json!(null), it == "shadowsocks"));
+    b.add(
+        "mux_accept",
+        "Accept multiplex",
+        "Clients may carry many connections inside one (smux, yamux, h2mux; TCP Brutal too)",
+        Kind::Bool,
+        it == "shadowsocks",
+    );
     b.add("hy2_password", "Hysteria2 password", "At least 8 characters", Kind::Secret, it == "hysteria2");
     b.push(field("gen.inbound.hy2_password", "Generate", "", Kind::Button, json!(null), it == "hysteria2"));
     b.add(
@@ -1048,6 +1055,32 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     )
     .rerender = true;
     b.add("ss_plugin_opts", "", "", Kind::Text, ot == "shadowsocks" && !st("ss_plugin").is_empty());
+    // multiplex (sing-box's; the server must have it on too)
+    let mux_ok = crate::singbox::compile::MUX_TYPES.contains(&ot);
+    let mux_on = mux_ok && !st("mux").is_empty();
+    b.add(
+        "mux",
+        "Multiplex",
+        "Carries many connections inside a few to the server: fewer handshakes, faster page loads. The server must have the same multiplex on",
+        choice(&[
+            ("", tr("Off")),
+            ("h2mux", "h2mux".into()),
+            ("smux", "smux".into()),
+            ("yamux", "yamux".into()),
+        ]),
+        mux_ok,
+    )
+    .rerender = true;
+    b.add("mux_max_conns", "Connections at most", "0 = automatic", Kind::Int { min: 0, max: 64 }, mux_on);
+    b.add("mux_padding", "Padding", "Hides the size of the traffic (the server must allow it)", Kind::Bool, mux_on);
+    b.add(
+        "mux_brutal_up",
+        "TCP Brutal · upload / download Mbps",
+        "Sends at a fixed speed whatever the losses, for lines that drop packets. Set both to your line's real speeds; 0 = off. The server needs the Brutal kernel module (Linux)",
+        Kind::Int { min: 0, max: 100000 },
+        mux_on,
+    );
+    b.add("mux_brutal_down", "", "", Kind::Int { min: 0, max: 100000 }, mux_on);
     // (Hysteria 1 uses the same fields: its auth string, its obfs password, its speeds)
     let hy1 = ot == "hysteria";
     let hy = hy1 || ot == "hysteria2";

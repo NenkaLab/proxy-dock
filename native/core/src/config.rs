@@ -112,6 +112,8 @@ pub fn inbound_defaults() -> Map<String, Value> {
         "sniff": false,
         // a PAC file on this port while the card runs (0 = none; HTTP, Mixed and SOCKS5 cards)
         "pac_port": 0,
+        // a Shadowsocks server: accept clients' multiplex (smux / yamux / h2mux, and TCP Brutal)
+        "mux_accept": false,
     }))
 }
 
@@ -132,6 +134,9 @@ pub fn outbound_defaults() -> Map<String, Value> {
         "group_tolerance": 50, "group_selected": "", "tls_fragment": "", "ech": false, "ech_config": "",
         // SSH: the private key (its text or a file path), its passphrase, and the server's host keys
         "ssh_private_key": "", "ssh_key_passphrase": "", "ssh_host_key": "",
+        // multiplexing many connections over a few (the server must support it): "" = off, smux, yamux, h2mux;
+        // how many connections at most (0 = sing-box's), padding, and TCP Brutal's speeds (0 = off)
+        "mux": "", "mux_max_conns": 0, "mux_padding": false, "mux_brutal_up": 0, "mux_brutal_down": 0,
     }))
 }
 

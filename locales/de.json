@@ -1759,5 +1759,18 @@
  "Address sites see": "Adresse, die Seiten sehen",
  "No DNS server was seen (the names were not looked up)": "Kein DNS-Server gesehen (die Namen wurden nicht nachgeschlagen)",
  "DNS servers that look names up": "DNS-Server, die Namen nachschlagen",
- "Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice": "Einige DNS-Server liegen in einem anderen Land als der Ausgang: dort sind die besuchten Seiten sichtbar, und standortbezogene Seiten können es bemerken"
+ "Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice": "Einige DNS-Server liegen in einem anderen Land als der Ausgang: dort sind die besuchten Seiten sichtbar, und standortbezogene Seiten können es bemerken",
+ "Multiplex": "Multiplex",
+ "Carries many connections inside a few to the server: fewer handshakes, faster page loads. The server must have the same multiplex on": "Trägt viele Verbindungen in wenigen zum Server: weniger Handshakes, schnellere Seiten. Der Server muss dasselbe Multiplex eingeschaltet haben",
+ "Connections at most": "Höchstens Verbindungen",
+ "0 = automatic": "0 = automatisch",
+ "Padding": "Padding",
+ "Hides the size of the traffic (the server must allow it)": "Verbirgt die Größe des Verkehrs (der Server muss es erlauben)",
+ "TCP Brutal · upload / download Mbps": "TCP Brutal · Upload / Download Mbps",
+ "Sends at a fixed speed whatever the losses, for lines that drop packets. Set both to your line's real speeds; 0 = off. The server needs the Brutal kernel module (Linux)": "Sendet unabhängig von Verlusten mit fester Geschwindigkeit, für Leitungen, die Pakete verlieren. Beide auf die echte Geschwindigkeit der Leitung setzen; 0 = aus. Der Server braucht das Brutal-Kernelmodul (Linux)",
+ "Accept multiplex": "Multiplex annehmen",
+ "Clients may carry many connections inside one (smux, yamux, h2mux; TCP Brutal too)": "Clients dürfen viele Verbindungen in einer tragen (smux, yamux, h2mux; auch TCP Brutal)",
+ "Unsupported multiplex: {value}": "Nicht unterstütztes Multiplex: {value}",
+ "Multiplex does not work with a VLESS flow (Vision): turn one off": "Multiplex geht nicht mit einem VLESS-Flow (Vision): eines ausschalten",
+ "TCP Brutal needs both speeds": "TCP Brutal braucht beide Geschwindigkeiten"
 }

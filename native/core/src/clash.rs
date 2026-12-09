@@ -487,7 +487,7 @@ fn one(p: &Y) -> Option<Fields> {
             Some(v) => v.py_int().map(|i| i.clamp(i64::MIN as i128, i64::MAX as i128) as i64),
         }
     };
-    Some(match t.as_str() {
+    let mut ob = match t.as_str() {
         "ss" => {
             let method = s(p.get("cipher")).to_lowercase();
             if !crate::checks::SS_METHODS.iter().any(|m| m.0 == method) {
@@ -667,7 +667,23 @@ fn one(p: &Y) -> Option<Fields> {
             ob
         }
         _ => return None,
-    })
+    };
+    // smux: {enabled, protocol, max-connections, padding, brutal-opts: {enabled, up, down}}
+    if let Some(m) = dict(p.get("smux")).filter(|m| b(m.get("enabled"))) {
+        let proto = s(m.get("protocol")).to_lowercase();
+        ob.insert("mux".into(), json!(if proto.is_empty() { "h2mux".to_string() } else { proto }));
+        ob.insert("mux_max_conns".into(), json!(m.get("max-connections").and_then(Y::py_int).unwrap_or(0) as i64));
+        ob.insert("mux_padding".into(), json!(b(m.get("padding"))));
+        if let Some(br) = dict(m.get("brutal-opts")).filter(|x| b(x.get("enabled"))) {
+            let mbps = |k: &str| {
+                let v = s(br.get(k));
+                v.trim_end_matches(|c: char| !c.is_ascii_digit()).trim().parse::<i64>().unwrap_or(0)
+            };
+            ob.insert("mux_brutal_up".into(), json!(mbps("up")));
+            ob.insert("mux_brutal_down".into(), json!(mbps("down")));
+        }
+    }
+    Some(ob)
 }
 
 /// `proxies(text)` -> ([(fields, name)], skipped), or an error if it is not a Clash file
@@ -694,6 +710,14 @@ pub fn proxies(text: &str) -> Result<(Vec<(Fields, String)>, usize), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn smux() {
+        let y = "proxies:\n  - {name: a, type: trojan, server: h, port: 443, password: p, smux: {enabled: true, protocol: smux, max-connections: 2, padding: true, brutal-opts: {enabled: true, up: 50 Mbps, down: 100}}}\n";
+        let ob = &proxies(y).unwrap().0[0].0;
+        assert_eq!((ob["mux"].as_str(), ob["mux_max_conns"].as_i64()), (Some("smux"), Some(2)));
+        assert_eq!((ob["mux_brutal_up"].as_i64(), ob["mux_brutal_down"].as_i64()), (Some(50), Some(100)));
+    }
 
     #[test]
     fn ssh_proxy() {

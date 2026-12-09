@@ -427,6 +427,62 @@ fn ssh_exit_starts_with_a_pasted_key() {
 }
 
 #[test]
+fn multiplex_between_two_cards() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let glob = config::validate_global(&json!({}));
+    let echo = echo_server();
+    let key = "Wz0hy6cymXGm7d8E5Pd4jxB3c8L6ytxFVCbmqaa5bz8=";
+    // a Shadowsocks server card that accepts multiplex, and a SOCKS card whose exit multiplexes to it
+    let (ss_port, socks_port) = (free_port(), free_port());
+    let server = card(
+        json!({"type": "shadowsocks", "host": "127.0.0.1", "port": ss_port, "ss_method": "2022-blake3-aes-256-gcm",
+            "ss_password": key, "mux_accept": true}),
+        json!({"type": "direct"}),
+    );
+    let client = card(
+        json!({"type": "socks5", "host": "127.0.0.1", "port": socks_port}),
+        json!({"type": "shadowsocks", "host": "127.0.0.1", "port": ss_port, "ss_method": "2022-blake3-aes-256-gcm",
+            "ss_password": key, "mux": "h2mux", "mux_max_conns": 1}),
+    );
+    assert_eq!(client["outbound"]["mux"], "h2mux");
+    let (dir1, dir2) = (temp_dir("muxs"), temp_dir("muxc"));
+    let (h1, _l1, _) = Log::hooks();
+    let (h2, _l2, _) = Log::hooks();
+    let mut s = Engine::start(&server, &glob, &env(&dir1), h1).expect("server");
+    let mut c = Engine::start(&client, &glob, &env(&dir2), h2).expect("client");
+    // several connections at once, all through one multiplexed one
+    let threads: Vec<_> = (0..4)
+        .map(|i| {
+            std::thread::spawn(move || {
+                let mut st = socks5_noauth(socks_port, echo).expect("socks");
+                let msg = format!("m{i}");
+                st.write_all(msg.as_bytes()).unwrap();
+                let mut got = vec![0u8; 6 + msg.len()];
+                st.read_exact(&mut got).unwrap();
+                assert_eq!(got, format!("echo: {msg}").into_bytes());
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().expect("echoed");
+    }
+    c.stop();
+    s.stop();
+    // TCP Brutal's settings are taken (it needs the server's kernel module to do anything)
+    let brutal = card(
+        json!({"type": "socks5", "host": "127.0.0.1", "port": free_port()}),
+        json!({"type": "shadowsocks", "host": "127.0.0.1", "port": ss_port, "ss_method": "2022-blake3-aes-256-gcm",
+            "ss_password": key, "mux": "smux", "mux_brutal_up": 50, "mux_brutal_down": 100}),
+    );
+    let (h3, _l3, _) = Log::hooks();
+    Engine::start(&brutal, &glob, &env(&temp_dir("muxb")), h3).expect("brutal").stop();
+}
+
+#[test]
 fn port_in_use_and_death_are_reported() {
     let _serial = serial();
     if exe().is_none() {

@@ -1603,5 +1603,18 @@
  "Address sites see": "網站看到的位址",
  "No DNS server was seen (the names were not looked up)": "未看到 DNS 伺服器（沒有進行名稱查詢）",
  "DNS servers that look names up": "進行名稱查詢的 DNS 伺服器",
- "Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice": "部分 DNS 伺服器與出口不在同一國家：你造訪的網站在那裡可見，依據位置的網站可能會察覺"
+ "Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice": "部分 DNS 伺服器與出口不在同一國家：你造訪的網站在那裡可見，依據位置的網站可能會察覺",
+ "Multiplex": "多工",
+ "Carries many connections inside a few to the server: fewer handshakes, faster page loads. The server must have the same multiplex on": "把多個連線裝進少數幾個到伺服器的連線中：交握更少，頁面開得更快。伺服器也必須開啟相同的多工",
+ "Connections at most": "最大連線數",
+ "0 = automatic": "0 = 自動",
+ "Padding": "填充",
+ "Hides the size of the traffic (the server must allow it)": "隱藏流量大小（需伺服器允許）",
+ "TCP Brutal · upload / download Mbps": "TCP Brutal · 上傳 / 下載 Mbps",
+ "Sends at a fixed speed whatever the losses, for lines that drop packets. Set both to your line's real speeds; 0 = off. The server needs the Brutal kernel module (Linux)": "不論遺失多少都以固定速度傳送，適合常掉封包的線路。兩項都設為線路的實際速度；0 = 關閉。伺服器需要 Brutal 核心模組（Linux）",
+ "Accept multiplex": "接受多工",
+ "Clients may carry many connections inside one (smux, yamux, h2mux; TCP Brutal too)": "用戶端可將多個連線裝進一個（smux、yamux、h2mux，也支援 TCP Brutal）",
+ "Unsupported multiplex: {value}": "不支援的多工：{value}",
+ "Multiplex does not work with a VLESS flow (Vision): turn one off": "多工不能與 VLESS flow（Vision）同時使用：請關閉其一",
+ "TCP Brutal needs both speeds": "TCP Brutal 需要兩個速度"
 }

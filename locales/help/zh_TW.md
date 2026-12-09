@@ -145,6 +145,7 @@ ProxyDock 是一款桌面應用程式，可以並排執行多個代理與通道�
 - **網路介面**：從指定的網路卡（Tailscale、WireGuard、VPN 應用程式、Wi-Fi 等）出去，不改變電腦的路由。選擇**直連**則透過虛擬機器出去（見**直連**分頁）。
 - **SNI**：按**從伺服器偵測**會讀取伺服器憑證、填入 SNI 並顯示其 SHA-256 指紋。透過 IP 連線，或連線到會檢查名稱的伺服器（如官方 Hysteria2）時很有用。
 - **拆分 TLS 交握**（TCP 分段 / TLS 記錄 / 兩者）與 **ECH**（Encrypted Client Hello）：對過濾器隱藏 TLS 交握中的網站名稱。ECH 需要伺服器支援，設定留空則從 DNS 查詢。不適用於 REALITY；拆分不適用於 QUIC（Hysteria、TUIC）。
+- **多工**（Shadowsocks、Trojan、VMess、不帶 Vision 的 VLESS）：h2mux、smux 或 yamux 把多個連線裝進少數幾個，還可設定填充與 **TCP Brutal**（為掉封包線路固定上傳/下載速度）。伺服器也必須開啟；ProxyDock 的 Shadowsocks 伺服器卡片有「接受多工」。也會讀取 Clash 的 `smux`。
 - **固定憑證指紋**：只接受指紋相符的憑證。對自簽憑證的伺服器，建議關閉驗證並固定指紋。
 - **檢查連線**：用目前尚未儲存的設定，經這個出口連線到一個 HTTPS 網站。
 

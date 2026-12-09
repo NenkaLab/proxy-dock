@@ -145,6 +145,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 - **Netzwerkschnittstelle**: Über eine bestimmte Netzwerkkarte hinausgehen (Tailscale, WireGuard, VPN-App, WLAN ...), ohne die Routen des PCs zu ändern. Mit **Direktleitung** geht es über eine VM hinaus (siehe Tab **Direktleitung**).
 - **SNI**: **Vom Server erkennen** liest das Zertifikat des Servers, trägt die SNI ein und zeigt den SHA-256-Fingerabdruck. Nützlich bei Verbindung per IP oder zu Servern, die den Namen prüfen (etwa der offizielle Hysteria2).
 - **TLS-Handshake aufteilen** (TCP-Segmente / TLS-Records / beides) und **ECH** (Encrypted Client Hello): verbergen den Seitennamen im TLS-Handshake vor Filtern. ECH braucht einen Server, der es unterstützt; ohne Konfiguration wird sie im DNS gesucht. Nicht mit REALITY; Aufteilen nicht bei QUIC (Hysteria, TUIC).
+- **Multiplex** (Shadowsocks, Trojan, VMess, VLESS ohne Vision): h2mux, smux oder yamux trägt viele Verbindungen in wenigen, mit Padding und **TCP Brutal** (feste Upload-/Download-Geschwindigkeit für verlustreiche Leitungen). Der Server muss es eingeschaltet haben: eine ProxyDock-Shadowsocks-Serverkarte hat „Multiplex annehmen“. Clash-`smux` wird gelesen.
 - **Zertifikat-Fingerabdruck anheften**: Nur ein Zertifikat mit diesem Fingerabdruck wird akzeptiert. Bei einem Server mit selbstsigniertem Zertifikat schaltest du die Prüfung aus und heftest den Fingerabdruck an.
 - **Verbindung prüfen**: Verbindet sich mit den aktuellen, nicht gespeicherten Einstellungen über diesen Ausgang mit einer HTTPS-Seite.
 

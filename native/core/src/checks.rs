@@ -281,6 +281,9 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
             if ["trojan", "anytls", "tuic"].contains(&t) && s(ob, "password").is_empty() {
                 errs.push(tr("Enter the password"));
             }
+            if let Err(e) = crate::singbox::compile::multiplex(ob) {
+                errs.push(e.to_string());
+            }
             if t == "ssh" {
                 if py::strip(s(ob, "username")).is_empty() {
                     errs.push(tr("Enter the SSH user"));

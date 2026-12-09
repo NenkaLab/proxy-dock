@@ -1633,5 +1633,18 @@
  "Address sites see": "사이트가 보는 주소",
  "No DNS server was seen (the names were not looked up)": "DNS 서버가 보이지 않았습니다(이름 조회가 없었음)",
  "DNS servers that look names up": "이름을 조회하는 DNS 서버",
- "Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice": "일부 DNS 서버가 출구와 다른 나라에 있습니다: 방문하는 사이트가 그곳에 보이고, 위치를 보는 사이트가 알아챌 수 있습니다"
+ "Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice": "일부 DNS 서버가 출구와 다른 나라에 있습니다: 방문하는 사이트가 그곳에 보이고, 위치를 보는 사이트가 알아챌 수 있습니다",
+ "Multiplex": "멀티플렉스",
+ "Carries many connections inside a few to the server: fewer handshakes, faster page loads. The server must have the same multiplex on": "여러 연결을 서버로 가는 몇 개의 연결 안에 실어 보냅니다: 핸드셰이크가 줄어 페이지가 빨리 열립니다. 서버도 같은 멀티플렉스가 켜져 있어야 합니다",
+ "Connections at most": "최대 연결 수",
+ "0 = automatic": "0 = 자동",
+ "Padding": "패딩",
+ "Hides the size of the traffic (the server must allow it)": "트래픽 크기를 숨깁니다(서버가 허용해야 함)",
+ "TCP Brutal · upload / download Mbps": "TCP Brutal · 업로드 / 다운로드 Mbps",
+ "Sends at a fixed speed whatever the losses, for lines that drop packets. Set both to your line's real speeds; 0 = off. The server needs the Brutal kernel module (Linux)": "패킷 손실과 상관없이 정해진 속도로 보냅니다. 패킷이 자주 빠지는 회선용입니다. 둘 다 회선의 실제 속도로 정하세요. 0 = 끔. 서버에 Brutal 커널 모듈(Linux)이 있어야 합니다",
+ "Accept multiplex": "멀티플렉스 받기",
+ "Clients may carry many connections inside one (smux, yamux, h2mux; TCP Brutal too)": "클라이언트가 여러 연결을 하나에 실어 보낼 수 있습니다(smux, yamux, h2mux, TCP Brutal 포함)",
+ "Unsupported multiplex: {value}": "지원하지 않는 멀티플렉스: {value}",
+ "Multiplex does not work with a VLESS flow (Vision): turn one off": "멀티플렉스는 VLESS flow(Vision)와 함께 쓸 수 없습니다: 하나를 끄세요",
+ "TCP Brutal needs both speeds": "TCP Brutal은 두 속도가 모두 필요합니다"
 }

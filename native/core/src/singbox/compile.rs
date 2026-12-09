@@ -388,6 +388,9 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
             let mut d = base("shadowsocks")?;
             d.push(("method", get(ib, "ss_method")?.clone()));
             d.push(("password", get(ib, "ss_password")?.clone()));
+            if ib.get("mux_accept") == Some(&json!(true)) {
+                d.push(("multiplex", json!({"enabled": true})));
+            }
             Ok(obj(d))
         }
         "hysteria2" => {
@@ -535,7 +538,50 @@ fn transport(ob: &Value) -> Option<Value> {
 }
 
 /// One outbound (not following via). WireGuard comes out as a sing-box endpoint.
+/// the exit types sing-box can multiplex
+pub const MUX_TYPES: [&str; 4] = ["shadowsocks", "trojan", "vmess", "vless"];
+
+/// an exit's `multiplex` (None: off)
+pub fn multiplex(ob: &Value) -> R<Option<Value>> {
+    let t = ob["type"].as_str().unwrap_or("");
+    let proto = ob["mux"].as_str().unwrap_or("");
+    if proto.is_empty() || !MUX_TYPES.contains(&t) {
+        return Ok(None);
+    }
+    if !["smux", "yamux", "h2mux"].contains(&proto) {
+        return Err(BuildError::Unsupported(tr("Unsupported multiplex: {value}").replace("{value}", proto)));
+    }
+    if t == "vless" && !ob["vless_flow"].as_str().unwrap_or("").is_empty() {
+        return Err(BuildError::Unsupported(tr("Multiplex does not work with a VLESS flow (Vision): turn one off")));
+    }
+    let n = |k: &str| ob[k].as_i64().unwrap_or(0);
+    let mut m = json!({"enabled": true, "protocol": proto});
+    if n("mux_max_conns") > 0 {
+        m["max_connections"] = json!(n("mux_max_conns"));
+    }
+    if ob["mux_padding"] == json!(true) {
+        m["padding"] = json!(true);
+    }
+    let (up, down) = (n("mux_brutal_up"), n("mux_brutal_down"));
+    if up > 0 || down > 0 {
+        if up <= 0 || down <= 0 {
+            return Err(BuildError::Unsupported(tr("TCP Brutal needs both speeds")));
+        }
+        m["brutal"] = json!({"enabled": true, "up_mbps": up, "down_mbps": down});
+    }
+    Ok(Some(m))
+}
+
+/// one exit as a sing-box outbound, with its multiplex
 pub fn outbound(ob: &Value, tag: &str) -> R<Value> {
+    let mut o = outbound_only(ob, tag)?;
+    if let Some(m) = multiplex(ob)? {
+        o["multiplex"] = m;
+    }
+    Ok(o)
+}
+
+fn outbound_only(ob: &Value, tag: &str) -> R<Value> {
     let t = st(get(ob, "type")?).to_string();
     if t == "direct" {
         let mut d = obj(vec![("type", json!("direct")), ("tag", json!(tag))]);
@@ -1757,6 +1803,27 @@ mod shadowtls_and_hysteria1_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn multiplex_and_brutal() {
+        let ob = json!({"type": "trojan", "host": "h", "port": 443, "password": "p", "sni": "h", "tls_verify": true,
+            "mux": "smux", "mux_max_conns": 2, "mux_padding": true, "mux_brutal_up": 50, "mux_brutal_down": 100});
+        let o = outbound(&ob, "out").unwrap();
+        assert_eq!(
+            o["multiplex"],
+            json!({"enabled": true, "protocol": "smux", "max_connections": 2, "padding": true,
+                   "brutal": {"enabled": true, "up_mbps": 50, "down_mbps": 100}})
+        );
+        let mut one = ob.clone();
+        one["mux_brutal_down"] = json!(0);
+        assert!(outbound(&one, "out").is_err(), "Brutal needs both speeds");
+        let vision = json!({"type": "vless", "host": "h", "port": 443, "uuid": "0b5b8d9e-0000-4000-8000-000000000000",
+            "vless_flow": "xtls-rprx-vision", "mux": "h2mux"});
+        assert!(outbound(&vision, "out").is_err());
+        // not for the others
+        let hy = json!({"type": "socks5", "host": "h", "port": 1, "mux": "h2mux"});
+        assert!(outbound(&hy, "out").unwrap().get("multiplex").is_none());
+    }
 
     #[test]
     fn ssh_exit() {
