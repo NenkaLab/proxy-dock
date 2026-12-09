@@ -1356,5 +1356,6 @@
  "The host name has no address": "主机名没有对应的地址",
  "Technical terms": "技术术语",
  "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "显示工具和文档中通用的网络术语(入站、出站、路由),而不是通俗说法",
- "Now going to: {name}": "当前出口：{name}"
+ "Now going to: {name}": "当前出口：{name}",
+ "{addr} and {n} more: {reasons}": "{addr} 等 {n} 个其他地址：{reasons}"
 }

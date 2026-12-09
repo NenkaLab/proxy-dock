@@ -75,6 +75,58 @@ fn hide_secrets(text: &str) -> String {
     SECRET.replace_all(text, "$1=***").into_owned()
 }
 
+// one attempt of a failed dial: "dial tcp 1.1.1.1:81: i/o timeout", "dial tcp [::1]:1: connectex: No connection ..."
+static DIAL_PART: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^dial \w+ (\S+?): (.+)$").unwrap());
+
+/// a dial attempt's reason in short: the common ones in the user's words, the rest as sing-box wrote it
+fn dial_reason(raw: &str) -> String {
+    let r = raw.to_ascii_lowercase();
+    if r.contains("refused") {
+        tr("Connection refused")
+    } else if r.contains("i/o timeout") || r.contains("timed out") {
+        tr("Connection timed out")
+    } else if r.contains("unreachable network") || r.contains("network is unreachable") {
+        tr("Network unreachable")
+    } else if r.contains("unreachable host") || r.contains("host is unreachable") || r.contains("no route to host") {
+        tr("Host unreachable")
+    } else {
+        raw.trim_start_matches("connectex: ").trim_end_matches('.').to_string()
+    }
+}
+
+/// A dial to every address of a name, failed, is one long line in sing-box: "(dial tcp A: why | dial tcp B: why |
+/// ...)". Shown as one address (an IPv4 one if any), how many more, and each reason once with its count:
+/// "1.0.0.1:81 and 3 more: Connection timed out ×2, Network unreachable ×2". Anything else (one address,
+/// another wording) is left as it is.
+fn shorten_dials(err: &str) -> String {
+    let (head, body, tail) = match (err.find("(dial "), err.rfind(')')) {
+        (Some(i), Some(j)) if j > i => (&err[..i], &err[i + 1..j], &err[j + 1..]),
+        _ => return err.to_string(),
+    };
+    let mut addrs = vec![];
+    let mut reasons: Vec<(String, usize)> = vec![];
+    for part in body.split(" | ") {
+        let Some(c) = DIAL_PART.captures(part.trim()) else { return err.to_string() };
+        addrs.push(c[1].to_string());
+        let why = dial_reason(c[2].trim());
+        match reasons.iter_mut().find(|(r, _)| *r == why) {
+            Some(r) => r.1 += 1,
+            None => reasons.push((why, 1)),
+        }
+    }
+    if addrs.len() < 2 {
+        return err.to_string();
+    }
+    let shown = addrs.iter().find(|a| !a.starts_with('[')).unwrap_or(&addrs[0]);
+    let why: Vec<String> =
+        reasons.iter().map(|(r, n)| if *n > 1 { format!("{r} ×{n}") } else { r.clone() }).collect();
+    let text = tr("{addr} and {n} more: {reasons}")
+        .replace("{addr}", shown)
+        .replace("{n}", &(addrs.len() - 1).to_string())
+        .replace("{reasons}", &why.join(", "));
+    format!("{head}{text}{tail}")
+}
+
 /// Python `repr()` of a string
 fn py_repr(s: &str) -> String {
     let q = if s.contains('\'') && !s.contains('"') { '"' } else { '\'' };
@@ -959,7 +1011,7 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
                 shared.log(Level::Blocked, &m);
             }
         } else if !BENIGN.iter().any(|b| err.contains(b)) {
-            shared.log_conn(Level::Fail, &format!("{client} {}", hide_secrets(&err)));
+            shared.log_conn(Level::Fail, &format!("{client} {}", shorten_dials(&hide_secrets(&err))));
         }
         return;
     }
@@ -991,7 +1043,7 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
         } else {
             String::new()
         };
-        shared.log(Level::Fail, &format!("{who} -> {dest} {}{hint}", hide_secrets(&err)));
+        shared.log(Level::Fail, &format!("{who} -> {dest} {}{hint}", shorten_dials(&hide_secrets(&err))));
     }
 }
 
@@ -1195,6 +1247,31 @@ fn own_port_taken(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dial_to_many_addresses_is_one_short_line() {
+        // as sing-box 1.15 wrote them (Windows)
+        let four = "(dial tcp [2606:4700:4700::1001]:81: connectex: A socket operation was attempted to an unreachable \
+                    network. | dial tcp [2606:4700:4700::1111]:81: connectex: A socket operation was attempted to an \
+                    unreachable network. | dial tcp 1.0.0.1:81: i/o timeout | dial tcp 1.1.1.1:81: i/o timeout)";
+        assert_eq!(
+            shorten_dials(four),
+            "1.0.0.1:81 and 3 more: Network unreachable ×2, Connection timed out ×2"
+        );
+        let two = "(dial tcp 127.0.0.1:1: connectex: No connection could be made because the target machine actively \
+                   refused it. | dial tcp [::1]:1: connectex: No connection could be made because the target machine \
+                   actively refused it.)";
+        assert_eq!(shorten_dials(two), "127.0.0.1:1 and 1 more: Connection refused ×2");
+        // an unknown reason is kept (without "connectex:"); text around the list stays
+        assert_eq!(
+            shorten_dials("open outbound connection: (dial tcp [::1]:9: connectex: odd. | dial tcp [::2]:9: eof)!"),
+            "open outbound connection: [::1]:9 and 1 more: odd, eof!"
+        );
+        // one address, or a list in another wording: as it was
+        for same in ["dial tcp 1.1.1.1:81: i/o timeout", "(dial tcp 1.1.1.1:81: i/o timeout)", "(a | b)", "EOF"] {
+            assert_eq!(shorten_dials(same), same);
+        }
+    }
 
     #[test]
     fn route_tag_is_the_one_the_rule_picked() {

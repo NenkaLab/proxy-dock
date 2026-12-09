@@ -1485,5 +1485,6 @@
  "The host name has no address": "ホスト名にアドレスがありません",
  "Technical terms": "技術用語",
  "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "ツールや資料で使われるネットワーク用語(インバウンド、アウトバウンド、ルーター)を、やさしい言い換えの代わりに表示します",
- "Now going to: {name}": "現在の出口: {name}"
+ "Now going to: {name}": "現在の出口: {name}",
+ "{addr} and {n} more: {reasons}": "{addr} ほか {n} 件のアドレス: {reasons}"
 }

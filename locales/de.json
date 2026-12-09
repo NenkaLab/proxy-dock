@@ -1668,5 +1668,6 @@
  "The host name has no address": "Der Hostname hat keine Adresse",
  "Technical terms": "Fachbegriffe",
  "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "Netzwerkbegriffe, wie Tools und Dokumente sie schreiben (Inbound, Outbound, Router), statt einfacher Wörter",
- "Now going to: {name}": "Aktuell über: {name}"
+ "Now going to: {name}": "Aktuell über: {name}",
+ "{addr} and {n} more: {reasons}": "{addr} und {n} weitere: {reasons}"
 }
