@@ -12,7 +12,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// the bundled sing-box, or the one in PROXYDOCK_TEST_SINGBOX (to try a newer version: every test runs on it)
 fn exe() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("PROXYDOCK_TEST_SINGBOX").map(PathBuf::from).filter(|p| p.is_file()) {
+        return Some(p);
+    }
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
     singbox::find(singbox::EXE, "", &[root])
 }

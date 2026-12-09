@@ -14,6 +14,7 @@ cargo test --workspace               # 코어·IPC·엔진·매니저·앱 테�
 ```
 
 - 테스트는 실제 설정·레지스트리를 건드리지 않습니다(임시 폴더, `HKCU\Software\ProxyDockTest`).
+- 새 sing-box 버전 미리 시험: `$env:PROXYDOCK_TEST_SINGBOX = "<sing-box.exe 경로>"`로 엔진 테스트(`engine_e2e`) 전부를 그 바이너리로 돌립니다. 인증서 고정 테스트는 `PROXYDOCK_SINGBOX_115`(1.15 이상)도 필요합니다. 1.15.0-alpha.17에서 전부 통과(2026-12-10).
 
 ### 설치본 만들기
 
