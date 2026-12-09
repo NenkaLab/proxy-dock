@@ -5407,6 +5407,13 @@ fn main() -> Result<(), slint::PlatformError> {
         });
         let send3 = send.clone();
         c.on_remove(move |host| send3(json!({"cmd": "test_site_remove", "host": host.as_str()})));
+        let (send4, weak4) = (send.clone(), app.as_weak());
+        c.on_method_changed(move || {
+            let Some(a) = weak4.upgrade() else { return };
+            let i = a.global::<Conn>().get_method().max(0) as usize;
+            let method = proxydock_core::probe::TEST_METHODS.get(i).copied().unwrap_or("auto");
+            send4(json!({"cmd": "conn_method", "method": method}));
+        });
         // a column's header clicked: by it upwards, again downwards; the # column goes back to the sites' order
         let weak = app.as_weak();
         c.on_sort(move |col| {
@@ -6279,6 +6286,13 @@ fn conn_labels(app: &App) {
         ["Region", "Site", "Address", "Result", "Connect", "All"].iter().map(|x| SharedString::from(tr(x))).collect();
     c.set_columns(ModelRc::new(VecModel::from(cols)));
     c.set_t_waterfall(tr("Waterfall").into());
+    // (in probe.rs TEST_METHODS' order: auto, HEAD, GET, OPTIONS, all)
+    let methods: Vec<SharedString> = [tr("Auto (HEAD, then GET)"), "HEAD".into(), "GET".into(), "OPTIONS".into(), tr("All methods")]
+        .into_iter()
+        .map(SharedString::from)
+        .collect();
+    c.set_methods(ModelRc::new(VecModel::from(methods)));
+    c.set_method_label(tr("Request method").into());
     let phases: Vec<SharedString> =
         ["Proxy", "Connect", "TLS", "Waiting", "Response"].iter().map(|x| SharedString::from(tr(x))).collect();
     c.set_phases(ModelRc::new(VecModel::from(phases)));
@@ -6361,6 +6375,7 @@ fn conn_sites(app: &App, v: &Value) {
                 host: x[2].as_str().unwrap_or("").into(),
                 added: x[3] == json!(true),
                 result: "-".into(),
+                tip: SharedString::new(),
                 conn: SharedString::new(),
                 total: SharedString::new(),
                 tone: 0,
@@ -6372,6 +6387,9 @@ fn conn_sites(app: &App, v: &Value) {
         s.cooldown_secs = v["cooldown"].as_u64().unwrap_or(15);
         s.has_results = false;
     });
+    let method = v["method"].as_str().unwrap_or("auto");
+    let i = proxydock_core::probe::TEST_METHODS.iter().position(|m| *m == method).unwrap_or(0);
+    app.global::<Conn>().set_method(i as i32);
     app.global::<Conn>().set_site(SharedString::new());
     conn_rows(app);
     conn_sync(app);
@@ -6450,6 +6468,7 @@ fn conn_event(app: &App, v: &Value) {
                 s.done = 0;
                 for r in s.rows.iter_mut() {
                     r.result = tr("Waiting…").into();
+                    r.tip = SharedString::new();
                     r.conn = SharedString::new();
                     r.total = SharedString::new();
                     r.tone = 0;
@@ -6477,6 +6496,7 @@ fn conn_event(app: &App, v: &Value) {
                     x.conn = r[1].as_str().unwrap_or("").into();
                     x.total = r[2].as_str().unwrap_or("").into();
                     x.tone = if r[3] == json!(true) { 1 } else { 2 };
+                    x.tip = v["tip"].as_str().unwrap_or("").into();
                     let t = &v["timing"];
                     let ms = |k: &str| t[k].as_f64().map_or(-1.0, |v| v as f32);
                     // the phases' ends are from the site's own start; the start is from the test's

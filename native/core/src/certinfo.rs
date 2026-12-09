@@ -192,6 +192,16 @@ pub fn quic_certificate(host: &str, port: u16, sni: Option<&str>) -> Result<Vec<
     }
 }
 
+/// Who issued a certificate, as a person would name it: the issuer's organisation (e.g. "Google Trust Services"),
+/// else its common name; None when the certificate cannot be read
+pub fn issuer_of(der: &[u8]) -> Option<String> {
+    use x509_parser::prelude::*;
+    let (_, cert) = X509Certificate::from_der(der).ok()?;
+    let text = |a: &AttributeTypeAndValue| a.as_str().ok().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+    let issuer = cert.issuer();
+    issuer.iter_organization().find_map(text).or_else(|| issuer.iter_common_name().find_map(text))
+}
+
 /// DNS names of a certificate: subjectAltName DNS entries first, then the common name (Python `names_of`)
 pub fn names_of(der: &[u8]) -> Result<Vec<String>, String> {
     use x509_parser::prelude::*;

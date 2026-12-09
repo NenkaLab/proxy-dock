@@ -3503,6 +3503,18 @@ impl Controller {
                 let text = v["text"].as_str().unwrap_or("").to_string();
                 self.add_test_site(&text);
             }
+            // the connection test's request method (kept in the settings)
+            "conn_method" => {
+                let mut g = self.glob.clone();
+                g.insert("test_method".into(), v["method"].clone());
+                let g = config::validate_global(&Value::Object(g));
+                if !self.conn_running && g["test_method"] != self.glob["test_method"] {
+                    self.glob = g;
+                    *self.shared_glob.locked() = self.glob.clone();
+                    self.save();
+                }
+                self.send_conn_sites();
+            }
             "test_site_remove" => {
                 if !self.conn_running {
                     let host = v["host"].clone();
@@ -3877,7 +3889,8 @@ impl Controller {
         let sites: Vec<Value> =
             proxydock_core::probe::test_sites(&self.glob).into_iter().map(|(g, n, h, a)| json!([g, n, h, a])).collect();
         json!({"sites": sites, "running": self.conn_running, "workers": proxydock_core::probe::PROBE_WORKERS,
-               "cooldown": proxydock_core::probe::PROBE_COOLDOWN, "timeout": 8})
+               "cooldown": proxydock_core::probe::PROBE_COOLDOWN, "timeout": 8,
+               "method": self.glob["test_method"].as_str().unwrap_or("auto")})
     }
 
     fn send_conn_sites(&mut self) {
@@ -3945,6 +3958,7 @@ impl Controller {
         let start = json!({"ev": "conn_start", "name": name, "total": hosts.len()});
         self.broadcast(&start);
         let (tx, remote, glob) = (self.tx.clone(), self.manager.remote(), self.glob.clone());
+        let method = self.glob["test_method"].as_str().unwrap_or("auto").to_string();
         std::thread::spawn(move || {
             use proxydock_core::probe;
             let port = probe::free_local_port();
@@ -3960,13 +3974,13 @@ impl Controller {
                 let queue = Arc::new(Mutex::new(hosts.iter().cloned().enumerate().rev().collect::<Vec<_>>()));
                 let workers: Vec<_> = (0..probe::PROBE_WORKERS.min(hosts.len()))
                     .map(|_| {
-                        let (queue, tx) = (queue.clone(), tx.clone());
+                        let (queue, tx, method) = (queue.clone(), tx.clone(), method.clone());
                         std::thread::spawn(move || {
                             loop {
                                 let next = queue.locked().pop();
                                 let Some((row, host)) = next else { break };
                                 let begin = t_test.elapsed().as_secs_f64() * 1000.0;
-                                let mut res = probe::probe_site(&host, port);
+                                let mut res = probe::probe_site_with(&host, port, &method);
                                 res.insert("start_ms".into(), json!(begin));
                                 let _ =
                                     tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.on_conn_result(row, res))));
@@ -3997,7 +4011,9 @@ impl Controller {
         let at = |k: &str| res.get(k).cloned().unwrap_or(Value::Null);
         let timing = json!({"start": at("start_ms"), "tcp": at("tcp_ms"), "connect": at("connect_ms"), "tls": at("tls_ms"),
             "first_byte": at("first_byte_ms"), "total": at("total_ms")});
-        let msg = json!({"ev": "conn_result", "row": row, "result": [text, conn, total, ok], "timing": timing});
+        let tip = proxydock_core::probe::site_tip(&res);
+        let msg =
+            json!({"ev": "conn_result", "row": row, "result": [text, conn, total, ok], "tip": tip, "timing": timing});
         self.broadcast(&msg);
     }
 

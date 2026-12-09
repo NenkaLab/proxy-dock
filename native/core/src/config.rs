@@ -78,6 +78,8 @@ pub fn global_defaults() -> Map<String, Value> {
         "log_mask": false,
         "engine": "sing-box", "run_as_admin": false, "singbox_path": "", "hysteria_path": "", "singbox_latest": false,
         "test_sites": [],
+        // the connection test's request: auto (HEAD, then GET if refused), HEAD, GET, OPTIONS or all of them
+        "test_method": "auto",
         "check_updates": true, "update_checked": 0,
         // the log folder ("" = `logs` next to config.json) and its daily backup (logs-YYYY-MM-DD.tar.xz)
         "log_dir": "", "log_backup": false, "log_backup_dir": "", "log_backup_keep": 3, "log_backup_unit": "month",
@@ -277,6 +279,9 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
     }
     hosts.truncate(MAX_TEST_SITES);
     g.insert("test_sites".into(), json!(hosts));
+    if !crate::probe::TEST_METHODS.contains(&s(&g, "test_method").as_str()) {
+        g.insert("test_method".into(), json!("auto"));
+    }
     clamp_int(&mut g, "timeout", 10, 86400);
     if g["allowed_domains"].as_array().unwrap().is_empty() {
         g.insert("allowed_domains".into(), json!(["*"]));

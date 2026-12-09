@@ -2574,6 +2574,14 @@ component PageActions inherits HorizontalLayout {
         selected => { Stats.changed(); }
     }
     if root.page == 6: AppComboBox {
+        width: root.icon-only ? 120px : 190px;
+        model: Conn.methods;
+        current-index <=> Conn.method;
+        label: Conn.method-label;
+        enabled: Conn.editable;
+        selected => { Conn.method-changed(); }
+    }
+    if root.page == 6: AppComboBox {
         width: root.icon-only ? 180px : 220px;
         model: Conn.proxies;
         current-index <=> Conn.proxy;
@@ -4999,6 +5007,9 @@ export struct ConnRow {
     index: int,
     region: string, name: string, host: string, added: bool,
     result: string, conn: string, total: string,
+    // the result's tooltip: what the answer means and what the site showed (TLS, certificate, server), or the whole
+    // error ("" = none)
+    tip: string,
     // 0 not tested / waiting, 1 answered, 2 failed
     tone: int,
     // to sort by (ms; -1 unknown)
@@ -5012,6 +5023,10 @@ export global Conn {
     in property <string> title;
     in property <[string]> proxies;
     in-out property <int> proxy;
+    // the request each site gets (probe.rs TEST_METHODS: auto, HEAD, GET, OPTIONS, all), and its box's name
+    in property <[string]> methods;
+    in-out property <int> method;
+    in property <string> method-label;
     in property <string> button;
     in property <bool> button-enabled;
     in property <string> summary;
@@ -5033,6 +5048,7 @@ export global Conn {
     callback add();
     callback remove(string);
     callback proxy-changed();
+    callback method-changed();
 }
 
 // the waterfall's colours (as in browsers' developer tools): proxy, connect, TLS, waiting, response
@@ -5224,13 +5240,23 @@ component ConnPage inherits VerticalLayout {
                                 Text { width: root.w-region; text: r.region; font-size: 13px * Type.scale; color: M3.on-surface-variant; vertical-alignment: center; overflow: elide; }
                                 Text { width: root.w-name; text: r.name; font-size: 13px * Type.scale; font-weight: 600; color: M3.on-surface; vertical-alignment: center; overflow: elide; }
                                 Text { width: root.w-host; text: r.host; font-size: 12px * Type.scale; font-family: Type.mono; color: M3.on-surface-variant; vertical-alignment: center; overflow: elide; }
-                                Text {
+                                // (hovered: its tooltip says what the answer means)
+                                Rectangle {
                                     width: root.w-result;
-                                    text: r.result;
-                                    font-size: 13px * Type.scale;
-                                    color: r.tone == 1 ? M3.success : r.tone == 2 ? M3.error : M3.on-surface-variant;
-                                    vertical-alignment: center;
-                                    overflow: elide;
+                                    Text {
+                                        width: 100%;
+                                        height: 100%;
+                                        text: r.result;
+                                        font-size: 13px * Type.scale;
+                                        color: r.tone == 1 ? M3.success : r.tone == 2 ? M3.error : M3.on-surface-variant;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    Tipper {
+                                        text: r.tip;
+                                        hover: result-ta.has-hover;
+                                    }
+                                    result-ta := TouchArea { }
                                 }
                                 Text { width: root.w-ms; text: r.conn; font-size: 12px * Type.scale; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }
                                 Text { width: root.w-ms; text: r.total; font-size: 12px * Type.scale; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }

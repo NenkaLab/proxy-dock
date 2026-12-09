@@ -181,6 +181,67 @@ fn roots() -> Arc<rustls::ClientConfig> {
 /// end of each phase in ms from the start (null when not reached): tcp_ms (the local proxy), connect_ms (the
 /// tunnel to the site), tls_ms (TLS handshake), first_byte_ms (the response's first byte).
 pub fn probe_site(host: &str, port: u16) -> Map<String, Value> {
+    probe_once(host, port, "HEAD")
+}
+
+/// The connection test's request: "auto" (HEAD, and GET once more when the site refuses HEAD with 405 / 501),
+/// one method ("HEAD", "GET", "OPTIONS": only ones that read, nothing a site would act on), or "all" (each in
+/// turn: the first one's times stand for the row, "methods" holds every answer as [method, status, ok, error]).
+pub const TEST_METHODS: [&str; 5] = ["auto", "HEAD", "GET", "OPTIONS", "all"];
+
+pub fn probe_site_with(host: &str, port: u16, mode: &str) -> Map<String, Value> {
+    match mode {
+        "HEAD" | "GET" | "OPTIONS" => {
+            let mut r = probe_once(host, port, mode);
+            r.insert("method".into(), json!(mode));
+            r
+        }
+        "all" => {
+            let mut first: Option<Map<String, Value>> = None;
+            let mut methods = vec![];
+            for m in ["HEAD", "GET", "OPTIONS"] {
+                let r = probe_once(host, port, m);
+                let g = |k: &str| r.get(k).cloned().unwrap_or(json!(""));
+                methods.push(json!([m, g("status"), r.get("ok") == Some(&json!(true)), g("error")]));
+                // (the connection itself failed: the other methods would only wait as long again)
+                let reached = r.get("connect_ms").is_some_and(|v| !v.is_null());
+                let stop = first.is_none() && !reached;
+                first.get_or_insert(r);
+                if stop {
+                    break;
+                }
+            }
+            let mut r = first.unwrap_or_default();
+            if methods.iter().any(|m| m[2] == json!(true)) {
+                r.insert("ok".into(), json!(true));
+            }
+            r.insert("methods".into(), json!(methods));
+            r
+        }
+        _ => {
+            let mut r = probe_once(host, port, "HEAD");
+            let refused = r.get("ok") == Some(&json!(true))
+                && matches!(r.get("status").and_then(Value::as_str), Some("405") | Some("501"));
+            if refused {
+                let again = probe_once(host, port, "GET");
+                if again.get("ok") == Some(&json!(true)) {
+                    // the row keeps HEAD's times; GET's answer (and what the site showed with it) stands
+                    r.insert("head_status".into(), r["status"].clone());
+                    for k in ["status", "server"] {
+                        match again.get(k) {
+                            Some(v) => r.insert(k.into(), v.clone()),
+                            None => r.remove(k),
+                        };
+                    }
+                    r.insert("method".into(), json!("GET"));
+                }
+            }
+            r
+        }
+    }
+}
+
+fn probe_once(host: &str, port: u16, method: &str) -> Map<String, Value> {
     let mut res = json!({"ok": false, "status": "", "connect_ms": null, "total_ms": null, "error": "", "kind": "",
         "tcp_ms": null, "tls_ms": null, "first_byte_ms": null})
     .as_object()
@@ -224,8 +285,22 @@ pub fn probe_site(host: &str, port: u16) -> Map<String, Value> {
             tls.conn.complete_io(&mut tls.sock).map_err(Fail::Io)?;
         }
         res.insert("tls_ms".into(), json!(ms(t0)));
+        // for the row's tooltip: the TLS version and who issued the site's certificate
+        if let Some(v) = tls.conn.protocol_version() {
+            let v = match v {
+                rustls::ProtocolVersion::TLSv1_3 => "TLS 1.3".to_string(),
+                rustls::ProtocolVersion::TLSv1_2 => "TLS 1.2".to_string(),
+                other => format!("{other:?}"),
+            };
+            res.insert("tls".into(), json!(v));
+        }
+        if let Some(issuer) =
+            tls.conn.peer_certificates().and_then(|c| c.first()).and_then(|c| crate::certinfo::issuer_of(c.as_ref()))
+        {
+            res.insert("issuer".into(), json!(issuer));
+        }
         let head = format!(
-            "HEAD / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)\r\nConnection: close\r\n\r\n"
+            "{method} / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)\r\nConnection: close\r\n\r\n"
         );
         tls.write_all(head.as_bytes()).map_err(Fail::Io)?;
         let mut buf = [0u8; 512];
@@ -246,6 +321,16 @@ pub fn probe_site(host: &str, port: u16) -> Map<String, Value> {
         let ok = !status.is_empty() && status.chars().all(|c| c.is_ascii_digit());
         res.insert("status".into(), json!(status));
         res.insert("ok".into(), json!(ok));
+        // the site's "Server" header, when it came whole in what was read (e.g. "cloudflare", "AmazonS3")
+        // (only whole lines: the read may have cut the last one short)
+        let whole = &text[..text.rfind("\r\n").unwrap_or(0)];
+        if let Some(server) = whole.split("\r\n").skip(1).take_while(|l| !l.is_empty()).find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            k.trim().eq_ignore_ascii_case("server").then(|| crate::py::head(v.trim(), 60).to_string())
+        }) && !server.is_empty()
+        {
+            res.insert("server".into(), json!(server));
+        }
         if !ok {
             res.insert("error".into(), json!(tr("Not an HTTP response")));
         }
@@ -566,16 +651,30 @@ pub fn free_local_port() -> u16 {
     free_port()
 }
 
-/// One row's result columns: (result, connect, total, ok) (Python `ConnTestInterface._on_result`)
+/// One row's result columns: (result, connect, total, ok) (Python `ConnTestInterface._on_result`). Every method
+/// (test "all"): "HEAD 405 · GET 200 · OPTIONS 204"; another method than HEAD: "OK · HTTP 200 · GET".
 pub fn site_result(res: &Map<String, Value>) -> (String, String, String, bool) {
     let ms = |k: &str| res.get(k).and_then(Value::as_f64).map_or("-".to_string(), |v| format!("{v:.0} ms"));
     let g = |k: &str| res.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let ok = res.get("ok") == Some(&json!(true));
-    let text = if ok {
-        if !g("note").is_empty() {
+    let methods = res.get("methods").and_then(Value::as_array);
+    let text = if let Some(all) = methods.filter(|_| ok) {
+        all.iter()
+            .map(|m| {
+                let status = m[1].as_str().filter(|s| !s.is_empty() && m[2] == json!(true)).unwrap_or("-");
+                format!("{} {status}", m[0].as_str().unwrap_or(""))
+            })
+            .collect::<Vec<_>>()
+            .join(" · ")
+    } else if ok {
+        let text = if !g("note").is_empty() {
             tr("Connected · {note}").replace("{note}", &g("note"))
         } else {
             tr("OK · HTTP {status}").replace("{status}", &g("status"))
+        };
+        match g("method").as_str() {
+            "" | "HEAD" => text,
+            m => format!("{text} · {m}"),
         }
     } else {
         tr("Failed · {error}").replace("{error}", &g("error"))
@@ -583,9 +682,130 @@ pub fn site_result(res: &Map<String, Value>) -> (String, String, String, bool) {
     (text, ms("connect_ms"), ms("total_ms"), ok)
 }
 
+/// what an answer's HTTP status means, in a sentence (any answer is a working connection: the code is the site's
+/// reply to the test's request, which the proxy cannot see inside HTTPS)
+fn status_meaning(status: &str, method: &str) -> String {
+    match status.parse::<u16>().unwrap_or(0) {
+        0 => tr("The route and the site's TLS server were reached, so the connection works."),
+        200..=399 => tr("The site answered through the proxy (HTTP {status}), so the connection works."),
+        405 | 501 => tr(
+            "The site answered through the proxy, so the connection works. HTTP {status} only means the site does \
+             not take the test's {method} request: not a block.",
+        ),
+        403 | 451 => tr(
+            "The site answered through the proxy, so the connection works. HTTP {status}: the site refused the \
+             request, which can mean it does not serve this exit's address or country.",
+        ),
+        400..=499 => tr(
+            "The site answered through the proxy, so the connection works. HTTP {status} is the site's own reply to \
+             the test's {method} request, not a proxy error.",
+        ),
+        _ => tr("The site answered through the proxy, so the connection works. HTTP {status} is a problem on the site's side."),
+    }
+    .replace("{status}", status)
+    .replace("{method}", method)
+}
+
+/// the same in a few words, for one line per method
+fn status_note(status: &str) -> String {
+    match status.parse::<u16>().unwrap_or(0) {
+        0 => tr("TLS server reached"),
+        200..=399 => tr("answered"),
+        405 | 501 => tr("the site does not take this method"),
+        403 | 451 => tr("refused (maybe this exit's address or country)"),
+        400..=499 => tr("the site's own reply"),
+        _ => tr("a problem on the site's side"),
+    }
+}
+
+/// A result row's tooltip (Python had none): for an answer, what its HTTP status means and what the site showed
+/// (TLS version, certificate issuer, its Server header); with every method, one line each; when HEAD was refused
+/// and GET asked instead, that; for a failure, the whole message (the column cuts it short)
+pub fn site_tip(res: &Map<String, Value>) -> String {
+    let g = |k: &str| res.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    if res.get("ok") != Some(&json!(true)) {
+        return tr("Failed · {error}").replace("{error}", &g("error"));
+    }
+    let method = match g("method") {
+        m if m.is_empty() => "HEAD".to_string(),
+        m => m,
+    };
+    let mut lines = vec![];
+    if let Some(all) = res.get("methods").and_then(Value::as_array) {
+        lines.push(tr("Each method's answer is the site's own: the proxy cannot see the request method inside HTTPS."));
+        for m in all {
+            let (name, status) = (m[0].as_str().unwrap_or(""), m[1].as_str().unwrap_or(""));
+            lines.push(if m[2] == json!(true) {
+                let code = if status.is_empty() { String::new() } else { format!("HTTP {status} · ") };
+                format!("{name}: {code}{}", status_note(status))
+            } else {
+                format!("{name}: {}", m[3].as_str().unwrap_or(""))
+            });
+        }
+    } else {
+        if !g("head_status").is_empty() {
+            lines.push(
+                tr("The site refused HEAD (HTTP {status}), so the test asked again with GET.")
+                    .replace("{status}", &g("head_status")),
+            );
+        }
+        lines.push(status_meaning(&g("status"), &method));
+    }
+    if !g("note").is_empty() {
+        lines.push(g("note"));
+    }
+    let mut facts = vec![];
+    if !g("tls").is_empty() {
+        facts.push(g("tls"));
+    }
+    if !g("issuer").is_empty() {
+        facts.push(tr("Certificate: {issuer}").replace("{issuer}", &g("issuer")));
+    }
+    if !g("server").is_empty() {
+        facts.push(tr("Server: {server}").replace("{server}", &g("server")));
+    }
+    if !facts.is_empty() {
+        lines.push(facts.join(" · "));
+    }
+    lines.join("\n")
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rows_tooltip_says_what_its_answer_means() {
+        let res = |v: Value| v.as_object().unwrap().clone();
+        let tip = site_tip(&res(json!({"ok": true, "status": "405", "tls": "TLS 1.3",
+            "issuer": "Amazon", "server": "Server"})));
+        assert!(tip.starts_with("The site answered through the proxy") && tip.contains("405 only means"), "{tip}");
+        assert!(tip.ends_with("\nTLS 1.3 · Certificate: Amazon · Server: Server"), "{tip}");
+        assert!(site_tip(&res(json!({"ok": true, "status": "200"}))).contains("(HTTP 200)"));
+        assert!(site_tip(&res(json!({"ok": true, "status": "403"}))).contains("this exit's address"));
+        assert!(site_tip(&res(json!({"ok": true, "status": "404"}))).contains("not a proxy error"));
+        assert!(site_tip(&res(json!({"ok": true, "status": "503"}))).contains("on the site's side"));
+        // a certificate this PC cannot check: no status, the note
+        let tip = site_tip(&res(json!({"ok": true, "status": "", "note": "Certificate not verified"})));
+        assert!(tip.contains("TLS server were reached") && tip.ends_with("\nCertificate not verified"), "{tip}");
+        assert_eq!(site_tip(&res(json!({"ok": false, "error": "Timed out"}))), "Failed · Timed out");
+        // a method the user chose is named
+        let get = res(json!({"ok": true, "status": "405", "method": "GET"}));
+        assert!(site_tip(&get).contains("the test's GET request"));
+        assert_eq!(site_result(&get).0, "OK · HTTP 405 · GET");
+        // auto: HEAD refused, GET answered
+        let auto = res(json!({"ok": true, "status": "200", "head_status": "405", "method": "GET"}));
+        assert_eq!(site_result(&auto).0, "OK · HTTP 200 · GET");
+        let tip = site_tip(&auto);
+        assert!(tip.starts_with("The site refused HEAD (HTTP 405), so the test asked again with GET.\n"), "{tip}");
+        assert!(tip.contains("(HTTP 200)"), "{tip}");
+        // every method: one line each, a failed one with its error
+        let all = res(json!({"ok": true, "status": "405", "methods": [
+            ["HEAD", "405", true, ""], ["GET", "200", true, ""], ["OPTIONS", "", false, "Timed out"]]}));
+        assert_eq!(site_result(&all).0, "HEAD 405 · GET 200 · OPTIONS -");
+        let tip = site_tip(&all);
+        assert!(tip.contains("\nHEAD: HTTP 405 · the site does not take this method\nGET: HTTP 200 · answered\n"), "{tip}");
+        assert!(tip.contains("\nOPTIONS: Timed out"), "{tip}");
+    }
 
     #[test]
     fn port_check() {
