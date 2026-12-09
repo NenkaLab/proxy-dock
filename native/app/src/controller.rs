@@ -2164,11 +2164,6 @@ impl Controller {
             let id = p["id"].as_str().unwrap_or("").to_string();
             alive.insert(id.clone());
             if !matches!(self.manager.state(&id), State::Running | State::Starting) {
-                // (left waiting: a card whose auto-restart was switched off meanwhile is just let go)
-                if p["unlinked"] != json!(true) && self.waiting_link.remove(&id) && p["auto_restart"] == json!(true) {
-                    self.card_log(&p, Level::Info, &tr("Auto-restart: its blocks lead to an exit again, starting"));
-                    let _ = self.manager.start(&p, &self.glob);
-                }
                 continue;
             }
             const PARTS: [&str; 5] = ["name", "inbound", "outbound", "overrides", "routes"];
@@ -2197,6 +2192,7 @@ impl Controller {
             self.waiting_link.remove(id);
             let _ = self.manager.stop_because(id, &tr("its block was removed"));
         }
+        self.start_relinked();
         self.sync_pc();
         self.save();
         self.send_canvas();
@@ -3608,6 +3604,26 @@ impl Controller {
         }
     }
 
+    /// The cards with auto-restart left waiting for their blocks to lead to an exit again: start the ones that do
+    /// and have stopped. Checked when the graph changes, when a card stops and every tick, since a link cut and
+    /// put back quickly is seen while the card's stop is still on its way (it still reads "running" then).
+    fn start_relinked(&mut self) {
+        for id in self.waiting_link.clone() {
+            // (a card whose block was removed or whose auto-restart was switched off meanwhile is let go)
+            let Some(p) = self.proxy(&id).cloned().filter(|p| p["auto_restart"] == json!(true)) else {
+                self.waiting_link.remove(&id);
+                continue;
+            };
+            if p["unlinked"] == json!(true) || matches!(self.manager.state(&id), State::Running | State::Starting) {
+                continue;
+            }
+            self.waiting_link.remove(&id);
+            self.restart_at.remove(&id);
+            self.card_log(&p, Level::Info, &tr("Auto-restart: its blocks lead to an exit again, starting"));
+            let _ = self.manager.start(&p, &self.glob);
+        }
+    }
+
     fn on_status(&mut self, id: &str, st: State) {
         if st == State::Running {
             self.running_since.insert(id.to_string(), Instant::now());
@@ -3639,6 +3655,9 @@ impl Controller {
                 let text = tr("'{name}' failed to start: {msg}").replace("{name}", &name_of(&p)).replace("{msg}", msg);
                 self.notify_user(&text);
             }
+        }
+        if st == State::Stopped && self.waiting_link.contains(id) {
+            self.start_relinked();
         }
         if let Some(p) = self.proxy(id).cloned() {
             let card = self.card_json(&p);
@@ -4035,6 +4054,9 @@ impl Controller {
                 );
                 let _ = self.manager.start(&p, &self.glob);
             }
+        }
+        if !self.waiting_link.is_empty() {
+            self.start_relinked();
         }
         if self.update.next_check.is_some_and(|t| now >= t) {
             self.update.next_check = None;
