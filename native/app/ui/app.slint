@@ -3951,11 +3951,13 @@ export struct HomeText {
     vms-open: string, vm-running: string, vm-idle: string, vm-off: string, vm-not-ready: string, switches: string,
     switches-none: string,
 }
-// a switch block (an IF set as a switch) on the home page: its key, its name and whether it is on
+// a switch block (an IF set as a switch) on the home page: its key, its name, whether it is on and where it sends
+// traffic now ("Now going to: Direct Link")
 export struct HomeSwitch {
     key: string,
     name: string,
     on: bool,
+    to: string,
 }
 export global Home {
     in property <HomeText> text;
@@ -4130,6 +4132,7 @@ component HomePage inherits VerticalLayout {
         }
         for sw in Home.switches: SettingRow {
             label: sw.name;
+            desc: sw.to;
             AppSwitch {
                 label: parent.label;
                 checked: sw.on;

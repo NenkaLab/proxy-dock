@@ -130,6 +130,31 @@ fn name_of(g: &Obj, id: &str) -> Option<String> {
     proxydock_core::graph::find(g, id).and_then(|(_, n)| n["name"].as_str().map(String::from))
 }
 
+/// Where an IF switch sends traffic now (its "then" while on, its "else" while off): the block at the end of the
+/// pass-through lanes, through further switches as they stand; None when that side is not connected.
+pub fn switch_exit(g: &Obj, r: &Obj) -> Option<String> {
+    let idx = proxydock_core::graph::lane_index(g);
+    let mut r = r.clone();
+    // (a few switches in a row at most: a loop of them is refused when wired, this only stops a broken graph)
+    for _ in 0..8 {
+        let on = r.get("switch_on") == Some(&json!(true));
+        let t = if on {
+            list(&r, "rules").next().and_then(|x| x.get("target")).and_then(Value::as_str).map(String::from)
+        } else {
+            r.get("default").and_then(Value::as_str).map(String::from)
+        };
+        let id = idx.follow(t.as_deref())?;
+        let (kind, n) = proxydock_core::graph::find(g, &id)?;
+        let n = n.as_object()?.clone();
+        if kind == "router" && n.get("switch") == Some(&json!(true)) && s(&n, "style") == "if" {
+            r = n;
+            continue;
+        }
+        return Some(s(&n, "name").to_string());
+    }
+    None
+}
+
 /// inbound blocks whose traffic goes to `nid` (straight or through pass-through lanes)
 fn users(g: &Obj, idx: &LaneIndex, nid: &str) -> Vec<String> {
     list(g, "inbounds")
@@ -805,5 +830,27 @@ mod tests {
         // the switch's other side carries nothing
         assert_eq!(way("b", true), None);
         assert_eq!(way("b", false), None);
+    }
+
+    #[test]
+    fn a_switch_names_where_it_sends_traffic_now() {
+        // switch s (off: else -> switch t) -> t (on: then -> Exit); s on: then -> Block; u: else not connected
+        let mut g = proxydock_core::graph::validate(&json!({
+            "outbounds": [
+                {"id": "x", "name": "Exit", "outbound": {"type": "direct"}},
+                {"id": "b", "name": "Block", "outbound": {"type": "block"}},
+            ],
+            "routers": [
+                {"id": "s", "name": "S", "style": "if", "switch": true, "switch_on": false, "rules": [{"id": "c1", "name": "IF", "match": {}, "target": "b"}], "default": "t"},
+                {"id": "t", "name": "T", "style": "if", "switch": true, "switch_on": true, "rules": [{"id": "c2", "name": "IF", "match": {}, "target": "x"}], "default": "b"},
+                {"id": "u", "name": "U", "style": "if", "switch": true, "switch_on": false, "rules": [{"id": "c3", "name": "IF", "match": {}, "target": "x"}], "default": null},
+            ],
+        }));
+        let exit = |g: &Obj, id: &str| switch_exit(g, proxydock_core::graph::find(g, id).unwrap().1.as_object().unwrap());
+        assert_eq!(exit(&g, "s").as_deref(), Some("Exit"), "through the next switch as it stands");
+        assert_eq!(exit(&g, "u"), None);
+        let routers = g.get_mut("routers").unwrap().as_array_mut().unwrap();
+        routers[0]["switch_on"] = json!(true);
+        assert_eq!(exit(&g, "s").as_deref(), Some("Block"));
     }
 }

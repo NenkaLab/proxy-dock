@@ -1667,5 +1667,6 @@
  "No certificate": "Kein Zertifikat",
  "The host name has no address": "Der Hostname hat keine Adresse",
  "Technical terms": "Fachbegriffe",
- "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "Netzwerkbegriffe, wie Tools und Dokumente sie schreiben (Inbound, Outbound, Router), statt einfacher Wörter"
+ "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "Netzwerkbegriffe, wie Tools und Dokumente sie schreiben (Inbound, Outbound, Router), statt einfacher Wörter",
+ "Now going to: {name}": "Aktuell über: {name}"
 }

@@ -1732,9 +1732,14 @@ impl Models {
         // the list page: each block's menu, the outbound blocks and the routers
         let mut menus = HashMap::new();
         let (mut outs, mut routers) = (vec![], vec![]);
+        // a switch's key -> where it sends traffic now (for the home page)
+        let mut switch_to = HashMap::new();
         for n in c["nodes"].as_array().into_iter().flatten() {
             let key = n["key"].as_str().unwrap_or("").to_string();
             menus.insert(key.clone(), n["menu"].clone());
+            if let Some(to) = n["switch_to"].as_str() {
+                switch_to.insert(key.clone(), to.to_string());
+            }
             let kind = n["kind"].as_i64().unwrap_or(0) as i32;
             if kind == 1 || kind == 2 {
                 let row = BlockRow {
@@ -1760,7 +1765,16 @@ impl Models {
             routers
                 .iter()
                 .filter(|r| r.has_switch)
-                .map(|r| HomeSwitch { key: r.key.clone(), name: r.title.clone(), on: r.switch_on })
+                .map(|r| HomeSwitch {
+                    key: r.key.clone(),
+                    name: r.title.clone(),
+                    on: r.switch_on,
+                    to: switch_to
+                        .get(r.key.as_str())
+                        .map(|to| tr("Now going to: {name}").replace("{name}", to))
+                        .unwrap_or_default()
+                        .into(),
+                })
                 .collect::<Vec<_>>(),
         );
         self.router_rows.set_vec(routers);

@@ -2220,6 +2220,9 @@ impl Controller {
                 .filter(|(k, r)| *k == "router" && r["style"] == json!("if") && r["switch"] == json!(true))
             {
                 n["switch"] = json!(r["switch_on"] == json!(true));
+                // where it sends traffic now (the home page shows it under the switch)
+                let to = r.as_object().and_then(|r| crate::canvas::switch_exit(&self.graph, r));
+                n["switch_to"] = json!(to.unwrap_or_else(|| tr("not connected")));
             }
         }
         canvas

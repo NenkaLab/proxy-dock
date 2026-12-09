@@ -1511,5 +1511,6 @@
  "No certificate": "沒有憑證",
  "The host name has no address": "主機名稱沒有對應的位址",
  "Technical terms": "技術術語",
- "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "顯示工具與文件中通用的網路術語(入站、出站、路由),而不是白話說法"
+ "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "顯示工具與文件中通用的網路術語(入站、出站、路由),而不是白話說法",
+ "Now going to: {name}": "目前出口：{name}"
 }

@@ -1484,5 +1484,6 @@
  "No certificate": "Aucun certificat",
  "The host name has no address": "Le nom d'hôte n'a pas d'adresse",
  "Technical terms": "Termes techniques",
- "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "Les termes réseau tels qu'ils figurent dans les outils et la documentation (inbound, outbound, routeur) à la place des mots simples"
+ "Networking words as tools and documents write them (inbound, outbound, router) instead of plain words": "Les termes réseau tels qu'ils figurent dans les outils et la documentation (inbound, outbound, routeur) à la place des mots simples",
+ "Now going to: {name}": "Sort actuellement par : {name}"
 }
