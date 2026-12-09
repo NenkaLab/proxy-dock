@@ -158,6 +158,14 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
 3. Linux(GNOME/KDE): `secret-tool lookup application ProxyDock name settings-key`가 값을 돌려주는지, 키링이 없는 세션(예: SSH)에서는 설정 폴더에 `secret.key`(권한 600)가 생기는지 확인합니다.
 4. 앱을 다시 시작해 비밀번호가 그대로 읽히는지, 키를 지우면 해당 칸이 비고 다시 입력하라는 안내가 나오는지 확인합니다.
 
+### 14. 전역 단축키
+
+1. 설정 > 시스템 > 단축키에서 "ProxyDock 켜기/끄기" 칸을 누르고 Ctrl+Alt+P를 누르면 칸에 `Ctrl+Alt+P`가 적혀야 합니다. Esc는 취소, Backspace는 지우기입니다.
+2. 다른 프로그램(메모장 등)을 앞에 두고 Ctrl+Alt+P를 누르면 트레이 알림이 뜨고 홈 스위치가 꺼집니다. 한 번 더 누르면 켜집니다.
+3. IF 스위치·그룹 키도 같은 방법으로 확인합니다(IF가 스위치 모드여야, 그룹이 직접 선택이어야 목록에 나옵니다).
+4. Win+L처럼 Windows가 쓰는 키를 넣으면 아래에 빨간 글씨로 등록 실패가 나와야 합니다.
+5. macOS: 손쉬운 사용 권한 없이도 동작하는지, Linux: X11 세션에서 동작하는지 봅니다(Wayland는 지원 안 함).
+
 ## 릴리스
 
 위 확인이 끝나면 `native/Cargo.toml`의 버전과 같은 태그를 올립니다. 릴리스 워크플로(`.github/workflows/release.yml`)가 테스트 → 빌드 → 설치기·zip·SHA256SUMS를 GitHub 릴리스에 올립니다.

@@ -264,6 +264,7 @@ Les réglages forment une liste de catégories : Valeurs par défaut des proxys 
 
 - **Démarrer à l'ouverture de session** et **masquer l'avis de démarrage** (sous Windows, il démarre avec `--hidden`).
 - **Exécuter en tant qu'administrateur** (Windows) : dès le prochain démarrage, une seule copie élevée s'ouvre via UAC. Si vous refusez UAC, il continue sans droits d'administrateur et le journal reçoit un avertissement.
+- **Raccourcis** : fonctionnent dans tout programme tant que ProxyDock tourne : allumer ou éteindre ProxyDock, basculer un interrupteur IF, passer un groupe choisi à la main à son membre suivant. Cliquez sur le champ et appuyez sur les touches (Ctrl, Alt ou Win avec une touche ; F1–F24 seules). Une touche déjà prise par un autre programme s’affiche en rouge. Sous Linux, X11 seulement.
 - **Pare-feu Windows**, bloquer l'accès externe : active ou désactive une règle qui bloque les connexions d'autres PC vers ProxyDock, sing-box et Hysteria (UAC). Le même PC (127.0.0.1) fonctionne toujours.
 
 ## Affichage

@@ -264,6 +264,7 @@ Die Einstellungen sind eine Liste von Kategorien: Proxy-Standards / System / Anz
 
 - **Beim Anmelden starten** und **Startmeldung ausblenden** (unter Windows startet es mit `--hidden`).
 - **Als Administrator ausführen** (Windows): Ab dem nächsten Start öffnet sich über UAC genau eine erhöhte Kopie. Lehnst du UAC ab, läuft es ohne Administratorrechte weiter, und das Protokoll bekommt eine Warnung.
+- **Tastenkürzel**: wirken in jedem Programm, solange ProxyDock läuft: ProxyDock ein- oder ausschalten, einen IF-Schalter umlegen, eine von Hand gewählte Gruppe zum nächsten Mitglied wechseln. Feld anklicken und Tasten drücken (Strg, Alt oder Win mit einer Taste; F1–F24 auch allein). Eine Taste, die ein anderes Programm schon belegt, wird rot gemeldet. Unter Linux nur mit X11.
 - **Windows-Firewall**, Zugriff von außen blockieren: Schaltet eine Regel ein oder aus, die Verbindungen anderer PCs zu ProxyDock, sing-box und Hysteria blockiert (UAC). Derselbe PC (127.0.0.1) funktioniert weiter.
 
 ## Anzeige

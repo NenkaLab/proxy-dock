@@ -2964,6 +2964,17 @@ fn clipboard_text() -> String {
 
 /// the settings page from the core's "settings" (values, choices, what it found)
 fn show_settings(app: &App, v: &Value) {
+    let hk = app.global::<Hotkeys>();
+    let h = &v["hotkeys"];
+    let text = |k: &str| SharedString::from(h[k].as_str().unwrap_or(""));
+    hk.set_app(text("app"));
+    hk.set_switch_key(text("switch"));
+    hk.set_group_key(text("group"));
+    hk.set_switches(ModelRc::new(VecModel::from(strings_of(&h["switches"]))));
+    hk.set_groups(ModelRc::new(VecModel::from(strings_of(&h["groups"]))));
+    hk.set_switch_index(h["switch_index"].as_i64().unwrap_or(0) as i32);
+    hk.set_group_index(h["group_index"].as_i64().unwrap_or(0) as i32);
+    hk.set_error(text("error"));
     let st = app.global::<Settings>();
     let vals = &v["values"];
     let b = |k: &str| vals[k] == json!(true);
@@ -3426,6 +3437,19 @@ fn labels(app: &App) {
     look.set_t_opacity_desc(t("How much of what is behind the window shows through it"));
     look.set_t_hover(t("Opaque under the mouse"));
     look.set_t_hover_desc(t("A see-through window turns fully opaque while the mouse is over it"));
+    let hk = app.global::<Hotkeys>();
+    hk.set_t_title(t("Hotkeys"));
+    hk.set_t_desc(t("Click the field and press the keys, e.g. Ctrl+Alt+P. They work in any program while ProxyDock runs. Backspace clears, Esc cancels"));
+    hk.set_t_app(t("Turn ProxyDock on or off"));
+    hk.set_t_switch(t("Flip an IF switch"));
+    hk.set_t_switch_desc(t("Turns the chosen IF block's switch on or off"));
+    hk.set_t_group(t("Next member of a group"));
+    hk.set_t_group_desc(t("The chosen hand-picked group uses its next member"));
+    hk.set_t_none(t("Not set"));
+    hk.set_t_press(t("Press the keys…"));
+    hk.set_t_clear(t("Clear"));
+    hk.set_t_no_switch(t("No IF block is in switch mode"));
+    hk.set_t_no_group(t("No group picks its member by hand"));
     app.set_t_opacity(tr("Opacity").into());
     app.set_t_pin(tr("Keep on top").into());
     app.set_t_unpin(tr("Stop keeping on top").into());
@@ -5162,6 +5186,17 @@ fn main() -> Result<(), slint::PlatformError> {
         st.on_set_hidden(move |on| send_h(json!({"cmd": "startup_hidden", "on": on})));
         let send_f = send.clone();
         st.on_firewall(move |on| send_f(json!({"cmd": "firewall", "on": on})));
+        let hk = app.global::<Hotkeys>();
+        let send_k = send.clone();
+        hk.on_record(move |which, text, ctrl, alt, shift, meta| {
+            if let Some(key) = proxydock::controller::hotkey_name(&text, ctrl, alt, shift, meta) {
+                send_k(json!({"cmd": "hotkey_set", "which": which.as_str(), "key": key}));
+            }
+        });
+        let send_k = send.clone();
+        hk.on_clear(move |which| send_k(json!({"cmd": "hotkey_set", "which": which.as_str(), "key": ""})));
+        let send_k = send.clone();
+        hk.on_pick(move |which, i| send_k(json!({"cmd": "hotkey_set", "which": which.as_str(), "index": i})));
         bypass_callbacks(&app, send.clone());
         // the theme colour: shown at once (the apply bar saves it, Cancel puts the saved one back)
         let presets = proxydock_core::theme::PRESETS;

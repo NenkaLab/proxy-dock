@@ -4335,9 +4335,170 @@ component SettingsFonts inherits SettingsSection {
 }
 
 // "System": what ProxyDock does with the computer (startup, run as administrator, the firewall)
+// global hotkeys: kept at once (no Apply), registered by the tray
+export global Hotkeys {
+    in property <string> app;
+    in property <string> switch-key;
+    in property <string> group-key;
+    // the IF switches and hand-picked groups a key can act on, and the one chosen
+    in property <[string]> switches;
+    in property <[string]> groups;
+    in-out property <int> switch-index;
+    in-out property <int> group-index;
+    // keys that could not be registered (one per line)
+    in property <string> error;
+    in property <string> t-title: "Hotkeys";
+    in property <string> t-desc;
+    in property <string> t-app: "Turn ProxyDock on or off";
+    in property <string> t-switch: "Flip an IF switch";
+    in property <string> t-switch-desc;
+    in property <string> t-group: "Next member of a group";
+    in property <string> t-group-desc;
+    in property <string> t-none: "Not set";
+    in property <string> t-press: "Press the keys…";
+    in property <string> t-clear: "Clear";
+    in property <string> t-no-switch;
+    in property <string> t-no-group;
+    // a key pressed in a recorder: which ("app", "switch", "group"), Slint's key text and the modifiers
+    callback record(string, string, bool, bool, bool, bool);
+    callback clear(string);
+    callback pick(string, int);
+}
+
+// a field that records the keys pressed while it has focus (Esc: cancel, Backspace: clear)
+component KeyRecorder inherits Rectangle {
+    in property <string> keys;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback record(string, bool, bool, bool, bool);
+    callback clear();
+    property <bool> listening: fs.has-focus;
+    height: Field.height;
+    min-width: 200px;
+    horizontal-stretch: 1;
+    border-radius: Field.radius;
+    background: M3.surface-container-high;
+    border-width: root.listening ? 2px : 1px;
+    border-color: root.listening ? M3.primary : M3.outline-variant;
+    opacity: root.enabled ? 1 : 0.5;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.keys == "" ? Hotkeys.t-none : root.keys;
+    Text {
+        x: 16px;
+        width: parent.width - 32px;
+        text: root.listening ? Hotkeys.t-press : root.keys == "" ? Hotkeys.t-none : root.keys;
+        font-family: root.keys != "" && !root.listening ? Type.mono : "";
+        font-size: 14px * Type.scale;
+        color: root.keys == "" || root.listening ? M3.on-surface-variant : M3.on-surface;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if e.text == Key.Escape {
+                self.clear-focus();
+                return accept;
+            }
+            if (e.text == Key.Backspace || e.text == Key.Delete) && !e.modifiers.control && !e.modifiers.alt {
+                root.clear();
+                self.clear-focus();
+                return accept;
+            }
+            // (a modifier on its own: wait for the key)
+            if e.text == Key.Control || e.text == Key.ControlR || e.text == Key.Shift || e.text == Key.ShiftR
+                || e.text == Key.Alt || e.text == Key.AltGr || e.text == Key.Meta || e.text == Key.MetaR {
+                return accept;
+            }
+            root.record(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, e.modifiers.meta);
+            self.clear-focus();
+            accept
+        }
+        TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => { fs.focus(); }
+        }
+    }
+}
+
+component SettingsHotkeys inherits SettingsSection {
+    title: Hotkeys.t-title;
+    SettingField {
+        label: Hotkeys.t-app;
+        desc: Hotkeys.t-desc;
+        HorizontalLayout {
+            spacing: 8px;
+            KeyRecorder {
+                label: Hotkeys.t-app;
+                keys: Hotkeys.app;
+                record(t, c, a, s, m) => { Hotkeys.record("app", t, c, a, s, m); }
+                clear => { Hotkeys.clear("app"); }
+            }
+            AppButton { text: Hotkeys.t-clear; outlined: true; enabled: Hotkeys.app != ""; clicked => { Hotkeys.clear("app"); } }
+        }
+    }
+    SettingField {
+        label: Hotkeys.t-switch;
+        desc: Hotkeys.switches.length == 0 ? Hotkeys.t-no-switch : Hotkeys.t-switch-desc;
+        HorizontalLayout {
+            spacing: 8px;
+            AppComboBox {
+                label: Hotkeys.t-switch;
+                width: 200px;
+                enabled: Hotkeys.switches.length > 0;
+                model: Hotkeys.switches;
+                current-index <=> Hotkeys.switch-index;
+                selected => { Hotkeys.pick("switch_id", self.current-index); }
+            }
+            KeyRecorder {
+                label: Hotkeys.t-switch;
+                enabled: Hotkeys.switches.length > 0;
+                keys: Hotkeys.switch-key;
+                record(t, c, a, s, m) => { Hotkeys.record("switch", t, c, a, s, m); }
+                clear => { Hotkeys.clear("switch"); }
+            }
+            AppButton { text: Hotkeys.t-clear; outlined: true; enabled: Hotkeys.switch-key != ""; clicked => { Hotkeys.clear("switch"); } }
+        }
+    }
+    SettingField {
+        label: Hotkeys.t-group;
+        desc: Hotkeys.groups.length == 0 ? Hotkeys.t-no-group : Hotkeys.t-group-desc;
+        HorizontalLayout {
+            spacing: 8px;
+            AppComboBox {
+                label: Hotkeys.t-group;
+                width: 200px;
+                enabled: Hotkeys.groups.length > 0;
+                model: Hotkeys.groups;
+                current-index <=> Hotkeys.group-index;
+                selected => { Hotkeys.pick("group_id", self.current-index); }
+            }
+            KeyRecorder {
+                label: Hotkeys.t-group;
+                enabled: Hotkeys.groups.length > 0;
+                keys: Hotkeys.group-key;
+                record(t, c, a, s, m) => { Hotkeys.record("group", t, c, a, s, m); }
+                clear => { Hotkeys.clear("group"); }
+            }
+            AppButton { text: Hotkeys.t-clear; outlined: true; enabled: Hotkeys.group-key != ""; clicked => { Hotkeys.clear("group"); } }
+        }
+    }
+    if Hotkeys.error != "": SettingTile {
+        Text {
+            text: Hotkeys.error;
+            font-size: 14px * Type.scale;
+            color: M3.error;
+            wrap: word-wrap;
+        }
+    }
+}
+
 component SettingsSystem inherits VerticalLayout {
     spacing: 24px;
     if Settings.startup-supported: SettingsStartup {}
+    SettingsHotkeys {}
     if Settings.windows: SettingsFirewall {}
 }
 
@@ -6497,7 +6658,7 @@ export component App inherits Window {
     property <[SettingsCat]> cats: [
         { label: Settings.text.title, header: true, show: true },
         { label: Settings.text.cat-defaults, icon: @image-url("icons/tune.svg"), page: 4, cat: 0, show: true },
-        { label: Settings.text.cat-system, icon: @image-url("icons/power_settings_new.svg"), page: 4, cat: 1, show: Settings.startup-supported || Settings.windows },
+        { label: Settings.text.cat-system, icon: @image-url("icons/power_settings_new.svg"), page: 4, cat: 1, show: true },
         { label: Settings.text.display, icon: @image-url("icons/palette.svg"), page: 4, cat: 2, show: true },
         { label: Settings.text.engine, icon: @image-url("icons/memory.svg"), page: 4, cat: 3, show: true },
         { label: Settings.text.logs, icon: @image-url("icons/receipt_long.svg"), page: 4, cat: 4, show: true },

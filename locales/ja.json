@@ -1550,5 +1550,19 @@
  "PAC file: {url}": "PAC ファイル: {url}",
  "Could not open the PAC file on port {port}: {error}": "ポート {port} で PAC ファイルを開けません: {error}",
  "The PAC file needs a port other than the card's own": "PAC ファイルにはカード自身と別のポートが必要です",
- "Copy PAC file address": "PAC ファイルのアドレスをコピー"
+ "Copy PAC file address": "PAC ファイルのアドレスをコピー",
+ "Hotkeys": "ショートカットキー",
+ "Click the field and press the keys, e.g. Ctrl+Alt+P. They work in any program while ProxyDock runs. Backspace clears, Esc cancels": "欄をクリックしてキーを押してください（例: Ctrl+Alt+P）。ProxyDock の実行中はどのプログラムでも働きます。Backspace で消去、Esc で取り消し",
+ "Turn ProxyDock on or off": "ProxyDock のオン/オフ",
+ "Flip an IF switch": "IF スイッチを切り替え",
+ "Turns the chosen IF block's switch on or off": "選んだ IF ブロックのスイッチをオン/オフします",
+ "Next member of a group": "グループの次のメンバー",
+ "The chosen hand-picked group uses its next member": "選んだ手動選択グループが次のメンバーを使います",
+ "Not set": "未設定",
+ "Press the keys…": "キーを押してください…",
+ "No IF block is in switch mode": "スイッチモードの IF ブロックがありません",
+ "No group picks its member by hand": "メンバーを手動で選ぶグループがありません",
+ "Some hotkeys could not be registered": "一部のショートカットキーを登録できませんでした",
+ "Hotkeys are not available here": "この環境ではショートカットキーを使えません",
+ "used by another program or by Windows": "ほかのプログラムか Windows が使用中"
 }

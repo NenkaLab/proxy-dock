@@ -79,6 +79,8 @@ pub struct Hooks {
     pub tooltip: Notify,
     /// open the window on page n (the tray's status panel: "Open ProxyDock", "Settings")
     pub open: Arc<dyn Fn(u32) + Send + Sync>,
+    /// the global hotkeys changed: register them again (on the tray's thread)
+    pub hotkeys: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl Default for Hooks {
@@ -89,6 +91,7 @@ impl Default for Hooks {
             restart: Arc::new(|_| {}),
             tooltip: Arc::new(|_| {}),
             open: Arc::new(|_| {}),
+            hotkeys: Arc::new(|| {}),
         }
     }
 }
@@ -198,6 +201,17 @@ impl Handle {
     /// the card the PC block uses as the system proxy (its name), if any
     pub fn pc_card(&self) -> Option<String> {
         self.pc.locked().clone()
+    }
+
+    /// what registering the global hotkeys gave ("" = all of them work): shown in Settings and the log
+    pub fn hotkey_status(&self, problems: String) {
+        let _ = self.tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
+            if !problems.is_empty() && problems != c.hotkey_error {
+                c.app_log(Level::Warn, &format!("{}\n{problems}", tr("Some hotkeys could not be registered")));
+            }
+            c.hotkey_error = problems;
+            c.send_settings();
+        })));
     }
 
     /// the IF switches and hand-picked groups for the tray menu
@@ -313,6 +327,8 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         pc_card: pc.clone(),
         quick: quick.clone(),
         firewall: None,
+        hotkey_error: String::new(),
+        hotkey_targets: vec![],
         bypass_reason: Some(String::new()),
         bypass_checked: false,
         app_on: true,
@@ -417,6 +433,10 @@ struct Controller {
     quick: Arc<Mutex<Quick>>,
     /// the firewall block rule: None while it is being checked or changed
     firewall: Option<bool>,
+    /// the hotkeys the tray could not register (one per line)
+    hotkey_error: String,
+    /// the IF switch and group names Settings > Hotkeys was last sent
+    hotkey_targets: Vec<String>,
     /// VPN bypass (Settings > VPN bypass): why it cannot run here (None = it can), the physical network cards,
     /// a VM being prepared / removed and what it is doing
     bypass_reason: Option<String>,
@@ -684,7 +704,112 @@ impl Controller {
             "log_files": self.log_files_json(),
             "bypass": self.bypass_json(),
             "app_on": self.app_on,
+            "hotkeys": self.hotkeys_json(),
         })
+    }
+
+    /// Settings > System > Hotkeys: the keys, the IF switches and groups they can act on, what failed
+    fn hotkeys_json(&self) -> Value {
+        let q = self.quick.locked().clone();
+        let g = &self.glob;
+        let switches: Vec<(String, String)> = q.switches.iter().map(|(i, n, _)| (i.clone(), n.clone())).collect();
+        let groups: Vec<(String, String)> = q.groups.iter().map(|(i, n, _, _)| (i.clone(), n.clone())).collect();
+        let at = |list: &[(String, String)], k: &str| {
+            list.iter().position(|(i, _)| Some(i.as_str()) == g[k].as_str()).map_or(0, |p| p as i64)
+        };
+        json!({
+            "app": g["hotkey_app"], "switch": g["hotkey_switch"], "group": g["hotkey_group"],
+            "switches": switches.iter().map(|(_, n)| n).collect::<Vec<_>>(),
+            "groups": groups.iter().map(|(_, n)| n).collect::<Vec<_>>(),
+            "switch_index": at(&switches, "hotkey_switch_id"), "group_index": at(&groups, "hotkey_group_id"),
+            "error": self.hotkey_error,
+        })
+    }
+
+    /// Settings > Hotkeys changed: {"which": "app" | "switch" | "group", "key"} or {"which": "switch_id" |
+    /// "group_id", "index"}; saved at once and registered again by the tray
+    fn hotkey_set(&mut self, v: &Value) {
+        let which = v["which"].as_str().unwrap_or("");
+        let q = self.quick.locked().clone();
+        let (k, val) = match which {
+            "app" | "switch" | "group" => (format!("hotkey_{which}"), json!(v["key"].as_str().unwrap_or(""))),
+            "switch_id" => {
+                let i = v["index"].as_u64().unwrap_or(0) as usize;
+                ("hotkey_switch_id".into(), json!(q.switches.get(i).map(|s| s.0.clone()).unwrap_or_default()))
+            }
+            "group_id" => {
+                let i = v["index"].as_u64().unwrap_or(0) as usize;
+                ("hotkey_group_id".into(), json!(q.groups.get(i).map(|s| s.0.clone()).unwrap_or_default()))
+            }
+            _ => return,
+        };
+        // (a key used twice would only register once)
+        if which == "app" || which == "switch" || which == "group" {
+            let key = val.as_str().unwrap_or("").to_string();
+            for other in ["hotkey_app", "hotkey_switch", "hotkey_group"] {
+                if other != k
+                    && !key.is_empty()
+                    && self.glob[other].as_str().is_some_and(|o| o.eq_ignore_ascii_case(&key))
+                {
+                    self.glob.insert(other.into(), json!(""));
+                }
+            }
+        }
+        self.glob.insert(k, val);
+        // (an IF or group not picked yet: the first one)
+        if self.glob["hotkey_switch_id"] == json!("") && !self.glob["hotkey_switch"].as_str().unwrap_or("").is_empty() {
+            self.glob
+                .insert("hotkey_switch_id".into(), json!(q.switches.first().map(|s| s.0.clone()).unwrap_or_default()));
+        }
+        if self.glob["hotkey_group_id"] == json!("") && !self.glob["hotkey_group"].as_str().unwrap_or("").is_empty() {
+            self.glob
+                .insert("hotkey_group_id".into(), json!(q.groups.first().map(|s| s.0.clone()).unwrap_or_default()));
+        }
+        *self.shared_glob.locked() = self.glob.clone();
+        self.save();
+        (self.hooks.hotkeys)();
+        self.send_settings();
+    }
+
+    /// a global hotkey was pressed: "app" (ProxyDock's switch), "switch" (the chosen IF), "group" (next member)
+    fn hotkey_pressed(&mut self, action: &str) {
+        let q = self.quick.locked().clone();
+        let text = match action {
+            "app" => {
+                let on = !self.app_on;
+                self.home_power(on);
+                tr(if on { "ProxyDock switched on" } else { "ProxyDock switched off: every connection is refused" })
+            }
+            "switch" => {
+                // (the one chosen, else the first: what Settings shows)
+                let chosen = self.glob["hotkey_switch_id"].as_str().unwrap_or("");
+                let Some((id, name, on)) = q.switches.iter().find(|s| s.0 == chosen).or(q.switches.first()) else {
+                    return;
+                };
+                let id = id.clone();
+                self.platform_command(&json!({"cmd": "set_switch", "id": id, "on": !on}));
+                tr("Switch '{name}' turned {state}")
+                    .replace("{name}", name)
+                    .replace("{state}", &tr(if !on { "on" } else { "off" }))
+            }
+            "group" => {
+                let chosen = self.glob["hotkey_group_id"].as_str().unwrap_or("");
+                let Some((id, name, members, cur)) = q.groups.iter().find(|g| g.0 == chosen).or(q.groups.first())
+                else {
+                    return;
+                };
+                let id = id.clone();
+                if members.is_empty() {
+                    return;
+                }
+                let at = members.iter().position(|(m, _)| m == cur).map_or(0, |i| (i + 1) % members.len());
+                let (mid, mname) = &members[at];
+                self.platform_command(&json!({"cmd": "select_member", "group": id, "member": mid}));
+                tr("Group '{group}' now uses '{name}'").replace("{group}", name).replace("{name}", mname)
+            }
+            _ => return,
+        };
+        (self.hooks.notify)(&text);
     }
 
     /// Settings > Direct line: the VMs the user made, the choices and what is going on
@@ -1816,6 +1941,7 @@ impl Controller {
             }
             // ProxyDock's own switch, from the tray menu
             "home_power" => self.home_power(on),
+            "hotkey" => self.hotkey_pressed(v["action"].as_str().unwrap_or("")),
             // Python `firewall`: the rule changes through UAC, in the background
             "firewall" => {
                 if self.fw_busy || !platform::supported() {
@@ -2201,6 +2327,18 @@ impl Controller {
             n.detail = pc_text;
         }
         self.publish_cards();
+        // (Settings > Hotkeys lists the IF switches and groups by name)
+        let q = self.quick.locked().clone();
+        let now: Vec<String> = q
+            .switches
+            .iter()
+            .map(|s| format!("s{}", s.1))
+            .chain(q.groups.iter().map(|g| format!("g{}", g.1)))
+            .collect();
+        if now != self.hotkey_targets {
+            self.hotkey_targets = now;
+            self.send_settings();
+        }
     }
 
     fn save(&mut self) {
@@ -3560,6 +3698,7 @@ impl Controller {
             "bypass_refresh" | "bypass_keep" | "bypass_add" | "bypass_set" | "bypass_prepare" | "bypass_remove"
             | "bypass_enable" | "bypass_auto" | "bypass_check" | "bypass_bandwidth" => self.bypass_command(v),
             "home_power" => self.home_power(v["on"] == json!(true)),
+            "hotkey_set" => self.hotkey_set(v),
             // the status panel's "Open ProxyDock" / "Settings"
             "open_window" => {
                 let page = v["page"].as_u64().unwrap_or(0) as u32;
@@ -4403,5 +4542,82 @@ mod route_tests {
         );
         assert_eq!(conn_of_line("Card started"), None);
         assert_eq!(conn_of_line("sing-box: something UDP failed"), None);
+    }
+}
+
+/// A key pressed in Settings > Hotkeys as a hotkey ("Ctrl+Alt+P"): Slint's key text and modifiers. None for a key
+/// that cannot be one, or a plain key without Ctrl, Alt or Win (only F1-F24 may stand alone).
+pub fn hotkey_name(text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool) -> Option<String> {
+    let mut chars = text.chars();
+    let c = chars.next()?;
+    if chars.next().is_some() {
+        return None;
+    }
+    let key = match c {
+        'a'..='z' | 'A'..='Z' | '0'..='9' => c.to_ascii_uppercase().to_string(),
+        // (Shift with a digit on a US keyboard)
+        ')' | '!' | '@' | '#' | '$' | '%' | '^' | '&' | '*' | '(' => {
+            ")!@#$%^&*(".find(c).map(|i| i.to_string()).unwrap_or_default()
+        }
+        ' ' => "Space".into(),
+        '\t' => "Tab".into(),
+        '\n' | '\r' => "Enter".into(),
+        '-' | '_' => "Minus".into(),
+        '=' | '+' => "Equal".into(),
+        ',' | '<' => "Comma".into(),
+        '.' | '>' => "Period".into(),
+        '/' | '?' => "Slash".into(),
+        ';' | ':' => "Semicolon".into(),
+        '\'' | '"' => "Quote".into(),
+        '[' | '{' => "BracketLeft".into(),
+        ']' | '}' => "BracketRight".into(),
+        '\\' | '|' => "Backslash".into(),
+        '`' | '~' => "Backquote".into(),
+        // Slint's special keys (U+F700…)
+        '\u{F700}' => "Up".into(),
+        '\u{F701}' => "Down".into(),
+        '\u{F702}' => "Left".into(),
+        '\u{F703}' => "Right".into(),
+        '\u{F704}'..='\u{F71B}' => format!("F{}", c as u32 - 0xF704 + 1),
+        '\u{F727}' => "Insert".into(),
+        '\u{F729}' => "Home".into(),
+        '\u{F72B}' => "End".into(),
+        '\u{F72C}' => "PageUp".into(),
+        '\u{F72D}' => "PageDown".into(),
+        '\u{7f}' => "Delete".into(),
+        _ => return None,
+    };
+    let fkey = key.starts_with('F') && key.len() > 1 && key[1..].chars().all(|c| c.is_ascii_digit());
+    if !(ctrl || alt || meta || fkey) {
+        return None;
+    }
+    let mut parts = vec![];
+    for (on, name) in
+        [(ctrl, "Ctrl"), (alt, "Alt"), (shift, "Shift"), (meta, if cfg!(target_os = "macos") { "Cmd" } else { "Win" })]
+    {
+        if on {
+            parts.push(name.to_string());
+        }
+    }
+    parts.push(key);
+    Some(parts.join("+"))
+}
+
+#[cfg(test)]
+mod hotkey_tests {
+    use super::hotkey_name;
+
+    #[test]
+    fn names() {
+        assert_eq!(hotkey_name("p", true, true, false, false).as_deref(), Some("Ctrl+Alt+P"));
+        assert_eq!(hotkey_name("!", true, false, true, false).as_deref(), Some("Ctrl+Shift+1"));
+        assert_eq!(hotkey_name("\u{F70B}", false, false, false, false).as_deref(), Some("F8"));
+        assert_eq!(hotkey_name("p", false, false, true, false), None, "Shift alone is typing");
+        // every name the hotkey library can read
+        for t in ["a", "5", " ", "\u{F700}", "\u{F72C}", "/", "\u{F71B}"] {
+            let n = hotkey_name(t, true, false, false, false).unwrap();
+            assert!(n.parse::<global_hotkey::hotkey::HotKey>().is_ok(), "{n}");
+        }
+        assert!("Ctrl+Win+P".replace("Win", "Super").parse::<global_hotkey::hotkey::HotKey>().is_ok());
     }
 }

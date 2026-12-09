@@ -9,6 +9,7 @@
 //   PROXYDOCK_HOME=<folder>             settings folder instead of %APPDATA%\ProxyDock (tests, portable)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod hotkeys;
 #[cfg(windows)]
 mod menu;
 #[cfg(not(windows))]
@@ -328,6 +329,9 @@ const WM_RESTART: u32 = 0x8000 + 3;
 /// a thread message: the tray tooltip changed (in TOOLTIP)
 const WM_TOOLTIP: u32 = 0x8000 + 4;
 #[cfg(windows)]
+/// a thread message: register the global hotkeys again
+const WM_HOTKEYS: u32 = 0x8000 + 5;
+#[cfg(windows)]
 static TOOLTIP: Mutex<String> = Mutex::new(String::new());
 #[cfg(windows)]
 /// named events a second start sets (the window / the log page)
@@ -641,6 +645,9 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
         open: std::sync::Arc::new(move |page: u32| unsafe {
             PostThreadMessageW(main_thread, WM_SHOW_UI, page as usize, 0);
         }),
+        hotkeys: std::sync::Arc::new(move || unsafe {
+            PostThreadMessageW(main_thread, WM_HOTKEYS, 0, 0);
+        }),
     };
     let core = match controller::spawn_with(proxydock_core::paths::config_path(), hooks) {
         Ok(h) => h,
@@ -672,6 +679,7 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
         }
         _ => {}
     }));
+    hotkeys::apply();
     if let Some(page) = show_at_start {
         open_ui(page);
         // started by the user (not at login with --hidden): say what runs (Python `show_start_notice`)
@@ -694,6 +702,10 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
             }
             if msg.hwnd.is_null() && msg.message == WM_RESTART {
                 restart(msg.wParam == 0);
+                continue;
+            }
+            if msg.hwnd.is_null() && msg.message == WM_HOTKEYS {
+                hotkeys::apply();
                 continue;
             }
             if msg.hwnd.is_null() && msg.message == WM_TOOLTIP {

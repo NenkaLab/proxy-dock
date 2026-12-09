@@ -1421,5 +1421,19 @@
  "PAC file: {url}": "PAC 文件：{url}",
  "Could not open the PAC file on port {port}: {error}": "无法在端口 {port} 上打开 PAC 文件：{error}",
  "The PAC file needs a port other than the card's own": "PAC 文件需要与卡片本身不同的端口",
- "Copy PAC file address": "复制 PAC 文件地址"
+ "Copy PAC file address": "复制 PAC 文件地址",
+ "Hotkeys": "快捷键",
+ "Click the field and press the keys, e.g. Ctrl+Alt+P. They work in any program while ProxyDock runs. Backspace clears, Esc cancels": "点击输入框并按下按键（例如 Ctrl+Alt+P）。ProxyDock 运行时在任何程序中都有效。Backspace 清除，Esc 取消",
+ "Turn ProxyDock on or off": "打开或关闭 ProxyDock",
+ "Flip an IF switch": "切换 IF 开关",
+ "Turns the chosen IF block's switch on or off": "打开或关闭所选 IF 块的开关",
+ "Next member of a group": "分组的下一个成员",
+ "The chosen hand-picked group uses its next member": "所选手动选择分组使用下一个成员",
+ "Not set": "未设置",
+ "Press the keys…": "请按下按键…",
+ "No IF block is in switch mode": "没有处于开关模式的 IF 块",
+ "No group picks its member by hand": "没有手动选择成员的分组",
+ "Some hotkeys could not be registered": "部分快捷键无法注册",
+ "Hotkeys are not available here": "此环境无法使用快捷键",
+ "used by another program or by Windows": "已被其他程序或 Windows 占用"
 }

@@ -1550,5 +1550,19 @@
  "PAC file: {url}": "Fichier PAC : {url}",
  "Could not open the PAC file on port {port}: {error}": "Impossible d’ouvrir le fichier PAC sur le port {port} : {error}",
  "The PAC file needs a port other than the card's own": "Le fichier PAC doit utiliser un autre port que celui de la carte",
- "Copy PAC file address": "Copier l’adresse du fichier PAC"
+ "Copy PAC file address": "Copier l’adresse du fichier PAC",
+ "Hotkeys": "Raccourcis",
+ "Click the field and press the keys, e.g. Ctrl+Alt+P. They work in any program while ProxyDock runs. Backspace clears, Esc cancels": "Cliquez sur le champ et appuyez sur les touches, ex. Ctrl+Alt+P. Ils fonctionnent dans tout programme tant que ProxyDock tourne. Retour arrière efface, Échap annule",
+ "Turn ProxyDock on or off": "Allumer ou éteindre ProxyDock",
+ "Flip an IF switch": "Basculer un interrupteur IF",
+ "Turns the chosen IF block's switch on or off": "Allume ou éteint l’interrupteur du bloc IF choisi",
+ "Next member of a group": "Membre suivant d’un groupe",
+ "The chosen hand-picked group uses its next member": "Le groupe choisi à la main passe à son membre suivant",
+ "Not set": "Non défini",
+ "Press the keys…": "Appuyez sur les touches…",
+ "No IF block is in switch mode": "Aucun bloc IF n’est en mode interrupteur",
+ "No group picks its member by hand": "Aucun groupe ne choisit son membre à la main",
+ "Some hotkeys could not be registered": "Certains raccourcis n’ont pas pu être enregistrés",
+ "Hotkeys are not available here": "Les raccourcis ne sont pas disponibles ici",
+ "used by another program or by Windows": "déjà pris par un autre programme ou par Windows"
 }

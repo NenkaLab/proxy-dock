@@ -1227,3 +1227,68 @@ fn pac_file_while_the_card_runs() {
     assert!(get().is_none(), "closed with the card");
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn hotkeys_are_saved_and_act() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-hotkeys-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({
+        "version": 3,
+        "global": {},
+        "graph": {
+            "routers": [{"id": "r", "name": "Work", "style": "if", "switch": true, "switch_on": true, "rules": []}],
+            "outbounds": [
+                {"id": "d1", "name": "One", "outbound": {"type": "direct"}},
+                {"id": "d2", "name": "Two", "outbound": {"type": "direct"}},
+                {"id": "g", "name": "Pick", "outbound": {"type": "group", "group_mode": "select"}, "members": ["d1", "d2"]},
+            ],
+        },
+    });
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let a = asked.clone();
+    let hooks = controller::Hooks {
+        hotkeys: std::sync::Arc::new(move || {
+            a.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }),
+        ..Default::default()
+    };
+    let h = controller::spawn_with(path.clone(), hooks).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    assert_eq!(hello["settings"]["hotkeys"]["switches"], json!(["Work"]));
+    assert_eq!(hello["settings"]["hotkeys"]["groups"], json!(["Pick"]));
+    // a key for the switch: saved with the IF it acts on, and the tray asked to register again
+    ipc::send(&mut w, &json!({"cmd": "hotkey_set", "which": "switch", "key": "Ctrl+Alt+F9"})).unwrap();
+    let s = expect(&rx, 5, |v| v["ev"] == "settings").expect("settings");
+    assert_eq!(s["settings"]["hotkeys"]["switch"], "Ctrl+Alt+F9");
+    let g = &saved(&path)["global"];
+    assert_eq!((g["hotkey_switch"].clone(), g["hotkey_switch_id"].clone()), (json!("Ctrl+Alt+F9"), json!("r")));
+    assert_eq!(asked.load(std::sync::atomic::Ordering::Relaxed), 1);
+    // the same key for another action moves it there
+    ipc::send(&mut w, &json!({"cmd": "hotkey_set", "which": "group", "key": "ctrl+alt+f9"})).unwrap();
+    expect(&rx, 5, |v| v["ev"] == "settings").expect("settings");
+    assert_eq!(saved(&path)["global"]["hotkey_switch"], "");
+    // pressed (as the tray reports it): the switch flips, the group goes to its next member
+    h.tray(json!({"cmd": "hotkey", "action": "switch"}));
+    h.tray(json!({"cmd": "hotkey", "action": "group"}));
+    let until = Instant::now() + Duration::from_secs(5);
+    loop {
+        let g = saved(&path)["graph"].clone();
+        if g["routers"][0]["switch_on"] == json!(false) && g["outbounds"][2]["outbound"]["group_selected"] == "d2" {
+            break;
+        }
+        assert!(Instant::now() < until, "{g}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // what the tray could not register shows in Settings
+    h.hotkey_status("Win+L: taken".into());
+    let s = expect(&rx, 5, |v| v["ev"] == "settings" && v["settings"]["hotkeys"]["error"] != "").expect("error");
+    assert_eq!(s["settings"]["hotkeys"]["error"], "Win+L: taken");
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

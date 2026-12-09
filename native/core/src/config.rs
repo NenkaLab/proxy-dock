@@ -86,6 +86,8 @@ pub fn global_defaults() -> Map<String, Value> {
         // where "Test download speed" downloads from ("" = probe::SPEED_URL); an http(s) address
         "speed_test_url": "",
         "check_updates": true, "update_checked": 0,
+        // global hotkeys ("Ctrl+Alt+P"; "" = none): ProxyDock's switch, one IF switch, the next member of one group
+        "hotkey_app": "", "hotkey_switch": "", "hotkey_switch_id": "", "hotkey_group": "", "hotkey_group_id": "",
         // the log folder ("" = `logs` next to config.json) and its daily backup (logs-YYYY-MM-DD.tar.xz)
         "log_dir": "", "log_backup": false, "log_backup_dir": "", "log_backup_keep": 3, "log_backup_unit": "month",
         "log_backup_prune": true, "log_backup_last": "",

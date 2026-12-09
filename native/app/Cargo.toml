@@ -29,6 +29,8 @@ qrcode = { version = "0.15", default-features = false }
 # the tray only
 tray-icon = "0.26"
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+# the tray only: global hotkeys (Settings > Hotkeys)
+global-hotkey = "0.11"
 
 [target.'cfg(windows)'.dependencies]
 # the tray menu's text (menu.rs: Windows draws its own menu)

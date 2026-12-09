@@ -23,6 +23,7 @@ pub enum Ask {
     Restart(bool),
     Tooltip(String),
     Menu(u32),
+    Hotkeys,
 }
 
 /// what a menu entry does (by its id)
@@ -120,6 +121,7 @@ pub fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
         restart: std::sync::Arc::new(|app: bool| ask(Ask::Restart(!app))),
         tooltip: std::sync::Arc::new(|text: &str| ask(Ask::Tooltip(text.to_string()))),
         open: std::sync::Arc::new(|page: u32| ask(Ask::Show(page))),
+        hotkeys: std::sync::Arc::new(|| ask(Ask::Hotkeys)),
     };
     let core = match controller::spawn_with(proxydock_core::paths::config_path(), hooks) {
         Ok(h) => h,
@@ -156,6 +158,7 @@ pub fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
                     .with_menu(Box::new(build_menu(&entries)))
                     .build();
                 SHOWN.with(|s| *s.borrow_mut() = entries);
+                super::hotkeys::apply();
                 match t {
                     Ok(t) => tray = Some(t),
                     Err(e) => eprintln!("ProxyDock: no tray icon ({e})"),
@@ -175,6 +178,7 @@ pub fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
             Event::UserEvent(Ask::Exit) => *flow = ControlFlow::Exit,
             Event::UserEvent(Ask::Show(page)) => open_ui(page),
             Event::UserEvent(Ask::Restart(ui_only)) => restart(ui_only),
+            Event::UserEvent(Ask::Hotkeys) => super::hotkeys::apply(),
             Event::UserEvent(Ask::Tooltip(text)) => {
                 if let Some(t) = tray.as_ref() {
                     let _ = t.set_tooltip(Some(text));

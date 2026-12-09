@@ -264,6 +264,7 @@ Settings is a list of categories: Proxy defaults / System / Display / Engine / L
 
 - **Start at login** and **hide the start notice** (on Windows it starts with `--hidden`).
 - **Run as administrator** (Windows): from the next start a single elevated copy opens through UAC. If you refuse UAC it keeps running without administrator rights and the log gets a warning.
+- **Hotkeys**: keys that work in any program while ProxyDock runs: turn ProxyDock on or off, flip an IF switch, move a hand-picked group to its next member. Click the field and press the keys (Ctrl, Alt or Win with a key; F1–F24 alone). A key another program already holds is shown in red. On Linux they need X11.
 - **Windows firewall** block external access: turns a rule on or off that blocks connections from other PCs into ProxyDock, sing-box and Hysteria (UAC). The same PC (127.0.0.1) still works.
 
 ## Display
