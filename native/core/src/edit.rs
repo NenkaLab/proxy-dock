@@ -1263,6 +1263,7 @@ pub fn block_menu(g: &Obj, key: &str) -> Value {
             if t != "block" {
                 head.push(item("latency", tr("Test latency")));
                 head.push(item("speed", tr("Test download speed")));
+                head.push(item("exit_ip", tr("Check exit IP and DNS")));
             }
             if !b["via"].is_null() {
                 head.push(item("disconnect", tr("Disconnect")));

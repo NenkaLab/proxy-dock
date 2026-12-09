@@ -1690,6 +1690,29 @@ impl Controller {
         });
     }
 
+    /// "Check exit IP and DNS" on an outbound block: the address sites see through it and the DNS servers that
+    /// look names up for it (bash.ws), shown to the window that asked
+    fn check_exit(&mut self, n: u64, id: String) {
+        if !proxydock_core::probe::latency_targets(&self.graph).contains(&id) {
+            return;
+        }
+        let name = self.graph_node_name(&id);
+        self.send_to(n, &json!({"ev": "info", "message": tr("Checking the exit's address and DNS servers…")}));
+        let proxy = proxydock_core::probe::outbound_proxy(&self.graph, &id);
+        let (tx, remote, glob) = (self.tx.clone(), self.manager.remote(), self.glob.clone());
+        std::thread::spawn(move || {
+            let r = proxydock_core::probe::exit_check(&remote, &proxy, &glob, &format!("__exitip_{id}__"));
+            let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
+                let msg = match r {
+                    Ok(info) => json!({"ev": "show_text", "title": name, "text": exit_info_text(&info)}),
+                    Err(e) => json!({"ev": "warn", "message": format!("{}
+{name}: {e}", tr("Exit check failed"))}),
+                };
+                c.send_to(n, &msg);
+            })));
+        });
+    }
+
     fn on_speed(&mut self, id: String, r: Result<f64, String>, key: Value) {
         self.speed_busy = None;
         let name = self.graph_node_name(&id);
@@ -3338,6 +3361,10 @@ impl Controller {
                 self.test_speed(bid.to_string());
                 return;
             }
+            "exit_ip" => {
+                self.check_exit(n, bid.to_string());
+                return;
+            }
             "duplicate" | "delete" => {
                 self.edit(&action, &json!({"keys": [key]}));
                 return;
@@ -4514,6 +4541,36 @@ fn push_point<T: Default + Clone>(h: &mut VecDeque<T>, v: T) {
     while h.len() > STAT_POINTS {
         h.pop_front();
     }
+}
+
+/// What "Check exit IP and DNS" found, as the dialog shows it
+pub fn exit_info_text(info: &proxydock_core::probe::ExitInfo) -> String {
+    let line = |s: &proxydock_core::probe::Seen| {
+        let mut l = s.ip.clone();
+        let more: Vec<&str> = [s.country.as_str(), s.asn.as_str()].into_iter().filter(|x| !x.is_empty()).collect();
+        if !more.is_empty() {
+            l += &format!(" ({})", more.join(" · "));
+        }
+        l
+    };
+    let mut out =
+        vec![format!("{}: {}", tr("Address sites see"), info.ip.as_ref().map(line).unwrap_or_else(|| "?".into()))];
+    out.push(String::new());
+    if info.dns.is_empty() {
+        out.push(tr("No DNS server was seen (the names were not looked up)"));
+    } else {
+        out.push(format!("{}:", tr("DNS servers that look names up")));
+        out.extend(info.dns.iter().map(|d| format!("  {}", line(d))));
+        let country = info.ip.as_ref().map(|i| i.country.as_str()).unwrap_or("");
+        if !country.is_empty() && info.dns.iter().any(|d| !d.country.is_empty() && d.country != country) {
+            out.push(String::new());
+            out.push(tr("Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice"));
+        }
+    }
+    out.join(
+        "
+",
+    )
 }
 
 /// a speed for a badge: "85 Mbps", "4.2 Mbps", "1.2 Gbps"

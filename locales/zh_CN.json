@@ -1440,5 +1440,12 @@
  "Exit '{name}' answers again": "出口“{name}”恢复响应",
  "Watch exits": "监视出口",
  "Every few minutes (the number, in minutes) the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "每隔几分钟（数字，单位为分钟）测量运行中卡片的出口；出口停止或恢复响应时以通知和日志提示",
- "Minutes between checks": "检查间隔（分钟）"
+ "Minutes between checks": "检查间隔（分钟）",
+ "Check exit IP and DNS": "检查出口 IP 和 DNS",
+ "Checking the exit's address and DNS servers…": "正在检查出口地址和 DNS 服务器…",
+ "Exit check failed": "出口检查失败",
+ "Address sites see": "网站看到的地址",
+ "No DNS server was seen (the names were not looked up)": "未看到 DNS 服务器（没有进行名称查询）",
+ "DNS servers that look names up": "进行名称查询的 DNS 服务器",
+ "Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice": "部分 DNS 服务器与出口不在同一国家：你访问的网站在那里可见，依据位置的网站可能会察觉"
 }

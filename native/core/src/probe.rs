@@ -454,6 +454,24 @@ pub const SPEED_BYTES: u64 = 25_000_000;
 /// GET `url` (http or https) through the SOCKS5 proxy on 127.0.0.1:`port` and read the body for at most `secs`
 /// seconds or `limit` bytes: (body bytes read, seconds from the first body byte to the last)
 pub fn download_via_socks(port: u16, url: &str, secs: f64, limit: u64) -> Result<(u64, f64), String> {
+    get_via_socks(port, url, secs, limit, None)
+}
+
+/// GET `url` through the SOCKS5 proxy on 127.0.0.1:`port`: its body (at most `limit` bytes)
+pub fn fetch_via_socks(port: u16, url: &str, limit: u64) -> Result<Vec<u8>, String> {
+    let mut body = vec![];
+    get_via_socks(port, url, PROBE_TIMEOUT.as_secs_f64(), limit, Some(&mut body))?;
+    Ok(body)
+}
+
+/// [`download_via_socks`], keeping the body in `keep` when given
+fn get_via_socks(
+    port: u16,
+    url: &str,
+    secs: f64,
+    limit: u64,
+    mut keep: Option<&mut Vec<u8>>,
+) -> Result<(u64, f64), String> {
     let u = crate::py::urlsplit(url)?;
     let https = match u.scheme.as_str() {
         "https" => true,
@@ -476,19 +494,9 @@ pub fn download_via_socks(port: u16, url: &str, secs: f64, limit: u64) -> Result
     let mut s = TcpStream::connect_timeout(&local, PROBE_TIMEOUT).map_err(|e| describe_error(&e))?;
     let _ = s.set_read_timeout(Some(PROBE_TIMEOUT));
     let _ = s.set_write_timeout(Some(PROBE_TIMEOUT));
-    s.write_all(b"\x05\x01\x00").map_err(|e| describe_error(&e))?;
-    recvn(&mut s, 2).map_err(fail)?;
-    let mut req = vec![5, 1, 0, 3, host.len() as u8];
-    req.extend_from_slice(host.as_bytes());
-    req.extend_from_slice(&dest_port.to_be_bytes());
-    s.write_all(&req).map_err(|e| describe_error(&e))?;
-    let rep = recvn(&mut s, 4).map_err(fail)?;
-    if rep[1] != 0 {
-        return Err(rep_name(rep[1]));
-    }
-    recvn(&mut s, if rep[3] == 4 { 18 } else { 6 }).map_err(fail)?;
+    socks_request(&mut s, &host, dest_port).map_err(fail)?;
     let head = format!(
-        "GET {target} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: ProxyDock\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
+        "GET {target} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: ProxyDock\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
     );
     let mut stream: Box<dyn Read> = if https {
         let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| e.to_string())?;
@@ -536,6 +544,9 @@ pub fn download_via_socks(port: u16, url: &str, secs: f64, limit: u64) -> Result
             chunk = &buf[n - rest..n];
         }
         body += chunk.len() as u64;
+        if let Some(k) = keep.as_mut() {
+            k.extend_from_slice(chunk);
+        }
         last = Instant::now();
         if body >= limit || first.is_some_and(|f| f.elapsed().as_secs_f64() >= secs) {
             break;
@@ -543,6 +554,100 @@ pub fn download_via_socks(port: u16, url: &str, secs: f64, limit: u64) -> Result
     }
     let Some(f) = first else { return Err(tr("No response")) };
     Ok((body, last.duration_since(f).as_secs_f64()))
+}
+
+/// SOCKS5 without authentication: the greeting and CONNECT to host:port (its reply read)
+fn socks_request(s: &mut TcpStream, host: &str, port: u16) -> Result<(), Fail> {
+    s.write_all(b"\x05\x01\x00").map_err(Fail::Io)?;
+    recvn(s, 2)?;
+    let mut req = vec![5, 1, 0, 3, host.len() as u8];
+    req.extend_from_slice(host.as_bytes());
+    req.extend_from_slice(&port.to_be_bytes());
+    s.write_all(&req).map_err(Fail::Io)?;
+    let rep = recvn(s, 4)?;
+    if rep[1] != 0 {
+        return Err(Fail::Socks(rep_name(rep[1])));
+    }
+    recvn(s, if rep[3] == 4 { 18 } else { 6 })?;
+    Ok(())
+}
+
+// --- the exit's address and DNS servers (bash.ws) ---
+
+pub const LEAK_SITE: &str = "bash.ws";
+
+/// One address the check saw: (address, country, network)
+#[derive(Debug, Clone, PartialEq)]
+pub struct Seen {
+    pub ip: String,
+    pub country: String,
+    pub asn: String,
+}
+
+/// What `exit_check` found: the address sites see, and the DNS servers that looked the test names up
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExitInfo {
+    pub ip: Option<Seen>,
+    pub dns: Vec<Seen>,
+}
+
+/// bash.ws's answer (a list of {type: ip | dns | conclusion, ip, country_name, asn})
+pub fn parse_leak(body: &str) -> Result<ExitInfo, String> {
+    let v: Value = serde_json::from_str(body).map_err(|_| tr("No response"))?;
+    let seen = |x: &Value| Seen {
+        ip: x["ip"].as_str().unwrap_or("").into(),
+        country: x["country_name"].as_str().unwrap_or("").into(),
+        asn: x["asn"].as_str().unwrap_or("").into(),
+    };
+    let list = v.as_array().ok_or_else(|| tr("No response"))?;
+    Ok(ExitInfo {
+        ip: list.iter().find(|x| x["type"] == "ip").map(seen),
+        dns: list.iter().filter(|x| x["type"] == "dns").map(seen).collect(),
+    })
+}
+
+/// The address and DNS servers of an exit (a temporary card like `check_outbound`): names under a fresh bash.ws
+/// id are reached through it, so whoever looks them up (the exit's server, or this PC's DNS for Direct) is seen
+pub fn exit_check(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, check_id: &str) -> Result<ExitInfo, String> {
+    let port = free_port();
+    let checker = checker_for(proxy, glob, check_id, port);
+    if !mgr.start(&checker, glob).recv_timeout(Duration::from_secs(20)).unwrap_or(false) {
+        let msg = match mgr.state(check_id) {
+            State::Error(m) if !m.is_empty() => m,
+            _ => tr("Could not create the check connection"),
+        };
+        let _ = mgr.stop(check_id).recv_timeout(Duration::from_secs(5));
+        return Err(msg);
+    }
+    let r = (|| {
+        let id = String::from_utf8_lossy(&fetch_via_socks(port, &format!("https://{LEAK_SITE}/id"), 256)?)
+            .trim()
+            .to_string();
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Err(tr("No response"));
+        }
+        // (connecting is enough: the name is looked up on the way; in parallel, as each may wait)
+        let names: Vec<_> = (1..=4)
+            .map(|n| {
+                let host = format!("{n}.{id}.{LEAK_SITE}");
+                std::thread::spawn(move || {
+                    let local: SocketAddr = ([127, 0, 0, 1], port).into();
+                    if let Ok(mut s) = TcpStream::connect_timeout(&local, PROBE_TIMEOUT) {
+                        let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+                        let _ = socks_request(&mut s, &host, 80);
+                    }
+                })
+            })
+            .collect();
+        for t in names {
+            let _ = t.join();
+        }
+        let body = fetch_via_socks(port, &format!("https://{LEAK_SITE}/dnsleak/test/{id}?json"), 64 * 1024)?;
+        parse_leak(&String::from_utf8_lossy(&body))
+    })();
+    let detail = mgr.last_error(check_id);
+    let _ = mgr.stop(check_id).recv_timeout(Duration::from_secs(5));
+    r.map_err(|e| if detail.is_empty() { e } else { detail })
 }
 
 /// The download speed through an exit (a temporary card like `check_outbound`): Ok(Mbit/s) or the reason
@@ -919,6 +1024,17 @@ pub fn site_tip(res: &Map<String, Value>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leak_answer() {
+        let body = r#"[{"ip":"1.2.3.4","country_name":"Japan","asn":"AS1 X","type":"ip"},
+            {"ip":"5.6.7.8","country_name":"Hong Kong","asn":"AS2 Y","type":"dns"},{"type":"conclusion"}]"#;
+        let info = parse_leak(body).unwrap();
+        assert_eq!(info.ip.unwrap().country, "Japan");
+        assert_eq!(info.dns.len(), 1);
+        assert_eq!(info.dns[0].ip, "5.6.7.8");
+        assert!(parse_leak("<html>").is_err());
+    }
 
     #[test]
     fn a_rows_tooltip_says_what_its_answer_means() {

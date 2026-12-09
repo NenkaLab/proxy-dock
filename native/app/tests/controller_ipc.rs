@@ -1347,3 +1347,31 @@ fn exit_watch_reports_a_dead_exit() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// through bash.ws (needs the internet: `cargo test -- --ignored exit_ip`)
+#[test]
+#[ignore]
+fn exit_ip_and_dns_real() {
+    let _serial = serial();
+    let Some(exe) = singbox() else { return };
+    let home = std::env::temp_dir().join(format!("proxydock-exitip-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({"version": 3, "global": {"singbox_path": exe.display().to_string()},
+        "graph": {"outbounds": [{"id": "d", "name": "Direct", "outbound": {"type": "direct"}}]}});
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    ipc::send(&mut w, &json!({"cmd": "node_action", "key": "d", "action": "exit_ip"})).unwrap();
+    let r = expect(&rx, 60, |v| v["ev"] == "show_text" || v["ev"] == "warn").expect("answer");
+    assert_eq!(r["ev"], "show_text", "{r}");
+    let text = r["text"].as_str().unwrap();
+    // (the addresses are this PC's: only whether they came)
+    assert!(text.contains("DNS") && text.lines().count() >= 3, "{}", text.lines().count());
+    eprintln!("{} lines, country found: {}", text.lines().count(), text.contains('('));
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

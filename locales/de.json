@@ -1752,5 +1752,12 @@
  "Exit '{name}' answers again": "Ausgang '{name}' antwortet wieder",
  "Watch exits": "Ausgänge überwachen",
  "Every few minutes (the number, in minutes) the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "Alle paar Minuten (die Zahl, in Minuten) werden die Ausgänge laufender Karten gemessen; antwortet einer nicht mehr oder wieder, melden das eine Benachrichtigung und eine Logzeile",
- "Minutes between checks": "Minuten zwischen den Prüfungen"
+ "Minutes between checks": "Minuten zwischen den Prüfungen",
+ "Check exit IP and DNS": "Ausgangs-IP und DNS prüfen",
+ "Checking the exit's address and DNS servers…": "Adresse und DNS-Server des Ausgangs werden geprüft…",
+ "Exit check failed": "Ausgangsprüfung fehlgeschlagen",
+ "Address sites see": "Adresse, die Seiten sehen",
+ "No DNS server was seen (the names were not looked up)": "Kein DNS-Server gesehen (die Namen wurden nicht nachgeschlagen)",
+ "DNS servers that look names up": "DNS-Server, die Namen nachschlagen",
+ "Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice": "Einige DNS-Server liegen in einem anderen Land als der Ausgang: dort sind die besuchten Seiten sichtbar, und standortbezogene Seiten können es bemerken"
 }

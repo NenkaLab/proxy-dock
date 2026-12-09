@@ -1596,5 +1596,12 @@
  "Exit '{name}' answers again": "出口「{name}」恢復回應",
  "Watch exits": "監視出口",
  "Every few minutes (the number, in minutes) the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "每隔幾分鐘（數字，單位為分鐘）量測執行中卡片的出口；出口停止或恢復回應時以通知和記錄提示",
- "Minutes between checks": "檢查間隔（分鐘）"
+ "Minutes between checks": "檢查間隔（分鐘）",
+ "Check exit IP and DNS": "檢查出口 IP 與 DNS",
+ "Checking the exit's address and DNS servers…": "正在檢查出口位址與 DNS 伺服器…",
+ "Exit check failed": "出口檢查失敗",
+ "Address sites see": "網站看到的位址",
+ "No DNS server was seen (the names were not looked up)": "未看到 DNS 伺服器（沒有進行名稱查詢）",
+ "DNS servers that look names up": "進行名稱查詢的 DNS 伺服器",
+ "Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice": "部分 DNS 伺服器與出口不在同一國家：你造訪的網站在那裡可見，依據位置的網站可能會察覺"
 }

@@ -1626,5 +1626,12 @@
  "Exit '{name}' answers again": "출구 '{name}'이(가) 다시 응답합니다",
  "Watch exits": "출구 감시",
  "Every few minutes (the number, in minutes) the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "몇 분마다(숫자, 분 단위) 실행 중인 카드의 출구를 측정해, 응답이 끊기거나 다시 응답하면 알림과 로그로 알려 줍니다",
- "Minutes between checks": "확인 간격(분)"
+ "Minutes between checks": "확인 간격(분)",
+ "Check exit IP and DNS": "출구 IP·DNS 확인",
+ "Checking the exit's address and DNS servers…": "출구 주소와 DNS 서버를 확인하는 중…",
+ "Exit check failed": "출구 확인 실패",
+ "Address sites see": "사이트가 보는 주소",
+ "No DNS server was seen (the names were not looked up)": "DNS 서버가 보이지 않았습니다(이름 조회가 없었음)",
+ "DNS servers that look names up": "이름을 조회하는 DNS 서버",
+ "Some DNS servers are in another country than the exit: the sites you visit can be seen there, and location-based sites may notice": "일부 DNS 서버가 출구와 다른 나라에 있습니다: 방문하는 사이트가 그곳에 보이고, 위치를 보는 사이트가 알아챌 수 있습니다"
 }
