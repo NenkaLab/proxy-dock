@@ -81,6 +81,24 @@ pub fn now_text() -> String {
     }
 }
 
+/// this PC's local weekday (0 = Monday ... 6 = Sunday) and minute of the day (UTC outside Windows, as the
+/// other local times here)
+pub fn local_clock() -> (u32, u32) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+        let mut t = unsafe { std::mem::zeroed() };
+        unsafe { GetLocalTime(&mut t) };
+        ((t.wDayOfWeek as u32 + 6) % 7, t.wHour as u32 * 60 + t.wMinute as u32)
+    }
+    #[cfg(not(windows))]
+    {
+        let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        // (1970-01-01 was a Thursday)
+        (((s / 86400 + 3) % 7) as u32, (s % 86400 / 60) as u32)
+    }
+}
+
 /// a Unix time as local "YYYY-MM-DD HH:MM" (Python `time.strftime("%Y-%m-%d %H:%M", time.localtime(t))`)
 pub fn local_minute(unix: i64) -> String {
     #[cfg(windows)]

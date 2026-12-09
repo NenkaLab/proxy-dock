@@ -59,6 +59,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 - Right-click menu of a block: edit, rename, duplicate, delete, copy address/link for clients, use as the PC proxy, choose group member, IF switch, block colour and more.
 - **Snippets**: select blocks, then More options → **Save as snippet**. The empty canvas's menu → Snippets puts a copy where you clicked, any number of times (new names and ports, the links among them kept). Passwords and keys are not kept: type them again. They are stored in snippets.json beside the settings.
 - **Test rules** (the empty canvas's menu, or More options): choose a card and type a site or address (and a port, program, client address). It names the rule that takes it, or the default way, and lights that way on the canvas. Rules with GeoIP / GeoSite are named but not checked; a site name is not looked up for IP rules.
+- **Schedules**: a card (start / stop at), an IF switch (turn on / off at) and a hand-picked group (members by time, e.g. `08:00 Work, 18:00 Home`) have a Schedule section in their editor: every day, weekdays or the weekend, by this PC's clock, while ProxyDock runs.
 - A block shows an info line, port names, chips (Run / Start with the app / Restart automatically) and a latency badge.
 
 ## Working with lines

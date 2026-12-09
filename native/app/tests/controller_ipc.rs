@@ -1444,3 +1444,31 @@ fn rule_tester_finds_the_way() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// a switch whose schedule turns it on at this minute is on soon after the start (and the schedule is kept)
+#[test]
+fn schedule_turns_a_switch_on() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-sched-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let (_, m) = proxydock_core::log::local_clock();
+    let at = format!("{:02}:{:02}", m / 60, m % 60);
+    let settings = json!({"version": 3, "global": {}, "graph": {
+        "routers": [{"id": "s", "name": "Kill", "style": "if", "switch": true, "switch_on": false,
+            "schedule": {"days": "all", "on": at}}],
+    }});
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (_w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    // (the schedules are checked with the controller's once-a-second tick)
+    std::thread::sleep(Duration::from_secs(3));
+    h.quit(Duration::from_secs(10));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["graph"]["routers"][0]["switch_on"], json!(true));
+    assert_eq!(saved["graph"]["routers"][0]["schedule"]["on"], json!(at));
+    let _ = std::fs::remove_dir_all(&home);
+}

@@ -59,6 +59,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 - Rechtsklick-Menü eines Blocks: Bearbeiten, Umbenennen, Duplizieren, Löschen, Adresse/Link für Clients kopieren, Als PC-Proxy verwenden, Gruppenmitglied wählen, IF-Schalter, Blockfarbe u. a.
 - **Bausteine**: Blöcke auswählen, dann Weitere Optionen → **Als Baustein speichern**. Das Menü der leeren Fläche → Bausteine fügt eine Kopie an der Klickstelle ein, beliebig oft (neue Namen und Ports, die Verbindungen untereinander bleiben). Passwörter und Schlüssel werden nicht gespeichert: neu eingeben. Gespeichert in snippets.json neben den Einstellungen.
 - **Regeln testen** (Menü der leeren Fläche oder Weitere Optionen): Karte wählen, Seite oder Adresse eingeben (auch Port, Programm, Client-Adresse). Es nennt die Regel, die es nimmt, oder den Standardweg, und hebt diesen Weg auf der Fläche hervor. Regeln mit GeoIP / GeoSite werden genannt, aber nicht geprüft; für IP-Regeln wird kein Seitenname aufgelöst.
+- **Zeitpläne**: Eine Karte (Starten / Stoppen um), ein IF-Schalter (Ein- / Ausschalten um) und eine von Hand gewählte Gruppe (Mitglieder nach Uhrzeit, z. B. `08:00 Work, 18:00 Home`) haben im Editor einen Abschnitt Zeitplan: jeden Tag, werktags oder am Wochenende, nach der Uhr dieses PCs, solange ProxyDock läuft.
 - Ein Block zeigt eine Infozeile, Portnamen, Chips (Ausführen / Mit der App starten / Automatisch neu starten) und ein Latenz-Abzeichen.
 
 ## Mit Linien arbeiten

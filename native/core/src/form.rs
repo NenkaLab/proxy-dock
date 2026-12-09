@@ -296,6 +296,51 @@ impl Builder<'_> {
     }
 }
 
+/// A block's schedule fields (`schedule.*`): the days, then the times when it is on (cards and switches: on / off
+/// at; groups: members by time)
+fn schedule_fields(node: &Value, on: &str, off: &str, slots: bool, visible: bool) -> Vec<Field> {
+    let sc = &node["schedule"];
+    let days = sc["days"].as_str().unwrap_or("");
+    let set = visible && !days.is_empty();
+    let mut out = vec![field("", "Schedule", "", Kind::Heading, json!(null), visible)];
+    let mut d = field(
+        "schedule.days",
+        "On these days",
+        "Uses this PC's clock; checked every minute while ProxyDock runs",
+        choice(&[
+            ("", tr("Off")),
+            ("all", tr("Every day")),
+            ("weekdays", tr("Weekdays (Mon–Fri)")),
+            ("weekend", tr("Weekend (Sat, Sun)")),
+        ]),
+        json!(days),
+        visible,
+    );
+    d.rerender = true;
+    out.push(d);
+    if slots {
+        out.push(field(
+            "schedule.slots",
+            "Members by time",
+            "HH:MM and a member's name, separated by commas, e.g. 08:00 Work, 18:00 Home",
+            Kind::Text,
+            sc["slots"].clone(),
+            set,
+        ));
+    } else {
+        out.push(field(
+            "schedule.on",
+            on,
+            "HH:MM, e.g. 09:00. Empty = not at a set time",
+            Kind::Text,
+            sc["on"].clone(),
+            set,
+        ));
+        out.push(field("schedule.off", off, "HH:MM, e.g. 18:00", Kind::Text, sc["off"].clone(), set));
+    }
+    out
+}
+
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
@@ -439,6 +484,9 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     b.add("name", "Name", "", Kind::Text, true);
     b.add("autostart", "Start with the app", "Starts this proxy when ProxyDock starts", Kind::Bool, true);
     b.add("auto_restart", "Restart automatically", "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute", Kind::Bool, true);
+    for f in schedule_fields(node, "Start at", "Stop at", false, true) {
+        b.push(f);
+    }
     b.push(field("", "Inbound (how this PC accepts connections)", "", Kind::Heading, json!(null), true));
     b.add("type", "Protocol", "", inbound_types(), true).rerender = true;
     b.add(
@@ -871,6 +919,9 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         Kind::Choice(members.iter().map(|m| (m.clone(), name_of(g, m))).collect()),
         grp && gm == "select",
     );
+    for f in schedule_fields(node, "", "", true, grp && gm == "select") {
+        b.push(f);
+    }
     b.push(field("", "Members", "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.", Kind::Heading, json!(null), grp));
     for (i, m) in members.iter().enumerate() {
         let buttons = vec![
@@ -1189,6 +1240,7 @@ pub fn router_form(g: &Obj, node: &Value) -> Vec<Field> {
         ));
         out.last_mut().unwrap().rerender = true;
         out.push(field("switch_on", "Switched on", "", Kind::Bool, json!(node["switch_on"] == json!(true)), switch));
+        out.extend(schedule_fields(node, "Turn on at", "Turn off at", false, switch));
     }
     let advanced = ROUTER_ADVANCED.load(Ordering::Relaxed);
     // Simple / Advanced (Python's segmented switch above the rules); advanced shows the long note
@@ -1864,6 +1916,16 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
             ["name"] => n["name"] = json!(v.as_str().unwrap_or("").trim()),
             ["name_out"] => n["name_out"] = json!(crate::py::head(v.as_str().unwrap_or("").trim(), 60)),
             [k @ ("autostart" | "auto_restart" | "switch" | "switch_on")] => n[*k] = json!(truth(v)),
+            ["schedule", k @ ("days" | "on" | "off" | "slots")] => {
+                let text = v.as_str().unwrap_or("").trim().to_string();
+                if !n["schedule"].is_object() {
+                    n["schedule"] = json!({});
+                }
+                n["schedule"][*k] = json!(text);
+                if *k == "days" && text.is_empty() {
+                    n.as_object_mut().unwrap().remove("schedule");
+                }
+            }
             ["number"] => n["number"] = typed(&json!(0), v),
             ["routed"] => {
                 let routed = truth(v);
@@ -2518,6 +2580,10 @@ fn errors_for(g: &Obj, kind: &str, node: &Value, for_check: bool) -> Vec<String>
     }
     let g2 = with_node(g, kind, node);
     let id = s(node, "id");
+    let sched = crate::schedule::errors(&g2, node);
+    if !sched.is_empty() {
+        return sched;
+    }
     match kind {
         "inbound" => {
             let mut errs = vec![];

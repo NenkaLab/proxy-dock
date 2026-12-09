@@ -349,6 +349,11 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         speed: HashMap::new(),
         speed_busy: None,
         next_watch: Instant::now() + WATCH_FIRST,
+        // (the minute before now: what is due this minute still happens)
+        sched_last: {
+            let (wd, m) = proxydock_core::log::local_clock();
+            if m == 0 { ((wd + 6) % 7, 1439) } else { (wd, m - 1) }
+        },
         watch_pending: std::collections::HashSet::new(),
         health: HashMap::new(),
         stat_last: HashMap::new(),
@@ -472,6 +477,8 @@ struct Controller {
     speed_busy: Option<String>,
     /// exit watch: when it measures next, the exits it measures now, and each exit's (answering, failures in a row)
     next_watch: Instant,
+    /// the last minute the schedules were checked for (weekday, minute of the day)
+    sched_last: (u32, u32),
     watch_pending: std::collections::HashSet<String>,
     health: HashMap<String, (bool, u32)>,
     /// statistics: each card's up / down bytes at the last tick, and the last minute per second of each card
@@ -4405,7 +4412,57 @@ impl Controller {
         self.broadcast(&msg);
     }
 
+    /// The schedules: everything due in the minutes since the last check (at most two hours back: a PC that slept
+    /// longer starts from now)
+    fn run_schedules(&mut self) {
+        use proxydock_core::schedule::{Action, due};
+        let now = proxydock_core::log::local_clock();
+        if now == self.sched_last {
+            return;
+        }
+        let (mut wd, mut m) = self.sched_last;
+        let mut steps = 0;
+        let mut actions = vec![];
+        while (wd, m) != now && steps < 120 {
+            m += 1;
+            if m == 1440 {
+                m = 0;
+                wd = (wd + 1) % 7;
+            }
+            steps += 1;
+            actions.extend(due(&self.graph, wd, m));
+        }
+        if (wd, m) != now {
+            actions = due(&self.graph, now.0, now.1);
+        }
+        self.sched_last = now;
+        for a in actions {
+            match a {
+                Action::Card { id, start } => {
+                    let Some(p) = self.proxy(&id).cloned() else { continue };
+                    let running = matches!(self.manager.state(&id), State::Running | State::Starting);
+                    if start && !running {
+                        self.card_log(&p, Level::Info, &tr("Started by its schedule"));
+                        self.restart_at.remove(&id);
+                        let _ = self.manager.start(&p, &self.glob);
+                    } else if !start && running {
+                        self.restart_at.remove(&id);
+                        self.waiting_link.remove(&id);
+                        let _ = self.manager.stop_because(&id, &tr("by its schedule"));
+                    }
+                }
+                Action::Switch { id, on } => {
+                    self.platform_command(&json!({"cmd": "set_switch", "id": id, "on": on}));
+                }
+                Action::Member { group, member } => {
+                    self.platform_command(&json!({"cmd": "select_member", "group": group, "member": member}));
+                }
+            }
+        }
+    }
+
     fn on_tick(&mut self) {
+        self.run_schedules();
         let now = Instant::now();
         if now >= self.next_sub_check {
             self.next_sub_check = now + SUB_EVERY;

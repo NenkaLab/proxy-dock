@@ -59,6 +59,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 - Menú de clic derecho de un bloque: editar, renombrar, duplicar, eliminar, copiar dirección/enlace para clientes, usar como proxy del PC, elegir miembro del grupo, interruptor IF, color del bloque y más.
 - **Fragmentos**: selecciona bloques y luego Más opciones → **Guardar como fragmento**. El menú del lienzo vacío → Fragmentos pone una copia donde hiciste clic, cuantas veces quieras (nombres y puertos nuevos, se conservan los enlaces entre ellos). Las contraseñas y claves no se guardan: escríbelas de nuevo. Se guardan en snippets.json junto a los ajustes.
 - **Probar reglas** (menú del lienzo vacío o Más opciones): elige una tarjeta y escribe un sitio o dirección (y un puerto, programa o dirección de cliente). Indica la regla que lo toma, o el camino predeterminado, e ilumina ese camino en el lienzo. Las reglas GeoIP / GeoSite se nombran pero no se comprueban; no se resuelve el nombre del sitio para las reglas IP.
+- **Programaciones**: una tarjeta (iniciar / detener a las), un interruptor IF (encender / apagar a las) y un grupo elegido a mano (miembros por hora, p. ej. `08:00 Work, 18:00 Home`) tienen una sección Programación en su editor: todos los días, entre semana o el fin de semana, según el reloj de este PC, mientras ProxyDock está abierto.
 - Un bloque muestra una línea de información, nombres de puertos, chips (Ejecutar / Iniciar con la aplicación / Reiniciar automáticamente) y una insignia de latencia.
 
 ## Trabajar con líneas

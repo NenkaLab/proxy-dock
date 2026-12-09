@@ -195,6 +195,9 @@ pub fn validate_outbound_node(raw: &Value) -> Obj {
     n.insert("members".into(), Value::Array(members));
     n.insert("pos".into(), pos(r.get("pos"), json!([0, 0])));
     n.insert("color".into(), json!(valid_color(r.get("color"))));
+    if let Some(s) = crate::schedule::validate(r.get("schedule")) {
+        n.insert("schedule".into(), s);
+    }
     n
 }
 
@@ -211,7 +214,11 @@ pub fn validate_inbound_node(raw: &Value) -> Obj {
     n.insert("color".into(), json!(valid_color(r.get("color"))));
     // (key order as Python: inbound before overrides)
     let order = ["id", "name", "autostart", "auto_restart", "inbound", "overrides", "target", "pos", "color"];
-    order.iter().map(|k| (k.to_string(), n[*k].clone())).collect()
+    let mut out: Obj = order.iter().map(|k| (k.to_string(), n[*k].clone())).collect();
+    if let Some(s) = crate::schedule::validate(r.get("schedule")) {
+        out.insert("schedule".into(), s);
+    }
+    out
 }
 
 pub fn validate_match(raw: Option<&Value>) -> Obj {
@@ -294,6 +301,9 @@ pub fn validate_router_node(raw: &Value) -> Obj {
     n.insert("rules".into(), Value::Array(rules.into_iter().map(Value::Object).collect()));
     n.insert("switch".into(), json!(style == "if" && r.get("switch") == Some(&Value::Bool(true))));
     n.insert("switch_on".into(), json!(r.get("switch_on") == Some(&Value::Bool(true))));
+    if let Some(s) = crate::schedule::validate(r.get("schedule")) {
+        n.insert("schedule".into(), s);
+    }
     n.insert("default".into(), opt(text(r.get("default"))));
     n.insert("pos".into(), pos(r.get("pos"), json!([0, 0])));
     n.insert("color".into(), json!(color));
