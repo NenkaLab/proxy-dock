@@ -1688,5 +1688,7 @@
  "a problem on the site's side": "ein Problem auf Seiten der Website",
  "Auto (HEAD, then GET)": "Automatisch (HEAD, sonst GET)",
  "All methods": "Alle Methoden",
- "Request method": "Anfragemethode"
+ "Request method": "Anfragemethode",
+ "Detect site names": "Seitennamen erkennen",
+ "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "Liest den Seitennamen am Anfang jeder Verbindung (TLS, HTTP, QUIC), damit Domainregeln und erlaubte Domains auch für Apps gelten, die sich per IP-Adresse verbinden"
 }

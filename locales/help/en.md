@@ -112,6 +112,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 ## Inbound settings
 
 - **Start with the app** and **Restart automatically** (if it stops or fails to start, it retries after 3 s, then less often, up to every minute).
+- **Detect site names** (sniffing): reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address. TUN cards always do this.
 - **Address · port**: `127.0.0.1` is this PC only, `0.0.0.0` lets other PCs in. **Check availability** tells you whether the port is free.
 - **Local settings (overrides)**: allowed domains, block private network, idle timeout, log connections, log close details, DNS server, DNS through the outbound. Uncheck "Use global" to give only this card its own value. The defaults come from the proxy defaults in **Settings**.
 - **TUN** needs administrator rights: a UAC prompt on Windows, a password on macOS and Linux. **Strict route** also stops traffic that tries to go around the TUN, but it can break IPv6 on Windows, so turn it on only if needed. **Fake-IP DNS** hands apps placeholder addresses (198.18.x.x) and looks the real name up where the traffic leaves, so names do not leak.

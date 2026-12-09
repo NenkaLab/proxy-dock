@@ -1535,5 +1535,7 @@
  "a problem on the site's side": "un problema del lado del sitio",
  "Auto (HEAD, then GET)": "Automático (HEAD, si no GET)",
  "All methods": "Todos los métodos",
- "Request method": "Método de la petición"
+ "Request method": "Método de la petición",
+ "Detect site names": "Detectar nombres de sitio",
+ "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "Lee el nombre del sitio al inicio de cada conexión (TLS, HTTP, QUIC) para que las reglas de dominio y los dominios permitidos también funcionen con las apps que se conectan por dirección IP"
 }

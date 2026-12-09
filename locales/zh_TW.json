@@ -1532,5 +1532,7 @@
  "a problem on the site's side": "網站端的問題",
  "Auto (HEAD, then GET)": "自動（HEAD，不行則 GET）",
  "All methods": "所有方法",
- "Request method": "要求方法"
+ "Request method": "要求方法",
+ "Detect site names": "辨識網站名稱",
+ "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "從每個連線的開頭（TLS、HTTP、QUIC）讀取網站名稱，讓以 IP 位址連線的應用程式也能套用網域規則與允許的網域"
 }

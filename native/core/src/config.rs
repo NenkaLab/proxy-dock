@@ -102,6 +102,7 @@ pub fn inbound_defaults() -> Map<String, Value> {
         "hy2_obfs_password": "", "hy2_up_mbps": 0, "hy2_down_mbps": 0, "tun_stack": "mixed",
         "tun_strict_route": false, "tun_fakeip": false, "wg_private_key": "", "wg_address": "10.66.0.1/24",
         "wg_peers": "", "wg_endpoint": "", "wg_mtu": 1408, "fwd_host": "", "fwd_port": 0, "fwd_network": "tcp",
+        "sniff": false,
     }))
 }
 

@@ -112,6 +112,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 ## Ajustes de entrada
 
 - **Iniciar con la aplicación** y **Reiniciar automáticamente** (si se detiene o no arranca, reintenta a los 3 s y luego con menos frecuencia, hasta una vez por minuto).
+- **Detectar nombres de sitio** (sniffing): lee el nombre del sitio al inicio de cada conexión (TLS, HTTP, QUIC) para que las reglas de dominio y los dominios permitidos también funcionen con las apps que se conectan por dirección IP. Las tarjetas TUN siempre lo hacen.
 - **Dirección · puerto**: `127.0.0.1` es solo este PC, `0.0.0.0` admite otros PC. **Comprobar disponibilidad** dice si el puerto está libre.
 - **Ajustes locales (sobrescrituras)**: dominios permitidos, bloquear red privada, tiempo de inactividad, registrar conexiones, registrar detalles de cierre, servidor DNS, DNS por la salida. Desmarca «Usar global» para dar solo a esta tarjeta su propio valor. Los valores por defecto vienen de los ajustes predeterminados de proxy en **Ajustes**.
 - **TUN** necesita derechos de administrador: un aviso UAC en Windows, una contraseña en macOS y Linux. **Strict route** también detiene el tráfico que intenta rodear el TUN, pero puede romper IPv6 en Windows, así que actívalo solo si hace falta. **DNS Fake-IP** da a las aplicaciones direcciones ficticias (198.18.x.x) y resuelve el nombre real donde sale el tráfico, para que no se filtren nombres.

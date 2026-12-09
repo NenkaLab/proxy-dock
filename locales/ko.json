@@ -1562,5 +1562,7 @@
  "a problem on the site's side": "사이트 쪽 문제",
  "Auto (HEAD, then GET)": "자동 (HEAD, 안 되면 GET)",
  "All methods": "모든 메서드",
- "Request method": "요청 메서드"
+ "Request method": "요청 메서드",
+ "Detect site names": "사이트 이름 알아내기",
+ "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "연결 첫 부분(TLS, HTTP, QUIC)에서 사이트 이름을 읽어, IP 주소로 접속하는 앱에도 도메인 규칙과 허용 도메인이 적용되게 합니다"
 }

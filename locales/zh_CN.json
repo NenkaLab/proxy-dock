@@ -1376,5 +1376,7 @@
  "a problem on the site's side": "网站一侧的问题",
  "Auto (HEAD, then GET)": "自动（HEAD，不行则 GET）",
  "All methods": "所有方法",
- "Request method": "请求方法"
+ "Request method": "请求方法",
+ "Detect site names": "识别网站名称",
+ "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address": "从每个连接的开头（TLS、HTTP、QUIC）读取网站名称，使通过 IP 地址连接的应用也能应用域名规则和允许的域名"
 }

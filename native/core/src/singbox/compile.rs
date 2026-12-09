@@ -1371,9 +1371,12 @@ pub fn route(
         rules.push(rule);
         reasons.push(reason);
     };
-    if tun {
-        // apps connect by IP: sniff for the domain so domain rules work; answer DNS here
+    if tun || ib.get("sniff").is_some_and(truthy) {
+        // apps connect by IP: sniff for the domain so domain rules work
         add(json!({"action": "sniff"}), None);
+    }
+    if tun {
+        // answer DNS here
         add(json!({"protocol": "dns", "action": "hijack-dns"}), None);
         if !exclude_paths.is_empty() {
             add(json!({"process_path": exclude_paths, "action": "route", "outbound": TUN_DIRECT}), None);

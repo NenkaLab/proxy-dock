@@ -470,6 +470,13 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
         choice(&[("tcp", "TCP".into()), ("udp", "UDP".into()), ("both", "TCP + UDP".into())]),
         it == "forward",
     );
+    b.add(
+        "sniff",
+        "Detect site names",
+        "Reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address",
+        Kind::Bool,
+        !matches!(it, "tun" | "dns"),
+    );
     // WireGuard server: key, network, devices
     let wg = it == "wireguard";
     b.add("wg_private_key", "Server private key", "Generated automatically. Keep it secret", Kind::Secret, wg);

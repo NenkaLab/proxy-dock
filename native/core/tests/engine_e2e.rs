@@ -261,6 +261,38 @@ fn mixed_card_answers_socks5_and_http_on_one_port() {
 }
 
 #[test]
+fn sniffing_card_applies_domain_rules_to_ip_connections() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let echo = echo_server();
+    // the app connects to 127.0.0.1 and names the site only in its request
+    let get = b"GET / HTTP/1.1\r\nHost: blocked.test\r\n\r\n";
+    for sniff in [false, true] {
+        let dir = temp_dir(&format!("sniff{sniff}"));
+        let port = free_port();
+        let p = card_graph(json!({
+            "inbounds": [{"id": "card1", "name": "s", "target": "r1",
+                "inbound": {"type": "socks5", "host": "127.0.0.1", "port": port, "sniff": sniff}}],
+            "outbounds": [{"id": "out1", "outbound": {"type": "direct"}}, {"id": "out2", "outbound": {"type": "block"}}],
+            "routers": [{"id": "r1", "rules": [{"id": "x", "match": {"domain": ["blocked.test"]}, "target": "out2"}], "default": "out1"}],
+        }));
+        let glob = config::validate_global(&json!({}));
+        let (hooks, _log, _) = Log::hooks();
+        let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+        let mut s = socks5_noauth(port, echo).expect("connect");
+        s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        s.write_all(get).unwrap();
+        let mut got = vec![0u8; 6];
+        let echoed = s.read_exact(&mut got).is_ok() && got == b"echo: ";
+        assert_eq!(echoed, !sniff, "sniff={sniff}");
+        engine.stop();
+    }
+}
+
+#[test]
 fn port_in_use_and_death_are_reported() {
     let _serial = serial();
     if exe().is_none() {
