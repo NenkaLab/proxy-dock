@@ -193,6 +193,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **스케줄**: 블록의 `schedule` {days: all|weekdays|weekend, on/off "HH:MM" 또는 slots "HH:MM 멤버, …"}. 카드 시작/정지, IF 스위치 켜기/끄기, 직접 선택 그룹 멤버. `schedule::due`를 컨트롤러 틱에서 분 단위로(놓친 분은 최대 2시간까지 따라잡음). 로컬 시각은 `log::local_clock`(Windows 외에는 UTC).
 - **명령줄 제어**: `proxydock-ctl`(새 콘솔 바이너리). 코어가 설정 옆 `ctl.json`(port·token·pid, 종료 시 삭제)을 남기고, ctl은 `{"cmd":"hello","ctl":true}` 후 `{"cmd":"ctl","args":[…]}` → `{"ev":"ctl","ok","text"}`. status / start|stop|restart <카드|all> / switch <이름> on|off|toggle / group <이름> <멤버> / on|off. 종료 코드 0·1·3.
 - **다른 기기용 구독**: 설정 `sub_serve`·`sub_serve_port`(8891)·`sub_serve_secret`(처음 켤 때 생성)·`sub_serve_host`(기본 0.0.0.0, 테스트는 127.0.0.1). `core/src/subserve.rs` 서버가 `/<secret>`에 실행 중인 공유 가능 카드 링크(base64), `/<secret>/clash`에 Clash YAML. 상태·그래프 변경 때 내용 갱신.
+- **기간별 사용량·월 한도**: `core/src/usage.rs`가 카드·출구(`exit:<id>`)·전체("")의 분(1시간)·시간(31일)·날짜(400일) 버킷을 `usage.json`에 매분 저장. 통계 페이지 기간 버튼(실시간/1시간/하루/한 달)은 `usage_series` 명령으로 받음. 카드 `limit_gb`·`limit_action`(notify/stop), 달마다 한 번 알림(`notified`).
 
 ## 8. 프록시 목록과 카드
 

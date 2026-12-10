@@ -487,6 +487,21 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     for f in schedule_fields(node, "Start at", "Stop at", false, true) {
         b.push(f);
     }
+    b.push(field("", "Monthly limit", "", Kind::Heading, json!(null), true));
+    b.add(
+        "limit_gb",
+        "GB per month",
+        "Download and upload together, counted from the 1st of the month by this PC's clock. 0 = no limit",
+        Kind::Int { min: 0, max: 1_000_000 },
+        true,
+    );
+    b.add(
+        "limit_action",
+        "When it is reached",
+        "",
+        choice(&[("notify", tr("Notify")), ("stop", tr("Notify and stop the card"))]),
+        ib["limit_gb"].as_i64().unwrap_or(0) > 0,
+    );
     b.push(field("", "Inbound (how this PC accepts connections)", "", Kind::Heading, json!(null), true));
     b.add("type", "Protocol", "", inbound_types(), true).rerender = true;
     b.add(

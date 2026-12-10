@@ -349,6 +349,8 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         speed: HashMap::new(),
         speed_busy: None,
         next_watch: Instant::now() + WATCH_FIRST,
+        usage: Default::default(),
+        usage_minute: 0,
         subserve: None,
         // (the minute before now: what is due this minute still happens)
         sched_last: {
@@ -375,6 +377,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         undo_quiet: false,
     };
     c.load();
+    c.usage = proxydock_core::usage::Usage::load(&c.config_path.with_file_name("usage.json"));
     c.apply_subserve();
     crate::ctl::publish(&c.config_path, port, &token);
     std::thread::Builder::new().name("controller".into()).spawn(move || c.run(rx))?;
@@ -480,6 +483,9 @@ struct Controller {
     speed_busy: Option<String>,
     /// exit watch: when it measures next, the exits it measures now, and each exit's (answering, failures in a row)
     next_watch: Instant,
+    /// traffic over time (usage.json), and the minute it was last saved
+    usage: proxydock_core::usage::Usage,
+    usage_minute: i64,
     /// the subscription for other devices while it is on
     subserve: Option<proxydock_core::subserve::Server>,
     /// the last minute the schedules were checked for (weekday, minute of the day)
@@ -3710,6 +3716,7 @@ impl Controller {
                         self.save();
                     }
                     crate::ctl::unpublish(&self.config_path, &self.token);
+                    let _ = self.usage.save(&self.config_path.with_file_name("usage.json"));
                     let _ = done.send(());
                     break;
                 }
@@ -3819,6 +3826,7 @@ impl Controller {
             }
             "route_of" => self.route_of(n, id, v["message"].as_str().unwrap_or("")),
             "rule_test" => self.rule_test(n, v),
+            "usage_series" => self.usage_series(n, v),
             "ctl" => {
                 let args: Vec<String> =
                     v["args"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
@@ -4221,6 +4229,9 @@ impl Controller {
             let (lu, ld) = self.stat_last.get(&id).copied().unwrap_or((u, d));
             let (ru, rd) = ((u - lu).max(0.0) / dt, (d - ld).max(0.0) / dt);
             self.stat_last.insert(id.clone(), (u, d));
+            let unix = unix_now();
+            self.usage.add(&id, (u - lu).max(0.0), (d - ld).max(0.0), unix);
+            self.usage.add("", (u - lu).max(0.0), (d - ld).max(0.0), unix);
             up_all += ru;
             down_all += rd;
             push_point(self.stat_hist.entry(id.clone()).or_default(), (ru, rd));
@@ -4239,6 +4250,7 @@ impl Controller {
         let mut exits = Map::new();
         for (oid, (u, d)) in &exits_now {
             let (lu, ld) = self.exit_last.get(oid).copied().unwrap_or((*u, *d));
+            self.usage.add(&format!("exit:{oid}"), (u - lu).max(0.0), (d - ld).max(0.0), unix_now());
             let r = ((u - lu).max(0.0) + (d - ld).max(0.0)) / dt;
             exits.insert(oid.clone(), json!(r));
         }
@@ -4555,8 +4567,96 @@ impl Controller {
         c.clash = proxydock_core::subserve::clash(&running, &lan);
     }
 
+    /// Once a minute: the usage saved (old buckets and removed cards dropped) and the monthly limits checked
+    fn usage_minute(&mut self) {
+        let unix = unix_now();
+        if unix.div_euclid(60) == self.usage_minute {
+            return;
+        }
+        self.usage_minute = unix.div_euclid(60);
+        let cards: HashSet<String> = self.proxies.iter().filter_map(|p| p["id"].as_str().map(String::from)).collect();
+        let exits: HashSet<String> = self
+            .graph
+            .get("outbounds")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|n| n["id"].as_str().map(|id| format!("exit:{id}")))
+            .collect();
+        self.usage.trim(unix, &|k| cards.contains(k) || exits.contains(k));
+        let _ = self.usage.save(&self.config_path.with_file_name("usage.json"));
+        let month = proxydock_core::usage::local_day(unix)[..7].to_string();
+        for p in self.proxies.clone() {
+            let id = p["id"].as_str().unwrap_or("").to_string();
+            let (limit, stop) = proxydock_core::usage::limit_of(&p["inbound"]);
+            if limit <= 0.0 {
+                continue;
+            }
+            let t = self.usage.total(&id, &month);
+            if t[0] + t[1] < limit {
+                continue;
+            }
+            let running = matches!(self.manager.state(&id), State::Running | State::Starting);
+            if self.usage.notified.get(&id) != Some(&month) {
+                self.usage.notified.insert(id.clone(), month.clone());
+                let msg = tr("'{name}' reached its monthly limit ({size})")
+                    .replace("{name}", p["name"].as_str().unwrap_or(""))
+                    .replace("{size}", &proxydock_core::log::fmt_size(limit));
+                self.card_log(&p, Level::Warn, &msg);
+                (self.hooks.notify)(&msg);
+            }
+            if stop && running {
+                self.restart_at.remove(&id);
+                let _ = self.manager.stop_because(&id, &tr("its monthly limit is reached"));
+            }
+        }
+    }
+
+    /// the statistics page past its live minute: {key (card, "" all), mode (0 one, 1 cards, 2 exits), range}
+    fn usage_series(&mut self, n: u64, v: &Value) {
+        let range = v["range"].as_str().unwrap_or("hour");
+        let key = v["key"].as_str().unwrap_or("");
+        let unix = unix_now();
+        let sum = |s: Vec<[f64; 2]>| s.iter().map(|x| x[0] + x[1]).collect::<Vec<f64>>();
+        let msg = match v["mode"].as_u64().unwrap_or(0) {
+            1 => {
+                let series: Vec<Value> = self
+                    .proxies
+                    .iter()
+                    .filter_map(|p| p["id"].as_str())
+                    .map(|id| json!([id, sum(self.usage.series(id, range, unix))]))
+                    .collect();
+                json!({"series": series})
+            }
+            2 => {
+                let series: Vec<Value> = self
+                    .usage
+                    .keys
+                    .keys()
+                    .filter_map(|k| k.strip_prefix("exit:"))
+                    .map(|id| json!([id, sum(self.usage.series(&format!("exit:{id}"), range, unix))]))
+                    .collect();
+                json!({"series": series})
+            }
+            _ => {
+                let s = self.usage.series(key, range, unix);
+                json!({"up": s.iter().map(|x| x[0]).collect::<Vec<_>>(), "down": s.iter().map(|x| x[1]).collect::<Vec<_>>()})
+            }
+        };
+        let day = proxydock_core::usage::local_day(unix);
+        let mut msg = msg;
+        msg["ev"] = json!("usage_series");
+        msg["range"] = json!(range);
+        msg["mode"] = v["mode"].clone();
+        msg["key"] = json!(key);
+        msg["today"] = json!(self.usage.total(key, &day));
+        msg["month"] = json!(self.usage.total(key, &day[..7]));
+        self.send_to(n, &msg);
+    }
+
     fn on_tick(&mut self) {
         self.run_schedules();
+        self.usage_minute();
 
         let now = Instant::now();
         if now >= self.next_sub_check {

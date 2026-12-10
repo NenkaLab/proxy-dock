@@ -4894,6 +4894,11 @@ export global Stats {
     in-out property <int> choice;
     in property <[string]> modes;
     in-out property <int> mode;
+    // the time the graph covers: 0 the live minute, then the last hour, day, 30 days (kept across restarts)
+    in property <[string]> ranges;
+    in-out property <int> range;
+    // "Today ... · This month ..." for the card picked
+    in property <string> usage-text;
     in property <[StatTileData]> tiles;
     in property <string> chart-title;
     in property <string> max-text;
@@ -5083,6 +5088,22 @@ component StatsPage inherits VerticalLayout {
                 Segmented {
                     items: Stats.modes;
                     current <=> Stats.mode;
+                    picked => { Stats.changed(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: Stats.usage-text;
+                    font-size: 12px * Type.scale;
+                    color: M3.on-surface-variant;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Segmented {
+                    items: Stats.ranges;
+                    current <=> Stats.range;
                     picked => { Stats.changed(); }
                 }
             }

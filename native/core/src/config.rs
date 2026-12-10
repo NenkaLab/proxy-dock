@@ -114,6 +114,8 @@ pub fn inbound_defaults() -> Map<String, Value> {
         "sniff": false,
         // a PAC file on this port while the card runs (0 = none; HTTP, Mixed and SOCKS5 cards)
         "pac_port": 0,
+        // a monthly limit in GB (download + upload, 0 = none) and what reaching it does: "notify" or "stop"
+        "limit_gb": 0, "limit_action": "notify",
         // a Shadowsocks server: accept clients' multiplex (smux / yamux / h2mux, and TCP Brutal)
         "mux_accept": false,
     }))

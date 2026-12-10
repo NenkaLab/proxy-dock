@@ -1556,3 +1556,39 @@ fn subscription_for_other_devices() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// traffic kept across restarts: a month over a card's limit is reported once, and the stats page gets its totals
+#[test]
+fn usage_and_monthly_limit() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-usage-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    let today = proxydock_core::usage::local_day(now);
+    let gb = 1024.0 * 1024.0 * 1024.0;
+    std::fs::write(
+        home.join("usage.json"),
+        json!({"version": 1, "keys": {"a1": {"d": {today.clone(): [0.0, 2.0 * gb]}}}}).to_string(),
+    )
+    .unwrap();
+    let settings = json!({"version": 3, "global": {}, "graph": {
+        "inbounds": [{"id": "a1", "name": "web", "target": "o",
+            "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port(), "limit_gb": 1}}],
+        "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    ipc::send(&mut w, &json!({"cmd": "usage_series", "range": "month", "mode": 0, "key": "a1"})).unwrap();
+    let s = expect(&rx, 5, |v| v["ev"] == "usage_series").expect("usage_series");
+    assert_eq!(s["month"][1], json!(2.0 * gb));
+    assert_eq!(s["down"].as_array().unwrap().len(), 30);
+    std::thread::sleep(Duration::from_secs(2));
+    h.quit(Duration::from_secs(10));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(home.join("usage.json")).unwrap()).unwrap();
+    assert_eq!(saved["notified"]["a1"], json!(&today[..7]));
+    let _ = std::fs::remove_dir_all(&home);
+}

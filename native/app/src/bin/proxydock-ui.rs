@@ -4043,6 +4043,10 @@ fn main() -> Result<(), slint::PlatformError> {
             let _ = ipc::send(&mut w.lock().unwrap(), &v);
         }
     };
+    {
+        let send = send.clone();
+        CORE_SEND.with(|c| *c.borrow_mut() = Some(Rc::new(move |v| send(v))));
+    }
     let key_of = {
         let models = models.clone();
         move |node: i32| models.keys.borrow().get((node - 1).max(0) as usize).cloned().unwrap_or_default()
@@ -5516,6 +5520,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let (models, weak) = (models.clone(), app.as_weak());
         app.global::<Stats>().on_changed(move || {
             if let Some(a) = weak.upgrade() {
+                usage_ask(&a, false);
+                stats_title(&a);
                 stats_render(&a, &running_cards(&models));
             }
         });
@@ -5925,6 +5931,10 @@ fn main() -> Result<(), slint::PlatformError> {
                             "snippets" => app.global::<CanvasText>().set_snippets(snippet_leaves(&v["list"])),
                             "latency" => show_latency(&app, &m, &v["latency"]),
                             "route" => show_route(&app, &m, &v),
+                            "usage_series" => {
+                                STATS.with(|s| s.borrow_mut().usage = v.clone());
+                                stats_render(&app, &running_cards(&m));
+                            }
                             "rule_test" => {
                                 app.global::<RuleTest>().set_result(v["text"].as_str().unwrap_or("").into());
                                 let ways: std::collections::HashSet<usize> = v["links"]
@@ -5964,6 +5974,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                 if !STATS.with(|s| s.borrow().paused) {
                                     stats_push(&v["stats"], &v["point"]);
                                 }
+                                usage_ask(&app, false);
                                 if draw {
                                     STATS.with(|s| s.borrow_mut().ticks = 0);
                                     stats_render(&app, &running_cards(&m));
@@ -6109,10 +6120,41 @@ struct StatState {
     ticks: u32,
     /// the graph's lines as last drawn (name, values), for copying them
     shown: Vec<(String, Vec<f64>)>,
+    /// the last usage_series answer (a range past the live minute), what it was asked for, and the seconds since
+    usage: Value,
+    usage_asked: (i32, i32, String),
+    usage_age: u32,
 }
 
 thread_local! {
     static STATS: std::cell::RefCell<StatState> = std::cell::RefCell::new(StatState::default());
+    /// sends a command to the core (set once the connection is up), for asking for usage from the stats page
+    static CORE_SEND: std::cell::RefCell<Option<CoreSend>> = const { std::cell::RefCell::new(None) };
+}
+
+type CoreSend = Rc<dyn Fn(Value)>;
+
+/// Ask the core for the graph's range past the live minute when what is shown changed or a minute went by
+fn usage_ask(app: &App, force: bool) {
+    let st = app.global::<Stats>();
+    let range = st.get_range();
+    STATS.with(|s| {
+        let mut s = s.borrow_mut();
+        s.usage_age += 1;
+        let sel = s.choice_ids.get(st.get_choice().max(0) as usize).cloned().unwrap_or_default();
+        let want = (range, st.get_mode(), sel.clone());
+        if !force && want == s.usage_asked && s.usage_age < 30 {
+            return;
+        }
+        s.usage_asked = want;
+        s.usage_age = 0;
+        let r = ["hour", "hour", "day", "month"][range.clamp(0, 3) as usize];
+        CORE_SEND.with(|c| {
+            if let Some(f) = c.borrow().as_ref() {
+                f(json!({"cmd": "usage_series", "range": r, "mode": st.get_mode(), "key": sel}));
+            }
+        });
+    });
 }
 
 fn push_hist<T: Default + Clone>(h: &mut std::collections::VecDeque<T>, v: T) {
@@ -6308,54 +6350,114 @@ fn stats_render(app: &App, running: &std::collections::HashSet<String>) {
             ),
         ];
         st.set_tiles(ModelRc::new(VecModel::from(tiles)));
+        // today's and this month's traffic (kept across restarts)
+        let u = &s.usage;
+        let ud = |k: &str| {
+            let a = &u[k];
+            format!("↓ {} ↑ {}", fmt_size(a[1].as_f64().unwrap_or(0.0)), fmt_size(a[0].as_f64().unwrap_or(0.0)))
+        };
+        let mine = u["key"].as_str() == Some(sel.as_str());
+        st.set_usage_text(
+            if mine {
+                format!("{} {}  ·  {} {}", tr("Today"), ud("today"), tr("This month"), ud("month"))
+            } else {
+                String::new()
+            }
+            .into(),
+        );
         // the graph
         let mut series: Vec<(String, Color, Vec<f64>, bool)> = vec![];
         let mut empty = String::new();
-        match st.get_mode() {
-            1 => {
-                let mut k = 0;
-                for (id, name, color) in &s.cards {
-                    let Some(h) = s.hist.get(id) else { continue };
-                    if !running.contains(id) && h.iter().all(|(u, d)| u + d == 0.0) {
-                        continue;
+        let range = st.get_range();
+        // (past the live minute: the core's buckets, when the answer is for what is shown)
+        let stored = range > 0 && u["mode"].as_i64() == Some(st.get_mode() as i64) && mine;
+        let nums =
+            |x: &Value| x.as_array().into_iter().flatten().map(|v| v.as_f64().unwrap_or(0.0)).collect::<Vec<f64>>();
+        let bucket = [1.0, 60.0, 3600.0, 86400.0][range.clamp(0, 3) as usize];
+        let per_sec = |v: Vec<f64>| v.into_iter().map(|b| b / bucket).collect::<Vec<f64>>();
+        if range > 0 {
+            if stored {
+                match st.get_mode() {
+                    1 | 2 => {
+                        let meta = if st.get_mode() == 1 { &s.cards } else { &s.exit_meta };
+                        let mut k = 0;
+                        for (id, name, color) in meta {
+                            let Some(row) = u["series"].as_array().into_iter().flatten().find(|r| r[0] == json!(id))
+                            else {
+                                continue;
+                            };
+                            let vals = nums(&row[1]);
+                            if vals.iter().all(|v| *v == 0.0) {
+                                continue;
+                            }
+                            let col = if color.is_empty() {
+                                k += 1;
+                                LINE_COLORS[(k - 1) % LINE_COLORS.len()]
+                            } else {
+                                color.as_str()
+                            };
+                            series.push((name.clone(), hex(col), per_sec(vals), false));
+                        }
                     }
-                    let col = if color.is_empty() {
-                        k += 1;
-                        LINE_COLORS[(k - 1) % LINE_COLORS.len()]
-                    } else {
-                        color.as_str()
-                    };
-                    series.push((name.clone(), hex(col), h.iter().map(|(u, d)| u + d).collect(), false));
-                }
-                if series.is_empty() {
-                    empty = tr("No proxy is running");
+                    _ => {
+                        let dark = app.get_dark();
+                        let (down_c, up_c) = if dark { ("#9ecaff", "#e3008c") } else { ("#0061a4", "#b4009e") };
+                        series.push((tr("Download"), hex(down_c), per_sec(nums(&u["down"])), true));
+                        series.push((tr("Upload"), hex(up_c), per_sec(nums(&u["up"])), false));
+                    }
                 }
             }
-            2 => {
-                let mut k = 0;
-                for (id, name, color) in &s.exit_meta {
-                    let Some(h) = s.exits.get(id) else { continue };
-                    if h.iter().all(|v| *v == 0.0) {
-                        continue;
-                    }
-                    let col = if color.is_empty() {
-                        k += 1;
-                        LINE_COLORS[(k - 1) % LINE_COLORS.len()]
-                    } else {
-                        color.as_str()
-                    };
-                    series.push((name.clone(), hex(col), h.iter().copied().collect(), false));
-                }
-                if series.is_empty() {
-                    empty = tr("No traffic in the last minute");
-                }
+            if series.iter().all(|x| x.2.iter().all(|v| *v == 0.0)) && st.get_mode() != 0 {
+                series.clear();
+                empty = tr("No traffic in this time");
             }
-            _ => {
-                let h = s.hist.get(&sel).cloned().unwrap_or_default();
-                let dark = app.get_dark();
-                let (down_c, up_c) = if dark { ("#9ecaff", "#e3008c") } else { ("#0061a4", "#b4009e") };
-                series.push((tr("Download"), hex(down_c), h.iter().map(|(_, d)| *d).collect(), true));
-                series.push((tr("Upload"), hex(up_c), h.iter().map(|(u, _)| *u).collect(), false));
+        } else {
+            match st.get_mode() {
+                1 => {
+                    let mut k = 0;
+                    for (id, name, color) in &s.cards {
+                        let Some(h) = s.hist.get(id) else { continue };
+                        if !running.contains(id) && h.iter().all(|(u, d)| u + d == 0.0) {
+                            continue;
+                        }
+                        let col = if color.is_empty() {
+                            k += 1;
+                            LINE_COLORS[(k - 1) % LINE_COLORS.len()]
+                        } else {
+                            color.as_str()
+                        };
+                        series.push((name.clone(), hex(col), h.iter().map(|(u, d)| u + d).collect(), false));
+                    }
+                    if series.is_empty() {
+                        empty = tr("No proxy is running");
+                    }
+                }
+                2 => {
+                    let mut k = 0;
+                    for (id, name, color) in &s.exit_meta {
+                        let Some(h) = s.exits.get(id) else { continue };
+                        if h.iter().all(|v| *v == 0.0) {
+                            continue;
+                        }
+                        let col = if color.is_empty() {
+                            k += 1;
+                            LINE_COLORS[(k - 1) % LINE_COLORS.len()]
+                        } else {
+                            color.as_str()
+                        };
+                        series.push((name.clone(), hex(col), h.iter().copied().collect(), false));
+                    }
+                    if series.is_empty() {
+                        empty = tr("No traffic in the last minute");
+                    }
+                }
+                _ => {
+                    let h = s.hist.get(&sel).cloned().unwrap_or_default();
+                    let dark = app.get_dark();
+                    let (down_c, up_c) = if dark { ("#9ecaff", "#e3008c") } else { ("#0061a4", "#b4009e") };
+                    series.push((tr("Download"), hex(down_c), h.iter().map(|(_, d)| *d).collect(), true));
+                    series.push((tr("Upload"), hex(up_c), h.iter().map(|(u, _)| *u).collect(), false));
+                }
             }
         }
         let peak = series.iter().flat_map(|x| x.2.iter().copied()).fold(0.0f64, f64::max);
@@ -6382,10 +6484,11 @@ fn stats_render(app: &App, running: &std::collections::HashSet<String>) {
         let axis: Vec<SharedString> = (0..5).map(|i| axis_rate(top * (4 - i) as f64 / 4.0).into()).collect();
         st.set_axis(ModelRc::new(VecModel::from(axis)));
         st.set_points(points as i32);
+        let unit = ["{n} s ago", "{n} min ago", "{n} h ago", "{n} days ago"][range.clamp(0, 3) as usize];
         let ago: Vec<SharedString> = (0..points)
             .map(|i| match points - 1 - i {
                 0 => tr("now").into(),
-                n => tr("{n} s ago").replace("{n}", &n.to_string()).into(),
+                n => tr(unit).replace("{n}", &n.to_string()).into(),
             })
             .collect();
         st.set_ago(ModelRc::new(VecModel::from(ago)));
@@ -6407,6 +6510,9 @@ fn stats_labels(app: &App) {
     let modes: Vec<SharedString> =
         ["Combined", "Per proxy", "Per exit"].iter().map(|m| SharedString::from(tr(m))).collect();
     st.set_modes(ModelRc::new(VecModel::from(modes)));
+    let ranges: Vec<SharedString> =
+        ["Live", "Hour", "Day", "Month"].iter().map(|m| SharedString::from(tr(m))).collect();
+    st.set_ranges(ModelRc::new(VecModel::from(ranges)));
     STATS.with(|s| s.borrow_mut().choice_ids.clear());
     app.set_t_stats(tr("Statistics").into());
     app.set_t_home(tr("Home").into());
@@ -6418,7 +6524,12 @@ fn stats_labels(app: &App) {
 fn stats_title(app: &App) {
     let st = app.global::<Stats>();
     let (paused, every) = STATS.with(|s| (s.borrow().paused, s.borrow().every));
-    let title = tr("Throughput (last 60 s)");
+    let title = match st.get_range() {
+        1 => tr("Average throughput (last hour, a minute each)"),
+        2 => tr("Average throughput (last 24 hours, an hour each)"),
+        3 => tr("Average throughput (last 30 days, a day each)"),
+        _ => tr("Throughput (last 60 s)"),
+    };
     st.set_chart_title(if paused { format!("{title} · {}", tr("Paused")) } else { title }.into());
     st.set_speed(if paused { 0 } else { every.max(1) as i32 });
 }

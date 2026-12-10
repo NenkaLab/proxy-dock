@@ -254,6 +254,8 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Suscripción para otros dispositivos** (Ajustes → Valores predeterminados): los teléfonos y otros PC de la red añaden una dirección como suscripción y reciben las tarjetas servidor en ejecución que pueden alcanzar (Shadowsocks, Hysteria2, SOCKS5, HTTP), como enlaces para compartir o, con `/clash` al final, como archivo Clash. Mantén la dirección privada: incluye las contraseñas.
 
+- **Consumo en el tiempo** (Estadísticas): además del minuto en vivo, el gráfico muestra la última hora, el último día o 30 días, y los totales de hoy y del mes; se conservan entre reinicios (`usage.json`). Una tarjeta puede tener un **límite mensual** (GB, en su editor): al alcanzarlo avisa, o avisa y detiene la tarjeta.
+
 **Comprobar IP y DNS de la salida** (menú de una salida) muestra la dirección que ven los sitios a través de esa salida, con su país y red, y los servidores DNS que resuelven los nombres para ella (con el servicio bash.ws). Aparece un aviso si los servidores DNS están en otro país.
 
 **Vigilar salidas** (Ajustes > Valores predeterminados) mide cada pocos minutos las salidas de las tarjetas en marcha. Cuando una falla dos veces seguidas, lo indican una notificación y una línea del registro, y también cuando vuelve a responder.
