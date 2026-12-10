@@ -288,6 +288,55 @@ fn fit_canvas(app: &App, rects: &[(f32, f32, f32, f32)]) {
     app.set_canvas_pan_y((vh - bottom + pad) / 2.0 - (y0 + y1) / 2.0 * zoom);
 }
 
+/// the first-run guide's words
+fn welcome_labels(app: &App) {
+    let w = app.global::<Welcome>();
+    w.set_title(tr("Welcome to ProxyDock").into());
+    w.set_intro(
+        tr("ProxyDock runs proxies on this PC: a card takes connections in, blocks on the canvas decide where they go. How would you like to start?")
+            .into(),
+    );
+    w.set_t_skip(tr("Skip").into());
+    let ch = |key: &str, icon: &str, title: &str, desc: &str| WelcomeChoice {
+        key: key.into(),
+        icon: slint::Image::load_from_svg_data(icon.as_bytes()).unwrap_or_default(),
+        title: tr(title).into(),
+        desc: tr(desc).into(),
+    };
+    let choices = vec![
+        ch(
+            "local",
+            ICON_LOGIN,
+            "Make a proxy for this PC",
+            "A SOCKS5 proxy on 127.0.0.1:1080 that goes straight out: set it in a browser or app",
+        ),
+        ch(
+            "link",
+            ICON_COPY,
+            "Use a server from a share link",
+            "Copy a vless://, vmess://, trojan://, ss://, hysteria2://... link first, then choose this",
+        ),
+        ch(
+            "subscription",
+            ICON_SYNC,
+            "Add a subscription",
+            "A subscription address from your provider: its servers become a group to pick from",
+        ),
+        ch(
+            "skip",
+            ICON_TREE,
+            "Look around the canvas myself",
+            "Right-click the empty canvas to add blocks; Help in Settings explains each one",
+        ),
+    ];
+    w.set_choices(ModelRc::new(VecModel::from(choices)));
+}
+
+const ICON_LOGIN: &str = include_str!("../../ui/icons/login.svg");
+const ICON_COPY: &str = include_str!("../../ui/icons/content_copy.svg");
+const ICON_SYNC: &str = include_str!("../../ui/icons/sync.svg");
+const ICON_TREE: &str = include_str!("../../ui/icons/account_tree.svg");
+
 /// the canvas notes from the core's canvas
 fn show_notes(app: &App, c: &Value) {
     let notes: Vec<NoteData> = c["notes"]
@@ -5710,6 +5759,26 @@ fn main() -> Result<(), slint::PlatformError> {
                 stats_render(&a, &running_cards(&models));
             }
         });
+        // the first-run guide: a way to start, then the canvas to see it
+        {
+            let (weak, send) = (app.as_weak(), send.clone());
+            app.global::<Welcome>().on_pick(move |key| {
+                let Some(a) = weak.upgrade() else { return };
+                send(json!({"cmd": "welcome_done"}));
+                let (x, y) = (a.get_view_center_x() - 115.0, a.get_view_center_y() - 34.0);
+                match key.as_str() {
+                    "local" => send(json!({"cmd": "add", "what": "template", "index": 0})),
+                    "link" => send(
+                        json!({"cmd": "add", "what": "link", "type": "", "text": clipboard_text(), "x": x, "y": y}),
+                    ),
+                    "subscription" => {
+                        send(json!({"cmd": "add", "what": "outbound", "type": "subscription", "x": x, "y": y}))
+                    }
+                    _ => {}
+                }
+                a.set_page(0);
+            });
+        }
         // the live connections page: the filter, closing one or the shown ones
         {
             let weak = app.as_weak();
@@ -5955,6 +6024,9 @@ fn main() -> Result<(), slint::PlatformError> {
                         let Some(m) = m.borrow().clone() else { return };
                         match v["ev"].as_str().unwrap_or("") {
                             "hello" => {
+                                if v["welcome"] == json!(true) {
+                                    app.global::<Welcome>().set_open(true);
+                                }
                                 if v["add_menu"].is_object() {
                                     let t = app.global::<CanvasText>();
                                     t.set_inbounds(type_leaves(&v["add_menu"]["inbounds"]));
@@ -6809,6 +6881,7 @@ fn stats_labels(app: &App) {
     app.set_t_home(tr("Home").into());
     home_labels(app);
     app.set_t_conn(tr("Connection test").into());
+    welcome_labels(app);
     let cs = app.global::<Conns>();
     cs.set_title(tr("Connections").into());
     cs.set_placeholder(tr("Filter (site, program, card, exit…)").into());

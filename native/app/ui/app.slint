@@ -132,6 +132,18 @@ export struct MenuLeaf { action: string, title: string, checked: bool }
 // a program in the program picker (Python `ProgramPicker`)
 export struct PickItem { name: string, checked: bool }
 
+// the first-run guide (an empty board): ways to start, each a callback key
+export struct WelcomeChoice { key: string, icon: image, title: string, desc: string }
+export global Welcome {
+    in-out property <bool> open;
+    in property <string> title: "Welcome to ProxyDock";
+    in property <string> intro;
+    in property <[WelcomeChoice]> choices;
+    in property <string> t-skip: "Skip";
+    // "local" / "link" / "subscription" / "skip"
+    callback pick(string);
+}
+
 // a canvas note: free text on the board (moved by its top strip)
 export struct NoteData { id: string, x: float, y: float, text: string }
 
@@ -6507,6 +6519,57 @@ component QrDialog inherits Rectangle {
 }
 
 component UpdateDialogs inherits Rectangle {
+    if Welcome.open: Dialog {
+        card-width: 600px;
+        Text { text: Welcome.title; font-size: 24px * Type.scale; font-weight: 700; color: M3.on-surface; wrap: word-wrap; }
+        Text { text: Welcome.intro; font-size: 14px * Type.scale; color: M3.on-surface-variant; wrap: word-wrap; }
+        for ch in Welcome.choices: Rectangle {
+            height: max(72px, ch-lay.preferred-height);
+            border-radius: 16px;
+            background: ch-ta.has-hover ? M3.secondary-container : M3.surface-container-low;
+            animate background { duration: Motion.fast-effects; }
+            accessible-role: button;
+            accessible-label: ch.title;
+            accessible-action-default => {
+                Welcome.open = false;
+                Welcome.pick(ch.key);
+            }
+            ch-lay := HorizontalLayout {
+                padding: 14px;
+                padding-left: 18px;
+                spacing: 16px;
+                Image {
+                    width: 28px;
+                    height: 28px;
+                    y: (parent.height - self.height) / 2;
+                    source: ch.icon;
+                    colorize: M3.primary;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: ch.title; font-size: 16px * Type.scale; font-weight: 600; color: M3.on-surface; wrap: word-wrap; }
+                    Text { text: ch.desc; font-size: 13px * Type.scale; color: M3.on-surface-variant; wrap: word-wrap; }
+                }
+            }
+            ch-ta := TouchArea {
+                clicked => {
+                    Welcome.open = false;
+                    Welcome.pick(ch.key);
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            AppButton {
+                text: Welcome.t-skip;
+                clicked => {
+                    Welcome.open = false;
+                    Welcome.pick("skip");
+                }
+            }
+        }
+    }
     if Upd.dialog: Dialog {
         card-width: 620px;
         Text { text: Upd.title; font-size: 20px * Type.scale; font-weight: 700; color: M3.on-surface; wrap: word-wrap; }
@@ -7059,6 +7122,11 @@ export component App inherits Window {
             }
             if Pick.open {
                 Pick.cancel();
+                return accept;
+            }
+            if Welcome.open {
+                Welcome.open = false;
+                Welcome.pick("skip");
                 return accept;
             }
             if Upd.dialog {

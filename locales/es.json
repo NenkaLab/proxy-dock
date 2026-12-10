@@ -1702,5 +1702,16 @@
  "Add a note": "Añadir una nota",
  "Delete the note": "Eliminar la nota",
  "Minimap": "Minimapa",
- "Find a block (Ctrl+F)": "Buscar un bloque (Ctrl+F)"
+ "Find a block (Ctrl+F)": "Buscar un bloque (Ctrl+F)",
+ "Welcome to ProxyDock": "Bienvenido a ProxyDock",
+ "ProxyDock runs proxies on this PC: a card takes connections in, blocks on the canvas decide where they go. How would you like to start?": "ProxyDock ejecuta proxies en este PC: una tarjeta recibe conexiones y los bloques del lienzo deciden adónde van. ¿Cómo quieres empezar?",
+ "Skip": "Omitir",
+ "Make a proxy for this PC": "Crear un proxy para este PC",
+ "A SOCKS5 proxy on 127.0.0.1:1080 that goes straight out: set it in a browser or app": "Un proxy SOCKS5 en 127.0.0.1:1080 que sale directo: configúralo en un navegador o una app",
+ "Use a server from a share link": "Usar un servidor de un enlace",
+ "Copy a vless://, vmess://, trojan://, ss://, hysteria2://... link first, then choose this": "Copia primero un enlace vless://, vmess://, trojan://, ss://, hysteria2://... y luego elige esto",
+ "Add a subscription": "Añadir una suscripción",
+ "A subscription address from your provider: its servers become a group to pick from": "Una dirección de suscripción de tu proveedor: sus servidores pasan a ser un grupo para elegir",
+ "Look around the canvas myself": "Explorar el lienzo por mi cuenta",
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "Haz clic derecho en el lienzo vacío para añadir bloques; la Ayuda de Ajustes explica cada uno"
 }

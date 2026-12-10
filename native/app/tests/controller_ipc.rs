@@ -1705,3 +1705,26 @@ fn canvas_notes() {
     assert!(saved["graph"].get("notes").is_none(), "{saved}");
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// the first-run guide: offered while the board is empty, not again once answered
+#[test]
+fn first_run_guide() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-welcome-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    std::fs::write(&path, json!({"version": 3, "global": {}, "graph": {}}).to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    assert_eq!(hello["welcome"], json!(true));
+    ipc::send(&mut w, &json!({"cmd": "welcome_done"})).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    let (_w2, rx2) = connect(&h, &h.token);
+    let hello = expect(&rx2, 5, |v| v["ev"] == "hello").expect("hello");
+    assert_eq!(hello["welcome"], json!(false));
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

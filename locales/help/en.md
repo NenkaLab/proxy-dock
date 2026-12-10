@@ -262,6 +262,8 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Canvas notes, search and minimap** (empty canvas right-click): "Add a note" puts free text on the board (move it by its top strip); Ctrl+F finds blocks by name or text and goes to each match with Enter; "Minimap" shows the whole board in the corner, click it to go there.
 
+- **First-run guide**: on an empty board ProxyDock offers a way to start: a local SOCKS5 proxy, a server from a copied share link, a subscription, or exploring the canvas yourself.
+
 **Check exit IP and DNS** (an exit's menu) shows the address sites see through that exit, with its country and network, and the DNS servers that look names up for it (with the bash.ws service). A warning appears when the DNS servers are in another country.
 
 **Watch exits** (Settings > Proxy defaults) measures the exits of running cards every few minutes. When one fails twice in a row, a notification and a log line say so, and again when it answers.

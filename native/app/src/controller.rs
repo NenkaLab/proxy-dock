@@ -3313,6 +3313,12 @@ impl Controller {
         }
     }
 
+    /// the first-run guide: not answered yet and nothing on the board
+    fn welcome_due(&self) -> bool {
+        let empty = |k: &str| self.graph.get(k).and_then(Value::as_array).is_none_or(|a| a.is_empty());
+        self.glob["welcome_done"] != json!(true) && empty("inbounds") && empty("outbounds") && empty("routers")
+    }
+
     /// A canvas note: {op: "move" (x, y) | "text" (text) | "delete", id}. Saved; only a deletion redraws the canvas
     /// (the window already shows a move or what was typed)
     fn note(&mut self, v: &Value) {
@@ -3826,7 +3832,7 @@ impl Controller {
                 let logs: Vec<Value> = self.logs.iter().skip(skip).map(entry_json).collect();
                 let canvas = self.canvas_json();
                 let hello = json!({"ev": "hello", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"], "cards": cards, "logs": logs, "stats": self.stats_json(), "canvas": canvas, "undo": !self.undo.is_empty(), "redo": !self.redo.is_empty(),
-                    "add_menu": self.add_menu_json(),
+                    "add_menu": self.add_menu_json(), "welcome": self.welcome_due(),
                     "settings": self.settings_json(), "latency": self.latency_json(),
                     "history": self.stat_history_json(), "conn": self.conn_sites_json(), "about": self.about_json(),
                     "update": self.update_json()});
@@ -3904,6 +3910,11 @@ impl Controller {
                 self.send_to(n, &msg);
             }
             "note" => self.note(v),
+            "welcome_done" => {
+                self.glob.insert("welcome_done".into(), json!(true));
+                *self.shared_glob.locked() = self.glob.clone();
+                self.save();
+            }
             "canvas_minimap" => {
                 self.glob.insert("canvas_minimap".into(), json!(v["on"] == json!(true)));
                 *self.shared_glob.locked() = self.glob.clone();

@@ -1729,5 +1729,16 @@
  "Add a note": "메모 추가",
  "Delete the note": "메모 삭제",
  "Minimap": "미니맵",
- "Find a block (Ctrl+F)": "블록 찾기(Ctrl+F)"
+ "Find a block (Ctrl+F)": "블록 찾기(Ctrl+F)",
+ "Welcome to ProxyDock": "ProxyDock에 오신 것을 환영합니다",
+ "ProxyDock runs proxies on this PC: a card takes connections in, blocks on the canvas decide where they go. How would you like to start?": "ProxyDock은 이 PC에서 프록시를 실행합니다. 카드가 연결을 받고, 캔버스의 블록이 어디로 보낼지 정합니다. 어떻게 시작할까요?",
+ "Skip": "건너뛰기",
+ "Make a proxy for this PC": "이 PC용 프록시 만들기",
+ "A SOCKS5 proxy on 127.0.0.1:1080 that goes straight out: set it in a browser or app": "127.0.0.1:1080에서 바로 내보내는 SOCKS5 프록시. 브라우저나 앱에 설정하세요",
+ "Use a server from a share link": "공유 링크의 서버 쓰기",
+ "Copy a vless://, vmess://, trojan://, ss://, hysteria2://... link first, then choose this": "vless://, vmess://, trojan://, ss://, hysteria2://... 링크를 먼저 복사한 뒤 고르세요",
+ "Add a subscription": "구독 추가",
+ "A subscription address from your provider: its servers become a group to pick from": "업체가 준 구독 주소. 그 서버들이 고를 수 있는 그룹이 됩니다",
+ "Look around the canvas myself": "캔버스를 직접 둘러보기",
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "빈 캔버스를 오른쪽 클릭해 블록을 추가하세요. 설정의 도움말에 블록마다 설명이 있습니다"
 }

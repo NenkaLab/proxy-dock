@@ -1699,5 +1699,16 @@
  "Add a note": "新增便箋",
  "Delete the note": "刪除便箋",
  "Minimap": "小地圖",
- "Find a block (Ctrl+F)": "尋找區塊（Ctrl+F）"
+ "Find a block (Ctrl+F)": "尋找區塊（Ctrl+F）",
+ "Welcome to ProxyDock": "歡迎使用 ProxyDock",
+ "ProxyDock runs proxies on this PC: a card takes connections in, blocks on the canvas decide where they go. How would you like to start?": "ProxyDock 在這台電腦上執行代理：卡片接收連線，畫布上的區塊決定去向。想從哪裡開始？",
+ "Skip": "略過",
+ "Make a proxy for this PC": "為這台電腦建立代理",
+ "A SOCKS5 proxy on 127.0.0.1:1080 that goes straight out: set it in a browser or app": "在 127.0.0.1:1080 直接出站的 SOCKS5 代理：在瀏覽器或應用程式中設定",
+ "Use a server from a share link": "使用分享連結中的伺服器",
+ "Copy a vless://, vmess://, trojan://, ss://, hysteria2://... link first, then choose this": "先複製 vless://、vmess://、trojan://、ss://、hysteria2://... 連結，再選擇此項",
+ "Add a subscription": "新增訂閱",
+ "A subscription address from your provider: its servers become a group to pick from": "服務商提供的訂閱位址：其中的伺服器會成為可選擇的群組",
+ "Look around the canvas myself": "自己瀏覽畫布",
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "右鍵空白畫布新增區塊；設定中的說明會解釋每種區塊"
 }

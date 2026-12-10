@@ -1672,5 +1672,16 @@
  "Add a note": "メモを追加",
  "Delete the note": "メモを削除",
  "Minimap": "ミニマップ",
- "Find a block (Ctrl+F)": "ブロックを検索（Ctrl+F）"
+ "Find a block (Ctrl+F)": "ブロックを検索（Ctrl+F）",
+ "Welcome to ProxyDock": "ProxyDock へようこそ",
+ "ProxyDock runs proxies on this PC: a card takes connections in, blocks on the canvas decide where they go. How would you like to start?": "ProxyDock はこの PC でプロキシを動かします。カードが接続を受け、キャンバスのブロックが行き先を決めます。どこから始めますか?",
+ "Skip": "スキップ",
+ "Make a proxy for this PC": "この PC 用のプロキシを作る",
+ "A SOCKS5 proxy on 127.0.0.1:1080 that goes straight out: set it in a browser or app": "127.0.0.1:1080 でそのまま外へ出す SOCKS5 プロキシ。ブラウザーやアプリに設定します",
+ "Use a server from a share link": "共有リンクのサーバーを使う",
+ "Copy a vless://, vmess://, trojan://, ss://, hysteria2://... link first, then choose this": "vless://、vmess://、trojan://、ss://、hysteria2://... のリンクを先にコピーしてから選んでください",
+ "Add a subscription": "購読を追加",
+ "A subscription address from your provider: its servers become a group to pick from": "プロバイダーの購読アドレス。そのサーバーが選べるグループになります",
+ "Look around the canvas myself": "自分でキャンバスを見て回る",
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "空のキャンバスを右クリックしてブロックを追加します。設定のヘルプに各ブロックの説明があります"
 }

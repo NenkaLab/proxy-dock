@@ -1672,5 +1672,16 @@
  "Add a note": "Ajouter une note",
  "Delete the note": "Supprimer la note",
  "Minimap": "Mini-carte",
- "Find a block (Ctrl+F)": "Trouver un bloc (Ctrl+F)"
+ "Find a block (Ctrl+F)": "Trouver un bloc (Ctrl+F)",
+ "Welcome to ProxyDock": "Bienvenue dans ProxyDock",
+ "ProxyDock runs proxies on this PC: a card takes connections in, blocks on the canvas decide where they go. How would you like to start?": "ProxyDock fait tourner des proxys sur ce PC : une carte reçoit les connexions, les blocs du canevas décident où elles vont. Comment voulez-vous commencer ?",
+ "Skip": "Passer",
+ "Make a proxy for this PC": "Créer un proxy pour ce PC",
+ "A SOCKS5 proxy on 127.0.0.1:1080 that goes straight out: set it in a browser or app": "Un proxy SOCKS5 sur 127.0.0.1:1080 qui sort directement : à régler dans un navigateur ou une app",
+ "Use a server from a share link": "Utiliser un serveur d’un lien de partage",
+ "Copy a vless://, vmess://, trojan://, ss://, hysteria2://... link first, then choose this": "Copiez d’abord un lien vless://, vmess://, trojan://, ss://, hysteria2://..., puis choisissez ceci",
+ "Add a subscription": "Ajouter un abonnement",
+ "A subscription address from your provider: its servers become a group to pick from": "Une adresse d’abonnement de votre fournisseur : ses serveurs deviennent un groupe à choisir",
+ "Look around the canvas myself": "Explorer le canevas moi-même",
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "Clic droit sur le canevas vide pour ajouter des blocs ; l’aide des réglages les explique"
 }

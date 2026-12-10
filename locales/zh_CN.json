@@ -1543,5 +1543,16 @@
  "Add a note": "添加便笺",
  "Delete the note": "删除便笺",
  "Minimap": "小地图",
- "Find a block (Ctrl+F)": "查找块（Ctrl+F）"
+ "Find a block (Ctrl+F)": "查找块（Ctrl+F）",
+ "Welcome to ProxyDock": "欢迎使用 ProxyDock",
+ "ProxyDock runs proxies on this PC: a card takes connections in, blocks on the canvas decide where they go. How would you like to start?": "ProxyDock 在这台电脑上运行代理：卡片接收连接，画布上的块决定去向。想从哪里开始？",
+ "Skip": "跳过",
+ "Make a proxy for this PC": "为这台电脑创建代理",
+ "A SOCKS5 proxy on 127.0.0.1:1080 that goes straight out: set it in a browser or app": "在 127.0.0.1:1080 直接出站的 SOCKS5 代理：在浏览器或应用中设置",
+ "Use a server from a share link": "使用分享链接中的服务器",
+ "Copy a vless://, vmess://, trojan://, ss://, hysteria2://... link first, then choose this": "先复制 vless://、vmess://、trojan://、ss://、hysteria2://... 链接，再选择此项",
+ "Add a subscription": "添加订阅",
+ "A subscription address from your provider: its servers become a group to pick from": "服务商提供的订阅地址：其中的服务器会成为可选择的组",
+ "Look around the canvas myself": "自己浏览画布",
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "右键空白画布添加块；设置中的帮助会说明每种块"
 }
