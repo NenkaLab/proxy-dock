@@ -197,6 +197,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **실시간 연결 페이지**(page 11, Alt+5, 이후 단축키 하나씩 밀림): `Engine::connections()`(poll이 채우는 live 맵 + 초당 속도, 경로 태그·processPath·rule), `close_connections`(Clash API DELETE). 창은 통계 이벤트마다 `connections` 명령, 필터는 창에서.
 - **규칙 목록**: 라우터 조건 `rule_list`(URL·절대 경로). `rulesets::needed`가 ("list", 원본)을 내고 `ensure_in`이 `list-<fnv64>.srs|json`으로 저장(텍스트는 `convert_list`: hosts·AdGuard `||x^`·Clash payload·한 줄 하나). JSON은 compile에서 format source. DNS 규칙에서는 판단 불가 조건.
 - **캔버스 메모·검색·미니맵**: 그래프 `notes`([{id,x,y,text}], `graph::clean_note`), 명령 `add` what=note / `note` op=move|text|delete(이동·글은 저장만). 검색 Ctrl+F(`canvas_search`, 제목·줄 단어 모두), 미니맵은 노드 에디터 내장 Minimap(오른쪽 위, 설정 `canvas_minimap`, 0.5초마다 갱신).
+- **첫 실행 안내**: hello의 `welcome`(설정 `welcome_done`이 false이고 inbounds·outbounds·routers가 비었을 때). 고르면 `welcome_done` 명령 + template 0 / link(클립보드) / outbound subscription.
 
 ## 8. 프록시 목록과 카드
 

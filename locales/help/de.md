@@ -262,6 +262,8 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 - **Canvas-Notizen, Suche und Minikarte** (Rechtsklick auf die leere Fläche): „Notiz hinzufügen“ legt freien Text aufs Brett (an der oberen Leiste verschieben); Strg+F findet Blöcke nach Name oder Text, Enter springt zum nächsten Treffer; „Minikarte“ zeigt das ganze Brett in der Ecke, ein Klick springt dorthin.
 
+- **Ersteinrichtung**: bei leerer Fläche bietet ProxyDock einen Einstieg an: einen lokalen SOCKS5-Proxy, einen Server aus einem kopierten Freigabelink, ein Abonnement oder selbst umsehen.
+
 **Ausgangs-IP und DNS prüfen** (Menü eines Ausgangs) zeigt die Adresse, die Seiten über diesen Ausgang sehen, mit Land und Netz, und die DNS-Server, die dafür Namen nachschlagen (über den Dienst bash.ws). Liegen die DNS-Server in einem anderen Land, erscheint eine Warnung.
 
 **Ausgänge überwachen** (Einstellungen > Proxy-Standards) misst alle paar Minuten die Ausgänge laufender Karten. Scheitert einer zweimal hintereinander, melden das eine Benachrichtigung und eine Logzeile, ebenso wenn er wieder antwortet.

@@ -262,6 +262,8 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Notes, recherche et mini-carte du canevas** (clic droit sur le canevas vide) : « Ajouter une note » pose du texte libre (déplacez-la par sa bande du haut) ; Ctrl+F trouve des blocs par nom ou texte, Entrée passe au suivant ; « Mini-carte » montre tout le tableau dans un coin, un clic y mène.
 
+- **Guide de premier lancement** : sur un tableau vide, ProxyDock propose un point de départ : un proxy SOCKS5 local, un serveur d’un lien de partage copié, un abonnement, ou explorer soi-même.
+
 **Vérifier l’IP et le DNS de la sortie** (menu d’une sortie) affiche l’adresse vue par les sites via cette sortie, avec son pays et son réseau, et les serveurs DNS qui résolvent les noms pour elle (avec le service bash.ws). Un avertissement apparaît si les serveurs DNS sont dans un autre pays.
 
 **Surveiller les sorties** (Réglages > Valeurs par défaut) mesure toutes les quelques minutes les sorties des cartes actives. Quand l’une échoue deux fois de suite, une notification et une ligne du journal le signalent, et de nouveau quand elle répond.

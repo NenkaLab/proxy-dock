@@ -262,6 +262,8 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Notas, búsqueda y minimapa del lienzo** (clic derecho en el lienzo vacío): «Añadir una nota» coloca texto libre (muévela por su franja superior); Ctrl+F busca bloques por nombre o texto e Intro va a cada coincidencia; «Minimapa» muestra todo el tablero en una esquina y un clic lleva allí.
 
+- **Guía del primer inicio**: con el tablero vacío, ProxyDock ofrece cómo empezar: un proxy SOCKS5 local, un servidor de un enlace copiado, una suscripción o explorar el lienzo por tu cuenta.
+
 **Comprobar IP y DNS de la salida** (menú de una salida) muestra la dirección que ven los sitios a través de esa salida, con su país y red, y los servidores DNS que resuelven los nombres para ella (con el servicio bash.ws). Aparece un aviso si los servidores DNS están en otro país.
 
 **Vigilar salidas** (Ajustes > Valores predeterminados) mide cada pocos minutos las salidas de las tarjetas en marcha. Cuando una falla dos veces seguidas, lo indican una notificación y una línea del registro, y también cuando vuelve a responder.
