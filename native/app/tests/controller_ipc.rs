@@ -1841,3 +1841,57 @@ fn import_a_whole_config() {
     assert_eq!(g["routers"].as_array().unwrap().len(), 2);
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// the web dashboard: its state lists the card; its "start" starts it (as proxydock-ctl would); a wrong secret
+/// gets nothing
+#[test]
+fn web_dashboard_controls_cards() {
+    use std::io::{Read, Write};
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-web-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    let wport = free_port();
+    let exe = singbox();
+    let settings = json!({"version": 3, "global": {"singbox_path": exe.as_ref().map(|e| e.display().to_string()).unwrap_or_default(), "web_ui": true, "web_ui_port": wport, "web_ui_secret": "s3cr3t-s3cr3t",
+            "web_ui_host": "127.0.0.1", "welcome_done": true},
+        "graph": {
+        "inbounds": [{"id": "a1", "name": "web", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port()}}],
+        "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (_w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let http = |req: String| {
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", wport)).unwrap();
+        s.write_all(req.as_bytes()).unwrap();
+        let mut out = String::new();
+        let _ = s.read_to_string(&mut out);
+        out
+    };
+    let state = || {
+        let r = http("GET /s3cr3t-s3cr3t/state HTTP/1.1\r\n\r\n".into());
+        serde_json::from_str::<Value>(r.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+    };
+    let s = state();
+    assert_eq!(s["cards"][0]["name"], "web");
+    assert_eq!(s["cards"][0]["state"], "stopped");
+    assert!(http("GET /wrong/state HTTP/1.1\r\n\r\n".into()).starts_with("HTTP/1.1 404"));
+    if exe.is_none() {
+        eprintln!("sing-box not found: start not tried");
+        h.quit(Duration::from_secs(10));
+        return;
+    }
+    let body = r#"{"args":["start","a1"]}"#;
+    let r = http(format!("POST /s3cr3t-s3cr3t/do HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
+    assert!(r.starts_with("HTTP/1.1 202"), "{r}");
+    let until = Instant::now() + Duration::from_secs(20);
+    while state()["cards"][0]["state"] != "running" && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(state()["cards"][0]["state"], "running");
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

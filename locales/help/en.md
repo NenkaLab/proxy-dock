@@ -272,6 +272,8 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Server cards for other devices**: VLESS (TLS or REALITY, Vision flow), VMess, Trojan, TUIC and AnyTLS inbounds. A new card gets a UUID / password (and a REALITY key pair and short ID) at once; with TLS a self-signed certificate is made unless you give one. The card's QR, "Copy address" and the subscription for other devices hand out the matching share link.
 
+- **Web dashboard** (Settings → Proxy defaults): a page for a phone's browser on the same network, at a secret address (Copy or QR code). It shows the cards, IF switches, hand-picked groups and profiles and changes them (start / stop, on / off, member, profile, ProxyDock's own switch). Anyone with the address can use it: keep it private.
+
 **Check exit IP and DNS** (an exit's menu) shows the address sites see through that exit, with its country and network, and the DNS servers that look names up for it (with the bash.ws service). A warning appears when the DNS servers are in another country.
 
 **Watch exits** (Settings > Proxy defaults) measures the exits of running cards every few minutes. When one fails twice in a row, a notification and a log line say so, and again when it answers.

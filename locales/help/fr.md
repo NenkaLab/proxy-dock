@@ -272,6 +272,8 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Cartes serveur pour d’autres appareils** : entrées VLESS (TLS ou REALITY, flow Vision), VMess, Trojan, TUIC et AnyTLS. Une nouvelle carte reçoit tout de suite un UUID / mot de passe (et, pour REALITY, une paire de clés et un Short ID) ; en TLS, un certificat auto-signé est créé si vous n’en donnez pas. Le QR de la carte, « Copier l’adresse » et l’abonnement pour d’autres appareils donnent le lien de partage correspondant.
 
+- **Tableau de bord web** (Réglages → Valeurs par défaut) : une page pour le navigateur d’un téléphone sur le même réseau, à une adresse secrète (Copier ou QR code). Elle montre et modifie les cartes, les interrupteurs IF, les groupes choisis à la main et les profils (démarrer / arrêter, activer / désactiver, membre, profil, interrupteur général de ProxyDock). Quiconque a l’adresse peut l’utiliser : gardez-la privée.
+
 **Vérifier l’IP et le DNS de la sortie** (menu d’une sortie) affiche l’adresse vue par les sites via cette sortie, avec son pays et son réseau, et les serveurs DNS qui résolvent les noms pour elle (avec le service bash.ws). Un avertissement apparaît si les serveurs DNS sont dans un autre pays.
 
 **Surveiller les sorties** (Réglages > Valeurs par défaut) mesure toutes les quelques minutes les sorties des cartes actives. Quand l’une échoue deux fois de suite, une notification et une ligne du journal le signalent, et de nouveau quand elle répond.

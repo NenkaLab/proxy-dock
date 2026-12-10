@@ -272,6 +272,8 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Tarjetas de servidor para otros dispositivos**: entradas VLESS (TLS o REALITY, flow Vision), VMess, Trojan, TUIC y AnyTLS. Una tarjeta nueva recibe al momento un UUID / contraseña (y, con REALITY, un par de claves y un Short ID); con TLS se crea un certificado autofirmado si no se indica uno. El QR de la tarjeta, «Copiar dirección» y la suscripción para otros dispositivos dan el enlace para compartir correspondiente.
 
+- **Panel web** (Ajustes → Valores predeterminados): una página para el navegador de un móvil en la misma red, en una dirección secreta (Copiar o código QR). Muestra y cambia las tarjetas, los interruptores IF, los grupos elegidos a mano y los perfiles (iniciar / detener, activar / desactivar, miembro, perfil, el interruptor general de ProxyDock). Cualquiera con la dirección puede usarla: manténgala privada.
+
 **Comprobar IP y DNS de la salida** (menú de una salida) muestra la dirección que ven los sitios a través de esa salida, con su país y red, y los servidores DNS que resuelven los nombres para ella (con el servicio bash.ws). Aparece un aviso si los servidores DNS están en otro país.
 
 **Vigilar salidas** (Ajustes > Valores predeterminados) mide cada pocos minutos las salidas de las tarjetas en marcha. Cuando una falla dos veces seguidas, lo indican una notificación y una línea del registro, y también cuando vuelve a responder.

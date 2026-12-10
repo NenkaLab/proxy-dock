@@ -44,4 +44,5 @@ pub mod transport;
 pub mod update;
 pub mod usage;
 pub mod util;
+pub mod webui;
 pub mod wg;

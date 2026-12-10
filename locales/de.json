@@ -1922,5 +1922,16 @@
  "Server: enter a password (or click 'Generate')": "Server: Passwort eingeben (oder „Erzeugen“)",
  "REALITY: click 'Generate' for the key pair": "REALITY: Auf „Erzeugen“ für das Schlüsselpaar klicken",
  "REALITY: the short ID is 0-16 hex digits, an even number of them": "REALITY: Die Short ID hat 0–16 Hex-Ziffern, eine gerade Anzahl",
- "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY: Website eingeben, deren Handshake geliehen wird (z. B. www.microsoft.com:443)"
+ "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY: Website eingeben, deren Handshake geliehen wird (z. B. www.microsoft.com:443)",
+ "ProxyDock on": "ProxyDock an",
+ "ProxyDock off": "ProxyDock aus",
+ "Start": "Starten",
+ "Failed": "Fehlgeschlagen",
+ "ProxyDock does not answer": "ProxyDock antwortet nicht",
+ "Web dashboard": "Web-Dashboard",
+ "Web dashboard: {msg}": "Web-Dashboard: {msg}",
+ "Web dashboard: {url}": "Web-Dashboard: {url}",
+ "The web dashboard could not open its port": "Das Web-Dashboard konnte seinen Port nicht öffnen",
+ "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it. The number is the port": "Eine Seite für den Browser eines Handys im selben Netz: Karten starten und stoppen, Schalter umlegen, Gruppenmitglieder und Profile wählen. Wer die Adresse kennt, kann sie nutzen. Die Zahl ist der Port",
+ "Dashboard address (keep it private: it controls ProxyDock)": "Dashboard-Adresse (geheim halten: sie steuert ProxyDock)"
 }

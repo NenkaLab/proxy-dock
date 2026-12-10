@@ -352,6 +352,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         usage: Default::default(),
         usage_minute: 0,
         subserve: None,
+        webui: None,
         net_last: None,
         net_busy: false,
         next_net: Instant::now(),
@@ -382,6 +383,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
     c.load();
     c.usage = proxydock_core::usage::Usage::load(&c.config_path.with_file_name("usage.json"));
     c.apply_subserve();
+    c.apply_webui();
     crate::ctl::publish(&c.config_path, port, &token);
     std::thread::Builder::new().name("controller".into()).spawn(move || c.run(rx))?;
     Ok(Handle { tx, port, token, cards, glob: shared_glob, pc, quick })
@@ -491,6 +493,7 @@ struct Controller {
     usage_minute: i64,
     /// the subscription for other devices while it is on
     subserve: Option<proxydock_core::subserve::Server>,
+    webui: Option<proxydock_core::webui::Server>,
     /// switching by network: the network last seen (None = act on the next look), a look under way, the next one
     net_last: Option<proxydock_core::netwatch::NetNow>,
     net_busy: bool,
@@ -702,6 +705,7 @@ impl Controller {
                 "dns_server": config::dns_list_text(g["dns_server"].as_str().unwrap_or(""), &g["dns_extra"]),
                 "dns_via_outbound": g["dns_via_outbound"], "speed_test_url": g["speed_test_url"], "watch_exits": g["watch_exits"], "watch_minutes": g["watch_minutes"],
                 "sub_serve": g["sub_serve"], "sub_serve_port": g["sub_serve_port"], "sub_serve_url": self.subserve_url(),
+                "web_ui": g["web_ui"], "web_ui_port": g["web_ui_port"], "web_ui_url": self.webui_url(),
                 "canvas_minimap": g["canvas_minimap"], "network_rules": g["network_rules"],
                 "network_now": self.net_last.as_ref().map(|n| n.label()).unwrap_or_default(), "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
                 "language": index(&codes, &g["language"]), "tech_terms": g["tech_terms"], "theme": index(&config::THEMES, &g["theme"]), "ui_scale": scale,
@@ -1491,6 +1495,7 @@ impl Controller {
             "settings_backup_plain",
             "watch_exits",
             "sub_serve",
+            "web_ui",
         ] {
             g.insert(k.into(), json!(vals[k] == json!(true)));
         }
@@ -1498,15 +1503,24 @@ impl Controller {
         if vals["sub_serve"] == json!(true) && self.glob["sub_serve_secret"].as_str().unwrap_or("").is_empty() {
             g.insert("sub_serve_secret".into(), json!(proxydock_core::util::random_hex(12)));
         }
+        if vals["web_ui"] == json!(true) && self.glob["web_ui_secret"].as_str().unwrap_or("").is_empty() {
+            g.insert("web_ui_secret".into(), json!(proxydock_core::util::random_hex(16)));
+        }
         for k in ["log_dir", "log_backup_dir", "settings_backup_dir"] {
             g.insert(k.into(), json!(proxydock_core::py::strip(vals[k].as_str().unwrap_or(""))));
         }
         g.insert("log_backup_unit".into(), json!(pick(&config::BACKUP_UNITS, "log_backup_unit")));
         g.insert("settings_backup_unit".into(), json!(pick(&config::BACKUP_UNITS, "settings_backup_unit")));
         g.insert("settings_backup_every".into(), json!(pick(&config::BACKUP_EVERY, "settings_backup_every")));
-        for k in
-            ["timeout", "log_font_size", "log_backup_keep", "settings_backup_keep", "watch_minutes", "sub_serve_port"]
-        {
+        for k in [
+            "timeout",
+            "log_font_size",
+            "log_backup_keep",
+            "settings_backup_keep",
+            "watch_minutes",
+            "sub_serve_port",
+            "web_ui_port",
+        ] {
             if let Some(n) = vals[k].as_i64() {
                 g.insert(k.into(), json!(n));
             }
@@ -1553,6 +1567,7 @@ impl Controller {
         let to_file = self.glob["log_to_file"] == json!(true);
         self.apply_file_logging(to_file);
         self.apply_subserve();
+        self.apply_webui();
         let mut pending = vec![];
         if self.glob["ui_scale"] != old["ui_scale"] {
             pending.push(tr("App scale"));
@@ -4893,8 +4908,94 @@ impl Controller {
         self.broadcast(&json!({"ev": "settings", "settings": s}));
     }
 
+    fn webui_url(&self) -> String {
+        match &self.webui {
+            Some(s) => format!(
+                "http://{}/{}/",
+                proxydock_core::net::host_port(&proxydock_core::wg::local_lan_ip(), s.port as i64),
+                self.glob["web_ui_secret"].as_str().unwrap_or("")
+            ),
+            None => String::new(),
+        }
+    }
+
+    /// The web dashboard as the settings say: opened (its buttons run ctl commands here), moved, or closed
+    fn apply_webui(&mut self) {
+        let want =
+            (self.glob["web_ui"] == json!(true)).then(|| self.glob["web_ui_port"].as_u64().unwrap_or(8892) as u16);
+        if self.webui.as_ref().map(|s| s.port) == want {
+            self.update_webui();
+            return;
+        }
+        self.webui = None;
+        let Some(port) = want else { return };
+        let ip = self.glob["web_ui_host"].as_str().and_then(|h| h.parse().ok()).unwrap_or([0, 0, 0, 0].into());
+        let tx = std::sync::Mutex::new(self.tx.clone());
+        let act: proxydock_core::webui::Act = Box::new(move |args: Vec<String>| {
+            let _ = tx.locked().send(Msg::Work(Box::new(move |c: &mut Controller| {
+                let (ok, msg) = c.ctl(&args);
+                c.app_log(
+                    if ok { Level::Setting } else { Level::Warn },
+                    &tr("Web dashboard: {msg}").replace("{msg}", &msg),
+                );
+                c.update_webui();
+            })));
+        });
+        match proxydock_core::webui::Server::start(ip, port, act) {
+            Ok(s) => {
+                self.webui = Some(s);
+                self.update_webui();
+                self.app_log(Level::Setting, &tr("Web dashboard: {url}").replace("{url}", &self.webui_url()));
+            }
+            Err(e) => {
+                let msg = format!(
+                    "{}: {}",
+                    tr("The web dashboard could not open its port"),
+                    proxydock_core::probe::describe_error(&e)
+                );
+                self.app_log(Level::Warn, &msg);
+                self.broadcast(&json!({"ev": "error", "message": msg}));
+            }
+        }
+    }
+
+    /// What the dashboard shows: the cards, switches, hand-picked groups and profiles
+    fn update_webui(&mut self) {
+        let Some(srv) = &self.webui else { return };
+        let q = self.quick.locked().clone();
+        let cards: Vec<Value> = self
+            .proxies
+            .iter()
+            .map(|p| {
+                let id = p["id"].as_str().unwrap_or("");
+                let state = match self.manager.state(id) {
+                    State::Running => "running",
+                    State::Starting => "starting",
+                    State::Error(_) => "failed",
+                    State::Stopped => "stopped",
+                };
+                json!({"id": id, "name": p["name"], "state": state})
+            })
+            .collect();
+        let state = json!({
+            "app_on": q.app_on,
+            "cards": cards,
+            "switches": q.switches.iter().map(|(id, n, on)| json!({"id": id, "name": n, "on": on})).collect::<Vec<_>>(),
+            "groups": q.groups.iter().map(|(id, n, ms, sel)| json!({"id": id, "name": n, "selected": sel,
+                "members": ms.iter().map(|(i, m)| json!({"id": i, "name": m})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+            "profiles": self.profiles_json(),
+        });
+        let mut sh = srv.shared.locked();
+        sh.secret = self.glob["web_ui_secret"].as_str().unwrap_or("").to_string();
+        sh.state = state.to_string();
+        if sh.texts.is_null() {
+            sh.texts = proxydock_core::webui::texts();
+        }
+    }
+
     fn on_tick(&mut self) {
         self.run_schedules();
+        self.update_webui();
         self.watch_network();
         self.usage_minute();
 

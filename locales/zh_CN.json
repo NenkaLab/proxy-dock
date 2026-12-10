@@ -1610,5 +1610,16 @@
  "Server: enter a password (or click 'Generate')": "服务器：请输入密码（或点击“生成”）",
  "REALITY: click 'Generate' for the key pair": "REALITY：点击“生成”创建密钥对",
  "REALITY: the short ID is 0-16 hex digits, an even number of them": "REALITY：Short ID 为 0–16 位十六进制，且位数为偶数",
- "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY：请输入借用握手的网站（例如 www.microsoft.com:443）"
+ "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY：请输入借用握手的网站（例如 www.microsoft.com:443）",
+ "ProxyDock on": "ProxyDock 已开启",
+ "ProxyDock off": "ProxyDock 已关闭",
+ "Start": "启动",
+ "Failed": "失败",
+ "ProxyDock does not answer": "ProxyDock 没有响应",
+ "Web dashboard": "网页控制台",
+ "Web dashboard: {msg}": "网页控制台：{msg}",
+ "Web dashboard: {url}": "网页控制台：{url}",
+ "The web dashboard could not open its port": "网页控制台无法打开端口",
+ "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it. The number is the port": "供同一网络中手机浏览器使用的页面：启动和停止卡片、切换开关、选择分组成员和配置方案。知道地址的人都能使用。数字是端口",
+ "Dashboard address (keep it private: it controls ProxyDock)": "控制台地址（请保密：可以控制 ProxyDock）"
 }

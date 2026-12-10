@@ -1796,5 +1796,16 @@
  "Server: enter a password (or click 'Generate')": "서버: 비밀번호를 입력하세요(또는 '생성')",
  "REALITY: click 'Generate' for the key pair": "REALITY: '생성'을 눌러 키 쌍을 만드세요",
  "REALITY: the short ID is 0-16 hex digits, an even number of them": "REALITY: Short ID는 0~16자리 16진수이고 짝수 자리여야 합니다",
- "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY: 핸드셰이크를 빌릴 사이트를 입력하세요(예: www.microsoft.com:443)"
+ "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY: 핸드셰이크를 빌릴 사이트를 입력하세요(예: www.microsoft.com:443)",
+ "ProxyDock on": "ProxyDock 켜짐",
+ "ProxyDock off": "ProxyDock 꺼짐",
+ "Start": "시작",
+ "Failed": "실패",
+ "ProxyDock does not answer": "ProxyDock이 응답하지 않습니다",
+ "Web dashboard": "웹 대시보드",
+ "Web dashboard: {msg}": "웹 대시보드: {msg}",
+ "Web dashboard: {url}": "웹 대시보드: {url}",
+ "The web dashboard could not open its port": "웹 대시보드가 포트를 열지 못했습니다",
+ "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it. The number is the port": "같은 네트워크의 휴대폰 브라우저에서 쓰는 페이지: 카드 시작·중지, 스위치 전환, 그룹 멤버와 프로필 고르기. 주소를 아는 사람은 누구나 쓸 수 있습니다. 숫자는 포트입니다",
+ "Dashboard address (keep it private: it controls ProxyDock)": "대시보드 주소 (비공개로 두세요: ProxyDock을 조작할 수 있습니다)"
 }

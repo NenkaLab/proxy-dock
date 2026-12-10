@@ -1769,5 +1769,16 @@
  "Server: enter a password (or click 'Generate')": "Servidor: escriba una contraseña (o «Generar»)",
  "REALITY: click 'Generate' for the key pair": "REALITY: pulse «Generar» para el par de claves",
  "REALITY: the short ID is 0-16 hex digits, an even number of them": "REALITY: el Short ID tiene 0–16 dígitos hexadecimales, en número par",
- "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY: escriba el sitio cuyo saludo se toma prestado (p. ej., www.microsoft.com:443)"
+ "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY: escriba el sitio cuyo saludo se toma prestado (p. ej., www.microsoft.com:443)",
+ "ProxyDock on": "ProxyDock activado",
+ "ProxyDock off": "ProxyDock desactivado",
+ "Start": "Iniciar",
+ "Failed": "Error",
+ "ProxyDock does not answer": "ProxyDock no responde",
+ "Web dashboard": "Panel web",
+ "Web dashboard: {msg}": "Panel web: {msg}",
+ "Web dashboard: {url}": "Panel web: {url}",
+ "The web dashboard could not open its port": "El panel web no pudo abrir su puerto",
+ "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it. The number is the port": "Una página para el navegador de un móvil en esta red: iniciar y detener tarjetas, cambiar interruptores, elegir miembros de grupo y perfiles. Cualquiera con la dirección puede usarla. El número es el puerto",
+ "Dashboard address (keep it private: it controls ProxyDock)": "Dirección del panel (manténgala privada: controla ProxyDock)"
 }

@@ -3181,6 +3181,9 @@ fn show_settings(app: &App, v: &Value) {
     app.set_minimap(b("canvas_minimap"));
     st.set_subport(i("sub_serve_port"));
     st.set_suburl(vals["sub_serve_url"].as_str().unwrap_or("").into());
+    st.set_webui(b("web_ui"));
+    st.set_webport(i("web_ui_port"));
+    st.set_weburl(vals["web_ui_url"].as_str().unwrap_or("").into());
     st.set_logfile(b("log_to_file"));
     st.set_logmask(b("log_mask"));
     st.set_language(i("language"));
@@ -3204,6 +3207,8 @@ fn show_settings(app: &App, v: &Value) {
     st.set_saved_watchmin(i("watch_minutes"));
     st.set_saved_subserve(b("sub_serve"));
     st.set_saved_subport(i("sub_serve_port"));
+    st.set_saved_webui(b("web_ui"));
+    st.set_saved_webport(i("web_ui_port"));
     st.set_saved_logfile(b("log_to_file"));
     st.set_saved_logmask(b("log_mask"));
     st.set_saved_language(i("language"));
@@ -3462,6 +3467,12 @@ fn settings_text() -> SettingsText {
         ),
         subserve_port: t("Port"),
         subserve_url: t("Subscription address (keep it private: it gives the passwords)"),
+        webui: t("Web dashboard"),
+        webui_desc: t(
+            "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it. The number is the port",
+        ),
+        webui_url: t("Dashboard address (keep it private: it controls ProxyDock)"),
+        qr: t("QR code"),
         copy: t("Copy"),
         netrules: t("Switch by network"),
         netrules_desc: t(
@@ -5661,7 +5672,7 @@ fn main() -> Result<(), slint::PlatformError> {
             send(json!({"cmd": "settings_save", "values": {
                 "allowed_domains": st.get_allowed().as_str(), "block_private": st.get_private(), "timeout": st.get_timeout(),
                 "log_connections": st.get_logconn(), "log_close": st.get_logclose(), "dns_server": st.get_dns().as_str(),
-                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "network_rules": st.get_netrules().as_str(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
+                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "network_rules": st.get_netrules().as_str(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "web_ui": st.get_webui(), "web_ui_port": st.get_webport(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
                 "theme": st.get_theme(), "ui_scale": st.get_scale(), "log_font_size": st.get_logsize(),
                 "close_exits": st.get_close(), "flow_fins": st.get_fins(), "singbox_latest": st.get_latest(), "run_as_admin": st.get_admin(), "check_updates": st.get_check_updates(),
                 "text_size": st.get_text_size(), "theme_color": st.get_theme_color().as_str(),
@@ -5680,6 +5691,12 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = app.as_weak();
         {
             let weak = app.as_weak();
+            let weak_qr = weak.clone();
+            st.on_show_qr(move |title, text| {
+                if let Some(a) = weak_qr.upgrade() {
+                    show_qr(&a, &title, &text);
+                }
+            });
             st.on_copy_text(move |t| {
                 if set_clipboard_text(&t)
                     && let Some(a) = weak.upgrade()
