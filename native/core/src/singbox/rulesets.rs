@@ -29,7 +29,116 @@ pub fn ruleset_dir() -> PathBuf {
 }
 
 pub fn tag(kind: &str, name: &str) -> String {
+    if kind == "list" {
+        // (a rule list's name is its URL or path: the tag is a hash of it)
+        return format!("list-{:016x}", fnv(name));
+    }
     format!("{kind}-{name}")
+}
+
+fn fnv(s: &str) -> u64 {
+    s.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
+}
+
+/// A rule list's text as a sing-box source rule-set: hosts files ("0.0.0.0 ads.example"), AdGuard / Adblock
+/// ("||ads.example^"; exceptions, cosmetic and regex lines left out), Clash rule-providers (`payload:` with
+/// "+.example.com", "DOMAIN-SUFFIX,example.com", "IP-CIDR,1.2.3.0/24"...), or one domain / address per line.
+/// None when nothing usable is in it.
+pub fn convert_list(text: &str) -> Option<Value> {
+    use serde_json::json;
+    let (mut domain, mut suffix, mut keyword, mut cidr) = (vec![], vec![], vec![], vec![]);
+    let is_ip = |s: &str| s.parse::<std::net::IpAddr>().is_ok();
+    let is_cidr = |s: &str| s.split_once('/').is_some_and(|(a, n)| is_ip(a) && n.parse::<u8>().is_ok()) || is_ip(s);
+    let is_host = |s: &str| {
+        !s.is_empty()
+            && s.contains('.')
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || "-._".contains(c))
+            && !s.starts_with('.')
+    };
+    for raw in text.lines() {
+        let mut l = raw.trim();
+        if l.is_empty() || l.starts_with('#') || l.starts_with('!') || l.starts_with("@@") || l == "payload:" {
+            continue;
+        }
+        // (a Clash payload item, quoted or not)
+        if let Some(x) = l.strip_prefix("- ") {
+            l = x.trim().trim_matches(|c| c == '\'' || c == '"');
+        }
+        if let Some(x) = l.strip_prefix("||") {
+            let host = x.split(['^', '$', '/']).next().unwrap_or("");
+            if x[host.len()..].contains('$') || !is_host(host) {
+                continue;
+            }
+            suffix.push(host.to_lowercase());
+            continue;
+        }
+        if let Some((kind, rest)) = l.split_once(',') {
+            let value = rest.split(',').next().unwrap_or("").trim().to_string();
+            match kind.trim().to_ascii_uppercase().as_str() {
+                "DOMAIN" => domain.push(value.to_lowercase()),
+                "DOMAIN-SUFFIX" => suffix.push(value.trim_start_matches('.').to_lowercase()),
+                "DOMAIN-KEYWORD" => keyword.push(value.to_lowercase()),
+                "IP-CIDR" | "IP-CIDR6" if is_cidr(&value) => cidr.push(value),
+                _ => {}
+            }
+            continue;
+        }
+        let mut parts = l.split_whitespace();
+        let first = parts.next().unwrap_or("");
+        // hosts: an address, then names
+        if is_ip(first) && !l.contains('/') {
+            let names: Vec<&str> = parts.take_while(|p| !p.starts_with('#')).collect();
+            if names.is_empty() {
+                cidr.push(first.to_string());
+            }
+            for n in names.into_iter().filter(|n| is_host(n) && *n != "localhost" && !n.ends_with(".localdomain")) {
+                domain.push(n.to_lowercase());
+            }
+            continue;
+        }
+        if is_cidr(first) {
+            cidr.push(first.to_string());
+        } else if let Some(x) = first.strip_prefix("+.").or_else(|| first.strip_prefix("*.")) {
+            if is_host(x) {
+                suffix.push(x.to_lowercase());
+            }
+        } else if let Some(x) = first.strip_prefix('.') {
+            if is_host(x) {
+                suffix.push(x.to_lowercase());
+            }
+        } else if is_host(first) {
+            // (a bare name in a list: it and its subdomains, as most lists mean)
+            suffix.push(first.to_lowercase());
+        }
+    }
+    let mut rule = serde_json::Map::new();
+    for (k, mut v) in [("domain", domain), ("domain_suffix", suffix), ("domain_keyword", keyword), ("ip_cidr", cidr)] {
+        v.sort();
+        v.dedup();
+        if !v.is_empty() {
+            rule.insert(k.into(), json!(v));
+        }
+    }
+    (!rule.is_empty()).then(|| json!({"version": 2, "rules": [rule]}))
+}
+
+/// a rule list (URL or local path) into `dest_base` + ".srs" (binary as it is) or ".json" (a source rule-set)
+fn fetch_list(fetch: Fetch, source: &str, dest_base: &Path) -> Result<PathBuf, String> {
+    let data =
+        if source.contains("://") { fetch(source)? } else { std::fs::read(source).map_err(|e| e.to_string())? };
+    let (ext, body) = if data.starts_with(b"SRS") {
+        ("srs", data)
+    } else {
+        let text = String::from_utf8_lossy(&data);
+        let v: Option<Value> = serde_json::from_str::<Value>(&text).ok().filter(|v| v["rules"].is_array());
+        let v = v.or_else(|| convert_list(&text)).ok_or_else(|| tr("no rules found in it"))?;
+        ("json", v.to_string().into_bytes())
+    };
+    let dest = dest_base.with_extension(ext);
+    let tmp = dest_base.with_extension(format!("{ext}.tmp"));
+    std::fs::write(&tmp, body).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
+    Ok(dest)
 }
 
 /// `^[a-z0-9][a-z0-9!@._-]{0,63}$`
@@ -52,6 +161,9 @@ pub fn needed(proxy: &Value) -> Vec<(String, String)> {
                 for x in m[kind].as_array().into_iter().flatten().filter_map(Value::as_str) {
                     out.push((kind.to_string(), x.to_string()));
                 }
+            }
+            for x in m["rule_list"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                out.push(("list".to_string(), x.to_string()));
             }
         }
     }
@@ -103,6 +215,36 @@ pub fn ensure_in(
     let _ = std::fs::create_dir_all(dir);
     let mut out = vec![];
     for (kind, name) in items.iter().collect::<BTreeSet<_>>() {
+        if kind == "list" {
+            // (a file is read again at every start; a web list is refreshed after a day like the others)
+            let base = dir.join(tag(kind, name));
+            let saved = ["srs", "json"].iter().map(|e| base.with_extension(e)).find(|p| p.exists());
+            let age = saved
+                .as_ref()
+                .and_then(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
+                .map(|t| SystemTime::now().duration_since(t).unwrap_or_default());
+            let p = if !name.contains("://") || age.is_none_or(|a| a >= MAX_AGE) {
+                match fetch_list(fetch, name, &base) {
+                    Ok(p) => p,
+                    Err(e) => match saved {
+                        Some(p) => {
+                            log(&fill(
+                                "Could not update {kind} '{name}', using the saved copy: {e}",
+                                "rule list",
+                                name,
+                                &e,
+                            ));
+                            p
+                        }
+                        None => return Err(fill("Could not load the rule list '{name}': {e}", kind, name, &e)),
+                    },
+                }
+            } else {
+                saved.unwrap()
+            };
+            out.push((tag(kind, name), p.display().to_string()));
+            continue;
+        }
         if url(kind, name).is_none() || !valid_name(name) {
             return Err(tr("Invalid {kind} name: {name}").replace("{kind}", kind).replace("{name}", name));
         }
@@ -154,6 +296,43 @@ mod tests {
                 && !valid_name(&"a".repeat(65))
         );
         assert!(valid_name(&"a".repeat(64)));
+    }
+
+    #[test]
+    fn rule_lists_convert() {
+        let hosts = "# blocklist\n0.0.0.0 ads.example.com tracker.example.net # x\n127.0.0.1 localhost\n";
+        assert_eq!(
+            convert_list(hosts).unwrap()["rules"][0],
+            serde_json::json!({"domain": ["ads.example.com", "tracker.example.net"]})
+        );
+        let adguard = "! comment\n||ads.example.com^\n||x.com^$third-party\n@@||ok.com^\n##.banner\n";
+        assert_eq!(
+            convert_list(adguard).unwrap()["rules"][0],
+            serde_json::json!({"domain_suffix": ["ads.example.com"]})
+        );
+        let clash = "payload:\n  - '+.google.com'\n  - DOMAIN,www.a.com\n  - DOMAIN-KEYWORD,ads\n  - IP-CIDR,1.2.3.0/24,no-resolve\n  - '10.0.0.0/8'\n";
+        assert_eq!(
+            convert_list(clash).unwrap()["rules"][0],
+            serde_json::json!({"domain": ["www.a.com"], "domain_suffix": ["google.com"], "domain_keyword": ["ads"],
+                "ip_cidr": ["1.2.3.0/24", "10.0.0.0/8"]})
+        );
+        assert!(convert_list("<html><body>nope</body></html>").is_none());
+        assert!(tag("list", "https://a/b").starts_with("list-") && tag("list", "x") != tag("list", "y"));
+        // a local file and a web list, into the folder
+        let dir = std::env::temp_dir().join(format!("proxydock-rl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("mine.txt");
+        std::fs::write(&file, "example.org\n").unwrap();
+        let web = |_: &str| Ok(b"SRS\x01bin".to_vec());
+        let items = vec![("list".to_string(), file.display().to_string()), ("list".into(), "https://l/x.srs".into())];
+        let got = ensure_in(&dir.join("sets"), &items, &web, &|_| {}).unwrap();
+        assert!(got.iter().any(|(_, p)| p.ends_with(".json")) && got.iter().any(|(_, p)| p.ends_with(".srs")));
+        let json_path = &got.iter().find(|(_, p)| p.ends_with(".json")).unwrap().1;
+        assert!(std::fs::read_to_string(json_path).unwrap().contains("example.org"));
+        let gone = vec![("list".to_string(), dir.join("missing.txt").display().to_string())];
+        assert!(ensure_in(&dir.join("sets"), &gone, &web, &|_| {}).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

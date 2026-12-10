@@ -1720,5 +1720,9 @@
  "Close the connection": "연결 끊기",
  "No open connections": "열린 연결이 없습니다",
  "Nothing matches the filter": "필터에 맞는 연결이 없습니다",
- "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{total}개 중 {n}개 · ↓ {down}/s ↑ {up}/s"
+ "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{total}개 중 {n}개 · ↓ {down}/s ↑ {up}/s",
+ "Rule list (URL or file)": "규칙 목록(URL 또는 파일)",
+ "Rule '{name}': '{value}' is not a web address (https://...) or a full file path": "규칙 '{name}': '{value}'은(는) 웹 주소(https://...)나 전체 파일 경로가 아닙니다",
+ "no rules found in it": "규칙을 찾지 못했습니다",
+ "Could not load the rule list '{name}': {e}": "규칙 목록 '{name}'을(를) 불러오지 못했습니다: {e}"
 }

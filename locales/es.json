@@ -1693,5 +1693,9 @@
  "Close the connection": "Cerrar la conexión",
  "No open connections": "No hay conexiones abiertas",
  "Nothing matches the filter": "Nada coincide con el filtro",
- "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{n} de {total} abiertas · ↓ {down}/s ↑ {up}/s"
+ "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{n} de {total} abiertas · ↓ {down}/s ↑ {up}/s",
+ "Rule list (URL or file)": "Lista de reglas (URL o archivo)",
+ "Rule '{name}': '{value}' is not a web address (https://...) or a full file path": "Regla «{name}»: «{value}» no es una dirección web (https://...) ni una ruta de archivo completa",
+ "no rules found in it": "no se encontraron reglas",
+ "Could not load the rule list '{name}': {e}": "No se pudo cargar la lista de reglas «{name}»: {e}"
 }

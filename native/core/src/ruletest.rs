@@ -91,7 +91,7 @@ fn check(m: &Value, q: &Query) -> Verdict {
         dest_set = true;
         dest_yes |= ip.is_some_and(is_private);
     }
-    if m["geoip"].is_array() || m["geosite"].is_array() {
+    if m["geoip"].is_array() || m["geosite"].is_array() || m["rule_list"].is_array() {
         dest_set = true;
         dest_unknown = true;
     }

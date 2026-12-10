@@ -1690,5 +1690,9 @@
  "Close the connection": "中斷連線",
  "No open connections": "沒有開啟的連線",
  "Nothing matches the filter": "沒有符合篩選的連線",
- "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{total} 個中的 {n} 個 · ↓ {down}/s ↑ {up}/s"
+ "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{total} 個中的 {n} 個 · ↓ {down}/s ↑ {up}/s",
+ "Rule list (URL or file)": "規則清單（URL 或檔案）",
+ "Rule '{name}': '{value}' is not a web address (https://...) or a full file path": "規則「{name}」：「{value}」不是網址（https://...）或完整檔案路徑",
+ "no rules found in it": "其中沒有找到規則",
+ "Could not load the rule list '{name}': {e}": "無法載入規則清單「{name}」：{e}"
 }

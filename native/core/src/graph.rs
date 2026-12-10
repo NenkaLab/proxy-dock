@@ -18,7 +18,8 @@ pub const NO_VIA: [&str; 6] = ["direct", "hysteria2", "hysteria", "block", "subs
 pub const NO_MEMBER: [&str; 2] = ["group", "block"];
 /// ("source_ip_cidr": the client's address; "inbound": the cards the rule is for, by id - a card's own sing-box
 /// gets only its rules, see `compile`)
-pub const MATCH_LISTS: [&str; 10] = [
+/// ("rule_list": rule lists by URL or file path, see `singbox::rulesets`)
+pub const MATCH_LISTS: [&str; 11] = [
     "domain",
     "domain_suffix",
     "domain_keyword",
@@ -29,6 +30,7 @@ pub const MATCH_LISTS: [&str; 10] = [
     "geosite",
     "source_ip_cidr",
     "inbound",
+    "rule_list",
 ];
 pub const LOWER_KEYS: [&str; 5] = ["domain", "domain_suffix", "domain_keyword", "geoip", "geosite"];
 pub const MAX_LANES: usize = 24;

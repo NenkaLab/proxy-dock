@@ -1663,5 +1663,9 @@
  "Close the connection": "接続を切断",
  "No open connections": "開いている接続はありません",
  "Nothing matches the filter": "フィルターに合う接続はありません",
- "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{total} 件中 {n} 件 · ↓ {down}/s ↑ {up}/s"
+ "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{total} 件中 {n} 件 · ↓ {down}/s ↑ {up}/s",
+ "Rule list (URL or file)": "ルールリスト（URL またはファイル）",
+ "Rule '{name}': '{value}' is not a web address (https://...) or a full file path": "ルール「{name}」: 「{value}」は Web アドレス（https://...）でも完全なファイルパスでもありません",
+ "no rules found in it": "ルールが見つかりません",
+ "Could not load the rule list '{name}': {e}": "ルールリスト「{name}」を読み込めません: {e}"
 }

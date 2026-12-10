@@ -1309,3 +1309,42 @@ fn direct_auto_ip_version_measures_through_its_exit() {
     let _ = std::fs::remove_file(&db);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// a rule list from a file (a hosts-style IP and a Clash payload, converted to a source rule-set) blocks its
+/// addresses; one that does not list the address lets it through
+#[test]
+fn rule_list_from_a_file() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let echo = echo_server();
+    for (list, through) in [("payload:\n  - IP-CIDR,127.0.0.0/8\n", false), ("10.0.0.0/8\nexample.com\n", true)] {
+        let dir = temp_dir(&format!("rulelist{through}"));
+        let file = dir.join("list.yaml");
+        std::fs::write(&file, list).unwrap();
+        let port = free_port();
+        let p = card_graph(json!({
+            "inbounds": [{"id": "card1", "name": "s", "target": "r1",
+                "inbound": {"type": "socks5", "host": "127.0.0.1", "port": port}}],
+            "outbounds": [{"id": "out1", "outbound": {"type": "direct"}}, {"id": "out2", "outbound": {"type": "block"}}],
+            "routers": [{"id": "r1", "rules": [{"id": "x", "match": {"rule_list": [file.display().to_string()]}, "target": "out2"}], "default": "out1"}],
+        }));
+        let glob = config::validate_global(&json!({"block_private": false}));
+        let mut e = env(&dir);
+        let need = proxydock_core::singbox::rulesets::needed(&p);
+        e.rulesets =
+            proxydock_core::singbox::rulesets::ensure_in(&dir.join("sets"), &need, &|_| Err("offline".into()), &|_| {})
+                .unwrap();
+        let (hooks, _log, _) = Log::hooks();
+        let mut engine = Engine::start(&p, &glob, &e, hooks).expect("start");
+        let echoed = socks5_noauth(port, echo).is_ok_and(|mut s| {
+            s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            let mut got = [0u8; 8];
+            s.write_all(b"hi").is_ok() && s.read_exact(&mut got).is_ok() && &got == b"echo: hi"
+        });
+        assert_eq!(echoed, through, "{list}");
+        engine.stop();
+    }
+}

@@ -258,6 +258,8 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - Page **Connexions** (Alt+5) : les connexions ouvertes de toutes les cartes en cours, actualisées chaque seconde : destination, débit, carte, client, programme, sortie et règle appliquée, volume et durée. Filtrez par n’importe quel mot, fermez une connexion ou toutes celles affichées.
 
+- **Listes de règles** (condition de routeur « Liste de règles (URL ou fichier) ») : une adresse web ou un fichier contenant un rule-set sing-box (.srs ou .json), un rule-provider Clash, une liste AdGuard / Adblock ou un fichier hosts. ProxyDock la convertit en rule-set ; une liste web est rafraîchie chaque jour (la dernière copie sert hors ligne), un fichier est relu à chaque démarrage.
+
 **Vérifier l’IP et le DNS de la sortie** (menu d’une sortie) affiche l’adresse vue par les sites via cette sortie, avec son pays et son réseau, et les serveurs DNS qui résolvent les noms pour elle (avec le service bash.ws). Un avertissement apparaît si les serveurs DNS sont dans un autre pays.
 
 **Surveiller les sorties** (Réglages > Valeurs par défaut) mesure toutes les quelques minutes les sorties des cartes actives. Quand l’une échoue deux fois de suite, une notification et une ligne du journal le signalent, et de nouveau quand elle répond.

@@ -131,7 +131,7 @@ fn block_rules(rule: Value, ob: &Value) -> Vec<Value> {
 /// lookup does not tell: on Windows the system's DNS client asks, not the app)
 fn dns_conditions(r: &Value) -> Option<Value> {
     let conds = r["match"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-    let unknown = ["ip_cidr", "ip_private", "geoip", "port", "process_name", "source_ip_cidr"];
+    let unknown = ["ip_cidr", "ip_private", "geoip", "port", "process_name", "source_ip_cidr", "rule_list"];
     if conds.is_empty() || conds.iter().any(|m| unknown.iter().any(|k| opt(m, k).is_some())) {
         return None;
     }
@@ -976,7 +976,7 @@ fn strs(v: Option<&Value>) -> Vec<String> {
 
 /// rule-set tag of a GeoIP / Geosite name (Python `rulesets.tag`)
 pub fn ruleset_tag(kind: &str, name: &str) -> String {
-    format!("{kind}-{name}")
+    super::rulesets::tag(kind, name)
 }
 
 /// One router rule's conditions -> sing-box rule fields (without the action).
@@ -1012,6 +1012,7 @@ pub fn match_fields(m: &Value) -> R<Value> {
     }
     let mut sets: Vec<String> = strs(m.get("geoip")).iter().map(|x| ruleset_tag("geoip", x)).collect();
     sets.extend(strs(m.get("geosite")).iter().map(|x| ruleset_tag("geosite", x)));
+    sets.extend(strs(m.get("rule_list")).iter().map(|x| ruleset_tag("list", x)));
     if !sets.is_empty() {
         d.insert("rule_set".into(), json!(sets));
     }
@@ -1603,7 +1604,11 @@ pub fn route(
     let mut sets = vec![json!({"type": "local", "tag": BANS_TAG, "format": "source", "path": bans_path})];
     let mut sorted = rulesets.to_vec();
     sorted.sort();
-    sets.extend(sorted.iter().map(|(t, p)| json!({"type": "local", "tag": t, "format": "binary", "path": p})));
+    // (a rule list converted from text is a source file)
+    sets.extend(sorted.iter().map(|(t, p)| {
+        let format = if p.ends_with(".json") { "source" } else { "binary" };
+        json!({"type": "local", "tag": t, "format": format, "path": p})
+    }));
     let mut r = json!({"rule_set": sets, "rules": rules, "final": "out0"});
     if tun {
         r["auto_detect_interface"] = json!(true);

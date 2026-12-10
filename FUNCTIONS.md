@@ -195,6 +195,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **다른 기기용 구독**: 설정 `sub_serve`·`sub_serve_port`(8891)·`sub_serve_secret`(처음 켤 때 생성)·`sub_serve_host`(기본 0.0.0.0, 테스트는 127.0.0.1). `core/src/subserve.rs` 서버가 `/<secret>`에 실행 중인 공유 가능 카드 링크(base64), `/<secret>/clash`에 Clash YAML. 상태·그래프 변경 때 내용 갱신.
 - **기간별 사용량·월 한도**: `core/src/usage.rs`가 카드·출구(`exit:<id>`)·전체("")의 분(1시간)·시간(31일)·날짜(400일) 버킷을 `usage.json`에 매분 저장. 통계 페이지 기간 버튼(실시간/1시간/하루/한 달)은 `usage_series` 명령으로 받음. 카드 `limit_gb`·`limit_action`(notify/stop), 달마다 한 번 알림(`notified`).
 - **실시간 연결 페이지**(page 11, Alt+5, 이후 단축키 하나씩 밀림): `Engine::connections()`(poll이 채우는 live 맵 + 초당 속도, 경로 태그·processPath·rule), `close_connections`(Clash API DELETE). 창은 통계 이벤트마다 `connections` 명령, 필터는 창에서.
+- **규칙 목록**: 라우터 조건 `rule_list`(URL·절대 경로). `rulesets::needed`가 ("list", 원본)을 내고 `ensure_in`이 `list-<fnv64>.srs|json`으로 저장(텍스트는 `convert_list`: hosts·AdGuard `||x^`·Clash payload·한 줄 하나). JSON은 compile에서 format source. DNS 규칙에서는 판단 불가 조건.
 
 ## 8. 프록시 목록과 카드
 

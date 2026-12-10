@@ -63,7 +63,7 @@ fn iface_choices(current: &str) -> Kind {
 }
 
 /// the router conditions: (key, label, example) as the Python router editor
-const CONDS: [(&str, &str, &str); 10] = [
+const CONDS: [(&str, &str, &str); 11] = [
     ("domain_suffix", "Domain (with subdomains)", "example.com, ads.example.net"),
     ("domain", "Domain (exact)", "www.example.com"),
     ("domain_keyword", "Domain keyword", "google"),
@@ -74,6 +74,7 @@ const CONDS: [(&str, &str, &str); 10] = [
     ("process_name", "Program", "chrome.exe, game.exe"),
     ("source_ip_cidr", "Client IP / range", "192.168.0.10, 10.0.0.0/24"),
     ("inbound", "From cards", ""),
+    ("rule_list", "Rule list (URL or file)", "https://example.com/ads.txt, C:\\lists\\work.srs"),
 ];
 
 /// "Add rule"'s templates (Python `router.templates`): menu label, rule name, conditions, target block type

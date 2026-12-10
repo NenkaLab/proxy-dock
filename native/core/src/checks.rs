@@ -555,6 +555,12 @@ pub fn match_errors(name: &str, m: &Value) -> Vec<String> {
             errs.push(e("Rule '{name}': '{value}' is not a Geosite category name", &x));
         }
     }
+    for x in list("rule_list") {
+        let web = x.starts_with("https://") || x.starts_with("http://");
+        if !web && !std::path::Path::new(&x).is_absolute() {
+            errs.push(e("Rule '{name}': '{value}' is not a web address (https://...) or a full file path", &x));
+        }
+    }
     errs
 }
 

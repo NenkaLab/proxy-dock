@@ -258,6 +258,8 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 - Seite **Verbindungen** (Alt+5): die offenen Verbindungen aller laufenden Karten, jede Sekunde neu: Ziel, Rate, Karte, Client, Programm, Ausgang und passende Regel, Menge und Dauer. Nach beliebigen Wörtern filtern, eine Verbindung oder alle angezeigten trennen.
 
+- **Regellisten** (Router-Bedingung „Regelliste (URL oder Datei)“): eine Webadresse oder Datei mit einem sing-box-Regelsatz (.srs oder .json), einem Clash-rule-provider, einer AdGuard-/Adblock-Liste oder einer hosts-Datei. ProxyDock wandelt sie in einen Regelsatz um; eine Webliste wird täglich erneuert (offline gilt die letzte Kopie), eine Datei bei jedem Start neu gelesen.
+
 **Ausgangs-IP und DNS prüfen** (Menü eines Ausgangs) zeigt die Adresse, die Seiten über diesen Ausgang sehen, mit Land und Netz, und die DNS-Server, die dafür Namen nachschlagen (über den Dienst bash.ws). Liegen die DNS-Server in einem anderen Land, erscheint eine Warnung.
 
 **Ausgänge überwachen** (Einstellungen > Proxy-Standards) misst alle paar Minuten die Ausgänge laufender Karten. Scheitert einer zweimal hintereinander, melden das eine Benachrichtigung und eine Logzeile, ebenso wenn er wieder antwortet.
