@@ -264,6 +264,8 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Guide de premier lancement** : sur un tableau vide, ProxyDock propose un point de départ : un proxy SOCKS5 local, un serveur d’un lien de partage copié, un abonnement, ou explorer soi-même.
 
+- **Profils** (clic droit sur le canevas vide → Profils) : gardez des tableaux entiers sous des noms comme Maison et Travail et basculez en une fois ; le tableau quitté est d’abord enregistré dans son profil et les cartes à démarrage auto du nouveau démarrent. `proxydock-ctl profile <nom>` bascule aussi.
+
 **Vérifier l’IP et le DNS de la sortie** (menu d’une sortie) affiche l’adresse vue par les sites via cette sortie, avec son pays et son réseau, et les serveurs DNS qui résolvent les noms pour elle (avec le service bash.ws). Un avertissement apparaît si les serveurs DNS sont dans un autre pays.
 
 **Surveiller les sorties** (Réglages > Valeurs par défaut) mesure toutes les quelques minutes les sorties des cartes actives. Quand l’une échoue deux fois de suite, une notification et une ligne du journal le signalent, et de nouveau quand elle répond.

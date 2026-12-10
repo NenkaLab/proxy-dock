@@ -3313,6 +3313,66 @@ impl Controller {
         }
     }
 
+    /// the profiles for the window: {list, current}
+    fn profiles_json(&self) -> Value {
+        json!({"list": proxydock_core::profiles::list(&proxydock_core::profiles::dir_of(&self.config_path)),
+            "current": self.glob["profile"]})
+    }
+
+    /// Save the board as a profile, switch to one (the board it leaves saved into its own profile first, the new
+    /// board's autostart cards started), or delete one
+    pub fn profile_command(&mut self, cmd: &str, name: &str) -> Result<(), String> {
+        use proxydock_core::profiles;
+        let dir = profiles::dir_of(&self.config_path);
+        let name = profiles::clean_name(name).ok_or_else(|| tr("A profile needs a name"))?;
+        let current = self.glob["profile"].as_str().unwrap_or("").to_string();
+        let graph = Value::Object(self.graph.clone());
+        let msg = match cmd {
+            "profile_save" => {
+                profiles::save(&dir, &name, &graph)
+                    .map_err(|e| format!("{}: {e}", tr("Could not save the profile")))?;
+                self.glob.insert("profile".into(), json!(name));
+                tr("Saved profile '{name}'").replace("{name}", &name)
+            }
+            "profile_load" => {
+                let loaded = profiles::load(&dir, &name)
+                    .ok_or_else(|| tr("There is no profile '{name}'").replace("{name}", &name))?;
+                if !current.is_empty() && current != name {
+                    let _ = profiles::save(&dir, &current, &graph);
+                }
+                self.graph = graph::validate(&loaded);
+                self.glob.insert("profile".into(), json!(name));
+                *self.shared_glob.locked() = self.glob.clone();
+                self.graph_changed();
+                for p in self.proxies.clone() {
+                    let id = p["id"].as_str().unwrap_or("");
+                    if p["autostart"] == json!(true)
+                        && matches!(self.manager.state(id), State::Stopped | State::Error(_))
+                    {
+                        let _ = self.manager.start(&p, &self.glob);
+                    }
+                }
+                tr("Switched to profile '{name}'").replace("{name}", &name)
+            }
+            _ => {
+                if !profiles::delete(&dir, &name) {
+                    return Err(tr("There is no profile '{name}'").replace("{name}", &name));
+                }
+                if current == name {
+                    self.glob.insert("profile".into(), json!(""));
+                }
+                tr("Deleted profile '{name}'").replace("{name}", &name)
+            }
+        };
+        *self.shared_glob.locked() = self.glob.clone();
+        self.save();
+        self.app_log(Level::Setting, &msg);
+        self.broadcast(&json!({"ev": "info", "message": msg}));
+        let p = self.profiles_json();
+        self.broadcast(&json!({"ev": "profiles", "profiles": p}));
+        Ok(())
+    }
+
     /// the first-run guide: not answered yet and nothing on the board
     fn welcome_due(&self) -> bool {
         let empty = |k: &str| self.graph.get(k).and_then(Value::as_array).is_none_or(|a| a.is_empty());
@@ -3832,7 +3892,7 @@ impl Controller {
                 let logs: Vec<Value> = self.logs.iter().skip(skip).map(entry_json).collect();
                 let canvas = self.canvas_json();
                 let hello = json!({"ev": "hello", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"], "cards": cards, "logs": logs, "stats": self.stats_json(), "canvas": canvas, "undo": !self.undo.is_empty(), "redo": !self.redo.is_empty(),
-                    "add_menu": self.add_menu_json(), "welcome": self.welcome_due(),
+                    "add_menu": self.add_menu_json(), "welcome": self.welcome_due(), "profiles": self.profiles_json(),
                     "settings": self.settings_json(), "latency": self.latency_json(),
                     "history": self.stat_history_json(), "conn": self.conn_sites_json(), "about": self.about_json(),
                     "update": self.update_json()});
@@ -3910,6 +3970,12 @@ impl Controller {
                 self.send_to(n, &msg);
             }
             "note" => self.note(v),
+            "profile_save" | "profile_load" | "profile_delete" => {
+                let r = self.profile_command(cmd, v["name"].as_str().unwrap_or(""));
+                if let Err(e) = r {
+                    self.send_to(n, &json!({"ev": "error", "message": e}));
+                }
+            }
             "welcome_done" => {
                 self.glob.insert("welcome_done".into(), json!(true));
                 *self.shared_glob.locked() = self.glob.clone();
@@ -4871,8 +4937,30 @@ impl Controller {
         let card = |c: &Controller, x: &str| c.proxies.iter().find(|p| same(p, x)).cloned();
         let q = self.quick.locked().clone();
         match a.as_slice() {
+            ["profile"] | ["profiles"] => {
+                let p = self.profiles_json();
+                let cur = p["current"].as_str().unwrap_or("");
+                let out: Vec<String> = p["list"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(|n| format!("{} {n}", if n == cur { "*" } else { " " }))
+                    .collect();
+                (true, out.join("\n"))
+            }
+            ["profile", name @ ..] => {
+                let name = name.join(" ");
+                match self.profile_command("profile_load", &name) {
+                    Ok(()) => (true, format!("profile: {name}")),
+                    Err(e) => (false, e),
+                }
+            }
             [] | ["status"] => {
                 let mut out = vec![format!("ProxyDock: {}", if self.app_on { "on" } else { "off" })];
+                if let Some(p) = self.glob["profile"].as_str().filter(|p| !p.is_empty()) {
+                    out.push(format!("profile {p}"));
+                }
                 for p in &self.proxies {
                     let id = p["id"].as_str().unwrap_or("");
                     let ib = &p["inbound"];

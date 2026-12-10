@@ -26,6 +26,7 @@ pub mod pac;
 pub mod paths;
 pub mod platform;
 pub mod probe;
+pub mod profiles;
 pub mod py;
 pub mod ruletest;
 pub mod schedule;

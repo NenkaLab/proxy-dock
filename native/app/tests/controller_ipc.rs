@@ -1728,3 +1728,42 @@ fn first_run_guide() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// profiles: the board saved under names, switched (the other board comes back), listed and deleted
+#[test]
+fn profiles_switch_boards() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-prof-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    let settings = json!({"version": 3, "global": {}, "graph": {
+        "inbounds": [{"id": "a1", "name": "web", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port()}}],
+        "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    ipc::send(&mut w, &json!({"cmd": "profile_save", "name": "Work"})).unwrap();
+    expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "Work").expect("saved");
+    ipc::send(&mut w, &json!({"cmd": "add", "what": "template", "index": 1})).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(h.cards().len(), 2);
+    ipc::send(&mut w, &json!({"cmd": "profile_save", "name": "Home"})).unwrap();
+    expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "Home").expect("saved");
+    let run = |a: &[&str]| proxydock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert_eq!(run(&["profile"]), (0, "* Home\n  Work".into()));
+    assert_eq!(run(&["profile", "work"]).0, 1, "names are exact");
+    assert_eq!(run(&["profile", "Work"]).0, 0);
+    assert_eq!(h.cards().len(), 1, "the Work board is back");
+    assert!(run(&["status"]).1.contains("profile Work"));
+    ipc::send(&mut w, &json!({"cmd": "profile_load", "name": "Home"})).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(h.cards().len(), 2, "the Home board, as it was saved");
+    ipc::send(&mut w, &json!({"cmd": "profile_delete", "name": "Work"})).unwrap();
+    let p = expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["list"] == json!(["Home"])).expect("deleted");
+    assert_eq!(p["profiles"]["current"], "Home");
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

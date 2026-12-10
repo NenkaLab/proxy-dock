@@ -264,6 +264,8 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Guía del primer inicio**: con el tablero vacío, ProxyDock ofrece cómo empezar: un proxy SOCKS5 local, un servidor de un enlace copiado, una suscripción o explorar el lienzo por tu cuenta.
 
+- **Perfiles** (clic derecho en el lienzo vacío → Perfiles): guarda tableros completos con nombres como Casa y Trabajo y cambia en un paso; el tablero que dejas se guarda antes en su perfil y arrancan las tarjetas de inicio automático del nuevo. `proxydock-ctl profile <nombre>` también cambia.
+
 **Comprobar IP y DNS de la salida** (menú de una salida) muestra la dirección que ven los sitios a través de esa salida, con su país y red, y los servidores DNS que resuelven los nombres para ella (con el servicio bash.ws). Aparece un aviso si los servidores DNS están en otro país.
 
 **Vigilar salidas** (Ajustes > Valores predeterminados) mide cada pocos minutos las salidas de las tarjetas en marcha. Cuando una falla dos veces seguidas, lo indican una notificación y una línea del registro, y también cuando vuelve a responder.

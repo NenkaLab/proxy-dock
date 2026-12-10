@@ -1713,5 +1713,17 @@
  "Add a subscription": "Añadir una suscripción",
  "A subscription address from your provider: its servers become a group to pick from": "Una dirección de suscripción de tu proveedor: sus servidores pasan a ser un grupo para elegir",
  "Look around the canvas myself": "Explorar el lienzo por mi cuenta",
- "Right-click the empty canvas to add blocks; Help in Settings explains each one": "Haz clic derecho en el lienzo vacío para añadir bloques; la Ayuda de Ajustes explica cada uno"
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "Haz clic derecho en el lienzo vacío para añadir bloques; la Ayuda de Ajustes explica cada uno",
+ "Profiles": "Perfiles",
+ "Save the board as a profile…": "Guardar el tablero como perfil…",
+ "Save to this profile": "Guardar en este perfil",
+ "Delete a profile": "Eliminar un perfil",
+ "Profile name": "Nombre del perfil",
+ "Delete the profile '{name}'? The board stays as it is.": "¿Eliminar el perfil «{name}»? El tablero queda como está.",
+ "A profile needs a name": "Un perfil necesita un nombre",
+ "Could not save the profile": "No se pudo guardar el perfil",
+ "Saved profile '{name}'": "Perfil «{name}» guardado",
+ "There is no profile '{name}'": "No hay ningún perfil «{name}»",
+ "Switched to profile '{name}'": "Se cambió al perfil «{name}»",
+ "Deleted profile '{name}'": "Perfil «{name}» eliminado"
 }

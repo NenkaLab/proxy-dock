@@ -1683,5 +1683,17 @@
  "Add a subscription": "購読を追加",
  "A subscription address from your provider: its servers become a group to pick from": "プロバイダーの購読アドレス。そのサーバーが選べるグループになります",
  "Look around the canvas myself": "自分でキャンバスを見て回る",
- "Right-click the empty canvas to add blocks; Help in Settings explains each one": "空のキャンバスを右クリックしてブロックを追加します。設定のヘルプに各ブロックの説明があります"
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "空のキャンバスを右クリックしてブロックを追加します。設定のヘルプに各ブロックの説明があります",
+ "Profiles": "プロファイル",
+ "Save the board as a profile…": "ボードをプロファイルとして保存…",
+ "Save to this profile": "このプロファイルに保存",
+ "Delete a profile": "プロファイルを削除",
+ "Profile name": "プロファイル名",
+ "Delete the profile '{name}'? The board stays as it is.": "プロファイル「{name}」を削除しますか?ボードはそのままです。",
+ "A profile needs a name": "プロファイルには名前が必要です",
+ "Could not save the profile": "プロファイルを保存できません",
+ "Saved profile '{name}'": "プロファイル「{name}」を保存しました",
+ "There is no profile '{name}'": "プロファイル「{name}」はありません",
+ "Switched to profile '{name}'": "プロファイル「{name}」に切り替えました",
+ "Deleted profile '{name}'": "プロファイル「{name}」を削除しました"
 }

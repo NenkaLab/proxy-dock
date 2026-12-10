@@ -1554,5 +1554,17 @@
  "Add a subscription": "添加订阅",
  "A subscription address from your provider: its servers become a group to pick from": "服务商提供的订阅地址：其中的服务器会成为可选择的组",
  "Look around the canvas myself": "自己浏览画布",
- "Right-click the empty canvas to add blocks; Help in Settings explains each one": "右键空白画布添加块；设置中的帮助会说明每种块"
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "右键空白画布添加块；设置中的帮助会说明每种块",
+ "Profiles": "配置方案",
+ "Save the board as a profile…": "将画板保存为配置方案…",
+ "Save to this profile": "保存到此配置方案",
+ "Delete a profile": "删除配置方案",
+ "Profile name": "配置方案名称",
+ "Delete the profile '{name}'? The board stays as it is.": "删除配置方案“{name}”？画板保持不变。",
+ "A profile needs a name": "配置方案需要名称",
+ "Could not save the profile": "无法保存配置方案",
+ "Saved profile '{name}'": "已保存配置方案“{name}”",
+ "There is no profile '{name}'": "没有配置方案“{name}”",
+ "Switched to profile '{name}'": "已切换到配置方案“{name}”",
+ "Deleted profile '{name}'": "已删除配置方案“{name}”"
 }

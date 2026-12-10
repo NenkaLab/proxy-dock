@@ -1710,5 +1710,17 @@
  "Add a subscription": "新增訂閱",
  "A subscription address from your provider: its servers become a group to pick from": "服務商提供的訂閱位址：其中的伺服器會成為可選擇的群組",
  "Look around the canvas myself": "自己瀏覽畫布",
- "Right-click the empty canvas to add blocks; Help in Settings explains each one": "右鍵空白畫布新增區塊；設定中的說明會解釋每種區塊"
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "右鍵空白畫布新增區塊；設定中的說明會解釋每種區塊",
+ "Profiles": "設定檔",
+ "Save the board as a profile…": "將畫板儲存為設定檔…",
+ "Save to this profile": "儲存到此設定檔",
+ "Delete a profile": "刪除設定檔",
+ "Profile name": "設定檔名稱",
+ "Delete the profile '{name}'? The board stays as it is.": "刪除設定檔「{name}」？畫板保持不變。",
+ "A profile needs a name": "設定檔需要名稱",
+ "Could not save the profile": "無法儲存設定檔",
+ "Saved profile '{name}'": "已儲存設定檔「{name}」",
+ "There is no profile '{name}'": "沒有設定檔「{name}」",
+ "Switched to profile '{name}'": "已切換到設定檔「{name}」",
+ "Deleted profile '{name}'": "已刪除設定檔「{name}」"
 }

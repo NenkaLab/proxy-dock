@@ -1866,5 +1866,17 @@
  "Add a subscription": "Ein Abonnement hinzufügen",
  "A subscription address from your provider: its servers become a group to pick from": "Eine Abonnement-Adresse Ihres Anbieters: seine Server werden eine Gruppe zur Auswahl",
  "Look around the canvas myself": "Mich selbst auf der Fläche umsehen",
- "Right-click the empty canvas to add blocks; Help in Settings explains each one": "Rechtsklick auf die leere Fläche fügt Blöcke hinzu; die Hilfe in den Einstellungen erklärt jeden"
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "Rechtsklick auf die leere Fläche fügt Blöcke hinzu; die Hilfe in den Einstellungen erklärt jeden",
+ "Profiles": "Profile",
+ "Save the board as a profile…": "Brett als Profil speichern…",
+ "Save to this profile": "In diesem Profil speichern",
+ "Delete a profile": "Profil löschen",
+ "Profile name": "Profilname",
+ "Delete the profile '{name}'? The board stays as it is.": "Das Profil „{name}“ löschen? Das Brett bleibt, wie es ist.",
+ "A profile needs a name": "Ein Profil braucht einen Namen",
+ "Could not save the profile": "Das Profil konnte nicht gespeichert werden",
+ "Saved profile '{name}'": "Profil „{name}“ gespeichert",
+ "There is no profile '{name}'": "Es gibt kein Profil „{name}“",
+ "Switched to profile '{name}'": "Zu Profil „{name}“ gewechselt",
+ "Deleted profile '{name}'": "Profil „{name}“ gelöscht"
 }

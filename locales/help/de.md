@@ -264,6 +264,8 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 - **Ersteinrichtung**: bei leerer Fläche bietet ProxyDock einen Einstieg an: einen lokalen SOCKS5-Proxy, einen Server aus einem kopierten Freigabelink, ein Abonnement oder selbst umsehen.
 
+- **Profile** (Rechtsklick auf die leere Fläche → Profile): ganze Bretter unter Namen wie Zuhause und Arbeit ablegen und in einem Schritt wechseln; das verlassene Brett wird zuerst in sein Profil gespeichert, die Autostart-Karten des neuen starten. Auch `proxydock-ctl profile <Name>` wechselt.
+
 **Ausgangs-IP und DNS prüfen** (Menü eines Ausgangs) zeigt die Adresse, die Seiten über diesen Ausgang sehen, mit Land und Netz, und die DNS-Server, die dafür Namen nachschlagen (über den Dienst bash.ws). Liegen die DNS-Server in einem anderen Land, erscheint eine Warnung.
 
 **Ausgänge überwachen** (Einstellungen > Proxy-Standards) misst alle paar Minuten die Ausgänge laufender Karten. Scheitert einer zweimal hintereinander, melden das eine Benachrichtigung und eine Logzeile, ebenso wenn er wieder antwortet.

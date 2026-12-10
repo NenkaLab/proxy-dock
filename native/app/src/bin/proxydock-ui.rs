@@ -288,6 +288,12 @@ fn fit_canvas(app: &App, rects: &[(f32, f32, f32, f32)]) {
     app.set_canvas_pan_y((vh - bottom + pad) / 2.0 - (y0 + y1) / 2.0 * zoom);
 }
 
+/// the saved profiles and the board's one
+fn show_profiles(app: &App, p: &Value) {
+    app.set_profiles(ModelRc::new(VecModel::from(strings_of(&p["list"]))));
+    app.set_profile(p["current"].as_str().unwrap_or("").into());
+}
+
 /// the first-run guide's words
 fn welcome_labels(app: &App) {
     let w = app.global::<Welcome>();
@@ -5492,6 +5498,11 @@ fn main() -> Result<(), slint::PlatformError> {
         });
         app.on_rename_apply(move |text| {
             let key = RENAME_KEY.with(|k| k.borrow().clone());
+            // (the box asked for a profile's name)
+            if key == "profile:" {
+                send(json!({"cmd": "profile_save", "name": text.as_str()}));
+                return;
+            }
             if !key.is_empty() {
                 send(json!({"cmd": "rename", "key": key, "name": text.as_str()}));
             }
@@ -5759,6 +5770,34 @@ fn main() -> Result<(), slint::PlatformError> {
                 stats_render(&a, &running_cards(&models));
             }
         });
+        // profiles: switch, save (a new one asks its name in the rename box), delete after asking
+        {
+            let (weak, send) = (app.as_weak(), send.clone());
+            app.on_profile_op(move |op, name| {
+                let Some(a) = weak.upgrade() else { return };
+                match op.as_str() {
+                    "load" => send(json!({"cmd": "profile_load", "name": name.as_str()})),
+                    "save" => send(json!({"cmd": "profile_save", "name": name.as_str()})),
+                    "save-as" => {
+                        RENAME_KEY.with(|k| *k.borrow_mut() = "profile:".into());
+                        a.set_rename_text(a.get_profile());
+                        a.set_rename_title(tr("Profile name").into());
+                        a.set_rename_open(true);
+                    }
+                    "delete" => {
+                        CONFIRM
+                            .with(|c| *c.borrow_mut() = Some(json!({"cmd": "profile_delete", "name": name.as_str()})));
+                        a.set_t_yes(tr("Delete").into());
+                        a.set_confirm_text(
+                            tr("Delete the profile '{name}'? The board stays as it is.")
+                                .replace("{name}", &name)
+                                .into(),
+                        );
+                    }
+                    _ => {}
+                }
+            });
+        }
         // the first-run guide: a way to start, then the canvas to see it
         {
             let (weak, send) = (app.as_weak(), send.clone());
@@ -6023,7 +6062,9 @@ fn main() -> Result<(), slint::PlatformError> {
                     MODELS.with(|m| {
                         let Some(m) = m.borrow().clone() else { return };
                         match v["ev"].as_str().unwrap_or("") {
+                            "profiles" => show_profiles(&app, &v["profiles"]),
                             "hello" => {
+                                show_profiles(&app, &v["profiles"]);
                                 if v["welcome"] == json!(true) {
                                     app.global::<Welcome>().set_open(true);
                                 }
@@ -6882,6 +6923,10 @@ fn stats_labels(app: &App) {
     home_labels(app);
     app.set_t_conn(tr("Connection test").into());
     welcome_labels(app);
+    app.set_t_profiles(tr("Profiles").into());
+    app.set_t_profile_save_as(tr("Save the board as a profile…").into());
+    app.set_t_profile_save(tr("Save to this profile").into());
+    app.set_t_profile_delete(tr("Delete a profile").into());
     let cs = app.global::<Conns>();
     cs.set_title(tr("Connections").into());
     cs.set_placeholder(tr("Filter (site, program, card, exit…)").into());

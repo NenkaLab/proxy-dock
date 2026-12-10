@@ -264,6 +264,8 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **First-run guide**: on an empty board ProxyDock offers a way to start: a local SOCKS5 proxy, a server from a copied share link, a subscription, or exploring the canvas yourself.
 
+- **Profiles** (empty canvas right-click → Profiles): keep whole boards under names, such as Home and Work, and switch in one step; the board you leave is saved into its profile first and the new board's autostart cards start. `proxydock-ctl profile <name>` switches too.
+
 **Check exit IP and DNS** (an exit's menu) shows the address sites see through that exit, with its country and network, and the DNS servers that look names up for it (with the bash.ws service). A warning appears when the DNS servers are in another country.
 
 **Watch exits** (Settings > Proxy defaults) measures the exits of running cards every few minutes. When one fails twice in a row, a notification and a log line say so, and again when it answers.

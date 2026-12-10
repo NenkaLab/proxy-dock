@@ -1740,5 +1740,17 @@
  "Add a subscription": "구독 추가",
  "A subscription address from your provider: its servers become a group to pick from": "업체가 준 구독 주소. 그 서버들이 고를 수 있는 그룹이 됩니다",
  "Look around the canvas myself": "캔버스를 직접 둘러보기",
- "Right-click the empty canvas to add blocks; Help in Settings explains each one": "빈 캔버스를 오른쪽 클릭해 블록을 추가하세요. 설정의 도움말에 블록마다 설명이 있습니다"
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "빈 캔버스를 오른쪽 클릭해 블록을 추가하세요. 설정의 도움말에 블록마다 설명이 있습니다",
+ "Profiles": "프로필",
+ "Save the board as a profile…": "지금 보드를 프로필로 저장…",
+ "Save to this profile": "이 프로필에 저장",
+ "Delete a profile": "프로필 삭제",
+ "Profile name": "프로필 이름",
+ "Delete the profile '{name}'? The board stays as it is.": "프로필 '{name}'을(를) 삭제할까요? 지금 보드는 그대로입니다.",
+ "A profile needs a name": "프로필 이름이 필요합니다",
+ "Could not save the profile": "프로필을 저장하지 못했습니다",
+ "Saved profile '{name}'": "프로필 '{name}' 저장함",
+ "There is no profile '{name}'": "프로필 '{name}'이(가) 없습니다",
+ "Switched to profile '{name}'": "프로필 '{name}'(으)로 바꿈",
+ "Deleted profile '{name}'": "프로필 '{name}' 삭제함"
 }

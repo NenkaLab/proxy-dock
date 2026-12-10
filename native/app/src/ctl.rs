@@ -13,7 +13,8 @@ pub const USAGE: &str = "usage: proxydock-ctl <command>
   start|stop|restart <card>   a card by name (or \"all\")
   switch <name> on|off|toggle an IF switch
   group <name> <member>       the member a hand-picked group uses
-  on|off                      ProxyDock's own switch";
+  on|off                      ProxyDock's own switch
+  profile [<name>]            the saved profiles, or switch to one";
 
 fn file(config_path: &Path) -> PathBuf {
     config_path.with_file_name("ctl.json")

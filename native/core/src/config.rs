@@ -91,6 +91,8 @@ pub fn global_defaults() -> Map<String, Value> {
         "canvas_minimap": false,
         // the first-run guide was answered (shown while the board is empty and this is false)
         "welcome_done": false,
+        // the profile the board was last loaded from or saved as ("" = none; profiles.rs)
+        "profile": "",
         "sub_serve": false, "sub_serve_port": 8891, "sub_serve_secret": "", "sub_serve_host": "0.0.0.0",
         "check_updates": true, "update_checked": 0,
         // global hotkeys ("Ctrl+Alt+P"; "" = none): ProxyDock's switch, one IF switch, the next member of one group

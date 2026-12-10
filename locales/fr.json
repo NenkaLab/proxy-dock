@@ -1683,5 +1683,17 @@
  "Add a subscription": "Ajouter un abonnement",
  "A subscription address from your provider: its servers become a group to pick from": "Une adresse d’abonnement de votre fournisseur : ses serveurs deviennent un groupe à choisir",
  "Look around the canvas myself": "Explorer le canevas moi-même",
- "Right-click the empty canvas to add blocks; Help in Settings explains each one": "Clic droit sur le canevas vide pour ajouter des blocs ; l’aide des réglages les explique"
+ "Right-click the empty canvas to add blocks; Help in Settings explains each one": "Clic droit sur le canevas vide pour ajouter des blocs ; l’aide des réglages les explique",
+ "Profiles": "Profils",
+ "Save the board as a profile…": "Enregistrer le tableau comme profil…",
+ "Save to this profile": "Enregistrer dans ce profil",
+ "Delete a profile": "Supprimer un profil",
+ "Profile name": "Nom du profil",
+ "Delete the profile '{name}'? The board stays as it is.": "Supprimer le profil « {name} » ? Le tableau reste tel quel.",
+ "A profile needs a name": "Un profil a besoin d’un nom",
+ "Could not save the profile": "Impossible d’enregistrer le profil",
+ "Saved profile '{name}'": "Profil « {name} » enregistré",
+ "There is no profile '{name}'": "Il n’y a pas de profil « {name} »",
+ "Switched to profile '{name}'": "Passé au profil « {name} »",
+ "Deleted profile '{name}'": "Profil « {name} » supprimé"
 }

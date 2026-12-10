@@ -6781,6 +6781,14 @@ export component App inherits Window {
     callback canvas-add-at(string, string, float, float);
     callback node-action(int, string);
     callback canvas-fit();
+    // profiles: the saved ones, the one the board is; "load" / "save" / "save-as" / "delete" (a name)
+    in property <[string]> profiles;
+    in property <string> profile;
+    callback profile-op(string, string);
+    in property <string> t-profiles: "Profiles";
+    in property <string> t-profile-save-as: "Save the board as a profile…";
+    in property <string> t-profile-save: "Save to this profile";
+    in property <string> t-profile-delete: "Delete a profile";
     // canvas notes, and what is done to one: "move" (x, y), "text" (text), "delete"
     in property <[NoteData]> notes;
     callback note-op(string, string, string, float, float);
@@ -6993,7 +7001,7 @@ export component App inherits Window {
         { label: root.t-about, icon: @image-url("icons/info.svg"), page: 8, show: true },
         { label: Info.licenses, icon: @image-url("icons/description.svg"), page: 9, show: true },
     ];
-    property <string> page-title: root.page == 0 ? root.t-canvas : root.page == 1 ? root.t-proxy : root.page == 2 ? root.t-logs
+    property <string> page-title: root.page == 0 ? (root.profile != "" ? root.t-canvas + " · " + root.profile : root.t-canvas) : root.page == 1 ? root.t-proxy : root.page == 2 ? root.t-logs
         : root.page == 3 ? root.form-title : root.page == 4 ? root.cats[root.settings-cat + 1].label
         : root.page == 5 ? Stats.title : root.page == 6 ? Conn.title : root.page == 11 ? Conns.title : root.page == 10 ? root.t-home
         : root.page == 7 ? root.cats[10].label : root.page == 8 ? root.cats[11].label : root.page == 9 ? root.cats[12].label : "";
@@ -7442,6 +7450,31 @@ export component App inherits Window {
                                 MenuItem {
                                     title: root.t-add-note;
                                     activated => { root.canvas-add("note", ""); }
+                                }
+                                Menu {
+                                    title: root.t-profiles;
+                                    for p in root.profiles: MenuItem {
+                                        title: p;
+                                        checkable: true;
+                                        checked: p == root.profile;
+                                        activated => { root.profile-op("load", p); }
+                                    }
+                                    if root.profiles.length > 0: MenuSeparator {}
+                                    if root.profile != "": MenuItem {
+                                        title: root.t-profile-save;
+                                        activated => { root.profile-op("save", root.profile); }
+                                    }
+                                    MenuItem {
+                                        title: root.t-profile-save-as;
+                                        activated => { root.profile-op("save-as", ""); }
+                                    }
+                                    if root.profiles.length > 0: Menu {
+                                        title: root.t-profile-delete;
+                                        for p in root.profiles: MenuItem {
+                                            title: p;
+                                            activated => { root.profile-op("delete", p); }
+                                        }
+                                    }
                                 }
                                 MenuItem {
                                     title: CanvasText.fit;
