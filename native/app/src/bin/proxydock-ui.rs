@@ -12,8 +12,8 @@ use proxydock_core::log::fmt_size;
 use serde_json::{Value, json};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use slint_node_editor::{
-    Dragged, GroupData, GroupLogic, GroupMember, LinkData, LinkPath, MovableNode, NodeEditorSetup, PinGrab,
-    wire_node_editor, wire_selection,
+    Dragged, GroupData, GroupLogic, GroupMember, LinkData, LinkPath, MinimapNode, MovableNode, NodeEditorSetup,
+    PinGrab, wire_node_editor, wire_selection,
 };
 use std::collections::HashMap;
 use std::net::TcpStream;
@@ -286,6 +286,119 @@ fn fit_canvas(app: &App, rects: &[(f32, f32, f32, f32)]) {
     app.set_canvas_zoom(zoom);
     app.set_canvas_pan_x(vw / 2.0 - (x0 + x1) / 2.0 * zoom);
     app.set_canvas_pan_y((vh - bottom + pad) / 2.0 - (y0 + y1) / 2.0 * zoom);
+}
+
+/// the canvas notes from the core's canvas
+fn show_notes(app: &App, c: &Value) {
+    let notes: Vec<NoteData> = c["notes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|n| NoteData {
+            id: n["id"].as_str().unwrap_or("").into(),
+            x: n["x"].as_f64().unwrap_or(0.0) as f32,
+            y: n["y"].as_f64().unwrap_or(0.0) as f32,
+            text: n["text"].as_str().unwrap_or("").into(),
+        })
+        .collect();
+    app.set_notes(ModelRc::new(VecModel::from(notes)));
+}
+
+/// The minimap's blocks and the board's extent (with room around) from the rectangles the editor measured
+fn minimap_update(app: &App, models: &Models, rects: &HashMap<i32, (f32, f32, f32, f32)>) {
+    if !app.get_minimap() {
+        return;
+    }
+    let mut nodes = vec![];
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for i in 0..models.nodes.row_count() {
+        let Some(n) = models.nodes.row_data(i) else { continue };
+        let Some((x, y, w, h)) = rects.get(&n.id).copied() else { continue };
+        x0 = x0.min(x);
+        y0 = y0.min(y);
+        x1 = x1.max(x + w);
+        y1 = y1.max(y + h);
+        nodes.push(MinimapNode { id: n.id, x, y, width: w, height: h, color: n.swatch });
+    }
+    for i in 0..app.get_notes().row_count() {
+        let Some(n) = app.get_notes().row_data(i) else { continue };
+        x0 = x0.min(n.x);
+        y0 = y0.min(n.y);
+        x1 = x1.max(n.x + 220.0);
+        y1 = y1.max(n.y + 80.0);
+    }
+    if nodes.is_empty() {
+        app.set_mini_nodes(ModelRc::new(VecModel::from(nodes)));
+        return;
+    }
+    let pad = 200.0;
+    app.set_mini_x0(x0 - pad);
+    app.set_mini_y0(y0 - pad);
+    app.set_mini_x1(x1 + pad);
+    app.set_mini_y1(y1 + pad);
+    app.set_mini_nodes(ModelRc::new(VecModel::from(nodes)));
+}
+
+thread_local! {
+    /// the canvas search: the matching blocks and the one shown
+    static SEARCH: std::cell::RefCell<(Vec<i32>, usize)> = const { std::cell::RefCell::new((Vec::new(), 0)) };
+    /// a note's text waiting to be saved (sent after a pause in typing)
+    static NOTE_TEXT: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
+    static NOTE_TIMER: slint::Timer = slint::Timer::default();
+}
+
+/// The canvas search: blocks whose title or lines have every word; "next" / "prev" select and show one
+fn canvas_search(app: &App, models: &Models, rects: &HashMap<i32, (f32, f32, f32, f32)>, what: &str) {
+    let words: Vec<String> = app.get_search_text().to_lowercase().split_whitespace().map(String::from).collect();
+    let mut hits = vec![];
+    if !words.is_empty() {
+        for i in 0..models.nodes.row_count() {
+            let Some(n) = models.nodes.row_data(i) else { continue };
+            let mut hay = format!("{} {}", n.title, n.detail);
+            for l in n.lines.iter() {
+                hay.push(' ');
+                hay.push_str(&l.text);
+            }
+            let hay = hay.to_lowercase();
+            if words.iter().all(|w| hay.contains(w.as_str())) {
+                hits.push((n.y, n.x, n.id));
+            }
+        }
+    }
+    // (top to bottom, left to right)
+    hits.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    let hits: Vec<i32> = hits.into_iter().map(|h| h.2).collect();
+    let at = SEARCH.with(|s| {
+        let mut s = s.borrow_mut();
+        let changed = s.0 != hits;
+        let n = hits.len().max(1);
+        s.1 = match what {
+            "next" if !changed => (s.1 + 1) % n,
+            "prev" if !changed => (s.1 + n - 1) % n,
+            _ => 0,
+        };
+        s.0 = hits.clone();
+        s.1
+    });
+    app.set_search_count(
+        if words.is_empty() {
+            String::new()
+        } else if hits.is_empty() {
+            "0/0".into()
+        } else {
+            format!("{}/{}", at + 1, hits.len())
+        }
+        .into(),
+    );
+    if let Some(id) = hits.get(at) {
+        select_block(app, models, *id, rects.get(id).copied());
+        // (shown even when it was in view: the search moves to it)
+        if let Some((x, y, w, h)) = rects.get(id).copied() {
+            let z = app.get_canvas_zoom();
+            app.set_canvas_pan_x(app.get_width_() / 2.0 - (x + w / 2.0) * z);
+            app.set_canvas_pan_y((app.get_height_() - 100.0) / 2.0 - (y + h / 2.0) * z);
+        }
+    }
 }
 
 /// a card's traffic: in words (the screen reader's), sent, received, connections; all empty before any
@@ -3008,6 +3121,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_watch(b("watch_exits"));
     st.set_watchmin(i("watch_minutes"));
     st.set_subserve(b("sub_serve"));
+    app.set_minimap(b("canvas_minimap"));
     st.set_subport(i("sub_serve_port"));
     st.set_suburl(vals["sub_serve_url"].as_str().unwrap_or("").into());
     st.set_logfile(b("log_to_file"));
@@ -3592,6 +3706,11 @@ fn labels(app: &App) {
         t.set_dns(tr("DNS (servers, rules and records for the cards that pass it)").into());
         t.set_wireless(tr("Wireless pair (linked without a wire)").into());
         t.set_fit(tr("Fit").into());
+        app.set_t_note(tr("Note").into());
+        app.set_t_add_note(tr("Add a note").into());
+        app.set_t_delete_note(tr("Delete the note").into());
+        app.set_t_minimap(tr("Minimap").into());
+        app.set_t_find_block(tr("Find a block (Ctrl+F)").into());
         t.set_latency(tr("Test latency").into());
         t.set_undo(tr("Undo").into());
         t.set_redo(tr("Redo").into());
@@ -4212,6 +4331,72 @@ fn main() -> Result<(), slint::PlatformError> {
         {
             // fit: every block in view, from the rectangles the editor measured
             let (controller, weak) = (controller.clone(), app.as_weak());
+            // notes: a move or delete now, typing after a pause
+            let send_n = send.clone();
+            app.on_note_op(move |op, id, text, x, y| {
+                if op == "text" {
+                    NOTE_TEXT.with(|t| *t.borrow_mut() = Some((id.to_string(), text.to_string())));
+                    let send_n = send_n.clone();
+                    NOTE_TIMER.with(|t| {
+                        t.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(600), move || {
+                            if let Some((id, text)) = NOTE_TEXT.with(|t| t.borrow_mut().take()) {
+                                send_n(json!({"cmd": "note", "op": "text", "id": id, "text": text}));
+                            }
+                        })
+                    });
+                    return;
+                }
+                send_n(json!({"cmd": "note", "op": op.as_str(), "id": id.as_str(), "x": x, "y": y}));
+            });
+            let rects_of = {
+                let controller = controller.clone();
+                move || -> HashMap<i32, (f32, f32, f32, f32)> {
+                    controller
+                        .cache()
+                        .borrow()
+                        .node_rects
+                        .iter()
+                        .map(|(id, r)| {
+                            use slint_node_editor::NodeGeometry;
+                            (*id, r.rect())
+                        })
+                        .collect()
+                }
+            };
+            let (models_s, weak_s, rects_s) = (models.clone(), app.as_weak(), rects_of.clone());
+            app.on_search(move |what| {
+                if let Some(a) = weak_s.upgrade() {
+                    canvas_search(&a, &models_s, &rects_s(), what.as_str());
+                }
+            });
+            let (models_m, weak_m, send_m) = (models.clone(), app.as_weak(), send.clone());
+            app.on_minimap_toggled(move |on| {
+                send_m(json!({"cmd": "canvas_minimap", "on": on}));
+                if let Some(a) = weak_m.upgrade() {
+                    minimap_update(&a, &models_m, &rects_of());
+                }
+            });
+            // the minimap follows the blocks (twice a second while the canvas shows)
+            let (models_t, weak_t, controller_t) = (models.clone(), app.as_weak(), controller.clone());
+            let mini_timer = slint::Timer::default();
+            mini_timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(500), move || {
+                let Some(a) = weak_t.upgrade() else { return };
+                if a.get_page() != 0 || !a.get_minimap() {
+                    return;
+                }
+                let rects: HashMap<i32, (f32, f32, f32, f32)> = controller_t
+                    .cache()
+                    .borrow()
+                    .node_rects
+                    .iter()
+                    .map(|(id, r)| {
+                        use slint_node_editor::NodeGeometry;
+                        (*id, r.rect())
+                    })
+                    .collect();
+                minimap_update(&a, &models_t, &rects);
+            });
+            std::mem::forget(mini_timer);
             app.on_canvas_fit(move || {
                 let Some(a) = weak.upgrade() else { return };
                 let rects: Vec<(f32, f32, f32, f32)> = controller
@@ -5807,6 +5992,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                 m.set_stats(&v["stats"]);
                                 show_latency(&app, &m, &v["latency"]);
                                 m.set_canvas(&v["canvas"]);
+                                show_notes(&app, &v["canvas"]);
                                 reproject(&app, &m);
                                 apply_z(&m);
                                 app.set_pc_state(v["canvas"]["pc_status"][0].as_str().unwrap_or("off").into());
@@ -5837,6 +6023,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                     v["cards"].as_array().into_iter().flatten().map(card_row).collect::<Vec<_>>(),
                                 );
                                 m.set_canvas(&v["canvas"]);
+                                show_notes(&app, &v["canvas"]);
                                 reproject(&app, &m);
                                 apply_z(&m);
                                 app.set_pc_state(v["canvas"]["pc_status"][0].as_str().unwrap_or("off").into());

@@ -879,7 +879,22 @@ pub fn validate(raw: &Value) -> Obj {
         }
     }
     clean_relay_ui(&mut g);
+    // canvas notes (Rust app only): [{id, x, y, text}]
+    if let Some(notes) = r.get("notes").and_then(Value::as_array) {
+        let kept: Vec<Value> = notes.iter().filter_map(clean_note).collect();
+        if !kept.is_empty() {
+            g.insert("notes".into(), Value::Array(kept));
+        }
+    }
     g
+}
+
+/// a canvas note as kept: an id, a place, text (at most 4000 characters); None when it has no id
+pub fn clean_note(n: &Value) -> Option<Value> {
+    let id = n["id"].as_str().filter(|s| !s.is_empty() && s.len() <= 64)?;
+    let num = |k: &str| n[k].as_f64().filter(|v| v.is_finite()).unwrap_or(0.0).clamp(-100_000.0, 100_000.0);
+    let text: String = n["text"].as_str().unwrap_or("").chars().take(4000).collect();
+    Some(json!({"id": id, "x": num("x"), "y": num("y"), "text": text}))
 }
 
 /// Pass-through lane names {lane id: name} and folded pass-throughs [relay id]: lanes and blocks that are gone

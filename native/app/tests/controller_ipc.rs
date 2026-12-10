@@ -1674,3 +1674,34 @@ fn live_connections_listed_and_closed() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// canvas notes: added where the menu was opened, typed into, moved and deleted, kept in the settings file
+#[test]
+fn canvas_notes() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-notes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    std::fs::write(&path, json!({"version": 3, "global": {}, "graph": {}}).to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    ipc::send(&mut w, &json!({"cmd": "add", "what": "note", "type": "", "x": 10, "y": 20})).unwrap();
+    let canvas =
+        expect(&rx, 5, |v| v["ev"] == "graph" && v["canvas"]["notes"].as_array().is_some_and(|a| !a.is_empty()))
+            .expect("the note on the canvas");
+    let id = canvas["canvas"]["notes"][0]["id"].as_str().unwrap().to_string();
+    ipc::send(&mut w, &json!({"cmd": "note", "op": "text", "id": id, "text": "remember"})).unwrap();
+    ipc::send(&mut w, &json!({"cmd": "note", "op": "move", "id": id, "x": 300, "y": 400})).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["graph"]["notes"], json!([{"id": id, "x": 300.0, "y": 400.0, "text": "remember"}]));
+    ipc::send(&mut w, &json!({"cmd": "note", "op": "delete", "id": id})).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    h.quit(Duration::from_secs(10));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert!(saved["graph"].get("notes").is_none(), "{saved}");
+    let _ = std::fs::remove_dir_all(&home);
+}

@@ -1667,5 +1667,10 @@
  "Rule list (URL or file)": "ルールリスト（URL またはファイル）",
  "Rule '{name}': '{value}' is not a web address (https://...) or a full file path": "ルール「{name}」: 「{value}」は Web アドレス（https://...）でも完全なファイルパスでもありません",
  "no rules found in it": "ルールが見つかりません",
- "Could not load the rule list '{name}': {e}": "ルールリスト「{name}」を読み込めません: {e}"
+ "Could not load the rule list '{name}': {e}": "ルールリスト「{name}」を読み込めません: {e}",
+ "Note": "メモ",
+ "Add a note": "メモを追加",
+ "Delete the note": "メモを削除",
+ "Minimap": "ミニマップ",
+ "Find a block (Ctrl+F)": "ブロックを検索（Ctrl+F）"
 }

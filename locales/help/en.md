@@ -260,6 +260,8 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Rule lists** (router condition "Rule list (URL or file)"): a web address or a file of a sing-box rule-set (.srs or .json), a Clash rule-provider, an AdGuard / Adblock list or a hosts file. ProxyDock converts it to a rule-set; a web list is refreshed daily (the last copy keeps working offline), a file is read again at each start.
 
+- **Canvas notes, search and minimap** (empty canvas right-click): "Add a note" puts free text on the board (move it by its top strip); Ctrl+F finds blocks by name or text and goes to each match with Enter; "Minimap" shows the whole board in the corner, click it to go there.
+
 **Check exit IP and DNS** (an exit's menu) shows the address sites see through that exit, with its country and network, and the DNS servers that look names up for it (with the bash.ws service). A warning appears when the DNS servers are in another country.
 
 **Watch exits** (Settings > Proxy defaults) measures the exits of running cards every few minutes. When one fails twice in a row, a notification and a log line say so, and again when it answers.

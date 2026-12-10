@@ -88,6 +88,7 @@ pub fn global_defaults() -> Map<String, Value> {
         // measure the exits every few minutes and say when one stops or starts answering again
         "watch_exits": false, "watch_minutes": 5,
         // a subscription for other devices (subserve.rs): on, its port, the secret in its address
+        "canvas_minimap": false,
         "sub_serve": false, "sub_serve_port": 8891, "sub_serve_secret": "", "sub_serve_host": "0.0.0.0",
         "check_updates": true, "update_checked": 0,
         // global hotkeys ("Ctrl+Alt+P"; "" = none): ProxyDock's switch, one IF switch, the next member of one group

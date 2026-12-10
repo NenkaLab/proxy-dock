@@ -694,7 +694,8 @@ impl Controller {
                 "log_connections": g["log_connections"], "log_close": g["log_close"],
                 "dns_server": config::dns_list_text(g["dns_server"].as_str().unwrap_or(""), &g["dns_extra"]),
                 "dns_via_outbound": g["dns_via_outbound"], "speed_test_url": g["speed_test_url"], "watch_exits": g["watch_exits"], "watch_minutes": g["watch_minutes"],
-                "sub_serve": g["sub_serve"], "sub_serve_port": g["sub_serve_port"], "sub_serve_url": self.subserve_url(), "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
+                "sub_serve": g["sub_serve"], "sub_serve_port": g["sub_serve_port"], "sub_serve_url": self.subserve_url(),
+                "canvas_minimap": g["canvas_minimap"], "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
                 "language": index(&codes, &g["language"]), "tech_terms": g["tech_terms"], "theme": index(&config::THEMES, &g["theme"]), "ui_scale": scale,
                 "theme_color": g["theme_color"],
                 "log_font_size": g["log_font_size"], "close_exits": g["close_exits"], "flow_fins": g["flow_fins"], "singbox_latest": g["singbox_latest"],
@@ -2524,6 +2525,7 @@ impl Controller {
         let mut canvas = canvas::to_json(&self.view, &|id| state_name(&self.manager.state(id)));
         canvas["groups"] = self.graph.get("groups").cloned().unwrap_or(json!([]));
         canvas["fills"] = self.graph.get("fills").cloned().unwrap_or(json!({}));
+        canvas["notes"] = self.graph.get("notes").cloned().unwrap_or(json!([]));
         // the list page's PC bar (Python `PcBar`): its state and text
         let (state, text) = self.pc_status();
         canvas["pc_status"] = json!([state, text]);
@@ -3311,6 +3313,34 @@ impl Controller {
         }
     }
 
+    /// A canvas note: {op: "move" (x, y) | "text" (text) | "delete", id}. Saved; only a deletion redraws the canvas
+    /// (the window already shows a move or what was typed)
+    fn note(&mut self, v: &Value) {
+        let id = v["id"].as_str().unwrap_or("");
+        let Some(notes) = self.graph.get_mut("notes").and_then(Value::as_array_mut) else { return };
+        let Some(at) = notes.iter().position(|n| n["id"] == json!(id)) else { return };
+        match v["op"].as_str().unwrap_or("") {
+            "move" => {
+                notes[at]["x"] = json!(v["x"].as_f64().unwrap_or(0.0));
+                notes[at]["y"] = json!(v["y"].as_f64().unwrap_or(0.0));
+            }
+            "text" => {
+                notes[at]["text"] = json!(v["text"].as_str().unwrap_or("").chars().take(4000).collect::<String>())
+            }
+            "delete" => {
+                notes.remove(at);
+                if notes.is_empty() {
+                    self.graph.remove("notes");
+                }
+                self.save();
+                self.send_canvas();
+                return;
+            }
+            _ => return,
+        }
+        self.save();
+    }
+
     /// A new block from the canvas's menus or toolbar: {"what": "inbound" | "outbound" | "router" | "if" | "relay" |
     /// "wireless" | "link", "type", "text" (a share link), "x", "y"}; older form {"kind"}. Returns the block to open
     /// in the editor, if any.
@@ -3371,6 +3401,14 @@ impl Controller {
                 }
             },
             "" => edit::add(&mut self.graph, v["kind"].as_i64().unwrap_or(2) as i32, x, y),
+            // a canvas note where the menu was opened
+            "note" => {
+                let note = json!({"id": proxydock_core::ids::new_id(), "x": x, "y": y, "text": ""});
+                self.graph.entry("notes").or_insert_with(|| json!([])).as_array_mut()?.push(note);
+                self.save();
+                self.send_canvas();
+                return None;
+            }
             // a saved snippet, its top-left corner where the menu was opened
             "snippet" => {
                 let list = proxydock_core::snippets::load(&self.snippets_path());
@@ -3864,6 +3902,12 @@ impl Controller {
                     json!({"ev": "show_text", "title": "", "text": url})
                 };
                 self.send_to(n, &msg);
+            }
+            "note" => self.note(v),
+            "canvas_minimap" => {
+                self.glob.insert("canvas_minimap".into(), json!(v["on"] == json!(true)));
+                *self.shared_glob.locked() = self.glob.clone();
+                self.save();
             }
             "move" | "connect" | "disconnect" | "lane_map" | "delete" | "duplicate" | "rename" | "color" | "fill"
             | "group" | "ungroup" | "group_delete" | "group_color" | "group_collapse" | "group_add"

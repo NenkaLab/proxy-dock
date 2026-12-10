@@ -1694,5 +1694,10 @@
  "Rule list (URL or file)": "規則清單（URL 或檔案）",
  "Rule '{name}': '{value}' is not a web address (https://...) or a full file path": "規則「{name}」：「{value}」不是網址（https://...）或完整檔案路徑",
  "no rules found in it": "其中沒有找到規則",
- "Could not load the rule list '{name}': {e}": "無法載入規則清單「{name}」：{e}"
+ "Could not load the rule list '{name}': {e}": "無法載入規則清單「{name}」：{e}",
+ "Note": "便箋",
+ "Add a note": "新增便箋",
+ "Delete the note": "刪除便箋",
+ "Minimap": "小地圖",
+ "Find a block (Ctrl+F)": "尋找區塊（Ctrl+F）"
 }

@@ -3,9 +3,10 @@
 import { ListView, Palette, ScrollView } from "std-widgets.slint";
 import {
     NodeEditor, BaseNode, Pin, PinTypes, NodeEditorEvents, NodeEditorInternalCallbacks, NodeEditorComputations, LinkData, GroupData, GroupStyleDefaults, DragState, PinGrab, GroupVisibility, GeometryVersion,
+    MinimapNode, MinimapPosition,
 } from "@nodeeditor";
 
-export { PinTypes, NodeEditorEvents, NodeEditorInternalCallbacks, NodeEditorComputations, DragState, PinGrab, GroupStyleDefaults, GroupVisibility, GeometryVersion }
+export { MinimapNode, PinTypes, NodeEditorEvents, NodeEditorInternalCallbacks, NodeEditorComputations, DragState, PinGrab, GroupStyleDefaults, GroupVisibility, GeometryVersion }
 export { MenuColors } from "std-widgets.slint";
 import "../../../fonts/PretendardVariable.ttf";
 import "../../../fonts/JetBrainsMono.ttf";
@@ -130,6 +131,9 @@ export struct InfoLine { text: string, tone: int }
 export struct MenuLeaf { action: string, title: string, checked: bool }
 // a program in the program picker (Python `ProgramPicker`)
 export struct PickItem { name: string, checked: bool }
+
+// a canvas note: free text on the board (moved by its top strip)
+export struct NoteData { id: string, x: float, y: float, text: string }
 
 export struct NodeData {
     id: int,
@@ -6714,6 +6718,27 @@ export component App inherits Window {
     callback canvas-add-at(string, string, float, float);
     callback node-action(int, string);
     callback canvas-fit();
+    // canvas notes, and what is done to one: "move" (x, y), "text" (text), "delete"
+    in property <[NoteData]> notes;
+    callback note-op(string, string, string, float, float);
+    in property <string> t-note: "Note";
+    in property <string> t-add-note: "Add a note";
+    in property <string> t-delete-note: "Delete the note";
+    // the minimap (its blocks and the board's extent, world px) and the search (Ctrl+F)
+    in-out property <bool> minimap;
+    in property <[MinimapNode]> mini-nodes;
+    in property <length> mini-x0;
+    in property <length> mini-y0;
+    in property <length> mini-x1: 1600px;
+    in property <length> mini-y1: 1200px;
+    callback minimap-toggled(bool);
+    in property <string> t-minimap: "Minimap";
+    in-out property <bool> search-open;
+    in-out property <string> search-text;
+    in property <string> search-count;
+    in property <string> t-find-block: "Find a block (Ctrl+F)";
+    // "edit" (the text changed), "next", "prev"
+    callback search(string);
     // where the empty-canvas menu was opened (world coordinates)
     function canvas-add(what: string, t: string) {
         root.canvas-add-at(what, t, (editor.pointer-x - editor.pan-x) / editor.zoom / 1px, (editor.pointer-y - editor.pan-y) / editor.zoom / 1px);
@@ -7255,6 +7280,11 @@ export component App inherits Window {
                                     return accept;
                                 }
                                 if event.modifiers.control && !event.modifiers.alt {
+                                    if event.text == "f" || event.text == "F" {
+                                        root.search-open = true;
+                                        root.search("open");
+                                        return accept;
+                                    }
                                     if event.text == "d" || event.text == "D" {
                                         root.duplicate-selected();
                                         return accept;
@@ -7342,8 +7372,28 @@ export component App inherits Window {
                                 }
                                 MenuSeparator {}
                                 MenuItem {
+                                    title: root.t-add-note;
+                                    activated => { root.canvas-add("note", ""); }
+                                }
+                                MenuItem {
                                     title: CanvasText.fit;
                                     activated => { root.canvas-fit(); }
+                                }
+                                MenuItem {
+                                    title: root.t-find-block;
+                                    activated => {
+                                        root.search-open = true;
+                                        root.search("open");
+                                    }
+                                }
+                                MenuItem {
+                                    title: root.t-minimap;
+                                    checkable: true;
+                                    checked: root.minimap;
+                                    activated => {
+                                        root.minimap = !root.minimap;
+                                        root.minimap-toggled(root.minimap);
+                                    }
                                 }
                                 MenuItem {
                                     title: CanvasText.latency;
@@ -7376,6 +7426,84 @@ export component App inherits Window {
                             background-color: root.canvas-bg;
                             grid-color: M3.dark ? #404040 : M3.outline-variant.with-alpha(0.7);
                             max-zoom: 2.0;
+                            minimap-enabled: root.minimap;
+                            minimap-position: MinimapPosition.top-right;
+                            minimap-margin: 24px;
+                            minimap-nodes: root.mini-nodes;
+                            graph-min-x: root.mini-x0;
+                            graph-min-y: root.mini-y0;
+                            graph-max-x: root.mini-x1;
+                            graph-max-y: root.mini-y1;
+                            // the notes: under the links and blocks
+                            for nt in root.notes: Rectangle {
+                                property <length> dx;
+                                property <length> dy;
+                                x: nt.x * 1px + self.dx;
+                                y: nt.y * 1px + self.dy;
+                                width: 220px;
+                                height: max(76px, note-input.preferred-height + 40px);
+                                border-radius: 12px;
+                                background: M3.tertiary-container;
+                                drop-shadow-blur: 6px;
+                                drop-shadow-color: #00000033;
+                                // the top strip moves it
+                                note-drag := TouchArea {
+                                    x: 0;
+                                    y: 0;
+                                    width: parent.width - 32px;
+                                    height: 28px;
+                                    mouse-cursor: move;
+                                    moved => {
+                                        if self.pressed {
+                                            parent.dx += self.mouse-x - self.pressed-x;
+                                            parent.dy += self.mouse-y - self.pressed-y;
+                                        }
+                                    }
+                                    pointer-event(e) => {
+                                        if e.kind == PointerEventKind.up && (parent.dx != 0 || parent.dy != 0) {
+                                            root.note-op("move", nt.id, "", nt.x + parent.dx / 1px, nt.y + parent.dy / 1px);
+                                        }
+                                    }
+                                }
+                                Text {
+                                    x: 12px;
+                                    y: 6px;
+                                    text: root.t-note;
+                                    font-size: 11px * Type.scale;
+                                    color: M3.on-tertiary-container.with-alpha(0.7);
+                                }
+                                Rectangle {
+                                    x: parent.width - 30px;
+                                    y: 2px;
+                                    width: 26px;
+                                    height: 26px;
+                                    border-radius: 13px;
+                                    background: note-x.has-hover ? M3.on-tertiary-container.with-alpha(0.12) : transparent;
+                                    Image {
+                                        width: 16px;
+                                        height: 16px;
+                                        source: @image-url("icons/close.svg");
+                                        colorize: M3.on-tertiary-container;
+                                    }
+                                    note-x := TouchArea {
+                                        clicked => { root.note-op("delete", nt.id, "", 0, 0); }
+                                    }
+                                    accessible-role: button;
+                                    accessible-label: root.t-delete-note;
+                                }
+                                note-input := TextInput {
+                                    x: 12px;
+                                    y: 28px;
+                                    width: parent.width - 24px;
+                                    height: max(36px, self.preferred-height);
+                                    text: nt.text;
+                                    single-line: false;
+                                    wrap: word-wrap;
+                                    font-size: 13px * Type.scale;
+                                    color: M3.on-tertiary-container;
+                                    edited => { root.note-op("text", nt.id, self.text, 0, 0); }
+                                }
+                            }
                             // over their links, under the blocks
                             for d in root.flow-dots: Rectangle {
                                 z: d.z;
@@ -8870,6 +8998,45 @@ export component App inherits Window {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // the canvas search: over its upper left corner; Enter goes to the next match
+    if root.search-open && root.page == 0: Rectangle {
+        x: root.rail-w + 24px;
+        y: root.bar-h + 12px;
+        width: 340px;
+        height: 56px;
+        border-radius: 28px;
+        background: M3.surface-container-high;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: #00000044;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 6px;
+            spacing: 6px;
+            alignment: stretch;
+            search-edit := AppLineEdit {
+                y: (parent.height - self.height) / 2;
+                horizontal-stretch: 1;
+                text <=> root.search-text;
+                placeholder-text: root.t-find-block;
+                edited => { root.search("edit"); }
+                accepted => { root.search("next"); }
+                init => { self.focus(); }
+            }
+            Text {
+                text: root.search-count;
+                font-size: 12px * Type.scale;
+                color: M3.on-surface-variant;
+                vertical-alignment: center;
+            }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: @image-url("icons/close.svg");
+                tip: "";
+                clicked => { root.search-open = false; }
             }
         }
     }

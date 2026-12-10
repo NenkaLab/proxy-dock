@@ -1538,5 +1538,10 @@
  "Rule list (URL or file)": "规则列表（URL 或文件）",
  "Rule '{name}': '{value}' is not a web address (https://...) or a full file path": "规则“{name}”：“{value}”不是网址（https://...）或完整文件路径",
  "no rules found in it": "其中没有找到规则",
- "Could not load the rule list '{name}': {e}": "无法加载规则列表“{name}”：{e}"
+ "Could not load the rule list '{name}': {e}": "无法加载规则列表“{name}”：{e}",
+ "Note": "便笺",
+ "Add a note": "添加便笺",
+ "Delete the note": "删除便笺",
+ "Minimap": "小地图",
+ "Find a block (Ctrl+F)": "查找块（Ctrl+F）"
 }

@@ -1724,5 +1724,10 @@
  "Rule list (URL or file)": "규칙 목록(URL 또는 파일)",
  "Rule '{name}': '{value}' is not a web address (https://...) or a full file path": "규칙 '{name}': '{value}'은(는) 웹 주소(https://...)나 전체 파일 경로가 아닙니다",
  "no rules found in it": "규칙을 찾지 못했습니다",
- "Could not load the rule list '{name}': {e}": "규칙 목록 '{name}'을(를) 불러오지 못했습니다: {e}"
+ "Could not load the rule list '{name}': {e}": "규칙 목록 '{name}'을(를) 불러오지 못했습니다: {e}",
+ "Note": "메모",
+ "Add a note": "메모 추가",
+ "Delete the note": "메모 삭제",
+ "Minimap": "미니맵",
+ "Find a block (Ctrl+F)": "블록 찾기(Ctrl+F)"
 }

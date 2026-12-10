@@ -260,6 +260,8 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Listas de reglas** (condición del router «Lista de reglas (URL o archivo)»): una dirección web o un archivo con un rule-set de sing-box (.srs o .json), un rule-provider de Clash, una lista AdGuard / Adblock o un archivo hosts. ProxyDock la convierte en un rule-set; una lista web se renueva cada día (sin conexión se usa la última copia) y un archivo se vuelve a leer en cada inicio.
 
+- **Notas, búsqueda y minimapa del lienzo** (clic derecho en el lienzo vacío): «Añadir una nota» coloca texto libre (muévela por su franja superior); Ctrl+F busca bloques por nombre o texto e Intro va a cada coincidencia; «Minimapa» muestra todo el tablero en una esquina y un clic lleva allí.
+
 **Comprobar IP y DNS de la salida** (menú de una salida) muestra la dirección que ven los sitios a través de esa salida, con su país y red, y los servidores DNS que resuelven los nombres para ella (con el servicio bash.ws). Aparece un aviso si los servidores DNS están en otro país.
 
 **Vigilar salidas** (Ajustes > Valores predeterminados) mide cada pocos minutos las salidas de las tarjetas en marcha. Cuando una falla dos veces seguidas, lo indican una notificación y una línea del registro, y también cuando vuelve a responder.

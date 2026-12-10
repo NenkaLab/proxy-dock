@@ -1697,5 +1697,10 @@
  "Rule list (URL or file)": "Lista de reglas (URL o archivo)",
  "Rule '{name}': '{value}' is not a web address (https://...) or a full file path": "Regla «{name}»: «{value}» no es una dirección web (https://...) ni una ruta de archivo completa",
  "no rules found in it": "no se encontraron reglas",
- "Could not load the rule list '{name}': {e}": "No se pudo cargar la lista de reglas «{name}»: {e}"
+ "Could not load the rule list '{name}': {e}": "No se pudo cargar la lista de reglas «{name}»: {e}",
+ "Note": "Nota",
+ "Add a note": "Añadir una nota",
+ "Delete the note": "Eliminar la nota",
+ "Minimap": "Minimapa",
+ "Find a block (Ctrl+F)": "Buscar un bloque (Ctrl+F)"
 }
