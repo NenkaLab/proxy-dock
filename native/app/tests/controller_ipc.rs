@@ -1767,3 +1767,33 @@ fn profiles_switch_boards() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// switching by network: a rule for any network loads its profile once the network has been looked up
+#[test]
+fn network_rule_loads_a_profile() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-net-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    proxydock_core::profiles::save(
+        &proxydock_core::profiles::dir_of(&path),
+        "Away",
+        &json!({"outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}],
+            "inbounds": [{"id": "a1", "name": "web", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port()}}]}),
+    )
+    .unwrap();
+    let settings =
+        json!({"version": 3, "global": {"network_rules": "# test\nNoSuchNet = Home\n* = Away"}, "graph": {}});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (_w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    // (the lookup runs small system tools)
+    let p = expect(&rx, 30, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "Away").expect("switched");
+    assert_eq!(p["profiles"]["list"], json!(["Away"]));
+    assert_eq!(h.cards().len(), 1);
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

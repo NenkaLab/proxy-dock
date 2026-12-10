@@ -1752,5 +1752,14 @@
  "Saved profile '{name}'": "프로필 '{name}' 저장함",
  "There is no profile '{name}'": "프로필 '{name}'이(가) 없습니다",
  "Switched to profile '{name}'": "프로필 '{name}'(으)로 바꿈",
- "Deleted profile '{name}'": "프로필 '{name}' 삭제함"
+ "Deleted profile '{name}'": "프로필 '{name}' 삭제함",
+ "Switch by network": "네트워크에 따라 전환",
+ "A line each: a Wi-Fi or network name, or an address range, then = and a profile, or \"switch <name> on/off\". * = any other network. Checked every 20 seconds": "한 줄에 하나씩: Wi-Fi·네트워크 이름이나 주소 범위, 그다음 = 과 프로필 이름, 또는 \"switch <이름> on/off\". * = 그 밖의 네트워크. 20초마다 확인합니다",
+ "Network now:": "지금 네트워크:",
+ "no network": "네트워크 없음",
+ "Line {n}: {why}": "{n}번째 줄: {why}",
+ "write it as \"network = profile\"": "\"네트워크 = 프로필\" 형식으로 쓰세요",
+ "a switch is turned \"on\" or \"off\"": "스위치는 \"on\"이나 \"off\"로 바꿉니다",
+ "Network: {net}": "네트워크: {net}",
+ "There is no switch '{name}'": "스위치 '{name}'이(가) 없습니다"
 }

@@ -1725,5 +1725,14 @@
  "Saved profile '{name}'": "Perfil «{name}» guardado",
  "There is no profile '{name}'": "No hay ningún perfil «{name}»",
  "Switched to profile '{name}'": "Se cambió al perfil «{name}»",
- "Deleted profile '{name}'": "Perfil «{name}» eliminado"
+ "Deleted profile '{name}'": "Perfil «{name}» eliminado",
+ "Switch by network": "Cambiar según la red",
+ "A line each: a Wi-Fi or network name, or an address range, then = and a profile, or \"switch <name> on/off\". * = any other network. Checked every 20 seconds": "Una línea por regla: un nombre de Wi-Fi o de red, o un rango de direcciones, luego = y un perfil, o \"switch <nombre> on/off\". * = cualquier otra red. Se comprueba cada 20 segundos",
+ "Network now:": "Red actual:",
+ "no network": "sin red",
+ "Line {n}: {why}": "Línea {n}: {why}",
+ "write it as \"network = profile\"": "escríbela como \"red = perfil\"",
+ "a switch is turned \"on\" or \"off\"": "un interruptor se pone en \"on\" u \"off\"",
+ "Network: {net}": "Red: {net}",
+ "There is no switch '{name}'": "No hay ningún interruptor «{name}»"
 }

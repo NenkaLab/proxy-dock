@@ -3173,6 +3173,8 @@ fn show_settings(app: &App, v: &Value) {
     st.set_dns(vals["dns_server"].as_str().unwrap_or("").into());
     st.set_dnsvia(b("dns_via_outbound"));
     st.set_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
+    st.set_netrules(vals["network_rules"].as_str().unwrap_or("").into());
+    st.set_netnow(vals["network_now"].as_str().unwrap_or("").into());
     st.set_watch(b("watch_exits"));
     st.set_watchmin(i("watch_minutes"));
     st.set_subserve(b("sub_serve"));
@@ -3197,6 +3199,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_saved_dns(vals["dns_server"].as_str().unwrap_or("").into());
     st.set_saved_dnsvia(b("dns_via_outbound"));
     st.set_saved_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
+    st.set_saved_netrules(vals["network_rules"].as_str().unwrap_or("").into());
     st.set_saved_watch(b("watch_exits"));
     st.set_saved_watchmin(i("watch_minutes"));
     st.set_saved_subserve(b("sub_serve"));
@@ -3460,6 +3463,11 @@ fn settings_text() -> SettingsText {
         subserve_port: t("Port"),
         subserve_url: t("Subscription address (keep it private: it gives the passwords)"),
         copy: t("Copy"),
+        netrules: t("Switch by network"),
+        netrules_desc: t(
+            "A line each: a Wi-Fi or network name, or an address range, then = and a profile, or \"switch <name> on/off\". * = any other network. Checked every 20 seconds",
+        ),
+        netnow: t("Network now:"),
         engine: t("Proxy engine"),
         latest: t(latest::SETTING_LABEL),
         latest_badge: t(latest::SETTING_BADGE),
@@ -5636,7 +5644,7 @@ fn main() -> Result<(), slint::PlatformError> {
             send(json!({"cmd": "settings_save", "values": {
                 "allowed_domains": st.get_allowed().as_str(), "block_private": st.get_private(), "timeout": st.get_timeout(),
                 "log_connections": st.get_logconn(), "log_close": st.get_logclose(), "dns_server": st.get_dns().as_str(),
-                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
+                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "network_rules": st.get_netrules().as_str(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
                 "theme": st.get_theme(), "ui_scale": st.get_scale(), "log_font_size": st.get_logsize(),
                 "close_exits": st.get_close(), "flow_fins": st.get_fins(), "singbox_latest": st.get_latest(), "run_as_admin": st.get_admin(), "check_updates": st.get_check_updates(),
                 "text_size": st.get_text_size(), "theme_color": st.get_theme_color().as_str(),

@@ -199,6 +199,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **캔버스 메모·검색·미니맵**: 그래프 `notes`([{id,x,y,text}], `graph::clean_note`), 명령 `add` what=note / `note` op=move|text|delete(이동·글은 저장만). 검색 Ctrl+F(`canvas_search`, 제목·줄 단어 모두), 미니맵은 노드 에디터 내장 Minimap(오른쪽 위, 설정 `canvas_minimap`, 0.5초마다 갱신).
 - **첫 실행 안내**: hello의 `welcome`(설정 `welcome_done`이 false이고 inbounds·outbounds·routers가 비었을 때). 고르면 `welcome_done` 명령 + template 0 / link(클립보드) / outbound subscription.
 - **프로필**: `core/src/profiles.rs`(`profiles/<slug>-<hash>.json` = {name, graph}), 설정 `profile`(지금 이름). 명령 profile_save/load/delete, 전환 때 떠나는 보드를 자기 프로필에 먼저 저장, autostart 카드 시작. ctl `profile [<이름>]`, 캔버스 제목에 이름.
+- **네트워크에 따라 전환**: 설정 `network_rules`(줄마다 `이름|CIDR|* = 프로필 | switch <이름> on/off`), `core/src/netwatch.rs`(Windows netsh SSID → Get-NetConnectionProfile 이름, macOS networksetup, Linux nmcli + LAN IP). 20초마다 다른 스레드에서 보고 바뀌면 적용, 설정 화면에 지금 네트워크.
 
 ## 8. 프록시 목록과 카드
 

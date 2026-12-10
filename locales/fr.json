@@ -1695,5 +1695,14 @@
  "Saved profile '{name}'": "Profil « {name} » enregistré",
  "There is no profile '{name}'": "Il n’y a pas de profil « {name} »",
  "Switched to profile '{name}'": "Passé au profil « {name} »",
- "Deleted profile '{name}'": "Profil « {name} » supprimé"
+ "Deleted profile '{name}'": "Profil « {name} » supprimé",
+ "Switch by network": "Changer selon le réseau",
+ "A line each: a Wi-Fi or network name, or an address range, then = and a profile, or \"switch <name> on/off\". * = any other network. Checked every 20 seconds": "Une ligne par règle : un nom de Wi-Fi ou de réseau, ou une plage d’adresses, puis = et un profil, ou \"switch <nom> on/off\". * = tout autre réseau. Vérifié toutes les 20 secondes",
+ "Network now:": "Réseau actuel :",
+ "no network": "aucun réseau",
+ "Line {n}: {why}": "Ligne {n} : {why}",
+ "write it as \"network = profile\"": "écrivez-la \"réseau = profil\"",
+ "a switch is turned \"on\" or \"off\"": "un interrupteur se met sur \"on\" ou \"off\"",
+ "Network: {net}": "Réseau : {net}",
+ "There is no switch '{name}'": "Il n’y a pas d’interrupteur « {name} »"
 }

@@ -1722,5 +1722,14 @@
  "Saved profile '{name}'": "已儲存設定檔「{name}」",
  "There is no profile '{name}'": "沒有設定檔「{name}」",
  "Switched to profile '{name}'": "已切換到設定檔「{name}」",
- "Deleted profile '{name}'": "已刪除設定檔「{name}」"
+ "Deleted profile '{name}'": "已刪除設定檔「{name}」",
+ "Switch by network": "依網路切換",
+ "A line each: a Wi-Fi or network name, or an address range, then = and a profile, or \"switch <name> on/off\". * = any other network. Checked every 20 seconds": "每行一條：Wi-Fi 或網路名稱、或位址範圍，然後是 = 和設定檔名稱，或 \"switch <名稱> on/off\"。* = 其他任何網路。每 20 秒檢查一次",
+ "Network now:": "目前網路：",
+ "no network": "無網路",
+ "Line {n}: {why}": "第 {n} 行：{why}",
+ "write it as \"network = profile\"": "請寫成「網路 = 設定檔」",
+ "a switch is turned \"on\" or \"off\"": "開關只能設為 \"on\" 或 \"off\"",
+ "Network: {net}": "網路：{net}",
+ "There is no switch '{name}'": "沒有開關「{name}」"
 }

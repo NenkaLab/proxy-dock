@@ -93,6 +93,8 @@ pub fn global_defaults() -> Map<String, Value> {
         "welcome_done": false,
         // the profile the board was last loaded from or saved as ("" = none; profiles.rs)
         "profile": "",
+        // switching by network (netwatch.rs): "network = profile" lines
+        "network_rules": "",
         "sub_serve": false, "sub_serve_port": 8891, "sub_serve_secret": "", "sub_serve_host": "0.0.0.0",
         "check_updates": true, "update_checked": 0,
         // global hotkeys ("Ctrl+Alt+P"; "" = none): ProxyDock's switch, one IF switch, the next member of one group

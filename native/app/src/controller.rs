@@ -352,6 +352,9 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         usage: Default::default(),
         usage_minute: 0,
         subserve: None,
+        net_last: None,
+        net_busy: false,
+        next_net: Instant::now(),
         // (the minute before now: what is due this minute still happens)
         sched_last: {
             let (wd, m) = proxydock_core::log::local_clock();
@@ -488,6 +491,10 @@ struct Controller {
     usage_minute: i64,
     /// the subscription for other devices while it is on
     subserve: Option<proxydock_core::subserve::Server>,
+    /// switching by network: the network last seen (None = act on the next look), a look under way, the next one
+    net_last: Option<proxydock_core::netwatch::NetNow>,
+    net_busy: bool,
+    next_net: Instant,
     /// the last minute the schedules were checked for (weekday, minute of the day)
     sched_last: (u32, u32),
     watch_pending: std::collections::HashSet<String>,
@@ -695,7 +702,8 @@ impl Controller {
                 "dns_server": config::dns_list_text(g["dns_server"].as_str().unwrap_or(""), &g["dns_extra"]),
                 "dns_via_outbound": g["dns_via_outbound"], "speed_test_url": g["speed_test_url"], "watch_exits": g["watch_exits"], "watch_minutes": g["watch_minutes"],
                 "sub_serve": g["sub_serve"], "sub_serve_port": g["sub_serve_port"], "sub_serve_url": self.subserve_url(),
-                "canvas_minimap": g["canvas_minimap"], "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
+                "canvas_minimap": g["canvas_minimap"], "network_rules": g["network_rules"],
+                "network_now": self.net_last.as_ref().map(|n| n.label()).unwrap_or_default(), "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
                 "language": index(&codes, &g["language"]), "tech_terms": g["tech_terms"], "theme": index(&config::THEMES, &g["theme"]), "ui_scale": scale,
                 "theme_color": g["theme_color"],
                 "log_font_size": g["log_font_size"], "close_exits": g["close_exits"], "flow_fins": g["flow_fins"], "singbox_latest": g["singbox_latest"],
@@ -1448,6 +1456,7 @@ impl Controller {
             return;
         };
         let speed_url = proxydock_core::py::strip(&text("speed_test_url")).to_string();
+        let net_rules = text("network_rules");
         if !speed_url.is_empty() && !(speed_url.starts_with("https://") || speed_url.starts_with("http://")) {
             let msg = json!({"ev": "error", "message": format!("{}: {}", tr("Speed test address"), tr("The test address must start with http:// or https://"))});
             self.broadcast(&msg);
@@ -1506,6 +1515,15 @@ impl Controller {
         g.insert("dns_server".into(), json!(dns_main));
         g.insert("dns_extra".into(), json!(dns_extra));
         g.insert("speed_test_url".into(), json!(speed_url));
+        if g.get("network_rules").and_then(Value::as_str) != Some(net_rules.as_str()) {
+            for e in proxydock_core::netwatch::parse(&net_rules).1 {
+                self.app_log(Level::Warn, &format!("{}: {e}", tr("Switch by network")));
+            }
+            // (the new rules act on the network as it is now)
+            self.net_last = None;
+            self.next_net = Instant::now();
+        }
+        g.insert("network_rules".into(), json!(net_rules));
         g.insert("language".into(), json!(pick(&codes, "language")));
         g.insert("theme".into(), json!(pick(&config::THEMES, "theme")));
         g.insert("theme_color".into(), json!(vals["theme_color"].as_str().unwrap_or("")));
@@ -4811,8 +4829,64 @@ impl Controller {
         self.send_to(n, &msg);
     }
 
+    /// Every 20 s while there are network rules: which network this PC is on (looked up off this thread); when it
+    /// changed, what the rules say is done
+    fn watch_network(&mut self) {
+        let text = self.glob["network_rules"].as_str().unwrap_or("").to_string();
+        if text.trim().is_empty() || self.net_busy || Instant::now() < self.next_net {
+            return;
+        }
+        self.net_busy = true;
+        self.next_net = Instant::now() + Duration::from_secs(20);
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let now = proxydock_core::netwatch::current();
+            let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.network_seen(now))));
+        });
+    }
+
+    fn network_seen(&mut self, now: proxydock_core::netwatch::NetNow) {
+        use proxydock_core::netwatch::{self, Action};
+        self.net_busy = false;
+        if self.net_last.as_ref() == Some(&now) {
+            return;
+        }
+        let first = self.net_last.is_none();
+        self.net_last = Some(now.clone());
+        let (rules, _) = netwatch::parse(self.glob["network_rules"].as_str().unwrap_or(""));
+        let acts = netwatch::actions(&rules, &now);
+        if !first || !acts.is_empty() {
+            self.app_log(Level::Setting, &tr("Network: {net}").replace("{net}", &now.label()));
+        }
+        for a in acts {
+            match a {
+                Action::Profile(name) => {
+                    if self.glob["profile"].as_str() != Some(name.as_str())
+                        && let Err(e) = self.profile_command("profile_load", &name)
+                    {
+                        self.app_log(Level::Warn, &e);
+                    }
+                }
+                Action::Switch(name, on) => {
+                    let q = self.quick.locked().clone();
+                    match q.switches.iter().find(|(id, n, _)| *id == name || n.eq_ignore_ascii_case(&name)) {
+                        Some((id, _, cur)) if *cur != on => {
+                            self.platform_command(&json!({"cmd": "set_switch", "id": id, "on": on}));
+                        }
+                        Some(_) => {}
+                        None => self.app_log(Level::Warn, &tr("There is no switch '{name}'").replace("{name}", &name)),
+                    }
+                }
+            }
+        }
+        // (the settings page shows the network)
+        let s = self.settings_json();
+        self.broadcast(&json!({"ev": "settings", "settings": s}));
+    }
+
     fn on_tick(&mut self) {
         self.run_schedules();
+        self.watch_network();
         self.usage_minute();
 
         let now = Instant::now();

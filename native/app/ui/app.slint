@@ -271,6 +271,7 @@ export struct SettingsText {
     dns: string, dns-desc: string, dnsvia: string, dnsvia-desc: string, speedurl: string, speedurl-desc: string,
     watch: string, watch-desc: string, watch-minutes: string,
     subserve: string, subserve-desc: string, subserve-port: string, subserve-url: string, copy: string,
+    netrules: string, netrules-desc: string, netnow: string,
     engine: string, latest: string, latest-badge: string, latest-desc: string,
     logs: string, logfile: string, open-folder: string, logmask: string, logmask-desc: string, saved-logs: string,
     delete-logs: string,
@@ -3214,6 +3215,10 @@ export global Settings {
     in-out property <int> subport: 8891;
     in property <int> saved-subport: 8891;
     in property <string> suburl;
+    // switching by network: the rules, and the network now ("" before the first look)
+    in-out property <string> netrules;
+    in property <string> saved-netrules;
+    in property <string> netnow;
     callback copy-text(string);
     in-out property <bool> logfile;
     // "Hide addresses in saved logs"
@@ -3298,7 +3303,7 @@ export global Settings {
     in property <bool> saved-fins: true;
     in property <bool> saved-latest;
     out property <bool> dirty: Bk.dirty || admin != saved-admin || check-updates != saved-check-updates || text-size != saved-text-size || ui-font != saved-ui-font
-        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || speedurl != saved-speedurl || watch != saved-watch || watchmin != saved-watchmin || subserve != saved-subserve || subport != saved-subport || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || terms != saved-terms || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
+        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || speedurl != saved-speedurl || watch != saved-watch || watchmin != saved-watchmin || subserve != saved-subserve || netrules != saved-netrules || subport != saved-subport || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || terms != saved-terms || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
     public function revert() {
         self.allowed = self.saved-allowed;
         self.private = self.saved-private;
@@ -3311,6 +3316,7 @@ export global Settings {
         self.watch = self.saved-watch;
         self.watchmin = self.saved-watchmin;
         self.subserve = self.saved-subserve;
+        self.netrules = self.saved-netrules;
         self.subport = self.saved-subport;
         self.logfile = self.saved-logfile;
         self.logmask = self.saved-logmask;
@@ -3743,6 +3749,42 @@ component SettingsDefaults inherits SettingsSection {
             value <=> Settings.subport;
         }
         AppSwitch { label: parent.label; checked <=> Settings.subserve; }
+    }
+    SettingField {
+        label: Settings.text.netrules;
+        desc: Settings.text.netrules-desc;
+        Rectangle {
+            height: max(96px, net-input.preferred-height + 20px);
+            border-radius: Field.radius;
+            background: M3.surface-container-high;
+            border-width: net-input.has-focus ? 2px : 1px;
+            border-color: net-input.has-focus ? M3.primary : M3.outline-variant;
+            net-input := TextInput {
+                x: 14px;
+                y: 10px;
+                width: parent.width - 28px;
+                height: max(76px, self.preferred-height);
+                single-line: false;
+                wrap: word-wrap;
+                text <=> Settings.netrules;
+                font-size: 13px * Type.scale;
+                font-family: "JetBrains Mono";
+                color: M3.on-surface;
+            }
+            if Settings.netrules == "": Text {
+                x: 14px;
+                y: 10px;
+                text: "HomeWiFi = Home\n10.20.0.0/16 = Work\nCafe = switch Kill on\n* = Travel";
+                font-size: 13px * Type.scale;
+                font-family: "JetBrains Mono";
+                color: M3.on-surface-variant.with-alpha(0.6);
+            }
+        }
+        if Settings.netnow != "": Text {
+            text: Settings.text.netnow + " " + Settings.netnow;
+            font-size: 12px * Type.scale;
+            color: M3.on-surface-variant;
+        }
     }
     if Settings.suburl != "": SettingField {
         label: Settings.text.subserve-url;

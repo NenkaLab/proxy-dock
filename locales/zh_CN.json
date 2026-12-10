@@ -1566,5 +1566,14 @@
  "Saved profile '{name}'": "已保存配置方案“{name}”",
  "There is no profile '{name}'": "没有配置方案“{name}”",
  "Switched to profile '{name}'": "已切换到配置方案“{name}”",
- "Deleted profile '{name}'": "已删除配置方案“{name}”"
+ "Deleted profile '{name}'": "已删除配置方案“{name}”",
+ "Switch by network": "按网络切换",
+ "A line each: a Wi-Fi or network name, or an address range, then = and a profile, or \"switch <name> on/off\". * = any other network. Checked every 20 seconds": "每行一条：Wi-Fi 或网络名称、或地址范围，然后是 = 和配置方案名，或 \"switch <名称> on/off\"。* = 其他任何网络。每 20 秒检查一次",
+ "Network now:": "当前网络：",
+ "no network": "无网络",
+ "Line {n}: {why}": "第 {n} 行：{why}",
+ "write it as \"network = profile\"": "请写成“网络 = 配置方案”",
+ "a switch is turned \"on\" or \"off\"": "开关只能设为 \"on\" 或 \"off\"",
+ "Network: {net}": "网络：{net}",
+ "There is no switch '{name}'": "没有开关“{name}”"
 }

@@ -34,7 +34,14 @@ fn strs(v: &Value) -> Vec<String> {
     v.as_array().into_iter().flatten().filter_map(Value::as_str).map(|s| s.trim().to_lowercase()).collect()
 }
 
-fn in_cidr(ip: IpAddr, cidr: &str) -> bool {
+/// whether `s` is an address or an address range ("10.0.0.0/8")
+pub fn parse_cidr(s: &str) -> Option<IpAddr> {
+    let (a, p) = s.split_once('/').unwrap_or((s, "0"));
+    p.parse::<u8>().ok()?;
+    a.parse::<IpAddr>().ok()
+}
+
+pub fn in_cidr(ip: IpAddr, cidr: &str) -> bool {
     let (a, p) = cidr.split_once('/').unwrap_or((cidr, ""));
     let Ok(net) = a.parse::<IpAddr>() else { return false };
     match (ip, net) {

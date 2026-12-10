@@ -1695,5 +1695,14 @@
  "Saved profile '{name}'": "プロファイル「{name}」を保存しました",
  "There is no profile '{name}'": "プロファイル「{name}」はありません",
  "Switched to profile '{name}'": "プロファイル「{name}」に切り替えました",
- "Deleted profile '{name}'": "プロファイル「{name}」を削除しました"
+ "Deleted profile '{name}'": "プロファイル「{name}」を削除しました",
+ "Switch by network": "ネットワークで切り替え",
+ "A line each: a Wi-Fi or network name, or an address range, then = and a profile, or \"switch <name> on/off\". * = any other network. Checked every 20 seconds": "1 行に 1 つ: Wi-Fi やネットワークの名前、またはアドレス範囲、続けて = とプロファイル、または \"switch <名前> on/off\"。* = その他のネットワーク。20 秒ごとに確認します",
+ "Network now:": "現在のネットワーク:",
+ "no network": "ネットワークなし",
+ "Line {n}: {why}": "{n} 行目: {why}",
+ "write it as \"network = profile\"": "「ネットワーク = プロファイル」の形で書いてください",
+ "a switch is turned \"on\" or \"off\"": "スイッチは \"on\" か \"off\" にします",
+ "Network: {net}": "ネットワーク: {net}",
+ "There is no switch '{name}'": "スイッチ「{name}」はありません"
 }

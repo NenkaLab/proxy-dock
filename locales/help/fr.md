@@ -266,6 +266,8 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Profils** (clic droit sur le canevas vide → Profils) : gardez des tableaux entiers sous des noms comme Maison et Travail et basculez en une fois ; le tableau quitté est d’abord enregistré dans son profil et les cartes à démarrage auto du nouveau démarrent. `proxydock-ctl profile <nom>` bascule aussi.
 
+- **Changer selon le réseau** (Réglages → Valeurs par défaut) : des lignes comme `HomeWiFi = Home`, `10.20.0.0/16 = Work`, `Cafe = switch Kill on`, `* = Travel`. Toutes les 20 secondes, ProxyDock regarde le nom du Wi-Fi ou du réseau et l’adresse LAN et, quand le réseau change, charge le profil ou règle l’interrupteur.
+
 **Vérifier l’IP et le DNS de la sortie** (menu d’une sortie) affiche l’adresse vue par les sites via cette sortie, avec son pays et son réseau, et les serveurs DNS qui résolvent les noms pour elle (avec le service bash.ws). Un avertissement apparaît si les serveurs DNS sont dans un autre pays.
 
 **Surveiller les sorties** (Réglages > Valeurs par défaut) mesure toutes les quelques minutes les sorties des cartes actives. Quand l’une échoue deux fois de suite, une notification et une ligne du journal le signalent, et de nouveau quand elle répond.
