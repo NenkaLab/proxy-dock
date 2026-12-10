@@ -200,6 +200,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **첫 실행 안내**: hello의 `welcome`(설정 `welcome_done`이 false이고 inbounds·outbounds·routers가 비었을 때). 고르면 `welcome_done` 명령 + template 0 / link(클립보드) / outbound subscription.
 - **프로필**: `core/src/profiles.rs`(`profiles/<slug>-<hash>.json` = {name, graph}), 설정 `profile`(지금 이름). 명령 profile_save/load/delete, 전환 때 떠나는 보드를 자기 프로필에 먼저 저장, autostart 카드 시작. ctl `profile [<이름>]`, 캔버스 제목에 이름.
 - **네트워크에 따라 전환**: 설정 `network_rules`(줄마다 `이름|CIDR|* = 프로필 | switch <이름> on/off`), `core/src/netwatch.rs`(Windows netsh SSID → Get-NetConnectionProfile 이름, macOS networksetup, Linux nmcli + LAN IP). 20초마다 다른 스레드에서 보고 바뀌면 적용, 설정 화면에 지금 네트워크.
+- **M3 토큰**: `app.slint`의 `Type`(label/body/title/headline 크기, 앱 배율 적용), `Shape`(extra-small~extra-large-increased), `Motion`(spatial/effects 시간, emphasized 곡선). 대화상자는 페이드 + 92%에서 커지며 나타나고, 이름 바꾸기 창은 페이드 인·아웃, SpinBox −/+는 둥근 32px 버튼.
 
 ## 8. 프록시 목록과 카드
 
