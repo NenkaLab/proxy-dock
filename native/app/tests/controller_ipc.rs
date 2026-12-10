@@ -1592,3 +1592,85 @@ fn usage_and_monthly_limit() {
     assert_eq!(saved["notified"]["a1"], json!(&today[..7]));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// the live connections page: an open connection through a card is listed with its target and closed on request
+#[test]
+fn live_connections_listed_and_closed() {
+    use std::io::{Read, Write};
+    let _serial = serial();
+    let Some(exe) = singbox() else { return };
+    let home = std::env::temp_dir().join(format!("proxydock-conns-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    // a server that keeps the connection open
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let sport = server.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in server.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut s = s;
+                let mut b = [0u8; 64];
+                while let Ok(n) = s.read(&mut b) {
+                    if n == 0 || s.write_all(&b[..n]).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    let port = free_port();
+    let settings = json!({"version": 3, "global": {"singbox_path": exe.display().to_string(), "block_private": false},
+        "graph": {
+        "inbounds": [{"id": "a1", "name": "web", "target": "o", "autostart": true,
+            "inbound": {"type": "socks5", "host": "127.0.0.1", "port": port}}],
+        "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let up = (0..75).any(|_| {
+        std::thread::sleep(Duration::from_millis(200));
+        h.cards().iter().any(|c| c.state == proxydock_core::manager::State::Running)
+    });
+    assert!(up, "the card runs");
+    // SOCKS5 to the server, then some bytes
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    s.write_all(&[5, 1, 0]).unwrap();
+    let mut b = [0u8; 10];
+    s.read_exact(&mut b[..2]).unwrap();
+    let mut req = vec![5, 1, 0, 1, 127, 0, 0, 1];
+    req.extend(sport.to_be_bytes());
+    s.write_all(&req).unwrap();
+    s.read_exact(&mut b).unwrap();
+    s.write_all(b"hello").unwrap();
+    s.read_exact(&mut b[..5]).unwrap();
+    // (the engine's poll sees it within a second or two)
+    let mut found = None;
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(300));
+        ipc::send(&mut w, &json!({"cmd": "connections"})).unwrap();
+        let list = expect(&rx, 5, |v| v["ev"] == "connections").expect("connections");
+        found = list["list"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["target"].as_str().unwrap_or("").ends_with(&format!(":{sport}")))
+            .cloned();
+        if found.is_some() {
+            break;
+        }
+    }
+    let c = found.expect("the connection is listed");
+    assert_eq!(c["card_name"], "web");
+    assert_eq!(c["exit_name"], "Direct");
+    ipc::send(&mut w, &json!({"cmd": "close_connections", "items": [[c["card"], c["id"]]]})).unwrap();
+    // closed: the read ends (0 bytes or an error), not the timeout
+    let t = std::time::Instant::now();
+    let r = s.read(&mut b);
+    assert!(t.elapsed() < Duration::from_secs(4) && !matches!(r, Ok(n) if n > 0), "{r:?}");
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

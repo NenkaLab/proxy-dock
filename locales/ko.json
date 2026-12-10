@@ -1714,5 +1714,11 @@
  "This month": "이번 달",
  "Average throughput (last hour, a minute each)": "평균 처리량 (최근 1시간, 1분 단위)",
  "Average throughput (last 24 hours, an hour each)": "평균 처리량 (최근 24시간, 1시간 단위)",
- "Average throughput (last 30 days, a day each)": "평균 처리량 (최근 30일, 하루 단위)"
+ "Average throughput (last 30 days, a day each)": "평균 처리량 (최근 30일, 하루 단위)",
+ "Filter (site, program, card, exit…)": "필터(사이트, 프로그램, 카드, 출구…)",
+ "Close shown": "보이는 연결 끊기",
+ "Close the connection": "연결 끊기",
+ "No open connections": "열린 연결이 없습니다",
+ "Nothing matches the filter": "필터에 맞는 연결이 없습니다",
+ "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{total}개 중 {n}개 · ↓ {down}/s ↑ {up}/s"
 }

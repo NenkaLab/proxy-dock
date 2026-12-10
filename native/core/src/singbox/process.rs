@@ -215,6 +215,12 @@ struct Live {
     start: f64,
     change: Instant,
     reason: Option<String>,
+    /// the outbound tag the route chose, the program (TUN / process rules) and the rule that matched
+    tag: String,
+    process: String,
+    rule: String,
+    /// bytes per second up / down over the last poll
+    rate: (f64, f64),
 }
 
 struct State {
@@ -709,6 +715,33 @@ impl Engine {
             .and_then(|(_, _, tag)| sbc::way_of_tag(&st.proxy, tag))
     }
 
+    /// The open connections as of the last poll: {id, who, target, udp, up, down, rate_up, rate_down, start (Unix
+    /// s), exit (outbound block id), ruled, process, rule}
+    pub fn connections(&self) -> Vec<Value> {
+        let st = self.shared.state.locked();
+        st.live
+            .iter()
+            .map(|(id, e)| {
+                let way = sbc::way_of_tag(&st.proxy, &e.tag);
+                json!({"id": id, "who": e.who, "target": e.target, "udp": e.udp, "up": e.up, "down": e.down,
+                    "rate_up": e.rate.0, "rate_down": e.rate.1, "start": e.start,
+                    "exit": way.as_ref().map(|w| w.0.clone()).unwrap_or_default(),
+                    "ruled": way.map(|w| w.1).unwrap_or(false), "process": e.process, "rule": e.rule})
+            })
+            .collect()
+    }
+
+    /// close open connections by id (none given: all of them)
+    pub fn close_connections(&self, ids: &[String]) {
+        let (port, secret) = (&self.api.0, &self.api.1);
+        if ids.is_empty() {
+            let _ = api(*port, secret, "DELETE", "/connections");
+        }
+        for id in ids {
+            let _ = api(*port, secret, "DELETE", &format!("/connections/{id}"));
+        }
+    }
+
     /// {outbound block id: (up, down) bytes so far} from this card's connections
     pub fn exit_totals(&self) -> HashMap<String, (f64, f64)> {
         let st = self.shared.state.locked();
@@ -1138,8 +1171,14 @@ fn track(st: &mut State, conns: &[Value], shared: &Shared) -> Vec<String> {
                 start: started_at(c["start"].as_str().unwrap_or("")),
                 change: now,
                 reason: None,
+                tag: route_tag(c),
+                process: md["processPath"].as_str().unwrap_or("").to_string(),
+                rule: c["rule"].as_str().unwrap_or("").to_string(),
+                rate: (0.0, 0.0),
             }
         });
+        let secs = POLL_INTERVAL.as_secs_f64();
+        e.rate = (up.saturating_sub(e.up) as f64 / secs, down.saturating_sub(e.down) as f64 / secs);
         if (up, down) != (e.up, e.down) {
             e.up = up;
             e.down = down;

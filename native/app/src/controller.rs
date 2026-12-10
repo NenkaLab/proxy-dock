@@ -3827,6 +3827,8 @@ impl Controller {
             "route_of" => self.route_of(n, id, v["message"].as_str().unwrap_or("")),
             "rule_test" => self.rule_test(n, v),
             "usage_series" => self.usage_series(n, v),
+            "connections" => self.connections(n),
+            "close_connections" => self.close_connections(v),
             "ctl" => {
                 let args: Vec<String> =
                     v["args"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
@@ -4609,6 +4611,40 @@ impl Controller {
                 self.restart_at.remove(&id);
                 let _ = self.manager.stop_because(&id, &tr("its monthly limit is reached"));
             }
+        }
+    }
+
+    /// The live connections page: every running card's open connections, with the card's and the exit's names
+    fn connections(&mut self, n: u64) {
+        let name_of = |id: &str| {
+            graph::find(&self.graph, id).and_then(|(_, b)| b["name"].as_str().map(String::from)).unwrap_or_default()
+        };
+        let mut list = vec![];
+        for p in &self.proxies {
+            let id = p["id"].as_str().unwrap_or("");
+            for mut c in self.manager.connections(id) {
+                c["card"] = json!(id);
+                c["card_name"] = p["name"].clone();
+                let exit = c["exit"].as_str().unwrap_or("").to_string();
+                c["exit_name"] = json!(if exit.is_empty() { String::new() } else { name_of(&exit) });
+                list.push(c);
+            }
+        }
+        // (the newest first)
+        list.sort_by(|a, b| b["start"].as_f64().unwrap_or(0.0).total_cmp(&a["start"].as_f64().unwrap_or(0.0)));
+        self.send_to(n, &json!({"ev": "connections", "list": list}));
+    }
+
+    /// close connections: {items: [[card, connection id], ...]}
+    fn close_connections(&mut self, v: &Value) {
+        let mut by_card: HashMap<String, Vec<String>> = HashMap::new();
+        for it in v["items"].as_array().into_iter().flatten() {
+            if let (Some(card), Some(id)) = (it[0].as_str(), it[1].as_str()) {
+                by_card.entry(card.to_string()).or_default().push(id.to_string());
+            }
+        }
+        for (card, ids) in by_card {
+            self.manager.close_connections(&card, &ids);
         }
     }
 

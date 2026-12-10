@@ -414,6 +414,15 @@ impl HyEngine {
         self.inner.exit_totals()
     }
 
+    /// the inner sing-box's connections (their "who" is the Hysteria core on loopback)
+    pub fn connections(&self) -> Vec<Value> {
+        self.inner.connections()
+    }
+
+    pub fn close_connections(&self, ids: &[String]) {
+        self.inner.close_connections(ids)
+    }
+
     pub fn way_totals(&self) -> HashMap<(String, bool), [f64; 3]> {
         self.inner.way_totals()
     }

@@ -1684,5 +1684,11 @@
  "This month": "本月",
  "Average throughput (last hour, a minute each)": "平均傳輸量（最近 1 小時，每分鐘）",
  "Average throughput (last 24 hours, an hour each)": "平均傳輸量（最近 24 小時，每小時）",
- "Average throughput (last 30 days, a day each)": "平均傳輸量（最近 30 天，每天）"
+ "Average throughput (last 30 days, a day each)": "平均傳輸量（最近 30 天，每天）",
+ "Filter (site, program, card, exit…)": "篩選（網站、程式、卡片、出口…）",
+ "Close shown": "中斷顯示的連線",
+ "Close the connection": "中斷連線",
+ "No open connections": "沒有開啟的連線",
+ "Nothing matches the filter": "沒有符合篩選的連線",
+ "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{total} 個中的 {n} 個 · ↓ {down}/s ↑ {up}/s"
 }

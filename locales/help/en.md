@@ -256,6 +256,8 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Usage over time** (Statistics): besides the live minute, the graph shows the last hour, day or 30 days, and the totals for today and this month; they are kept across restarts (`usage.json`). A card can have a **monthly limit** (GB, in its editor): reaching it notifies you, or notifies and stops the card.
 
+- **Connections** page (Alt+5): every running card's open connections, refreshed each second: where each goes, its rate, the card, client, program, exit and rule that matched, the amount and age. Filter by any word, close one connection or all shown.
+
 **Check exit IP and DNS** (an exit's menu) shows the address sites see through that exit, with its country and network, and the DNS servers that look names up for it (with the bash.ws service). A warning appears when the DNS servers are in another country.
 
 **Watch exits** (Settings > Proxy defaults) measures the exits of running cards every few minutes. When one fails twice in a row, a notification and a log line say so, and again when it answers.

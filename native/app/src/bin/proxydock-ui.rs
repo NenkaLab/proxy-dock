@@ -4045,7 +4045,7 @@ fn main() -> Result<(), slint::PlatformError> {
     };
     {
         let send = send.clone();
-        CORE_SEND.with(|c| *c.borrow_mut() = Some(Rc::new(move |v| send(v))));
+        CORE_SEND.with(|c| *c.borrow_mut() = Some(Rc::new(send)));
     }
     let key_of = {
         let models = models.clone();
@@ -5525,6 +5525,31 @@ fn main() -> Result<(), slint::PlatformError> {
                 stats_render(&a, &running_cards(&models));
             }
         });
+        // the live connections page: the filter, closing one or the shown ones
+        {
+            let weak = app.as_weak();
+            app.global::<Conns>().on_filtered(move || {
+                if let Some(a) = weak.upgrade() {
+                    conns_render(&a);
+                }
+            });
+            let weak = app.as_weak();
+            let send = send.clone();
+            app.global::<Conns>().on_close(move |key| {
+                let Some(a) = weak.upgrade() else { return };
+                let items: Vec<Value> = if key.is_empty() {
+                    a.global::<Conns>()
+                        .get_rows()
+                        .iter()
+                        .map(|r| r.key.split('\t').map(String::from).collect::<Vec<_>>())
+                        .map(|p| json!(p))
+                        .collect()
+                } else {
+                    vec![json!(key.split('\t').collect::<Vec<_>>())]
+                };
+                send(json!({"cmd": "close_connections", "items": items}));
+            });
+        }
         // the graph's right-click menu
         let (models, weak) = (stat_models, app.as_weak());
         app.global::<Stats>().on_menu(move |action| {
@@ -5931,6 +5956,10 @@ fn main() -> Result<(), slint::PlatformError> {
                             "snippets" => app.global::<CanvasText>().set_snippets(snippet_leaves(&v["list"])),
                             "latency" => show_latency(&app, &m, &v["latency"]),
                             "route" => show_route(&app, &m, &v),
+                            "connections" => {
+                                CONNS.with(|c| *c.borrow_mut() = v["list"].clone());
+                                conns_render(&app);
+                            }
                             "usage_series" => {
                                 STATS.with(|s| s.borrow_mut().usage = v.clone());
                                 stats_render(&app, &running_cards(&m));
@@ -5975,6 +6004,14 @@ fn main() -> Result<(), slint::PlatformError> {
                                     stats_push(&v["stats"], &v["point"]);
                                 }
                                 usage_ask(&app, false);
+                                // (the live connections page asks once a second while it is shown)
+                                if app.get_page() == 11 {
+                                    CORE_SEND.with(|c| {
+                                        if let Some(f) = c.borrow().as_ref() {
+                                            f(json!({"cmd": "connections"}));
+                                        }
+                                    });
+                                }
                                 if draw {
                                     STATS.with(|s| s.borrow_mut().ticks = 0);
                                     stats_render(&app, &running_cards(&m));
@@ -6128,11 +6165,78 @@ struct StatState {
 
 thread_local! {
     static STATS: std::cell::RefCell<StatState> = std::cell::RefCell::new(StatState::default());
+    /// the core's last list of live connections
+    static CONNS: std::cell::RefCell<Value> = const { std::cell::RefCell::new(Value::Null) };
     /// sends a command to the core (set once the connection is up), for asking for usage from the stats page
     static CORE_SEND: std::cell::RefCell<Option<CoreSend>> = const { std::cell::RefCell::new(None) };
 }
 
 type CoreSend = Rc<dyn Fn(Value)>;
+
+/// the live connections page from the core's list and the filter (words that must all appear)
+fn conns_render(app: &App) {
+    let cs = app.global::<Conns>();
+    let list = CONNS.with(|c| c.borrow().clone());
+    let words: Vec<String> = cs.get_filter().to_lowercase().split_whitespace().map(String::from).collect();
+    let now =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+    let (mut up, mut down) = (0.0, 0.0);
+    let mut rows = vec![];
+    let all = list.as_array().cloned().unwrap_or_default();
+    for c in &all {
+        let s = |k: &str| c[k].as_str().unwrap_or("").to_string();
+        let process = s("process");
+        let program = process.rsplit(['\\', '/']).next().unwrap_or("").to_string();
+        let mut detail = vec![s("card_name"), s("who")];
+        if !program.is_empty() {
+            detail.push(program);
+        }
+        if !s("exit_name").is_empty() {
+            detail.push(format!("→ {}", s("exit_name")));
+        }
+        if !s("rule").is_empty() && s("rule") != "final" {
+            detail.push(s("rule"));
+        }
+        let secs = (now - c["start"].as_f64().unwrap_or(now)).max(0.0) as u64;
+        let age = if secs < 60 {
+            format!("{secs}s")
+        } else if secs < 3600 {
+            format!("{}m {}s", secs / 60, secs % 60)
+        } else {
+            format!("{}h {}m", secs / 3600, secs / 60 % 60)
+        };
+        detail.push(format!(
+            "↑ {} ↓ {} · {age}",
+            fmt_size(c["up"].as_f64().unwrap_or(0.0)),
+            fmt_size(c["down"].as_f64().unwrap_or(0.0))
+        ));
+        let detail = detail.join(" · ");
+        let target = s("target");
+        let hay = format!("{target} {detail} {process}").to_lowercase();
+        if !words.iter().all(|w| hay.contains(w.as_str())) {
+            continue;
+        }
+        let (ru, rd) = (c["rate_up"].as_f64().unwrap_or(0.0), c["rate_down"].as_f64().unwrap_or(0.0));
+        up += ru;
+        down += rd;
+        let rate = if ru + rd > 0.0 { format!("↓ {}/s ↑ {}/s", fmt_size(rd), fmt_size(ru)) } else { String::new() };
+        rows.push(LiveConn {
+            key: format!("{}\t{}", s("card"), s("id")).into(),
+            target: target.into(),
+            rate: rate.into(),
+            detail: detail.into(),
+            udp: c["udp"] == json!(true),
+        });
+    }
+    let summary = tr("{n} of {total} open · ↓ {down}/s ↑ {up}/s")
+        .replace("{n}", &rows.len().to_string())
+        .replace("{total}", &all.len().to_string())
+        .replace("{down}", &fmt_size(down))
+        .replace("{up}", &fmt_size(up));
+    cs.set_summary(summary.into());
+    cs.set_empty(if all.is_empty() { tr("No open connections") } else { tr("Nothing matches the filter") }.into());
+    cs.set_rows(ModelRc::new(VecModel::from(rows)));
+}
 
 /// Ask the core for the graph's range past the live minute when what is shown changed or a minute went by
 fn usage_ask(app: &App, force: bool) {
@@ -6518,6 +6622,12 @@ fn stats_labels(app: &App) {
     app.set_t_home(tr("Home").into());
     home_labels(app);
     app.set_t_conn(tr("Connection test").into());
+    let cs = app.global::<Conns>();
+    cs.set_title(tr("Connections").into());
+    cs.set_placeholder(tr("Filter (site, program, card, exit…)").into());
+    cs.set_close_shown(tr("Close shown").into());
+    cs.set_close_tip(tr("Close the connection").into());
+    cs.set_empty(tr("No open connections").into());
 }
 
 /// the graph's title, with "paused" while it is

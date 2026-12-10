@@ -1687,5 +1687,11 @@
  "This month": "Este mes",
  "Average throughput (last hour, a minute each)": "Rendimiento medio (última hora, por minuto)",
  "Average throughput (last 24 hours, an hour each)": "Rendimiento medio (últimas 24 horas, por hora)",
- "Average throughput (last 30 days, a day each)": "Rendimiento medio (últimos 30 días, por día)"
+ "Average throughput (last 30 days, a day each)": "Rendimiento medio (últimos 30 días, por día)",
+ "Filter (site, program, card, exit…)": "Filtro (sitio, programa, tarjeta, salida…)",
+ "Close shown": "Cerrar las mostradas",
+ "Close the connection": "Cerrar la conexión",
+ "No open connections": "No hay conexiones abiertas",
+ "Nothing matches the filter": "Nada coincide con el filtro",
+ "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{n} de {total} abiertas · ↓ {down}/s ↑ {up}/s"
 }

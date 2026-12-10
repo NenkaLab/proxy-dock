@@ -1657,5 +1657,11 @@
  "This month": "今月",
  "Average throughput (last hour, a minute each)": "平均スループット（直近 1 時間、1 分ごと）",
  "Average throughput (last 24 hours, an hour each)": "平均スループット（直近 24 時間、1 時間ごと）",
- "Average throughput (last 30 days, a day each)": "平均スループット（直近 30 日、1 日ごと）"
+ "Average throughput (last 30 days, a day each)": "平均スループット（直近 30 日、1 日ごと）",
+ "Filter (site, program, card, exit…)": "フィルター（サイト、プログラム、カード、出口…）",
+ "Close shown": "表示中の接続を切断",
+ "Close the connection": "接続を切断",
+ "No open connections": "開いている接続はありません",
+ "Nothing matches the filter": "フィルターに合う接続はありません",
+ "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{total} 件中 {n} 件 · ↓ {down}/s ↑ {up}/s"
 }

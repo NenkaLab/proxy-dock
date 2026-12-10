@@ -4886,6 +4886,130 @@ component SettingsBackup inherits VerticalLayout {
 export struct StatTileData { title: string, value: string, sub: string }
 // one graph line: its colour, the SVG path in a 0..59 x 0..1000 box (y down), and the filled area ("" = none)
 // values: each point as the hover box shows it
+// a live connection: what it reaches (and its rate), then card · client · program · exit · rule · total · age
+export struct LiveConn { key: string, target: string, rate: string, detail: string, udp: bool }
+
+// the live connections page (the cards' open connections, every second while it is shown)
+export global Conns {
+    in property <string> title: "Connections";
+    in property <[LiveConn]> rows;
+    in property <string> summary;
+    in-out property <string> filter;
+    in property <string> placeholder: "Filter";
+    in property <string> close-shown: "Close shown";
+    in property <string> close-tip: "Close";
+    in property <string> empty;
+    callback filtered();
+    // "" = every shown connection
+    callback close(string);
+}
+
+component ConnsPage inherits VerticalLayout {
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: Conns.summary;
+            font-size: 12px * Type.scale;
+            color: M3.on-surface-variant;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        AppLineEdit {
+            width: 260px;
+            y: (parent.height - self.height) / 2;
+            text <=> Conns.filter;
+            placeholder-text: Conns.placeholder;
+            edited => { Conns.filtered(); }
+        }
+        AppButton {
+            text: Conns.close-shown;
+            icon: @image-url("icons/close.svg");
+            colorize-icon: true;
+            enabled: Conns.rows.length > 0;
+            clicked => { Conns.close(""); }
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        border-radius: 20px;
+        background: M3.surface-container-low;
+        clip: true;
+        if Conns.rows.length == 0: Text {
+            text: Conns.empty;
+            font-size: 14px * Type.scale;
+            color: M3.on-surface-variant;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        ListView {
+            for c in Conns.rows: Rectangle {
+                height: 60px;
+                Rectangle {
+                    x: 16px;
+                    y: parent.height - 1px;
+                    width: parent.width - 32px;
+                    height: 1px;
+                    background: M3.outline-variant;
+                }
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 8px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            if c.udp: Rectangle {
+                                width: udp-label.preferred-width + 10px;
+                                height: 18px;
+                                y: 1px;
+                                border-radius: 4px;
+                                background: M3.tertiary-container;
+                                udp-label := Text {
+                                    text: "UDP";
+                                    font-size: 11px * Type.scale;
+                                    color: M3.on-tertiary-container;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Text {
+                                text: c.target;
+                                font-size: 14px * Type.scale;
+                                color: M3.on-surface;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            Text {
+                                text: c.rate;
+                                font-size: 13px * Type.scale;
+                                color: M3.on-surface-variant;
+                                horizontal-alignment: right;
+                            }
+                        }
+                        Text {
+                            text: c.detail;
+                            font-size: 12px * Type.scale;
+                            color: M3.on-surface-variant;
+                            overflow: elide;
+                        }
+                    }
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: @image-url("icons/close.svg");
+                        tip: Conns.close-tip;
+                        clicked => { Conns.close(c.key); }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export struct ChartLine { name: string, color: color, commands: string, area: string, values: [string] }
 
 export global Stats {
@@ -6783,7 +6907,7 @@ export component App inherits Window {
     ];
     property <string> page-title: root.page == 0 ? root.t-canvas : root.page == 1 ? root.t-proxy : root.page == 2 ? root.t-logs
         : root.page == 3 ? root.form-title : root.page == 4 ? root.cats[root.settings-cat + 1].label
-        : root.page == 5 ? Stats.title : root.page == 6 ? Conn.title : root.page == 10 ? root.t-home
+        : root.page == 5 ? Stats.title : root.page == 6 ? Conn.title : root.page == 11 ? Conns.title : root.page == 10 ? root.t-home
         : root.page == 7 ? root.cats[10].label : root.page == 8 ? root.cats[11].label : root.page == 9 ? root.cats[12].label : "";
     // the title bar (M3 small top app bar): 64 high, the page's title (Title Large), its actions on the right
     out property <length> bar-h: max(64px, 22px * Type.scale * 2.4);
@@ -6943,9 +7067,10 @@ export component App inherits Window {
             if event.text == "2" { root.go(0); return accept; }
             if event.text == "3" { root.go(1); return accept; }
             if event.text == "4" { root.go(5); return accept; }
-            if event.text == "5" { root.go(6); return accept; }
-            if event.text == "6" { root.go(2); return accept; }
-            if event.text == "7" { root.go(4); return accept; }
+            if event.text == "5" { root.go(11); return accept; }
+            if event.text == "6" { root.go(6); return accept; }
+            if event.text == "7" { root.go(2); return accept; }
+            if event.text == "8" { root.go(4); return accept; }
         }
         // nothing focused yet: the arrows start where Tab does
         if app-keys.has-focus && !event.modifiers.control && !event.modifiers.alt {
@@ -7030,16 +7155,23 @@ export component App inherits Window {
                 clicked => { root.go(5); }
             }
             RailItem {
+                icon: @image-url("icons/swap_horiz.svg");
+                label: Conns.title;
+                keys: "Alt+5";
+                active: root.page == 11;
+                clicked => { root.go(11); }
+            }
+            RailItem {
                 icon: @image-url("icons/network_check.svg");
                 label: root.t-conn;
-                keys: "Alt+5";
+                keys: "Alt+6";
                 active: root.page == 6;
                 clicked => { root.go(6); }
             }
             RailItem {
                 icon: @image-url("icons/receipt_long.svg");
                 label: root.t-logs;
-                keys: "Alt+6";
+                keys: "Alt+7";
                 active: root.page == 2;
                 clicked => { root.go(2); }
             }
@@ -7047,7 +7179,7 @@ export component App inherits Window {
             RailItem {
                 icon: @image-url("icons/settings.svg");
                 label: Settings.text.title;
-                keys: "Alt+7";
+                keys: "Alt+8";
                 active: root.in-settings;
                 clicked => { root.go(4); }
             }
@@ -7703,6 +7835,13 @@ export component App inherits Window {
                         width: min(parent.width, root.content-max);
                         x: (parent.width - self.width) / 2;
                         y: 0;
+                    }
+                    ConnsPage {
+                        visible: root.page == 11;
+                        width: min(parent.width, root.content-max);
+                        x: (parent.width - self.width) / 2;
+                        y: 0;
+                        height: parent.height;
                     }
                     // settings: the categories (and the app's help, about, licences) on the left, the chosen one on the right
                     settings-shell := Rectangle {

@@ -1528,5 +1528,11 @@
  "This month": "本月",
  "Average throughput (last hour, a minute each)": "平均吞吐量（最近 1 小时，每分钟）",
  "Average throughput (last 24 hours, an hour each)": "平均吞吐量（最近 24 小时，每小时）",
- "Average throughput (last 30 days, a day each)": "平均吞吐量（最近 30 天，每天）"
+ "Average throughput (last 30 days, a day each)": "平均吞吐量（最近 30 天，每天）",
+ "Filter (site, program, card, exit…)": "筛选（网站、程序、卡片、出口…）",
+ "Close shown": "断开显示的连接",
+ "Close the connection": "断开连接",
+ "No open connections": "没有打开的连接",
+ "Nothing matches the filter": "没有符合筛选的连接",
+ "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{total} 个中的 {n} 个 · ↓ {down}/s ↑ {up}/s"
 }

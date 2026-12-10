@@ -100,6 +100,18 @@ impl Card {
             Card::Hysteria(e) => e.exit_totals(),
         }
     }
+    fn connections(&self) -> Vec<Value> {
+        match self {
+            Card::SingBox(e) => e.connections(),
+            Card::Hysteria(e) => e.connections(),
+        }
+    }
+    fn close_connections(&self, ids: &[String]) {
+        match self {
+            Card::SingBox(e) => e.close_connections(ids),
+            Card::Hysteria(e) => e.close_connections(ids),
+        }
+    }
     fn way_totals(&self) -> HashMap<(String, bool), [f64; 3]> {
         match self {
             Card::SingBox(e) => e.way_totals(),
@@ -357,6 +369,18 @@ impl Manager {
     /// {outbound block id: (up, down)} of a running card
     pub fn exit_totals(&self, id: &str) -> HashMap<String, (f64, f64)> {
         self.shared.locked().running.get(id).map(|r| r.engine.exit_totals()).unwrap_or_default()
+    }
+
+    /// the open connections of a running card (Engine::connections)
+    pub fn connections(&self, id: &str) -> Vec<Value> {
+        self.shared.locked().running.get(id).map(|r| r.engine.connections()).unwrap_or_default()
+    }
+
+    /// close a running card's connections by id (none: all)
+    pub fn close_connections(&self, id: &str, ids: &[String]) {
+        if let Some(r) = self.shared.locked().running.get(id) {
+            r.engine.close_connections(ids);
+        }
     }
 
     /// {(outbound block id, by a router rule): [up, down, connections opened]} of a running card

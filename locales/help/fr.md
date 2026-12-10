@@ -256,6 +256,8 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Consommation dans le temps** (Statistiques) : en plus de la minute en direct, le graphique montre la dernière heure, le dernier jour ou 30 jours, et les totaux du jour et du mois ; ils sont conservés entre les redémarrages (`usage.json`). Une carte peut avoir une **limite mensuelle** (Go, dans son éditeur) : l’atteindre notifie, ou notifie et arrête la carte.
 
+- Page **Connexions** (Alt+5) : les connexions ouvertes de toutes les cartes en cours, actualisées chaque seconde : destination, débit, carte, client, programme, sortie et règle appliquée, volume et durée. Filtrez par n’importe quel mot, fermez une connexion ou toutes celles affichées.
+
 **Vérifier l’IP et le DNS de la sortie** (menu d’une sortie) affiche l’adresse vue par les sites via cette sortie, avec son pays et son réseau, et les serveurs DNS qui résolvent les noms pour elle (avec le service bash.ws). Un avertissement apparaît si les serveurs DNS sont dans un autre pays.
 
 **Surveiller les sorties** (Réglages > Valeurs par défaut) mesure toutes les quelques minutes les sorties des cartes actives. Quand l’une échoue deux fois de suite, une notification et une ligne du journal le signalent, et de nouveau quand elle répond.

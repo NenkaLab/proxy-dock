@@ -1657,5 +1657,11 @@
  "This month": "Ce mois-ci",
  "Average throughput (last hour, a minute each)": "Débit moyen (dernière heure, par minute)",
  "Average throughput (last 24 hours, an hour each)": "Débit moyen (dernières 24 heures, par heure)",
- "Average throughput (last 30 days, a day each)": "Débit moyen (30 derniers jours, par jour)"
+ "Average throughput (last 30 days, a day each)": "Débit moyen (30 derniers jours, par jour)",
+ "Filter (site, program, card, exit…)": "Filtre (site, programme, carte, sortie…)",
+ "Close shown": "Fermer celles affichées",
+ "Close the connection": "Fermer la connexion",
+ "No open connections": "Aucune connexion ouverte",
+ "Nothing matches the filter": "Rien ne correspond au filtre",
+ "{n} of {total} open · ↓ {down}/s ↑ {up}/s": "{n} sur {total} ouvertes · ↓ {down}/s ↑ {up}/s"
 }
