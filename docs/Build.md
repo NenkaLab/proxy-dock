@@ -55,6 +55,19 @@ libxkbcommon-dev libwayland-dev libgtk-3-dev libayatana-appindicator3-dev libxdo
 The Windows installer installs for the current user (no administrator needed), over a 2.x install, and keeps the
 settings in `%APPDATA%\ProxyDock`.
 
+## Cleaning native/target
+
+```powershell
+python tools\clean_target.py --dry-run   # what would go
+python tools\clean_target.py             # delete (--days N keeps N days of this workspace's builds; 1)
+```
+
+`native/target` grows by tens of GB: rustc's incremental cache and one `build/<crate>/<hash>/` folder per change
+of options for this workspace's own crates, which `cargo sweep` does not see. The script deletes, in every profile
+folder (`debug`, `release`, `<triple>/<profile>`), `incremental/` and the builds of `proxydock` and
+`proxydock-core` older than `--days` (the newest of each always stays). Outside crates' builds stay. Stop cargo
+first (builds, tests, rust-analyzer): files in use are left and reported. The next debug build is slower once.
+
 ## Direct line (VM images and checks)
 
 ```powershell
