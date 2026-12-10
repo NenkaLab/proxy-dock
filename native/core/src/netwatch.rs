@@ -116,6 +116,7 @@ pub fn current() -> NetNow {
 }
 
 /// the value of the first line "key : value" (key trimmed, exactly `key`)
+#[cfg(any(windows, test))]
 fn field(text: &str, key: &str) -> Option<String> {
     text.lines().find_map(|l| {
         let (k, v) = l.split_once(':')?;
