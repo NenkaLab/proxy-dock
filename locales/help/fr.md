@@ -252,6 +252,8 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 **Mesurer le débit de téléchargement** (menu clic droit d’une sortie) télécharge un gros fichier par cette sortie pendant 10 secondes au plus et affiche le débit dans le badge, par ex. `↓ 85 Mbps`. Une seule mesure à la fois. L’adresse du fichier est dans les Réglages (vide = test de débit de Cloudflare).
 
+- **Abonnement pour les autres appareils** (Réglages → Valeurs par défaut) : les téléphones et autres PC du réseau ajoutent une adresse comme abonnement et reçoivent les cartes serveur en cours qu’ils peuvent joindre (Shadowsocks, Hysteria2, SOCKS5, HTTP), en liens de partage ou, avec `/clash` à la fin, en fichier Clash. Gardez l’adresse privée : elle contient les mots de passe.
+
 **Vérifier l’IP et le DNS de la sortie** (menu d’une sortie) affiche l’adresse vue par les sites via cette sortie, avec son pays et son réseau, et les serveurs DNS qui résolvent les noms pour elle (avec le service bash.ws). Un avertissement apparaît si les serveurs DNS sont dans un autre pays.
 
 **Surveiller les sorties** (Réglages > Valeurs par défaut) mesure toutes les quelques minutes les sorties des cartes actives. Quand l’une échoue deux fois de suite, une notification et une ligne du journal le signalent, et de nouveau quand elle répond.

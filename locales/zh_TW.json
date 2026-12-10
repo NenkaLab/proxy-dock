@@ -1658,5 +1658,10 @@
  "Not a member of this group: {value}": "不是此群組的成員：{value}",
  "Started by its schedule": "依排程啟動",
  "by its schedule": "依排程",
- "from the command line": "來自命令列"
+ "from the command line": "來自命令列",
+ "Subscription for other devices": "供其他裝置訂閱",
+ "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end). The number is the port": "網路中的手機或其他電腦把這個位址加入為訂閱後，即可取得可連線的執行中伺服器卡片（分享連結；結尾加 /clash 為 Clash 檔案）。數字是連接埠",
+ "Subscription address (keep it private: it gives the passwords)": "訂閱位址（包含密碼，請勿外流）",
+ "Subscription for other devices: {url}": "供其他裝置訂閱：{url}",
+ "The subscription could not open its port": "無法開啟訂閱連接埠"
 }

@@ -349,6 +349,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         speed: HashMap::new(),
         speed_busy: None,
         next_watch: Instant::now() + WATCH_FIRST,
+        subserve: None,
         // (the minute before now: what is due this minute still happens)
         sched_last: {
             let (wd, m) = proxydock_core::log::local_clock();
@@ -374,6 +375,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         undo_quiet: false,
     };
     c.load();
+    c.apply_subserve();
     crate::ctl::publish(&c.config_path, port, &token);
     std::thread::Builder::new().name("controller".into()).spawn(move || c.run(rx))?;
     Ok(Handle { tx, port, token, cards, glob: shared_glob, pc, quick })
@@ -478,6 +480,8 @@ struct Controller {
     speed_busy: Option<String>,
     /// exit watch: when it measures next, the exits it measures now, and each exit's (answering, failures in a row)
     next_watch: Instant,
+    /// the subscription for other devices while it is on
+    subserve: Option<proxydock_core::subserve::Server>,
     /// the last minute the schedules were checked for (weekday, minute of the day)
     sched_last: (u32, u32),
     watch_pending: std::collections::HashSet<String>,
@@ -683,7 +687,8 @@ impl Controller {
                 "allowed_domains": domains.join(", "), "block_private": g["block_private"], "timeout": g["timeout"],
                 "log_connections": g["log_connections"], "log_close": g["log_close"],
                 "dns_server": config::dns_list_text(g["dns_server"].as_str().unwrap_or(""), &g["dns_extra"]),
-                "dns_via_outbound": g["dns_via_outbound"], "speed_test_url": g["speed_test_url"], "watch_exits": g["watch_exits"], "watch_minutes": g["watch_minutes"], "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
+                "dns_via_outbound": g["dns_via_outbound"], "speed_test_url": g["speed_test_url"], "watch_exits": g["watch_exits"], "watch_minutes": g["watch_minutes"],
+                "sub_serve": g["sub_serve"], "sub_serve_port": g["sub_serve_port"], "sub_serve_url": self.subserve_url(), "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
                 "language": index(&codes, &g["language"]), "tech_terms": g["tech_terms"], "theme": index(&config::THEMES, &g["theme"]), "ui_scale": scale,
                 "theme_color": g["theme_color"],
                 "log_font_size": g["log_font_size"], "close_exits": g["close_exits"], "flow_fins": g["flow_fins"], "singbox_latest": g["singbox_latest"],
@@ -1469,8 +1474,13 @@ impl Controller {
             "settings_backup_prune",
             "settings_backup_plain",
             "watch_exits",
+            "sub_serve",
         ] {
             g.insert(k.into(), json!(vals[k] == json!(true)));
+        }
+        // (a secret for the subscription's address the first time it is turned on; kept after that)
+        if vals["sub_serve"] == json!(true) && self.glob["sub_serve_secret"].as_str().unwrap_or("").is_empty() {
+            g.insert("sub_serve_secret".into(), json!(proxydock_core::util::random_hex(12)));
         }
         for k in ["log_dir", "log_backup_dir", "settings_backup_dir"] {
             g.insert(k.into(), json!(proxydock_core::py::strip(vals[k].as_str().unwrap_or(""))));
@@ -1478,7 +1488,9 @@ impl Controller {
         g.insert("log_backup_unit".into(), json!(pick(&config::BACKUP_UNITS, "log_backup_unit")));
         g.insert("settings_backup_unit".into(), json!(pick(&config::BACKUP_UNITS, "settings_backup_unit")));
         g.insert("settings_backup_every".into(), json!(pick(&config::BACKUP_EVERY, "settings_backup_every")));
-        for k in ["timeout", "log_font_size", "log_backup_keep", "settings_backup_keep", "watch_minutes"] {
+        for k in
+            ["timeout", "log_font_size", "log_backup_keep", "settings_backup_keep", "watch_minutes", "sub_serve_port"]
+        {
             if let Some(n) = vals[k].as_i64() {
                 g.insert(k.into(), json!(n));
             }
@@ -1515,6 +1527,7 @@ impl Controller {
         }
         let to_file = self.glob["log_to_file"] == json!(true);
         self.apply_file_logging(to_file);
+        self.apply_subserve();
         let mut pending = vec![];
         if self.glob["ui_scale"] != old["ui_scale"] {
             pending.push(tr("App scale"));
@@ -2459,6 +2472,7 @@ impl Controller {
         graph::clean_fills(&mut self.graph);
         graph::clean_relay_ui(&mut self.graph);
         self.rebuild();
+        self.update_subserve();
         let mut alive = std::collections::HashSet::new();
         for p in self.proxies.clone() {
             let id = p["id"].as_str().unwrap_or("").to_string();
@@ -3666,7 +3680,10 @@ impl Controller {
     fn run(mut self, rx: Receiver<Msg>) {
         while let Ok(m) = rx.recv() {
             match m {
-                Msg::Status(id, st) => self.on_status(&id, st),
+                Msg::Status(id, st) => {
+                    self.on_status(&id, st);
+                    self.update_subserve();
+                }
                 Msg::Log(e) => self.add_log(e),
                 Msg::Client(n, s) => self.on_client(n, s),
                 Msg::Command(n, v) => {
@@ -4477,8 +4494,70 @@ impl Controller {
         }
     }
 
+    /// the subscription's address ("" while it is off or could not open)
+    fn subserve_url(&self) -> String {
+        match &self.subserve {
+            Some(s) => format!(
+                "http://{}/{}",
+                proxydock_core::net::host_port(&proxydock_core::wg::local_lan_ip(), s.port as i64),
+                self.glob["sub_serve_secret"].as_str().unwrap_or("")
+            ),
+            None => String::new(),
+        }
+    }
+
+    /// The subscription server as the settings say: opened, moved to another port, or closed
+    fn apply_subserve(&mut self) {
+        let want = (self.glob["sub_serve"] == json!(true))
+            .then(|| self.glob["sub_serve_port"].as_u64().unwrap_or(8891) as u16);
+        if self.subserve.as_ref().map(|s| s.port) == want {
+            self.update_subserve();
+            return;
+        }
+        self.subserve = None;
+        let Some(port) = want else { return };
+        // (every address, so other devices reach it; the tests keep it on this PC)
+        let ip = self.glob["sub_serve_host"].as_str().and_then(|h| h.parse().ok()).unwrap_or([0, 0, 0, 0].into());
+        match proxydock_core::subserve::Server::start(ip, port) {
+            Ok(s) => {
+                self.subserve = Some(s);
+                self.update_subserve();
+                self.app_log(
+                    Level::Setting,
+                    &tr("Subscription for other devices: {url}").replace("{url}", &self.subserve_url()),
+                );
+            }
+            Err(e) => {
+                let msg = format!(
+                    "{}: {}",
+                    tr("The subscription could not open its port"),
+                    proxydock_core::probe::describe_error(&e)
+                );
+                self.app_log(Level::Warn, &msg);
+                (self.hooks.notify)(&msg);
+            }
+        }
+    }
+
+    /// what the subscription hands out: the running cards other devices can use
+    fn update_subserve(&mut self) {
+        let Some(srv) = &self.subserve else { return };
+        let running: Vec<Value> = self
+            .proxies
+            .iter()
+            .filter(|p| matches!(self.manager.state(p["id"].as_str().unwrap_or("")), State::Running))
+            .cloned()
+            .collect();
+        let lan = proxydock_core::wg::local_lan_ip();
+        let mut c = srv.content.lock().unwrap_or_else(|e| e.into_inner());
+        c.secret = self.glob["sub_serve_secret"].as_str().unwrap_or("").to_string();
+        c.links = proxydock_core::subserve::links(&running, &lan);
+        c.clash = proxydock_core::subserve::clash(&running, &lan);
+    }
+
     fn on_tick(&mut self) {
         self.run_schedules();
+
         let now = Instant::now();
         if now >= self.next_sub_check {
             self.next_sub_check = now + SUB_EVERY;

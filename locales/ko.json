@@ -1688,5 +1688,10 @@
  "Not a member of this group: {value}": "이 그룹의 멤버가 아닙니다: {value}",
  "Started by its schedule": "스케줄에 따라 시작함",
  "by its schedule": "스케줄에 따라",
- "from the command line": "명령줄에서"
+ "from the command line": "명령줄에서",
+ "Subscription for other devices": "다른 기기용 구독",
+ "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end). The number is the port": "네트워크의 휴대폰이나 다른 PC가 주소 하나를 구독으로 추가하면, 접속할 수 있는 실행 중인 서버 카드를 받습니다(공유 링크, 끝에 /clash를 붙이면 Clash 파일). 숫자는 포트입니다",
+ "Subscription address (keep it private: it gives the passwords)": "구독 주소(비밀번호가 담기니 남에게 알리지 마세요)",
+ "Subscription for other devices: {url}": "다른 기기용 구독: {url}",
+ "The subscription could not open its port": "구독 포트를 열 수 없습니다"
 }

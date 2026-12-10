@@ -252,6 +252,8 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 **Test download speed** (an exit's right-click menu) downloads a large file through that exit for up to 10 seconds and shows the speed in the badge, e.g. `↓ 85 Mbps`. One test runs at a time. The file's address is in Settings (empty = Cloudflare's speed test).
 
+- **Subscription for other devices** (Settings → Proxy defaults): phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (Shadowsocks, Hysteria2, SOCKS5, HTTP), as share links or, with `/clash` at the end, a Clash file. Keep the address private: it carries the passwords.
+
 **Check exit IP and DNS** (an exit's menu) shows the address sites see through that exit, with its country and network, and the DNS servers that look names up for it (with the bash.ws service). A warning appears when the DNS servers are in another country.
 
 **Watch exits** (Settings > Proxy defaults) measures the exits of running cards every few minutes. When one fails twice in a row, a notification and a log line say so, and again when it answers.

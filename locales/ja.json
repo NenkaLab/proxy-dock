@@ -1631,5 +1631,10 @@
  "Not a member of this group: {value}": "このグループのメンバーではありません: {value}",
  "Started by its schedule": "スケジュールにより開始しました",
  "by its schedule": "スケジュールにより",
- "from the command line": "コマンドラインから"
+ "from the command line": "コマンドラインから",
+ "Subscription for other devices": "ほかの端末用の購読",
+ "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end). The number is the port": "ネットワーク上のスマホやほかの PC がこのアドレスを購読として追加すると、接続できる実行中のサーバーカードを受け取れます（共有リンク、末尾に /clash で Clash ファイル）。数字はポートです",
+ "Subscription address (keep it private: it gives the passwords)": "購読アドレス（パスワードが含まれるので他人に教えないでください）",
+ "Subscription for other devices: {url}": "ほかの端末用の購読: {url}",
+ "The subscription could not open its port": "購読のポートを開けません"
 }

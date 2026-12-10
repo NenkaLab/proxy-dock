@@ -2,6 +2,8 @@
 // PROXYDOCK_IPC="<port> <token>"; it draws what the core sends and sends the user's commands back. Closing the
 // window ends this process; the cards keep running in the core.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// (the settings message is one large json! literal)
+#![recursion_limit = "256"]
 
 use proxydock::ipc;
 use proxydock_core::form::CAPTION;
@@ -3005,6 +3007,9 @@ fn show_settings(app: &App, v: &Value) {
     st.set_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
     st.set_watch(b("watch_exits"));
     st.set_watchmin(i("watch_minutes"));
+    st.set_subserve(b("sub_serve"));
+    st.set_subport(i("sub_serve_port"));
+    st.set_suburl(vals["sub_serve_url"].as_str().unwrap_or("").into());
     st.set_logfile(b("log_to_file"));
     st.set_logmask(b("log_mask"));
     st.set_language(i("language"));
@@ -3025,6 +3030,8 @@ fn show_settings(app: &App, v: &Value) {
     st.set_saved_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
     st.set_saved_watch(b("watch_exits"));
     st.set_saved_watchmin(i("watch_minutes"));
+    st.set_saved_subserve(b("sub_serve"));
+    st.set_saved_subport(i("sub_serve_port"));
     st.set_saved_logfile(b("log_to_file"));
     st.set_saved_logmask(b("log_mask"));
     st.set_saved_language(i("language"));
@@ -3277,6 +3284,13 @@ fn settings_text() -> SettingsText {
             "Every few minutes (the number, in minutes) the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so",
         ),
         watch_minutes: t("Minutes between checks"),
+        subserve: t("Subscription for other devices"),
+        subserve_desc: t(
+            "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end). The number is the port",
+        ),
+        subserve_port: t("Port"),
+        subserve_url: t("Subscription address (keep it private: it gives the passwords)"),
+        copy: t("Copy"),
         engine: t("Proxy engine"),
         latest: t(latest::SETTING_LABEL),
         latest_badge: t(latest::SETTING_BADGE),
@@ -5373,7 +5387,7 @@ fn main() -> Result<(), slint::PlatformError> {
             send(json!({"cmd": "settings_save", "values": {
                 "allowed_domains": st.get_allowed().as_str(), "block_private": st.get_private(), "timeout": st.get_timeout(),
                 "log_connections": st.get_logconn(), "log_close": st.get_logclose(), "dns_server": st.get_dns().as_str(),
-                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
+                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
                 "theme": st.get_theme(), "ui_scale": st.get_scale(), "log_font_size": st.get_logsize(),
                 "close_exits": st.get_close(), "flow_fins": st.get_fins(), "singbox_latest": st.get_latest(), "run_as_admin": st.get_admin(), "check_updates": st.get_check_updates(),
                 "text_size": st.get_text_size(), "theme_color": st.get_theme_color().as_str(),
@@ -5390,6 +5404,16 @@ fn main() -> Result<(), slint::PlatformError> {
         });
         // "Delete log files": the question box first
         let weak = app.as_weak();
+        {
+            let weak = app.as_weak();
+            st.on_copy_text(move |t| {
+                if set_clipboard_text(&t)
+                    && let Some(a) = weak.upgrade()
+                {
+                    show_toast(&a, &tr("Copied"), true, 2.0);
+                }
+            });
+        }
         st.on_delete_logs(move || {
             let Some(a) = weak.upgrade() else { return };
             CONFIRM.with(|c| *c.borrow_mut() = Some(json!({"cmd": "log_files_delete"})));

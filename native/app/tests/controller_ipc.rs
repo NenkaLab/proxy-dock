@@ -1522,3 +1522,37 @@ fn command_line_control() {
     assert_eq!(run(&["status"]).0, 3);
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// the subscription for other devices: its address in the settings, answering under its secret only
+#[test]
+fn subscription_for_other_devices() {
+    use std::io::{Read, Write};
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-subs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let port = free_port();
+    let settings = json!({"version": 3,
+        "global": {"sub_serve": true, "sub_serve_port": port, "sub_serve_secret": "s3cret", "sub_serve_host": "127.0.0.1"},
+        "graph": {}});
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (_w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let url = hello["settings"]["values"]["sub_serve_url"].as_str().unwrap().to_string();
+    assert!(url.ends_with(&format!(":{port}/s3cret")), "{url}");
+    let get = |p: &str| {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(s, "GET {p} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+        let mut out = String::new();
+        let _ = s.read_to_string(&mut out);
+        out
+    };
+    assert!(get("/s3cret").starts_with("HTTP/1.1 200"));
+    assert!(get("/s3cret/clash").contains("proxies: []"));
+    assert!(get("/other").starts_with("HTTP/1.1 404"));
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

@@ -252,6 +252,8 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 **Download-Geschwindigkeit messen** (Rechtsklickmenü eines Ausgangs) lädt bis zu 10 Sekunden eine große Datei über diesen Ausgang und zeigt die Geschwindigkeit im Abzeichen, z. B. `↓ 85 Mbps`. Es läuft immer nur eine Messung. Die Adresse der Datei steht in den Einstellungen (leer = Cloudflares Geschwindigkeitstest).
 
+- **Abonnement für andere Geräte** (Einstellungen → Proxy-Standards): Handys und andere PCs im Netz fügen eine Adresse als Abonnement hinzu und erhalten die laufenden Serverkarten, die sie erreichen (Shadowsocks, Hysteria2, SOCKS5, HTTP), als Freigabelinks oder mit `/clash` am Ende als Clash-Datei. Die Adresse geheim halten: sie enthält die Passwörter.
+
 **Ausgangs-IP und DNS prüfen** (Menü eines Ausgangs) zeigt die Adresse, die Seiten über diesen Ausgang sehen, mit Land und Netz, und die DNS-Server, die dafür Namen nachschlagen (über den Dienst bash.ws). Liegen die DNS-Server in einem anderen Land, erscheint eine Warnung.
 
 **Ausgänge überwachen** (Einstellungen > Proxy-Standards) misst alle paar Minuten die Ausgänge laufender Karten. Scheitert einer zweimal hintereinander, melden das eine Benachrichtigung und eine Logzeile, ebenso wenn er wieder antwortet.

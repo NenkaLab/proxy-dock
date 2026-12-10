@@ -1,6 +1,9 @@
 //! Shared by proxydock.exe (tray + core) and proxydock-ui.exe (window): the line-JSON connection between them,
 //! and the controller that runs in the core process.
 
+// (the settings message is one large json! literal)
+#![recursion_limit = "256"]
+
 pub mod canvas;
 pub mod colorpick;
 pub mod controller;

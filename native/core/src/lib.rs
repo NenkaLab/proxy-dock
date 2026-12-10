@@ -33,6 +33,7 @@ pub mod secret;
 pub mod singbox;
 pub mod snippets;
 pub mod subscription;
+pub mod subserve;
 pub mod sync;
 pub mod theme;
 pub mod tls;

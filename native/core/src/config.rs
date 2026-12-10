@@ -87,6 +87,8 @@ pub fn global_defaults() -> Map<String, Value> {
         "speed_test_url": "",
         // measure the exits every few minutes and say when one stops or starts answering again
         "watch_exits": false, "watch_minutes": 5,
+        // a subscription for other devices (subserve.rs): on, its port, the secret in its address
+        "sub_serve": false, "sub_serve_port": 8891, "sub_serve_secret": "", "sub_serve_host": "0.0.0.0",
         "check_updates": true, "update_checked": 0,
         // global hotkeys ("Ctrl+Alt+P"; "" = none): ProxyDock's switch, one IF switch, the next member of one group
         "hotkey_app": "", "hotkey_switch": "", "hotkey_switch_id": "", "hotkey_group": "", "hotkey_group_id": "",
@@ -267,6 +269,13 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
     }
     let wm = g["watch_minutes"].as_i64().unwrap_or(5).clamp(1, 1440);
     g.insert("watch_minutes".into(), json!(wm));
+    let sp = g["sub_serve_port"].as_i64().unwrap_or(8891).clamp(1, 65535);
+    g.insert("sub_serve_port".into(), json!(sp));
+    let secret: String = s(&g, "sub_serve_secret").chars().filter(char::is_ascii_alphanumeric).collect();
+    g.insert("sub_serve_secret".into(), json!(secret));
+    if s(&g, "sub_serve_host").parse::<std::net::IpAddr>().is_err() {
+        g.insert("sub_serve_host".into(), json!("0.0.0.0"));
+    }
     let su = s(&g, "speed_test_url");
     if !su.is_empty() && !(su.starts_with("https://") || su.starts_with("http://")) {
         g.insert("speed_test_url".into(), json!(""));

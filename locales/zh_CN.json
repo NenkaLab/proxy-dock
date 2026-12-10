@@ -1502,5 +1502,10 @@
  "Not a member of this group: {value}": "不是此分组的成员：{value}",
  "Started by its schedule": "按计划启动",
  "by its schedule": "按计划",
- "from the command line": "来自命令行"
+ "from the command line": "来自命令行",
+ "Subscription for other devices": "供其他设备订阅",
+ "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end). The number is the port": "网络中的手机或其他电脑把这个地址添加为订阅后，即可获得可连接的正在运行的服务器卡片（分享链接；末尾加 /clash 为 Clash 文件）。数字是端口",
+ "Subscription address (keep it private: it gives the passwords)": "订阅地址（包含密码，请勿外传）",
+ "Subscription for other devices: {url}": "供其他设备订阅：{url}",
+ "The subscription could not open its port": "无法打开订阅端口"
 }

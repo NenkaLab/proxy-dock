@@ -1661,5 +1661,10 @@
  "Not a member of this group: {value}": "No es miembro de este grupo: {value}",
  "Started by its schedule": "Iniciado por su programación",
  "by its schedule": "por su programación",
- "from the command line": "desde la línea de comandos"
+ "from the command line": "desde la línea de comandos",
+ "Subscription for other devices": "Suscripción para otros dispositivos",
+ "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end). The number is the port": "Los teléfonos y otros PC de la red añaden una dirección como suscripción y reciben las tarjetas servidor en ejecución que pueden alcanzar (enlaces para compartir, o un archivo Clash con /clash al final). El número es el puerto",
+ "Subscription address (keep it private: it gives the passwords)": "Dirección de la suscripción (mantenla privada: incluye las contraseñas)",
+ "Subscription for other devices: {url}": "Suscripción para otros dispositivos: {url}",
+ "The subscription could not open its port": "La suscripción no pudo abrir su puerto"
 }
