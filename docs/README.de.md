@@ -27,14 +27,20 @@ z. B. ein Shadowsocks-Server) verbunden; jede Karte lässt sich ein- und ausscha
 
 ## Funktionen
 
-- **Blöcke auf einer Arbeitsfläche verbinden**: Eingänge (SOCKS5, HTTP, Shadowsocks- / Hysteria2- / WireGuard-Server,
-  TUN, ...) mit Ausgängen (Direkt, vorgelagerter Proxy, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC,
+- **Blöcke auf einer Arbeitsfläche verbinden**: Eingänge (SOCKS5, HTTP, Mixed, Shadowsocks- / Hysteria2- / WireGuard- / VLESS- / VMess- / Trojan- / TUIC- / AnyTLS-Server,
+  TUN, ...) mit Ausgängen (Direkt, vorgelagerter Proxy, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, SSH,
   Abonnements)
-- **Routing**: Verkehr nach Domain, IP, Programm oder Land aufteilen; ein IF-Schalter dient als Kill-Switch; Gruppen
+- **Routing**: Verkehr nach Domain, IP, Programm, Land, Regelliste, Client-IP oder der Karte, über die er hereinkam, aufteilen und eine Adresse im Regeltester ausprobieren; ein IF-Schalter dient als Kill-Switch; Gruppen
   nehmen den schnellsten Server oder wechseln bei Ausfall
 - **Ketten**: einen Ausgang über einen anderen schicken, oder über Tailscale, eine VPN-App oder WLAN
 - **Systemproxy**: eine Karte, solange sie läuft, als Windows-Systemproxy verwenden
-- **Alltagswerkzeuge**: Teilen-Links, Verbindungstests, Protokolle und Live-Statistik, 8 Sprachen, Tray, ein Fenster, das im Vordergrund bleiben oder durchsichtig sein kann
+- **Alltagswerkzeuge**: Teilen-Links, Verbindungstests, Protokolle und Live-Statistik, aktive Verbindungen, Verbrauch über die Zeit mit Monatsgrenzen, Geschwindigkeit / IP / DNS eines Ausgangs prüfen, Notizen, Suche und Minikarte auf der Arbeitsfläche, 8 Sprachen, Tray, ein Fenster, das im Vordergrund bleiben oder durchsichtig sein kann
+- **Automatisierung**: Zeitpläne für Karten, Schalter und Gruppen; Profile, die mit dem Netzwerk wechseln, in dem
+  du bist; globale Tastenkürzel; eine Kommandozeile (`proxydock-ctl`)
+- **Andere Geräte**: Teilen-Links und QR-Codes, eine Abo-Adresse, eine PAC-Datei und ein Web-Dashboard, um die
+  Karten vom Handy aus zu steuern
+- **Importieren und wiederverwenden**: eine ganze Clash- oder sing-box-Konfiguration wird zu Blöcken; Blöcke als
+  Snippet speichern und wieder einfügen
 - **Sicherungen**: die Einstellungen und die Protokolle nach Zeitplan gesichert (Protokolle als ein tar.xz pro Tag), aufbewahrt so
   viele Tage, Monate oder Jahre, wie du wählst
 - **Direktleitung**: ausgewählte Blöcke gehen direkt über eine Netzwerkkarte hinaus, an einem VPN, einem TUN oder
@@ -74,11 +80,13 @@ Release: [TESTING.md](../TESTING.md) (Koreanisch).
 - macOS und Linux werden automatisch gebaut und getestet, aber noch nicht auf echten Rechnern ausprobiert.
 - macOS / Linux: keine Regel, die andere PCs sperrt (die Firewall des Systems verwenden), kein „Als Administrator
   ausführen“ beim Start (eine TUN-Karte fragt beim Start nach dem Passwort), das Farbprofil des Monitors wird nicht
-  gelesen (sRGB angenommen), Passwörter in den Einstellungen werden nicht verschlüsselt (wie in 2.x), und die
+  gelesen (sRGB angenommen), und die
   Zurück-/Vor-Tasten der Maus navigieren nicht.
 - Linux: der Systemproxy (PC-Block) wird nur unter GNOME und KDE gesetzt; Benachrichtigungen brauchen `notify-send`.
 - TUN wurde noch nicht in echten Umgebungen ausprobiert.
 - SOCKS4 hat kein Passwort: nur auf diesem PC verwenden.
+- Server-Karten für VLESS, VMess, Trojan, TUIC und AnyTLS haben keinen WebSocket- oder gRPC-Transport.
+- Globale Tastenkürzel gehen unter Linux nur mit X11, nicht mit Wayland.
 - Direktleitung: unter Windows braucht sie Hyper-V (Pro, Enterprise oder Education) und Administratorrechte; jede
   VM erscheint im Router als neues Gerät (eigene MAC- und IP-Adresse), und ein Anbieter, der nur eine Adresse pro
   Anschluss vergibt, gibt ihr womöglich keine. Ihr Verkehr zeigt deine echte IP-Adresse und kein VPN schützt ihn:

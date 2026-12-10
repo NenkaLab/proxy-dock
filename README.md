@@ -27,14 +27,19 @@ turn each card on or off.
 
 ## Features
 
-- **Link blocks on a canvas**: inbounds (SOCKS5, HTTP, Shadowsocks / Hysteria2 / WireGuard server, TUN, ...) to
-  outbounds (Direct, upstream proxy, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, subscriptions)
-- **Routing**: send traffic by domain, IP, program or country; an IF switch works as a kill switch; groups use the
+- **Link blocks on a canvas**: inbounds (SOCKS5, HTTP, Mixed, Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS server, TUN, ...) to
+  outbounds (Direct, upstream proxy, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, SSH, subscriptions)
+- **Routing**: send traffic by domain, IP, program, country, rule list, client IP or the card it came in on, and try an address in the rule tester; an IF switch works as a kill switch; groups use the
   fastest server or fail over
 - **Chains**: send one outbound through another, or through Tailscale, a VPN app or Wi-Fi
 - **System proxy**: use a card as the Windows system proxy while it runs
-- **Everyday tools**: share links, connection tests, logs and live statistics, 8 languages, tray, a window that
+- **Everyday tools**: share links, connection tests, logs and live statistics, live connections, usage over time with monthly limits, an exit's speed / IP / DNS check, canvas notes, search and a minimap, 8 languages, tray, a window that
   can stay on top or be see-through
+- **Automation**: schedules for cards, switches and groups; profiles, switched by the network you are on; global
+  hotkeys; a command line (`proxydock-ctl`)
+- **Other devices**: share links and QR codes, a subscription address, a PAC file, and a web dashboard to control
+  the cards from a phone
+- **Import and reuse**: a whole Clash or sing-box config becomes blocks; save blocks as a snippet and insert it again
 - **Backups**: the settings and the logs backed up on a schedule (logs as one tar.xz a day), kept for as many
   days, months or years as you choose
 - **Direct line**: chosen blocks go straight out through a network card, past a VPN, a TUN or any app that
@@ -74,10 +79,12 @@ release: [TESTING.md](TESTING.md).
 - macOS and Linux are built and tested automatically but not tried on real machines yet.
 - macOS / Linux: no rule that blocks other PCs (use the system's firewall), no "Run as administrator" at start (a
   TUN card asks for the password when it starts), the monitor's colour profile is not read (sRGB is assumed),
-  passwords in the settings are not encrypted (as in 2.x), and the mouse's back / forward buttons do not go back.
+  and the mouse's back / forward buttons do not go back.
 - Linux: the system proxy (PC block) is set for GNOME and KDE only; notifications need `notify-send`.
 - TUN has not been tried on real setups yet.
 - SOCKS4 has no password: use it only on this PC.
+- Server cards for VLESS, VMess, Trojan, TUIC and AnyTLS have no WebSocket or gRPC transport.
+- Global hotkeys on Linux work on X11 only, not Wayland.
 - Direct line: on Windows it needs Hyper-V (Pro, Enterprise or Education) and administrator permission; each VM
   shows up on your router as a new device (its own MAC and IP address), and a provider that gives one address per
   line may not give it one. Its traffic shows your real IP address and no VPN protects it: you are responsible for

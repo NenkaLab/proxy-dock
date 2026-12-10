@@ -26,12 +26,15 @@
 
 ## 功能
 
-- **在畫布上連接區塊**：把入站（SOCKS5、HTTP、Shadowsocks / Hysteria2 / WireGuard 伺服器、TUN 等）
-  連到出站（直連、上游代理、Shadowsocks、Hysteria2、Hysteria、WireGuard、VLESS、VMess、Trojan、AnyTLS、TUIC、訂閱）
-- **路由**：依網域、IP、程式或國家分流；IF 開關可當作斷網保護（kill switch）；群組選用最快的伺服器或自動切換
+- **在畫布上連接區塊**：把入站（SOCKS5、HTTP、Mixed、Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS 伺服器、TUN 等）
+  連到出站（直連、上游代理、Shadowsocks、Hysteria2、Hysteria、WireGuard、VLESS、VMess、Trojan、AnyTLS、TUIC、SSH、訂閱）
+- **路由**：依網域、IP、程式、國家、規則清單、用戶端 IP 或流量進入的卡片分流，並可在規則測試中試一個位址；IF 開關可當作斷網保護（kill switch）；群組選用最快的伺服器或自動切換
 - **串接**：讓一個出站經過另一個出站，或經過 Tailscale、VPN 應用程式、Wi-Fi
 - **系統代理**：在卡片執行期間把它用作 Windows 系統代理
-- **常用工具**：分享連結、連線測試、記錄與即時統計、8 種語言、系統匣、可置頂或半透明的視窗
+- **常用工具**：分享連結、連線測試、記錄與即時統計、目前連線、依時間的用量與每月上限、出站的速度 / IP / DNS 檢查、畫布便箋、搜尋與小地圖、8 種語言、系統匣、可置頂或半透明的視窗
+- **自動化**：卡片、開關與群組的排程；隨所連網路切換的設定檔；全域快捷鍵；命令列（`proxydock-ctl`）
+- **其他裝置**：分享連結與 QR 碼、訂閱位址、PAC 檔案，以及在手機上控制卡片的網頁控制台
+- **匯入與重用**：把整份 Clash 或 sing-box 設定變成區塊；把區塊存成片段並再次插入
 - **備份**：依排程備份設定與記錄（記錄每天一個 tar.xz），依你選的天數、月數或年數保留
 - **線路直連**：讓選定的區塊直接從網路卡送出，繞過接管整台電腦網路的 VPN、TUN 或其他應用程式，不需它們的分流
   功能（Windows：小型 Hyper-V 虛擬機；Linux：網路命名空間；macOS：小型虛擬機，尚未測試）；附帶在虛擬機斷線時自動復原的看守與每台虛擬機的
@@ -66,10 +69,12 @@
 
 - macOS 與 Linux 已自動建置與測試，但還沒有在實機上試過。
 - macOS / Linux：沒有阻擋其他電腦的防火牆規則 (請用系統防火牆)，啟動時沒有「以系統管理員身分執行」(TUN 卡片啟動時會
-  詢問密碼)，不讀取螢幕色彩設定檔 (以 sRGB 處理)，設定中的密碼不加密 (與 2.x 相同)，滑鼠的上一頁/下一頁鍵不會返回。
+  詢問密碼)，不讀取螢幕色彩設定檔 (以 sRGB 處理)，滑鼠的上一頁/下一頁鍵不會返回。
 - Linux：系統代理 (PC 區塊) 只在 GNOME 與 KDE 上設定；通知需要 `notify-send`。
 - TUN 還沒有在真實環境中試過。
 - SOCKS4 沒有密碼，只在本機使用。
+- VLESS、VMess、Trojan、TUIC、AnyTLS 伺服器卡片不支援 WebSocket 或 gRPC 傳輸。
+- Linux 上的全域快捷鍵只在 X11 下可用，不支援 Wayland。
 - 線路直連：在 Windows 上需要 Hyper-V（專業版、企業版或教育版）和系統管理員權限；每台虛擬機在路由器上顯示為新
   裝置（有自己的 MAC 和 IP 位址），如果服務商每條線路只分配一個位址，它可能取得不到位址。這些流量會暴露你的
   真實 IP 位址，不受任何 VPN 保護：使用責任由你承擔（應用程式在建立虛擬機前會徵求同意）。

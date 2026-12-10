@@ -27,14 +27,21 @@ p. ej. un servidor Shadowsocks), y cada tarjeta se enciende o se apaga.
 
 ## Funciones
 
-- **Unir bloques en un lienzo**: entradas (SOCKS5, HTTP, servidor Shadowsocks / Hysteria2 / WireGuard, TUN, ...)
-  con salidas (Directo, proxy superior, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, suscripciones)
-- **Enrutamiento**: repartir el tráfico por dominio, IP, programa o país; un interruptor IF sirve de kill switch; los
+- **Unir bloques en un lienzo**: entradas (SOCKS5, HTTP, Mixed, servidor Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS, TUN, ...)
+  con salidas (Directo, proxy superior, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, SSH, suscripciones)
+- **Enrutamiento**: repartir el tráfico por dominio, IP, programa, país, lista de reglas, IP del cliente o la tarjeta por la que entró, y probar una dirección en el probador de reglas; un interruptor IF sirve de kill switch; los
   grupos usan el servidor más rápido o cambian si uno falla
 - **Cadenas**: enviar una salida a través de otra, o a través de Tailscale, una app de VPN o el Wi-Fi
 - **Proxy del sistema**: usar una tarjeta como proxy del sistema de Windows mientras funciona
-- **Herramientas de uso diario**: enlaces para compartir, pruebas de conexión, registros y estadísticas en vivo,
-  8 idiomas, bandeja, una ventana que puede quedar encima o ser translúcida
+- **Herramientas de uso diario**: enlaces para compartir, pruebas de conexión, registros y estadísticas en vivo, conexiones activas,
+  consumo en el tiempo con límites mensuales, velocidad / IP / DNS de una salida, notas, búsqueda y minimapa en el
+  lienzo, 8 idiomas, bandeja, una ventana que puede quedar encima o ser translúcida
+- **Automatización**: horarios para tarjetas, interruptores y grupos; perfiles que cambian según la red en la que
+  estés; atajos de teclado globales; una línea de comandos (`proxydock-ctl`)
+- **Otros dispositivos**: enlaces para compartir y códigos QR, una dirección de suscripción, un archivo PAC y un panel
+  web para manejar las tarjetas desde el móvil
+- **Importar y reutilizar**: una configuración entera de Clash o sing-box se convierte en bloques; guarda bloques como
+  fragmento y vuelve a insertarlos
 - **Copias de seguridad**: los ajustes y los registros copiados según un horario (los registros en un tar.xz al día), conservados
   tantos días, meses o años como elijas
 - **Línea directa**: los bloques elegidos salen directamente por una tarjeta de red, saltándose una VPN, un TUN o
@@ -74,11 +81,13 @@ Comprobaciones antes de publicar: [TESTING.md](../TESTING.md) (en coreano).
 - macOS y Linux se compilan y prueban automáticamente, pero aún no se han probado en equipos reales.
 - macOS / Linux: no hay regla que bloquee otros PC (usa el cortafuegos del sistema), no hay «Ejecutar como
   administrador» al iniciar (una tarjeta TUN pide la contraseña al iniciarse), no se lee el perfil de color del monitor
-  (se supone sRGB), las contraseñas de los ajustes no se cifran (como en la 2.x) y los botones atrás / adelante del
+  (se supone sRGB) y los botones atrás / adelante del
   ratón no navegan.
 - Linux: el proxy del sistema (bloque PC) solo se configura en GNOME y KDE; las notificaciones necesitan `notify-send`.
 - TUN todavía no se ha probado en equipos reales.
 - SOCKS4 no tiene contraseña: úsalo solo en este PC.
+- Las tarjetas de servidor VLESS, VMess, Trojan, TUIC y AnyTLS no tienen transporte WebSocket ni gRPC.
+- Los atajos globales en Linux solo funcionan en X11, no en Wayland.
 - Línea directa: en Windows necesita Hyper-V (Pro, Enterprise o Education) y permisos de administrador; cada VM
   aparece en tu router como un dispositivo nuevo (sus propias direcciones MAC e IP), y un proveedor que da una sola
   dirección por línea puede no darle ninguna. Su tráfico muestra tu IP real y ninguna VPN lo protege: eres

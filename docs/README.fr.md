@@ -27,14 +27,20 @@ p. ex. un serveur Shadowsocks), et chaque carte s'allume ou s'éteint.
 
 ## Fonctions
 
-- **Relier des blocs sur un canevas** : entrées (SOCKS5, HTTP, serveur Shadowsocks / Hysteria2 / WireGuard, TUN, ...)
-  vers sorties (Direct, proxy amont, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, abonnements)
-- **Routage** : répartir le trafic par domaine, IP, programme ou pays ; un interrupteur IF sert de kill switch ; les
+- **Relier des blocs sur un canevas** : entrées (SOCKS5, HTTP, Mixed, serveur Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS, TUN, ...)
+  vers sorties (Direct, proxy amont, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, SSH, abonnements)
+- **Routage** : répartir le trafic par domaine, IP, programme, pays, liste de règles, IP du client ou carte d'entrée, et essayer une adresse dans le testeur de règles ; un interrupteur IF sert de kill switch ; les
   groupes prennent le serveur le plus rapide ou basculent en cas de panne
 - **Chaînes** : faire passer une sortie par une autre, ou par Tailscale, une appli VPN ou le Wi-Fi
 - **Proxy système** : utiliser une carte comme proxy système Windows tant qu'elle tourne
-- **Outils du quotidien** : liens de partage, tests de connexion, journaux et statistiques en direct, 8 langues,
+- **Outils du quotidien** : liens de partage, tests de connexion, journaux et statistiques en direct, connexions actives, consommation dans le temps avec limites mensuelles, vitesse / IP / DNS d'une sortie, notes, recherche et minicarte sur le canevas, 8 langues,
   zone de notification, une fenêtre qui peut rester au premier plan ou être transparente
+- **Automatisation** : horaires pour les cartes, interrupteurs et groupes ; profils qui changent selon le réseau où
+  vous êtes ; raccourcis clavier globaux ; une ligne de commande (`proxydock-ctl`)
+- **Autres appareils** : liens de partage et codes QR, une adresse d'abonnement, un fichier PAC et un tableau de bord
+  web pour piloter les cartes depuis un téléphone
+- **Importer et réutiliser** : une configuration Clash ou sing-box entière devient des blocs ; enregistrer des blocs
+  comme extrait et les réinsérer
 - **Sauvegardes** : les réglages et les journaux sauvegardés selon un calendrier (les journaux en un tar.xz par jour),
   conservés autant de jours, de mois ou d'années que vous le choisissez
 - **Ligne directe** : les blocs choisis sortent directement par une carte réseau, en passant outre un VPN, un TUN ou
@@ -75,11 +81,13 @@ Vérifications avant une version : [TESTING.md](../TESTING.md) (en coréen).
 - macOS et Linux sont compilés et testés automatiquement, mais pas encore essayés sur de vraies machines.
 - macOS / Linux : pas de règle qui bloque les autres PC (utilisez le pare-feu du système), pas d'« Exécuter en tant
   qu'administrateur » au démarrage (une carte TUN demande le mot de passe en démarrant), le profil colorimétrique de
-  l'écran n'est pas lu (sRGB supposé), les mots de passe des réglages ne sont pas chiffrés (comme en 2.x) et les
+  l'écran n'est pas lu (sRGB supposé) et les
   boutons précédent / suivant de la souris ne reviennent pas en arrière.
 - Linux : le proxy système (bloc PC) n'est réglé que sous GNOME et KDE ; les notifications ont besoin de `notify-send`.
 - TUN n'a pas encore été essayé en conditions réelles.
 - SOCKS4 n'a pas de mot de passe : ne l'utilisez que sur ce PC.
+- Les cartes serveur VLESS, VMess, Trojan, TUIC et AnyTLS n'ont pas de transport WebSocket ni gRPC.
+- Les raccourcis globaux sous Linux ne marchent qu'avec X11, pas avec Wayland.
 - Ligne directe : sous Windows elle demande Hyper-V (Pro, Entreprise ou Éducation) et les droits d'administrateur ;
   chaque VM apparaît sur votre routeur comme un nouvel appareil (ses propres adresses MAC et IP), et un fournisseur
   qui ne donne qu'une adresse par ligne risque de ne pas lui en donner. Son trafic montre votre vraie adresse IP et
