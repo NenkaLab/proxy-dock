@@ -270,6 +270,8 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 - **Ganze Konfiguration importieren** (Canvas-Menü → Clash- / sing-box-Konfiguration importieren... oder `proxydock-ctl import <Datei>`): Eine Clash-/mihomo-YAML oder sing-box-JSON wird zu Blöcken: Server, Proxy-Gruppen als Gruppen, Regeln als ein Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) und eine gestoppte Mixed-Karte auf ihrem Port. Was keinen Block hat (AND/OR-Regeln, Provider), steht im Protokoll.
 
+- **Server-Karten für andere Geräte**: VLESS (TLS oder REALITY, Vision-Flow), VMess, Trojan, TUIC und AnyTLS als Eingänge. Eine neue Karte erhält sofort UUID / Passwort (bei REALITY auch Schlüsselpaar und Short ID); bei TLS wird ein selbstsigniertes Zertifikat erzeugt, wenn keines angegeben ist. QR-Code, „Adresse kopieren“ und das Abo für andere Geräte liefern den passenden Freigabelink.
+
 **Ausgangs-IP und DNS prüfen** (Menü eines Ausgangs) zeigt die Adresse, die Seiten über diesen Ausgang sehen, mit Land und Netz, und die DNS-Server, die dafür Namen nachschlagen (über den Dienst bash.ws). Liegen die DNS-Server in einem anderen Land, erscheint eine Warnung.
 
 **Ausgänge überwachen** (Einstellungen > Proxy-Standards) misst alle paar Minuten die Ausgänge laufender Karten. Scheitert einer zweimal hintereinander, melden das eine Benachrichtigung und eine Logzeile, ebenso wenn er wieder antwortet.

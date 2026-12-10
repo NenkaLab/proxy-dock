@@ -408,6 +408,49 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
             }
             Ok(obj(d))
         }
+        "vless" | "vmess" | "trojan" | "tuic" | "anytls" => {
+            let mut d = base(t)?;
+            let uuid = || -> R<Value> { Ok(json!(strip(st(get(ib, "srv_uuid")?)))) };
+            let password = || -> R<Value> { Ok(get(ib, "srv_password")?.clone()) };
+            let sec = ib.get("srv_security").and_then(Value::as_str).unwrap_or("tls");
+            let user = match t {
+                "vless" => {
+                    let mut u = json!({"uuid": uuid()?});
+                    if let Some(f) = opt(ib, "srv_flow").filter(|_| sec != "none") {
+                        u["flow"] = f.clone();
+                    }
+                    u
+                }
+                "vmess" => json!({"uuid": uuid()?, "alterId": 0}),
+                "tuic" => json!({"uuid": uuid()?, "password": password()?}),
+                _ => json!({"password": password()?}),
+            };
+            d.push(("users", json!([user])));
+            if t == "tuic" {
+                d.push(("congestion_control", json!("bbr")));
+            }
+            if t == "vless" && sec == "reality" {
+                let hs = strip(st(get(ib, "reality_handshake")?));
+                let (h, p) = match hs.rsplit_once(':') {
+                    Some((h, p)) if p.parse::<u16>().is_ok() => (h.to_string(), p.parse::<u16>().unwrap()),
+                    _ => (hs.to_string(), 443),
+                };
+                d.push((
+                    "tls",
+                    json!({"enabled": true, "server_name": h, "reality": {"enabled": true,
+                        "handshake": {"server": h, "server_port": p},
+                        "private_key": strip(st(get(ib, "reality_private_key")?)),
+                        "short_id": [strip(st(get(ib, "reality_short_id")?))]}}),
+                ));
+            } else if crate::config::inbound_uses_cert(ib) {
+                let mut tl = cert_tls()?;
+                if t == "tuic" {
+                    tl["alpn"] = json!(["h3"]);
+                }
+                d.push(("tls", tl));
+            }
+            Ok(obj(d))
+        }
         _ => Err(BuildError::Unsupported(tr("Unsupported inbound type: {value}").replace("{value}", t))),
     }
 }

@@ -1593,5 +1593,22 @@
  "Not imported": "未导入",
  "{n} things were left out (see the log)": "有 {n} 项未导入（见日志）",
  "Import a Clash / sing-box config...": "导入 Clash / sing-box 配置...",
- "Configs (*.yaml *.yml *.json);;All files (*)": "配置文件 (*.yaml *.yml *.json);;所有文件 (*)"
+ "Configs (*.yaml *.yml *.json);;All files (*)": "配置文件 (*.yaml *.yml *.json);;所有文件 (*)",
+ "Protection": "保护方式",
+ "TLS: a certificate (below). REALITY: borrows a real site's handshake, no certificate needed. None: only inside another tunnel": "TLS：使用证书（见下）。REALITY：借用真实网站的握手，无需证书。无：只在其他隧道内使用",
+ "Clients log in with it": "客户端用它登录",
+ "Flow": "Flow",
+ "xtls-rprx-vision: less TLS-in-TLS fingerprinting. Clients need the same": "xtls-rprx-vision：减少 TLS 套 TLS 的特征。客户端需相同",
+ "Borrowed site": "借用的网站",
+ "A real HTTPS site (host:port) whose handshake the server shows to anyone else; clients use its name as their SNI": "对其他人展示这个真实 HTTPS 网站（主机:端口）的握手；客户端用它的名称作为 SNI",
+ "REALITY private key": "REALITY 私钥",
+ "REALITY public key": "REALITY 公钥",
+ "Clients need this one": "客户端需要这个",
+ "Short ID": "Short ID",
+ "0-16 hex digits; clients need the same": "0–16 位十六进制；客户端需相同",
+ "Server: the user UUID is not valid (click 'Generate')": "服务器：用户 UUID 无效（点击“生成”）",
+ "Server: enter a password (or click 'Generate')": "服务器：请输入密码（或点击“生成”）",
+ "REALITY: click 'Generate' for the key pair": "REALITY：点击“生成”创建密钥对",
+ "REALITY: the short ID is 0-16 hex digits, an even number of them": "REALITY：Short ID 为 0–16 位十六进制，且位数为偶数",
+ "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY：请输入借用握手的网站（例如 www.microsoft.com:443）"
 }

@@ -603,7 +603,7 @@ impl Worker {
                 self.log(Level::Warn, m, Some(proxy))
             })?
         };
-        let cert = if matches!(ib_type, "https" | "hysteria2") {
+        let cert = if crate::config::inbound_uses_cert(&proxy["inbound"]) {
             Some(crate::tls::server_cert_paths(proxy, &self.folders.cert_dir).map_err(|e| e.to_string())?)
         } else {
             None

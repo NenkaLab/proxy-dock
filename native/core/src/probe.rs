@@ -690,12 +690,12 @@ pub fn check_inbound(p: &Value, running: bool) -> (bool, String) {
     if running {
         return (true, tr("Running on {host_port}").replace("{host_port}", &crate::net::host_port(host, port)));
     }
-    let (ok, msg) = check_port(host, port.clamp(0, 65535) as u16, it == "hysteria2");
+    let (ok, msg) = check_port(host, port.clamp(0, 65535) as u16, matches!(it, "hysteria2" | "tuic"));
     if !ok {
         return (false, tr("Port {port}: {msg}").replace("{port}", &port.to_string()).replace("{msg}", &msg));
     }
     let cert = ib["tls_cert"].as_str().unwrap_or("");
-    if matches!(it, "https" | "hysteria2")
+    if crate::config::inbound_uses_cert(ib)
         && !cert.is_empty()
         && let Err(e) = load_cert_key(cert, ib["tls_key"].as_str().unwrap_or(""))
     {

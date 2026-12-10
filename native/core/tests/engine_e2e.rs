@@ -1348,3 +1348,84 @@ fn rule_list_from_a_file() {
         engine.stop();
     }
 }
+
+/// One server card (`ib`, on 127.0.0.1) and a SOCKS5 client card whose outbound is read from the server card's
+/// share link: Ok when a relayed connection through both worked.
+fn server_card_roundtrip(name: &str, mut ib: Value, cert_dir: &std::path::Path) -> Result<(), String> {
+    let dir = temp_dir(&format!("srv-{name}"));
+    let udp = ib["type"] == "tuic";
+    let (sport, cport, echo) = (if udp { free_udp_port() } else { free_port() }, free_port(), echo_server());
+    ib["host"] = json!("127.0.0.1");
+    ib["port"] = json!(sport);
+    let server = card(ib.clone(), json!({"type": "direct"}));
+    let glob = config::validate_global(&json!({}));
+    let mut e = env(&dir);
+    if config::inbound_uses_cert(&server["inbound"]) {
+        e.cert = Some(proxydock_core::tls::server_cert_paths(&server, cert_dir).unwrap());
+    }
+    let (h1, l1, _) = Log::hooks();
+    let mut s =
+        Engine::start(&server, &glob, &e, h1).map_err(|x| format!("server {x:?} {:?}", l1.0.lock().unwrap()))?;
+    let link = proxydock_core::links::client_url(&json!({"name": name, "inbound": server["inbound"]}), "127.0.0.1");
+    let (ob, _) = proxydock_core::links::parse(&link).map_err(|x| format!("{link}: {x}"))?;
+    let client = card_graph(json!({
+        "inbounds": [{"id": "card2", "name": "c", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": cport}, "target": "o"}],
+        "outbounds": [{"id": "o", "outbound": ob}],
+    }));
+    let (h2, l2, _) = Log::hooks();
+    let mut c = Engine::start(&client, &glob, &env(&dir), h2).map_err(|x| format!("client {x:?}"))?;
+    let r = (|| -> Result<(), String> {
+        let mut st = socks5_noauth(cport, echo).map_err(|x| x.to_string())?;
+        st.write_all(b"hi").map_err(|x| x.to_string())?;
+        let mut got = [0u8; 8];
+        st.read_exact(&mut got).map_err(|x| x.to_string())?;
+        (&got == b"echo: hi").then_some(()).ok_or("wrong reply".into())
+    })();
+    let r = r
+        .map_err(|x| format!("{x}\nlink {link}\nserver {:?}\nclient {:?}", l1.0.lock().unwrap(), l2.0.lock().unwrap()));
+    c.stop();
+    s.stop();
+    r
+}
+
+/// VLESS (TLS, REALITY), VMess, Trojan, TUIC and AnyTLS server cards, each used through its own share link
+#[test]
+fn server_cards_through_their_links() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let certs = temp_dir("srv-certs").join("certs");
+    let uuid = "0b5b8d9e-1234-4567-89ab-0123456789ab";
+    // (REALITY borrows the handshake of a real TLS 1.3 site: an HTTPS card here)
+    let dir = temp_dir("srv-site");
+    let site_port = free_port();
+    let site = card(json!({"type": "https", "host": "127.0.0.1", "port": site_port}), json!({"type": "direct"}));
+    let mut e = env(&dir);
+    e.cert = Some(proxydock_core::tls::server_cert_paths(&site, &dir.join("certs")).unwrap());
+    let (h, _, _) = Log::hooks();
+    let mut site_engine = Engine::start(&site, &config::validate_global(&json!({})), &e, h).unwrap();
+    let (private, public) = proxydock_core::wg::reality_keypair();
+    let cases = [
+        ("vless-tls", json!({"type": "vless", "srv_uuid": uuid, "srv_security": "tls"})),
+        (
+            "vless-reality",
+            json!({"type": "vless", "srv_uuid": uuid, "srv_security": "reality", "srv_flow": "xtls-rprx-vision",
+            "reality_private_key": private, "reality_public_key": public, "reality_short_id": "ab12",
+            "reality_handshake": format!("localhost:{site_port}")}),
+        ),
+        ("vmess", json!({"type": "vmess", "srv_uuid": uuid, "srv_security": "tls"})),
+        ("trojan", json!({"type": "trojan", "srv_password": "pw-trojan"})),
+        ("tuic", json!({"type": "tuic", "srv_uuid": uuid, "srv_password": "pw-tuic"})),
+        ("anytls", json!({"type": "anytls", "srv_password": "pw-any"})),
+    ];
+    let mut failed = vec![];
+    for (name, ib) in cases {
+        if let Err(e) = server_card_roundtrip(name, ib, &certs) {
+            failed.push(format!("{name}: {e}"));
+        }
+    }
+    site_engine.stop();
+    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+}

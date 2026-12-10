@@ -270,6 +270,8 @@ Block 區塊用來選擇**如何拒絕**。
 
 - **匯入整個設定**（畫布選單 → 匯入 Clash / sing-box 設定...，或 `proxydock-ctl import <檔案>`）：把 Clash/mihomo YAML 或 sing-box JSON 變成積木：伺服器、代理群組成為群組、規則成為一個 Router（DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、IP-CIDR、GEOIP、GEOSITE、DST-PORT、PROCESS-NAME、SRC-IP-CIDR、RULE-SET、MATCH），以及該連接埠上一個未啟動的 Mixed 卡片。無法轉換的內容（AND/OR 規則、提供者）記錄在記錄中。
 
+- **供其他裝置使用的伺服器卡片**：VLESS（TLS 或 REALITY，Vision flow）、VMess、Trojan、TUIC、AnyTLS 入站。新卡片會立即填好 UUID/密碼（REALITY 還有金鑰對和 Short ID）；TLS 未指定憑證時產生自簽憑證。卡片的 QR 碼、複製位址和供其他裝置的訂閱都會給出對應的分享連結。
+
 **檢查出口 IP 與 DNS**（出口區塊選單）顯示經由該出口時網站看到的位址及其國家與網路，以及進行名稱查詢的 DNS 伺服器（使用 bash.ws 服務）。DNS 伺服器位於其他國家時會提出警告。
 
 **監視出口**（設定 > 代理預設值）每隔幾分鐘量測執行中卡片的出口。連續兩次失敗時以通知和記錄提示，恢復回應時也會提示。

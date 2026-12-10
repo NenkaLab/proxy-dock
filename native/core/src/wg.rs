@@ -16,6 +16,26 @@ pub fn keypair() -> (String, String) {
 }
 
 /// the public key of a base64 private key ("" if it is not a valid key)
+/// a REALITY key pair (X25519, as WireGuard's, in URL-safe base64 without padding)
+pub fn reality_keypair() -> (String, String) {
+    use base64::Engine;
+    let (private, public) = keypair();
+    let conv = |k: &str| {
+        let raw = base64::engine::general_purpose::STANDARD.decode(k).unwrap_or_default();
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw)
+    };
+    (conv(&private), conv(&public))
+}
+
+/// a random UUID (version 4)
+pub fn uuid4() -> String {
+    let mut b = crate::util::random_bytes(16);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
+}
+
 pub fn public_of(private_key: &str) -> String {
     let Some(raw) = crate::py::b64decode_strict(crate::py::strip(private_key)) else { return String::new() };
     let Ok(bytes) = <[u8; 32]>::try_from(raw.as_slice()) else { return String::new() };

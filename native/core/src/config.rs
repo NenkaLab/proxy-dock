@@ -28,8 +28,37 @@ pub const OVERRIDABLE: [&str; 8] = [
 pub const MAX_DNS_EXTRA: usize = 4;
 pub const VMESS_CIPHERS: [&str; 5] = ["auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"];
 /// ("dns", a DNS server for other devices, and "mixed", SOCKS5 and HTTP on one port: Rust app only)
-pub const INBOUND_TYPES: [&str; 11] =
-    ["socks5", "socks4", "http", "https", "mixed", "shadowsocks", "hysteria2", "wireguard", "forward", "tun", "dns"];
+/// (vless, vmess, trojan, tuic and anytls: servers for other devices, Rust app only)
+pub const INBOUND_TYPES: [&str; 16] = [
+    "socks5",
+    "socks4",
+    "http",
+    "https",
+    "mixed",
+    "shadowsocks",
+    "hysteria2",
+    "vless",
+    "vmess",
+    "trojan",
+    "tuic",
+    "anytls",
+    "wireguard",
+    "forward",
+    "tun",
+    "dns",
+];
+
+/// the ways a VLESS / VMess server card protects its traffic (VMess: no REALITY)
+pub const SERVER_SECURITY: [&str; 3] = ["tls", "reality", "none"];
+
+/// whether card inbound `ib` serves a TLS certificate (its own files, else a self-signed one)
+pub fn inbound_uses_cert(ib: &Value) -> bool {
+    match ib["type"].as_str().unwrap_or("") {
+        "https" | "hysteria2" | "trojan" | "tuic" | "anytls" => true,
+        "vless" | "vmess" => ib["srv_security"].as_str().unwrap_or("tls") == "tls",
+        _ => false,
+    }
+}
 /// inbounds that take a username and password
 pub const AUTH_INBOUND_TYPES: [&str; 4] = ["socks5", "http", "https", "mixed"];
 pub const OUTBOUND_TYPES: [&str; 18] = [
@@ -119,6 +148,10 @@ pub fn inbound_defaults() -> Map<String, Value> {
         "tun_strict_route": false, "tun_fakeip": false, "wg_private_key": "", "wg_address": "10.66.0.1/24",
         "wg_peers": "", "wg_endpoint": "", "wg_mtu": 1408, "fwd_host": "", "fwd_port": 0, "fwd_network": "tcp",
         "sniff": false,
+        // a VLESS / VMess / Trojan / TUIC / AnyTLS server: its user, its protection (VLESS, VMess) and REALITY's
+        // keys, short id and the real site whose handshake it borrows
+        "srv_uuid": "", "srv_password": "", "srv_security": "tls", "srv_flow": "", "reality_private_key": "",
+        "reality_public_key": "", "reality_short_id": "", "reality_handshake": "www.microsoft.com:443",
         // a PAC file on this port while the card runs (0 = none; HTTP, Mixed and SOCKS5 cards)
         "pac_port": 0,
         // a monthly limit in GB (download + upload, 0 = none) and what reaching it does: "notify" or "stop"
@@ -396,6 +429,13 @@ pub fn validate_inbound(raw: &Value) -> Map<String, Value> {
     }
     if !TUN_STACKS.contains(&ib["tun_stack"].as_str().unwrap()) {
         ib.insert("tun_stack".into(), json!("mixed"));
+    }
+    let sec = ib["srv_security"].as_str().unwrap();
+    if !SERVER_SECURITY.contains(&sec) || (sec == "reality" && ib["type"] != json!("vless")) {
+        ib.insert("srv_security".into(), json!("tls"));
+    }
+    if !["", "xtls-rprx-vision"].contains(&ib["srv_flow"].as_str().unwrap()) {
+        ib.insert("srv_flow".into(), json!(""));
     }
     ib
 }

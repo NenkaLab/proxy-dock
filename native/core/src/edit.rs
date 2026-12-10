@@ -859,7 +859,7 @@ fn default_port(t: &str) -> i64 {
         "socks4" => 1084,
         "http" => 8080,
         "mixed" => 7890,
-        "https" | "hysteria2" => 8443,
+        "https" | "hysteria2" | "vless" | "vmess" | "trojan" | "tuic" | "anytls" => 8443,
         "shadowsocks" => 8388,
         "wireguard" => 51820,
         "forward" => 2222,

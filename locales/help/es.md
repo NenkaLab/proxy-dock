@@ -270,6 +270,8 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Importar una configuración entera** (menú del lienzo → Importar una configuración de Clash / sing-box..., o `proxydock-ctl import <archivo>`): un YAML de Clash / mihomo o un JSON de sing-box se convierte en bloques: sus servidores, sus grupos de proxies como grupos, sus reglas como un Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) y una tarjeta Mixed detenida en su puerto. Lo que no tiene bloque (reglas AND/OR, proveedores) queda en el registro.
 
+- **Tarjetas de servidor para otros dispositivos**: entradas VLESS (TLS o REALITY, flow Vision), VMess, Trojan, TUIC y AnyTLS. Una tarjeta nueva recibe al momento un UUID / contraseña (y, con REALITY, un par de claves y un Short ID); con TLS se crea un certificado autofirmado si no se indica uno. El QR de la tarjeta, «Copiar dirección» y la suscripción para otros dispositivos dan el enlace para compartir correspondiente.
+
 **Comprobar IP y DNS de la salida** (menú de una salida) muestra la dirección que ven los sitios a través de esa salida, con su país y red, y los servidores DNS que resuelven los nombres para ella (con el servicio bash.ws). Aparece un aviso si los servidores DNS están en otro país.
 
 **Vigilar salidas** (Ajustes > Valores predeterminados) mide cada pocos minutos las salidas de las tarjetas en marcha. Cuando una falla dos veces seguidas, lo indican una notificación y una línea del registro, y también cuando vuelve a responder.

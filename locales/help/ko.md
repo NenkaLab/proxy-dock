@@ -270,6 +270,8 @@ HTTP 받는 쪽 블록 우클릭 → **PC 프록시로 사용**을 누르면 켜
 
 - **설정 통째 가져오기**(캔버스 메뉴 → Clash / sing-box 설정 가져오기..., 또는 `proxydock-ctl import <파일>`): Clash·mihomo YAML이나 sing-box JSON을 블록으로 바꿉니다. 서버, 프록시 그룹은 그룹 블록, 규칙은 Router 하나(DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH), 그리고 그 포트의 멈춘 Mixed 카드가 생깁니다. 블록이 없는 것(AND/OR 규칙, 프로바이더)은 로그에 남깁니다.
 
+- **다른 기기용 서버 카드**: VLESS(TLS나 REALITY, Vision flow), VMess, Trojan, TUIC, AnyTLS 받는 쪽. 새 카드는 UUID·비밀번호(REALITY면 키 쌍과 Short ID)를 바로 채웁니다. TLS는 인증서를 주지 않으면 자체 서명 인증서를 만듭니다. 카드의 QR, 주소 복사, 다른 기기용 구독이 그에 맞는 공유 링크를 줍니다.
+
 **출구 IP·DNS 확인**(출구 블록 메뉴)은 그 출구를 거쳤을 때 사이트가 보는 주소와 나라·네트워크, 그리고 이름을 조회하는 DNS 서버를 보여 줍니다(bash.ws 서비스 사용). DNS 서버가 다른 나라에 있으면 경고합니다.
 
 **출구 감시**(설정 > 프록시 기본값)는 몇 분마다 실행 중인 카드의 출구를 측정합니다. 두 번 연속 실패하면 알림과 로그로 알리고, 다시 응답하면 또 알립니다.

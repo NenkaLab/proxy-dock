@@ -360,6 +360,12 @@ fn vmess(link: &str) -> Result<(Fields, String), String> {
         if !get("fp").is_empty() {
             t.insert("fp".to_string(), get("fp"));
         }
+        // (v2rayN's "allowInsecure" / some apps' "skip-cert-verify": "1" or "true")
+        for k in ["allowInsecure", "skip-cert-verify"] {
+            if matches!(get(k).to_lowercase().as_str(), "1" | "true") {
+                t.insert("allowInsecure".to_string(), "1".to_string());
+            }
+        }
         merge(&mut ob, tls_fields(&t));
     }
     let ps = get("ps");
@@ -503,6 +509,66 @@ pub fn hy2_link(host: &str, port: i64, password: &str, sni: &str, insecure: bool
     format!("hysteria2://{}@{}:{port}/{query}#{}", py::quote(password, ""), bracket(host), py::quote(name, ""))
 }
 
+/// The share link of a VLESS / VMess / Trojan / TUIC / AnyTLS server card reached at host:port (a self-signed
+/// certificate: the client skips verifying it)
+fn server_link(t: &str, ib: &Value, host: &str, port: i64, name: &str) -> String {
+    use base64::Engine;
+    let s = |k: &str| ib.get(k).and_then(Value::as_str).unwrap_or("");
+    let q = |v: &str| py::quote(v, "");
+    let insecure = s("tls_cert").is_empty();
+    let at = format!("{}:{port}", bracket(host));
+    let tag = q(name);
+    match t {
+        "vless" => {
+            let mut p = vec!["encryption=none".to_string(), "type=tcp".to_string()];
+            match s("srv_security") {
+                "reality" => {
+                    let sni = s("reality_handshake").rsplit_once(':').map_or(s("reality_handshake"), |(h, _)| h);
+                    p.push("security=reality".into());
+                    p.push(format!("sni={}", q(sni)));
+                    p.push("fp=chrome".into());
+                    p.push(format!("pbk={}", q(s("reality_public_key"))));
+                    p.push(format!("sid={}", q(s("reality_short_id"))));
+                }
+                "none" => p.push("security=none".into()),
+                _ => {
+                    p.push("security=tls".into());
+                    if insecure {
+                        p.push("allowInsecure=1".into());
+                    }
+                }
+            }
+            if !s("srv_flow").is_empty() && s("srv_security") != "none" {
+                p.push(format!("flow={}", q(s("srv_flow"))));
+            }
+            format!("vless://{}@{at}?{}#{tag}", q(s("srv_uuid")), p.join("&"))
+        }
+        "vmess" => {
+            let tls = s("srv_security") == "tls";
+            let j = json!({"v": "2", "ps": name, "add": host, "port": port.to_string(), "id": s("srv_uuid"),
+                "aid": "0", "scy": "auto", "net": "tcp", "type": "none", "tls": if tls { "tls" } else { "" },
+                "allowInsecure": if tls && insecure { "1" } else { "0" }});
+            format!("vmess://{}", base64::engine::general_purpose::STANDARD.encode(j.to_string()))
+        }
+        "trojan" => {
+            let extra = if insecure { "&allowInsecure=1" } else { "" };
+            format!("trojan://{}@{at}?security=tls{extra}#{tag}", q(s("srv_password")))
+        }
+        "tuic" => {
+            let extra = if insecure { "&allow_insecure=1" } else { "" };
+            format!(
+                "tuic://{}:{}@{at}?congestion_control=bbr&alpn=h3{extra}#{tag}",
+                q(s("srv_uuid")),
+                q(s("srv_password"))
+            )
+        }
+        _ => {
+            let extra = if insecure { "?insecure=1" } else { "" };
+            format!("anytls://{}@{at}{extra}#{tag}", q(s("srv_password")))
+        }
+    }
+}
+
 /// The address or link to put into a client app for card `p` (empty for a TUN card or a WireGuard server
 /// without devices). A card open to every address (0.0.0.0 / ::) is reached at `lan_ip`.
 pub fn client_url(p: &Value, lan_ip: &str) -> String {
@@ -532,6 +598,7 @@ pub fn client_url(p: &Value, lan_ip: &str) -> String {
         "hysteria2" => {
             hy2_link(host, port, s("hy2_password"), "", s("tls_cert").is_empty(), name, s("hy2_obfs_password"))
         }
+        t @ ("vless" | "vmess" | "trojan" | "tuic" | "anytls") => server_link(t, ib, host, port, name),
         t => {
             let scheme = match t {
                 "socks4" => "socks4a",
@@ -592,6 +659,50 @@ mod client_tests {
             lan,
         );
         assert_eq!(hy, "hysteria2://p%20w@192.168.0.5:443/?obfs=salamander&obfs-password=o&insecure=1#My%20card");
+    }
+
+    #[test]
+    fn server_links_read_back() {
+        let lan = "192.168.0.5";
+        let base = json!({"host": "0.0.0.0", "port": 8443, "srv_uuid": "0b5b8d9e-1234-4567-89ab-0123456789ab",
+            "srv_password": "pw", "tls_cert": "", "srv_security": "reality", "srv_flow": "xtls-rprx-vision",
+            "reality_public_key": "PUB", "reality_short_id": "ab12", "reality_handshake": "www.microsoft.com:443"});
+        let link = |t: &str, extra: Value| {
+            let mut ib = base.clone();
+            ib["type"] = json!(t);
+            for (k, v) in extra.as_object().unwrap() {
+                ib[k] = v.clone();
+            }
+            let l = client_url(&card(ib), lan);
+            parse(&l).unwrap_or_else(|e| panic!("{l}: {e}")).0
+        };
+        let v = link("vless", json!({}));
+        assert_eq!((v["security"].as_str(), v["reality_public_key"].as_str()), (Some("reality"), Some("PUB")));
+        assert_eq!(
+            (v["sni"].as_str(), v["vless_flow"].as_str()),
+            (Some("www.microsoft.com"), Some("xtls-rprx-vision"))
+        );
+        assert_eq!(v["host"], "192.168.0.5");
+        let v = link("vless", json!({"srv_security": "tls"}));
+        assert_eq!((v["security"].as_str(), v["tls_verify"].as_bool()), (Some("tls"), Some(false)));
+        let m = link("vmess", json!({"srv_security": "tls"}));
+        assert_eq!(
+            (m["uuid"].as_str(), m["security"].as_str()),
+            (Some("0b5b8d9e-1234-4567-89ab-0123456789ab"), Some("tls"))
+        );
+        assert_eq!(m["tls_verify"].as_bool(), Some(false));
+        let t = link("trojan", json!({}));
+        assert_eq!(
+            (t["type"].as_str(), t["password"].as_str(), t["tls_verify"].as_bool()),
+            (Some("trojan"), Some("pw"), Some(false))
+        );
+        let u = link("tuic", json!({}));
+        assert_eq!(
+            (u["type"].as_str(), u["password"].as_str(), u["port"].as_i64()),
+            (Some("tuic"), Some("pw"), Some(8443))
+        );
+        let a = link("anytls", json!({}));
+        assert_eq!((a["type"].as_str(), a["password"].as_str()), (Some("anytls"), Some("pw")));
     }
 
     #[test]

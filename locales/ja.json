@@ -1722,5 +1722,22 @@
  "Not imported": "取り込まなかったもの",
  "{n} things were left out (see the log)": "{n} 件は取り込めませんでした（ログを参照）",
  "Import a Clash / sing-box config...": "Clash / sing-box の設定を取り込む...",
- "Configs (*.yaml *.yml *.json);;All files (*)": "設定ファイル (*.yaml *.yml *.json);;すべてのファイル (*)"
+ "Configs (*.yaml *.yml *.json);;All files (*)": "設定ファイル (*.yaml *.yml *.json);;すべてのファイル (*)",
+ "Protection": "保護方式",
+ "TLS: a certificate (below). REALITY: borrows a real site's handshake, no certificate needed. None: only inside another tunnel": "TLS: 証明書（下）を使います。REALITY: 実在サイトのハンドシェイクを借りるので証明書は不要。なし: 別のトンネルの中だけで使ってください",
+ "Clients log in with it": "クライアントはこれでログインします",
+ "Flow": "Flow",
+ "xtls-rprx-vision: less TLS-in-TLS fingerprinting. Clients need the same": "xtls-rprx-vision: TLS in TLS の痕跡を減らします。クライアントも同じにします",
+ "Borrowed site": "借りるサイト",
+ "A real HTTPS site (host:port) whose handshake the server shows to anyone else; clients use its name as their SNI": "ほかの人にはこの実在の HTTPS サイト（ホスト:ポート）のハンドシェイクを見せます。クライアントはその名前を SNI に使います",
+ "REALITY private key": "REALITY 秘密鍵",
+ "REALITY public key": "REALITY 公開鍵",
+ "Clients need this one": "クライアントに必要です",
+ "Short ID": "Short ID",
+ "0-16 hex digits; clients need the same": "0〜16 桁の 16 進数。クライアントも同じにします",
+ "Server: the user UUID is not valid (click 'Generate')": "サーバー: ユーザー UUID が正しくありません（「生成」を押してください）",
+ "Server: enter a password (or click 'Generate')": "サーバー: パスワードを入力してください（または「生成」）",
+ "REALITY: click 'Generate' for the key pair": "REALITY: 「生成」で鍵ペアを作ってください",
+ "REALITY: the short ID is 0-16 hex digits, an even number of them": "REALITY: Short ID は偶数桁で 0〜16 桁の 16 進数です",
+ "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY: ハンドシェイクを借りるサイトを入力してください（例: www.microsoft.com:443）"
 }

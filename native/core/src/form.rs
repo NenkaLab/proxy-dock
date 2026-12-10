@@ -413,6 +413,11 @@ fn inbound_types() -> Kind {
         ("mixed", "SOCKS5 + HTTP".into()),
         ("shadowsocks", "Shadowsocks".into()),
         ("hysteria2", "Hysteria2".into()),
+        ("vless", "VLESS".into()),
+        ("vmess", "VMess".into()),
+        ("trojan", "Trojan".into()),
+        ("tuic", "TUIC".into()),
+        ("anytls", "AnyTLS".into()),
         ("wireguard", "WireGuard".into()),
         ("forward", tr("Port forward")),
         ("tun", "TUN".into()),
@@ -605,7 +610,66 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     b.add("auth_enabled", "User authentication", "", Kind::Bool, can_auth).rerender = true;
     b.add("username", "Account", "", Kind::Text, can_auth && auth);
     b.add("password", "", "", Kind::Secret, can_auth && auth);
-    let tls_files = matches!(it, "https" | "hysteria2");
+    // a VLESS / VMess / Trojan / TUIC / AnyTLS server
+    let srv = matches!(it, "vless" | "vmess" | "trojan" | "tuic" | "anytls");
+    let sec = s(ib, "srv_security");
+    let reality = it == "vless" && sec == "reality";
+    b.add(
+        "srv_security",
+        "Protection",
+        "TLS: a certificate (below). REALITY: borrows a real site's handshake, no certificate needed. None: only inside another tunnel",
+        if it == "vless" {
+            choice(&[("tls", "TLS".into()), ("reality", "REALITY".into()), ("none", tr("None"))])
+        } else {
+            choice(&[("tls", "TLS".into()), ("none", tr("None"))])
+        },
+        matches!(it, "vless" | "vmess"),
+    )
+    .rerender = true;
+    b.add("srv_uuid", "User UUID", "Clients log in with it", Kind::Text, matches!(it, "vless" | "vmess" | "tuic"));
+    b.push(field(
+        "gen.inbound.srv_uuid",
+        "Generate",
+        "",
+        Kind::Button,
+        json!(null),
+        matches!(it, "vless" | "vmess" | "tuic"),
+    ));
+    b.add(
+        "srv_password",
+        "Password",
+        "Clients log in with it",
+        Kind::Secret,
+        matches!(it, "trojan" | "tuic" | "anytls"),
+    );
+    b.push(field(
+        "gen.inbound.srv_password",
+        "Generate",
+        "",
+        Kind::Button,
+        json!(null),
+        matches!(it, "trojan" | "tuic" | "anytls"),
+    ));
+    b.add(
+        "srv_flow",
+        "Flow",
+        "xtls-rprx-vision: less TLS-in-TLS fingerprinting. Clients need the same",
+        choice(&[("", tr("None")), ("xtls-rprx-vision", "xtls-rprx-vision".into())]),
+        it == "vless" && sec != "none",
+    );
+    b.add(
+        "reality_handshake",
+        "Borrowed site",
+        "A real HTTPS site (host:port) whose handshake the server shows to anyone else; clients use its name as their SNI",
+        Kind::Text,
+        reality,
+    );
+    b.add("reality_private_key", "REALITY private key", "", Kind::Secret, reality);
+    b.push(field("gen.inbound.reality_private_key", "Generate", "", Kind::Button, json!(null), reality));
+    b.add("reality_public_key", "REALITY public key", "Clients need this one", Kind::Text, reality);
+    b.add("reality_short_id", "Short ID", "0-16 hex digits; clients need the same", Kind::Text, reality);
+    let _ = srv;
+    let tls_files = crate::config::inbound_uses_cert(ib);
     b.add(
         "tls_cert",
         "TLS certificate",
@@ -2149,6 +2213,11 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
     }
 }
 
+/// a REALITY short id: 8 hex digits
+fn short_id() -> String {
+    crate::util::random_bytes(4).iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// a random password for Hysteria2 (Python `secrets.token_urlsafe(18)`)
 fn token() -> String {
     use base64::Engine;
@@ -2170,11 +2239,26 @@ pub fn on_open(kind: &str, node: &mut Value) {
         return;
     }
     let ib = &mut node["inbound"];
-    match ib["type"].as_str() {
+    let t = ib["type"].as_str().unwrap_or("").to_string();
+    match Some(t.as_str()) {
         Some("shadowsocks") if s(ib, "ss_password").is_empty() => {
             ib["ss_password"] = json!(ss_password(s(ib, "ss_method")))
         }
         Some("hysteria2") if s(ib, "hy2_password").is_empty() => ib["hy2_password"] = json!(token()),
+        Some(t @ ("vless" | "vmess" | "trojan" | "tuic" | "anytls")) => {
+            if matches!(t, "vless" | "vmess" | "tuic") && s(ib, "srv_uuid").is_empty() {
+                ib["srv_uuid"] = json!(crate::wg::uuid4());
+            }
+            if matches!(t, "trojan" | "tuic" | "anytls") && s(ib, "srv_password").is_empty() {
+                ib["srv_password"] = json!(token());
+            }
+            if t == "vless" && s(ib, "reality_private_key").is_empty() {
+                let (private, public) = crate::wg::reality_keypair();
+                ib["reality_private_key"] = json!(private);
+                ib["reality_public_key"] = json!(public);
+                ib["reality_short_id"] = json!(short_id());
+            }
+        }
         Some("wireguard") if s(ib, "wg_private_key").is_empty() => ib["wg_private_key"] = json!(crate::wg::keypair().0),
         _ => {}
     }
@@ -2244,7 +2328,16 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
         ["gen", section, k] => {
             let v = match *k {
                 "ss_password" => ss_password(s(&n[*section], "ss_method")),
-                "hy2_password" => token(),
+                "hy2_password" | "srv_password" => token(),
+                "srv_uuid" => crate::wg::uuid4(),
+                "reality_private_key" => {
+                    let (private, public) = crate::wg::reality_keypair();
+                    n[*section]["reality_public_key"] = json!(public);
+                    if s(&n[*section], "reality_short_id").is_empty() {
+                        n[*section]["reality_short_id"] = json!(short_id());
+                    }
+                    private
+                }
                 _ => crate::wg::keypair().0,
             };
             n[*section][*k] = json!(v);

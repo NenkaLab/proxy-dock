@@ -1905,5 +1905,22 @@
  "Not imported": "Nicht importiert",
  "{n} things were left out (see the log)": "{n} Dinge wurden ausgelassen (siehe Protokoll)",
  "Import a Clash / sing-box config...": "Clash- / sing-box-Konfiguration importieren...",
- "Configs (*.yaml *.yml *.json);;All files (*)": "Konfigurationen (*.yaml *.yml *.json);;Alle Dateien (*)"
+ "Configs (*.yaml *.yml *.json);;All files (*)": "Konfigurationen (*.yaml *.yml *.json);;Alle Dateien (*)",
+ "Protection": "Schutz",
+ "TLS: a certificate (below). REALITY: borrows a real site's handshake, no certificate needed. None: only inside another tunnel": "TLS: ein Zertifikat (unten). REALITY: leiht sich den Handshake einer echten Website, kein Zertifikat nötig. Keiner: nur innerhalb eines anderen Tunnels",
+ "Clients log in with it": "Clients melden sich damit an",
+ "Flow": "Flow",
+ "xtls-rprx-vision: less TLS-in-TLS fingerprinting. Clients need the same": "xtls-rprx-vision: weniger TLS-in-TLS-Fingerabdruck. Clients brauchen dasselbe",
+ "Borrowed site": "Geliehene Website",
+ "A real HTTPS site (host:port) whose handshake the server shows to anyone else; clients use its name as their SNI": "Eine echte HTTPS-Website (Host:Port), deren Handshake der Server allen anderen zeigt; Clients nutzen ihren Namen als SNI",
+ "REALITY private key": "REALITY-Privatschlüssel",
+ "REALITY public key": "REALITY-Öffentlicher Schlüssel",
+ "Clients need this one": "Clients brauchen diesen",
+ "Short ID": "Short ID",
+ "0-16 hex digits; clients need the same": "0–16 Hex-Ziffern; Clients brauchen dieselbe",
+ "Server: the user UUID is not valid (click 'Generate')": "Server: Die Benutzer-UUID ist ungültig (auf „Erzeugen“ klicken)",
+ "Server: enter a password (or click 'Generate')": "Server: Passwort eingeben (oder „Erzeugen“)",
+ "REALITY: click 'Generate' for the key pair": "REALITY: Auf „Erzeugen“ für das Schlüsselpaar klicken",
+ "REALITY: the short ID is 0-16 hex digits, an even number of them": "REALITY: Die Short ID hat 0–16 Hex-Ziffern, eine gerade Anzahl",
+ "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY: Website eingeben, deren Handshake geliehen wird (z. B. www.microsoft.com:443)"
 }

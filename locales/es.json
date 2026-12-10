@@ -1752,5 +1752,22 @@
  "Not imported": "No importado",
  "{n} things were left out (see the log)": "Se dejaron fuera {n} cosas (ver el registro)",
  "Import a Clash / sing-box config...": "Importar una configuración de Clash / sing-box...",
- "Configs (*.yaml *.yml *.json);;All files (*)": "Configuraciones (*.yaml *.yml *.json);;Todos los archivos (*)"
+ "Configs (*.yaml *.yml *.json);;All files (*)": "Configuraciones (*.yaml *.yml *.json);;Todos los archivos (*)",
+ "Protection": "Protección",
+ "TLS: a certificate (below). REALITY: borrows a real site's handshake, no certificate needed. None: only inside another tunnel": "TLS: un certificado (abajo). REALITY: toma prestado el saludo de un sitio real, sin certificado. Ninguna: solo dentro de otro túnel",
+ "Clients log in with it": "Los clientes inician sesión con esto",
+ "Flow": "Flow",
+ "xtls-rprx-vision: less TLS-in-TLS fingerprinting. Clients need the same": "xtls-rprx-vision: menos huella de TLS dentro de TLS. Los clientes necesitan el mismo",
+ "Borrowed site": "Sitio prestado",
+ "A real HTTPS site (host:port) whose handshake the server shows to anyone else; clients use its name as their SNI": "Un sitio HTTPS real (host:puerto) cuyo saludo el servidor muestra a los demás; los clientes usan su nombre como SNI",
+ "REALITY private key": "Clave privada REALITY",
+ "REALITY public key": "Clave pública REALITY",
+ "Clients need this one": "Los clientes necesitan esta",
+ "Short ID": "Short ID",
+ "0-16 hex digits; clients need the same": "0–16 dígitos hexadecimales; los clientes necesitan el mismo",
+ "Server: the user UUID is not valid (click 'Generate')": "Servidor: el UUID del usuario no es válido (pulse «Generar»)",
+ "Server: enter a password (or click 'Generate')": "Servidor: escriba una contraseña (o «Generar»)",
+ "REALITY: click 'Generate' for the key pair": "REALITY: pulse «Generar» para el par de claves",
+ "REALITY: the short ID is 0-16 hex digits, an even number of them": "REALITY: el Short ID tiene 0–16 dígitos hexadecimales, en número par",
+ "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY: escriba el sitio cuyo saludo se toma prestado (p. ej., www.microsoft.com:443)"
 }

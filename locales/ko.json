@@ -1779,5 +1779,22 @@
  "Not imported": "가져오지 않음",
  "{n} things were left out (see the log)": "{n}개는 빠졌습니다(로그 참고)",
  "Import a Clash / sing-box config...": "Clash / sing-box 설정 가져오기...",
- "Configs (*.yaml *.yml *.json);;All files (*)": "설정 파일 (*.yaml *.yml *.json);;모든 파일 (*)"
+ "Configs (*.yaml *.yml *.json);;All files (*)": "설정 파일 (*.yaml *.yml *.json);;모든 파일 (*)",
+ "Protection": "보호 방식",
+ "TLS: a certificate (below). REALITY: borrows a real site's handshake, no certificate needed. None: only inside another tunnel": "TLS: 인증서(아래)를 씁니다. REALITY: 실제 사이트의 핸드셰이크를 빌려 인증서가 필요 없습니다. 없음: 다른 터널 안에서만 쓰세요",
+ "Clients log in with it": "클라이언트가 이것으로 로그인합니다",
+ "Flow": "Flow",
+ "xtls-rprx-vision: less TLS-in-TLS fingerprinting. Clients need the same": "xtls-rprx-vision: TLS 안의 TLS 흔적을 줄입니다. 클라이언트도 같아야 합니다",
+ "Borrowed site": "빌릴 사이트",
+ "A real HTTPS site (host:port) whose handshake the server shows to anyone else; clients use its name as their SNI": "다른 사람에게는 이 실제 HTTPS 사이트(호스트:포트)의 핸드셰이크를 보여 줍니다. 클라이언트는 그 이름을 SNI로 씁니다",
+ "REALITY private key": "REALITY 개인 키",
+ "REALITY public key": "REALITY 공개 키",
+ "Clients need this one": "클라이언트에 필요한 값입니다",
+ "Short ID": "Short ID",
+ "0-16 hex digits; clients need the same": "0~16자리 16진수. 클라이언트도 같아야 합니다",
+ "Server: the user UUID is not valid (click 'Generate')": "서버: 사용자 UUID가 올바르지 않습니다('생성'을 누르세요)",
+ "Server: enter a password (or click 'Generate')": "서버: 비밀번호를 입력하세요(또는 '생성')",
+ "REALITY: click 'Generate' for the key pair": "REALITY: '생성'을 눌러 키 쌍을 만드세요",
+ "REALITY: the short ID is 0-16 hex digits, an even number of them": "REALITY: Short ID는 0~16자리 16진수이고 짝수 자리여야 합니다",
+ "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY: 핸드셰이크를 빌릴 사이트를 입력하세요(예: www.microsoft.com:443)"
 }

@@ -270,6 +270,8 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Import a whole config** (canvas menu → Import a Clash / sing-box config..., or `proxydock-ctl import <file>`): a Clash / mihomo YAML or a sing-box JSON becomes blocks: its servers, its proxy groups as groups, its rules as one Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) and a stopped Mixed card on its port. What has no block (AND/OR rules, providers) is listed in the log.
 
+- **Server cards for other devices**: VLESS (TLS or REALITY, Vision flow), VMess, Trojan, TUIC and AnyTLS inbounds. A new card gets a UUID / password (and a REALITY key pair and short ID) at once; with TLS a self-signed certificate is made unless you give one. The card's QR, "Copy address" and the subscription for other devices hand out the matching share link.
+
 **Check exit IP and DNS** (an exit's menu) shows the address sites see through that exit, with its country and network, and the DNS servers that look names up for it (with the bash.ws service). A warning appears when the DNS servers are in another country.
 
 **Watch exits** (Settings > Proxy defaults) measures the exits of running cards every few minutes. When one fails twice in a row, a notification and a log line say so, and again when it answers.

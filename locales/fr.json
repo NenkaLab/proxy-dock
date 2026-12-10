@@ -1722,5 +1722,22 @@
  "Not imported": "Non importé",
  "{n} things were left out (see the log)": "{n} éléments ont été laissés de côté (voir le journal)",
  "Import a Clash / sing-box config...": "Importer une configuration Clash / sing-box...",
- "Configs (*.yaml *.yml *.json);;All files (*)": "Configurations (*.yaml *.yml *.json);;Tous les fichiers (*)"
+ "Configs (*.yaml *.yml *.json);;All files (*)": "Configurations (*.yaml *.yml *.json);;Tous les fichiers (*)",
+ "Protection": "Protection",
+ "TLS: a certificate (below). REALITY: borrows a real site's handshake, no certificate needed. None: only inside another tunnel": "TLS : un certificat (ci-dessous). REALITY : emprunte la négociation d’un vrai site, sans certificat. Aucune : seulement dans un autre tunnel",
+ "Clients log in with it": "Les clients s’identifient avec",
+ "Flow": "Flow",
+ "xtls-rprx-vision: less TLS-in-TLS fingerprinting. Clients need the same": "xtls-rprx-vision : moins d’empreinte TLS dans TLS. Les clients doivent avoir la même",
+ "Borrowed site": "Site emprunté",
+ "A real HTTPS site (host:port) whose handshake the server shows to anyone else; clients use its name as their SNI": "Un vrai site HTTPS (hôte:port) dont le serveur montre la négociation aux autres ; les clients utilisent son nom comme SNI",
+ "REALITY private key": "Clé privée REALITY",
+ "REALITY public key": "Clé publique REALITY",
+ "Clients need this one": "Les clients en ont besoin",
+ "Short ID": "Short ID",
+ "0-16 hex digits; clients need the same": "0 à 16 chiffres hexadécimaux ; les clients doivent avoir le même",
+ "Server: the user UUID is not valid (click 'Generate')": "Serveur : l’UUID de l’utilisateur n’est pas valide (cliquez sur « Générer »)",
+ "Server: enter a password (or click 'Generate')": "Serveur : saisissez un mot de passe (ou « Générer »)",
+ "REALITY: click 'Generate' for the key pair": "REALITY : cliquez sur « Générer » pour la paire de clés",
+ "REALITY: the short ID is 0-16 hex digits, an even number of them": "REALITY : le Short ID compte 0 à 16 chiffres hexadécimaux, en nombre pair",
+ "REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)": "REALITY : saisissez le site dont la négociation est empruntée (ex. www.microsoft.com:443)"
 }

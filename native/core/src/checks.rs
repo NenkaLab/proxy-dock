@@ -100,9 +100,34 @@ fn transports(ib: &Value) -> Vec<&'static str> {
             _ => vec!["tcp"],
         },
         "socks5" | "mixed" | "shadowsocks" | "dns" => vec!["tcp", "udp"],
-        "hysteria2" | "wireguard" => vec!["udp"],
+        "hysteria2" | "wireguard" | "tuic" => vec!["udp"],
         _ => vec!["tcp"],
     }
+}
+
+/// A VLESS / VMess / Trojan / TUIC / AnyTLS server card: its user and REALITY's settings
+pub fn server_errors(ib: &Value) -> Vec<String> {
+    let it = s(ib, "type");
+    let mut errs = vec![];
+    if ["vless", "vmess", "tuic"].contains(&it) && !valid_uuid(py::strip(s(ib, "srv_uuid"))) {
+        errs.push(tr("Server: the user UUID is not valid (click 'Generate')"));
+    }
+    if ["trojan", "tuic", "anytls"].contains(&it) && s(ib, "srv_password").is_empty() {
+        errs.push(tr("Server: enter a password (or click 'Generate')"));
+    }
+    if it == "vless" && s(ib, "srv_security") == "reality" {
+        let sid = py::strip(s(ib, "reality_short_id"));
+        if py::strip(s(ib, "reality_private_key")).is_empty() {
+            errs.push(tr("REALITY: click 'Generate' for the key pair"));
+        }
+        if sid.len() > 16 || sid.len() % 2 == 1 || !sid.chars().all(|c| c.is_ascii_hexdigit()) {
+            errs.push(tr("REALITY: the short ID is 0-16 hex digits, an even number of them"));
+        }
+        if py::strip(s(ib, "reality_handshake")).is_empty() {
+            errs.push(tr("REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)"));
+        }
+    }
+    errs
 }
 
 /// WireGuard server inbound (Python `wg_server_errors`)
@@ -455,7 +480,8 @@ pub fn check_proxy(p: &Value, others: &[Value]) -> Vec<String> {
     if it == "hysteria2" && s(ib, "hy2_password").chars().count() < 8 {
         errs.push(tr("The Hysteria2 password must be at least 8 characters"));
     }
-    if ["https", "hysteria2"].contains(&it) {
+    errs.extend(server_errors(ib));
+    if crate::config::inbound_uses_cert(ib) {
         if s(ib, "tls_cert").is_empty() != s(ib, "tls_key").is_empty() {
             errs.push(tr("Set both the certificate and key files, or leave both empty (generated automatically)"));
         }

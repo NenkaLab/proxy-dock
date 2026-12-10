@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// the card types other devices can use from a subscription
-pub const TYPES: [&str; 6] = ["shadowsocks", "hysteria2", "socks5", "mixed", "http", "https"];
+pub const TYPES: [&str; 11] =
+    ["shadowsocks", "hysteria2", "vless", "vmess", "trojan", "tuic", "anytls", "socks5", "mixed", "http", "https"];
 
 /// whether card `p` belongs in the subscription: a type above, open to the network
 pub fn shared(p: &Value) -> bool {
@@ -69,6 +70,46 @@ pub fn clash(cards: &[Value], lan_ip: &str) -> String {
                 }
                 if !s("hy2_obfs_password").is_empty() {
                     b += &format!("    obfs: salamander\n    obfs-password: {}\n", yq(&s("hy2_obfs_password")));
+                }
+                b
+            }
+            t @ ("vless" | "vmess" | "trojan" | "tuic" | "anytls") => {
+                let sec = s("srv_security");
+                let skip = format!("    skip-cert-verify: {}\n", s("tls_cert").is_empty());
+                let mut b = format!("    type: {t}\n    udp: true\n");
+                match t {
+                    "vless" | "vmess" => {
+                        b += &format!("    uuid: {}\n", yq(&s("srv_uuid")));
+                        if t == "vmess" {
+                            b += "    alterId: 0\n    cipher: auto\n";
+                        }
+                        if sec != "none" {
+                            b += "    tls: true\n";
+                            if !s("srv_flow").is_empty() && t == "vless" {
+                                b += &format!("    flow: {}\n", yq(&s("srv_flow")));
+                            }
+                        }
+                        if sec == "reality" {
+                            let hs = s("reality_handshake");
+                            let sni = hs.rsplit_once(':').map_or(hs.as_str(), |(h, _)| h).to_string();
+                            b += &format!(
+                                "    servername: {}\n    client-fingerprint: chrome\n    reality-opts:\n      public-key: {}\n      short-id: {}\n",
+                                yq(&sni),
+                                yq(&s("reality_public_key")),
+                                yq(&s("reality_short_id"))
+                            );
+                        } else if sec == "tls" {
+                            b += &skip;
+                        }
+                    }
+                    "tuic" => {
+                        b += &format!(
+                            "    uuid: {}\n    password: {}\n    alpn: [h3]\n    congestion-controller: bbr\n{skip}",
+                            yq(&s("srv_uuid")),
+                            yq(&s("srv_password"))
+                        );
+                    }
+                    _ => b += &format!("    password: {}\n{skip}", yq(&s("srv_password"))),
                 }
                 b
             }
@@ -209,6 +250,36 @@ mod tests {
         assert_eq!(parsed.len(), 3, "{y}");
         assert!(y.contains("skip-cert-verify: true") && y.contains("username: \"u\""));
         assert!(clash(&[], "x").contains("proxies: []"));
+    }
+
+    #[test]
+    fn server_cards_in_clash() {
+        let uuid = "0b5b8d9e-1234-4567-89ab-0123456789ab";
+        let ib = |t: &str, extra: Value| {
+            let mut i = json!({"type": t, "host": "0.0.0.0", "port": 8443, "srv_uuid": uuid, "srv_password": "pw",
+                "tls_cert": "", "srv_security": "tls"});
+            for (k, v) in extra.as_object().unwrap() {
+                i[k] = v.clone();
+            }
+            json!({"name": t, "inbound": i})
+        };
+        let cards = vec![
+            ib(
+                "vless",
+                json!({"srv_security": "reality", "reality_public_key": "PUB", "reality_short_id": "ab",
+                "reality_handshake": "www.microsoft.com:443", "srv_flow": "xtls-rprx-vision"}),
+            ),
+            ib("vmess", json!({})),
+            ib("trojan", json!({})),
+            ib("tuic", json!({})),
+            ib("anytls", json!({})),
+        ];
+        let text = clash(&cards, "192.168.0.5");
+        let (got, skipped) = crate::clash::proxies(&text).unwrap();
+        assert_eq!((got.len(), skipped), (5, 0), "{text}");
+        assert_eq!(got[0].0["security"], "reality");
+        assert_eq!(got[0].0["reality_public_key"], "PUB");
+        assert_eq!(got[2].0["tls_verify"], json!(false));
     }
 
     #[test]

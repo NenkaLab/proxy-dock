@@ -270,6 +270,8 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Importer une configuration entière** (menu du canevas → Importer une configuration Clash / sing-box..., ou `proxydock-ctl import <fichier>`) : un YAML Clash / mihomo ou un JSON sing-box devient des blocs : ses serveurs, ses groupes de proxys en groupes, ses règles en un Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) et une carte Mixed arrêtée sur son port. Ce qui n’a pas de bloc (règles AND/OR, fournisseurs) est noté dans le journal.
 
+- **Cartes serveur pour d’autres appareils** : entrées VLESS (TLS ou REALITY, flow Vision), VMess, Trojan, TUIC et AnyTLS. Une nouvelle carte reçoit tout de suite un UUID / mot de passe (et, pour REALITY, une paire de clés et un Short ID) ; en TLS, un certificat auto-signé est créé si vous n’en donnez pas. Le QR de la carte, « Copier l’adresse » et l’abonnement pour d’autres appareils donnent le lien de partage correspondant.
+
 **Vérifier l’IP et le DNS de la sortie** (menu d’une sortie) affiche l’adresse vue par les sites via cette sortie, avec son pays et son réseau, et les serveurs DNS qui résolvent les noms pour elle (avec le service bash.ws). Un avertissement apparaît si les serveurs DNS sont dans un autre pays.
 
 **Surveiller les sorties** (Réglages > Valeurs par défaut) mesure toutes les quelques minutes les sorties des cartes actives. Quand l’une échoue deux fois de suite, une notification et une ligne du journal le signalent, et de nouveau quand elle répond.
