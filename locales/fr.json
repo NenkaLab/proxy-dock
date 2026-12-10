@@ -1750,5 +1750,6 @@
  "Web dashboard: {url}": "Tableau de bord web : {url}",
  "The web dashboard could not open its port": "Le tableau de bord web n’a pas pu ouvrir son port",
  "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it. The number is the port": "Une page pour le navigateur d’un téléphone sur ce réseau : démarrer et arrêter les cartes, basculer les interrupteurs, choisir les membres de groupe et les profils. Quiconque a l’adresse peut l’utiliser. Le nombre est le port",
- "Dashboard address (keep it private: it controls ProxyDock)": "Adresse du tableau de bord (gardez-la privée : elle contrôle ProxyDock)"
+ "Dashboard address (keep it private: it controls ProxyDock)": "Adresse du tableau de bord (gardez-la privée : elle contrôle ProxyDock)",
+ "certificate pinning needs sing-box 1.15 or later: turn on \"{setting}\" in Settings": "l'épinglage de certificat nécessite sing-box 1.15 ou plus récent : activez « {setting} » dans les Paramètres"
 }

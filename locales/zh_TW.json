@@ -1777,5 +1777,6 @@
  "Web dashboard: {url}": "網頁控制台：{url}",
  "The web dashboard could not open its port": "網頁控制台無法開啟連接埠",
  "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it. The number is the port": "供同一網路中手機瀏覽器使用的頁面：啟動和停止卡片、切換開關、選擇群組成員和設定檔。知道位址的人都能使用。數字是連接埠",
- "Dashboard address (keep it private: it controls ProxyDock)": "控制台位址（請保密：可以控制 ProxyDock）"
+ "Dashboard address (keep it private: it controls ProxyDock)": "控制台位址（請保密：可以控制 ProxyDock）",
+ "certificate pinning needs sing-box 1.15 or later: turn on \"{setting}\" in Settings": "憑證固定需要 sing-box 1.15 或更新版本：在設定中開啟「{setting}」即可使用"
 }

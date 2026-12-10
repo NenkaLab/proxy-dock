@@ -1750,5 +1750,6 @@
  "Web dashboard: {url}": "Web ダッシュボード: {url}",
  "The web dashboard could not open its port": "Web ダッシュボードがポートを開けませんでした",
  "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it. The number is the port": "同じネットワークのスマートフォンのブラウザで使うページ: カードの開始・停止、スイッチの切り替え、グループのメンバーとプロファイルの選択。アドレスを知っている人は誰でも使えます。数字はポートです",
- "Dashboard address (keep it private: it controls ProxyDock)": "ダッシュボードのアドレス（非公開に: ProxyDock を操作できます）"
+ "Dashboard address (keep it private: it controls ProxyDock)": "ダッシュボードのアドレス（非公開に: ProxyDock を操作できます）",
+ "certificate pinning needs sing-box 1.15 or later: turn on \"{setting}\" in Settings": "証明書ピン留めには sing-box 1.15 以降が必要です。設定で「{setting}」をオンにすると使えます"
 }

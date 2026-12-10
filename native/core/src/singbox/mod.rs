@@ -128,6 +128,20 @@ fn is_loopback_host(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || guard::is_loopback_ip(host)
 }
 
+/// why a pinned card cannot run on this sing-box: with no sing-box of its own chosen and the experimental setting
+/// off, it says which setting brings in 1.15
+fn pin_needs_115(glob: &serde_json::Map<String, serde_json::Value>) -> String {
+    use crate::i18n::tr;
+    let custom = glob.get("singbox_path").and_then(|v| v.as_str()).unwrap_or("");
+    let latest_on = glob.get("singbox_latest").and_then(|v| v.as_bool()) == Some(true);
+    if custom.is_empty() && !latest_on {
+        tr("certificate pinning needs sing-box 1.15 or later: turn on \"{setting}\" in Settings")
+            .replace("{setting}", &tr(latest::SETTING_LABEL))
+    } else {
+        tr("certificate pinning needs sing-box 1.15 or later")
+    }
+}
+
 /// The program that runs a card and the sing-box to use, or why the card cannot run (Python `engine_for`; the Rust
 /// app has no built-in engine, so a card the Python app ran on it cannot run here).
 pub fn engine_for(
@@ -137,7 +151,7 @@ pub fn engine_for(
     use crate::i18n::tr;
     let exe = find_binary(glob).ok_or_else(|| tr("sing-box was not found"))?;
     if uses_certificate_pin(proxy) && !version::of(&exe).is_some_and(|v| v.has_certificate_pin()) {
-        return Err(tr("certificate pinning needs sing-box 1.15 or later"));
+        return Err(pin_needs_115(glob));
     }
     let ib = &proxy["inbound"];
     if ib["type"] == "hysteria2" && !is_loopback_host(ib["host"].as_str().unwrap_or("")) {
@@ -186,6 +200,17 @@ pub fn core_version(exe: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod version_text_tests {
+    #[test]
+    fn a_pin_refusal_names_the_setting_that_brings_in_1_15() {
+        use super::{latest::SETTING_LABEL, pin_needs_115};
+        let g = |v: serde_json::Value| v.as_object().unwrap().clone();
+        let off = pin_needs_115(&g(serde_json::json!({"singbox_latest": false, "singbox_path": ""})));
+        assert!(off.contains(SETTING_LABEL), "{off}");
+        for on in [serde_json::json!({"singbox_latest": true}), serde_json::json!({"singbox_path": "C:/sb.exe"})] {
+            assert!(!pin_needs_115(&g(on)).contains(SETTING_LABEL));
+        }
+    }
+
     #[test]
     fn core_versions() {
         use super::parse_core_version as p;

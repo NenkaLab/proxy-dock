@@ -1127,12 +1127,12 @@
  "no address from DHCP": "sin dirección de DHCP",
  "not set up": "sin configurar",
  "ready": "lista",
- "set up in Settings > Direct line": "configúrala en Ajustes > Línea directa",
+ "set up in Settings > Direct line": "configúrala en Configuración > Línea directa",
  "shared": "compartida",
  "the network card has no connection": "la tarjeta de red no está conectada",
  "Add a VM": "Añadir una VM",
  "Add the VM first": "Añade primero la VM",
- "Direct line: make a VM in Settings > Direct line, then pick it here.": "Línea directa: crea una VM en Ajustes > Línea directa y luego elígela aquí.",
+ "Direct line: make a VM in Settings > Direct line, then pick it here.": "Línea directa: crea una VM en Configuración > Línea directa y luego elígela aquí.",
  "Give it a name, then choose its network card and memory below and press Create. Each VM gets its own address.": "Ponle un nombre, elige abajo su tarjeta de red y memoria y pulsa Crear. Cada VM tiene su propia dirección.",
  "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine (Hyper-V) connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": {
   "easy": "Envía los bloques elegidos directamente por una tarjeta de red, saltándose una VPN, un TUN o cualquier otra app que tome la red de todo el PC, sin su túnel dividido: una pequeña máquina virtual (Hyper-V) conectada directamente a la tarjeta lleva su tráfico. Crea aquí una VM (tantas como necesites) y elígela por su nombre como interfaz de red de un bloque.",
@@ -1780,5 +1780,6 @@
  "Web dashboard: {url}": "Panel web: {url}",
  "The web dashboard could not open its port": "El panel web no pudo abrir su puerto",
  "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it. The number is the port": "Una página para el navegador de un móvil en esta red: iniciar y detener tarjetas, cambiar interruptores, elegir miembros de grupo y perfiles. Cualquiera con la dirección puede usarla. El número es el puerto",
- "Dashboard address (keep it private: it controls ProxyDock)": "Dirección del panel (manténgala privada: controla ProxyDock)"
+ "Dashboard address (keep it private: it controls ProxyDock)": "Dirección del panel (manténgala privada: controla ProxyDock)",
+ "certificate pinning needs sing-box 1.15 or later: turn on \"{setting}\" in Settings": {"easy": "fijar el certificado requiere sing-box 1.15 o posterior: activa «{setting}» en Configuración", "prof": "el pinning de certificados requiere sing-box 1.15 o posterior: activa «{setting}» en Configuración"}
 }
