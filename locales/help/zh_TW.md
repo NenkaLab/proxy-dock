@@ -268,6 +268,8 @@ Block 區塊用來選擇**如何拒絕**。
 
 - **依網路切換**（設定 → 代理預設值）：寫入 `HomeWiFi = Home`、`10.20.0.0/16 = Work`、`Cafe = switch Kill on`、`* = Travel` 這樣的行。每 20 秒查看 Wi-Fi/網路名稱和區域網路位址，網路變化時載入對應設定檔或切換開關。
 
+- **匯入整個設定**（畫布選單 → 匯入 Clash / sing-box 設定...，或 `proxydock-ctl import <檔案>`）：把 Clash/mihomo YAML 或 sing-box JSON 變成積木：伺服器、代理群組成為群組、規則成為一個 Router（DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、IP-CIDR、GEOIP、GEOSITE、DST-PORT、PROCESS-NAME、SRC-IP-CIDR、RULE-SET、MATCH），以及該連接埠上一個未啟動的 Mixed 卡片。無法轉換的內容（AND/OR 規則、提供者）記錄在記錄中。
+
 **檢查出口 IP 與 DNS**（出口區塊選單）顯示經由該出口時網站看到的位址及其國家與網路，以及進行名稱查詢的 DNS 伺服器（使用 bash.ws 服務）。DNS 伺服器位於其他國家時會提出警告。
 
 **監視出口**（設定 > 代理預設值）每隔幾分鐘量測執行中卡片的出口。連續兩次失敗時以通知和記錄提示，恢復回應時也會提示。

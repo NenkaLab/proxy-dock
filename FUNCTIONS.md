@@ -200,6 +200,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **첫 실행 안내**: hello의 `welcome`(설정 `welcome_done`이 false이고 inbounds·outbounds·routers가 비었을 때). 고르면 `welcome_done` 명령 + template 0 / link(클립보드) / outbound subscription.
 - **프로필**: `core/src/profiles.rs`(`profiles/<slug>-<hash>.json` = {name, graph}), 설정 `profile`(지금 이름). 명령 profile_save/load/delete, 전환 때 떠나는 보드를 자기 프로필에 먼저 저장, autostart 카드 시작. ctl `profile [<이름>]`, 캔버스 제목에 이름.
 - **네트워크에 따라 전환**: 설정 `network_rules`(줄마다 `이름|CIDR|* = 프로필 | switch <이름> on/off`), `core/src/netwatch.rs`(Windows netsh SSID → Get-NetConnectionProfile 이름, macOS networksetup, Linux nmcli + LAN IP). 20초마다 다른 스레드에서 보고 바뀌면 적용, 설정 화면에 지금 네트워크.
+- **설정 통째 가져오기**: `core/src/fullimport.rs`. Clash YAML(proxies는 clash.rs, proxy-groups → 그룹(중첩 그룹은 서버로 펼침, select/url-test/fallback), rule-providers → rule_list, rules → Router 하나(인접한 같은 대상·같은 종류 규칙은 합침), MATCH → 기본, mixed-port → 멈춘 Mixed 카드), sing-box JSON(서버는 Clash 형식으로 바꿔 같은 파서, selector/urltest, route.rules/rule_set/final). 삽입은 snippets::insert(새 id·빈 포트·안 겹치는 이름). 캔버스 메뉴(파일 열기)와 `proxydock-ctl import <파일>`.
 - **M3 토큰**: `app.slint`의 `Type`(label/body/title/headline 크기, 앱 배율 적용), `Shape`(extra-small~extra-large-increased), `Motion`(spatial/effects 시간, emphasized 곡선). 대화상자는 페이드 + 92%에서 커지며 나타나고, 이름 바꾸기 창은 페이드 인·아웃, SpinBox −/+는 둥근 32px 버튼.
 
 ## 8. 프록시 목록과 카드

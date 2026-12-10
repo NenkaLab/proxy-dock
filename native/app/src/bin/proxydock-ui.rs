@@ -3771,6 +3771,7 @@ fn labels(app: &App) {
         t.set_fit(tr("Fit").into());
         app.set_t_note(tr("Note").into());
         app.set_t_add_note(tr("Add a note").into());
+        app.set_t_import_config(tr("Import a Clash / sing-box config...").into());
         app.set_t_delete_note(tr("Delete the note").into());
         app.set_t_minimap(tr("Minimap").into());
         app.set_t_find_block(tr("Find a block (Ctrl+F)").into());
@@ -4875,7 +4876,23 @@ fn main() -> Result<(), slint::PlatformError> {
         });
         // the empty canvas's menu: a block where it was opened (a share link from the clipboard)
         let send6 = send.clone();
+        let weak_imp = app.as_weak();
         app.on_canvas_add_at(move |what, t, x, y| {
+            // a config file: picked and read off the window's thread
+            if what == "import" {
+                let Some(a) = weak_imp.upgrade() else { return };
+                let owner = owner_hwnd(&a);
+                let send = send6.clone();
+                let (title, filter) =
+                    (tr("Import a Clash / sing-box config..."), tr("Configs (*.yaml *.yml *.json);;All files (*)"));
+                std::thread::spawn(move || {
+                    let Some(path) = proxydock::filedlg::open(owner, &title, &filter) else { return };
+                    let text = std::fs::read_to_string(&path).unwrap_or_default();
+                    let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    send(json!({"cmd": "add", "what": "import", "text": text, "name": name, "x": x, "y": y}));
+                });
+                return;
+            }
             let text = if what == "link" { clipboard_text() } else { String::new() };
             send6(json!({"cmd": "add", "what": what.as_str(), "type": t.as_str(), "text": text, "x": x - 115.0, "y": y - 34.0}));
         });

@@ -1797,3 +1797,47 @@ fn network_rule_loads_a_profile() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// a whole Clash config as blocks: from the canvas menu (its text) and from proxydock-ctl (a file); a card on a
+/// port of its own that does not start by itself
+#[test]
+fn import_a_whole_config() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-imp-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    std::fs::write(&path, json!({"version": 3, "global": {"welcome_done": true}, "graph": {}}).to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let clash = "mixed-port: 7897\nproxies:\n  - {name: hk, type: trojan, server: hk.example, port: 443, password: p}\nproxy-groups:\n  - {name: Pick, type: select, proxies: [hk, DIRECT]}\nrules:\n  - DOMAIN-SUFFIX,example.org,Pick\n  - FOO,bar,DIRECT\n  - MATCH,DIRECT\n";
+    ipc::send(&mut w, &json!({"cmd": "add", "what": "import", "text": clash, "name": "work", "x": 0, "y": 0})).unwrap();
+    let info = expect(&rx, 5, |v| v["ev"] == "info").expect("info");
+    let msg = info["message"].as_str().unwrap();
+    assert!(msg.contains("1 servers") && msg.contains("1 groups") && msg.contains("1 rules"), "{msg}");
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(h.cards().len(), 1);
+    ipc::send(&mut w, &json!({"cmd": "add", "what": "import", "text": "nope: 1", "x": 0, "y": 0})).unwrap();
+    expect(&rx, 5, |v| v["ev"] == "error").expect("not a config");
+    // proxydock-ctl, from a file: a second card (a free port, a free name)
+    let file = home.join("other.yaml");
+    std::fs::write(&file, clash).unwrap();
+    let run = |a: &[&str]| proxydock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    let (code, out) = run(&["import", file.to_str().unwrap()]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("'other'"), "{out}");
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(h.cards().len(), 2);
+    assert_eq!(run(&["import", home.join("missing.yaml").to_str().unwrap()]).0, 2);
+    h.quit(Duration::from_secs(10));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let g = &saved["graph"];
+    let ports: Vec<i64> =
+        g["inbounds"].as_array().unwrap().iter().map(|c| c["inbound"]["port"].as_i64().unwrap()).collect();
+    assert_ne!(ports[0], ports[1]);
+    assert!(g["inbounds"].as_array().unwrap().iter().all(|c| c["autostart"] == json!(false)));
+    assert_eq!(g["routers"].as_array().unwrap().len(), 2);
+    let _ = std::fs::remove_dir_all(&home);
+}

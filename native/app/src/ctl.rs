@@ -14,7 +14,8 @@ pub const USAGE: &str = "usage: proxydock-ctl <command>
   switch <name> on|off|toggle an IF switch
   group <name> <member>       the member a hand-picked group uses
   on|off                      ProxyDock's own switch
-  profile [<name>]            the saved profiles, or switch to one";
+  profile [<name>]            the saved profiles, or switch to one
+  import <file>               a Clash / sing-box config as blocks";
 
 fn file(config_path: &Path) -> PathBuf {
     config_path.with_file_name("ctl.json")
@@ -49,6 +50,18 @@ pub fn send(config_path: &Path, args: &[String]) -> (i32, String) {
     if args.first().is_some_and(|a| matches!(a.as_str(), "-h" | "--help" | "help")) {
         return (0, USAGE.into());
     }
+    // (the file is read here: the running ProxyDock may not see this folder)
+    let read;
+    let args: &[String] = match args {
+        [cmd, path] if cmd == "import" => {
+            let p = Path::new(path);
+            let Ok(text) = std::fs::read_to_string(p) else { return (2, format!("cannot read {path}")) };
+            let name = p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            read = [cmd.clone(), name, text];
+            &read
+        }
+        _ => args,
+    };
     let not_running = || (3, "ProxyDock is not running".to_string());
     let Some(v) = std::fs::read_to_string(file(config_path)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
     else {

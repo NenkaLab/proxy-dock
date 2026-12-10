@@ -12,6 +12,7 @@ pub mod config;
 pub mod dns;
 pub mod edit;
 pub mod form;
+pub mod fullimport;
 pub mod graph;
 pub mod http;
 pub mod i18n;

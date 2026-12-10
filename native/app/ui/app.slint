@@ -6875,6 +6875,7 @@ export component App inherits Window {
     callback note-op(string, string, string, float, float);
     in property <string> t-note: "Note";
     in property <string> t-add-note: "Add a note";
+    in property <string> t-import-config: "Import a Clash / sing-box config...";
     in property <string> t-delete-note: "Delete the note";
     // the minimap (its blocks and the board's extent, world px) and the search (Ctrl+F)
     in-out property <bool> minimap;
@@ -7531,6 +7532,10 @@ export component App inherits Window {
                                 MenuItem {
                                     title: root.t-add-note;
                                     activated => { root.canvas-add("note", ""); }
+                                }
+                                MenuItem {
+                                    title: root.t-import-config;
+                                    activated => { root.canvas-add("import", ""); }
                                 }
                                 Menu {
                                     title: root.t-profiles;

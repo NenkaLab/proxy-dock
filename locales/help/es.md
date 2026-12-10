@@ -268,6 +268,8 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Cambiar según la red** (Ajustes → Valores predeterminados): líneas como `HomeWiFi = Home`, `10.20.0.0/16 = Work`, `Cafe = switch Kill on`, `* = Travel`. Cada 20 segundos ProxyDock mira el nombre del Wi-Fi o de la red y la dirección LAN y, al cambiar de red, carga el perfil o ajusta el interruptor.
 
+- **Importar una configuración entera** (menú del lienzo → Importar una configuración de Clash / sing-box..., o `proxydock-ctl import <archivo>`): un YAML de Clash / mihomo o un JSON de sing-box se convierte en bloques: sus servidores, sus grupos de proxies como grupos, sus reglas como un Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) y una tarjeta Mixed detenida en su puerto. Lo que no tiene bloque (reglas AND/OR, proveedores) queda en el registro.
+
 **Comprobar IP y DNS de la salida** (menú de una salida) muestra la dirección que ven los sitios a través de esa salida, con su país y red, y los servidores DNS que resuelven los nombres para ella (con el servicio bash.ws). Aparece un aviso si los servidores DNS están en otro país.
 
 **Vigilar salidas** (Ajustes > Valores predeterminados) mide cada pocos minutos las salidas de las tarjetas en marcha. Cuando una falla dos veces seguidas, lo indican una notificación y una línea del registro, y también cuando vuelve a responder.

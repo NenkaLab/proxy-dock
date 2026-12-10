@@ -268,6 +268,8 @@ HTTP の受け側ブロックを右クリック → **PC のプロキシとし�
 
 - **ネットワークで切り替え**（設定 → プロキシの既定値）: `HomeWiFi = Home`、`10.20.0.0/16 = Work`、`Cafe = switch Kill on`、`* = Travel` のような行を書きます。20 秒ごとに Wi-Fi・ネットワーク名と LAN アドレスを見て、ネットワークが変わるとプロファイルを読み込むかスイッチを切り替えます。
 
+- **設定をまるごと取り込む**（キャンバスメニュー → Clash / sing-box の設定を取り込む...、または `proxydock-ctl import <ファイル>`）: Clash・mihomo の YAML や sing-box の JSON をブロックにします。サーバー、プロキシグループはグループ、ルールは Router 1 つ（DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH）、そしてそのポートの停止した Mixed カード。ブロックにできないもの（AND/OR ルール、プロバイダー）はログに出ます。
+
 **出口の IP と DNS を確認**（出口ブロックのメニュー）は、その出口を通したときにサイトから見えるアドレスと国・ネットワーク、名前を検索する DNS サーバーを表示します（bash.ws を使用）。DNS サーバーが別の国にあると警告します。
 
 **出口を監視**（設定 > プロキシの既定値）は数分ごとに実行中のカードの出口を測定します。2 回続けて失敗すると通知とログでお知らせし、再び応答したときにもお知らせします。

@@ -268,6 +268,8 @@ HTTP 받는 쪽 블록 우클릭 → **PC 프록시로 사용**을 누르면 켜
 
 - **네트워크에 따라 전환**(설정 → 프록시 기본값): `HomeWiFi = Home`, `10.20.0.0/16 = Work`, `Cafe = switch Kill on`, `* = Travel` 같은 줄을 씁니다. 20초마다 Wi-Fi·네트워크 이름과 LAN 주소를 보고, 네트워크가 바뀌면 그 프로필을 불러오거나 스위치를 바꿉니다.
 
+- **설정 통째 가져오기**(캔버스 메뉴 → Clash / sing-box 설정 가져오기..., 또는 `proxydock-ctl import <파일>`): Clash·mihomo YAML이나 sing-box JSON을 블록으로 바꿉니다. 서버, 프록시 그룹은 그룹 블록, 규칙은 Router 하나(DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH), 그리고 그 포트의 멈춘 Mixed 카드가 생깁니다. 블록이 없는 것(AND/OR 규칙, 프로바이더)은 로그에 남깁니다.
+
 **출구 IP·DNS 확인**(출구 블록 메뉴)은 그 출구를 거쳤을 때 사이트가 보는 주소와 나라·네트워크, 그리고 이름을 조회하는 DNS 서버를 보여 줍니다(bash.ws 서비스 사용). DNS 서버가 다른 나라에 있으면 경고합니다.
 
 **출구 감시**(설정 > 프록시 기본값)는 몇 분마다 실행 중인 카드의 출구를 측정합니다. 두 번 연속 실패하면 알림과 로그로 알리고, 다시 응답하면 또 알립니다.

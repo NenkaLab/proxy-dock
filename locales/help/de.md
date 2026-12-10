@@ -268,6 +268,8 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 - **Nach Netzwerk wechseln** (Einstellungen → Proxy-Standards): Zeilen wie `HomeWiFi = Home`, `10.20.0.0/16 = Work`, `Cafe = switch Kill on`, `* = Travel`. ProxyDock prüft alle 20 Sekunden WLAN- bzw. Netzwerkname und LAN-Adresse und lädt beim Netzwechsel das Profil oder stellt den Schalter.
 
+- **Ganze Konfiguration importieren** (Canvas-Menü → Clash- / sing-box-Konfiguration importieren... oder `proxydock-ctl import <Datei>`): Eine Clash-/mihomo-YAML oder sing-box-JSON wird zu Blöcken: Server, Proxy-Gruppen als Gruppen, Regeln als ein Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) und eine gestoppte Mixed-Karte auf ihrem Port. Was keinen Block hat (AND/OR-Regeln, Provider), steht im Protokoll.
+
 **Ausgangs-IP und DNS prüfen** (Menü eines Ausgangs) zeigt die Adresse, die Seiten über diesen Ausgang sehen, mit Land und Netz, und die DNS-Server, die dafür Namen nachschlagen (über den Dienst bash.ws). Liegen die DNS-Server in einem anderen Land, erscheint eine Warnung.
 
 **Ausgänge überwachen** (Einstellungen > Proxy-Standards) misst alle paar Minuten die Ausgänge laufender Karten. Scheitert einer zweimal hintereinander, melden das eine Benachrichtigung und eine Logzeile, ebenso wenn er wieder antwortet.

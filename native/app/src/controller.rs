@@ -3493,6 +3493,15 @@ impl Controller {
                 self.send_canvas();
                 return None;
             }
+            // a whole Clash / sing-box config file (its text, its file name) as blocks, from where the menu was
+            "import" => {
+                let text = v["text"].as_str().unwrap_or("").to_string();
+                match self.import_config(&text, v["name"].as_str().unwrap_or(""), x, y) {
+                    Ok(msg) => self.broadcast(&json!({"ev": "info", "message": msg})),
+                    Err(e) => self.broadcast(&json!({"ev": "error", "message": e})),
+                }
+                return None;
+            }
             // a saved snippet, its top-left corner where the menu was opened
             "snippet" => {
                 let list = proxydock_core::snippets::load(&self.snippets_path());
@@ -5003,6 +5012,31 @@ impl Controller {
     /// The canvas links a logged connection of card `id` went along (answered to the asking window only):
     /// the exit from the engine's recent connections, or the card's only exit.
     /// `proxydock-ctl <args>`: (done, what to print). Cards, switches and groups by name (any case) or id.
+    /// A whole Clash / sing-box config as blocks with their top-left corner at x, y: what was made (for a toast),
+    /// or why not
+    fn import_config(&mut self, text: &str, name: &str, x: f64, y: f64) -> Result<String, String> {
+        let name = if name.is_empty() { tr("Imported") } else { name.to_string() };
+        let im =
+            proxydock_core::fullimport::import(text, &name).map_err(|e| format!("{}: {e}", tr("Cannot import")))?;
+        let snip = json!({"graph": {"inbounds": im.inbounds, "outbounds": im.outbounds, "routers": im.routers}});
+        proxydock_core::snippets::insert(&mut self.graph, &snip, x, y);
+        let mut msg = tr("Imported '{name}': {s} servers, {g} groups, {r} rules")
+            .replace("{name}", &name)
+            .replace("{s}", &im.servers.to_string())
+            .replace("{g}", &im.groups.to_string())
+            .replace("{r}", &im.rules.to_string());
+        self.app_log(Level::Setting, &msg);
+        for s in &im.skipped {
+            self.app_log(Level::Warn, &format!("{}: {s}", tr("Not imported")));
+        }
+        if !im.skipped.is_empty() {
+            msg += "\n";
+            msg += &tr("{n} things were left out (see the log)").replace("{n}", &im.skipped.len().to_string());
+        }
+        self.graph_changed();
+        Ok(msg)
+    }
+
     fn ctl(&mut self, args: &[String]) -> (bool, String) {
         let a: Vec<&str> = args.iter().map(String::as_str).collect();
         let same = |n: &Value, x: &str| {
@@ -5011,6 +5045,20 @@ impl Controller {
         let card = |c: &Controller, x: &str| c.proxies.iter().find(|p| same(p, x)).cloned();
         let q = self.quick.locked().clone();
         match a.as_slice() {
+            // (ctl reads the file and sends its name and text)
+            ["import", name, text] => {
+                // (under the blocks there are)
+                let bottom = ["inbounds", "outbounds", "routers", "relays"]
+                    .iter()
+                    .flat_map(|k| self.graph[*k].as_array().cloned().unwrap_or_default())
+                    .filter_map(|n| n["pos"][1].as_f64())
+                    .fold(f64::MIN, f64::max);
+                let y = if bottom == f64::MIN { 0.0 } else { bottom + 300.0 };
+                match self.import_config(text, name, 0.0, y) {
+                    Ok(msg) => (true, msg),
+                    Err(e) => (false, e),
+                }
+            }
             ["profile"] | ["profiles"] => {
                 let p = self.profiles_json();
                 let cur = p["current"].as_str().unwrap_or("");
