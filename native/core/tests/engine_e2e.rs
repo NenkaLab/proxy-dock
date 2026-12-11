@@ -379,6 +379,94 @@ fn speed_test_downloads_through_a_card() {
     engine.stop();
 }
 
+/// a web server for the whole speed test: GET sends `size` bytes, POST reads its body and answers "ok"
+fn speed_http(size: usize) -> u16 {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in l.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut s = s;
+                let mut head = vec![];
+                let mut buf = [0u8; 64 * 1024];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match s.read(&mut buf) {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => head.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let text = String::from_utf8_lossy(&head).to_string();
+                if text.starts_with("POST") {
+                    let len: usize = text
+                        .lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().to_string())
+                        })
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
+                    let end = head.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+                    let mut got = head.len() - end;
+                    while got < len {
+                        match s.read(&mut buf) {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => got += n,
+                        }
+                    }
+                    let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+                    return;
+                }
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n");
+                let chunk = vec![b'x'; 64 * 1024];
+                let mut left = size;
+                while left > 0 {
+                    let n = left.min(chunk.len());
+                    if s.write_all(&chunk[..n]).is_err() {
+                        break;
+                    }
+                    left -= n;
+                }
+            });
+        }
+    });
+    port
+}
+
+#[test]
+fn speed_test_measures_response_time_download_and_upload() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let dir = temp_dir("speedall");
+    let port = free_port();
+    let web = speed_http(8_000_000);
+    let p = card(json!({"type": "socks5", "host": "127.0.0.1", "port": port}), json!({"type": "direct"}));
+    let glob = config::validate_global(&json!({
+        "speed_test_url": format!("http://127.0.0.1:{web}/big"),
+        "speed_test_upload_url": format!("http://127.0.0.1:{web}/up"),
+    }));
+    let (hooks, _log, _) = Log::hooks();
+    let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+    let s = proxydock_core::probe::speed_parts(port, &glob).expect("speed test");
+    assert_eq!(s.server, format!("127.0.0.1:{web}"));
+    assert_eq!(s.pings.len(), 5, "{s:?}");
+    let (min, avg, _) = s.ping_stats().unwrap();
+    assert!(min > 0.0 && min <= avg && avg < 2000.0, "{s:?}");
+    assert_eq!(s.down.bytes, 8_000_000);
+    assert!(s.down.mbps > 1.0, "{s:?}");
+    let up = s.up.clone().expect("upload");
+    assert!(up.bytes >= 1_000_000 && up.mbps > 1.0, "{s:?}");
+    // an upload address that refuses: the download still counts, the upload says why
+    let glob2 = config::validate_global(&json!({
+        "speed_test_url": format!("http://127.0.0.1:{web}/big"),
+        "speed_test_upload_url": format!("http://127.0.0.1:{}/up", free_port()),
+    }));
+    let s = proxydock_core::probe::speed_parts(port, &glob2).expect("speed test");
+    assert!(s.down.bytes > 0 && s.up.is_err(), "{s:?}");
+    engine.stop();
+}
+
 /// the real test address over HTTPS (needs the internet: `cargo test -- --ignored speed_test_real`)
 #[test]
 #[ignore]
@@ -393,11 +481,10 @@ fn speed_test_real_site() {
     let glob = config::validate_global(&json!({}));
     let (hooks, _log, _) = Log::hooks();
     let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
-    let (bytes, secs) =
-        proxydock_core::probe::download_via_socks(port, proxydock_core::probe::SPEED_URL, 5.0, 25_000_000)
-            .expect("download");
-    eprintln!("{bytes} bytes in {secs:.2}s = {:.1} Mbit/s", proxydock_core::probe::mbps(bytes, secs));
-    assert!(bytes > 0);
+    let s = proxydock_core::probe::speed_parts(port, &glob).expect("speed test");
+    eprintln!("{s:?}");
+    assert!(s.down.bytes > 0 && !s.pings.is_empty());
+    assert!(s.up.is_ok(), "{s:?}");
     engine.stop();
 }
 

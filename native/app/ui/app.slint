@@ -299,10 +299,11 @@ export struct SettingsText {
     title: string, apply: string, changed: string, revert: string,
     defaults: string, allowed: string, allowed-desc: string, private: string, private-desc: string,
     timeout: string, timeout-desc: string, logconn: string, logconn-desc: string, logclose: string, logclose-desc: string,
-    dns: string, dns-desc: string, dnsvia: string, dnsvia-desc: string, speedurl: string, speedurl-desc: string,
+    dns: string, dns-desc: string, dnsvia: string, dnsvia-desc: string, speedurl: string, speedurl-desc: string, speedup: string, speedup-desc: string,
     watch: string, watch-desc: string, watch-minutes: string,
     subserve: string, subserve-desc: string, subserve-port: string, subserve-url: string, copy: string,
-    webui: string, webui-desc: string, webui-url: string, qr: string,
+    webui: string, webui-desc: string, webui-url: string, qr: string, webhost: string, webhost-desc: string,
+    webhost-all: string, webhost-local: string,
     netrules: string, netrules-desc: string, netnow: string,
     engine: string, latest: string, latest-badge: string, latest-desc: string,
     logs: string, logfile: string, open-folder: string, logmask: string, logmask-desc: string, saved-logs: string,
@@ -3234,9 +3235,11 @@ export global Settings {
     in-out property <bool> logclose;
     in-out property <string> dns;
     in-out property <bool> dnsvia;
-    // where "Test download speed" downloads from ("" = the built-in address)
+    // where the speed test downloads from and uploads to ("" = the built-in addresses)
     in-out property <string> speedurl;
     in property <string> saved-speedurl;
+    in-out property <string> speedup;
+    in property <string> saved-speedup;
     // the exit watch and its interval (minutes)
     in-out property <bool> watch;
     in property <bool> saved-watch;
@@ -3253,6 +3256,8 @@ export global Settings {
     in property <bool> saved-webui;
     in-out property <int> webport: 8892;
     in property <int> saved-webport: 8892;
+    in-out property <string> webhost: "0.0.0.0";
+    in property <string> saved-webhost: "0.0.0.0";
     in property <string> weburl;
     callback show-qr(string, string);
     // switching by network: the rules, and the network now ("" before the first look)
@@ -3343,7 +3348,7 @@ export global Settings {
     in property <bool> saved-fins: true;
     in property <bool> saved-latest;
     out property <bool> dirty: Bk.dirty || admin != saved-admin || check-updates != saved-check-updates || text-size != saved-text-size || ui-font != saved-ui-font
-        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || speedurl != saved-speedurl || watch != saved-watch || watchmin != saved-watchmin || subserve != saved-subserve || webui != saved-webui || webport != saved-webport || netrules != saved-netrules || subport != saved-subport || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || terms != saved-terms || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
+        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || speedurl != saved-speedurl || speedup != saved-speedup || watch != saved-watch || watchmin != saved-watchmin || subserve != saved-subserve || webui != saved-webui || webport != saved-webport || webhost != saved-webhost || netrules != saved-netrules || subport != saved-subport || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || terms != saved-terms || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
     public function revert() {
         self.allowed = self.saved-allowed;
         self.private = self.saved-private;
@@ -3353,11 +3358,13 @@ export global Settings {
         self.dns = self.saved-dns;
         self.dnsvia = self.saved-dnsvia;
         self.speedurl = self.saved-speedurl;
+        self.speedup = self.saved-speedup;
         self.watch = self.saved-watch;
         self.watchmin = self.saved-watchmin;
         self.subserve = self.saved-subserve;
         self.webui = self.saved-webui;
         self.webport = self.saved-webport;
+        self.webhost = self.saved-webhost;
         self.netrules = self.saved-netrules;
         self.subport = self.saved-subport;
         self.logfile = self.saved-logfile;
@@ -3763,7 +3770,15 @@ component SettingsDefaults inherits SettingsSection {
         desc: Settings.text.speedurl-desc;
         AppLineEdit {
             text <=> Settings.speedurl;
-            placeholder-text: "https://speed.cloudflare.com/__down?bytes=25000000";
+            placeholder-text: "https://speed.cloudflare.com/__down?bytes=99999999";
+        }
+    }
+    SettingField {
+        label: Settings.text.speedup;
+        desc: Settings.text.speedup-desc;
+        AppLineEdit {
+            text <=> Settings.speedup;
+            placeholder-text: "https://speed.cloudflare.com/__up";
         }
     }
     SettingRow {
@@ -3840,6 +3855,25 @@ component SettingsDefaults inherits SettingsSection {
             value <=> Settings.webport;
         }
         AppSwitch { label: parent.label; checked <=> Settings.webui; }
+    }
+    SettingField {
+        label: Settings.text.webhost;
+        desc: Settings.text.webhost-desc;
+        HorizontalLayout {
+            spacing: 8px;
+            AppLineEdit {
+                text <=> Settings.webhost;
+                placeholder-text: "0.0.0.0";
+            }
+            AppButton {
+                text: Settings.text.webhost-all;
+                clicked => { Settings.webhost = "0.0.0.0"; }
+            }
+            AppButton {
+                text: Settings.text.webhost-local;
+                clicked => { Settings.webhost = "127.0.0.1"; }
+            }
+        }
     }
     if Settings.weburl != "": SettingField {
         label: Settings.text.webui-url;

@@ -366,8 +366,13 @@ fn minimap_update(app: &App, models: &Models, rects: &HashMap<i32, (f32, f32, f3
     }
     let mut nodes = vec![];
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    // a collapsed group shows as its stand-in block: its members (hidden, last measured where they were) stay out
+    let collapsed: Vec<bool> = GROUPS.with(|g| g.borrow().iter().map(|x| x.2).collect());
     for i in 0..models.nodes.row_count() {
         let Some(n) = models.nodes.row_data(i) else { continue };
+        if n.group_id > 0 && collapsed.get(n.group_id as usize - 1).copied().unwrap_or(false) {
+            continue;
+        }
         let Some((x, y, w, h)) = rects.get(&n.id).copied() else { continue };
         x0 = x0.min(x);
         y0 = y0.min(y);
@@ -3173,6 +3178,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_dns(vals["dns_server"].as_str().unwrap_or("").into());
     st.set_dnsvia(b("dns_via_outbound"));
     st.set_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
+    st.set_speedup(vals["speed_test_upload_url"].as_str().unwrap_or("").into());
     st.set_netrules(vals["network_rules"].as_str().unwrap_or("").into());
     st.set_netnow(vals["network_now"].as_str().unwrap_or("").into());
     st.set_watch(b("watch_exits"));
@@ -3183,6 +3189,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_suburl(vals["sub_serve_url"].as_str().unwrap_or("").into());
     st.set_webui(b("web_ui"));
     st.set_webport(i("web_ui_port"));
+    st.set_webhost(vals["web_ui_host"].as_str().unwrap_or("0.0.0.0").into());
     st.set_weburl(vals["web_ui_url"].as_str().unwrap_or("").into());
     st.set_logfile(b("log_to_file"));
     st.set_logmask(b("log_mask"));
@@ -3202,6 +3209,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_saved_dns(vals["dns_server"].as_str().unwrap_or("").into());
     st.set_saved_dnsvia(b("dns_via_outbound"));
     st.set_saved_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
+    st.set_saved_speedup(vals["speed_test_upload_url"].as_str().unwrap_or("").into());
     st.set_saved_netrules(vals["network_rules"].as_str().unwrap_or("").into());
     st.set_saved_watch(b("watch_exits"));
     st.set_saved_watchmin(i("watch_minutes"));
@@ -3209,6 +3217,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_saved_subport(i("sub_serve_port"));
     st.set_saved_webui(b("web_ui"));
     st.set_saved_webport(i("web_ui_port"));
+    st.set_saved_webhost(vals["web_ui_host"].as_str().unwrap_or("0.0.0.0").into());
     st.set_saved_logfile(b("log_to_file"));
     st.set_saved_logmask(b("log_mask"));
     st.set_saved_language(i("language"));
@@ -3454,7 +3463,11 @@ fn settings_text() -> SettingsText {
         ),
         speedurl: t("Speed test address"),
         speedurl_desc: t(
-            "A large file \"Test download speed\" downloads through the exit for up to 10 seconds. Empty = Cloudflare's speed test",
+            "A large file the speed test downloads through the exit for up to 10 seconds or 100 MB; its response time is measured on it too. Empty = Cloudflare's speed test",
+        ),
+        speedup: t("Upload test address"),
+        speedup_desc: t(
+            "An address that takes a POST of any size: the speed test uploads to it for a few seconds (up to 25 MB). Empty = Cloudflare's speed test",
         ),
         watch: t("Watch exits"),
         watch_desc: t(
@@ -3472,6 +3485,12 @@ fn settings_text() -> SettingsText {
             "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it. The number is the port",
         ),
         webui_url: t("Dashboard address (keep it private: it controls ProxyDock)"),
+        webhost: t("Dashboard listens on"),
+        webhost_desc: t(
+            "The address of this PC the dashboard takes connections on: 0.0.0.0 for phones and PCs on every network, 127.0.0.1 for this PC only, or one of this PC's addresses for that network only",
+        ),
+        webhost_all: t("Every network"),
+        webhost_local: t("This PC only"),
         qr: t("QR code"),
         copy: t("Copy"),
         netrules: t("Switch by network"),
@@ -5672,7 +5691,7 @@ fn main() -> Result<(), slint::PlatformError> {
             send(json!({"cmd": "settings_save", "values": {
                 "allowed_domains": st.get_allowed().as_str(), "block_private": st.get_private(), "timeout": st.get_timeout(),
                 "log_connections": st.get_logconn(), "log_close": st.get_logclose(), "dns_server": st.get_dns().as_str(),
-                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "network_rules": st.get_netrules().as_str(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "web_ui": st.get_webui(), "web_ui_port": st.get_webport(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
+                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "speed_test_upload_url": st.get_speedup().as_str(), "network_rules": st.get_netrules().as_str(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "web_ui": st.get_webui(), "web_ui_port": st.get_webport(), "web_ui_host": st.get_webhost().as_str(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
                 "theme": st.get_theme(), "ui_scale": st.get_scale(), "log_font_size": st.get_logsize(),
                 "close_exits": st.get_close(), "flow_fins": st.get_fins(), "singbox_latest": st.get_latest(), "run_as_admin": st.get_admin(), "check_updates": st.get_check_updates(),
                 "text_size": st.get_text_size(), "theme_color": st.get_theme_color().as_str(),

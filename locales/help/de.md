@@ -250,7 +250,7 @@ Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Ne
 
 Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für alle Ausgänge gemessen. Abos und auto-Gruppen messen ihre Server selbst und wählen den schnelleren.
 
-**Download-Geschwindigkeit messen** (Rechtsklickmenü eines Ausgangs) lädt bis zu 10 Sekunden eine große Datei über diesen Ausgang und zeigt die Geschwindigkeit im Abzeichen, z. B. `↓ 85 Mbps`. Es läuft immer nur eine Messung. Die Adresse der Datei steht in den Einstellungen (leer = Cloudflares Geschwindigkeitstest).
+**Geschwindigkeit testen (Download und Upload)** (Rechtsklickmenü eines Ausgangs) misst über diesen Ausgang: fünfmal die Antwortzeit (niedrigste, Schnitt und Jitter), einen Download von bis zu 10 Sekunden oder 100 MB (Schnitt und schnellste halbe Sekunde), dann einen Upload, dessen Größe für einige Sekunden passt (bis 25 MB). Das Ergebnis öffnet sich in einem Fenster, das Abzeichen zeigt `↓ 85 ↑ 20 Mbps`. Es läuft immer nur eine Messung. Beide Adressen stehen in den Einstellungen (leer = Geschwindigkeitstest von Cloudflare); lehnt die Upload-Adresse ab, fehlt nur der Upload.
 
 - **Abonnement für andere Geräte** (Einstellungen → Proxy-Standards): Handys und andere PCs im Netz fügen eine Adresse als Abonnement hinzu und erhalten die laufenden Serverkarten, die sie erreichen (Shadowsocks, Hysteria2, SOCKS5, HTTP), als Freigabelinks oder mit `/clash` am Ende als Clash-Datei. Die Adresse geheim halten: sie enthält die Passwörter.
 
@@ -272,7 +272,7 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 - **Server-Karten für andere Geräte**: VLESS (TLS oder REALITY, Vision-Flow), VMess, Trojan, TUIC und AnyTLS als Eingänge. Eine neue Karte erhält sofort UUID / Passwort (bei REALITY auch Schlüsselpaar und Short ID); bei TLS wird ein selbstsigniertes Zertifikat erzeugt, wenn keines angegeben ist. QR-Code, „Adresse kopieren“ und das Abo für andere Geräte liefern den passenden Freigabelink.
 
-- **Web-Dashboard** (Einstellungen → Proxy-Standards): eine Seite für den Browser eines Handys im selben Netz unter einer geheimen Adresse (Kopieren oder QR-Code). Sie zeigt Karten, IF-Schalter, handgewählte Gruppen und Profile und ändert sie (Start / Stopp, an / aus, Mitglied, Profil, ProxyDocks eigener Schalter). Wer die Adresse kennt, kann sie nutzen: geheim halten.
+- **Web-Dashboard** (Einstellungen → Proxy-Standards): eine Seite für den Browser eines Handys im selben Netz unter einer geheimen Adresse (Kopieren oder QR-Code). Sie zeigt Karten, IF-Schalter, handgewählte Gruppen und Profile und ändert sie (Start / Stopp, an / aus, Mitglied, Profil, ProxyDocks eigener Schalter). Wer die Adresse kennt, kann sie nutzen: geheim halten. Auch die Adresse, auf der es lauscht, ist einstellbar: 0.0.0.0 für alle Netzwerke, 127.0.0.1 nur für diesen PC oder eine Adresse dieses PCs.
 
 **Ausgangs-IP und DNS prüfen** (Menü eines Ausgangs) zeigt die Adresse, die Seiten über diesen Ausgang sehen, mit Land und Netz, und die DNS-Server, die dafür Namen nachschlagen (über den Dienst bash.ws). Liegen die DNS-Server in einem anderen Land, erscheint eine Warnung.
 

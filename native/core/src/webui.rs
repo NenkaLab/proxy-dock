@@ -29,6 +29,8 @@ pub struct Shared {
 
 /// A running dashboard; stops when dropped
 pub struct Server {
+    /// the address it listens on (0.0.0.0: every network)
+    pub ip: std::net::IpAddr,
     pub port: u16,
     pub shared: Arc<Mutex<Shared>>,
     stop: Arc<AtomicBool>,
@@ -54,7 +56,7 @@ impl Server {
                 }
             }
         });
-        Ok(Server { port, shared, stop, thread: Some(thread) })
+        Ok(Server { ip, port, shared, stop, thread: Some(thread) })
     }
 }
 

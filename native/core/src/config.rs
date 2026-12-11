@@ -112,8 +112,8 @@ pub fn global_defaults() -> Map<String, Value> {
         "test_sites": [],
         // the connection test's request: auto (HEAD, then GET if refused), HEAD, GET, OPTIONS or all of them
         "test_method": "auto",
-        // where "Test download speed" downloads from ("" = probe::SPEED_URL); an http(s) address
-        "speed_test_url": "",
+        // where the speed test downloads from and uploads to ("" = probe::SPEED_URL / SPEED_UP_URL); http(s) addresses
+        "speed_test_url": "", "speed_test_upload_url": "",
         // measure the exits every few minutes and say when one stops or starts answering again
         "watch_exits": false, "watch_minutes": 5,
         // a subscription for other devices (subserve.rs): on, its port, the secret in its address
@@ -317,12 +317,16 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
     g.insert("sub_serve_port".into(), json!(sp));
     let secret: String = s(&g, "sub_serve_secret").chars().filter(char::is_ascii_alphanumeric).collect();
     g.insert("sub_serve_secret".into(), json!(secret));
-    if s(&g, "sub_serve_host").parse::<std::net::IpAddr>().is_err() {
-        g.insert("sub_serve_host".into(), json!("0.0.0.0"));
+    for k in ["sub_serve_host", "web_ui_host"] {
+        if s(&g, k).parse::<std::net::IpAddr>().is_err() {
+            g.insert(k.into(), json!("0.0.0.0"));
+        }
     }
-    let su = s(&g, "speed_test_url");
-    if !su.is_empty() && !(su.starts_with("https://") || su.starts_with("http://")) {
-        g.insert("speed_test_url".into(), json!(""));
+    for k in ["speed_test_url", "speed_test_upload_url"] {
+        let su = s(&g, k);
+        if !su.is_empty() && !(su.starts_with("https://") || su.starts_with("http://")) {
+            g.insert(k.into(), json!(""));
+        }
     }
     if !LANGUAGE_CODES.contains(&s(&g, "language").as_str()) {
         g.insert("language".into(), json!("en"));

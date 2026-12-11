@@ -443,35 +443,100 @@ pub fn check_outbound(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, ch
     res
 }
 
-// --- download speed ---
+// --- speed test ---
 
-/// where an exit's speed is measured unless the settings name another (`speed_test_url`)
-pub const SPEED_URL: &str = "https://speed.cloudflare.com/__down?bytes=25000000";
-/// a speed test stops after this long or this much, whichever comes first
+/// where an exit's download speed is measured unless the settings name another (`speed_test_url`)
+pub const SPEED_URL: &str = "https://speed.cloudflare.com/__down?bytes=99999999";
+/// where its upload speed is measured (POST) unless the settings name another (`speed_test_upload_url`)
+pub const SPEED_UP_URL: &str = "https://speed.cloudflare.com/__up";
+/// what the response time is measured with when the download address is Cloudflare's (an empty answer)
+const PING_URL: &str = "https://speed.cloudflare.com/__down?bytes=0";
+/// a download or upload stops after this long or this much, whichever comes first
 pub const SPEED_SECS: f64 = 10.0;
-pub const SPEED_BYTES: u64 = 25_000_000;
+pub const SPEED_BYTES: u64 = 99_999_999;
+pub const SPEED_UP_BYTES: u64 = 25_000_000;
+/// how many times the response time is measured
+const PINGS: usize = 5;
+
+/// one download or upload: what went, how long it took, the average and the best half second (Mbit/s)
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Transfer {
+    pub bytes: u64,
+    pub secs: f64,
+    pub mbps: f64,
+    /// the fastest half second (0: too short to tell, or not measured as for an upload)
+    pub peak_mbps: f64,
+}
+
+/// a speed test's result: the server, each response time (ms), the download and the upload (or why not)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Speed {
+    pub server: String,
+    pub pings: Vec<f64>,
+    pub down: Transfer,
+    pub up: Result<Transfer, String>,
+}
+
+impl Speed {
+    /// (lowest, average, jitter: the average change from one response time to the next), ms
+    pub fn ping_stats(&self) -> Option<(f64, f64, f64)> {
+        let p = &self.pings;
+        if p.is_empty() {
+            return None;
+        }
+        let min = p.iter().copied().fold(f64::MAX, f64::min);
+        let avg = p.iter().sum::<f64>() / p.len() as f64;
+        let jitter = if p.len() > 1 {
+            p.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f64>() / (p.len() - 1) as f64
+        } else {
+            0.0
+        };
+        Some((min, avg, jitter))
+    }
+}
 
 /// GET `url` (http or https) through the SOCKS5 proxy on 127.0.0.1:`port` and read the body for at most `secs`
 /// seconds or `limit` bytes: (body bytes read, seconds from the first body byte to the last)
 pub fn download_via_socks(port: u16, url: &str, secs: f64, limit: u64) -> Result<(u64, f64), String> {
-    get_via_socks(port, url, secs, limit, None)
+    http_via_socks(port, url, 0, secs, limit, None).map(|g| (g.bytes, g.secs))
 }
 
 /// GET `url` through the SOCKS5 proxy on 127.0.0.1:`port`: its body (at most `limit` bytes)
 pub fn fetch_via_socks(port: u16, url: &str, limit: u64) -> Result<Vec<u8>, String> {
     let mut body = vec![];
-    get_via_socks(port, url, PROBE_TIMEOUT.as_secs_f64(), limit, Some(&mut body))?;
+    http_via_socks(port, url, 0, PROBE_TIMEOUT.as_secs_f64(), limit, Some(&mut body))?;
     Ok(body)
 }
 
-/// [`download_via_socks`], keeping the body in `keep` when given
-fn get_via_socks(
+/// what one request through the proxy saw
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Got {
+    /// body bytes read and the seconds from the first body byte to the last
+    pub bytes: u64,
+    pub secs: f64,
+    /// the fastest half second of the body, Mbit/s (0 when it took less than that)
+    pub peak_mbps: f64,
+    /// ms from the request (after the connection and TLS were set up) to the first byte of the answer
+    pub ttfb_ms: f64,
+    /// an upload: bytes sent and the seconds from the first to the answer (or to the last byte when time ran out)
+    pub sent: u64,
+    pub sent_secs: f64,
+}
+
+trait Duplex: Read + Write {}
+impl<T: Read + Write> Duplex for T {}
+
+/// One request through the SOCKS5 proxy on 127.0.0.1:`port`: a GET, or a POST of `upload` zero bytes (sent for
+/// at most `secs` seconds); then the answer's body read for at most `secs` seconds or `limit` bytes, kept in
+/// `keep` when given. Not 2xx is an error.
+pub fn http_via_socks(
     port: u16,
     url: &str,
+    upload: u64,
     secs: f64,
     limit: u64,
     mut keep: Option<&mut Vec<u8>>,
-) -> Result<(u64, f64), String> {
+) -> Result<Got, String> {
     let u = crate::py::urlsplit(url)?;
     let https = match u.scheme.as_str() {
         "https" => true,
@@ -495,37 +560,73 @@ fn get_via_socks(
     let _ = s.set_read_timeout(Some(PROBE_TIMEOUT));
     let _ = s.set_write_timeout(Some(PROBE_TIMEOUT));
     socks_request(&mut s, &host, dest_port).map_err(fail)?;
-    let head = format!(
-        "GET {target} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: ProxyDock\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
-    );
-    let mut stream: Box<dyn Read> = if https {
+    let head = if upload > 0 {
+        format!(
+            "POST {target} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: ProxyDock\r\nContent-Type: application/octet-stream\r\nContent-Length: {upload}\r\nConnection: close\r\n\r\n"
+        )
+    } else {
+        format!(
+            "GET {target} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: ProxyDock\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
+        )
+    };
+    let mut stream: Box<dyn Duplex> = if https {
         let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| e.to_string())?;
         let conn = rustls::ClientConnection::new(roots(), name).map_err(|e| e.to_string())?;
         let mut tls = rustls::StreamOwned::new(conn, s);
-        tls.write_all(head.as_bytes()).map_err(|e| describe_error(&e))?;
+        // (the handshake first, so the time to the first byte is the request's own)
+        while tls.conn.is_handshaking() {
+            tls.conn.complete_io(&mut tls.sock).map_err(|e| describe_error(&e))?;
+        }
         Box::new(tls)
     } else {
-        s.write_all(head.as_bytes()).map_err(|e| describe_error(&e))?;
         Box::new(s)
     };
+    let asked = Instant::now();
+    stream.write_all(head.as_bytes()).map_err(|e| describe_error(&e))?;
+    // an upload: zeros until all went or the time is up
+    let (mut sent, mut sent_last) = (0u64, asked);
+    if upload > 0 {
+        let zeros = vec![0u8; 64 * 1024];
+        while sent < upload && asked.elapsed().as_secs_f64() < secs {
+            let n = (upload - sent).min(zeros.len() as u64) as usize;
+            stream.write_all(&zeros[..n]).map_err(|e| describe_error(&e))?;
+            sent += n as u64;
+            sent_last = Instant::now();
+        }
+        stream.flush().map_err(|e| describe_error(&e))?;
+        if sent < upload {
+            // (out of time: what went in that time is the measure; the server would wait for the rest)
+            return Ok(Got { sent, sent_secs: sent_last.duration_since(asked).as_secs_f64(), ..Got::default() });
+        }
+    }
     // the status line and headers, then the body as it comes
     let mut buf = vec![0u8; 64 * 1024];
     let mut header = vec![];
-    let mut body = 0u64;
+    let mut got = Got { sent, ..Got::default() };
     let mut first: Option<Instant> = None;
     let mut last = Instant::now();
+    let (mut window, mut window_bytes) = (Instant::now(), 0u64);
     loop {
         let n = match stream.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => n,
             Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-            Err(e) if body > 0 && matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+            Err(e)
+                if got.bytes > 0
+                    && matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) =>
+            {
                 break;
             }
             Err(e) => return Err(describe_error(&e)),
         };
         let mut chunk = &buf[..n];
         if first.is_none() {
+            if header.is_empty() {
+                got.ttfb_ms = asked.elapsed().as_secs_f64() * 1000.0;
+                if upload > 0 {
+                    got.sent_secs = asked.elapsed().as_secs_f64();
+                }
+            }
             header.extend_from_slice(chunk);
             let Some(end) = header.windows(4).position(|w| w == b"\r\n\r\n") else {
                 if header.len() > 64 * 1024 {
@@ -541,19 +642,27 @@ fn get_via_socks(
             }
             let rest = header.len() - (end + 4);
             first = Some(Instant::now());
+            window = Instant::now();
             chunk = &buf[n - rest..n];
         }
-        body += chunk.len() as u64;
+        got.bytes += chunk.len() as u64;
+        window_bytes += chunk.len() as u64;
         if let Some(k) = keep.as_mut() {
             k.extend_from_slice(chunk);
         }
         last = Instant::now();
-        if body >= limit || first.is_some_and(|f| f.elapsed().as_secs_f64() >= secs) {
+        let w = window.elapsed().as_secs_f64();
+        if w >= 0.5 {
+            got.peak_mbps = got.peak_mbps.max(mbps(window_bytes, w));
+            (window, window_bytes) = (Instant::now(), 0);
+        }
+        if got.bytes >= limit || first.is_some_and(|f| f.elapsed().as_secs_f64() >= secs) {
             break;
         }
     }
     let Some(f) = first else { return Err(tr("No response")) };
-    Ok((body, last.duration_since(f).as_secs_f64()))
+    got.secs = last.duration_since(f).as_secs_f64();
+    Ok(got)
 }
 
 /// SOCKS5 without authentication: the greeting and CONNECT to host:port (its reply read)
@@ -650,9 +759,9 @@ pub fn exit_check(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, check_
     r.map_err(|e| if detail.is_empty() { e } else { detail })
 }
 
-/// The download speed through an exit (a temporary card like `check_outbound`): Ok(Mbit/s) or the reason
-pub fn speed_test(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, check_id: &str) -> Result<f64, String> {
-    let url = glob.get("speed_test_url").and_then(Value::as_str).filter(|u| !u.is_empty()).unwrap_or(SPEED_URL);
+/// A speed test through an exit (a temporary card like `check_outbound`): the response time (several short
+/// requests), the download and the upload (`speed_parts`), or why the exit could not be used
+pub fn speed_test(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, check_id: &str) -> Result<Speed, String> {
     let port = free_port();
     let checker = checker_for(proxy, glob, check_id, port);
     if !mgr.start(&checker, glob).recv_timeout(Duration::from_secs(20)).unwrap_or(false) {
@@ -663,14 +772,49 @@ pub fn speed_test(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, check_
         let _ = mgr.stop(check_id).recv_timeout(Duration::from_secs(5));
         return Err(msg);
     }
-    let r = download_via_socks(port, url, SPEED_SECS, SPEED_BYTES);
+    let r = speed_parts(port, glob);
     let detail = mgr.last_error(check_id);
     let _ = mgr.stop(check_id).recv_timeout(Duration::from_secs(5));
-    match r {
-        Ok((bytes, secs)) if bytes > 0 => Ok(mbps(bytes, secs)),
-        Ok(_) => Err(tr("No response")),
-        Err(e) => Err(if detail.is_empty() { e } else { detail }),
+    r.map_err(|e| if detail.is_empty() { e } else { detail })
+}
+
+/// The speed test through the SOCKS5 proxy on 127.0.0.1:`port`, with the addresses the settings name (empty:
+/// Cloudflare's). The upload is sized to take a few seconds: a 1 MB one first, then as much as that rate moves
+/// in 6 seconds (1 to 25 MB). A failed upload is reported in the result; the rest fails the test.
+pub fn speed_parts(port: u16, glob: &Map<String, Value>) -> Result<Speed, String> {
+    let set = |k: &str, d: &'static str| {
+        glob.get(k).and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_string).unwrap_or(d.into())
+    };
+    let (down_url, up_url) = (set("speed_test_url", SPEED_URL), set("speed_test_upload_url", SPEED_UP_URL));
+    let ping_url = if down_url == SPEED_URL { PING_URL.to_string() } else { down_url.clone() };
+    let mut pings = vec![];
+    let mut last_err = String::new();
+    for _ in 0..PINGS {
+        match http_via_socks(port, &ping_url, 0, PROBE_TIMEOUT.as_secs_f64(), 0, None) {
+            Ok(g) => pings.push(g.ttfb_ms),
+            Err(e) => last_err = e,
+        }
     }
+    if pings.is_empty() {
+        return Err(last_err);
+    }
+    let g = http_via_socks(port, &down_url, 0, SPEED_SECS, SPEED_BYTES, None)?;
+    if g.bytes == 0 {
+        return Err(tr("No response"));
+    }
+    let down = Transfer { bytes: g.bytes, secs: g.secs, mbps: mbps(g.bytes, g.secs), peak_mbps: g.peak_mbps };
+    let upload = |size: u64| {
+        http_via_socks(port, &up_url, size, SPEED_SECS, 64 * 1024, None)
+            .and_then(|g| if g.sent == 0 { Err(tr("No response")) } else { Ok(g) })
+    };
+    let up = upload(1_000_000).and_then(|warm| {
+        let rate = warm.sent as f64 / warm.sent_secs.max(0.001);
+        let size = ((rate * 6.0) as u64).clamp(1_000_000, SPEED_UP_BYTES);
+        let g = if size <= warm.sent { warm } else { upload(size)? };
+        Ok(Transfer { bytes: g.sent, secs: g.sent_secs, mbps: mbps(g.sent, g.sent_secs), peak_mbps: 0.0 })
+    });
+    let server = crate::py::urlsplit(&down_url).map(|u| u.netloc).unwrap_or_default();
+    Ok(Speed { server, pings, down, up })
 }
 
 /// bytes in `secs` seconds as Mbit/s (a body that came at once counts as taking 1 ms)

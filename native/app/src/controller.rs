@@ -484,7 +484,7 @@ struct Controller {
     /// the running test: (total, done, ok)
     latency_round: Option<(usize, usize, usize)>,
     /// download speed of outbound blocks: id -> (Mbit/s or the reason, what it depends on); one test at a time
-    speed: HashMap<String, (Result<f64, String>, Value)>,
+    speed: HashMap<String, (Result<proxydock_core::probe::Speed, String>, Value)>,
     speed_busy: Option<String>,
     /// exit watch: when it measures next, the exits it measures now, and each exit's (answering, failures in a row)
     next_watch: Instant,
@@ -703,9 +703,9 @@ impl Controller {
                 "allowed_domains": domains.join(", "), "block_private": g["block_private"], "timeout": g["timeout"],
                 "log_connections": g["log_connections"], "log_close": g["log_close"],
                 "dns_server": config::dns_list_text(g["dns_server"].as_str().unwrap_or(""), &g["dns_extra"]),
-                "dns_via_outbound": g["dns_via_outbound"], "speed_test_url": g["speed_test_url"], "watch_exits": g["watch_exits"], "watch_minutes": g["watch_minutes"],
+                "dns_via_outbound": g["dns_via_outbound"], "speed_test_url": g["speed_test_url"], "speed_test_upload_url": g["speed_test_upload_url"], "watch_exits": g["watch_exits"], "watch_minutes": g["watch_minutes"],
                 "sub_serve": g["sub_serve"], "sub_serve_port": g["sub_serve_port"], "sub_serve_url": self.subserve_url(),
-                "web_ui": g["web_ui"], "web_ui_port": g["web_ui_port"], "web_ui_url": self.webui_url(),
+                "web_ui": g["web_ui"], "web_ui_port": g["web_ui_port"], "web_ui_host": g["web_ui_host"], "web_ui_url": self.webui_url(),
                 "canvas_minimap": g["canvas_minimap"], "network_rules": g["network_rules"],
                 "network_now": self.net_last.as_ref().map(|n| n.label()).unwrap_or_default(), "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
                 "language": index(&codes, &g["language"]), "tech_terms": g["tech_terms"], "theme": index(&config::THEMES, &g["theme"]), "ui_scale": scale,
@@ -1459,12 +1459,24 @@ impl Controller {
             self.broadcast(&msg);
             return;
         };
-        let speed_url = proxydock_core::py::strip(&text("speed_test_url")).to_string();
-        let net_rules = text("network_rules");
-        if !speed_url.is_empty() && !(speed_url.starts_with("https://") || speed_url.starts_with("http://")) {
-            let msg = json!({"ev": "error", "message": format!("{}: {}", tr("Speed test address"), tr("The test address must start with http:// or https://"))});
+        let web_host = match text("web_ui_host").trim() {
+            "" => "0.0.0.0".to_string(),
+            h => h.trim_matches(['[', ']']).to_string(),
+        };
+        if web_host.parse::<std::net::IpAddr>().is_err() {
+            let msg = json!({"ev": "error", "message": tr("Dashboard listens on: use an IP address of this PC, such as 0.0.0.0 (every network) or 127.0.0.1 (this PC only)")});
             self.broadcast(&msg);
             return;
+        }
+        let speed_url = proxydock_core::py::strip(&text("speed_test_url")).to_string();
+        let speed_up_url = proxydock_core::py::strip(&text("speed_test_upload_url")).to_string();
+        let net_rules = text("network_rules");
+        for (u, label) in [(&speed_url, tr("Speed test address")), (&speed_up_url, tr("Upload test address"))] {
+            if !u.is_empty() && !(u.starts_with("https://") || u.starts_with("http://")) {
+                let msg = json!({"ev": "error", "message": format!("{label}: {}", tr("The test address must start with http:// or https://"))});
+                self.broadcast(&msg);
+                return;
+            }
         }
         if !self.can_save {
             self.broadcast(&json!({"ev": "error", "message": tr("Save failed")}));
@@ -1529,6 +1541,8 @@ impl Controller {
         g.insert("dns_server".into(), json!(dns_main));
         g.insert("dns_extra".into(), json!(dns_extra));
         g.insert("speed_test_url".into(), json!(speed_url));
+        g.insert("speed_test_upload_url".into(), json!(speed_up_url));
+        g.insert("web_ui_host".into(), json!(web_host));
         if g.get("network_rules").and_then(Value::as_str) != Some(net_rules.as_str()) {
             for e in proxydock_core::netwatch::parse(&net_rules).1 {
                 self.app_log(Level::Warn, &format!("{}: {e}", tr("Switch by network")));
@@ -1731,8 +1745,8 @@ impl Controller {
         }
     }
 
-    /// "Test download speed" on an outbound block: one at a time, through a temporary card like the latency test
-    fn test_speed(&mut self, id: String) {
+    /// "Test speed" on an outbound block (response time, download, upload): one at a time, through a temporary card like the latency test
+    fn test_speed(&mut self, n: u64, id: String) {
         if self.speed_busy.is_some() {
             self.broadcast(&json!({"ev": "warn", "message": tr("A speed test is already running")}));
             return;
@@ -1744,10 +1758,11 @@ impl Controller {
         let key = proxydock_core::probe::latency_key(&self.graph, &id);
         self.speed_busy = Some(id.clone());
         self.send_latency();
+        self.send_to(n, &json!({"ev": "info", "message": tr("Measuring the speed: response time, download, then upload (up to 30 seconds)…")}));
         let (tx, remote, glob) = (self.tx.clone(), self.manager.remote(), self.glob.clone());
         std::thread::spawn(move || {
             let r = proxydock_core::probe::speed_test(&remote, &proxy, &glob, &format!("__speed_{id}__"));
-            let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.on_speed(id, r, key))));
+            let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.on_speed(n, id, r, key))));
         });
     }
 
@@ -1774,15 +1789,16 @@ impl Controller {
         });
     }
 
-    fn on_speed(&mut self, id: String, r: Result<f64, String>, key: Value) {
+    fn on_speed(&mut self, n: u64, id: String, r: Result<proxydock_core::probe::Speed, String>, key: Value) {
         self.speed_busy = None;
         let name = self.graph_node_name(&id);
         let msg = match &r {
-            Ok(m) => json!({"ev": "info", "message": format!("{}
-{name}: ↓ {}", tr("Speed test finished"), mbps_text(*m))}),
-            Err(e) => json!({"ev": "warn", "message": format!("{}
-{name}: {e}", tr("Speed test failed"))}),
+            Ok(sp) => {
+                json!({"ev": "show_text", "title": format!("{} · {name}", tr("Speed test finished")), "text": speed_text(sp)})
+            }
+            Err(e) => json!({"ev": "warn", "message": format!("{}\n{name}: {e}", tr("Speed test failed"))}),
         };
+        self.send_to(n, &msg);
         self.speed.insert(id, (r, key));
         self.broadcast(&msg);
         self.send_latency();
@@ -1834,7 +1850,7 @@ impl Controller {
             let key = || proxydock_core::probe::latency_key(&self.graph, id);
             // (a speed result shows instead of the latency until the block changes)
             let speed = match self.speed.get(id) {
-                Some((Ok(m), k)) if *k == key() => Some((format!("↓ {}", mbps_text(*m)), 1)),
+                Some((Ok(s), k)) if *k == key() => Some((speed_badge(s), 1)),
                 Some((Err(_), k)) if *k == key() => Some(("✕".to_string(), 3)),
                 _ => None,
             };
@@ -3584,7 +3600,7 @@ impl Controller {
                 return;
             }
             "speed" => {
-                self.test_speed(bid.to_string());
+                self.test_speed(n, bid.to_string());
                 return;
             }
             "exit_ip" => {
@@ -4912,7 +4928,11 @@ impl Controller {
         match &self.webui {
             Some(s) => format!(
                 "http://{}/{}/",
-                proxydock_core::net::host_port(&proxydock_core::wg::local_lan_ip(), s.port as i64),
+                // every network: this PC's LAN address; one address: that one (127.0.0.1 for this PC only)
+                proxydock_core::net::host_port(
+                    &if s.ip.is_unspecified() { proxydock_core::wg::local_lan_ip() } else { s.ip.to_string() },
+                    s.port as i64
+                ),
                 self.glob["web_ui_secret"].as_str().unwrap_or("")
             ),
             None => String::new(),
@@ -4921,15 +4941,16 @@ impl Controller {
 
     /// The web dashboard as the settings say: opened (its buttons run ctl commands here), moved, or closed
     fn apply_webui(&mut self) {
-        let want =
-            (self.glob["web_ui"] == json!(true)).then(|| self.glob["web_ui_port"].as_u64().unwrap_or(8892) as u16);
-        if self.webui.as_ref().map(|s| s.port) == want {
+        let ip: std::net::IpAddr =
+            self.glob["web_ui_host"].as_str().and_then(|h| h.parse().ok()).unwrap_or([0, 0, 0, 0].into());
+        let want = (self.glob["web_ui"] == json!(true))
+            .then(|| (ip, self.glob["web_ui_port"].as_u64().unwrap_or(8892) as u16));
+        if self.webui.as_ref().map(|s| (s.ip, s.port)) == want {
             self.update_webui();
             return;
         }
         self.webui = None;
-        let Some(port) = want else { return };
-        let ip = self.glob["web_ui_host"].as_str().and_then(|h| h.parse().ok()).unwrap_or([0, 0, 0, 0].into());
+        let Some((ip, port)) = want else { return };
         let tx = std::sync::Mutex::new(self.tx.clone());
         let act: proxydock_core::webui::Act = Box::new(move |args: Vec<String>| {
             let _ = tx.locked().send(Msg::Work(Box::new(move |c: &mut Controller| {
@@ -5446,6 +5467,49 @@ fn mbps_text(m: f64) -> String {
     } else {
         format!("{m:.1} Mbps")
     }
+}
+
+/// a block's badge after a speed test: "↓ 85 ↑ 20 Mbps" (just the download when the upload failed)
+fn speed_badge(s: &proxydock_core::probe::Speed) -> String {
+    match &s.up {
+        Ok(u) => format!("↓ {} ↑ {}", mbps_text(s.down.mbps).trim_end_matches(" Mbps"), mbps_text(u.mbps)),
+        Err(_) => format!("↓ {}", mbps_text(s.down.mbps)),
+    }
+}
+
+/// the speed test's result, a line each: the server, the response time, the download and the upload
+pub fn speed_text(s: &proxydock_core::probe::Speed) -> String {
+    use proxydock_core::log::fmt_size;
+    let ms = |v: f64| format!("{v:.0} ms");
+    let transfer = |t: &proxydock_core::probe::Transfer| {
+        let size = tr("{size} in {secs} s")
+            .replace("{size}", &fmt_size(t.bytes as f64))
+            .replace("{secs}", &format!("{:.1}", t.secs));
+        // (a peak shows when it is clearly above the average)
+        if t.peak_mbps > t.mbps * 1.1 {
+            format!("{} ({}) · {size}", mbps_text(t.mbps), tr("peak {rate}").replace("{rate}", &mbps_text(t.peak_mbps)))
+        } else {
+            format!("{} · {size}", mbps_text(t.mbps))
+        }
+    };
+    let mut out = vec![format!("{}: {}", tr("Server"), s.server)];
+    if let Some((min, avg, jitter)) = s.ping_stats() {
+        out.push(format!(
+            "{}: {}",
+            tr("Response time"),
+            tr("lowest {min} · average {avg} · jitter {jitter} ({n} times)")
+                .replace("{min}", &ms(min))
+                .replace("{avg}", &ms(avg))
+                .replace("{jitter}", &ms(jitter))
+                .replace("{n}", &s.pings.len().to_string())
+        ));
+    }
+    out.push(format!("{}: {}", tr("Download"), transfer(&s.down)));
+    out.push(match &s.up {
+        Ok(u) => format!("{}: {}", tr("Upload"), transfer(u)),
+        Err(e) => format!("{}: {}", tr("Upload"), tr("not measured ({reason})").replace("{reason}", e)),
+    });
+    out.join("\n")
 }
 
 fn name_of(p: &Value) -> String {

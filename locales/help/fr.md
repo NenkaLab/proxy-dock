@@ -250,7 +250,7 @@ Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent 
 
 Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour toutes les sorties. Les abonnements et les groupes auto mesurent eux-mêmes leurs serveurs et prennent le plus rapide.
 
-**Mesurer le débit de téléchargement** (menu clic droit d’une sortie) télécharge un gros fichier par cette sortie pendant 10 secondes au plus et affiche le débit dans le badge, par ex. `↓ 85 Mbps`. Une seule mesure à la fois. L’adresse du fichier est dans les Réglages (vide = test de débit de Cloudflare).
+**Tester la vitesse (réception et envoi)** (menu clic droit d’une sortie) mesure par cette sortie : cinq fois le temps de réponse (plus bas, moyenne et gigue), une réception de 10 secondes ou 100 Mo au plus (moyenne et la demi-seconde la plus rapide), puis un envoi dimensionné pour durer quelques secondes (25 Mo au plus). Le résultat s’ouvre dans une fenêtre et le badge affiche `↓ 85 ↑ 20 Mbps`. Une seule mesure à la fois. Les deux adresses sont dans les Réglages (vide = test de vitesse de Cloudflare) ; si l’adresse d’envoi refuse, seul l’envoi n’est pas mesuré.
 
 - **Abonnement pour les autres appareils** (Réglages → Valeurs par défaut) : les téléphones et autres PC du réseau ajoutent une adresse comme abonnement et reçoivent les cartes serveur en cours qu’ils peuvent joindre (Shadowsocks, Hysteria2, SOCKS5, HTTP), en liens de partage ou, avec `/clash` à la fin, en fichier Clash. Gardez l’adresse privée : elle contient les mots de passe.
 
@@ -272,7 +272,7 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Cartes serveur pour d’autres appareils** : entrées VLESS (TLS ou REALITY, flow Vision), VMess, Trojan, TUIC et AnyTLS. Une nouvelle carte reçoit tout de suite un UUID / mot de passe (et, pour REALITY, une paire de clés et un Short ID) ; en TLS, un certificat auto-signé est créé si vous n’en donnez pas. Le QR de la carte, « Copier l’adresse » et l’abonnement pour d’autres appareils donnent le lien de partage correspondant.
 
-- **Tableau de bord web** (Réglages → Valeurs par défaut) : une page pour le navigateur d’un téléphone sur le même réseau, à une adresse secrète (Copier ou QR code). Elle montre et modifie les cartes, les interrupteurs IF, les groupes choisis à la main et les profils (démarrer / arrêter, activer / désactiver, membre, profil, interrupteur général de ProxyDock). Quiconque a l’adresse peut l’utiliser : gardez-la privée.
+- **Tableau de bord web** (Réglages → Valeurs par défaut) : une page pour le navigateur d’un téléphone sur le même réseau, à une adresse secrète (Copier ou QR code). Elle montre et modifie les cartes, les interrupteurs IF, les groupes choisis à la main et les profils (démarrer / arrêter, activer / désactiver, membre, profil, interrupteur général de ProxyDock). Quiconque a l’adresse peut l’utiliser : gardez-la privée. L’adresse d’écoute se règle aussi : 0.0.0.0 pour tous les réseaux, 127.0.0.1 pour ce PC seulement, ou une adresse de ce PC.
 
 **Vérifier l’IP et le DNS de la sortie** (menu d’une sortie) affiche l’adresse vue par les sites via cette sortie, avec son pays et son réseau, et les serveurs DNS qui résolvent les noms pour elle (avec le service bash.ws). Un avertissement apparaît si les serveurs DNS sont dans un autre pays.
 

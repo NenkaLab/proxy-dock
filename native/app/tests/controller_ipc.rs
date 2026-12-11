@@ -1160,8 +1160,13 @@ fn speed_test_badge() {
     ipc::send(&mut w, &json!({"cmd": "node_action", "key": "d", "action": "speed"})).unwrap();
     let busy = expect(&rx, 5, |v| v["ev"] == "latency" && v["latency"]["badges"]["d"][0] == "…").expect("busy");
     assert!(busy["latency"]["badges"].get("s").is_none());
-    let done = expect(&rx, 30, |v| v["ev"] == "info" || v["ev"] == "warn").expect("finished");
-    assert_eq!(done["ev"], "info", "{done}");
+    expect(&rx, 5, |v| v["ev"] == "info").expect("measuring");
+    let done = expect(&rx, 60, |v| v["ev"] == "show_text" || v["ev"] == "warn").expect("finished");
+    assert_eq!(done["ev"], "show_text", "{done}");
+    // (the result: the server, the response time, the download and the upload, a line each)
+    let lines: Vec<&str> = done["text"].as_str().unwrap().lines().collect();
+    assert_eq!(lines.len(), 4, "{done}");
+    assert!(lines[0].ends_with(&format!("127.0.0.1:{web}")) && lines[2].contains("bps"), "{done}");
     let badge = expect(&rx, 5, |v| v["ev"] == "latency").expect("badge");
     let text = badge["latency"]["badges"]["d"][0].as_str().unwrap().to_string();
     assert!(text.starts_with("↓ ") && text.contains("bps"), "{text}");
@@ -1862,8 +1867,19 @@ fn web_dashboard_controls_cards() {
     std::fs::write(&path, settings.to_string()).unwrap();
     proxydock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
-    let (_w, rx) = connect(&h, &h.token);
-    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let (mut w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    // listening on 127.0.0.1: the address shown is that one; an address that is not one is refused
+    let vals = hello["settings"]["values"].clone();
+    assert_eq!(vals["web_ui_host"], "127.0.0.1");
+    assert_eq!(vals["web_ui_url"], format!("http://127.0.0.1:{wport}/s3cr3t-s3cr3t/"));
+    let mut bad = vals.clone();
+    bad["web_ui_host"] = json!("my-pc");
+    ipc::send(&mut w, &json!({"cmd": "settings_save", "values": bad})).unwrap();
+    assert!(
+        expect(&rx, 5, |v| v["ev"] == "error" && v["message"].as_str().unwrap().starts_with("Dashboard listens on"))
+            .is_some()
+    );
     let http = |req: String| {
         let mut s = std::net::TcpStream::connect(("127.0.0.1", wport)).unwrap();
         s.write_all(req.as_bytes()).unwrap();

@@ -250,7 +250,7 @@ Los campos del editor que necesitan el motor sing-box incluido lo indican: elegi
 
 La insignia de latencia del lienzo se mide para el bloque seleccionado o para todas las salidas. Las suscripciones y los grupos auto miden sus servidores por sí mismos y eligen el más rápido.
 
-**Medir velocidad de descarga** (menú contextual de una salida) descarga un archivo grande por esa salida durante 10 segundos como máximo y muestra la velocidad en la insignia, p. ej. `↓ 85 Mbps`. Solo se mide una a la vez. La dirección del archivo está en Ajustes (vacío = prueba de velocidad de Cloudflare).
+**Probar velocidad (bajada y subida)** (menú contextual de una salida) mide por esa salida: cinco veces el tiempo de respuesta (mínimo, media y fluctuación), una bajada de 10 segundos o 100 MB como máximo (media y el medio segundo más rápido) y luego una subida con el tamaño justo para durar unos segundos (25 MB como máximo). El resultado se abre en una ventana y la insignia muestra `↓ 85 ↑ 20 Mbps`. Solo se mide una a la vez. Las dos direcciones están en Ajustes (vacío = prueba de velocidad de Cloudflare); si la dirección de subida la rechaza, solo falta la subida.
 
 - **Suscripción para otros dispositivos** (Ajustes → Valores predeterminados): los teléfonos y otros PC de la red añaden una dirección como suscripción y reciben las tarjetas servidor en ejecución que pueden alcanzar (Shadowsocks, Hysteria2, SOCKS5, HTTP), como enlaces para compartir o, con `/clash` al final, como archivo Clash. Mantén la dirección privada: incluye las contraseñas.
 
@@ -272,7 +272,7 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Tarjetas de servidor para otros dispositivos**: entradas VLESS (TLS o REALITY, flow Vision), VMess, Trojan, TUIC y AnyTLS. Una tarjeta nueva recibe al momento un UUID / contraseña (y, con REALITY, un par de claves y un Short ID); con TLS se crea un certificado autofirmado si no se indica uno. El QR de la tarjeta, «Copiar dirección» y la suscripción para otros dispositivos dan el enlace para compartir correspondiente.
 
-- **Panel web** (Ajustes → Valores predeterminados): una página para el navegador de un móvil en la misma red, en una dirección secreta (Copiar o código QR). Muestra y cambia las tarjetas, los interruptores IF, los grupos elegidos a mano y los perfiles (iniciar / detener, activar / desactivar, miembro, perfil, el interruptor general de ProxyDock). Cualquiera con la dirección puede usarla: manténgala privada.
+- **Panel web** (Ajustes → Valores predeterminados): una página para el navegador de un móvil en la misma red, en una dirección secreta (Copiar o código QR). Muestra y cambia las tarjetas, los interruptores IF, los grupos elegidos a mano y los perfiles (iniciar / detener, activar / desactivar, miembro, perfil, el interruptor general de ProxyDock). Cualquiera con la dirección puede usarla: manténgala privada. La dirección en la que escucha también se ajusta: 0.0.0.0 para todas las redes, 127.0.0.1 solo para este PC, o una dirección de este PC.
 
 **Comprobar IP y DNS de la salida** (menú de una salida) muestra la dirección que ven los sitios a través de esa salida, con su país y red, y los servidores DNS que resuelven los nombres para ella (con el servicio bash.ws). Aparece un aviso si los servidores DNS están en otro país.
 

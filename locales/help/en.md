@@ -250,7 +250,7 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 
 The latency badge on the canvas is measured for the selected block or for all exits. Subscriptions and auto groups measure their servers themselves and pick the faster one.
 
-**Test download speed** (an exit's right-click menu) downloads a large file through that exit for up to 10 seconds and shows the speed in the badge, e.g. `↓ 85 Mbps`. One test runs at a time. The file's address is in Settings (empty = Cloudflare's speed test).
+**Test speed (download and upload)** (an exit's right-click menu) measures through that exit: the response time five times (lowest, average and jitter), a download of up to 10 seconds or 100 MB (average and the fastest half second), then an upload sized to take a few seconds (up to 25 MB). The result opens in a window and the badge shows `↓ 85 ↑ 20 Mbps`. One test runs at a time. Both addresses are in Settings (empty = Cloudflare's speed test); an upload address that refuses only leaves the upload unmeasured.
 
 - **Subscription for other devices** (Settings → Proxy defaults): phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (Shadowsocks, Hysteria2, SOCKS5, HTTP), as share links or, with `/clash` at the end, a Clash file. Keep the address private: it carries the passwords.
 
@@ -272,7 +272,7 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Server cards for other devices**: VLESS (TLS or REALITY, Vision flow), VMess, Trojan, TUIC and AnyTLS inbounds. A new card gets a UUID / password (and a REALITY key pair and short ID) at once; with TLS a self-signed certificate is made unless you give one. The card's QR, "Copy address" and the subscription for other devices hand out the matching share link.
 
-- **Web dashboard** (Settings → Proxy defaults): a page for a phone's browser on the same network, at a secret address (Copy or QR code). It shows the cards, IF switches, hand-picked groups and profiles and changes them (start / stop, on / off, member, profile, ProxyDock's own switch). Anyone with the address can use it: keep it private.
+- **Web dashboard** (Settings → Proxy defaults): a page for a phone's browser on the same network, at a secret address (Copy or QR code). It shows the cards, IF switches, hand-picked groups and profiles and changes them (start / stop, on / off, member, profile, ProxyDock's own switch). Anyone with the address can use it: keep it private. The address it listens on is a setting too: 0.0.0.0 for every network, 127.0.0.1 for this PC only, or one of this PC's addresses.
 
 **Check exit IP and DNS** (an exit's menu) shows the address sites see through that exit, with its country and network, and the DNS servers that look names up for it (with the bash.ws service). A warning appears when the DNS servers are in another country.
 
