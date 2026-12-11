@@ -33,12 +33,10 @@ p. ex. un serveur Shadowsocks), et chaque carte s'allume ou s'éteint.
   groupes prennent le serveur le plus rapide ou basculent en cas de panne
 - **Chaînes** : faire passer une sortie par une autre, ou par Tailscale, une appli VPN ou le Wi-Fi
 - **Proxy système** : utiliser une carte comme proxy système Windows tant qu'elle tourne
-- **Outils du quotidien** : liens de partage, tests de connexion, journaux et statistiques en direct, connexions actives, consommation dans le temps avec limites mensuelles, vitesse / IP / DNS d'une sortie, notes, recherche et minicarte sur le canevas, 8 langues,
+- **Outils du quotidien** : liens de partage, tests de connexion, journaux et statistiques en direct, connexions actives, consommation dans le temps avec limites mensuelles, vitesse (temps de réponse, téléchargement et envoi) / IP / DNS d’une sortie, notes, recherche et minicarte sur le canevas, 8 langues,
   zone de notification, une fenêtre qui peut rester au premier plan ou être transparente
-- **Automatisation** : horaires pour les cartes, interrupteurs et groupes ; profils qui changent selon le réseau où
-  vous êtes ; raccourcis clavier globaux ; une ligne de commande (`proxydock-ctl`)
-- **Autres appareils** : liens de partage et codes QR, une adresse d'abonnement, un fichier PAC et un tableau de bord
-  web pour piloter les cartes depuis un téléphone
+- **Automatisation** : horaires pour les cartes, interrupteurs et groupes ; des routines sur leur propre page (en rejoignant un Wi-Fi ou une plage d'adresses, charger un profil ou activer / désactiver des interrupteurs) ; raccourcis clavier globaux ; une ligne de commande (`proxydock-ctl`)
+- **Autres appareils** : liens de partage et codes QR, une adresse d'abonnement, un fichier PAC et un tableau de bord web pour piloter les cartes depuis un téléphone (adresse d'écoute au choix, port fixe ou automatique)
 - **Importer et réutiliser** : une configuration Clash ou sing-box entière devient des blocs ; enregistrer des blocs
   comme extrait et les réinsérer
 - **Sauvegardes** : les réglages et les journaux sauvegardés selon un calendrier (les journaux en un tar.xz par jour),
@@ -88,6 +86,7 @@ Vérifications avant une version : [TESTING.md](../TESTING.md) (en coréen).
 - SOCKS4 n'a pas de mot de passe : ne l'utilisez que sur ce PC.
 - Les cartes serveur VLESS, VMess, Trojan, TUIC et AnyTLS n'ont pas de transport WebSocket ni gRPC.
 - Les raccourcis globaux sous Linux ne marchent qu'avec X11, pas avec Wayland.
+- Sous Linux, les routines lisent le nom du Wi-Fi via NetworkManager (`nmcli`) ; sans lui, utilisez une plage d'adresses.
 - Ligne directe : sous Windows elle demande Hyper-V (Pro, Entreprise ou Éducation) et les droits d'administrateur ;
   chaque VM apparaît sur votre routeur comme un nouvel appareil (ses propres adresses MAC et IP), et un fournisseur
   qui ne donne qu'une adresse par ligne risque de ne pas lui en donner. Son trafic montre votre vraie adresse IP et

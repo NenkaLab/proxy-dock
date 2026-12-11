@@ -34,12 +34,10 @@ p. ej. un servidor Shadowsocks), y cada tarjeta se enciende o se apaga.
 - **Cadenas**: enviar una salida a través de otra, o a través de Tailscale, una app de VPN o el Wi-Fi
 - **Proxy del sistema**: usar una tarjeta como proxy del sistema de Windows mientras funciona
 - **Herramientas de uso diario**: enlaces para compartir, pruebas de conexión, registros y estadísticas en vivo, conexiones activas,
-  consumo en el tiempo con límites mensuales, velocidad / IP / DNS de una salida, notas, búsqueda y minimapa en el
+  consumo en el tiempo con límites mensuales, velocidad (tiempo de respuesta, descarga y subida) / IP / DNS de una salida, notas, búsqueda y minimapa en el
   lienzo, 8 idiomas, bandeja, una ventana que puede quedar encima o ser translúcida
-- **Automatización**: horarios para tarjetas, interruptores y grupos; perfiles que cambian según la red en la que
-  estés; atajos de teclado globales; una línea de comandos (`proxydock-ctl`)
-- **Otros dispositivos**: enlaces para compartir y códigos QR, una dirección de suscripción, un archivo PAC y un panel
-  web para manejar las tarjetas desde el móvil
+- **Automatización**: horarios para tarjetas, interruptores y grupos; rutinas en su propia página (al conectarse a un Wi-Fi o a un rango de direcciones, cargar un perfil o activar / desactivar interruptores); atajos de teclado globales; una línea de comandos (`proxydock-ctl`)
+- **Otros dispositivos**: enlaces para compartir y códigos QR, una dirección de suscripción, un archivo PAC y un panel web para manejar las tarjetas desde el móvil (dirección de escucha a elegir, puerto fijo o automático)
 - **Importar y reutilizar**: una configuración entera de Clash o sing-box se convierte en bloques; guarda bloques como
   fragmento y vuelve a insertarlos
 - **Copias de seguridad**: los ajustes y los registros copiados según un horario (los registros en un tar.xz al día), conservados
@@ -88,6 +86,7 @@ Comprobaciones antes de publicar: [TESTING.md](../TESTING.md) (en coreano).
 - SOCKS4 no tiene contraseña: úsalo solo en este PC.
 - Las tarjetas de servidor VLESS, VMess, Trojan, TUIC y AnyTLS no tienen transporte WebSocket ni gRPC.
 - Los atajos globales en Linux solo funcionan en X11, no en Wayland.
+- En Linux, las rutinas leen el nombre del Wi-Fi con NetworkManager (`nmcli`); sin él, usa un rango de direcciones.
 - Línea directa: en Windows necesita Hyper-V (Pro, Enterprise o Education) y permisos de administrador; cada VM
   aparece en tu router como un dispositivo nuevo (sus propias direcciones MAC e IP), y un proveedor que da una sola
   dirección por línea puede no darle ninguna. Su tráfico muestra tu IP real y ninguna VPN lo protege: eres

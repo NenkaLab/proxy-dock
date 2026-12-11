@@ -34,11 +34,9 @@ z. B. ein Shadowsocks-Server) verbunden; jede Karte lässt sich ein- und ausscha
   nehmen den schnellsten Server oder wechseln bei Ausfall
 - **Ketten**: einen Ausgang über einen anderen schicken, oder über Tailscale, eine VPN-App oder WLAN
 - **Systemproxy**: eine Karte, solange sie läuft, als Windows-Systemproxy verwenden
-- **Alltagswerkzeuge**: Teilen-Links, Verbindungstests, Protokolle und Live-Statistik, aktive Verbindungen, Verbrauch über die Zeit mit Monatsgrenzen, Geschwindigkeit / IP / DNS eines Ausgangs prüfen, Notizen, Suche und Minikarte auf der Arbeitsfläche, 8 Sprachen, Tray, ein Fenster, das im Vordergrund bleiben oder durchsichtig sein kann
-- **Automatisierung**: Zeitpläne für Karten, Schalter und Gruppen; Profile, die mit dem Netzwerk wechseln, in dem
-  du bist; globale Tastenkürzel; eine Kommandozeile (`proxydock-ctl`)
-- **Andere Geräte**: Teilen-Links und QR-Codes, eine Abo-Adresse, eine PAC-Datei und ein Web-Dashboard, um die
-  Karten vom Handy aus zu steuern
+- **Alltagswerkzeuge**: Teilen-Links, Verbindungstests, Protokolle und Live-Statistik, aktive Verbindungen, Verbrauch über die Zeit mit Monatsgrenzen, Geschwindigkeit (Antwortzeit, Download und Upload) / IP / DNS eines Ausgangs prüfen, Notizen, Suche und Minikarte auf der Arbeitsfläche, 8 Sprachen, Tray, ein Fenster, das im Vordergrund bleiben oder durchsichtig sein kann
+- **Automatisierung**: Zeitpläne für Karten, Schalter und Gruppen; Routinen auf einer eigenen Seite (beim Beitritt zu einem WLAN oder Adressbereich ein Profil laden oder Schalter ein- und ausschalten); globale Tastenkürzel; eine Kommandozeile (`proxydock-ctl`)
+- **Andere Geräte**: Teilen-Links und QR-Codes, eine Abo-Adresse, eine PAC-Datei und ein Web-Dashboard, um die Karten vom Handy aus zu steuern (Adresse wählbar, fester oder automatischer Port)
 - **Importieren und wiederverwenden**: eine ganze Clash- oder sing-box-Konfiguration wird zu Blöcken; Blöcke als
   Snippet speichern und wieder einfügen
 - **Sicherungen**: die Einstellungen und die Protokolle nach Zeitplan gesichert (Protokolle als ein tar.xz pro Tag), aufbewahrt so
@@ -87,6 +85,7 @@ Release: [TESTING.md](../TESTING.md) (Koreanisch).
 - SOCKS4 hat kein Passwort: nur auf diesem PC verwenden.
 - Server-Karten für VLESS, VMess, Trojan, TUIC und AnyTLS haben keinen WebSocket- oder gRPC-Transport.
 - Globale Tastenkürzel gehen unter Linux nur mit X11, nicht mit Wayland.
+- Routinen lesen unter Linux den WLAN-Namen über NetworkManager (`nmcli`); ohne ihn nach Adressbereich zuordnen.
 - Direktleitung: unter Windows braucht sie Hyper-V (Pro, Enterprise oder Education) und Administratorrechte; jede
   VM erscheint im Router als neues Gerät (eigene MAC- und IP-Adresse), und ein Anbieter, der nur eine Adresse pro
   Anschluss vergibt, gibt ihr womöglich keine. Ihr Verkehr zeigt deine echte IP-Adresse und kein VPN schützt ihn:
