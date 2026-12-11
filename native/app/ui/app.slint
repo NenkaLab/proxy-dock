@@ -303,8 +303,8 @@ export struct SettingsText {
     watch: string, watch-desc: string, watch-minutes: string,
     subserve: string, subserve-desc: string, subserve-port: string, subserve-url: string, copy: string,
     webui: string, webui-desc: string, webui-url: string, qr: string, webhost: string, webhost-desc: string,
-    webhost-all: string, webhost-local: string,
-    netrules: string, netrules-desc: string, netnow: string,
+    webhost-all: string, webhost-local: string, g-dns: string, g-speed: string, turn-on: string, webport: string, webport-desc: string,
+    auto: string,
     engine: string, latest: string, latest-badge: string, latest-desc: string,
     logs: string, logfile: string, open-folder: string, logmask: string, logmask-desc: string, saved-logs: string,
     delete-logs: string,
@@ -3257,13 +3257,12 @@ export global Settings {
     in-out property <int> webport: 8892;
     in property <int> saved-webport: 8892;
     in-out property <string> webhost: "0.0.0.0";
+    in-out property <bool> webauto;
+    in property <bool> saved-webauto;
     in property <string> saved-webhost: "0.0.0.0";
     in property <string> weburl;
     callback show-qr(string, string);
     // switching by network: the rules, and the network now ("" before the first look)
-    in-out property <string> netrules;
-    in property <string> saved-netrules;
-    in property <string> netnow;
     callback copy-text(string);
     in-out property <bool> logfile;
     // "Hide addresses in saved logs"
@@ -3348,7 +3347,7 @@ export global Settings {
     in property <bool> saved-fins: true;
     in property <bool> saved-latest;
     out property <bool> dirty: Bk.dirty || admin != saved-admin || check-updates != saved-check-updates || text-size != saved-text-size || ui-font != saved-ui-font
-        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || speedurl != saved-speedurl || speedup != saved-speedup || watch != saved-watch || watchmin != saved-watchmin || subserve != saved-subserve || webui != saved-webui || webport != saved-webport || webhost != saved-webhost || netrules != saved-netrules || subport != saved-subport || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || terms != saved-terms || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
+        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || speedurl != saved-speedurl || speedup != saved-speedup || watch != saved-watch || watchmin != saved-watchmin || subserve != saved-subserve || webui != saved-webui || webport != saved-webport || webhost != saved-webhost || webauto != saved-webauto || subport != saved-subport || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || terms != saved-terms || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
     public function revert() {
         self.allowed = self.saved-allowed;
         self.private = self.saved-private;
@@ -3365,7 +3364,7 @@ export global Settings {
         self.webui = self.saved-webui;
         self.webport = self.saved-webport;
         self.webhost = self.saved-webhost;
-        self.netrules = self.saved-netrules;
+        self.webauto = self.saved-webauto;
         self.subport = self.saved-subport;
         self.logfile = self.saved-logfile;
         self.logmask = self.saved-logmask;
@@ -3719,191 +3718,181 @@ component SettingField inherits SettingTile {
     @children
 }
 
-component SettingsDefaults inherits SettingsSection {
-    title: Settings.text.defaults;
-    SettingField {
-        label: Settings.text.allowed;
-        desc: Settings.text.allowed-desc;
-        AppLineEdit { text <=> Settings.allowed; }
-    }
-    SettingRow {
-        label: Settings.text.private;
-        desc: Settings.text.private-desc;
-        AppSwitch { label: parent.label; checked <=> Settings.private; }
-    }
-    SettingRow {
-        label: Settings.text.timeout;
-        desc: Settings.text.timeout-desc;
-        AppSpinBox {
-            label: parent.label;
-            width: 150px;
-            minimum: 10;
-            maximum: 86400;
-            value <=> Settings.timeout;
+component SettingsDefaults inherits VerticalLayout {
+    spacing: 24px;
+    SettingsSection {
+        title: Settings.text.defaults;
+        SettingField {
+            label: Settings.text.allowed;
+            desc: Settings.text.allowed-desc;
+            AppLineEdit { text <=> Settings.allowed; }
         }
-    }
-    SettingRow {
-        label: Settings.text.logconn;
-        desc: Settings.text.logconn-desc;
-        AppSwitch { label: parent.label; checked <=> Settings.logconn; }
-    }
-    SettingRow {
-        label: Settings.text.logclose;
-        desc: Settings.text.logclose-desc;
-        AppSwitch { label: parent.label; checked <=> Settings.logclose; }
-    }
-    SettingField {
-        label: Settings.text.dns;
-        desc: Settings.text.dns-desc;
-        AppLineEdit {
-            text <=> Settings.dns;
-            placeholder-text: "https://cloudflare-dns.com/dns-query, tls://dns.google, 1.1.1.1";
+        SettingRow {
+            label: Settings.text.private;
+            desc: Settings.text.private-desc;
+            AppSwitch { label: parent.label; checked <=> Settings.private; }
         }
-    }
-    SettingRow {
-        label: Settings.text.dnsvia;
-        desc: Settings.text.dnsvia-desc;
-        AppSwitch { label: parent.label; checked <=> Settings.dnsvia; }
-    }
-    SettingField {
-        label: Settings.text.speedurl;
-        desc: Settings.text.speedurl-desc;
-        AppLineEdit {
-            text <=> Settings.speedurl;
-            placeholder-text: "https://speed.cloudflare.com/__down?bytes=99999999";
-        }
-    }
-    SettingField {
-        label: Settings.text.speedup;
-        desc: Settings.text.speedup-desc;
-        AppLineEdit {
-            text <=> Settings.speedup;
-            placeholder-text: "https://speed.cloudflare.com/__up";
-        }
-    }
-    SettingRow {
-        label: Settings.text.watch;
-        desc: Settings.text.watch-desc;
-        AppSpinBox {
-            label: Settings.text.watch-minutes;
-            width: 150px;
-            enabled: Settings.watch;
-            minimum: 1;
-            maximum: 1440;
-            value <=> Settings.watchmin;
-        }
-        AppSwitch { label: parent.label; checked <=> Settings.watch; }
-    }
-    SettingRow {
-        label: Settings.text.subserve;
-        desc: Settings.text.subserve-desc;
-        AppSpinBox {
-            label: Settings.text.subserve-port;
-            width: 150px;
-            enabled: Settings.subserve;
-            minimum: 1;
-            maximum: 65535;
-            value <=> Settings.subport;
-        }
-        AppSwitch { label: parent.label; checked <=> Settings.subserve; }
-    }
-    SettingField {
-        label: Settings.text.netrules;
-        desc: Settings.text.netrules-desc;
-        Rectangle {
-            height: max(96px, net-input.preferred-height + 20px);
-            border-radius: Field.radius;
-            background: M3.surface-container-high;
-            border-width: net-input.has-focus ? 2px : 1px;
-            border-color: net-input.has-focus ? M3.primary : M3.outline-variant;
-            net-input := TextInput {
-                x: 14px;
-                y: 10px;
-                width: parent.width - 28px;
-                height: max(76px, self.preferred-height);
-                single-line: false;
-                wrap: word-wrap;
-                text <=> Settings.netrules;
-                font-size: Type.body-dense;
-                font-family: "JetBrains Mono";
-                color: M3.on-surface;
-            }
-            if Settings.netrules == "": Text {
-                x: 14px;
-                y: 10px;
-                text: "HomeWiFi = Home\n10.20.0.0/16 = Work\nCafe = switch Kill on\n* = Travel";
-                font-size: Type.body-dense;
-                font-family: "JetBrains Mono";
-                color: M3.on-surface-variant.with-alpha(0.6);
+        SettingRow {
+            label: Settings.text.timeout;
+            desc: Settings.text.timeout-desc;
+            AppSpinBox {
+                label: parent.label;
+                width: 150px;
+                minimum: 10;
+                maximum: 86400;
+                value <=> Settings.timeout;
             }
         }
-        if Settings.netnow != "": Text {
-            text: Settings.text.netnow + " " + Settings.netnow;
-            font-size: Type.body-small;
-            color: M3.on-surface-variant;
+        SettingRow {
+            label: Settings.text.logconn;
+            desc: Settings.text.logconn-desc;
+            AppSwitch { label: parent.label; checked <=> Settings.logconn; }
+        }
+        SettingRow {
+            label: Settings.text.logclose;
+            desc: Settings.text.logclose-desc;
+            AppSwitch { label: parent.label; checked <=> Settings.logclose; }
         }
     }
-    SettingRow {
-        label: Settings.text.webui;
-        desc: Settings.text.webui-desc;
-        AppSpinBox {
-            label: Settings.text.subserve-port;
-            width: 150px;
-            enabled: Settings.webui;
-            minimum: 1;
-            maximum: 65535;
-            value <=> Settings.webport;
-        }
-        AppSwitch { label: parent.label; checked <=> Settings.webui; }
-    }
-    SettingField {
-        label: Settings.text.webhost;
-        desc: Settings.text.webhost-desc;
-        HorizontalLayout {
-            spacing: 8px;
+    SettingsSection {
+        title: Settings.text.g-dns;
+        SettingField {
+            label: Settings.text.dns;
+            desc: Settings.text.dns-desc;
             AppLineEdit {
-                text <=> Settings.webhost;
-                placeholder-text: "0.0.0.0";
+                text <=> Settings.dns;
+                placeholder-text: "https://cloudflare-dns.com/dns-query, tls://dns.google, 1.1.1.1";
             }
-            AppButton {
-                text: Settings.text.webhost-all;
-                clicked => { Settings.webhost = "0.0.0.0"; }
+        }
+        SettingRow {
+            label: Settings.text.dnsvia;
+            desc: Settings.text.dnsvia-desc;
+            AppSwitch { label: parent.label; checked <=> Settings.dnsvia; }
+        }
+    }
+    SettingsSection {
+        title: Settings.text.g-speed;
+        SettingField {
+            label: Settings.text.speedurl;
+            desc: Settings.text.speedurl-desc;
+            AppLineEdit {
+                text <=> Settings.speedurl;
+                placeholder-text: "https://speed.cloudflare.com/__down?bytes=99999999";
             }
-            AppButton {
-                text: Settings.text.webhost-local;
-                clicked => { Settings.webhost = "127.0.0.1"; }
+        }
+        SettingField {
+            label: Settings.text.speedup;
+            desc: Settings.text.speedup-desc;
+            AppLineEdit {
+                text <=> Settings.speedup;
+                placeholder-text: "https://speed.cloudflare.com/__up";
+            }
+        }
+        SettingRow {
+            label: Settings.text.watch;
+            desc: Settings.text.watch-desc;
+            AppSpinBox {
+                label: Settings.text.watch-minutes;
+                width: 150px;
+                enabled: Settings.watch;
+                minimum: 1;
+                maximum: 1440;
+                value <=> Settings.watchmin;
+            }
+            AppSwitch { label: parent.label; checked <=> Settings.watch; }
+        }
+    }
+    SettingsSection {
+        title: Settings.text.subserve;
+        SettingRow {
+            label: Settings.text.turn-on;
+            desc: Settings.text.subserve-desc;
+            AppSpinBox {
+                label: Settings.text.subserve-port;
+                width: 150px;
+                enabled: Settings.subserve;
+                minimum: 1;
+                maximum: 65535;
+                value <=> Settings.subport;
+            }
+            AppSwitch { label: Settings.text.subserve; checked <=> Settings.subserve; }
+        }
+        if Settings.suburl != "": SettingField {
+            label: Settings.text.subserve-url;
+            HorizontalLayout {
+                spacing: 8px;
+                AppLineEdit {
+                    read-only: true;
+                    text: Settings.suburl;
+                }
+                AppButton {
+                    text: Settings.text.copy;
+                    clicked => { Settings.copy-text(Settings.suburl); }
+                }
             }
         }
     }
-    if Settings.weburl != "": SettingField {
-        label: Settings.text.webui-url;
-        HorizontalLayout {
-            spacing: 8px;
-            AppLineEdit {
-                read-only: true;
-                text: Settings.weburl;
+    SettingsSection {
+        title: Settings.text.webui;
+        SettingRow {
+            label: Settings.text.turn-on;
+            desc: Settings.text.webui-desc;
+            AppSwitch { label: Settings.text.webui; checked <=> Settings.webui; }
+        }
+        SettingRow {
+            label: Settings.text.webport;
+            desc: Settings.text.webport-desc;
+            AppSpinBox {
+                label: Settings.text.webport;
+                width: 150px;
+                enabled: Settings.webui && !Settings.webauto;
+                minimum: 1;
+                maximum: 65535;
+                value <=> Settings.webport;
             }
-            AppButton {
-                text: Settings.text.copy;
-                clicked => { Settings.copy-text(Settings.weburl); }
+            Text {
+                text: Settings.text.auto;
+                vertical-alignment: center;
+                font-size: Type.body-medium;
+                color: M3.on-surface-variant;
             }
-            AppButton {
-                text: Settings.text.qr;
-                clicked => { Settings.show-qr(Settings.text.webui, Settings.weburl); }
+            AppSwitch { label: Settings.text.auto; enabled: Settings.webui; checked <=> Settings.webauto; }
+        }
+        SettingField {
+            label: Settings.text.webhost;
+            desc: Settings.text.webhost-desc;
+            HorizontalLayout {
+                spacing: 8px;
+                AppLineEdit {
+                    text <=> Settings.webhost;
+                    placeholder-text: "0.0.0.0";
+                }
+                AppButton {
+                    text: Settings.text.webhost-all;
+                    clicked => { Settings.webhost = "0.0.0.0"; }
+                }
+                AppButton {
+                    text: Settings.text.webhost-local;
+                    clicked => { Settings.webhost = "127.0.0.1"; }
+                }
             }
         }
-    }
-    if Settings.suburl != "": SettingField {
-        label: Settings.text.subserve-url;
-        HorizontalLayout {
-            spacing: 8px;
-            AppLineEdit {
-                read-only: true;
-                text: Settings.suburl;
-            }
-            AppButton {
-                text: Settings.text.copy;
-                clicked => { Settings.copy-text(Settings.suburl); }
+        if Settings.weburl != "": SettingField {
+            label: Settings.text.webui-url;
+            HorizontalLayout {
+                spacing: 8px;
+                AppLineEdit {
+                    read-only: true;
+                    text: Settings.weburl;
+                }
+                AppButton {
+                    text: Settings.text.copy;
+                    clicked => { Settings.copy-text(Settings.weburl); }
+                }
+                AppButton {
+                    text: Settings.text.qr;
+                    clicked => { Settings.show-qr(Settings.text.webui, Settings.weburl); }
+                }
             }
         }
     }
@@ -5055,6 +5044,251 @@ export struct StatTileData { title: string, value: string, sub: string }
 export struct LiveConn { key: string, target: string, rate: string, detail: string, udp: bool }
 
 // the live connections page (the cards' open connections, every second while it is shown)
+// The Routines page: when this PC joins a network, what to do (switching by network, as cards to fill in)
+export struct RoutineAction {
+    // 0 load a profile, 1 turn a switch on, 2 turn it off
+    kind: int,
+    target: string,
+    // what it can be (the profiles or the switches, and the target itself when it is not one of them)
+    choices: [string],
+    target-index: int,
+}
+export struct RoutineRow {
+    // a line saying what it is ("HomeWiFi · 2 actions")
+    title: string,
+    on: bool,
+    // 0 a Wi-Fi or network name, 1 an address range, 2 any other network
+    when-kind: int,
+    when: string,
+    actions: [RoutineAction],
+}
+export global Routines {
+    in property <string> title: "Routines";
+    in property <[RoutineRow]> rows;
+    in property <[string]> profiles;
+    in property <[string]> switches;
+    // the network this PC is on now ("" = not known yet)
+    in property <string> now;
+    in property <string> error;
+    in property <string> t-intro;
+    in property <string> t-now: "Network now:";
+    in property <string> t-add: "Add a routine";
+    in property <string> t-when: "When";
+    in property <string> t-then: "Then";
+    in property <[string]> t-when-kinds: ["Wi-Fi or network name is", "Address is in", "Any other network"];
+    in property <[string]> t-action-kinds: ["Load profile", "Turn switch on", "Turn switch off"];
+    in property <string> t-use-now: "This network";
+    in property <string> t-add-action: "Add an action";
+    in property <string> t-delete: "Delete";
+    in property <string> t-on: "On";
+    in property <string> t-empty;
+    in property <string> t-no-profiles;
+    in property <string> t-no-switches;
+    in property <string> t-name-hint: "HomeWiFi";
+    in property <string> t-range-hint: "192.168.0.0/24";
+    callback add();
+    callback remove(int);
+    callback toggle(int, bool);
+    callback set-when-kind(int, int);
+    callback set-when(int, string);
+    callback use-now(int);
+    callback add-action(int);
+    callback remove-action(int, int);
+    callback set-action-kind(int, int, int);
+    callback set-action-target(int, int, string);
+}
+
+// a "When" / "Then" block of a routine: its coloured tab, then its rows (Scratch-like)
+component RoutineBlock inherits Rectangle {
+    in property <string> label;
+    in property <color> tint;
+    in property <color> on-tint;
+    border-radius: Shape.medium;
+    background: root.tint;
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 12px;
+        Rectangle {
+            width: 72px;
+            Text {
+                y: 8px;
+                text: root.label;
+                font-size: Type.label-large;
+                font-weight: 700;
+                color: root.on-tint;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+            @children
+        }
+    }
+}
+
+component RoutinesPage inherits VerticalLayout {
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: Routines.t-intro;
+                font-size: Type.body-medium;
+                color: M3.on-surface-variant;
+                wrap: word-wrap;
+            }
+            Text {
+                text: Routines.t-now + " " + (Routines.now != "" ? Routines.now : "…");
+                font-size: Type.body-small;
+                color: M3.on-surface-variant;
+            }
+        }
+        AppButton {
+            primary: true;
+            text: Routines.t-add;
+            icon: @image-url("icons/add.svg");
+            clicked => { Routines.add(); }
+        }
+    }
+    if Routines.error != "": Text {
+        text: Routines.error;
+        font-size: Type.body-small;
+        color: M3.error;
+        wrap: word-wrap;
+    }
+    routine-scroll := ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            width: routine-scroll.visible-width - 16px;
+            spacing: 12px;
+            if Routines.rows.length == 0: Rectangle {
+                height: 160px;
+                border-radius: Shape.large-increased;
+                background: M3.surface-container-low;
+                Text {
+                    width: parent.width - 48px;
+                    text: Routines.t-empty;
+                    font-size: Type.body-medium;
+                    color: M3.on-surface-variant;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+            for r[i] in Routines.rows: Rectangle {
+                border-radius: Shape.large-increased;
+                background: M3.surface-container-low;
+                opacity: r.on ? 1 : 0.6;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 6px;
+                    // its switch and Delete
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: r.title;
+                            font-size: Type.title-small;
+                            font-weight: 600;
+                            color: M3.on-surface;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        AppSwitch {
+                            label: Routines.t-on;
+                            checked: r.on;
+                            toggled => { Routines.toggle(i, self.checked); }
+                        }
+                        IconButton {
+                            icon: @image-url("icons/delete.svg");
+                            tip: Routines.t-delete;
+                            clicked => { Routines.remove(i); }
+                        }
+                    }
+                    RoutineBlock {
+                        label: Routines.t-when;
+                        tint: M3.tertiary-container;
+                        on-tint: M3.on-tertiary-container;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            AppComboBox {
+                                width: 220px;
+                                label: Routines.t-when;
+                                model: Routines.t-when-kinds;
+                                current-index: r.when-kind;
+                                selected => { Routines.set-when-kind(i, self.current-index); }
+                            }
+                            if r.when-kind != 2: AppLineEdit {
+                                horizontal-stretch: 1;
+                                text: r.when;
+                                placeholder-text: r.when-kind == 0 ? Routines.t-name-hint : Routines.t-range-hint;
+                                edited => { Routines.set-when(i, self.text); }
+                            }
+                            if r.when-kind != 2: AppButton {
+                                text: Routines.t-use-now;
+                                enabled: Routines.now != "";
+                                clicked => { Routines.use-now(i); }
+                            }
+                            if r.when-kind == 2: Rectangle { horizontal-stretch: 1; }
+                        }
+                    }
+                    // the notch between the blocks
+                    Rectangle {
+                        height: 10px;
+                        Rectangle {
+                            x: 40px;
+                            width: 4px;
+                            height: parent.height;
+                            border-radius: 2px;
+                            background: M3.outline-variant;
+                        }
+                    }
+                    RoutineBlock {
+                        label: Routines.t-then;
+                        tint: M3.primary-container;
+                        on-tint: M3.on-primary-container;
+                        for a[j] in r.actions: HorizontalLayout {
+                            spacing: 8px;
+                            AppComboBox {
+                                width: 220px;
+                                label: Routines.t-then;
+                                model: Routines.t-action-kinds;
+                                current-index: a.kind;
+                                selected => { Routines.set-action-kind(i, j, self.current-index); }
+                            }
+                            AppComboBox {
+                                horizontal-stretch: 1;
+                                label: a.target;
+                                model: a.choices;
+                                current-index: a.target-index;
+                                enabled: a.choices.length > 0;
+                                selected(t) => { Routines.set-action-target(i, j, t); }
+                            }
+                            IconButton {
+                                icon: @image-url("icons/close.svg");
+                                tip: Routines.t-delete;
+                                clicked => { Routines.remove-action(i, j); }
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            AppButton {
+                                flat: true;
+                                flat-color: M3.on-primary-container;
+                                text: Routines.t-add-action;
+                                icon: @image-url("icons/add.svg");
+                                clicked => { Routines.add-action(i); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export global Conns {
     in property <string> title: "Connections";
     in property <[LiveConn]> rows;
@@ -7160,7 +7394,7 @@ export component App inherits Window {
     ];
     property <string> page-title: root.page == 0 ? (root.profile != "" ? root.t-canvas + " · " + root.profile : root.t-canvas) : root.page == 1 ? root.t-proxy : root.page == 2 ? root.t-logs
         : root.page == 3 ? root.form-title : root.page == 4 ? root.cats[root.settings-cat + 1].label
-        : root.page == 5 ? Stats.title : root.page == 6 ? Conn.title : root.page == 11 ? Conns.title : root.page == 10 ? root.t-home
+        : root.page == 5 ? Stats.title : root.page == 6 ? Conn.title : root.page == 11 ? Conns.title : root.page == 12 ? Routines.title : root.page == 10 ? root.t-home
         : root.page == 7 ? root.cats[10].label : root.page == 8 ? root.cats[11].label : root.page == 9 ? root.cats[12].label : "";
     // the title bar (M3 small top app bar): 64 high, the page's title (Title Large), its actions on the right
     out property <length> bar-h: max(64px, 22px * Type.scale * 2.4);
@@ -7244,7 +7478,7 @@ export component App inherits Window {
         running: root.bar-shake > 0;
         triggered => { root.bar-shake -= 1; }
     }
-    // a page of the rail (the rail, Alt+1..7): not while the settings have changes to apply or undo
+    // a page of the rail (the rail, Alt+1..9): not while the settings have changes to apply or undo
     function go(p: int) {
         if p == root.page {
             return;
@@ -7328,7 +7562,8 @@ export component App inherits Window {
             if event.text == "5" { root.go(11); return accept; }
             if event.text == "6" { root.go(6); return accept; }
             if event.text == "7" { root.go(2); return accept; }
-            if event.text == "8" { root.go(4); return accept; }
+            if event.text == "8" { root.go(12); return accept; }
+            if event.text == "9" { root.go(4); return accept; }
         }
         // nothing focused yet: the arrows start where Tab does
         if app-keys.has-focus && !event.modifiers.control && !event.modifiers.alt {
@@ -7433,11 +7668,18 @@ export component App inherits Window {
                 active: root.page == 2;
                 clicked => { root.go(2); }
             }
+            RailItem {
+                icon: @image-url("icons/bolt.svg");
+                label: Routines.title;
+                keys: "Alt+8";
+                active: root.page == 12;
+                clicked => { root.go(12); }
+            }
             Rectangle { vertical-stretch: 1; }
             RailItem {
                 icon: @image-url("icons/settings.svg");
                 label: Settings.text.title;
-                keys: "Alt+8";
+                keys: "Alt+9";
                 active: root.in-settings;
                 clicked => { root.go(4); }
             }
@@ -8228,6 +8470,13 @@ export component App inherits Window {
                     }
                     ConnsPage {
                         visible: root.page == 11;
+                        width: min(parent.width, root.content-max);
+                        x: (parent.width - self.width) / 2;
+                        y: 0;
+                        height: parent.height;
+                    }
+                    RoutinesPage {
+                        visible: root.page == 12;
                         width: min(parent.width, root.content-max);
                         x: (parent.width - self.width) / 2;
                         y: 0;

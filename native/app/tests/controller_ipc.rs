@@ -1911,3 +1911,84 @@ fn web_dashboard_controls_cards() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// The dashboard's port: automatic moves off a port a card uses (and keeps the new one); set by hand, a port a
+/// card uses is refused
+#[test]
+fn web_dashboard_port_reserved_or_automatic() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-webport-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    let card_port = free_port();
+    let settings = json!({"version": 3, "global": {"web_ui": true, "web_ui_port": card_port, "web_ui_port_auto": true,
+            "web_ui_secret": "s3cr3t-s3cr3t", "web_ui_host": "127.0.0.1", "welcome_done": true},
+        "graph": {
+        "inbounds": [{"id": "a1", "name": "taken", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": card_port}}],
+        "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let mut vals = hello["settings"]["values"].clone();
+    if vals["web_ui_port"] == json!(card_port) {
+        vals = expect(&rx, 5, |v| v["ev"] == "settings" && v["settings"]["values"]["web_ui_port"] != json!(card_port))
+            .expect("a new port")["settings"]["values"]
+            .clone();
+    }
+    let port = vals["web_ui_port"].as_u64().unwrap() as u16;
+    assert_ne!(port, card_port);
+    assert_eq!(vals["web_ui_url"], format!("http://127.0.0.1:{port}/s3cr3t-s3cr3t/"));
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(), "the dashboard listens on {port}");
+    // (kept in the file)
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["global"]["web_ui_port"], json!(port));
+    // by hand: the card's port is the card's
+    let mut hand = vals.clone();
+    hand["web_ui_port_auto"] = json!(false);
+    hand["web_ui_port"] = json!(card_port);
+    ipc::send(&mut w, &json!({"cmd": "settings_save", "values": hand})).unwrap();
+    let err = expect(&rx, 5, |v| v["ev"] == "error").expect("refused");
+    let msg = err["message"].as_str().unwrap();
+    assert!(msg.starts_with("Dashboard port") && msg.contains("taken"), "{msg}");
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// The Routines page saves its rules as they are (a routine that is off too) and they are read back
+#[test]
+fn routines_save_keeps_the_rules() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-routines-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    std::fs::write(
+        &path,
+        json!({"version": 3, "global": {"welcome_done": true}, "graph": {"inbounds": [], "outbounds": []}}).to_string(),
+    )
+    .unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let text = "HomeWiFi = Home\nHomeWiFi = switch Kill off\n#off Cafe = switch Kill on\n* = Travel";
+    ipc::send(&mut w, &json!({"cmd": "routines_save", "text": text})).unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    let mut saved = Value::Null;
+    while Instant::now() < until {
+        saved = serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_default()).unwrap_or_default();
+        if saved["global"]["network_rules"] == json!(text) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(saved["global"]["network_rules"], json!(text));
+    let r = proxydock_core::netwatch::routines(text);
+    assert_eq!(r.len(), 3);
+    assert!(!r[1].on);
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

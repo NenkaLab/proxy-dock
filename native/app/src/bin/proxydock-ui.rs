@@ -291,6 +291,8 @@ fn fit_canvas(app: &App, rects: &[(f32, f32, f32, f32)]) {
 /// the saved profiles and the board's one
 fn show_profiles(app: &App, p: &Value) {
     app.set_profiles(ModelRc::new(VecModel::from(strings_of(&p["list"]))));
+    app.global::<Routines>().set_profiles(ModelRc::new(VecModel::from(strings_of(&p["list"]))));
+    routines_show(app);
     app.set_profile(p["current"].as_str().unwrap_or("").into());
 }
 
@@ -3158,6 +3160,12 @@ fn show_settings(app: &App, v: &Value) {
     hk.set_switch_key(text("switch"));
     hk.set_group_key(text("group"));
     hk.set_switches(ModelRc::new(VecModel::from(strings_of(&h["switches"]))));
+    if app.global::<Routines>().get_switches().row_count() != h["switches"].as_array().map_or(0, Vec::len)
+        || app.global::<Routines>().get_switches().iter().zip(strings_of(&h["switches"])).any(|(a, b)| a != b)
+    {
+        app.global::<Routines>().set_switches(ModelRc::new(VecModel::from(strings_of(&h["switches"]))));
+        routines_show(app);
+    }
     hk.set_groups(ModelRc::new(VecModel::from(strings_of(&h["groups"]))));
     hk.set_switch_index(h["switch_index"].as_i64().unwrap_or(0) as i32);
     hk.set_group_index(h["group_index"].as_i64().unwrap_or(0) as i32);
@@ -3179,8 +3187,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_dnsvia(b("dns_via_outbound"));
     st.set_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
     st.set_speedup(vals["speed_test_upload_url"].as_str().unwrap_or("").into());
-    st.set_netrules(vals["network_rules"].as_str().unwrap_or("").into());
-    st.set_netnow(vals["network_now"].as_str().unwrap_or("").into());
+    routines_from_settings(app, vals);
     st.set_watch(b("watch_exits"));
     st.set_watchmin(i("watch_minutes"));
     st.set_subserve(b("sub_serve"));
@@ -3190,6 +3197,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_webui(b("web_ui"));
     st.set_webport(i("web_ui_port"));
     st.set_webhost(vals["web_ui_host"].as_str().unwrap_or("0.0.0.0").into());
+    st.set_webauto(b("web_ui_port_auto"));
     st.set_weburl(vals["web_ui_url"].as_str().unwrap_or("").into());
     st.set_logfile(b("log_to_file"));
     st.set_logmask(b("log_mask"));
@@ -3210,7 +3218,6 @@ fn show_settings(app: &App, v: &Value) {
     st.set_saved_dnsvia(b("dns_via_outbound"));
     st.set_saved_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
     st.set_saved_speedup(vals["speed_test_upload_url"].as_str().unwrap_or("").into());
-    st.set_saved_netrules(vals["network_rules"].as_str().unwrap_or("").into());
     st.set_saved_watch(b("watch_exits"));
     st.set_saved_watchmin(i("watch_minutes"));
     st.set_saved_subserve(b("sub_serve"));
@@ -3218,6 +3225,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_saved_webui(b("web_ui"));
     st.set_saved_webport(i("web_ui_port"));
     st.set_saved_webhost(vals["web_ui_host"].as_str().unwrap_or("0.0.0.0").into());
+    st.set_saved_webauto(b("web_ui_port_auto"));
     st.set_saved_logfile(b("log_to_file"));
     st.set_saved_logmask(b("log_mask"));
     st.set_saved_language(i("language"));
@@ -3482,7 +3490,7 @@ fn settings_text() -> SettingsText {
         subserve_url: t("Subscription address (keep it private: it gives the passwords)"),
         webui: t("Web dashboard"),
         webui_desc: t(
-            "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it. The number is the port",
+            "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it",
         ),
         webui_url: t("Dashboard address (keep it private: it controls ProxyDock)"),
         webhost: t("Dashboard listens on"),
@@ -3490,14 +3498,17 @@ fn settings_text() -> SettingsText {
             "The address of this PC the dashboard takes connections on: 0.0.0.0 for phones and PCs on every network, 127.0.0.1 for this PC only, or one of this PC's addresses for that network only",
         ),
         webhost_all: t("Every network"),
+        g_dns: t("DNS"),
+        g_speed: t("Speed test and exit watch"),
+        turn_on: t("Turn it on"),
+        webport: t("Port"),
+        webport_desc: t(
+            "Automatic: ProxyDock picks a free port no card uses and keeps it while it stays free. Off: this port is kept for the dashboard, and a card on it is refused",
+        ),
+        auto: t("Automatic"),
         webhost_local: t("This PC only"),
         qr: t("QR code"),
         copy: t("Copy"),
-        netrules: t("Switch by network"),
-        netrules_desc: t(
-            "A line each: a Wi-Fi or network name, or an address range, then = and a profile, or \"switch <name> on/off\". * = any other network. Checked every 20 seconds",
-        ),
-        netnow: t("Network now:"),
         engine: t("Proxy engine"),
         latest: t(latest::SETTING_LABEL),
         latest_badge: t(latest::SETTING_BADGE),
@@ -5691,7 +5702,7 @@ fn main() -> Result<(), slint::PlatformError> {
             send(json!({"cmd": "settings_save", "values": {
                 "allowed_domains": st.get_allowed().as_str(), "block_private": st.get_private(), "timeout": st.get_timeout(),
                 "log_connections": st.get_logconn(), "log_close": st.get_logclose(), "dns_server": st.get_dns().as_str(),
-                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "speed_test_upload_url": st.get_speedup().as_str(), "network_rules": st.get_netrules().as_str(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "web_ui": st.get_webui(), "web_ui_port": st.get_webport(), "web_ui_host": st.get_webhost().as_str(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
+                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "speed_test_upload_url": st.get_speedup().as_str(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "web_ui": st.get_webui(), "web_ui_port": st.get_webport(), "web_ui_host": st.get_webhost().as_str(), "web_ui_port_auto": st.get_webauto(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
                 "theme": st.get_theme(), "ui_scale": st.get_scale(), "log_font_size": st.get_logsize(),
                 "close_exits": st.get_close(), "flow_fins": st.get_fins(), "singbox_latest": st.get_latest(), "run_as_admin": st.get_admin(), "check_updates": st.get_check_updates(),
                 "text_size": st.get_text_size(), "theme_color": st.get_theme_color().as_str(),
@@ -5879,6 +5890,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 a.set_page(0);
             });
         }
+        routines_wire(&app);
         // the live connections page: the filter, closing one or the shown ones
         {
             let weak = app.as_weak();
@@ -6534,6 +6546,286 @@ thread_local! {
 
 type CoreSend = Rc<dyn Fn(Value)>;
 
+// --- the Routines page ---
+
+#[derive(Default)]
+struct RoutineState {
+    /// the routines as shown (half-made ones too, which the rule text leaves out)
+    list: Vec<proxydock_core::netwatch::Routine>,
+    /// the rule text last sent (the settings coming back with it do not reload the page)
+    sent: Option<String>,
+    /// this network: its name and LAN address
+    name: String,
+    ip: String,
+}
+
+thread_local! {
+    static ROUTINES: std::cell::RefCell<RoutineState> = std::cell::RefCell::new(RoutineState::default());
+    /// typing a network: sent after a pause (a half-typed name is not a routine to act on)
+    static ROUTINE_TIMER: slint::Timer = slint::Timer::default();
+}
+
+/// the cards from the routines (each change that adds, removes or re-kinds something)
+fn routines_show(app: &App) {
+    use proxydock_core::netwatch::{Action, When};
+    let r = app.global::<Routines>();
+    let (profiles, switches): (Vec<String>, Vec<String>) = (
+        r.get_profiles().iter().map(|s| s.to_string()).collect(),
+        r.get_switches().iter().map(|s| s.to_string()).collect(),
+    );
+    let rows: Vec<RoutineRow> = ROUTINES.with(|st| {
+        st.borrow()
+            .list
+            .iter()
+            .map(|x| {
+                let (when_kind, when) = match &x.when {
+                    When::Name(n) => (0, n.clone()),
+                    When::Range(c) => (1, c.clone()),
+                    When::Other => (2, String::new()),
+                };
+                let actions: Vec<RoutineAction> = x
+                    .actions
+                    .iter()
+                    .map(|a| {
+                        let (kind, target, list) = match a {
+                            Action::Profile(p) => (0, p.clone(), &profiles),
+                            Action::Switch(n, on) => (if *on { 1 } else { 2 }, n.clone(), &switches),
+                        };
+                        let mut choices: Vec<SharedString> = list.iter().map(SharedString::from).collect();
+                        let target_index = match list.iter().position(|t| t.eq_ignore_ascii_case(&target)) {
+                            Some(p) => p as i32,
+                            None if !target.is_empty() => {
+                                choices.push(target.as_str().into());
+                                choices.len() as i32 - 1
+                            }
+                            None => -1,
+                        };
+                        RoutineAction {
+                            kind,
+                            target: target.into(),
+                            choices: ModelRc::new(VecModel::from(choices)),
+                            target_index,
+                        }
+                    })
+                    .collect();
+                let title = routine_title(x);
+                RoutineRow {
+                    title: title.into(),
+                    on: x.on,
+                    when_kind,
+                    when: when.into(),
+                    actions: ModelRc::new(VecModel::from(actions)),
+                }
+            })
+            .collect()
+    });
+    r.set_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+/// a routine's line on its card: "HomeWiFi · 2 actions"
+fn routine_title(x: &proxydock_core::netwatch::Routine) -> String {
+    use proxydock_core::netwatch::When;
+    let what = match &x.when {
+        When::Other => tr("Any other network"),
+        When::Name(t) | When::Range(t) if t.is_empty() => tr("New routine"),
+        When::Name(t) | When::Range(t) => t.clone(),
+    };
+    format!("{what} · {}", tr("{n} actions").replace("{n}", &x.actions.len().to_string()))
+}
+
+/// the routines as rule text, to the core
+fn routines_send() {
+    let text = ROUTINES.with(|st| {
+        let mut st = st.borrow_mut();
+        let t = proxydock_core::netwatch::routines_text(&st.list);
+        st.sent = Some(t.clone());
+        t
+    });
+    CORE_SEND.with(|c| {
+        if let Some(f) = c.borrow().as_ref() {
+            f(json!({"cmd": "routines_save", "text": text}));
+        }
+    });
+}
+
+/// the settings came: this network, and the routines unless they are the ones this page just sent
+fn routines_from_settings(app: &App, vals: &Value) {
+    let r = app.global::<Routines>();
+    r.set_now(vals["network_now"].as_str().unwrap_or("").into());
+    let text = vals["network_rules"].as_str().unwrap_or("").to_string();
+    let reload = ROUTINES.with(|st| {
+        let mut st = st.borrow_mut();
+        st.name = vals["network_name"].as_str().unwrap_or("").to_string();
+        st.ip = vals["network_ip"].as_str().unwrap_or("").to_string();
+        if st.sent.as_deref() == Some(text.as_str()) {
+            return false;
+        }
+        st.list = proxydock_core::netwatch::routines(&text);
+        st.sent = Some(text.clone());
+        true
+    });
+    if reload {
+        routines_show(app);
+    }
+}
+
+/// what the Routines page's buttons and fields do
+fn routines_wire(app: &App) {
+    use proxydock_core::netwatch::{Action, Routine, When};
+    let r = app.global::<Routines>();
+    // change the routines, then (when `redraw`) the cards, and send the text
+    fn change(app: &slint::Weak<App>, redraw: bool, f: impl FnOnce(&mut Vec<Routine>)) {
+        ROUTINES.with(|st| f(&mut st.borrow_mut().list));
+        if redraw {
+            if let Some(a) = app.upgrade() {
+                routines_show(&a);
+            }
+            ROUTINE_TIMER.with(|t| t.stop());
+            routines_send();
+        } else {
+            ROUTINE_TIMER
+                .with(|t| t.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(800), routines_send));
+        }
+    }
+    let w = app.as_weak();
+    r.on_add({
+        let w = w.clone();
+        move || {
+            change(&w, true, |l| {
+                l.push(Routine {
+                    on: true,
+                    when: When::Name(String::new()),
+                    actions: vec![Action::Profile(String::new())],
+                })
+            })
+        }
+    });
+    r.on_remove({
+        let w = w.clone();
+        move |i| {
+            change(&w, true, |l| {
+                if (i as usize) < l.len() {
+                    l.remove(i as usize);
+                }
+            })
+        }
+    });
+    r.on_toggle({
+        let w = w.clone();
+        move |i, on| change(&w, true, |l| l.get_mut(i as usize).into_iter().for_each(|x| x.on = on))
+    });
+    r.on_set_when_kind({
+        let w = w.clone();
+        move |i, k| {
+            change(&w, true, |l| {
+                if let Some(x) = l.get_mut(i as usize) {
+                    let text = match &x.when {
+                        When::Name(t) | When::Range(t) => t.clone(),
+                        When::Other => String::new(),
+                    };
+                    x.when = match k {
+                        0 => When::Name(text),
+                        1 => When::Range(text),
+                        _ => When::Other,
+                    };
+                }
+            })
+        }
+    });
+    // (typing: the field keeps its text, no redraw)
+    r.on_set_when({
+        let w = w.clone();
+        move |i, t| {
+            change(&w, false, |l| {
+                if let Some(x) = l.get_mut(i as usize) {
+                    let t = t.trim().to_string();
+                    x.when = if matches!(x.when, When::Range(_)) { When::Range(t) } else { When::Name(t) };
+                }
+            });
+            // (its line follows; the card stays, so the field keeps its focus)
+            let title = ROUTINES.with(|st| st.borrow().list.get(i as usize).map(routine_title));
+            if let (Some(a), Some(title)) = (w.upgrade(), title) {
+                let rows = a.global::<Routines>().get_rows();
+                if let Some(mut row) = rows.row_data(i as usize) {
+                    row.title = title.into();
+                    row.when = t;
+                    rows.set_row_data(i as usize, row);
+                }
+            }
+        }
+    });
+    r.on_use_now({
+        let w = w.clone();
+        move |i| {
+            let (name, ip) = ROUTINES.with(|st| (st.borrow().name.clone(), st.borrow().ip.clone()));
+            change(&w, true, |l| {
+                if let Some(x) = l.get_mut(i as usize) {
+                    match &x.when {
+                        // an address range: this PC's /24 (IPv4)
+                        When::Range(_) => {
+                            if let Ok(std::net::IpAddr::V4(v4)) = ip.parse::<std::net::IpAddr>() {
+                                let o = v4.octets();
+                                x.when = When::Range(format!("{}.{}.{}.0/24", o[0], o[1], o[2]));
+                            }
+                        }
+                        _ if !name.is_empty() => x.when = When::Name(name.clone()),
+                        _ => {}
+                    }
+                }
+            })
+        }
+    });
+    r.on_add_action({
+        let w = w.clone();
+        move |i| {
+            change(&w, true, |l| {
+                l.get_mut(i as usize).into_iter().for_each(|x| x.actions.push(Action::Profile(String::new())))
+            })
+        }
+    });
+    r.on_remove_action({
+        let w = w.clone();
+        move |i, j| {
+            change(&w, true, |l| {
+                if let Some(x) = l.get_mut(i as usize)
+                    && (j as usize) < x.actions.len()
+                {
+                    x.actions.remove(j as usize);
+                }
+            })
+        }
+    });
+    r.on_set_action_kind({
+        let w = w.clone();
+        move |i, j, k| {
+            change(&w, true, |l| {
+                if let Some(a) = l.get_mut(i as usize).and_then(|x| x.actions.get_mut(j as usize)) {
+                    // (a profile and a switch are different lists: the target is chosen again)
+                    let keep = match a {
+                        Action::Switch(n, _) if k != 0 => n.clone(),
+                        Action::Profile(p) if k == 0 => p.clone(),
+                        _ => String::new(),
+                    };
+                    *a = if k == 0 { Action::Profile(keep) } else { Action::Switch(keep, k == 1) };
+                }
+            })
+        }
+    });
+    r.on_set_action_target({
+        let w = w.clone();
+        move |i, j, t| {
+            change(&w, true, |l| {
+                if let Some(a) = l.get_mut(i as usize).and_then(|x| x.actions.get_mut(j as usize)) {
+                    match a {
+                        Action::Profile(p) => *p = t.to_string(),
+                        Action::Switch(n, _) => *n = t.to_string(),
+                    }
+                }
+            })
+        }
+    });
+}
+
 /// the live connections page from the core's list and the filter (words that must all appear)
 fn conns_render(app: &App) {
     let cs = app.global::<Conns>();
@@ -6994,6 +7286,32 @@ fn stats_labels(app: &App) {
     cs.set_close_shown(tr("Close shown").into());
     cs.set_close_tip(tr("Close the connection").into());
     cs.set_empty(tr("No open connections").into());
+    let r = app.global::<Routines>();
+    let list =
+        |v: &[&str]| ModelRc::new(VecModel::from(v.iter().map(|t| SharedString::from(tr(t))).collect::<Vec<_>>()));
+    r.set_title(tr("Routines").into());
+    r.set_t_intro(
+        tr("When this PC joins a network, load a profile or turn switches on or off. Checked every 20 seconds.").into(),
+    );
+    r.set_t_now(tr("Network now:").into());
+    r.set_t_add(tr("Add a routine").into());
+    r.set_t_when(tr("When").into());
+    r.set_t_then(tr("Then").into());
+    r.set_t_when_kinds(list(&["Wi-Fi or network name is", "Address is in", "Any other network"]));
+    r.set_t_action_kinds(list(&["Load profile", "Turn switch on", "Turn switch off"]));
+    r.set_t_use_now(tr("This network").into());
+    r.set_t_add_action(tr("Add an action").into());
+    r.set_t_delete(tr("Delete").into());
+    r.set_t_on(tr("On").into());
+    r.set_t_empty(
+        tr("No routines yet. Add one: for example, when the Wi-Fi is your home's, load the Home profile; on any other network, turn the kill switch on.")
+            .into(),
+    );
+    r.set_t_name_hint(tr("Wi-Fi or network name").into());
+    r.set_t_range_hint("192.168.0.0/24".into());
+    if let Some(a) = app.as_weak().upgrade() {
+        routines_show(&a);
+    }
 }
 
 /// the graph's title, with "paused" while it is

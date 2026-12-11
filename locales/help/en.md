@@ -266,13 +266,13 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Profiles** (empty canvas right-click → Profiles): keep whole boards under names, such as Home and Work, and switch in one step; the board you leave is saved into its profile first and the new board's autostart cards start. `proxydock-ctl profile <name>` switches too.
 
-- **Switch by network** (Settings → Proxy defaults): lines like `HomeWiFi = Home`, `10.20.0.0/16 = Work`, `Cafe = switch Kill on`, `* = Travel`. ProxyDock looks at the Wi-Fi or network name and the LAN address every 20 seconds and, when the network changes, loads the profile or sets the switch.
+- **Routines** (its own page, Alt+8): when this PC joins a network, what to do. Each routine is a card: **When** the Wi-Fi or network name is …, the address is in a range (such as `10.20.0.0/16`), or any other network; **Then** load a profile, or turn a switch on or off (several actions, in order). **This network** fills in the network this PC is on now; a routine can be switched off without deleting it. ProxyDock looks at the network every 20 seconds and, when it changes, does what the routines say.
 
 - **Import a whole config** (canvas menu → Import a Clash / sing-box config..., or `proxydock-ctl import <file>`): a Clash / mihomo YAML or a sing-box JSON becomes blocks: its servers, its proxy groups as groups, its rules as one Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) and a stopped Mixed card on its port. What has no block (AND/OR rules, providers) is listed in the log.
 
 - **Server cards for other devices**: VLESS (TLS or REALITY, Vision flow), VMess, Trojan, TUIC and AnyTLS inbounds. A new card gets a UUID / password (and a REALITY key pair and short ID) at once; with TLS a self-signed certificate is made unless you give one. The card's QR, "Copy address" and the subscription for other devices hand out the matching share link.
 
-- **Web dashboard** (Settings → Proxy defaults): a page for a phone's browser on the same network, at a secret address (Copy or QR code). It shows the cards, IF switches, hand-picked groups and profiles and changes them (start / stop, on / off, member, profile, ProxyDock's own switch). Anyone with the address can use it: keep it private. The address it listens on is a setting too: 0.0.0.0 for every network, 127.0.0.1 for this PC only, or one of this PC's addresses.
+- **Web dashboard** (Settings → Proxy defaults): a page for a phone's browser on the same network, at a secret address (Copy or QR code). It shows the cards, IF switches, hand-picked groups and profiles and changes them (start / stop, on / off, member, profile, ProxyDock's own switch). Anyone with the address can use it: keep it private. The address it listens on is a setting too: 0.0.0.0 for every network, 127.0.0.1 for this PC only, or one of this PC's addresses. The port is set in its own row: **Automatic** picks a free port no card uses and keeps it while it stays free; with Automatic off the port is kept for the dashboard, and saving refuses it while a card listens on it.
 
 **Check exit IP and DNS** (an exit's menu) shows the address sites see through that exit, with its country and network, and the DNS servers that look names up for it (with the bash.ws service). A warning appears when the DNS servers are in another country.
 
@@ -389,7 +389,7 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 
 | Key | Action |
 |---|---|
-| Alt+1 to 7 (or Ctrl+1 to 7, Cmd on macOS) | Home · Canvas · Proxies · Stats · Connection test · Log · Settings |
+| Alt+1 to 9 (or Ctrl+1 to 9, Cmd on macOS) | Home · Canvas · Proxies · Stats · Connections · Connection test · Log · Routines · Settings |
 | Ctrl+S | Apply settings / save in the editor |
 | Esc | Close confirm, consent, program picker, update windows and toasts; clear the log selection |
 | Ctrl+F | Go to the log search box |

@@ -266,13 +266,13 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 - **Profile** (Rechtsklick auf die leere Fläche → Profile): ganze Bretter unter Namen wie Zuhause und Arbeit ablegen und in einem Schritt wechseln; das verlassene Brett wird zuerst in sein Profil gespeichert, die Autostart-Karten des neuen starten. Auch `proxydock-ctl profile <Name>` wechselt.
 
-- **Nach Netzwerk wechseln** (Einstellungen → Proxy-Standards): Zeilen wie `HomeWiFi = Home`, `10.20.0.0/16 = Work`, `Cafe = switch Kill on`, `* = Travel`. ProxyDock prüft alle 20 Sekunden WLAN- bzw. Netzwerkname und LAN-Adresse und lädt beim Netzwechsel das Profil oder stellt den Schalter.
+- **Routinen** (eigene Seite, Alt+8): was geschieht, wenn dieser PC einem Netzwerk beitritt. Jede Routine ist eine Karte: **Wenn** der WLAN- oder Netzwerkname … ist, die Adresse in einem Bereich liegt (etwa `10.20.0.0/16`) oder bei jedem anderen Netzwerk; **Dann** ein Profil laden oder einen Schalter ein- oder ausschalten (mehrere Aktionen, der Reihe nach). **Dieses Netzwerk** trägt das aktuelle Netzwerk ein; eine Routine lässt sich ausschalten, ohne sie zu löschen. ProxyDock prüft das Netzwerk alle 20 Sekunden und tut bei einem Wechsel, was die Routinen sagen.
 
 - **Ganze Konfiguration importieren** (Canvas-Menü → Clash- / sing-box-Konfiguration importieren... oder `proxydock-ctl import <Datei>`): Eine Clash-/mihomo-YAML oder sing-box-JSON wird zu Blöcken: Server, Proxy-Gruppen als Gruppen, Regeln als ein Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) und eine gestoppte Mixed-Karte auf ihrem Port. Was keinen Block hat (AND/OR-Regeln, Provider), steht im Protokoll.
 
 - **Server-Karten für andere Geräte**: VLESS (TLS oder REALITY, Vision-Flow), VMess, Trojan, TUIC und AnyTLS als Eingänge. Eine neue Karte erhält sofort UUID / Passwort (bei REALITY auch Schlüsselpaar und Short ID); bei TLS wird ein selbstsigniertes Zertifikat erzeugt, wenn keines angegeben ist. QR-Code, „Adresse kopieren“ und das Abo für andere Geräte liefern den passenden Freigabelink.
 
-- **Web-Dashboard** (Einstellungen → Proxy-Standards): eine Seite für den Browser eines Handys im selben Netz unter einer geheimen Adresse (Kopieren oder QR-Code). Sie zeigt Karten, IF-Schalter, handgewählte Gruppen und Profile und ändert sie (Start / Stopp, an / aus, Mitglied, Profil, ProxyDocks eigener Schalter). Wer die Adresse kennt, kann sie nutzen: geheim halten. Auch die Adresse, auf der es lauscht, ist einstellbar: 0.0.0.0 für alle Netzwerke, 127.0.0.1 nur für diesen PC oder eine Adresse dieses PCs.
+- **Web-Dashboard** (Einstellungen → Proxy-Standards): eine Seite für den Browser eines Handys im selben Netz unter einer geheimen Adresse (Kopieren oder QR-Code). Sie zeigt Karten, IF-Schalter, handgewählte Gruppen und Profile und ändert sie (Start / Stopp, an / aus, Mitglied, Profil, ProxyDocks eigener Schalter). Wer die Adresse kennt, kann sie nutzen: geheim halten. Auch die Adresse, auf der es lauscht, ist einstellbar: 0.0.0.0 für alle Netzwerke, 127.0.0.1 nur für diesen PC oder eine Adresse dieses PCs. Der Port hat eine eigene Zeile: **Automatisch** wählt einen freien Port, den keine Karte nutzt, und behält ihn, solange er frei ist; ohne Automatisch ist der Port für das Dashboard reserviert, und Speichern wird abgelehnt, solange eine Karte darauf lauscht.
 
 **Ausgangs-IP und DNS prüfen** (Menü eines Ausgangs) zeigt die Adresse, die Seiten über diesen Ausgang sehen, mit Land und Netz, und die DNS-Server, die dafür Namen nachschlagen (über den Dienst bash.ws). Liegen die DNS-Server in einem anderen Land, erscheint eine Warnung.
 
@@ -389,7 +389,7 @@ Selbst wenn ein VPN, TUN oder eine andere App das gesamte Netz des PCs hält, sc
 
 | Taste | Aktion |
 |---|---|
-| Alt+1 bis 7 (oder Strg+1 bis 7, Cmd unter macOS) | Start · Leinwand · Proxys · Statistik · Verbindungstest · Protokoll · Einstellungen |
+| Alt+1 bis 9 (oder Strg+1 bis 9, Cmd unter macOS) | Start · Leinwand · Proxys · Statistik · Verbindungen · Verbindungstest · Protokoll · Routinen · Einstellungen |
 | Strg+S | Einstellungen übernehmen / im Editor speichern |
 | Esc | Bestätigungs-, Einwilligungs-, Programmauswahl- und Update-Fenster sowie Toasts schließen; Protokollauswahl aufheben |
 | Strg+F | Zum Protokoll-Suchfeld |

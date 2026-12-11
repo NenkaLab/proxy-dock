@@ -204,10 +204,10 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **캔버스 메모·검색·미니맵**: 그래프 `notes`([{id,x,y,text}], `graph::clean_note`), 명령 `add` what=note / `note` op=move|text|delete(이동·글은 저장만). 검색 Ctrl+F(`canvas_search`, 제목·줄 단어 모두), 미니맵은 노드 에디터 내장 Minimap(오른쪽 위, 설정 `canvas_minimap`, 0.5초마다 갱신, 접힌 그룹은 대리 블록 하나로).
 - **첫 실행 안내**: hello의 `welcome`(설정 `welcome_done`이 false이고 inbounds·outbounds·routers가 비었을 때). 고르면 `welcome_done` 명령 + template 0 / link(클립보드) / outbound subscription.
 - **프로필**: `core/src/profiles.rs`(`profiles/<slug>-<hash>.json` = {name, graph}), 설정 `profile`(지금 이름). 명령 profile_save/load/delete, 전환 때 떠나는 보드를 자기 프로필에 먼저 저장, autostart 카드 시작. ctl `profile [<이름>]`, 캔버스 제목에 이름.
-- **네트워크에 따라 전환**: 설정 `network_rules`(줄마다 `이름|CIDR|* = 프로필 | switch <이름> on/off`), `core/src/netwatch.rs`(Windows netsh SSID → Get-NetConnectionProfile 이름, macOS networksetup, Linux nmcli + LAN IP). 20초마다 다른 스레드에서 보고 바뀌면 적용, 설정 화면에 지금 네트워크.
+- **루틴(네트워크에 따라 전환)**: 별도 페이지(page 12, Alt+8, 설정은 Alt+9). 루틴 카드마다 조건(Wi-Fi·네트워크 이름 / 주소 범위 / 그 밖의 모든 네트워크)과 동작 여러 개(프로필 불러오기, 스위치 켜기·끄기), 켜고 끄기, "이 네트워크"(지금 이름, 범위면 지금 IP의 /24). 저장은 그대로 설정 `network_rules` 텍스트(줄마다 `이름|CIDR|* = 프로필 | switch <이름> on/off`, 꺼진 루틴은 `#off ` 접두). `netwatch::routines`/`routines_text`가 이웃한 같은 조건 줄을 루틴 하나로 묶고 되돌림, 창은 바꿀 때마다 `routines_save` 명령. `core/src/netwatch.rs`(Windows netsh SSID → Get-NetConnectionProfile 이름, macOS networksetup, Linux nmcli + LAN IP). 20초마다 다른 스레드에서 보고(루틴이 없어도, 페이지에 지금 네트워크 표시) 바뀌면 적용.
 - **설정 통째 가져오기**: `core/src/fullimport.rs`. Clash YAML(proxies는 clash.rs, proxy-groups → 그룹(중첩 그룹은 서버로 펼침, select/url-test/fallback), rule-providers → rule_list, rules → Router 하나(인접한 같은 대상·같은 종류 규칙은 합침), MATCH → 기본, mixed-port → 멈춘 Mixed 카드), sing-box JSON(서버는 Clash 형식으로 바꿔 같은 파서, selector/urltest, route.rules/rule_set/final). 삽입은 snippets::insert(새 id·빈 포트·안 겹치는 이름). 캔버스 메뉴(파일 열기)와 `proxydock-ctl import <파일>`.
 - **서버 받는 쪽**: 받는 쪽 타입 vless/vmess/trojan/tuic/anytls. 키 `srv_uuid`, `srv_password`, `srv_security`(tls/reality/none, vmess는 reality 없음), `srv_flow`, `reality_private_key/public_key/short_id/handshake`. `config::inbound_uses_cert`로 인증서 여부(manager·probe·form·checks 공용), `checks::server_errors`, `links::server_link`(공유 링크, 자체 서명이면 insecure), subserve Clash 항목, `wg::reality_keypair`·`uuid4`. e2e `server_cards_through_their_links`(실제 sing-box, 링크로 만든 클라이언트로 6종 통과, REALITY는 로컬 HTTPS 카드의 핸드셰이크를 빌림).
-- **웹 대시보드**: `core/src/webui.rs`(작은 HTTP 서버, `/<secret>/` 페이지·`/state` JSON·`/do` POST {"args"}, 허용 명령 start/stop/restart/switch/group/on/off/profile만). 설정 `web_ui`, `web_ui_port`(8892), `web_ui_secret`(처음 켤 때 생성), `web_ui_host`(받을 주소, 설정 화면에서 입력·"모든 네트워크"/"이 PC만" 버튼, 기본 0.0.0.0. 바꾸면 서버를 다시 열고, 주소 표시는 0.0.0.0이면 LAN IP, 아니면 그 주소). 컨트롤러 `apply_webui`(버튼은 `ctl()`을 그대로 실행), `update_webui`(매초 상태). 페이지는 바뀔 때만 다시 그리고 드롭다운이 열려 있으면 건너뜀. 설정에 주소 복사·QR. IPC `web_dashboard_controls_cards`, 브라우저 창(모바일 크기)에서 스위치·그룹·시작/중지 확인.
+- **웹 대시보드**: `core/src/webui.rs`(작은 HTTP 서버, `/<secret>/` 페이지·`/state` JSON·`/do` POST {"args"}, 허용 명령 start/stop/restart/switch/group/on/off/profile만). 설정 `web_ui`, `web_ui_port`(8892), `web_ui_secret`(처음 켤 때 생성), `web_ui_port_auto`(자동 포트: 지금 포트가 사용 중이거나 카드가 쓰면 카드가 쓰지 않는 빈 포트를 골라 저장, 끄면 손으로 정한 포트를 예약해 그 포트를 쓰는 카드가 있으면 설정 저장을 거절), `web_ui_host`(받을 주소, 설정 화면에서 입력·"모든 네트워크"/"이 PC만" 버튼, 기본 0.0.0.0. 바꾸면 서버를 다시 열고, 주소 표시는 0.0.0.0이면 LAN IP, 아니면 그 주소). 컨트롤러 `apply_webui`(버튼은 `ctl()`을 그대로 실행), `update_webui`(매초 상태). 페이지는 바뀔 때만 다시 그리고 드롭다운이 열려 있으면 건너뜀. 설정에 주소 복사·QR. IPC `web_dashboard_controls_cards`, 브라우저 창(모바일 크기)에서 스위치·그룹·시작/중지 확인.
 - **M3 토큰**: `app.slint`의 `Type`(label/body/title/headline 크기, 앱 배율 적용), `Shape`(extra-small~extra-large-increased), `Motion`(spatial/effects 시간, emphasized 곡선). 대화상자는 페이드 + 92%에서 커지며 나타나고, 이름 바꾸기 창은 페이드 인·아웃, SpinBox −/+는 둥근 32px 버튼.
 
 ## 8. 프록시 목록과 카드
@@ -264,7 +264,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 
 | 분류 | 항목 |
 |---|---|
-| 프록시 기본값 | 허용 도메인, 내부망 차단, 시간 제한, 연결 기록, 종료 기록, DNS 서버, DNS도 내보내는 쪽으로 |
+| 프록시 기본값 | 그룹으로 나눔: 프록시 기본값(허용 도메인, 내부망 차단, 시간 제한, 연결 기록, 종료 기록) · DNS(DNS 서버, DNS도 내보내는 쪽으로) · 속도 측정·출구 감시 · 다른 기기용 구독 · 웹 대시보드(사용, 포트+자동, 받을 주소, 주소) |
 | 시작 | 로그인 시 시작, 시작 알림 숨기기, 관리자 권한으로 실행(Windows) |
 | 단축키 | 전역 단축키(트레이 프로세스가 `global-hotkey`로 등록): ProxyDock 켜기/끄기, IF 스위치 하나 전환, 직접 선택 그룹의 다음 멤버. 바로 저장·재등록, 등록 실패는 설정 화면(빨간 글씨)과 로그. Linux는 X11만 |
 | Windows 방화벽 | 외부 접근 차단 켜기/끄기 |
@@ -291,7 +291,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **창**: Windows 11 한 줄 제목 표시줄, 좁은 창에서는 버튼이 아이콘만, 창 위치 기억, 마우스 뒤로/앞으로 버튼으로
   페이지 이동(Windows), X로 종료 여부 설정, 두 번째 실행 시 기존 창 표시
 - **키보드·접근성**: Tab으로 모든 버튼·스위치·콤보·입력 칸·카드·목록 행 이동(키보드일 때만 포커스 링), 컨트롤이 쓰지 않는
-  화살표도 Tab처럼 이동, Space/Enter 실행, 콤보·숫자 칸 ↑/↓(열린 콤보는 ↑/↓로 옮겨 Enter로 선택), Alt+1~7·Ctrl+1~7
+  화살표도 Tab처럼 이동, Space/Enter 실행, 콤보·숫자 칸 ↑/↓(열린 콤보는 ↑/↓로 옮겨 Enter로 선택), Alt+1~9·Ctrl+1~9
   페이지 전환(설정 미적용 시 적용 바가 흔들리며 빨갛게 표시되고 이동 안 함), Esc로 대화상자·토스트 닫기, Ctrl+S(적용·저장), 로그 Ctrl+F, 캔버스 Ctrl+0(맞추기). 화면 읽기 프로그램용 역할·이름,
   아이콘 버튼 툴팁, 비밀 칸 보기/숨기기, 성공·경고 색은 밝게/어둡게 모두 대비 4.5:1 이상
 - **명령줄**: `--hidden`(창 없이 시작), `--logs`(로그 페이지로), `--version`, `PROXYDOCK_HOME`(설정 폴더 지정,

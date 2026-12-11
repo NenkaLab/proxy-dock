@@ -266,13 +266,13 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Perfiles** (clic derecho en el lienzo vacío → Perfiles): guarda tableros completos con nombres como Casa y Trabajo y cambia en un paso; el tablero que dejas se guarda antes en su perfil y arrancan las tarjetas de inicio automático del nuevo. `proxydock-ctl profile <nombre>` también cambia.
 
-- **Cambiar según la red** (Ajustes → Valores predeterminados): líneas como `HomeWiFi = Home`, `10.20.0.0/16 = Work`, `Cafe = switch Kill on`, `* = Travel`. Cada 20 segundos ProxyDock mira el nombre del Wi-Fi o de la red y la dirección LAN y, al cambiar de red, carga el perfil o ajusta el interruptor.
+- **Rutinas** (página propia, Alt+8): qué hacer cuando este PC se conecta a una red. Cada rutina es una tarjeta: **Cuando** el nombre del Wi-Fi o de la red es …, la dirección está en un rango (como `10.20.0.0/16`) o cualquier otra red; **Entonces** cargar un perfil, o activar o desactivar un interruptor (varias acciones, en orden). **Esta red** rellena la red actual; una rutina se puede desactivar sin borrarla. ProxyDock mira la red cada 20 segundos y, cuando cambia, hace lo que dicen las rutinas.
 
 - **Importar una configuración entera** (menú del lienzo → Importar una configuración de Clash / sing-box..., o `proxydock-ctl import <archivo>`): un YAML de Clash / mihomo o un JSON de sing-box se convierte en bloques: sus servidores, sus grupos de proxies como grupos, sus reglas como un Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) y una tarjeta Mixed detenida en su puerto. Lo que no tiene bloque (reglas AND/OR, proveedores) queda en el registro.
 
 - **Tarjetas de servidor para otros dispositivos**: entradas VLESS (TLS o REALITY, flow Vision), VMess, Trojan, TUIC y AnyTLS. Una tarjeta nueva recibe al momento un UUID / contraseña (y, con REALITY, un par de claves y un Short ID); con TLS se crea un certificado autofirmado si no se indica uno. El QR de la tarjeta, «Copiar dirección» y la suscripción para otros dispositivos dan el enlace para compartir correspondiente.
 
-- **Panel web** (Ajustes → Valores predeterminados): una página para el navegador de un móvil en la misma red, en una dirección secreta (Copiar o código QR). Muestra y cambia las tarjetas, los interruptores IF, los grupos elegidos a mano y los perfiles (iniciar / detener, activar / desactivar, miembro, perfil, el interruptor general de ProxyDock). Cualquiera con la dirección puede usarla: manténgala privada. La dirección en la que escucha también se ajusta: 0.0.0.0 para todas las redes, 127.0.0.1 solo para este PC, o una dirección de este PC.
+- **Panel web** (Ajustes → Valores predeterminados): una página para el navegador de un móvil en la misma red, en una dirección secreta (Copiar o código QR). Muestra y cambia las tarjetas, los interruptores IF, los grupos elegidos a mano y los perfiles (iniciar / detener, activar / desactivar, miembro, perfil, el interruptor general de ProxyDock). Cualquiera con la dirección puede usarla: manténgala privada. La dirección en la que escucha también se ajusta: 0.0.0.0 para todas las redes, 127.0.0.1 solo para este PC, o una dirección de este PC. El puerto tiene su propia fila: **Automático** elige un puerto libre que ninguna tarjeta use y lo mantiene mientras siga libre; sin Automático, el puerto queda reservado para el panel y no se guarda mientras una tarjeta escuche en él.
 
 **Comprobar IP y DNS de la salida** (menú de una salida) muestra la dirección que ven los sitios a través de esa salida, con su país y red, y los servidores DNS que resuelven los nombres para ella (con el servicio bash.ws). Aparece un aviso si los servidores DNS están en otro país.
 
@@ -389,7 +389,7 @@ Aunque una VPN, TUN u otra aplicación retenga toda la red del PC, poner la **In
 
 | Tecla | Acción |
 |---|---|
-| Alt+1 a 7 (o Ctrl+1 a 7, Cmd en macOS) | Inicio · Lienzo · Proxies · Estadísticas · Prueba de conexión · Registro · Ajustes |
+| Alt+1 a 9 (o Ctrl+1 a 9, Cmd en macOS) | Inicio · Lienzo · Proxies · Estadísticas · Conexiones · Prueba de conexión · Registro · Rutinas · Ajustes |
 | Ctrl+S | Aplicar ajustes / guardar en el editor |
 | Esc | Cerrar ventanas de confirmación, consentimiento, selector de programa y actualización y los avisos; quitar la selección del registro |
 | Ctrl+F | Ir al cuadro de búsqueda del registro |

@@ -88,6 +88,73 @@ pub fn parse(text: &str) -> (Vec<(When, Action)>, Vec<String>) {
     (rules, errs)
 }
 
+/// One routine on the Routines page: when (a network name, an address range or any other network), what it
+/// does (in order), and whether it is on. Stored as rule lines: one line per action, a routine that is off with
+/// each line after "#off ".
+#[derive(Clone, Debug, PartialEq)]
+pub struct Routine {
+    pub on: bool,
+    pub when: When,
+    pub actions: Vec<Action>,
+}
+
+const OFF: &str = "#off ";
+
+fn when_text(w: &When) -> String {
+    match w {
+        When::Name(n) => n.clone(),
+        When::Range(r) => r.clone(),
+        When::Other => "*".into(),
+    }
+}
+
+fn action_text(a: &Action) -> String {
+    match a {
+        Action::Profile(p) => p.clone(),
+        Action::Switch(n, on) => format!("switch {n} {}", if *on { "on" } else { "off" }),
+    }
+}
+
+/// The routines in the rule text: lines next to each other with the same network (and on / off) are one
+/// routine. Lines that are not rules (and comments) are left out; what `routines_text` writes back.
+pub fn routines(text: &str) -> Vec<Routine> {
+    let mut out: Vec<Routine> = vec![];
+    for raw in text.lines() {
+        let l = raw.trim();
+        let (on, rule) = match l.strip_prefix(OFF.trim_end()) {
+            Some(rest) => (false, rest.trim()),
+            None if l.starts_with('#') => continue,
+            None => (true, l),
+        };
+        let (rules, _) = parse(rule);
+        let Some((when, action)) = rules.into_iter().next() else { continue };
+        match out.last_mut() {
+            Some(r) if r.on == on && r.when == when => r.actions.push(action),
+            _ => out.push(Routine { on, when, actions: vec![action] }),
+        }
+    }
+    out
+}
+
+/// The rule text for `routines` (a routine without actions writes nothing; an empty network is skipped)
+pub fn routines_text(routines: &[Routine]) -> String {
+    let mut lines = vec![];
+    for r in routines {
+        let w = when_text(&r.when);
+        if w.trim().is_empty() {
+            continue;
+        }
+        for a in &r.actions {
+            let a = action_text(a);
+            if a.trim().is_empty() || a.trim() == "switch  on" || a.trim() == "switch  off" {
+                continue;
+            }
+            lines.push(format!("{}{w} = {a}", if r.on { "" } else { OFF }));
+        }
+    }
+    lines.join("\n")
+}
+
 /// What the rules do on network `now`
 pub fn actions(rules: &[(When, Action)], now: &NetNow) -> Vec<Action> {
     let hit = |w: &When| match w {
@@ -175,6 +242,32 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn routines_read_and_write_back() {
+        let text = "HomeWiFi = Home\nHomeWiFi = switch Kill off\n# a note\n10.20.0.0/16 = Work\n#off Cafe = switch Kill on\n* = Travel";
+        let r = routines(text);
+        assert_eq!(r.len(), 4, "{r:?}");
+        assert_eq!(r[0].when, When::Name("HomeWiFi".into()));
+        assert_eq!(r[0].actions, vec![Action::Profile("Home".into()), Action::Switch("Kill".into(), false)]);
+        assert_eq!(r[1].when, When::Range("10.20.0.0/16".into()));
+        assert!(!r[2].on && r[2].actions == vec![Action::Switch("Kill".into(), true)]);
+        assert_eq!(r[3].when, When::Other);
+        let back = routines_text(&r);
+        assert_eq!(
+            back,
+            "HomeWiFi = Home\nHomeWiFi = switch Kill off\n10.20.0.0/16 = Work\n#off Cafe = switch Kill on\n* = Travel"
+        );
+        // a routine that is off does nothing; the text still parses as rules
+        let (rules, errs) = parse(&back);
+        assert!(errs.is_empty() && rules.len() == 4, "{errs:?}");
+        // half-made routines (no network, no target) write nothing
+        let half = vec![
+            Routine { on: true, when: When::Name(String::new()), actions: vec![Action::Profile("A".into())] },
+            Routine { on: true, when: When::Name("X".into()), actions: vec![Action::Profile(String::new())] },
+        ];
+        assert_eq!(routines_text(&half), "");
+    }
+
     use super::*;
 
     #[test]

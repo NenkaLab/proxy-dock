@@ -705,9 +705,11 @@ impl Controller {
                 "dns_server": config::dns_list_text(g["dns_server"].as_str().unwrap_or(""), &g["dns_extra"]),
                 "dns_via_outbound": g["dns_via_outbound"], "speed_test_url": g["speed_test_url"], "speed_test_upload_url": g["speed_test_upload_url"], "watch_exits": g["watch_exits"], "watch_minutes": g["watch_minutes"],
                 "sub_serve": g["sub_serve"], "sub_serve_port": g["sub_serve_port"], "sub_serve_url": self.subserve_url(),
-                "web_ui": g["web_ui"], "web_ui_port": g["web_ui_port"], "web_ui_host": g["web_ui_host"], "web_ui_url": self.webui_url(),
+                "web_ui": g["web_ui"], "web_ui_port": g["web_ui_port"], "web_ui_host": g["web_ui_host"], "web_ui_port_auto": g["web_ui_port_auto"], "web_ui_url": self.webui_url(),
                 "canvas_minimap": g["canvas_minimap"], "network_rules": g["network_rules"],
-                "network_now": self.net_last.as_ref().map(|n| n.label()).unwrap_or_default(), "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
+                "network_now": self.net_last.as_ref().map(|n| n.label()).unwrap_or_default(),
+                "network_name": self.net_last.as_ref().map(|n| n.name.clone()).unwrap_or_default(),
+                "network_ip": self.net_last.as_ref().map(|n| n.ip.clone()).unwrap_or_default(), "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
                 "language": index(&codes, &g["language"]), "tech_terms": g["tech_terms"], "theme": index(&config::THEMES, &g["theme"]), "ui_scale": scale,
                 "theme_color": g["theme_color"],
                 "log_font_size": g["log_font_size"], "close_exits": g["close_exits"], "flow_fins": g["flow_fins"], "singbox_latest": g["singbox_latest"],
@@ -1463,6 +1465,15 @@ impl Controller {
             "" => "0.0.0.0".to_string(),
             h => h.trim_matches(['[', ']']).to_string(),
         };
+        // a port set by hand is the dashboard's: a card on it would take it away
+        if vals["web_ui"] == json!(true)
+            && vals["web_ui_port_auto"] != json!(true)
+            && let Some(card) = vals["web_ui_port"].as_u64().and_then(|p| self.card_on_port(p as u16))
+        {
+            let msg = json!({"ev": "error", "message": tr("Dashboard port: the card '{name}' uses port {port}").replace("{name}", &card).replace("{port}", &vals["web_ui_port"].to_string())});
+            self.broadcast(&msg);
+            return;
+        }
         if web_host.parse::<std::net::IpAddr>().is_err() {
             let msg = json!({"ev": "error", "message": tr("Dashboard listens on: use an IP address of this PC, such as 0.0.0.0 (every network) or 127.0.0.1 (this PC only)")});
             self.broadcast(&msg);
@@ -1470,7 +1481,6 @@ impl Controller {
         }
         let speed_url = proxydock_core::py::strip(&text("speed_test_url")).to_string();
         let speed_up_url = proxydock_core::py::strip(&text("speed_test_upload_url")).to_string();
-        let net_rules = text("network_rules");
         for (u, label) in [(&speed_url, tr("Speed test address")), (&speed_up_url, tr("Upload test address"))] {
             if !u.is_empty() && !(u.starts_with("https://") || u.starts_with("http://")) {
                 let msg = json!({"ev": "error", "message": format!("{label}: {}", tr("The test address must start with http:// or https://"))});
@@ -1508,6 +1518,7 @@ impl Controller {
             "watch_exits",
             "sub_serve",
             "web_ui",
+            "web_ui_port_auto",
         ] {
             g.insert(k.into(), json!(vals[k] == json!(true)));
         }
@@ -1543,15 +1554,6 @@ impl Controller {
         g.insert("speed_test_url".into(), json!(speed_url));
         g.insert("speed_test_upload_url".into(), json!(speed_up_url));
         g.insert("web_ui_host".into(), json!(web_host));
-        if g.get("network_rules").and_then(Value::as_str) != Some(net_rules.as_str()) {
-            for e in proxydock_core::netwatch::parse(&net_rules).1 {
-                self.app_log(Level::Warn, &format!("{}: {e}", tr("Switch by network")));
-            }
-            // (the new rules act on the network as it is now)
-            self.net_last = None;
-            self.next_net = Instant::now();
-        }
-        g.insert("network_rules".into(), json!(net_rules));
         g.insert("language".into(), json!(pick(&codes, "language")));
         g.insert("theme".into(), json!(pick(&config::THEMES, "theme")));
         g.insert("theme_color".into(), json!(vals["theme_color"].as_str().unwrap_or("")));
@@ -4039,6 +4041,21 @@ impl Controller {
                 *self.shared_glob.locked() = self.glob.clone();
                 self.save();
             }
+            // the Routines page: the rules as it writes them (each change)
+            "routines_save" => {
+                let text = v["text"].as_str().unwrap_or("").to_string();
+                if self.glob["network_rules"].as_str() != Some(text.as_str()) {
+                    for e in proxydock_core::netwatch::parse(&text).1 {
+                        self.app_log(Level::Warn, &format!("{}: {e}", tr("Routines")));
+                    }
+                    self.glob.insert("network_rules".into(), json!(text));
+                    *self.shared_glob.locked() = self.glob.clone();
+                    self.save();
+                    // (the new routines act on the network as it is now)
+                    self.net_last = None;
+                    self.next_net = Instant::now();
+                }
+            }
             "canvas_minimap" => {
                 self.glob.insert("canvas_minimap".into(), json!(v["on"] == json!(true)));
                 *self.shared_glob.locked() = self.glob.clone();
@@ -4869,11 +4886,10 @@ impl Controller {
         self.send_to(n, &msg);
     }
 
-    /// Every 20 s while there are network rules: which network this PC is on (looked up off this thread); when it
-    /// changed, what the rules say is done
+    /// Every 20 s: which network this PC is on (looked up off this thread; the Routines page shows it); when it
+    /// changed, what the routines say is done
     fn watch_network(&mut self) {
-        let text = self.glob["network_rules"].as_str().unwrap_or("").to_string();
-        if text.trim().is_empty() || self.net_busy || Instant::now() < self.next_net {
+        if self.net_busy || Instant::now() < self.next_net {
             return;
         }
         self.net_busy = true;
@@ -4895,7 +4911,8 @@ impl Controller {
         self.net_last = Some(now.clone());
         let (rules, _) = netwatch::parse(self.glob["network_rules"].as_str().unwrap_or(""));
         let acts = netwatch::actions(&rules, &now);
-        if !first || !acts.is_empty() {
+        let has_rules = !rules.is_empty();
+        if has_rules && (!first || !acts.is_empty()) {
             self.app_log(Level::Setting, &tr("Network: {net}").replace("{net}", &now.label()));
         }
         for a in acts {
@@ -4924,6 +4941,17 @@ impl Controller {
         self.broadcast(&json!({"ev": "settings", "settings": s}));
     }
 
+    /// the name of the card whose inbound listens on `port` (TUN cards have none)
+    fn card_on_port(&self, port: u16) -> Option<String> {
+        self.graph
+            .get("inbounds")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|n| n["inbound"]["type"] != "tun" && n["inbound"]["port"].as_u64() == Some(port as u64))
+            .map(|n| n["name"].as_str().unwrap_or("").to_string())
+    }
+
     fn webui_url(&self) -> String {
         match &self.webui {
             Some(s) => format!(
@@ -4943,8 +4971,22 @@ impl Controller {
     fn apply_webui(&mut self) {
         let ip: std::net::IpAddr =
             self.glob["web_ui_host"].as_str().and_then(|h| h.parse().ok()).unwrap_or([0, 0, 0, 0].into());
-        let want = (self.glob["web_ui"] == json!(true))
-            .then(|| (ip, self.glob["web_ui_port"].as_u64().unwrap_or(8892) as u16));
+        let mut port = self.glob["web_ui_port"].as_u64().unwrap_or(8892) as u16;
+        // automatic: the port it has while it stays free and no card takes it, else a new free one (kept)
+        if self.glob["web_ui"] == json!(true)
+            && self.glob["web_ui_port_auto"] == json!(true)
+            && self.webui.as_ref().map(|s| s.port) != Some(port)
+            && (self.card_on_port(port).is_some() || std::net::TcpListener::bind((ip, port)).is_err())
+            && let Some(p) =
+                (0..20).filter_map(|_| proxydock_core::util::free_port().ok()).find(|p| self.card_on_port(*p).is_none())
+        {
+            port = p;
+            self.glob.insert("web_ui_port".into(), json!(p));
+            self.save();
+            let s = self.settings_json();
+            self.broadcast(&json!({"ev": "settings", "settings": s}));
+        }
+        let want = (self.glob["web_ui"] == json!(true)).then_some((ip, port));
         if self.webui.as_ref().map(|s| (s.ip, s.port)) == want {
             self.update_webui();
             return;

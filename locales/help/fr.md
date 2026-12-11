@@ -266,13 +266,13 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Profils** (clic droit sur le canevas vide → Profils) : gardez des tableaux entiers sous des noms comme Maison et Travail et basculez en une fois ; le tableau quitté est d’abord enregistré dans son profil et les cartes à démarrage auto du nouveau démarrent. `proxydock-ctl profile <nom>` bascule aussi.
 
-- **Changer selon le réseau** (Réglages → Valeurs par défaut) : des lignes comme `HomeWiFi = Home`, `10.20.0.0/16 = Work`, `Cafe = switch Kill on`, `* = Travel`. Toutes les 20 secondes, ProxyDock regarde le nom du Wi-Fi ou du réseau et l’adresse LAN et, quand le réseau change, charge le profil ou règle l’interrupteur.
+- **Routines** (page dédiée, Alt+8) : ce qu’il faut faire quand ce PC rejoint un réseau. Chaque routine est une carte : **Quand** le nom du Wi-Fi ou du réseau est …, l’adresse est dans une plage (comme `10.20.0.0/16`) ou tout autre réseau ; **Alors** charger un profil, ou activer ou désactiver un interrupteur (plusieurs actions, dans l’ordre). **Ce réseau** remplit le réseau actuel ; une routine peut être désactivée sans être supprimée. ProxyDock regarde le réseau toutes les 20 secondes et, quand il change, fait ce que disent les routines.
 
 - **Importer une configuration entière** (menu du canevas → Importer une configuration Clash / sing-box..., ou `proxydock-ctl import <fichier>`) : un YAML Clash / mihomo ou un JSON sing-box devient des blocs : ses serveurs, ses groupes de proxys en groupes, ses règles en un Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) et une carte Mixed arrêtée sur son port. Ce qui n’a pas de bloc (règles AND/OR, fournisseurs) est noté dans le journal.
 
 - **Cartes serveur pour d’autres appareils** : entrées VLESS (TLS ou REALITY, flow Vision), VMess, Trojan, TUIC et AnyTLS. Une nouvelle carte reçoit tout de suite un UUID / mot de passe (et, pour REALITY, une paire de clés et un Short ID) ; en TLS, un certificat auto-signé est créé si vous n’en donnez pas. Le QR de la carte, « Copier l’adresse » et l’abonnement pour d’autres appareils donnent le lien de partage correspondant.
 
-- **Tableau de bord web** (Réglages → Valeurs par défaut) : une page pour le navigateur d’un téléphone sur le même réseau, à une adresse secrète (Copier ou QR code). Elle montre et modifie les cartes, les interrupteurs IF, les groupes choisis à la main et les profils (démarrer / arrêter, activer / désactiver, membre, profil, interrupteur général de ProxyDock). Quiconque a l’adresse peut l’utiliser : gardez-la privée. L’adresse d’écoute se règle aussi : 0.0.0.0 pour tous les réseaux, 127.0.0.1 pour ce PC seulement, ou une adresse de ce PC.
+- **Tableau de bord web** (Réglages → Valeurs par défaut) : une page pour le navigateur d’un téléphone sur le même réseau, à une adresse secrète (Copier ou QR code). Elle montre et modifie les cartes, les interrupteurs IF, les groupes choisis à la main et les profils (démarrer / arrêter, activer / désactiver, membre, profil, interrupteur général de ProxyDock). Quiconque a l’adresse peut l’utiliser : gardez-la privée. L’adresse d’écoute se règle aussi : 0.0.0.0 pour tous les réseaux, 127.0.0.1 pour ce PC seulement, ou une adresse de ce PC. Le port a sa propre ligne : **Automatique** choisit un port libre qu’aucune carte n’utilise et le garde tant qu’il reste libre ; sans Automatique, le port est réservé au tableau de bord et l’enregistrement est refusé tant qu’une carte écoute dessus.
 
 **Vérifier l’IP et le DNS de la sortie** (menu d’une sortie) affiche l’adresse vue par les sites via cette sortie, avec son pays et son réseau, et les serveurs DNS qui résolvent les noms pour elle (avec le service bash.ws). Un avertissement apparaît si les serveurs DNS sont dans un autre pays.
 
@@ -389,7 +389,7 @@ Même quand un VPN, TUN ou une autre application tient tout le réseau du PC, r�
 
 | Touche | Action |
 |---|---|
-| Alt+1 à 7 (ou Ctrl+1 à 7, Cmd sous macOS) | Accueil · Canevas · Proxys · Statistiques · Test de connexion · Journal · Réglages |
+| Alt+1 à 9 (ou Ctrl+1 à 9, Cmd sous macOS) | Accueil · Canevas · Proxys · Statistiques · Connexions · Test de connexion · Journal · Routines · Réglages |
 | Ctrl+S | Appliquer les réglages / enregistrer dans l'éditeur |
 | Échap | Fermer les fenêtres de confirmation, de consentement, de sélection de programme, de mise à jour et les messages ; annuler la sélection du journal |
 | Ctrl+F | Aller au champ de recherche du journal |
