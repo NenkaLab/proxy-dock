@@ -721,7 +721,10 @@ fn settings_page_and_latency() {
             .is_some()
     );
     assert!(expect(&rx, 5, |v| v["ev"] == "language" && v["language"] == "ko").is_some());
-    let s2 = expect(&rx, 5, |v| v["ev"] == "settings").expect("settings");
+    // (not the one the network check sends)
+    let s2 =
+        expect(&rx, 5, |v| v["ev"] == "settings" && v["settings"]["values"]["allowed_domains"] == "a.com, *.b.com")
+            .expect("settings");
     assert_eq!(s2["settings"]["values"]["allowed_domains"], "a.com, *.b.com");
     assert_eq!(s2["settings"]["values"]["dns_server"], "1.1.1.1, tls://dns.google");
     assert_eq!(s2["settings"]["themes"][0], "기기 설정");
@@ -1269,14 +1272,15 @@ fn hotkeys_are_saved_and_act() {
     assert_eq!(hello["settings"]["hotkeys"]["groups"], json!(["Pick"]));
     // a key for the switch: saved with the IF it acts on, and the tray asked to register again
     ipc::send(&mut w, &json!({"cmd": "hotkey_set", "which": "switch", "key": "Ctrl+Alt+F9"})).unwrap();
-    let s = expect(&rx, 5, |v| v["ev"] == "settings").expect("settings");
+    // (not the one the network check sends)
+    let s = expect(&rx, 5, |v| v["ev"] == "settings" && v["settings"]["hotkeys"]["switch"] != "").expect("settings");
     assert_eq!(s["settings"]["hotkeys"]["switch"], "Ctrl+Alt+F9");
     let g = &saved(&path)["global"];
     assert_eq!((g["hotkey_switch"].clone(), g["hotkey_switch_id"].clone()), (json!("Ctrl+Alt+F9"), json!("r")));
     assert_eq!(asked.load(std::sync::atomic::Ordering::Relaxed), 1);
     // the same key for another action moves it there
     ipc::send(&mut w, &json!({"cmd": "hotkey_set", "which": "group", "key": "ctrl+alt+f9"})).unwrap();
-    expect(&rx, 5, |v| v["ev"] == "settings").expect("settings");
+    expect(&rx, 5, |v| v["ev"] == "settings" && v["settings"]["hotkeys"]["group"] != "").expect("settings");
     assert_eq!(saved(&path)["global"]["hotkey_switch"], "");
     // pressed (as the tray reports it): the switch flips, the group goes to its next member
     h.tray(json!({"cmd": "hotkey", "action": "switch"}));
