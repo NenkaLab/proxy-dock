@@ -1798,22 +1798,28 @@ fn network_rule_loads_a_profile() {
     proxydock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (_w, rx) = connect(&h, &h.token);
-    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
-    // (the lookup runs small system tools; on a failure, what was seen: the network, the routines, the log)
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    // (the lookup runs small system tools, and can be done before the hello: then the hello has the profile; on
+    // a failure, what was seen: the network, the routines, the log)
     let seen = std::cell::RefCell::new(vec![]);
-    let p = expect(&rx, 30, |v| {
-        let s = &v["settings"]["values"];
-        if v["ev"] == "settings" {
-            seen.borrow_mut().push(format!(
-                "settings: links {} active {} problems {}",
-                s["network_links"], s["routines_active"], s["routines_problems"]
-            ));
-        } else if v["ev"] == "log" {
-            seen.borrow_mut().push(format!("log: {}", v["entries"][0]["message"]));
-        }
-        v["ev"] == "profiles" && v["profiles"]["current"] == "Away"
-    })
-    .unwrap_or_else(|| panic!("not switched; seen:\n{}", seen.borrow().join("\n")));
+    let switched = |v: &Value| v["ev"] == "profiles" && v["profiles"]["current"] == "Away";
+    let p = if hello["profiles"]["current"] == "Away" {
+        hello
+    } else {
+        expect(&rx, 30, |v| {
+            let s = &v["settings"]["values"];
+            if v["ev"] == "settings" {
+                seen.borrow_mut().push(format!(
+                    "settings: links {} active {} problems {}",
+                    s["network_links"], s["routines_active"], s["routines_problems"]
+                ));
+            } else if v["ev"] == "log" {
+                seen.borrow_mut().push(format!("log: {}", v["entries"][0]["message"]));
+            }
+            switched(v)
+        })
+        .unwrap_or_else(|| panic!("not switched; seen:\n{}", seen.borrow().join("\n")))
+    };
     assert_eq!(p["profiles"]["list"], json!(["Away"]));
     assert_eq!(h.cards().len(), 1);
     h.quit(Duration::from_secs(10));
