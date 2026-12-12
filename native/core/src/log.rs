@@ -81,8 +81,8 @@ pub fn now_text() -> String {
     }
 }
 
-/// this PC's local weekday (0 = Monday ... 6 = Sunday) and minute of the day (UTC outside Windows, as the
-/// other local times here)
+/// this PC's local weekday (0 = Monday ... 6 = Sunday) and minute of the day (schedules and routines: the
+/// clock on the wall, on every OS)
 pub fn local_clock() -> (u32, u32) {
     #[cfg(windows)]
     {
@@ -91,10 +91,15 @@ pub fn local_clock() -> (u32, u32) {
         unsafe { GetLocalTime(&mut t) };
         ((t.wDayOfWeek as u32 + 6) % 7, t.wHour as u32 * 60 + t.wMinute as u32)
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     {
-        let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        // (1970-01-01 was a Thursday)
+        let now: libc::time_t = unsafe { libc::time(std::ptr::null_mut()) };
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        if !unsafe { libc::localtime_r(&now, &mut tm) }.is_null() {
+            return (((tm.tm_wday + 6) % 7) as u32, (tm.tm_hour * 60 + tm.tm_min) as u32);
+        }
+        let s = now.max(0) as u64;
+        // (UTC when the local time cannot be read; 1970-01-01 was a Thursday)
         (((s / 86400 + 3) % 7) as u32, (s % 86400 / 60) as u32)
     }
 }

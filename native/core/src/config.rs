@@ -122,8 +122,9 @@ pub fn global_defaults() -> Map<String, Value> {
         "welcome_done": false,
         // the profile the board was last loaded from or saved as ("" = none; profiles.rs)
         "profile": "",
-        // switching by network (netwatch.rs): "network = profile" lines
-        "network_rules": "",
+        // the Routines page (routines.rs): a JSON list; "network_rules" is the 3.12 text, moved over once
+        "routines": [],
+        "network_rules": "", "routines_moved": false,
         "sub_serve": false, "sub_serve_port": 8891, "sub_serve_secret": "", "sub_serve_host": "0.0.0.0",
         // the web dashboard for a phone's browser (webui.rs): on, its port, its secret path, its address
         "web_ui": false, "web_ui_port": 8892, "web_ui_port_auto": false, "web_ui_secret": "", "web_ui_host": "0.0.0.0",
@@ -311,6 +312,15 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
     if !tc.is_empty() && tc != "system" {
         g.insert("theme_color".into(), json!(crate::graph::valid_color(Some(&json!(tc)))));
     }
+    // the routines as routines.rs reads them (the 3.12 rule text moved over once; the text stays for 3.12)
+    // (a list of objects, which `typed` does not keep)
+    if let Some(r) = raw.get("routines").filter(|v| v.is_array()) {
+        g.insert("routines".into(), r.clone());
+    }
+    let mut routines = crate::routines::load(&g);
+    crate::routines::ensure_ids(&mut routines);
+    g.insert("routines".into(), serde_json::to_value(routines).unwrap_or(json!([])));
+    g.insert("routines_moved".into(), json!(true));
     let wm = g["watch_minutes"].as_i64().unwrap_or(5).clamp(1, 1440);
     g.insert("watch_minutes".into(), json!(wm));
     let sp = g["sub_serve_port"].as_i64().unwrap_or(8891).clamp(1, 65535);

@@ -291,8 +291,7 @@ fn fit_canvas(app: &App, rects: &[(f32, f32, f32, f32)]) {
 /// the saved profiles and the board's one
 fn show_profiles(app: &App, p: &Value) {
     app.set_profiles(ModelRc::new(VecModel::from(strings_of(&p["list"]))));
-    app.global::<Routines>().set_profiles(ModelRc::new(VecModel::from(strings_of(&p["list"]))));
-    routines_show(app);
+    routines_profiles(app, strings_of(&p["list"]).iter().map(|x| x.to_string()).collect());
     app.set_profile(p["current"].as_str().unwrap_or("").into());
 }
 
@@ -3160,12 +3159,6 @@ fn show_settings(app: &App, v: &Value) {
     hk.set_switch_key(text("switch"));
     hk.set_group_key(text("group"));
     hk.set_switches(ModelRc::new(VecModel::from(strings_of(&h["switches"]))));
-    if app.global::<Routines>().get_switches().row_count() != h["switches"].as_array().map_or(0, Vec::len)
-        || app.global::<Routines>().get_switches().iter().zip(strings_of(&h["switches"])).any(|(a, b)| a != b)
-    {
-        app.global::<Routines>().set_switches(ModelRc::new(VecModel::from(strings_of(&h["switches"]))));
-        routines_show(app);
-    }
     hk.set_groups(ModelRc::new(VecModel::from(strings_of(&h["groups"]))));
     hk.set_switch_index(h["switch_index"].as_i64().unwrap_or(0) as i32);
     hk.set_group_index(h["group_index"].as_i64().unwrap_or(0) as i32);
@@ -3187,7 +3180,7 @@ fn show_settings(app: &App, v: &Value) {
     st.set_dnsvia(b("dns_via_outbound"));
     st.set_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
     st.set_speedup(vals["speed_test_upload_url"].as_str().unwrap_or("").into());
-    routines_from_settings(app, vals);
+    routines_from_settings(app, v);
     st.set_watch(b("watch_exits"));
     st.set_watchmin(i("watch_minutes"));
     st.set_subserve(b("sub_serve"));
@@ -6548,134 +6541,327 @@ type CoreSend = Rc<dyn Fn(Value)>;
 
 // --- the Routines page ---
 
+/// a hand-picked group a routine can pick a member of: (id, name, [(member id, name)])
+type RoutineGroupPick = (String, String, Vec<(String, String)>);
+
 #[derive(Default)]
 struct RoutineState {
-    /// the routines as shown (half-made ones too, which the rule text leaves out)
-    list: Vec<proxydock_core::netwatch::Routine>,
-    /// the rule text last sent (the settings coming back with it do not reload the page)
-    sent: Option<String>,
-    /// this network: its name and LAN address
+    /// the routines as shown (half-made ones too)
+    list: Vec<proxydock_core::routines::Routine>,
+    /// the routines last sent (the settings coming back with them do not reload the page)
+    sent: Option<Value>,
+    /// the networks now: a Wi-Fi name, a network name, an address, a gateway
+    ssid: String,
     name: String,
     ip: String,
+    gateway: String,
+    /// the routines active now (by id)
+    active: Vec<String>,
+    /// what actions can pick: profiles and switches (names), cards (id, name), groups (id, name, members)
+    profiles: Vec<String>,
+    switches: Vec<String>,
+    cards: Vec<(String, String)>,
+    groups: Vec<RoutineGroupPick>,
 }
 
 thread_local! {
     static ROUTINES: std::cell::RefCell<RoutineState> = std::cell::RefCell::new(RoutineState::default());
-    /// typing a network: sent after a pause (a half-typed name is not a routine to act on)
+    /// typing: sent after a pause (a half-typed name is not a routine to act on)
     static ROUTINE_TIMER: slint::Timer = slint::Timer::default();
+}
+
+/// "2.0" -> [2, 0] ("" -> [], the top group)
+fn routine_path(p: &str) -> Vec<usize> {
+    p.split('.').filter(|x| !x.is_empty()).filter_map(|x| x.parse().ok()).collect()
+}
+
+/// the group at `path` (each step a group condition of the one before)
+fn routine_group<'a>(
+    g: &'a mut proxydock_core::routines::Group,
+    path: &[usize],
+) -> Option<&'a mut proxydock_core::routines::Group> {
+    use proxydock_core::routines::CondKind;
+    match path.split_first() {
+        None => Some(g),
+        Some((k, rest)) => match &mut g.items.get_mut(*k)?.kind {
+            CondKind::Group { group } => routine_group(group, rest),
+            _ => None,
+        },
+    }
+}
+
+/// the condition at `path`
+fn routine_cond<'a>(
+    g: &'a mut proxydock_core::routines::Group,
+    path: &[usize],
+) -> Option<&'a mut proxydock_core::routines::Cond> {
+    let (last, parent) = path.split_last()?;
+    routine_group(g, parent)?.items.get_mut(*last)
+}
+
+/// the routines a routine can look at or run: the others, not "any other network" (id, title)
+fn routine_others(list: &[proxydock_core::routines::Routine], me: usize) -> Vec<(String, String)> {
+    list.iter()
+        .enumerate()
+        .filter(|(j, r)| *j != me && !r.fallback)
+        .map(|(_, r)| (r.id.clone(), proxydock_core::routines::title(r)))
+        .collect()
+}
+
+/// a list to choose from, and where `cur` is in it (`cur` itself added when it is not one of them)
+fn routine_choices(list: &[(String, String)], cur: &str) -> (ModelRc<SharedString>, i32) {
+    let mut names: Vec<SharedString> = list.iter().map(|(_, n)| SharedString::from(n.as_str())).collect();
+    let index = match list.iter().position(|(id, n)| id == cur || (!cur.is_empty() && n.eq_ignore_ascii_case(cur))) {
+        Some(p) => p as i32,
+        None if !cur.is_empty() => {
+            names.push(cur.into());
+            names.len() as i32 - 1
+        }
+        None => -1,
+    };
+    (ModelRc::new(VecModel::from(names)), index)
+}
+
+/// a routine's conditions as rows: each group's head, its conditions (groups a step in), its end
+fn routine_cond_rows(
+    g: &proxydock_core::routines::Group,
+    path: &str,
+    depth: i32,
+    not: bool,
+    fallback: bool,
+    others: &[(String, String)],
+    out: &mut Vec<RoutineCond>,
+) {
+    use proxydock_core::routines::CondKind;
+    let empty = || ModelRc::new(VecModel::from(Vec::<SharedString>::new()));
+    let row = |row: i32, path: &str, depth: i32| RoutineCond {
+        row,
+        path: path.into(),
+        depth,
+        kind: 0,
+        not: false,
+        text: "".into(),
+        text2: "".into(),
+        days: ModelRc::new(VecModel::from(vec![false; 7])),
+        choices: empty(),
+        index: -1,
+        all_index: 0,
+    };
+    out.push(RoutineCond {
+        not,
+        all_index: if fallback {
+            2
+        } else if g.all {
+            0
+        } else {
+            1
+        },
+        ..row(1, path, depth)
+    });
+    if fallback {
+        return;
+    }
+    for (k, c) in g.items.iter().enumerate() {
+        let p = if path.is_empty() { k.to_string() } else { format!("{path}.{k}") };
+        let mut r = RoutineCond { not: c.not, ..row(0, &p, depth) };
+        match &c.kind {
+            CondKind::Group { group } => {
+                routine_cond_rows(group, &p, depth + 1, c.not, false, others, out);
+                continue;
+            }
+            CondKind::Wired => r.kind = 0,
+            CondKind::Wifi { name } => (r.kind, r.text) = (1, name.as_str().into()),
+            CondKind::Network { name } => (r.kind, r.text) = (2, name.as_str().into()),
+            CondKind::Range { cidr } => (r.kind, r.text) = (3, cidr.as_str().into()),
+            CondKind::Gateway { ip } => (r.kind, r.text) = (4, ip.as_str().into()),
+            CondKind::Offline => r.kind = 5,
+            CondKind::Time { from, to } => (r.kind, r.text, r.text2) = (6, from.as_str().into(), to.as_str().into()),
+            CondKind::Days { days } => {
+                r.kind = 7;
+                r.days = ModelRc::new(VecModel::from((0..7).map(|d| days & (1 << d) != 0).collect::<Vec<_>>()));
+            }
+            CondKind::Routine { id } => {
+                r.kind = 8;
+                (r.choices, r.index) = routine_choices(others, id);
+            }
+        }
+        out.push(r);
+    }
+    out.push(row(2, path, depth));
+}
+
+/// a routine's actions as rows
+fn routine_action_rows(
+    acts: &[proxydock_core::routines::Action],
+    st: &RoutineState,
+    me: usize,
+) -> ModelRc<RoutineAction> {
+    use proxydock_core::routines::Action;
+    let named = |l: &[String]| l.iter().map(|n| (n.clone(), n.clone())).collect::<Vec<_>>();
+    let empty = || ModelRc::new(VecModel::from(Vec::<SharedString>::new()));
+    let rows: Vec<RoutineAction> = acts
+        .iter()
+        .map(|a| {
+            let mut r =
+                RoutineAction { kind: 0, choices: empty(), index: -1, choices2: empty(), index2: -1, text: "".into() };
+            match a {
+                Action::Profile { name } => (r.choices, r.index) = routine_choices(&named(&st.profiles), name),
+                Action::Switch { name, on } => {
+                    r.kind = if *on { 1 } else { 2 };
+                    (r.choices, r.index) = routine_choices(&named(&st.switches), name);
+                }
+                Action::Power { on } => r.kind = if *on { 3 } else { 4 },
+                Action::Card { id, start } => {
+                    r.kind = if *start { 5 } else { 6 };
+                    (r.choices, r.index) = routine_choices(&st.cards, id);
+                }
+                Action::Member { group, member } => {
+                    r.kind = 7;
+                    let groups: Vec<(String, String)> =
+                        st.groups.iter().map(|(i, n, _)| (i.clone(), n.clone())).collect();
+                    (r.choices, r.index) = routine_choices(&groups, group);
+                    let members =
+                        st.groups.iter().find(|(i, _, _)| i == group).map(|(_, _, m)| m.clone()).unwrap_or_default();
+                    (r.choices2, r.index2) = routine_choices(&members, member);
+                }
+                Action::Notify { text } => (r.kind, r.text) = (8, text.as_str().into()),
+                Action::Run { id } => {
+                    r.kind = 9;
+                    (r.choices, r.index) = routine_choices(&routine_others(&st.list, me), id);
+                }
+            }
+            r
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
 }
 
 /// the cards from the routines (each change that adds, removes or re-kinds something)
 fn routines_show(app: &App) {
-    use proxydock_core::netwatch::{Action, When};
-    let r = app.global::<Routines>();
-    let (profiles, switches): (Vec<String>, Vec<String>) = (
-        r.get_profiles().iter().map(|s| s.to_string()).collect(),
-        r.get_switches().iter().map(|s| s.to_string()).collect(),
-    );
     let rows: Vec<RoutineRow> = ROUTINES.with(|st| {
-        st.borrow()
-            .list
+        let st = st.borrow();
+        st.list
             .iter()
-            .map(|x| {
-                let (when_kind, when) = match &x.when {
-                    When::Name(n) => (0, n.clone()),
-                    When::Range(c) => (1, c.clone()),
-                    When::Other => (2, String::new()),
-                };
-                let actions: Vec<RoutineAction> = x
-                    .actions
-                    .iter()
-                    .map(|a| {
-                        let (kind, target, list) = match a {
-                            Action::Profile(p) => (0, p.clone(), &profiles),
-                            Action::Switch(n, on) => (if *on { 1 } else { 2 }, n.clone(), &switches),
-                        };
-                        let mut choices: Vec<SharedString> = list.iter().map(SharedString::from).collect();
-                        let target_index = match list.iter().position(|t| t.eq_ignore_ascii_case(&target)) {
-                            Some(p) => p as i32,
-                            None if !target.is_empty() => {
-                                choices.push(target.as_str().into());
-                                choices.len() as i32 - 1
-                            }
-                            None => -1,
-                        };
-                        RoutineAction {
-                            kind,
-                            target: target.into(),
-                            choices: ModelRc::new(VecModel::from(choices)),
-                            target_index,
-                        }
-                    })
-                    .collect();
-                let title = routine_title(x);
+            .enumerate()
+            .map(|(i, x)| {
+                let mut conds = vec![];
+                routine_cond_rows(&x.when, "", 0, false, x.fallback, &routine_others(&st.list, i), &mut conds);
                 RoutineRow {
-                    title: title.into(),
+                    title: proxydock_core::routines::title(x).into(),
+                    name: x.name.as_str().into(),
                     on: x.on,
-                    when_kind,
-                    when: when.into(),
-                    actions: ModelRc::new(VecModel::from(actions)),
+                    active: st.active.contains(&x.id),
+                    fallback: x.fallback,
+                    conds: ModelRc::new(VecModel::from(conds)),
+                    then: routine_action_rows(&x.then, &st, i),
+                    otherwise: routine_action_rows(&x.otherwise, &st, i),
                 }
             })
             .collect()
     });
-    r.set_rows(ModelRc::new(VecModel::from(rows)));
+    app.global::<Routines>().set_rows(ModelRc::new(VecModel::from(rows)));
 }
 
-/// a routine's line on its card: "HomeWiFi · 2 actions"
-fn routine_title(x: &proxydock_core::netwatch::Routine) -> String {
-    use proxydock_core::netwatch::When;
-    let what = match &x.when {
-        When::Other => tr("Any other network"),
-        When::Name(t) | When::Range(t) if t.is_empty() => tr("New routine"),
-        When::Name(t) | When::Range(t) => t.clone(),
-    };
-    format!("{what} · {}", tr("{n} actions").replace("{n}", &x.actions.len().to_string()))
-}
-
-/// the routines as rule text, to the core
+/// the routines, to the core
 fn routines_send() {
-    let text = ROUTINES.with(|st| {
+    let v = ROUTINES.with(|st| {
         let mut st = st.borrow_mut();
-        let t = proxydock_core::netwatch::routines_text(&st.list);
-        st.sent = Some(t.clone());
-        t
+        proxydock_core::routines::ensure_ids(&mut st.list);
+        let v = serde_json::to_value(&st.list).unwrap_or_default();
+        st.sent = Some(v.clone());
+        v
     });
     CORE_SEND.with(|c| {
         if let Some(f) = c.borrow().as_ref() {
-            f(json!({"cmd": "routines_save", "text": text}));
+            f(json!({"cmd": "routines_save", "routines": v}));
         }
     });
 }
 
-/// the settings came: this network, and the routines unless they are the ones this page just sent
-fn routines_from_settings(app: &App, vals: &Value) {
+/// the saved profiles: what "load profile" can pick
+fn routines_profiles(app: &App, list: Vec<String>) {
+    let changed = ROUTINES.with(|st| {
+        let mut st = st.borrow_mut();
+        let c = st.profiles != list;
+        st.profiles = list;
+        c
+    });
+    if changed {
+        routines_show(app);
+    }
+}
+
+/// the settings came: the networks, what actions can pick, which routines are active, and the routines unless
+/// they are the ones this page just sent
+fn routines_from_settings(app: &App, v: &Value) {
+    let vals = &v["values"];
     let r = app.global::<Routines>();
     r.set_now(vals["network_now"].as_str().unwrap_or("").into());
-    let text = vals["network_rules"].as_str().unwrap_or("").to_string();
-    let reload = ROUTINES.with(|st| {
+    let problems: Vec<String> = vals["routines_problems"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p.as_str().map(String::from))
+        .collect();
+    r.set_error(problems.join("\n").into());
+    let s = |x: &Value| x.as_str().unwrap_or("").to_string();
+    let pairs = |x: &Value| -> Vec<(String, String)> {
+        x.as_array().into_iter().flatten().map(|c| (s(&c["id"]), s(&c["name"]))).collect()
+    };
+    let routines = vals["routines"].clone();
+    let redraw = ROUTINES.with(|st| {
         let mut st = st.borrow_mut();
-        st.name = vals["network_name"].as_str().unwrap_or("").to_string();
-        st.ip = vals["network_ip"].as_str().unwrap_or("").to_string();
-        if st.sent.as_deref() == Some(text.as_str()) {
-            return false;
+        let links = vals["network_links"].as_array().cloned().unwrap_or_default();
+        st.ssid = links.iter().map(|l| s(&l["ssid"])).find(|x| !x.is_empty()).unwrap_or_default();
+        st.name = s(&vals["network_name"]);
+        st.ip = s(&vals["network_ip"]);
+        st.gateway = s(&vals["network_gateway"]);
+        let t = &vals["routine_targets"];
+        let cards = pairs(&t["cards"]);
+        let groups: Vec<RoutineGroupPick> = t["groups"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|g| (s(&g["id"]), s(&g["name"]), pairs(&g["members"])))
+            .collect();
+        let switches = strings_of(&v["hotkeys"]["switches"]).iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let active: Vec<String> = vals["routines_active"].as_array().into_iter().flatten().map(s).collect();
+        let mut redraw = st.cards != cards || st.groups != groups || st.switches != switches;
+        let flags = st.active != active;
+        (st.cards, st.groups, st.switches, st.active) = (cards, groups, switches, active);
+        if routines.is_array() && st.sent.as_ref() != Some(&routines) {
+            st.list = serde_json::from_value(routines.clone()).unwrap_or_default();
+            st.sent = Some(routines);
+            redraw = true;
         }
-        st.list = proxydock_core::netwatch::routines(&text);
-        st.sent = Some(text.clone());
-        true
+        let flags: Vec<bool> = if flags { st.list.iter().map(|x| st.active.contains(&x.id)).collect() } else { vec![] };
+        (redraw, flags)
     });
-    if reload {
-        routines_show(app);
+    match redraw {
+        (true, _) => routines_show(app),
+        // (only which are active: the cards stay, so a field being typed in keeps its focus)
+        (false, flags) if !flags.is_empty() => {
+            let rows = r.get_rows();
+            for (k, a) in flags.into_iter().enumerate() {
+                if let Some(mut row) = rows.row_data(k)
+                    && row.active != a
+                {
+                    row.active = a;
+                    rows.set_row_data(k, row);
+                }
+            }
+        }
+        _ => {}
     }
 }
 
 /// what the Routines page's buttons and fields do
 fn routines_wire(app: &App) {
-    use proxydock_core::netwatch::{Action, Routine, When};
+    use proxydock_core::routines::{Action, Cond, CondKind, Group, Routine};
     let r = app.global::<Routines>();
-    // change the routines, then (when `redraw`) the cards, and send the text
-    fn change(app: &slint::Weak<App>, redraw: bool, f: impl FnOnce(&mut Vec<Routine>)) {
-        ROUTINES.with(|st| f(&mut st.borrow_mut().list));
+    // change the routines, then (when `redraw`) the cards, and send them (typing: after a pause, no redraw)
+    fn change(app: &slint::Weak<App>, redraw: bool, f: impl FnOnce(&mut RoutineState)) {
+        ROUTINES.with(|st| f(&mut st.borrow_mut()));
         if redraw {
             if let Some(a) = app.upgrade() {
                 routines_show(&a);
@@ -6687,15 +6873,55 @@ fn routines_wire(app: &App) {
                 .with(|t| t.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(800), routines_send));
         }
     }
+    // a change to routine `i`
+    fn on(app: &slint::Weak<App>, redraw: bool, i: i32, f: impl FnOnce(&mut Routine, &RoutineState)) {
+        change(app, redraw, |st| {
+            let mut list = std::mem::take(&mut st.list);
+            if let Some(x) = list.get_mut(i as usize) {
+                f(x, st);
+            }
+            st.list = list;
+        });
+    }
+    // the condition at `path` of routine `i`
+    fn cond(app: &slint::Weak<App>, redraw: bool, i: i32, path: &str, f: impl FnOnce(&mut Cond, &RoutineState)) {
+        let p = routine_path(path);
+        on(app, redraw, i, |x, st| {
+            if let Some(c) = routine_cond(&mut x.when, &p) {
+                f(c, st);
+            }
+        });
+    }
+    // action `j` of routine `i`'s "then" (list 0) or "otherwise" (1)
+    fn action(
+        app: &slint::Weak<App>,
+        redraw: bool,
+        i: i32,
+        list: i32,
+        j: i32,
+        f: impl FnOnce(&mut Action, &RoutineState, &[Routine]),
+    ) {
+        change(app, redraw, |st| {
+            let mut all = std::mem::take(&mut st.list);
+            let others = all.clone();
+            if let Some(x) = all.get_mut(i as usize) {
+                let acts = if list == 0 { &mut x.then } else { &mut x.otherwise };
+                if let Some(a) = acts.get_mut(j as usize) {
+                    f(a, st, &others);
+                }
+            }
+            st.list = all;
+        });
+    }
     let w = app.as_weak();
     r.on_add({
         let w = w.clone();
         move || {
-            change(&w, true, |l| {
-                l.push(Routine {
-                    on: true,
-                    when: When::Name(String::new()),
-                    actions: vec![Action::Profile(String::new())],
+            change(&w, true, |st| {
+                st.list.push(Routine {
+                    when: Group { all: true, items: vec![Cond::new(CondKind::Wifi { name: String::new() })] },
+                    then: vec![Action::Profile { name: String::new() }],
+                    ..Default::default()
                 })
             })
         }
@@ -6703,123 +6929,259 @@ fn routines_wire(app: &App) {
     r.on_remove({
         let w = w.clone();
         move |i| {
-            change(&w, true, |l| {
-                if (i as usize) < l.len() {
-                    l.remove(i as usize);
+            change(&w, true, |st| {
+                if (i as usize) < st.list.len() {
+                    st.list.remove(i as usize);
                 }
             })
         }
     });
     r.on_toggle({
         let w = w.clone();
-        move |i, on| change(&w, true, |l| l.get_mut(i as usize).into_iter().for_each(|x| x.on = on))
+        move |i, v| on(&w, true, i, |x, _| x.on = v)
     });
-    r.on_set_when_kind({
+    r.on_move({
         let w = w.clone();
-        move |i, k| {
-            change(&w, true, |l| {
-                if let Some(x) = l.get_mut(i as usize) {
-                    let text = match &x.when {
-                        When::Name(t) | When::Range(t) => t.clone(),
-                        When::Other => String::new(),
-                    };
-                    x.when = match k {
-                        0 => When::Name(text),
-                        1 => When::Range(text),
-                        _ => When::Other,
-                    };
+        move |i, d| {
+            change(&w, true, |st| {
+                let j = i + d;
+                if i >= 0 && j >= 0 && (i as usize) < st.list.len() && (j as usize) < st.list.len() {
+                    st.list.swap(i as usize, j as usize);
                 }
             })
         }
     });
-    // (typing: the field keeps its text, no redraw)
-    r.on_set_when({
+    r.on_set_name({
         let w = w.clone();
-        move |i, t| {
-            change(&w, false, |l| {
-                if let Some(x) = l.get_mut(i as usize) {
-                    let t = t.trim().to_string();
-                    x.when = if matches!(x.when, When::Range(_)) { When::Range(t) } else { When::Name(t) };
+        move |i, t| on(&w, false, i, |x, _| x.name = t.trim().to_string())
+    });
+    r.on_set_group({
+        let w = w.clone();
+        move |i, path, k| {
+            let p = routine_path(&path);
+            on(&w, true, i, |x, _| {
+                if p.is_empty() {
+                    x.fallback = k == 2;
+                    x.when.all = k != 1;
+                } else if let Some(g) = routine_group(&mut x.when, &p) {
+                    g.all = k == 0;
                 }
-            });
-            // (its line follows; the card stays, so the field keeps its focus)
-            let title = ROUTINES.with(|st| st.borrow().list.get(i as usize).map(routine_title));
-            if let (Some(a), Some(title)) = (w.upgrade(), title) {
-                let rows = a.global::<Routines>().get_rows();
-                if let Some(mut row) = rows.row_data(i as usize) {
-                    row.title = title.into();
-                    row.when = t;
-                    rows.set_row_data(i as usize, row);
+            })
+        }
+    });
+    r.on_add_cond({
+        let w = w.clone();
+        move |i, path| {
+            let p = routine_path(&path);
+            on(&w, true, i, |x, _| {
+                if let Some(g) = routine_group(&mut x.when, &p) {
+                    g.items.push(Cond::new(CondKind::Wifi { name: String::new() }));
                 }
-            }
+            })
+        }
+    });
+    r.on_add_group({
+        let w = w.clone();
+        move |i, path| {
+            let p = routine_path(&path);
+            on(&w, true, i, |x, _| {
+                if let Some(g) = routine_group(&mut x.when, &p) {
+                    g.items.push(Cond::new(CondKind::Group {
+                        group: Group { all: false, items: vec![Cond::new(CondKind::Wifi { name: String::new() })] },
+                    }));
+                }
+            })
+        }
+    });
+    r.on_remove_cond({
+        let w = w.clone();
+        move |i, path| {
+            let p = routine_path(&path);
+            on(&w, true, i, |x, _| {
+                if let Some((last, parent)) = p.split_last()
+                    && let Some(g) = routine_group(&mut x.when, parent)
+                    && *last < g.items.len()
+                {
+                    g.items.remove(*last);
+                }
+            })
+        }
+    });
+    r.on_set_not({
+        let w = w.clone();
+        move |i, path, v| cond(&w, true, i, &path, |c, _| c.not = v)
+    });
+    r.on_set_cond_kind({
+        let w = w.clone();
+        move |i, path, k| {
+            cond(&w, true, i, &path, |c, _| {
+                // (a name, a range or an address: the text stays)
+                let text = match &c.kind {
+                    CondKind::Wifi { name } | CondKind::Network { name } => name.clone(),
+                    CondKind::Range { cidr } => cidr.clone(),
+                    CondKind::Gateway { ip } => ip.clone(),
+                    _ => String::new(),
+                };
+                c.kind = match k {
+                    0 => CondKind::Wired,
+                    1 => CondKind::Wifi { name: text },
+                    2 => CondKind::Network { name: text },
+                    3 => CondKind::Range { cidr: text },
+                    4 => CondKind::Gateway { ip: text },
+                    5 => CondKind::Offline,
+                    6 => CondKind::Time { from: "09:00".into(), to: "18:00".into() },
+                    7 => CondKind::Days { days: 0b0011111 },
+                    _ => CondKind::Routine { id: String::new() },
+                };
+            })
+        }
+    });
+    r.on_set_cond_text({
+        let w = w.clone();
+        move |i, path, t| {
+            let t = t.trim().to_string();
+            cond(&w, false, i, &path, |c, _| match &mut c.kind {
+                CondKind::Wifi { name } | CondKind::Network { name } => *name = t,
+                CondKind::Range { cidr } => *cidr = t,
+                CondKind::Gateway { ip } => *ip = t,
+                CondKind::Time { from, .. } => *from = t,
+                _ => {}
+            })
+        }
+    });
+    r.on_set_cond_text2({
+        let w = w.clone();
+        move |i, path, t| {
+            cond(&w, false, i, &path, |c, _| {
+                if let CondKind::Time { to, .. } = &mut c.kind {
+                    *to = t.trim().to_string();
+                }
+            })
+        }
+    });
+    r.on_set_day({
+        let w = w.clone();
+        move |i, path, d, v| {
+            cond(&w, true, i, &path, |c, _| {
+                if let CondKind::Days { days } = &mut c.kind {
+                    if v { *days |= 1 << d } else { *days &= !(1 << d) }
+                }
+            })
+        }
+    });
+    r.on_set_cond_choice({
+        let w = w.clone();
+        move |i, path, k| {
+            let ids = ROUTINES.with(|st| routine_others(&st.borrow().list, i as usize));
+            cond(&w, true, i, &path, |c, _| {
+                if let (CondKind::Routine { id }, Some((pick, _))) = (&mut c.kind, ids.get(k as usize)) {
+                    *id = pick.clone();
+                }
+            })
         }
     });
     r.on_use_now({
         let w = w.clone();
-        move |i| {
-            let (name, ip) = ROUTINES.with(|st| (st.borrow().name.clone(), st.borrow().ip.clone()));
-            change(&w, true, |l| {
-                if let Some(x) = l.get_mut(i as usize) {
-                    match &x.when {
-                        // an address range: this PC's /24 (IPv4)
-                        When::Range(_) => {
-                            if let Ok(std::net::IpAddr::V4(v4)) = ip.parse::<std::net::IpAddr>() {
-                                let o = v4.octets();
-                                x.when = When::Range(format!("{}.{}.{}.0/24", o[0], o[1], o[2]));
-                            }
-                        }
-                        _ if !name.is_empty() => x.when = When::Name(name.clone()),
-                        _ => {}
+        move |i, path| {
+            cond(&w, true, i, &path, |c, st| match &mut c.kind {
+                CondKind::Wifi { name } if !st.ssid.is_empty() => *name = st.ssid.clone(),
+                CondKind::Network { name } if !st.name.is_empty() => *name = st.name.clone(),
+                // an address range: this PC's /24 (IPv4)
+                CondKind::Range { cidr } => {
+                    if let Ok(std::net::IpAddr::V4(v4)) = st.ip.parse::<std::net::IpAddr>() {
+                        let o = v4.octets();
+                        *cidr = format!("{}.{}.{}.0/24", o[0], o[1], o[2]);
                     }
                 }
+                CondKind::Gateway { ip } if !st.gateway.is_empty() => *ip = st.gateway.clone(),
+                _ => {}
             })
         }
     });
     r.on_add_action({
         let w = w.clone();
-        move |i| {
-            change(&w, true, |l| {
-                l.get_mut(i as usize).into_iter().for_each(|x| x.actions.push(Action::Profile(String::new())))
+        move |i, list| {
+            on(&w, true, i, |x, _| {
+                let acts = if list == 0 { &mut x.then } else { &mut x.otherwise };
+                acts.push(Action::Profile { name: String::new() });
             })
         }
     });
     r.on_remove_action({
         let w = w.clone();
-        move |i, j| {
-            change(&w, true, |l| {
-                if let Some(x) = l.get_mut(i as usize)
-                    && (j as usize) < x.actions.len()
-                {
-                    x.actions.remove(j as usize);
+        move |i, list, j| {
+            on(&w, true, i, |x, _| {
+                let acts = if list == 0 { &mut x.then } else { &mut x.otherwise };
+                if (j as usize) < acts.len() {
+                    acts.remove(j as usize);
                 }
             })
         }
     });
     r.on_set_action_kind({
         let w = w.clone();
-        move |i, j, k| {
-            change(&w, true, |l| {
-                if let Some(a) = l.get_mut(i as usize).and_then(|x| x.actions.get_mut(j as usize)) {
-                    // (a profile and a switch are different lists: the target is chosen again)
-                    let keep = match a {
-                        Action::Switch(n, _) if k != 0 => n.clone(),
-                        Action::Profile(p) if k == 0 => p.clone(),
-                        _ => String::new(),
-                    };
-                    *a = if k == 0 { Action::Profile(keep) } else { Action::Switch(keep, k == 1) };
+        move |i, list, j, k| {
+            action(&w, true, i, list, j, |a, _, _| {
+                // (a switch stays a switch, a card a card, when only on / off changes)
+                *a = match (k, &*a) {
+                    (0, Action::Profile { name }) => Action::Profile { name: name.clone() },
+                    (0, _) => Action::Profile { name: String::new() },
+                    (1 | 2, Action::Switch { name, .. }) => Action::Switch { name: name.clone(), on: k == 1 },
+                    (1 | 2, _) => Action::Switch { name: String::new(), on: k == 1 },
+                    (3 | 4, _) => Action::Power { on: k == 3 },
+                    (5 | 6, Action::Card { id, .. }) => Action::Card { id: id.clone(), start: k == 5 },
+                    (5 | 6, _) => Action::Card { id: String::new(), start: k == 5 },
+                    (7, Action::Member { group, member }) => {
+                        Action::Member { group: group.clone(), member: member.clone() }
+                    }
+                    (7, _) => Action::Member { group: String::new(), member: String::new() },
+                    (8, Action::Notify { text }) => Action::Notify { text: text.clone() },
+                    (8, _) => Action::Notify { text: String::new() },
+                    _ => Action::Run { id: String::new() },
+                };
+            })
+        }
+    });
+    r.on_set_action_choice({
+        let w = w.clone();
+        move |i, list, j, k| {
+            let k = k as usize;
+            action(&w, true, i, list, j, |a, st, all| match a {
+                Action::Profile { name } => *name = st.profiles.get(k).cloned().unwrap_or_default(),
+                Action::Switch { name, .. } => *name = st.switches.get(k).cloned().unwrap_or_default(),
+                Action::Card { id, .. } => *id = st.cards.get(k).map(|c| c.0.clone()).unwrap_or_default(),
+                Action::Member { group, member } => {
+                    if let Some((gid, _, ms)) = st.groups.get(k) {
+                        *group = gid.clone();
+                        *member = ms.first().map(|m| m.0.clone()).unwrap_or_default();
+                    }
+                }
+                Action::Run { id } => {
+                    *id = routine_others(all, i as usize).get(k).map(|r| r.0.clone()).unwrap_or_default()
+                }
+                _ => {}
+            })
+        }
+    });
+    r.on_set_action_choice2({
+        let w = w.clone();
+        move |i, list, j, k| {
+            action(&w, true, i, list, j, |a, st, _| {
+                if let Action::Member { group, member } = a
+                    && let Some((_, _, ms)) = st.groups.iter().find(|(g, _, _)| g == group)
+                    && let Some(m) = ms.get(k as usize)
+                {
+                    *member = m.0.clone();
                 }
             })
         }
     });
-    r.on_set_action_target({
+    r.on_set_action_text({
         let w = w.clone();
-        move |i, j, t| {
-            change(&w, true, |l| {
-                if let Some(a) = l.get_mut(i as usize).and_then(|x| x.actions.get_mut(j as usize)) {
-                    match a {
-                        Action::Profile(p) => *p = t.to_string(),
-                        Action::Switch(n, _) => *n = t.to_string(),
-                    }
+        move |i, list, j, t| {
+            action(&w, false, i, list, j, |a, _, _| {
+                if let Action::Notify { text } = a {
+                    *text = t.to_string();
                 }
             })
         }
@@ -7291,24 +7653,61 @@ fn stats_labels(app: &App) {
         |v: &[&str]| ModelRc::new(VecModel::from(v.iter().map(|t| SharedString::from(tr(t))).collect::<Vec<_>>()));
     r.set_title(tr("Routines").into());
     r.set_t_intro(
-        tr("When this PC joins a network, load a profile or turn switches on or off. Checked every 20 seconds.").into(),
+        tr("When the network, the time or another routine says so, do something; and something else when that stops. The networks are checked every 20 seconds.").into(),
     );
     r.set_t_now(tr("Network now:").into());
     r.set_t_add(tr("Add a routine").into());
     r.set_t_when(tr("When").into());
     r.set_t_then(tr("Then").into());
-    r.set_t_when_kinds(list(&["Wi-Fi or network name is", "Address is in", "Any other network"]));
-    r.set_t_action_kinds(list(&["Load profile", "Turn switch on", "Turn switch off"]));
+    r.set_t_otherwise(tr("Otherwise").into());
+    r.set_t_add_otherwise(tr("When it stops, do…").into());
+    r.set_t_name(tr("Routine name").into());
+    r.set_t_active(tr("Active").into());
+    r.set_t_top_kinds(list(&["All of these", "Any of these", "Any other network"]));
+    r.set_t_group_kinds(list(&["All of these", "Any of these"]));
+    r.set_t_cond_kinds(list(&[
+        "Wired network",
+        "Wi-Fi",
+        "Network name",
+        "Address is in",
+        "Gateway is",
+        "No network",
+        "Time",
+        "Days of the week",
+        "Routine is active",
+    ]));
+    r.set_t_action_kinds(list(&[
+        "Load profile",
+        "Turn switch on",
+        "Turn switch off",
+        "Turn ProxyDock on",
+        "Turn ProxyDock off",
+        "Start card",
+        "Stop card",
+        "Pick group member",
+        "Show notification",
+        "Run routine",
+    ]));
+    r.set_t_days(list(&["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]));
+    r.set_t_not(tr("Not (the condition turned round)").into());
     r.set_t_use_now(tr("This network").into());
+    r.set_t_add_cond(tr("Add a condition").into());
+    r.set_t_add_group(tr("Add a group").into());
     r.set_t_add_action(tr("Add an action").into());
     r.set_t_delete(tr("Delete").into());
+    r.set_t_up(tr("Move up").into());
+    r.set_t_down(tr("Move down").into());
     r.set_t_on(tr("On").into());
     r.set_t_empty(
-        tr("No routines yet. Add one: for example, when the Wi-Fi is your home's, load the Home profile; on any other network, turn the kill switch on.")
+        tr("No routines yet. Add one: for example, when a wired network with the office gateway is connected, load the Work profile; on any other network, turn the kill switch on.")
             .into(),
     );
+    r.set_t_other_note(tr("Active while no other routine is.").into());
+    r.set_t_any_wifi(tr("any Wi-Fi").into());
     r.set_t_name_hint(tr("Wi-Fi or network name").into());
     r.set_t_range_hint("192.168.0.0/24".into());
+    r.set_t_gateway_hint("192.168.0.1".into());
+    r.set_t_notify_hint(tr("Message").into());
     if let Some(a) = app.as_weak().upgrade() {
         routines_show(&a);
     }

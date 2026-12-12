@@ -356,6 +356,10 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         net_last: None,
         net_busy: false,
         next_net: Instant::now(),
+        routines_active: HashSet::new(),
+        routines_minute: (7, 0),
+        net_watching: false,
+        net_looked: Instant::now(),
         // (the minute before now: what is due this minute still happens)
         sched_last: {
             let (wd, m) = proxydock_core::log::local_clock();
@@ -495,9 +499,15 @@ struct Controller {
     subserve: Option<proxydock_core::subserve::Server>,
     webui: Option<proxydock_core::webui::Server>,
     /// switching by network: the network last seen (None = act on the next look), a look under way, the next one
-    net_last: Option<proxydock_core::netwatch::NetNow>,
+    net_last: Option<proxydock_core::netwatch::NetState>,
     net_busy: bool,
     next_net: Instant,
+    /// the routines active now (by id; routines.rs), and the minute they were last looked at for their times
+    routines_active: HashSet<String>,
+    routines_minute: (u32, u32),
+    /// the system tells when the networks change (netwatch::watch), and when they were last looked at
+    net_watching: bool,
+    net_looked: Instant,
     /// the last minute the schedules were checked for (weekday, minute of the day)
     sched_last: (u32, u32),
     watch_pending: std::collections::HashSet<String>,
@@ -706,10 +716,17 @@ impl Controller {
                 "dns_via_outbound": g["dns_via_outbound"], "speed_test_url": g["speed_test_url"], "speed_test_upload_url": g["speed_test_upload_url"], "watch_exits": g["watch_exits"], "watch_minutes": g["watch_minutes"],
                 "sub_serve": g["sub_serve"], "sub_serve_port": g["sub_serve_port"], "sub_serve_url": self.subserve_url(),
                 "web_ui": g["web_ui"], "web_ui_port": g["web_ui_port"], "web_ui_host": g["web_ui_host"], "web_ui_port_auto": g["web_ui_port_auto"], "web_ui_url": self.webui_url(),
-                "canvas_minimap": g["canvas_minimap"], "network_rules": g["network_rules"],
+                "canvas_minimap": g["canvas_minimap"],
+                "routines": serde_json::to_value(proxydock_core::routines::load(g)).unwrap_or_default(),
+                "routines_active": self.routines_active.iter().collect::<Vec<_>>(),
+                "routines_problems": proxydock_core::routines::problems(&proxydock_core::routines::load(g)),
+                "routine_targets": self.routine_targets(),
                 "network_now": self.net_last.as_ref().map(|n| n.label()).unwrap_or_default(),
-                "network_name": self.net_last.as_ref().map(|n| n.name.clone()).unwrap_or_default(),
-                "network_ip": self.net_last.as_ref().map(|n| n.ip.clone()).unwrap_or_default(), "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
+                "network_name": self.net_last.as_ref().map(|n| n.name()).unwrap_or_default(),
+                "network_ip": self.net_last.as_ref().map(|n| n.ip()).unwrap_or_default(),
+                "network_gateway": self.net_last.as_ref().map(|n| n.gateway()).unwrap_or_default(),
+                "network_links": serde_json::to_value(self.net_last.as_ref().map(|n| n.links.clone()).unwrap_or_default()).unwrap_or_default(),
+                "log_to_file": g["log_to_file"], "log_mask": g["log_mask"],
                 "language": index(&codes, &g["language"]), "tech_terms": g["tech_terms"], "theme": index(&config::THEMES, &g["theme"]), "ui_scale": scale,
                 "theme_color": g["theme_color"],
                 "log_font_size": g["log_font_size"], "close_exits": g["close_exits"], "flow_fins": g["flow_fins"], "singbox_latest": g["singbox_latest"],
@@ -748,6 +765,16 @@ impl Controller {
             "bypass": self.bypass_json(),
             "app_on": self.app_on,
             "hotkeys": self.hotkeys_json(),
+        })
+    }
+
+    /// What a routine's actions can pick: the cards and the hand-picked groups (with their members), by id
+    fn routine_targets(&self) -> Value {
+        let q = self.quick.locked().clone();
+        json!({
+            "cards": self.proxies.iter().map(|p| json!({"id": p["id"], "name": p["name"]})).collect::<Vec<_>>(),
+            "groups": q.groups.iter().map(|(id, n, ms, _)| json!({"id": id, "name": n,
+                "members": ms.iter().map(|(i, m)| json!({"id": i, "name": m})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
         })
     }
 
@@ -4041,19 +4068,22 @@ impl Controller {
                 *self.shared_glob.locked() = self.glob.clone();
                 self.save();
             }
-            // the Routines page: the rules as it writes them (each change)
+            // the Routines page: the routines as it has them (each change; the 3.12 rule text is taken too)
             "routines_save" => {
-                let text = v["text"].as_str().unwrap_or("").to_string();
-                if self.glob["network_rules"].as_str() != Some(text.as_str()) {
-                    for e in proxydock_core::netwatch::parse(&text).1 {
-                        self.app_log(Level::Warn, &format!("{}: {e}", tr("Routines")));
-                    }
-                    self.glob.insert("network_rules".into(), json!(text));
+                use proxydock_core::routines;
+                let mut list: Vec<routines::Routine> = match v.get("routines") {
+                    Some(r) => serde_json::from_value(r.clone()).unwrap_or_default(),
+                    None => routines::from_legacy(v["text"].as_str().unwrap_or("")),
+                };
+                routines::ensure_ids(&mut list);
+                let value = serde_json::to_value(&list).unwrap_or_default();
+                if self.glob.get("routines") != Some(&value) {
+                    self.glob.insert("routines".into(), value);
                     *self.shared_glob.locked() = self.glob.clone();
                     self.save();
                     // (the new routines act on the network as it is now)
-                    self.net_last = None;
-                    self.next_net = Instant::now();
+                    self.run_routines(false);
+                    self.send_settings();
                 }
             }
             "canvas_minimap" => {
@@ -4889,10 +4919,19 @@ impl Controller {
     /// Every 20 s: which network this PC is on (looked up off this thread; the Routines page shows it); when it
     /// changed, what the routines say is done
     fn watch_network(&mut self) {
+        if !self.net_watching {
+            self.net_watching = true;
+            let tx = std::sync::Mutex::new(self.tx.clone());
+            proxydock_core::netwatch::watch(move || {
+                let tx = tx.lock().unwrap_or_else(|e| e.into_inner());
+                let _ = tx.send(Msg::Work(Box::new(|c: &mut Controller| c.network_changed())));
+            });
+        }
         if self.net_busy || Instant::now() < self.next_net {
             return;
         }
         self.net_busy = true;
+        self.net_looked = Instant::now();
         self.next_net = Instant::now() + Duration::from_secs(20);
         let tx = self.tx.clone();
         std::thread::spawn(move || {
@@ -4901,44 +4940,116 @@ impl Controller {
         });
     }
 
-    fn network_seen(&mut self, now: proxydock_core::netwatch::NetNow) {
-        use proxydock_core::netwatch::{self, Action};
+    /// The system says a network changed (often several times for one change): look again in a second, and not
+    /// more often than every 3 seconds
+    fn network_changed(&mut self) {
+        let soon = (Instant::now() + Duration::from_secs(1)).max(self.net_looked + Duration::from_secs(3));
+        if soon < self.next_net {
+            self.next_net = soon;
+        }
+    }
+
+    fn network_seen(&mut self, now: proxydock_core::netwatch::NetState) {
         self.net_busy = false;
         if self.net_last.as_ref() == Some(&now) {
             return;
         }
         let first = self.net_last.is_none();
-        self.net_last = Some(now.clone());
-        let (rules, _) = netwatch::parse(self.glob["network_rules"].as_str().unwrap_or(""));
-        let acts = netwatch::actions(&rules, &now);
-        let has_rules = !rules.is_empty();
-        if has_rules && (!first || !acts.is_empty()) {
+        if !first && !proxydock_core::routines::load(&self.glob).is_empty() {
             self.app_log(Level::Setting, &tr("Network: {net}").replace("{net}", &now.label()));
         }
-        for a in acts {
-            match a {
-                Action::Profile(name) => {
-                    if self.glob["profile"].as_str() != Some(name.as_str())
-                        && let Err(e) = self.profile_command("profile_load", &name)
-                    {
-                        self.app_log(Level::Warn, &e);
-                    }
-                }
-                Action::Switch(name, on) => {
-                    let q = self.quick.locked().clone();
-                    match q.switches.iter().find(|(id, n, _)| *id == name || n.eq_ignore_ascii_case(&name)) {
-                        Some((id, _, cur)) if *cur != on => {
-                            self.platform_command(&json!({"cmd": "set_switch", "id": id, "on": on}));
+        self.net_last = Some(now);
+        self.run_routines(first);
+        // (the Routines page shows the network)
+        self.send_settings();
+    }
+
+    /// Routines that look at the time: looked at again when the minute changes (between network looks too)
+    fn routines_clock(&mut self) {
+        let clock = proxydock_core::log::local_clock();
+        if clock == self.routines_minute || self.net_last.is_none() {
+            return;
+        }
+        if proxydock_core::routines::uses_time(&proxydock_core::routines::load(&self.glob)) && self.run_routines(false)
+        {
+            self.send_settings();
+        }
+    }
+
+    /// The routines on the networks now (the last look) and the time: what started runs its "then", what
+    /// stopped its "otherwise" (on the first look only what started). Whether anything started or stopped.
+    fn run_routines(&mut self, first: bool) -> bool {
+        use proxydock_core::routines::{self, Action, Now};
+        let Some(net) = self.net_last.clone() else { return false };
+        let list = routines::load(&self.glob);
+        let clock = proxydock_core::log::local_clock();
+        self.routines_minute = clock;
+        let active = routines::evaluate(&list, &Now { net: &net, weekday: clock.0, minute: clock.1 });
+        let changes = routines::changes(&list, &self.routines_active, &active, first);
+        self.routines_active = list.iter().zip(&active).filter(|(_, a)| **a).map(|(r, _)| r.id.clone()).collect();
+        if changes.is_empty() {
+            return false;
+        }
+        for (i, started, acts) in routines::plan(&list, &changes) {
+            let msg = tr(if started { "Routine '{name}' started" } else { "Routine '{name}' stopped" })
+                .replace("{name}", &routines::title(&list[i]));
+            self.app_log(Level::Setting, &msg);
+            for a in acts {
+                match a {
+                    Action::Profile { name } => {
+                        if !name.is_empty()
+                            && self.glob["profile"].as_str() != Some(name.as_str())
+                            && let Err(e) = self.profile_command("profile_load", &name)
+                        {
+                            self.app_log(Level::Warn, &e);
                         }
-                        Some(_) => {}
-                        None => self.app_log(Level::Warn, &tr("There is no switch '{name}'").replace("{name}", &name)),
                     }
+                    Action::Switch { name, on } => {
+                        let q = self.quick.locked().clone();
+                        match q.switches.iter().find(|(id, n, _)| *id == name || n.eq_ignore_ascii_case(&name)) {
+                            Some((id, _, cur)) if *cur != on => {
+                                self.platform_command(&json!({"cmd": "set_switch", "id": id, "on": on}));
+                            }
+                            Some(_) => {}
+                            None if name.is_empty() => {}
+                            None => {
+                                self.app_log(Level::Warn, &tr("There is no switch '{name}'").replace("{name}", &name))
+                            }
+                        }
+                    }
+                    Action::Power { on } => self.home_power(on),
+                    Action::Card { id, start } => {
+                        let Some(p) = self.proxy(&id).cloned() else {
+                            if !id.is_empty() {
+                                self.app_log(Level::Warn, &tr("A routine's card is no longer on the board"));
+                            }
+                            continue;
+                        };
+                        let running = matches!(self.manager.state(&id), State::Running | State::Starting);
+                        if start && !running {
+                            self.card_log(&p, Level::Info, &tr("Started by a routine"));
+                            self.restart_at.remove(&id);
+                            let _ = self.manager.start(&p, &self.glob);
+                        } else if !start && running {
+                            self.restart_at.remove(&id);
+                            self.waiting_link.remove(&id);
+                            let _ = self.manager.stop_because(&id, &tr("by a routine"));
+                        }
+                    }
+                    Action::Member { group, member } => {
+                        self.platform_command(&json!({"cmd": "select_member", "group": group, "member": member}));
+                    }
+                    Action::Notify { text } => {
+                        if !text.trim().is_empty() {
+                            self.notify_user(text.trim());
+                        }
+                    }
+                    // (opened up by plan)
+                    Action::Run { .. } => {}
                 }
             }
         }
-        // (the settings page shows the network)
-        let s = self.settings_json();
-        self.broadcast(&json!({"ev": "settings", "settings": s}));
+        true
     }
 
     /// the name of the card whose inbound listens on `port` (TUN cards have none)
@@ -5060,6 +5171,7 @@ impl Controller {
         self.run_schedules();
         self.update_webui();
         self.watch_network();
+        self.routines_clock();
         self.usage_minute();
 
         let now = Instant::now();

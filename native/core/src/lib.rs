@@ -30,6 +30,7 @@ pub mod platform;
 pub mod probe;
 pub mod profiles;
 pub mod py;
+pub mod routines;
 pub mod ruletest;
 pub mod schedule;
 pub mod secret;

@@ -16,7 +16,7 @@ rcgen = "0.14.10"
 time = "0.3.55"
 sha2 = "0.10"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
-serde = "1.0.229"
+serde = { version = "1.0.229", features = ["derive"] }
 x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
 yaml-rust2 = "0.13.2"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

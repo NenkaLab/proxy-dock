@@ -5044,58 +5044,111 @@ export struct StatTileData { title: string, value: string, sub: string }
 export struct LiveConn { key: string, target: string, rate: string, detail: string, udp: bool }
 
 // the live connections page (the cards' open connections, every second while it is shown)
-// The Routines page: when this PC joins a network, what to do (switching by network, as cards to fill in)
-export struct RoutineAction {
-    // 0 load a profile, 1 turn a switch on, 2 turn it off
+// The Routines page: when the networks this PC is on, the time and other routines say so, what to do; and what to
+// do when that stops (routines.rs), as cards to fill in
+export struct RoutineCond {
+    // 0 a condition, 1 a group's head (its "all / any"), 2 a group's end (its add buttons)
+    row: int,
+    // where it is in the routine's conditions ("" the top group, "2" its third item, "2.0" in that group)
+    path: string,
+    depth: int,
+    // a condition: 0 wired, 1 Wi-Fi, 2 network name, 3 address range, 4 gateway, 5 no network, 6 time, 7 days,
+    // 8 a routine is active
     kind: int,
-    target: string,
-    // what it can be (the profiles or the switches, and the target itself when it is not one of them)
+    not: bool,
+    text: string,
+    text2: string,
+    // the weekdays picked (Monday first)
+    days: [bool],
+    // the routines it can look at, and the one it does
     choices: [string],
-    target-index: int,
+    index: int,
+    // a group's head: 0 all, 1 any (the top group: 2 any other network)
+    all-index: int,
+}
+export struct RoutineAction {
+    // 0 profile, 1 switch on, 2 switch off, 3 ProxyDock on, 4 ProxyDock off, 5 start card, 6 stop card,
+    // 7 group member, 8 notification, 9 run a routine
+    kind: int,
+    choices: [string],
+    index: int,
+    // a group's members
+    choices2: [string],
+    index2: int,
+    text: string,
 }
 export struct RoutineRow {
-    // a line saying what it is ("HomeWiFi · 2 actions")
+    // its name, or what it is
     title: string,
+    name: string,
     on: bool,
-    // 0 a Wi-Fi or network name, 1 an address range, 2 any other network
-    when-kind: int,
-    when: string,
-    actions: [RoutineAction],
+    active: bool,
+    fallback: bool,
+    conds: [RoutineCond],
+    then: [RoutineAction],
+    otherwise: [RoutineAction],
 }
 export global Routines {
     in property <string> title: "Routines";
     in property <[RoutineRow]> rows;
-    in property <[string]> profiles;
-    in property <[string]> switches;
     // the network this PC is on now ("" = not known yet)
     in property <string> now;
+    // what is wrong with the routines, a line each
     in property <string> error;
     in property <string> t-intro;
     in property <string> t-now: "Network now:";
     in property <string> t-add: "Add a routine";
     in property <string> t-when: "When";
     in property <string> t-then: "Then";
-    in property <[string]> t-when-kinds: ["Wi-Fi or network name is", "Address is in", "Any other network"];
-    in property <[string]> t-action-kinds: ["Load profile", "Turn switch on", "Turn switch off"];
+    in property <string> t-otherwise: "Otherwise";
+    in property <string> t-add-otherwise: "When it stops, do…";
+    in property <string> t-name: "Routine name";
+    in property <string> t-active: "Active";
+    in property <[string]> t-top-kinds: ["All of these", "Any of these", "Any other network"];
+    in property <[string]> t-group-kinds: ["All of these", "Any of these"];
+    in property <[string]> t-cond-kinds: ["Wired network", "Wi-Fi", "Network name", "Address is in", "Gateway is", "No network", "Time", "Days of the week", "Routine is active"];
+    in property <[string]> t-action-kinds: ["Load profile", "Turn switch on", "Turn switch off", "Turn ProxyDock on", "Turn ProxyDock off", "Start card", "Stop card", "Pick group member", "Show notification", "Run routine"];
+    in property <[string]> t-days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    in property <string> t-not: "Not";
     in property <string> t-use-now: "This network";
+    in property <string> t-add-cond: "Add a condition";
+    in property <string> t-add-group: "Add a group";
     in property <string> t-add-action: "Add an action";
     in property <string> t-delete: "Delete";
+    in property <string> t-up: "Move up";
+    in property <string> t-down: "Move down";
     in property <string> t-on: "On";
     in property <string> t-empty;
-    in property <string> t-no-profiles;
-    in property <string> t-no-switches;
+    in property <string> t-other-note;
+    in property <string> t-any-wifi: "any Wi-Fi";
     in property <string> t-name-hint: "HomeWiFi";
     in property <string> t-range-hint: "192.168.0.0/24";
+    in property <string> t-gateway-hint: "192.168.0.1";
+    in property <string> t-notify-hint: "Message";
     callback add();
     callback remove(int);
     callback toggle(int, bool);
-    callback set-when-kind(int, int);
-    callback set-when(int, string);
-    callback use-now(int);
-    callback add-action(int);
-    callback remove-action(int, int);
-    callback set-action-kind(int, int, int);
-    callback set-action-target(int, int, string);
+    callback move(int, int);
+    callback set-name(int, string);
+    // a group's "all / any" (the top group: or "any other network")
+    callback set-group(int, string, int);
+    callback add-cond(int, string);
+    callback add-group(int, string);
+    callback remove-cond(int, string);
+    callback set-not(int, string, bool);
+    callback set-cond-kind(int, string, int);
+    callback set-cond-text(int, string, string);
+    callback set-cond-text2(int, string, string);
+    callback set-day(int, string, int, bool);
+    callback set-cond-choice(int, string, int);
+    callback use-now(int, string);
+    // the actions: list 0 "then", 1 "otherwise"
+    callback add-action(int, int);
+    callback remove-action(int, int, int);
+    callback set-action-kind(int, int, int, int);
+    callback set-action-choice(int, int, int, int);
+    callback set-action-choice2(int, int, int, int);
+    callback set-action-text(int, int, int, string);
 }
 
 // a "When" / "Then" block of a routine: its coloured tab, then its rows (Scratch-like)
@@ -5103,12 +5156,13 @@ component RoutineBlock inherits Rectangle {
     in property <string> label;
     in property <color> tint;
     in property <color> on-tint;
+    in property <bool> narrow;
     border-radius: Shape.medium;
     background: root.tint;
     HorizontalLayout {
         padding: 10px;
         spacing: 12px;
-        Rectangle {
+        if !root.narrow: Rectangle {
             width: 72px;
             Text {
                 y: 8px;
@@ -5121,12 +5175,245 @@ component RoutineBlock inherits Rectangle {
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 8px;
+            if root.narrow: Text {
+                text: root.label;
+                font-size: Type.label-large;
+                font-weight: 700;
+                color: root.on-tint;
+            }
             @children
         }
     }
 }
 
+// a weekday to pick
+component DayChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    callback toggled(bool);
+    height: 32px;
+    min-width: 40px;
+    horizontal-stretch: 1;
+    border-radius: 8px;
+    background: root.checked ? M3.secondary-container : transparent;
+    border-width: root.checked ? 0px : 1px;
+    border-color: M3.outline-variant;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(!root.checked); }
+    StateLayer {
+        border-radius: parent.border-radius;
+        hover: day-ta.has-hover;
+        pressed: day-ta.pressed;
+    }
+    Text {
+        text: root.text;
+        font-size: Type.label-large;
+        font-weight: root.checked ? 700 : 400;
+        color: root.checked ? M3.on-secondary-container : M3.on-surface-variant;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    day-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+// one row of a routine's conditions: a condition, a group's head, or a group's end
+component RoutineCondRow inherits HorizontalLayout {
+    in property <RoutineCond> c;
+    in property <int> i;
+    in property <bool> narrow;
+    in property <color> on-tint;
+    spacing: 8px;
+    // (a group's rows a step in)
+    Rectangle {
+        width: root.c.depth * (root.narrow ? 12px : 24px);
+        if root.c.depth > 0: Rectangle {
+            x: parent.width - 12px;
+            width: 3px;
+            height: parent.height;
+            border-radius: 1.5px;
+            background: root.on-tint.with-alpha(0.3);
+        }
+    }
+    // a condition
+    if root.c.row == 0: IconButton {
+        icon: @image-url("icons/remove.svg");
+        toggle: true;
+        checked: root.c.not;
+        tip: Routines.t-not;
+        clicked => { Routines.set-not(root.i, root.c.path, !root.c.not); }
+    }
+    if root.c.row == 0: AppComboBox {
+        width: root.narrow ? 140px : 180px;
+        label: Routines.t-when;
+        model: Routines.t-cond-kinds;
+        current-index: root.c.kind;
+        selected => { Routines.set-cond-kind(root.i, root.c.path, self.current-index); }
+    }
+    if root.c.row == 0 && root.c.kind >= 1 && root.c.kind <= 4: AppLineEdit {
+        horizontal-stretch: 1;
+        text: root.c.text;
+        placeholder-text: root.c.kind == 1 ? Routines.t-any-wifi : root.c.kind == 2 ? Routines.t-name-hint
+            : root.c.kind == 3 ? Routines.t-range-hint : Routines.t-gateway-hint;
+        edited => { Routines.set-cond-text(root.i, root.c.path, self.text); }
+    }
+    if root.c.row == 0 && root.c.kind >= 1 && root.c.kind <= 4: AppButton {
+        text: Routines.t-use-now;
+        tip: Routines.t-use-now;
+        icon: @image-url("icons/network_check.svg");
+        icon-only: root.narrow;
+        enabled: Routines.now != "";
+        clicked => { Routines.use-now(root.i, root.c.path); }
+    }
+    if root.c.row == 0 && root.c.kind == 6: HorizontalLayout {
+        horizontal-stretch: 1;
+        spacing: 6px;
+        AppLineEdit {
+            width: 84px;
+            text: root.c.text;
+            placeholder-text: "08:00";
+            edited => { Routines.set-cond-text(root.i, root.c.path, self.text); }
+        }
+        Text {
+            text: "–";
+            vertical-alignment: center;
+            color: root.on-tint;
+        }
+        AppLineEdit {
+            width: 84px;
+            text: root.c.text2;
+            placeholder-text: "18:00";
+            edited => { Routines.set-cond-text2(root.i, root.c.path, self.text); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if root.c.row == 0 && root.c.kind == 7: HorizontalLayout {
+        horizontal-stretch: 1;
+        spacing: 4px;
+        for d[k] in Routines.t-days: DayChip {
+            text: d;
+            checked: root.c.days[k];
+            toggled(on) => { Routines.set-day(root.i, root.c.path, k, on); }
+        }
+    }
+    if root.c.row == 0 && root.c.kind == 8: AppComboBox {
+        horizontal-stretch: 1;
+        label: Routines.t-cond-kinds[8];
+        model: root.c.choices;
+        current-index: root.c.index;
+        enabled: root.c.choices.length > 0;
+        selected => { Routines.set-cond-choice(root.i, root.c.path, self.current-index); }
+    }
+    if root.c.row == 0 && (root.c.kind == 0 || root.c.kind == 5): Rectangle { horizontal-stretch: 1; }
+    if root.c.row == 0: IconButton {
+        icon: @image-url("icons/close.svg");
+        tip: Routines.t-delete;
+        clicked => { Routines.remove-cond(root.i, root.c.path); }
+    }
+    // a group's head: all / any (the top one: or any other network)
+    if root.c.row == 1 && root.c.depth > 0: IconButton {
+        icon: @image-url("icons/remove.svg");
+        toggle: true;
+        checked: root.c.not;
+        tip: Routines.t-not;
+        clicked => { Routines.set-not(root.i, root.c.path, !root.c.not); }
+    }
+    if root.c.row == 1: AppComboBox {
+        width: root.narrow ? 160px : 200px;
+        label: Routines.t-when;
+        model: root.c.depth == 0 ? Routines.t-top-kinds : Routines.t-group-kinds;
+        current-index: root.c.all-index;
+        selected => { Routines.set-group(root.i, root.c.path, self.current-index); }
+    }
+    if root.c.row == 1: Rectangle { horizontal-stretch: 1; }
+    if root.c.row == 1 && root.c.depth > 0: IconButton {
+        icon: @image-url("icons/close.svg");
+        tip: Routines.t-delete;
+        clicked => { Routines.remove-cond(root.i, root.c.path); }
+    }
+    // a group's end: add a condition (or a group, two steps deep at most)
+    if root.c.row == 2: AppButton {
+        flat: true;
+        flat-color: root.on-tint;
+        text: Routines.t-add-cond;
+        icon: @image-url("icons/add.svg");
+        clicked => { Routines.add-cond(root.i, root.c.path); }
+    }
+    if root.c.row == 2 && root.c.depth < 2: AppButton {
+        flat: true;
+        flat-color: root.on-tint;
+        text: Routines.t-add-group;
+        icon: @image-url("icons/account_tree.svg");
+        icon-only: root.narrow;
+        tip: Routines.t-add-group;
+        clicked => { Routines.add-group(root.i, root.c.path); }
+    }
+    if root.c.row == 2: Rectangle { horizontal-stretch: 1; }
+}
+
+// one action of a routine ("then": list 0, "otherwise": list 1)
+component RoutineActionRow inherits HorizontalLayout {
+    in property <RoutineAction> a;
+    in property <int> i;
+    in property <int> list;
+    in property <int> j;
+    in property <bool> narrow;
+    spacing: 8px;
+    AppComboBox {
+        width: root.narrow ? 150px : 200px;
+        label: Routines.t-then;
+        model: Routines.t-action-kinds;
+        current-index: root.a.kind;
+        selected => { Routines.set-action-kind(root.i, root.list, root.j, self.current-index); }
+    }
+    if root.a.kind != 3 && root.a.kind != 4 && root.a.kind != 8: AppComboBox {
+        horizontal-stretch: 1;
+        label: Routines.t-action-kinds[root.a.kind];
+        model: root.a.choices;
+        current-index: root.a.index;
+        enabled: root.a.choices.length > 0;
+        selected => { Routines.set-action-choice(root.i, root.list, root.j, self.current-index); }
+    }
+    if root.a.kind == 7: AppComboBox {
+        horizontal-stretch: 1;
+        label: Routines.t-action-kinds[7];
+        model: root.a.choices2;
+        current-index: root.a.index2;
+        enabled: root.a.choices2.length > 0;
+        selected => { Routines.set-action-choice2(root.i, root.list, root.j, self.current-index); }
+    }
+    if root.a.kind == 8: AppLineEdit {
+        horizontal-stretch: 1;
+        text: root.a.text;
+        placeholder-text: Routines.t-notify-hint;
+        edited => { Routines.set-action-text(root.i, root.list, root.j, self.text); }
+    }
+    if root.a.kind == 3 || root.a.kind == 4: Rectangle { horizontal-stretch: 1; }
+    IconButton {
+        icon: @image-url("icons/close.svg");
+        tip: Routines.t-delete;
+        clicked => { Routines.remove-action(root.i, root.list, root.j); }
+    }
+}
+
+// the notch between a routine's blocks
+component RoutineNotch inherits Rectangle {
+    height: 10px;
+    Rectangle {
+        x: 40px;
+        width: 4px;
+        height: parent.height;
+        border-radius: 2px;
+        background: M3.outline-variant;
+    }
+}
+
 component RoutinesPage inherits VerticalLayout {
+    property <bool> narrow: self.width < 720px;
     spacing: 12px;
     HorizontalLayout {
         spacing: 12px;
@@ -5144,11 +5431,14 @@ component RoutinesPage inherits VerticalLayout {
                 text: Routines.t-now + " " + (Routines.now != "" ? Routines.now : "…");
                 font-size: Type.body-small;
                 color: M3.on-surface-variant;
+                wrap: word-wrap;
             }
         }
         AppButton {
             primary: true;
             text: Routines.t-add;
+            tip: Routines.t-add;
+            icon-only: root.narrow;
             icon: @image-url("icons/add.svg");
             clicked => { Routines.add(); }
         }
@@ -5180,26 +5470,42 @@ component RoutinesPage inherits VerticalLayout {
             for r[i] in Routines.rows: Rectangle {
                 border-radius: Shape.large-increased;
                 background: M3.surface-container-low;
+                border-width: r.active ? 2px : 0px;
+                border-color: M3.primary;
                 opacity: r.on ? 1 : 0.6;
                 VerticalLayout {
                     padding: 16px;
                     spacing: 6px;
-                    // its switch and Delete
+                    // its name, whether it is active, its switch, order and Delete
                     HorizontalLayout {
                         spacing: 8px;
-                        Text {
+                        AppLineEdit {
                             horizontal-stretch: 1;
-                            text: r.title;
-                            font-size: Type.title-small;
-                            font-weight: 600;
-                            color: M3.on-surface;
-                            vertical-alignment: center;
-                            overflow: elide;
+                            text: r.name;
+                            placeholder-text: r.title;
+                            label: Routines.t-name;
+                            edited => { Routines.set-name(i, self.text); }
+                        }
+                        if r.active: Chip {
+                            text: Routines.t-active;
+                            state: "running";
                         }
                         AppSwitch {
                             label: Routines.t-on;
                             checked: r.on;
                             toggled => { Routines.toggle(i, self.checked); }
+                        }
+                        IconButton {
+                            icon: @image-url("icons/arrow_upward.svg");
+                            tip: Routines.t-up;
+                            enabled: i > 0;
+                            clicked => { Routines.move(i, -1); }
+                        }
+                        IconButton {
+                            icon: @image-url("icons/arrow_downward.svg");
+                            tip: Routines.t-down;
+                            enabled: i < Routines.rows.length - 1;
+                            clicked => { Routines.move(i, 1); }
                         }
                         IconButton {
                             icon: @image-url("icons/delete.svg");
@@ -5209,68 +5515,34 @@ component RoutinesPage inherits VerticalLayout {
                     }
                     RoutineBlock {
                         label: Routines.t-when;
+                        narrow: root.narrow;
                         tint: M3.tertiary-container;
                         on-tint: M3.on-tertiary-container;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            AppComboBox {
-                                width: 220px;
-                                label: Routines.t-when;
-                                model: Routines.t-when-kinds;
-                                current-index: r.when-kind;
-                                selected => { Routines.set-when-kind(i, self.current-index); }
-                            }
-                            if r.when-kind != 2: AppLineEdit {
-                                horizontal-stretch: 1;
-                                text: r.when;
-                                placeholder-text: r.when-kind == 0 ? Routines.t-name-hint : Routines.t-range-hint;
-                                edited => { Routines.set-when(i, self.text); }
-                            }
-                            if r.when-kind != 2: AppButton {
-                                text: Routines.t-use-now;
-                                enabled: Routines.now != "";
-                                clicked => { Routines.use-now(i); }
-                            }
-                            if r.when-kind == 2: Rectangle { horizontal-stretch: 1; }
+                        for c in r.conds: RoutineCondRow {
+                            c: c;
+                            i: i;
+                            narrow: root.narrow;
+                            on-tint: M3.on-tertiary-container;
+                        }
+                        if r.fallback: Text {
+                            text: Routines.t-other-note;
+                            font-size: Type.body-small;
+                            color: M3.on-tertiary-container;
+                            wrap: word-wrap;
                         }
                     }
-                    // the notch between the blocks
-                    Rectangle {
-                        height: 10px;
-                        Rectangle {
-                            x: 40px;
-                            width: 4px;
-                            height: parent.height;
-                            border-radius: 2px;
-                            background: M3.outline-variant;
-                        }
-                    }
+                    RoutineNotch { }
                     RoutineBlock {
                         label: Routines.t-then;
+                        narrow: root.narrow;
                         tint: M3.primary-container;
                         on-tint: M3.on-primary-container;
-                        for a[j] in r.actions: HorizontalLayout {
-                            spacing: 8px;
-                            AppComboBox {
-                                width: 220px;
-                                label: Routines.t-then;
-                                model: Routines.t-action-kinds;
-                                current-index: a.kind;
-                                selected => { Routines.set-action-kind(i, j, self.current-index); }
-                            }
-                            AppComboBox {
-                                horizontal-stretch: 1;
-                                label: a.target;
-                                model: a.choices;
-                                current-index: a.target-index;
-                                enabled: a.choices.length > 0;
-                                selected(t) => { Routines.set-action-target(i, j, t); }
-                            }
-                            IconButton {
-                                icon: @image-url("icons/close.svg");
-                                tip: Routines.t-delete;
-                                clicked => { Routines.remove-action(i, j); }
-                            }
+                        for a[j] in r.then: RoutineActionRow {
+                            a: a;
+                            i: i;
+                            list: 0;
+                            j: j;
+                            narrow: root.narrow;
                         }
                         HorizontalLayout {
                             alignment: start;
@@ -5279,8 +5551,41 @@ component RoutinesPage inherits VerticalLayout {
                                 flat-color: M3.on-primary-container;
                                 text: Routines.t-add-action;
                                 icon: @image-url("icons/add.svg");
-                                clicked => { Routines.add-action(i); }
+                                clicked => { Routines.add-action(i, 0); }
                             }
+                        }
+                    }
+                    if r.otherwise.length > 0: RoutineNotch { }
+                    if r.otherwise.length > 0: RoutineBlock {
+                        label: Routines.t-otherwise;
+                        narrow: root.narrow;
+                        tint: M3.secondary-container;
+                        on-tint: M3.on-secondary-container;
+                        for a[j] in r.otherwise: RoutineActionRow {
+                            a: a;
+                            i: i;
+                            list: 1;
+                            j: j;
+                            narrow: root.narrow;
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            AppButton {
+                                flat: true;
+                                flat-color: M3.on-secondary-container;
+                                text: Routines.t-add-action;
+                                icon: @image-url("icons/add.svg");
+                                clicked => { Routines.add-action(i, 1); }
+                            }
+                        }
+                    }
+                    if r.otherwise.length == 0: HorizontalLayout {
+                        alignment: start;
+                        AppButton {
+                            flat: true;
+                            text: Routines.t-add-otherwise;
+                            icon: @image-url("icons/undo.svg");
+                            clicked => { Routines.add-action(i, 1); }
                         }
                     }
                 }

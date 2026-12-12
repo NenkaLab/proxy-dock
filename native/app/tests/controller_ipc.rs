@@ -1961,9 +1961,10 @@ fn web_dashboard_port_reserved_or_automatic() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
-/// The Routines page saves its rules as they are (a routine that is off too) and they are read back
+/// The Routines page saves its routines as they are (a routine that is off too, conditions in groups); the 3.12
+/// rule text is taken and moved over; the settings carry them, which are active and the networks now
 #[test]
-fn routines_save_keeps_the_rules() {
+fn routines_save_keeps_the_routines() {
     let _serial = serial();
     let home = std::env::temp_dir().join(format!("proxydock-routines-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
@@ -1978,21 +1979,51 @@ fn routines_save_keeps_the_rules() {
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let saved_routines = |want: &dyn Fn(&Value) -> bool| {
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut saved = Value::Null;
+        while Instant::now() < until {
+            saved = serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_default()).unwrap_or_default();
+            if want(&saved["global"]["routines"]) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        saved["global"]["routines"].clone()
+    };
+    // the old text
     let text = "HomeWiFi = Home\nHomeWiFi = switch Kill off\n#off Cafe = switch Kill on\n* = Travel";
     ipc::send(&mut w, &json!({"cmd": "routines_save", "text": text})).unwrap();
-    let until = Instant::now() + Duration::from_secs(5);
-    let mut saved = Value::Null;
-    while Instant::now() < until {
-        saved = serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_default()).unwrap_or_default();
-        if saved["global"]["network_rules"] == json!(text) {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    assert_eq!(saved["global"]["network_rules"], json!(text));
-    let r = proxydock_core::netwatch::routines(text);
-    assert_eq!(r.len(), 3);
-    assert!(!r[1].on);
+    let r = saved_routines(&|r| r.as_array().is_some_and(|a| a.len() == 3));
+    assert_eq!(r.as_array().map(Vec::len), Some(3), "{r}");
+    assert_eq!(r[0]["when"]["items"][0], json!({"if": "network", "name": "HomeWiFi"}));
+    assert_eq!(r[1]["on"], json!(false));
+    assert_eq!(r[2]["fallback"], json!(true));
+    // routines as the page sends them: one that never holds (wired and offline at once), one that always does
+    let list = json!([
+        {"id": "never", "name": "Never", "when": {"all": true, "items": [{"if": "wired"}, {"if": "offline"}]},
+         "then": [{"do": "notify", "text": "no"}]},
+        {"id": "always", "name": "Always", "when": {"all": false, "items": [
+            {"if": "offline"}, {"if": "offline", "not": true}]},
+         "then": [{"do": "notify", "text": "routine ran"}], "otherwise": [{"do": "power", "on": true}]},
+        {"id": "", "name": "No id", "when": {"items": [{"if": "group", "group": {"all": true, "items": [
+            {"if": "routine", "id": "always"}, {"if": "days", "days": 127}]}}]}, "then": []}
+    ]);
+    ipc::send(&mut w, &json!({"cmd": "routines_save", "routines": list})).unwrap();
+    let r = saved_routines(&|r| r[0]["id"] == "never");
+    assert_eq!(r[0]["id"], "never");
+    assert_eq!(r[1]["when"]["items"][1], json!({"if": "offline", "not": true}));
+    assert_eq!(r[2]["id"].as_str().map(str::len), Some(8), "an id is given: {r}");
+    // (once the networks are looked up: Always and the one that looks at it are active, Never is not)
+    let s = expect(&rx, 30, |v| {
+        v["ev"] == "settings" && v["settings"]["values"]["routines_active"].as_array().is_some_and(|a| a.len() == 2)
+    })
+    .expect("active");
+    let v = &s["settings"]["values"];
+    assert!(v["routines_active"].as_array().unwrap().contains(&json!("always")), "{v}");
+    assert!(v["routines"].as_array().is_some_and(|a| a.len() == 3));
+    assert!(v["network_links"].is_array() && v["network_now"].is_string());
+    assert!(v["routines_problems"].as_array().unwrap().iter().any(|p| p.as_str().unwrap().contains("does nothing")));
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }

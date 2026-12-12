@@ -35,7 +35,7 @@ turn each card on or off.
 - **System proxy**: use a card as the Windows system proxy while it runs
 - **Everyday tools**: share links, connection tests, logs and live statistics, live connections, usage over time with monthly limits, an exit's speed (response time, download and upload) / IP / DNS check, canvas notes, search and a minimap, 8 languages, tray, a window that
   can stay on top or be see-through
-- **Automation**: schedules for cards, switches and groups; routines on their own page (when you join a Wi-Fi or a network range, load a profile or turn switches on or off); global hotkeys; a command line (`proxydock-ctl`)
+- **Automation**: schedules for cards, switches and groups; routines on their own page (when a wired network, a Wi-Fi, an address range, a gateway, the time or another routine says so, in AND / OR groups: load a profile, turn switches, cards or ProxyDock on or off, pick a group member, notify; and undo it when that stops); global hotkeys; a command line (`proxydock-ctl`)
 - **Other devices**: share links and QR codes, a subscription address, a PAC file, and a web dashboard to control the cards from a phone (you choose the address it listens on, and a fixed or automatic port)
 - **Import and reuse**: a whole Clash or sing-box config becomes blocks; save blocks as a snippet and insert it again
 - **Backups**: the settings and the logs backed up on a schedule (logs as one tar.xz a day), kept for as many
@@ -83,7 +83,7 @@ release: [TESTING.md](TESTING.md).
 - SOCKS4 has no password: use it only on this PC.
 - Server cards for VLESS, VMess, Trojan, TUIC and AnyTLS have no WebSocket or gRPC transport.
 - Global hotkeys on Linux work on X11 only, not Wayland.
-- Routines on Linux read the Wi-Fi name through NetworkManager (`nmcli`); without it, match by address range.
+- Routines on Linux read the Wi-Fi name with `iw`, `iwgetid` or NetworkManager (`nmcli`); without any of them, wired / Wi-Fi, address ranges and gateways still work. On macOS 14 and later the Wi-Fi name may be hidden without location access; match by gateway instead.
 - Direct line: on Windows it needs Hyper-V (Pro, Enterprise or Education) and administrator permission; each VM
   shows up on your router as a new device (its own MAC and IP address), and a provider that gives one address per
   line may not give it one. Its traffic shows your real IP address and no VPN protects it: you are responsible for
