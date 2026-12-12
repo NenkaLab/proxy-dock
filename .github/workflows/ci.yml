@@ -21,7 +21,8 @@ env:
 jobs:
   rust:
     # the app (native/) on every system it builds for: format, lints, tests, a release build
-    name: rust (${{ matrix.name }})
+    # (no `name:` with ${{ matrix.name }}: a skipped job shows that text unexpanded; the default name lists
+    # the matrix values when it runs and is plain "rust" when skipped)
     # a version commit ("ProxyDock 3.10.0") is built and tested by the Release workflow of its tag already
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'ProxyDock ')
     strategy:
