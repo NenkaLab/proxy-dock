@@ -1799,8 +1799,21 @@ fn network_rule_loads_a_profile() {
     let h = controller::spawn(path.clone()).unwrap();
     let (_w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
-    // (the lookup runs small system tools)
-    let p = expect(&rx, 30, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "Away").expect("switched");
+    // (the lookup runs small system tools; on a failure, what was seen: the network, the routines, the log)
+    let seen = std::cell::RefCell::new(vec![]);
+    let p = expect(&rx, 30, |v| {
+        let s = &v["settings"]["values"];
+        if v["ev"] == "settings" {
+            seen.borrow_mut().push(format!(
+                "settings: links {} active {} problems {}",
+                s["network_links"], s["routines_active"], s["routines_problems"]
+            ));
+        } else if v["ev"] == "log" {
+            seen.borrow_mut().push(format!("log: {}", v["entries"][0]["message"]));
+        }
+        v["ev"] == "profiles" && v["profiles"]["current"] == "Away"
+    })
+    .unwrap_or_else(|| panic!("not switched; seen:\n{}", seen.borrow().join("\n")));
     assert_eq!(p["profiles"]["list"], json!(["Away"]));
     assert_eq!(h.cards().len(), 1);
     h.quit(Duration::from_secs(10));
