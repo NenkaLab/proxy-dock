@@ -1447,11 +1447,30 @@ fn restore_window_state(app: &App) {
 }
 
 /// the mouse's back / forward buttons and Alt+← / → anywhere in the window (Python `_MouseNavFilter` and the
-/// shortcuts): a hook on the window's messages
+/// shortcuts), and the window's largest size: a hook on the window's messages
 #[cfg(windows)]
 mod nav_hook {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        MINMAXINFO, SWP_NOSIZE, WINDOWPOS, WM_GETMINMAXINFO, WM_WINDOWPOSCHANGING,
+    };
+
+    /// The largest window side (physical px). The GPU renderer's surface can't be larger than its biggest
+    /// texture (16384 on Direct3D 12, and wgpu panics on a larger one), but Windows lets another program
+    /// resize the window up to 65535 px with SetWindowPos, which crashed the window.
+    pub const MAX_SIDE: i32 = 16384;
+
+    /// the largest size Windows (and winit, from the layout) allow, made no larger than `MAX_SIDE`
+    pub fn cap_max_track(max: (i32, i32)) -> (i32, i32) {
+        let cap = |v: i32| if v <= 0 { MAX_SIDE } else { v.min(MAX_SIDE) };
+        (cap(max.0), cap(max.1))
+    }
+
+    /// a new window size, made no larger than `MAX_SIDE`
+    pub fn cap_size(size: (i32, i32)) -> (i32, i32) {
+        (size.0.min(MAX_SIDE), size.1.min(MAX_SIDE))
+    }
 
     unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
         const WM_XBUTTONUP: u32 = 0x020C;
@@ -1484,6 +1503,24 @@ mod nav_hook {
                 go(wp == 0x27);
                 return 0;
             }
+            // a dragged edge stops at `MAX_SIDE`
+            WM_GETMINMAXINFO => unsafe {
+                let r = DefSubclassProc(hwnd, msg, wp, lp);
+                let info = lp as *mut MINMAXINFO;
+                if !info.is_null() {
+                    let t = &mut (*info).ptMaxTrackSize;
+                    (t.x, t.y) = cap_max_track((t.x, t.y));
+                }
+                return r;
+            },
+            // and so does every other new size (SetWindowPos from this or another program, which Windows does
+            // not hold to the size above, snapping, a DPI change)
+            WM_WINDOWPOSCHANGING => unsafe {
+                let pos = lp as *mut WINDOWPOS;
+                if !pos.is_null() && (*pos).flags & SWP_NOSIZE == 0 {
+                    ((*pos).cx, (*pos).cy) = cap_size(((*pos).cx, (*pos).cy));
+                }
+            },
             _ => {}
         }
         unsafe { DefSubclassProc(hwnd, msg, wp, lp) }
@@ -8886,5 +8923,23 @@ mod chart_tests {
         assert_eq!(nice_top(1100.0 * 1024.0), 2.0 * 1024.0 * 1024.0);
         assert_eq!(axis_rate(250.0 * 1024.0), "250 KB/s");
         assert_eq!(axis_rate(2.5 * 1024.0 * 1024.0), "2.5 MB/s");
+    }
+}
+
+#[cfg(all(test, windows))]
+mod max_size_tests {
+    use super::nav_hook::{MAX_SIDE, cap_max_track, cap_size};
+
+    #[test]
+    fn window_never_outgrows_the_gpu_surface() {
+        // Windows' own limit for a window moved by another program (it crashed the renderer at 65535)
+        assert_eq!(cap_max_track((65535, 65535)), (MAX_SIDE, MAX_SIDE));
+        // a smaller maximum (the screen, or the layout's) stays
+        assert_eq!(cap_max_track((2576, 1456)), (2576, 1456));
+        // none given: the cap
+        assert_eq!(cap_max_track((0, -1)), (MAX_SIDE, MAX_SIDE));
+        // a SetWindowPos height that was a window handle by mistake (4590222)
+        assert_eq!(cap_size((1100, 4_590_222)), (1100, MAX_SIDE));
+        assert_eq!(cap_size((1100, 1050)), (1100, 1050));
     }
 }
