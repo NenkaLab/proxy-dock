@@ -92,6 +92,8 @@
 都可以，但提交前请务必验证：构建、运行测试（在 `native/` 中执行 `cargo test --workspace`），并在应用里实际试用
 改动（必要时在真机上）。请在 pull request 里说明你检查了什么、怎么检查的。
 
+详见 [CONTRIBUTING.md](../CONTRIBUTING.md)；安全问题见 [SECURITY.md](../SECURITY.md)；无障碍见 [ACCESSIBILITY.md](../ACCESSIBILITY.md)（英文）。
+
 ## 许可证
 
 [GPL-3.0](../LICENSE)。内置组件 (sing-box GPL-3.0、Hysteria MIT、Slint GPL-3.0、Rust crate、字体 OFL-1.1 等) 及其许可证

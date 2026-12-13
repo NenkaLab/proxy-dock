@@ -105,6 +105,8 @@ traduction –, envoyez une pull request. À la main ou avec un outil d'IA, peu 
 compilez, lancez les tests (`cargo test --workspace` dans `native/`) et essayez le changement dans l'app, sur une
 vraie machine quand cela compte. Indiquez dans la pull request ce que vous avez vérifié et comment.
 
+Plus de détails dans [CONTRIBUTING.md](../CONTRIBUTING.md) ; problèmes de sécurité : [SECURITY.md](../SECURITY.md) ; accessibilité : [ACCESSIBILITY.md](../ACCESSIBILITY.md) (en anglais).
+
 ## Licence
 
 [GPL-3.0](../LICENSE). Les composants inclus (sing-box GPL-3.0, Hysteria MIT, Slint GPL-3.0, crates Rust, polices OFL-1.1, ...)

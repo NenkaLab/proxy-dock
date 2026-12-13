@@ -98,6 +98,8 @@
 テストを実行し (`native/` で `cargo test --workspace`)、アプリで変更を実際に使ってみてください (必要なら実機で)。
 プルリクエストには何をどう確認したかを書いてください。
 
+詳しくは [CONTRIBUTING.md](../CONTRIBUTING.md)、セキュリティの問題は [SECURITY.md](../SECURITY.md)、アクセシビリティは [ACCESSIBILITY.md](../ACCESSIBILITY.md) を参照してください (英語)。
+
 ## ライセンス
 
 [GPL-3.0](../LICENSE)。同梱のコンポーネント (sing-box GPL-3.0、Hysteria MIT、Slint GPL-3.0、Rust クレート、フォント OFL-1.1 など) と

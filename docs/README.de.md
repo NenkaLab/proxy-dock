@@ -105,6 +105,8 @@ Ordnung, aber prüfe es vor dem Senden: bauen, die Tests laufen lassen (`cargo t
 die Änderung in der App ausprobieren, wo es darauf ankommt auf einem echten Gerät. Schreib in den Pull Request, was
 du wie geprüft hast.
 
+Mehr in [CONTRIBUTING.md](../CONTRIBUTING.md); Sicherheitsprobleme: [SECURITY.md](../SECURITY.md); Barrierefreiheit: [ACCESSIBILITY.md](../ACCESSIBILITY.md) (auf Englisch).
+
 ## Lizenz
 
 [GPL-3.0](../LICENSE). Enthaltene Komponenten (sing-box GPL-3.0, Hysteria MIT, Slint GPL-3.0, Rust-Crates, Schriften OFL-1.1, ...)

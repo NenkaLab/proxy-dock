@@ -96,6 +96,8 @@
 `cargo test --workspace`), 앱에서 바뀐 부분을 직접 써 보세요(필요하면 실제 기기에서). PR에는 무엇을 어떻게
 확인했는지 적어 주세요.
 
+자세한 내용은 [CONTRIBUTING.md](../CONTRIBUTING.md), 보안 문제는 [SECURITY.md](../SECURITY.md), 접근성은 [ACCESSIBILITY.md](../ACCESSIBILITY.md)를 참고하세요(영어).
+
 ## 라이선스
 
 [GPL-3.0](../LICENSE). 포함된 구성 요소(sing-box GPL-3.0, Hysteria MIT, Slint GPL-3.0, Rust 크레이트, 글꼴 OFL-1.1 등)와

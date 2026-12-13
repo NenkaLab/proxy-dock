@@ -105,6 +105,8 @@ pull request. Hecho a mano o con una herramienta de IA, da igual, pero compruéb
 ejecuta las pruebas (`cargo test --workspace` en `native/`) y prueba el cambio en la app, en una máquina real cuando
 importe. Indica en el pull request qué comprobaste y cómo.
 
+Más en [CONTRIBUTING.md](../CONTRIBUTING.md); problemas de seguridad: [SECURITY.md](../SECURITY.md); accesibilidad: [ACCESSIBILITY.md](../ACCESSIBILITY.md) (en inglés).
+
 ## Licencia
 
 [GPL-3.0](../LICENSE). Los componentes incluidos (sing-box GPL-3.0, Hysteria MIT, Slint GPL-3.0, crates de Rust, fuentes OFL-1.1, ...)
