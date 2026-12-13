@@ -1,0 +1,15 @@
+# Version updates for the workflows' actions only, once a month in one pull request.
+# Rust crates get security updates (turned on in the repository's settings), not version updates: their versions
+# are chosen by hand. sing-box and Hysteria are downloaded by tools/fetch_singbox.py, which Dependabot cannot see.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI"
+    open-pull-requests-limit: 2
