@@ -25,6 +25,8 @@ turn each card on or off.
   </picture>
 </p>
 
+Guide: [the wiki](https://github.com/NenkaLab/proxy-dock/wiki) (English, [한국어](https://github.com/NenkaLab/proxy-dock/wiki/Home-ko)).
+
 ## Features
 
 - **Link blocks on a canvas**: inbounds (SOCKS5, HTTP, Mixed, Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS server, TUN, ...) to

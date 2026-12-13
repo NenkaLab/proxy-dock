@@ -25,6 +25,8 @@ z. B. ein Shadowsocks-Server) verbunden; jede Karte lässt sich ein- und ausscha
   </picture>
 </p>
 
+Anleitung: [das Wiki](https://github.com/NenkaLab/proxy-dock/wiki) (Englisch, Koreanisch).
+
 ## Funktionen
 
 - **Blöcke auf einer Arbeitsfläche verbinden**: Eingänge (SOCKS5, HTTP, Mixed, Shadowsocks- / Hysteria2- / WireGuard- / VLESS- / VMess- / Trojan- / TUIC- / AnyTLS-Server,

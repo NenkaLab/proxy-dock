@@ -24,6 +24,8 @@
   </picture>
 </p>
 
+使い方: [Wiki](https://github.com/NenkaLab/proxy-dock/wiki) (英語・韓国語)。
+
 ## 機能
 
 - **キャンバスでブロックをつなぐ**: 受信側 (SOCKS5、HTTP、Mixed、Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS サーバー、TUN など) を

@@ -24,6 +24,8 @@
   </picture>
 </p>
 
+使用說明：[Wiki](https://github.com/NenkaLab/proxy-dock/wiki)（英文、韓文）。
+
 ## 功能
 
 - **在畫布上連接區塊**：把入站（SOCKS5、HTTP、Mixed、Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS 伺服器、TUN 等）

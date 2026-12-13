@@ -25,6 +25,8 @@ p. ej. un servidor Shadowsocks), y cada tarjeta se enciende o se apaga.
   </picture>
 </p>
 
+Guía: [la wiki](https://github.com/NenkaLab/proxy-dock/wiki) (inglés, coreano).
+
 ## Funciones
 
 - **Unir bloques en un lienzo**: entradas (SOCKS5, HTTP, Mixed, servidor Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS, TUN, ...)

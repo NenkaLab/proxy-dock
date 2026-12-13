@@ -24,6 +24,8 @@
   </picture>
 </p>
 
+사용 안내: [위키](https://github.com/NenkaLab/proxy-dock/wiki/Home-ko) (한국어, [English](https://github.com/NenkaLab/proxy-dock/wiki)).
+
 ## 기능
 
 - **캔버스에서 블록 잇기**: 받는 쪽(SOCKS5, HTTP, Mixed, Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS 서버, TUN 등)을
