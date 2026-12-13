@@ -41,9 +41,9 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}     # engine downloads (tools/fetch_singbox.py) use the API
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
@@ -71,7 +71,7 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       # the engines: downloaded again only when their versions change (tools/fetch_singbox.py skips what is there)
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: bin
           key: engines-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/core/src/singbox/mod.rs') }}
@@ -87,7 +87,7 @@ jobs:
         working-directory: native
         run: cargo build --release -p proxydock
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: proxydock-${{ matrix.name }}
           path: |

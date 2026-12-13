@@ -33,9 +33,9 @@ jobs:
       PYTHONIOENCODING: utf-8
       CARGO_TERM_COLOR: never
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
@@ -65,7 +65,7 @@ jobs:
           fi
 
       # the engines: downloaded again only when their versions change (tools/fetch_singbox.py skips what is there)
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: bin
           key: engines-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/core/src/singbox/mod.rs') }}
@@ -88,7 +88,7 @@ jobs:
       - name: Build, archive and installer (.exe / .AppImage / .dmg)
         run: python tools/build_rust.py
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: proxydock-${{ matrix.name }}
           path: dist/release-rust/*
@@ -102,14 +102,14 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       PYTHONIOENCODING: utf-8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
       # (arm64 for macOS is built under emulation)
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@v4
         with:
           platforms: arm64
 
@@ -118,7 +118,7 @@ jobs:
           python tools/build_bypass_image.py --arch x64 --test
           python tools/build_bypass_image.py --arch arm64
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: proxydock-bypass
           path: |
@@ -132,9 +132,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') && !cancelled()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release
           merge-multiple: true
