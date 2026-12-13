@@ -25,7 +25,7 @@ z. B. ein Shadowsocks-Server) verbunden; jede Karte lässt sich ein- und ausscha
   </picture>
 </p>
 
-Anleitung: [das Wiki](https://github.com/NenkaLab/proxy-dock/wiki) (Englisch, Koreanisch).
+Anleitung: [das Wiki](https://github.com/NenkaLab/proxy-dock/wiki) (Englisch, Koreanisch, Japanisch, Chinesisch).
 
 ## Funktionen
 

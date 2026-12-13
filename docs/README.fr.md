@@ -25,7 +25,7 @@ p. ex. un serveur Shadowsocks), et chaque carte s'allume ou s'éteint.
   </picture>
 </p>
 
-Guide : [le wiki](https://github.com/NenkaLab/proxy-dock/wiki) (anglais, coréen).
+Guide : [le wiki](https://github.com/NenkaLab/proxy-dock/wiki) (anglais, coréen, japonais, chinois).
 
 ## Fonctions
 

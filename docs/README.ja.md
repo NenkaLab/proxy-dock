@@ -24,7 +24,7 @@
   </picture>
 </p>
 
-使い方: [Wiki](https://github.com/NenkaLab/proxy-dock/wiki) (英語・韓国語)。
+使い方: [Wiki](https://github.com/NenkaLab/proxy-dock/wiki/ProxyDock-%E6%97%A5%E6%9C%AC%E8%AA%9E)（[English](https://github.com/NenkaLab/proxy-dock/wiki)）。
 
 ## 機能
 
