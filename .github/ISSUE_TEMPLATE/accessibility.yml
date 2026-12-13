@@ -1,0 +1,35 @@
+name: Accessibility barrier
+description: Something in ProxyDock is hard or impossible to use with your setup
+labels: ["accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. You do not need to know the technical cause: describing what you tried and
+        what got in the way is enough. See [ACCESSIBILITY.md](https://github.com/NenkaLab/proxy-dock/blob/main/ACCESSIBILITY.md)
+        for what is known so far.
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What got in the way
+      description: The page or dialog, what you were trying to do, and what happened
+    validations:
+      required: true
+  - type: input
+    id: tools
+    attributes:
+      label: Assistive technology and settings
+      description: Screen reader, magnifier, keyboard only, high contrast, large text, app scale, ...
+      placeholder: "NVDA 2025.3 / keyboard only / Windows text size 150%"
+  - type: input
+    id: version
+    attributes:
+      label: ProxyDock version and operating system
+      placeholder: "3.13.2 on Windows 11"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What would help
+      description: Optional

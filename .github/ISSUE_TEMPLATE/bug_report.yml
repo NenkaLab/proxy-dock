@@ -1,0 +1,86 @@
+name: Bug report
+description: Something does not work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. For a **security problem**, do not use this form:
+        [report it privately](https://github.com/NenkaLab/proxy-dock/security/advisories/new) instead.
+
+        **Remove server addresses, passwords, keys and share links** from anything you paste below.
+  - type: input
+    id: version
+    attributes:
+      label: ProxyDock version
+      description: Settings → ProxyDock → About, or `proxydock --version`
+      placeholder: "3.13.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple Silicon)
+        - Linux (x64)
+    validations:
+      required: true
+  - type: input
+    id: os-details
+    attributes:
+      label: System details
+      description: OS version or distribution, desktop (GNOME, KDE, ...), X11 or Wayland on Linux
+      placeholder: "Windows 11 24H2 / Ubuntu 24.04, GNOME, Wayland"
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Installer (setup.exe / dmg)
+        - Portable (zip / tar.gz / AppImage)
+        - Built from source
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The blocks and cards involved (inbound → outbound, protocols), and what you clicked
+      placeholder: |
+        1. Make a SOCKS5 inbound linked to a Hysteria2 outbound
+        2. Turn the card on
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant lines from the Logs page (copy only the lines around the problem)
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, other apps that hold the network (VPN, TUN, firewall), whether it worked in an earlier version
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I am on the latest release, or the problem is still there in it
+          required: true
+        - label: I searched the open issues and did not find this one
+          required: true
+        - label: I removed server addresses, passwords and keys from what I pasted
+          required: true

@@ -1,0 +1,46 @@
+name: Feature request
+description: An idea for something new, or a change to something that exists
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ProxyDock is made for its author's own use and shared as is, so not every idea will be taken up,
+        but every one is read.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The situation and what gets in the way today
+      placeholder: "When I switch between home and office Wi-Fi, I have to ..."
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: How it could work in ProxyDock (a block, a setting, a routine, a page, ...)
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you tried instead
+      description: Workarounds, or how other apps do it
+  - type: dropdown
+    id: os
+    attributes:
+      label: Systems it matters on
+      multiple: true
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - All
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the open issues and did not find this one
+          required: true

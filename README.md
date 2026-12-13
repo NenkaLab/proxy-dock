@@ -100,7 +100,8 @@ release: [TESTING.md](TESTING.md).
 If you fixed or improved something - a bug, a platform not tried yet (macOS, Linux), a translation - please send a
 pull request. Write it yourself or with an AI tool, either is fine, but check it before you send it: build it,
 run the tests (`cargo test --workspace` in `native/`) and try the change in the app, on a real machine where it
-matters. Say in the pull request what you checked and how.
+matters. Say in the pull request what you checked and how. More in [CONTRIBUTING.md](CONTRIBUTING.md); security
+problems: [SECURITY.md](SECURITY.md); accessibility: [ACCESSIBILITY.md](ACCESSIBILITY.md).
 
 ## License
 
