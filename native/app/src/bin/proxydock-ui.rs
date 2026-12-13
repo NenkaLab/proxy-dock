@@ -1127,9 +1127,13 @@ fn jump(app: &App, page: i32) {
 }
 
 fn go_back(app: &App) {
-    // back in the editor = cancel
+    // back in the editor = cancel, unless it has unsaved changes (then its bar shakes)
     if app.get_page() == EDITOR_PAGE {
-        app.invoke_form_cancel();
+        if app.get_form_dirty() {
+            app.invoke_shake_bar();
+        } else {
+            app.invoke_form_cancel();
+        }
         return;
     }
     let Some(page) = HISTORY.with(|h| h.borrow_mut().back.pop()) else { return };
@@ -2163,6 +2167,19 @@ struct Editor {
     kinds: HashMap<String, String>,
     /// a row's buttons' actions (an item's, or the buttons drawn on a field's row)
     actions: HashMap<String, Vec<String>>,
+    /// each field's value as the form came (as the window reports it: "true", a choice's index, the text)
+    shown: HashMap<String, String>,
+    /// the fields typed into since the form came that now differ from it
+    edited: std::collections::HashSet<String>,
+    /// the core's draft differs from the block as it was opened
+    core_dirty: bool,
+}
+
+impl Editor {
+    /// unsaved changes: in the core's draft, or typed here and not sent yet
+    fn dirty(&self) -> bool {
+        self.core_dirty || !self.edited.is_empty()
+    }
 }
 
 thread_local! {
@@ -2177,6 +2194,8 @@ fn field_rows(fields: &[Value]) -> Vec<FieldRow> {
         e.rerender.clear();
         e.kinds.clear();
         e.actions.clear();
+        e.shown.clear();
+        e.edited.clear();
         fields
             .iter()
             .map(|f| {
@@ -2228,6 +2247,12 @@ fn field_rows(fields: &[Value]) -> Vec<FieldRow> {
                     e.actions.insert(key.clone(), opts.iter().map(|(v, _)| v.clone()).collect());
                 }
                 e.kinds.insert(key.clone(), kind.clone());
+                let shown = match kind.as_str() {
+                    "bool" => (value == &json!(true)).to_string(),
+                    "choice" => index.to_string(),
+                    _ => text.clone(),
+                };
+                e.shown.insert(key.clone(), shown);
                 FieldRow {
                     key: key.into(),
                     label: f["label"].as_str().unwrap_or("").into(),
@@ -3823,6 +3848,8 @@ fn labels(app: &App) {
         u.set_select_all(tr("Select all").into());
         u.set_show_way(tr("Show its way on the canvas").into());
         u.set_unapplied(tr("Apply or undo the changes first").into());
+        u.set_unsaved(tr("This block has unsaved changes").into());
+        u.set_unsaved_leave(tr("Save or cancel the changes first").into());
         u.set_vm_in_use(tr("Stop the cards that use this direct line first").into());
         u.set_backup(tr("Backup").into());
         u.set_backup_save(tr("Back up the settings").into());
@@ -5248,7 +5275,7 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
-        let send = send.clone();
+        let (send, weak) = (send.clone(), app.as_weak());
         app.on_field_changed(move |key, value| {
             let msg = EDITOR.with(|e| {
                 let mut e = e.borrow_mut();
@@ -5262,10 +5289,20 @@ fn main() -> Result<(), slint::PlatformError> {
                     _ => json!(value.as_str()),
                 };
                 e.values.insert(key.clone(), v);
+                if e.shown.get(&key).is_some_and(|s| *s == value.as_str()) {
+                    e.edited.remove(&key);
+                } else {
+                    e.edited.insert(key.clone());
+                }
                 // the visible fields depend on this one: ask for the form again
-                e.rerender.contains(&key).then(|| json!({"cmd": "edit_preview", "id": e.id, "values": e.values}))
+                let msg =
+                    e.rerender.contains(&key).then(|| json!({"cmd": "edit_preview", "id": e.id, "values": e.values}));
+                (msg, e.dirty())
             });
-            if let Some(m) = msg {
+            if let Some(a) = weak.upgrade() {
+                a.set_form_dirty(msg.1);
+            }
+            if let Some(m) = msg.0 {
                 send(m);
             }
         });
@@ -5390,6 +5427,8 @@ fn main() -> Result<(), slint::PlatformError> {
         });
         let send_c = send.clone();
         let weak = app.as_weak();
+        let send_l = send.clone();
+        app.on_form_leave(move || send_l(json!({"cmd": "edit_close"})));
         app.on_form_cancel(move || {
             send_c(json!({"cmd": "edit_close"}));
             if let Some(a) = weak.upgrade() {
@@ -6263,8 +6302,10 @@ fn main() -> Result<(), slint::PlatformError> {
                                     }
                                     // the core's draft has every value typed so far
                                     e.values.clear();
+                                    e.core_dirty = v["dirty"] == json!(true);
                                 });
                                 let rows = field_rows(v["fields"].as_array().map(Vec::as_slice).unwrap_or(&[]));
+                                app.set_form_dirty(EDITOR.with(|e| e.borrow().dirty()));
                                 app.set_form_fields(ModelRc::new(VecModel::from(rows)));
                                 app.set_form_title(v["title"].as_str().unwrap_or("").into());
                                 app.set_form_errors(ModelRc::default());
@@ -6313,7 +6354,15 @@ fn main() -> Result<(), slint::PlatformError> {
                             // the tray's status panel opened this window on a page (it is in front already)
                             "go" => {
                                 let page = v["page"].as_i64().unwrap_or(0) as i32;
-                                jump(&app, if page == 0 { 10 } else { page });
+                                // (the editor keeps its unsaved changes: its bar shakes instead)
+                                if app.get_page() == EDITOR_PAGE && app.get_form_dirty() {
+                                    app.invoke_shake_bar();
+                                } else {
+                                    if app.get_page() == EDITOR_PAGE {
+                                        app.invoke_form_leave();
+                                    }
+                                    jump(&app, if page == 0 { 10 } else { page });
+                                }
                             }
                             // the tray's "Close window", or "Restart now": keep the place, end this process only
                             "close_window" => {

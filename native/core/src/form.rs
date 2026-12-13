@@ -2830,6 +2830,43 @@ mod tests {
         pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()
     }
 
+    /// The editor has unsaved changes while its draft differs from the block as it was opened: the opened draft must
+    /// come back the same from a preview with no values, or with every field's value as the window sends it.
+    #[test]
+    fn opened_draft_is_unchanged() {
+        let g = g();
+        let glob = crate::config::validate_global(&json!({}));
+        for (kind, id) in [
+            ("inbound", "a"),
+            ("outbound", "d"),
+            ("outbound", "v"),
+            ("outbound", "grp"),
+            ("router", "r"),
+            ("relay", "rl"),
+        ] {
+            let mut n = node(&g, id);
+            on_open(kind, &mut n);
+            let base = apply(kind, &n, &Map::new());
+            assert_eq!(apply(kind, &base, &Map::new()), base, "{id}: empty preview");
+            let sent: Map<String, Value> = form(&g, &glob, kind, &base)
+                .into_iter()
+                .filter(|f| {
+                    matches!(f.kind, Kind::Text | Kind::Secret | Kind::Int { .. } | Kind::Bool | Kind::Choice(_))
+                })
+                .map(|f| {
+                    let v = match (&f.kind, &f.value) {
+                        (Kind::Bool, v) => json!(v == &json!(true)),
+                        (_, Value::String(t)) => json!(t),
+                        (_, Value::Null) => json!(""),
+                        (_, other) => json!(other.to_string()),
+                    };
+                    (f.key, v)
+                })
+                .collect();
+            assert_eq!(apply(kind, &base, &sent), base, "{id}: every field as shown");
+        }
+    }
+
     #[test]
     fn cards_targets_and_overrides() {
         let g = g();

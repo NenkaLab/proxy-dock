@@ -2015,5 +2015,7 @@
  "no day is picked": "kein Tag ist gewählt",
  "a network name is empty": "ein Netzwerkname ist leer",
  "a group of conditions is empty": "eine Bedingungsgruppe ist leer",
- "Days of the week": "Wochentage"
+ "Days of the week": "Wochentage",
+ "This block has unsaved changes": "Dieser Block hat ungespeicherte Änderungen",
+ "Save or cancel the changes first": "Erst speichern oder abbrechen"
 }

@@ -315,6 +315,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         can_save: false,
         tooltip: String::new(),
         drafts: HashMap::new(),
+        draft_base: HashMap::new(),
         flow_last: HashMap::new(),
         flow_sent: vec![],
         busy: std::collections::HashSet::new(),
@@ -433,6 +434,8 @@ struct Controller {
     tooltip: String,
     /// the block each window is editing: (kind, draft)
     drafts: HashMap<u64, (&'static str, Value)>,
+    /// each window's draft as it was opened: the editor has unsaved changes while the draft differs
+    draft_base: HashMap<u64, Value>,
     /// per way (card, exit block, by a rule): up bytes, down bytes and connections opened, at the last tick (for the
     /// per-link rates)
     flow_last: HashMap<crate::canvas::Way, [f64; 3]>,
@@ -2707,6 +2710,7 @@ impl Controller {
                 else {
                     return;
                 };
+                self.draft_base.insert(client, row.clone());
                 self.drafts.insert(client, ("group", row));
                 self.probe_text.remove(&client);
                 self.send_form(client);
@@ -2728,6 +2732,9 @@ impl Controller {
         }
         let Some((kind, draft)) = self.drafts.get(&client).cloned() else { return };
         let mut node = form::apply(kind, &draft, &values);
+        if cmd == "edit_open" {
+            self.draft_base.insert(client, node.clone());
+        }
         let id = node["id"].as_str().unwrap_or("").to_string();
         // a card picked that has no default route (e.g. a Hyper-V / VMware switch): only its own network is reachable
         let iface = node["outbound"]["interface"].as_str().unwrap_or("").to_string();
@@ -2789,6 +2796,7 @@ impl Controller {
         }
         self.graph = form::with_node(&self.graph, kind, &node);
         self.drafts.remove(&client);
+        self.draft_base.remove(&client);
         let name = node["name"].as_str().unwrap_or("").to_string();
         self.app_log(Level::Setting, &tr("Saved proxy '{name}'").replace("{name}", &name));
         self.graph_changed();
@@ -2838,7 +2846,8 @@ impl Controller {
         } else {
             graph::find(&self.graph, &id).and_then(|(_, n)| n["name"].as_str().map(String::from)).unwrap_or_default()
         };
-        let msg = json!({"ev": "form", "id": id, "kind": kind, "title": title, "fields": fields});
+        let dirty = self.draft_base.get(&client).is_some_and(|base| *base != node);
+        let msg = json!({"ev": "form", "id": id, "kind": kind, "title": title, "fields": fields, "dirty": dirty});
         self.send_to(client, &msg);
     }
 
@@ -4175,6 +4184,7 @@ impl Controller {
             "edit_open" | "edit_preview" | "edit_action" | "edit_save" => self.editor(n, cmd, v),
             "edit_close" => {
                 self.drafts.remove(&n);
+                self.draft_base.remove(&n);
             }
             _ => {}
         }

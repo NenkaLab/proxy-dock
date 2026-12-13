@@ -1832,5 +1832,7 @@
  "no day is picked": "曜日が選ばれていません",
  "a network name is empty": "ネットワーク名が空です",
  "a group of conditions is empty": "条件グループが空です",
- "Days of the week": "曜日"
+ "Days of the week": "曜日",
+ "This block has unsaved changes": "このブロックに保存していない変更があります",
+ "Save or cancel the changes first": "先に保存するかキャンセルしてください"
 }

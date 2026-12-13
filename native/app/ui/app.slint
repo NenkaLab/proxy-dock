@@ -1407,6 +1407,8 @@ export global UiText {
     in property <string> select-all: "Select all";
     in property <string> show-way: "Show its way on the canvas";
     in property <string> unapplied: "Apply or undo the changes first";
+    in property <string> unsaved: "This block has unsaved changes";
+    in property <string> unsaved-leave: "Save or cancel the changes first";
     callback do-backup();
     callback do-restore();
 }
@@ -2546,11 +2548,7 @@ component PageActions inherits HorizontalLayout {
     in property <bool> icon-only;
     in property <bool> has-cards;
     in property <string> t-stop-all;
-    in property <string> t-cancel;
-    in property <string> t-save;
     callback stop-all();
-    callback cancel();
-    callback save();
     in property <string> t-new-proxy;
     in property <string> t-new-outbound;
     callback add(string, string);
@@ -2634,19 +2632,6 @@ component PageActions inherits HorizontalLayout {
         icon: @image-url("icons/add.svg");
         primary: true;
         clicked => { proxy-menu.show({ x: self.absolute-position.x - proxy-menu.absolute-position.x + self.width - 420px, y: self.absolute-position.y - proxy-menu.absolute-position.y + self.height + 4px }); }
-    }
-    if root.page == 3: AppButton {
-        text: root.t-cancel;
-        icon: root.icon-only ? @image-url("icons/close.svg") : @image-url("");
-        icon-only: root.icon-only;
-        clicked => { root.cancel(); }
-    }
-    if root.page == 3: AppButton {
-        text: root.t-save;
-        icon: root.icon-only ? @image-url("icons/save.svg") : @image-url("");
-        icon-only: root.icon-only;
-        primary: true;
-        clicked => { root.save(); }
     }
     if root.page == 5: AppComboBox {
         width: root.icon-only ? 200px : 240px;
@@ -7571,6 +7556,10 @@ export component App inherits Window {
     // text to read or copy (a WireGuard device's config)
     in property <string> t-close: "Close";
     callback form-cancel();
+    // the editor left another way (the rail, the tray): its draft is dropped
+    callback form-leave();
+    // the editor's draft differs from the saved block
+    in property <bool> form-dirty;
     callback delete-selected();
     in property <string> t-no-graph: "";
     callback link-requested <=> editor.link-requested;
@@ -7783,14 +7772,22 @@ export component App inherits Window {
         running: root.bar-shake > 0;
         triggered => { root.bar-shake -= 1; }
     }
-    // a page of the rail (the rail, Alt+1..9): not while the settings have changes to apply or undo
+    // (also the window's back button and the tray, in the editor with unsaved changes)
+    public function shake-bar() {
+        root.bar-shake = 25;
+    }
+    // a page of the rail (the rail, Alt+1..9): not while the settings have changes to apply or undo, nor
+    // while the editor has unsaved changes
     function go(p: int) {
         if p == root.page {
             return;
         }
-        if root.page == 4 && Settings.dirty {
-            root.bar-shake = 25;
+        if (root.page == 4 && Settings.dirty) || (root.page == 3 && root.form-dirty) {
+            root.shake-bar();
             return;
+        }
+        if root.page == 3 {
+            root.form-leave();
         }
         root.page = p;
     }
@@ -8014,11 +8011,7 @@ export component App inherits Window {
                         page: root.page;
                         has-cards: root.cards.length > 0;
                         t-stop-all: root.t-stop-all;
-                        t-cancel: root.t-cancel;
-                        t-save: root.t-save;
                         stop-all => { root.stop-all(); }
-                        cancel => { root.form-cancel(); }
-                        save => { root.form-save(); }
                         t-new-proxy: root.t-new-proxy;
                         t-new-outbound: root.t-new-outbound;
                         add(what, t) => { root.list-add(what, t); }
@@ -8715,7 +8708,8 @@ export component App inherits Window {
                             form-scroll := ScrollView {
                                 VerticalLayout {
                                     padding-right: 16px;
-                                    padding-bottom: 24px;
+                                    // (room for the bar over the bottom)
+                                    padding-bottom: 96px;
                                     for f in root.form-fields: FormRow {
                                         f: f;
                                         visible: f.visible;
@@ -8885,8 +8879,9 @@ export component App inherits Window {
                             }
                         }
                     }
-                    // the apply bar: only while a setting differs from the saved one
-                    if root.page == 4 && Settings.dirty: Rectangle {
+                    // the apply bar: settings, only while a setting differs from the saved one; the editor, always
+                    // (its words only while it has unsaved changes)
+                    if (root.page == 4 && Settings.dirty) || root.page == 3: apply-bar := Rectangle {
                         x: (parent.width - self.width) / 2 + root.bar-dx;
                         y: parent.height - self.height - 4px;
                         width: min(parent.width - 16px, apply-row.preferred-width);
@@ -8898,16 +8893,19 @@ export component App inherits Window {
                         animate x { duration: 40ms; }
                         animate background, border-color { duration: Motion.fast-effects; }
                         accessible-role: groupbox;
-                        accessible-label: root.bar-shake > 0 ? UiText.unapplied : Settings.text.changed;
+                        property <bool> editor: root.page == 3;
+                        property <string> words: root.bar-shake > 0 ? (self.editor ? UiText.unsaved-leave : UiText.unapplied)
+                            : self.editor ? (root.form-dirty ? UiText.unsaved : "") : Settings.text.changed;
+                        accessible-label: self.words;
                         drop-shadow-blur: 12px;
                         drop-shadow-offset-y: 3px;
                         drop-shadow-color: #00000048;
                         apply-row := HorizontalLayout {
                             padding: 8px;
-                            padding-left: 24px;
+                            padding-left: apply-bar.words == "" ? 8px : 24px;
                             spacing: 8px;
-                            Text {
-                                text: root.bar-shake > 0 ? UiText.unapplied : Settings.text.changed;
+                            if apply-bar.words != "": Text {
+                                text: apply-bar.words;
                                 font-size: Type.body-medium;
                                 font-weight: 600;
                                 color: root.bar-shake > 0 ? M3.on-error-container : M3.on-surface;
@@ -8915,17 +8913,28 @@ export component App inherits Window {
                                 overflow: elide;
                                 horizontal-stretch: 1;
                             }
-                            Rectangle { width: 8px; }
-                            ToolbarButton {
+                            if apply-bar.words != "": Rectangle { width: 8px; }
+                            if !apply-bar.editor: ToolbarButton {
                                 text: Settings.text.revert;
                                 icon: @image-url("icons/undo.svg");
                                 clicked => { Settings.revert(); }
                             }
-                            ToolbarButton {
+                            if !apply-bar.editor: ToolbarButton {
                                 text: Settings.text.apply;
                                 icon: @image-url("icons/save.svg");
                                 filled: true;
                                 clicked => { Settings.apply(); }
+                            }
+                            if apply-bar.editor: ToolbarButton {
+                                text: root.t-cancel;
+                                icon: @image-url("icons/close.svg");
+                                clicked => { root.form-cancel(); }
+                            }
+                            if apply-bar.editor: ToolbarButton {
+                                text: root.t-save;
+                                icon: @image-url("icons/save.svg");
+                                filled: true;
+                                clicked => { root.form-save(); }
                             }
                         }
                     }
@@ -9248,11 +9257,7 @@ export component App inherits Window {
             page: root.acts-in-content ? -1 : root.page;
             has-cards: root.cards.length > 0;
             t-stop-all: root.t-stop-all;
-            t-cancel: root.t-cancel;
-            t-save: root.t-save;
             stop-all => { root.stop-all(); }
-            cancel => { root.form-cancel(); }
-            save => { root.form-save(); }
             t-new-proxy: root.t-new-proxy;
             t-new-outbound: root.t-new-outbound;
             add(what, t) => { root.list-add(what, t); }

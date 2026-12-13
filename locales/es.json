@@ -1865,5 +1865,7 @@
  "no day is picked": "no se ha elegido ningún día",
  "a network name is empty": "un nombre de red está vacío",
  "a group of conditions is empty": "un grupo de condiciones está vacío",
- "Days of the week": "Días de la semana"
+ "Days of the week": "Días de la semana",
+ "This block has unsaved changes": "Este bloque tiene cambios sin guardar",
+ "Save or cancel the changes first": "Guarda o cancela los cambios primero"
 }

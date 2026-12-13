@@ -1859,5 +1859,7 @@
  "no day is picked": "沒有選擇星期",
  "a network name is empty": "網路名稱為空",
  "a group of conditions is empty": "條件群組為空",
- "Days of the week": "星期"
+ "Days of the week": "星期",
+ "This block has unsaved changes": "此區塊有未儲存的變更",
+ "Save or cancel the changes first": "請先儲存或取消變更"
 }

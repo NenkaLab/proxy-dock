@@ -1703,5 +1703,7 @@
  "no day is picked": "没有选择星期",
  "a network name is empty": "网络名称为空",
  "a group of conditions is empty": "条件组为空",
- "Days of the week": "星期"
+ "Days of the week": "星期",
+ "This block has unsaved changes": "此区块有未保存的更改",
+ "Save or cancel the changes first": "请先保存或取消更改"
 }
