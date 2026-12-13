@@ -49,8 +49,8 @@ file with a `.sha256` (the same names as the 2.x packages):
 | macOS | `dist/rust/ProxyDock.app` | `ProxyDock-<version>-macos-<arch>.zip`, `.dmg` (hdiutil) |
 
 `--no-installer` skips the installer / AppImage / disk image. The version is `native/Cargo.toml`'s. Linux needs the
-window's and the tray's libraries to build (Debian / Ubuntu: `pkg-config libfontconfig1-dev libfreetype-dev
-libxkbcommon-dev libwayland-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev`).
+window's libraries to build (Debian / Ubuntu: `pkg-config libfontconfig1-dev libfreetype-dev libxkbcommon-dev
+libwayland-dev`); the tray needs none (a StatusNotifierItem over D-Bus, written in Rust).
 
 The Windows installer installs for the current user (no administrator needed), over a 2.x install, and keeps the
 settings in `%APPDATA%\ProxyDock`.

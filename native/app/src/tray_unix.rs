@@ -1,6 +1,9 @@
-// The tray on Linux and macOS: tao's event loop (GTK / Cocoa underneath, which the tray icon needs), the
-// system's own menu (muda) made from the same entries as the Windows menu and made again as things change,
-// one copy per user (a lock file; a second start asks the first through a local socket to show its window).
+// The tray on Linux and macOS, with the system's own menu made from the same entries as the Windows menu and made
+// again as things change, and one copy per user (a lock file; a second start asks the first through a local socket
+// to show its window).
+// - macOS: tao's event loop (Cocoa underneath, which the tray icon needs) and tray-icon's menu (muda).
+// - Linux: a StatusNotifierItem over D-Bus (ksni, pure Rust: no GTK, so no glib) and a plain loop on this thread.
+//   Left click opens the window. GNOME shows it only with the AppIndicator extension (as it did with GTK).
 
 use super::{CORE, Entry, menu_entries, open_ui, quit, restart};
 use proxydock::controller;
@@ -9,9 +12,13 @@ use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
+#[cfg(target_os = "macos")]
 use tao::event::{Event, StartCause};
+#[cfg(target_os = "macos")]
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
+#[cfg(target_os = "macos")]
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+#[cfg(target_os = "macos")]
 use tray_icon::{Icon, TrayIconBuilder};
 
 /// what other threads ask the tray's (main) thread to do
@@ -29,11 +36,17 @@ pub enum Ask {
 /// what a menu entry does (by its id)
 type Pick = Box<dyn Fn(u32)>;
 
+#[cfg(target_os = "macos")]
 static PROXY: OnceLock<Mutex<EventLoopProxy<Ask>>> = OnceLock::new();
+#[cfg(not(target_os = "macos"))]
+static PROXY: OnceLock<Mutex<std::sync::mpsc::Sender<Ask>>> = OnceLock::new();
 
 pub fn ask(a: Ask) {
     if let Some(p) = PROXY.get() {
+        #[cfg(target_os = "macos")]
         let _ = p.lock().unwrap().send_event(a);
+        #[cfg(not(target_os = "macos"))]
+        let _ = p.lock().unwrap().send(a);
     }
 }
 
@@ -97,6 +110,7 @@ pub fn notify(text: &str) {
 }
 
 /// the system menu from the entries: items, check items for choices, headers as disabled items
+#[cfg(target_os = "macos")]
 fn build_menu(entries: &[Entry]) -> Menu {
     let menu = Menu::new();
     for e in entries {
@@ -112,22 +126,25 @@ fn build_menu(entries: &[Entry]) -> Menu {
     menu
 }
 
-pub fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
-    let event_loop = EventLoopBuilder::<Ask>::with_user_event().build();
-    let _ = PROXY.set(Mutex::new(event_loop.create_proxy()));
-    let hooks = controller::Hooks {
+/// the hooks the controller calls (from any thread): all go through `ask`
+fn hooks() -> controller::Hooks {
+    controller::Hooks {
         notify: std::sync::Arc::new(|text: &str| notify(text)),
         quit: std::sync::Arc::new(|| ask(Ask::Quit)),
         restart: std::sync::Arc::new(|app: bool| ask(Ask::Restart(!app))),
         tooltip: std::sync::Arc::new(|text: &str| ask(Ask::Tooltip(text.to_string()))),
         open: std::sync::Arc::new(|page: u32| ask(Ask::Show(page))),
         hotkeys: std::sync::Arc::new(|| ask(Ask::Hotkeys)),
-    };
-    let core = match controller::spawn_with(proxydock_core::paths::config_path(), hooks) {
+    }
+}
+
+/// start the controller (the cards) and listen for a second start; false when the settings could not be read
+fn start_core(note: Option<String>) -> bool {
+    let core = match controller::spawn_with(proxydock_core::paths::config_path(), hooks()) {
         Ok(h) => h,
         Err(e) => {
             eprintln!("ProxyDock: {e}");
-            return;
+            return false;
         }
     };
     if let Some(n) = note {
@@ -135,6 +152,26 @@ pub fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
     }
     let _ = CORE.set(core);
     listen_for_second_start();
+    true
+}
+
+/// the window at start, and the notice that says what runs (started by the user, not at login with --hidden:
+/// Python `show_start_notice`)
+fn show_at_start(page: Option<u32>) {
+    if let Some(page) = page {
+        open_ui(page);
+        let auto = CORE.get().map_or(0, |c| c.cards().iter().filter(|c| c.autostart).count());
+        notify(&proxydock_core::i18n::tr("Running · {len} autostart proxies").replace("{len}", &auto.to_string()));
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn run_tray(show_at_start_page: Option<u32>, note: Option<String>) {
+    let event_loop = EventLoopBuilder::<Ask>::with_user_event().build();
+    let _ = PROXY.set(Mutex::new(event_loop.create_proxy()));
+    if !start_core(note) {
+        return;
+    }
     MenuEvent::set_event_handler(Some(|e: MenuEvent| {
         if let Ok(id) = e.id.0.parse::<u32>() {
             ask(Ask::Menu(id));
@@ -163,15 +200,7 @@ pub fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
                     Ok(t) => tray = Some(t),
                     Err(e) => eprintln!("ProxyDock: no tray icon ({e})"),
                 }
-                if let Some(page) = show_at_start {
-                    open_ui(page);
-                    // started by the user (not at login with --hidden): say what runs (Python `show_start_notice`)
-                    let auto = CORE.get().map_or(0, |c| c.cards().iter().filter(|c| c.autostart).count());
-                    notify(
-                        &proxydock_core::i18n::tr("Running · {len} autostart proxies")
-                            .replace("{len}", &auto.to_string()),
-                    );
-                }
+                show_at_start(show_at_start_page);
             }
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => remake = true,
             Event::UserEvent(Ask::Quit) => quit(),
@@ -206,4 +235,137 @@ pub fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
             *flow = ControlFlow::WaitUntil(next_menu);
         }
     });
+}
+
+/// The Linux tray: what the StatusNotifierItem shows (its own D-Bus thread reads it; clicks come back through `ask`)
+#[cfg(target_os = "linux")]
+struct SniTray {
+    entries: Vec<Entry>,
+    tooltip: String,
+    icon: Vec<ksni::Icon>,
+}
+
+#[cfg(target_os = "linux")]
+impl ksni::Tray for SniTray {
+    fn id(&self) -> String {
+        "proxydock".into()
+    }
+    fn title(&self) -> String {
+        "ProxyDock".into()
+    }
+    fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+        self.icon.clone()
+    }
+    fn tool_tip(&self) -> ksni::ToolTip {
+        ksni::ToolTip { title: self.tooltip.clone(), ..Default::default() }
+    }
+    fn activate(&mut self, _x: i32, _y: i32) {
+        ask(Ask::Show(0));
+    }
+    fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+        use ksni::menu::{CheckmarkItem, StandardItem};
+        // (a lone "_" marks the next letter as the access key: card names keep theirs)
+        let text = |s: &str| s.replace('_', "__");
+        self.entries
+            .iter()
+            .map(|e| match e {
+                Entry::Item { label, id } => {
+                    let id = *id;
+                    StandardItem {
+                        label: text(label),
+                        activate: Box::new(move |_: &mut Self| ask(Ask::Menu(id))),
+                        ..Default::default()
+                    }
+                    .into()
+                }
+                Entry::Choice { label, id, on } => {
+                    let id = *id;
+                    CheckmarkItem {
+                        label: text(label),
+                        checked: *on,
+                        activate: Box::new(move |_: &mut Self| ask(Ask::Menu(id))),
+                        ..Default::default()
+                    }
+                    .into()
+                }
+                Entry::Header { label } => {
+                    StandardItem { label: text(label), enabled: false, ..Default::default() }.into()
+                }
+                Entry::Divider => ksni::MenuItem::Separator,
+            })
+            .collect()
+    }
+}
+
+/// the app icon for the tray: ARGB32, big-endian (the icon is RGBA)
+#[cfg(target_os = "linux")]
+fn sni_icon(size: u32) -> ksni::Icon {
+    let rgba = proxydock::icon::rgba(size);
+    let data = rgba.as_chunks::<4>().0.iter().flat_map(|&[r, g, b, a]| [a, r, g, b]).collect();
+    ksni::Icon { width: size as i32, height: size as i32, data }
+}
+
+#[cfg(target_os = "linux")]
+pub fn run_tray(show_at_start_page: Option<u32>, note: Option<String>) {
+    use ksni::blocking::TrayMethods;
+    use std::sync::mpsc::RecvTimeoutError;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = PROXY.set(Mutex::new(tx));
+    if !start_core(note) {
+        return;
+    }
+    let (entries, pick) = menu_entries();
+    PICK.with(|p| *p.borrow_mut() = Some(pick));
+    SHOWN.with(|s| *s.borrow_mut() = entries.clone());
+    let tray = SniTray { entries, tooltip: "ProxyDock".into(), icon: vec![sni_icon(32), sni_icon(64)] };
+    // (at login the panel may come up after ProxyDock: the icon then shows when it does)
+    let handle = match tray.assume_sni_available(true).spawn() {
+        Ok(h) => Some(h),
+        Err(e) => {
+            eprintln!("ProxyDock: no tray icon ({e})");
+            None
+        }
+    };
+    super::hotkeys::apply();
+    show_at_start(show_at_start_page);
+
+    let mut next_menu = Instant::now() + Duration::from_secs(1);
+    loop {
+        // the menu follows the cards (a second at most behind them)
+        let mut remake = false;
+        match rx.recv_timeout(next_menu.saturating_duration_since(Instant::now())) {
+            Ok(Ask::Quit) => quit(),
+            Ok(Ask::Exit) | Err(RecvTimeoutError::Disconnected) => break,
+            Ok(Ask::Show(page)) => open_ui(page),
+            Ok(Ask::Restart(ui_only)) => restart(ui_only),
+            Ok(Ask::Hotkeys) => super::hotkeys::apply(),
+            Ok(Ask::Tooltip(text)) => {
+                if let Some(h) = handle.as_ref() {
+                    h.update(|t: &mut SniTray| t.tooltip = text);
+                }
+                remake = true;
+            }
+            Ok(Ask::Menu(id)) => {
+                PICK.with(|p| {
+                    if let Some(pick) = p.borrow().as_ref() {
+                        pick(id);
+                    }
+                });
+                remake = true;
+            }
+            Err(RecvTimeoutError::Timeout) => remake = true,
+        }
+        if remake {
+            let (entries, pick) = menu_entries();
+            PICK.with(|p| *p.borrow_mut() = Some(pick));
+            if SHOWN.with(|s| *s.borrow() != entries) {
+                if let Some(h) = handle.as_ref() {
+                    let e = entries.clone();
+                    h.update(move |t: &mut SniTray| t.entries = e);
+                }
+                SHOWN.with(|s| *s.borrow_mut() = entries);
+            }
+            next_menu = Instant::now() + Duration::from_secs(1);
+        }
+    }
 }

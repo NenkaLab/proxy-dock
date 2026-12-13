@@ -7,7 +7,7 @@ set -e
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends pkg-config python3 libfontconfig1-dev libfreetype-dev \
-    libxkbcommon-dev libwayland-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev >/dev/null
+    libxkbcommon-dev libwayland-dev >/dev/null
 cd /src
 python3 tools/fetch_singbox.py
 # (a build folder outside the repository: the engines next to it, where the app and the TUN helper look)

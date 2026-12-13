@@ -30,13 +30,13 @@ raw-window-handle = "0.6"
 slint-node-editor = "2.0.0"
 # QR codes of client links and WireGuard device configs (the window draws the modules itself)
 qrcode = { version = "0.15", default-features = false }
-# the tray only
-tray-icon = "0.26"
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 # the tray only: global hotkeys (Settings > Hotkeys)
 global-hotkey = "0.11"
 
 [target.'cfg(windows)'.dependencies]
+# the tray icon (Windows and macOS; Linux uses ksni)
+tray-icon = "0.26"
 # the tray menu's text (menu.rs: Windows draws its own menu)
 ab_glyph = "0.2"
 windows-sys = { version = "0.61", features = [
@@ -47,9 +47,14 @@ windows-sys = { version = "0.61", features = [
     "Win32_Security_Authorization", "Win32_System_Com",
 ] }
 
-# Linux / macOS: the tray's event loop (GTK / Cocoa underneath)
-[target.'cfg(not(windows))'.dependencies]
+# macOS: the tray icon and its event loop (Cocoa underneath)
+[target.'cfg(target_os = "macos")'.dependencies]
+tray-icon = "0.26"
 tao = "0.34"
+
+# Linux: the tray as a StatusNotifierItem over D-Bus (pure Rust: no GTK, so no glib)
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
 
 [build-dependencies]
 slint-build = { version = "1.19", features = ["experimental-module-builds"] }

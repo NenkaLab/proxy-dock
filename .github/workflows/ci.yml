@@ -47,13 +47,13 @@ jobs:
         with:
           python-version: "3.14"
 
-      # Linux: the window (fontconfig, xkbcommon) and the tray icon (GTK, AppIndicator, xdo)
+      # Linux: the window (fontconfig, xkbcommon, wayland); the tray needs none (ksni: D-Bus in Rust)
       - name: System packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libfontconfig1-dev libfreetype-dev \
-            libxkbcommon-dev libwayland-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev
+            libxkbcommon-dev libwayland-dev
 
       # (rustup installs the toolchain and components native/rust-toolchain.toml names)
       - uses: Swatinem/rust-cache@v2
