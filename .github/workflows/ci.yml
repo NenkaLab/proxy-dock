@@ -14,6 +14,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# the token only reads (the checkout, and the engine downloads' release API calls); caches and artifacts use the
+# runner's own token, not this one
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: never
   PYTHONIOENCODING: utf-8
