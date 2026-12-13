@@ -406,3 +406,10 @@ PC 全体のネットワークを VPN・TUN・他のアプリが握っていて�
 - `--hidden` はウィンドウなしでトレイに起動、`--logs` はログページを開く、`--version` はバージョンを表示します。
 - 設定は `%APPDATA%\ProxyDock`（Windows）、`~/Library/Application Support/ProxyDock`（macOS）、`~/.config/ProxyDock`（Linux）にあります。環境変数 `PROXYDOCK_HOME` でフォルダを指定すると、ポータブルに使えます。2.x（Python アプリ）の設定もそのまま読みます。
 - macOS と Linux には、ファイアウォールのルールと「管理者として実行」がありません（TUN は開始時にパスワードを求めます）。この 2 つの OS は実機での試験がまだ十分ではありません。
+
+## フィードバックと貢献
+
+- バグやアイデア: [Issue を立ててください](https://github.com/NenkaLab/proxy-dock/issues)。
+- セキュリティの問題: Issue ではなく[非公開で報告](https://github.com/NenkaLab/proxy-dock/security/advisories/new)してください。[セキュリティポリシー](https://github.com/NenkaLab/proxy-dock/blob/main/SECURITY.md)を参照してください。
+- スクリーンリーダー・キーボード・大きな文字で使いにくいところ: [お知らせください](https://github.com/NenkaLab/proxy-dock/issues/new?template=accessibility.yml)。[アクセシビリティ](https://github.com/NenkaLab/proxy-dock/blob/main/ACCESSIBILITY.md)を参照してください。
+- 自分で直したり翻訳したりするには: [コントリビュートガイド](https://github.com/NenkaLab/proxy-dock/blob/main/CONTRIBUTING.md)。

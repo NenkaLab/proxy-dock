@@ -406,3 +406,10 @@ PC 전체 네트워크를 VPN·TUN·다른 앱이 잡고 있어도, 블록의 **
 - `--hidden`은 창 없이 트레이로 시작하고, `--logs`는 로그 페이지로 열며, `--version`은 버전을 보여 줍니다.
 - 설정은 `%APPDATA%\ProxyDock`(Windows), `~/Library/Application Support/ProxyDock`(macOS), `~/.config/ProxyDock`(Linux)에 있습니다. 환경 변수 `PROXYDOCK_HOME`으로 폴더를 지정하면 포터블로 쓸 수 있습니다. 2.x(Python 앱)의 설정도 그대로 읽습니다.
 - macOS와 Linux는 방화벽 규칙과 "관리자 권한으로 실행"이 없습니다(TUN은 시작 때 암호). 두 OS는 실제 기기에서 아직 충분히 시험되지 않았습니다.
+
+## 의견과 기여
+
+- 버그나 아이디어: [이슈를 남겨 주세요](https://github.com/NenkaLab/proxy-dock/issues).
+- 보안 문제: 이슈 대신 [비공개로 제보](https://github.com/NenkaLab/proxy-dock/security/advisories/new)해 주세요. [보안 정책](https://github.com/NenkaLab/proxy-dock/blob/main/SECURITY.md)을 참고하세요.
+- 화면 읽기 프로그램·키보드·큰 글자로 쓰기 어려운 곳: [알려 주세요](https://github.com/NenkaLab/proxy-dock/issues/new?template=accessibility.yml). [접근성 안내](https://github.com/NenkaLab/proxy-dock/blob/main/ACCESSIBILITY.md)를 참고하세요.
+- 직접 고치거나 번역하려면: [기여 안내](https://github.com/NenkaLab/proxy-dock/blob/main/CONTRIBUTING.md).

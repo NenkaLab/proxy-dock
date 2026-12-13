@@ -406,3 +406,10 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 - `--hidden` starts in the tray with no window, `--logs` opens the log page and `--version` shows the version.
 - Settings live in `%APPDATA%\ProxyDock` (Windows), `~/Library/Application Support/ProxyDock` (macOS) or `~/.config/ProxyDock` (Linux). Set the environment variable `PROXYDOCK_HOME` to use another folder (portable use). The settings of 2.x (the Python app) are read as they are.
 - macOS and Linux have no firewall rule and no "Run as administrator" (TUN asks for the password when it starts). Both have not been tried enough on real machines yet.
+
+## Feedback and contributing
+
+- A bug or an idea: [open an issue](https://github.com/NenkaLab/proxy-dock/issues).
+- A security problem: [report it privately](https://github.com/NenkaLab/proxy-dock/security/advisories/new), not in an issue. See the [security policy](https://github.com/NenkaLab/proxy-dock/blob/main/SECURITY.md).
+- Hard to use with a screen reader, the keyboard or large text: [tell us](https://github.com/NenkaLab/proxy-dock/issues/new?template=accessibility.yml). See the [accessibility statement](https://github.com/NenkaLab/proxy-dock/blob/main/ACCESSIBILITY.md).
+- To fix or translate something yourself: the [contributing guide](https://github.com/NenkaLab/proxy-dock/blob/main/CONTRIBUTING.md).

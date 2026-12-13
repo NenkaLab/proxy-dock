@@ -406,3 +406,10 @@ Windows 11 使用自绘的单行标题栏（Windows 10 保留系统标题栏）�
 - `--hidden` 在托盘中无窗口启动，`--logs` 打开日志页，`--version` 显示版本。
 - 设置位于 `%APPDATA%\ProxyDock`（Windows）、`~/Library/Application Support/ProxyDock`（macOS）或 `~/.config/ProxyDock`（Linux）。设置环境变量 `PROXYDOCK_HOME` 可指定其他文件夹（便携使用）。2.x（Python 应用）的设置会原样读取。
 - macOS 和 Linux 没有防火墙规则，也没有「以管理员身份运行」（TUN 在启动时会要求输入密码）。这两个系统在真机上的试验还不够充分。
+
+## 反馈与贡献
+
+- bug 或想法：请[提交 Issue](https://github.com/NenkaLab/proxy-dock/issues)。
+- 安全问题：请不要发 Issue，而是[私下报告](https://github.com/NenkaLab/proxy-dock/security/advisories/new)。参见[安全策略](https://github.com/NenkaLab/proxy-dock/blob/main/SECURITY.md)。
+- 用屏幕阅读器、键盘或大字体时难用的地方：请[告诉我们](https://github.com/NenkaLab/proxy-dock/issues/new?template=accessibility.yml)。参见[无障碍说明](https://github.com/NenkaLab/proxy-dock/blob/main/ACCESSIBILITY.md)。
+- 想自己修复或翻译：请看[贡献指南](https://github.com/NenkaLab/proxy-dock/blob/main/CONTRIBUTING.md)。

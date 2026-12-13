@@ -406,3 +406,10 @@ Même quand un VPN, TUN ou une autre application tient tout le réseau du PC, r�
 - `--hidden` démarre dans la zone de notification sans fenêtre, `--logs` ouvre la page du journal et `--version` affiche la version.
 - Les réglages se trouvent dans `%APPDATA%\ProxyDock` (Windows), `~/Library/Application Support/ProxyDock` (macOS) ou `~/.config/ProxyDock` (Linux). Définissez la variable d'environnement `PROXYDOCK_HOME` pour utiliser un autre dossier (usage portable). Les réglages de la 2.x (l'application Python) sont lus tels quels.
 - macOS et Linux n'ont ni règle de pare-feu ni « Exécuter en tant qu'administrateur » (TUN demande le mot de passe au démarrage). Ni l'un ni l'autre n'ont encore été assez essayés sur de vraies machines.
+
+## Retours et contributions
+
+- Un bug ou une idée : [ouvrez une issue](https://github.com/NenkaLab/proxy-dock/issues).
+- Un problème de sécurité : [signalez-le en privé](https://github.com/NenkaLab/proxy-dock/security/advisories/new), pas dans une issue. Voir la [politique de sécurité](https://github.com/NenkaLab/proxy-dock/blob/main/SECURITY.md).
+- Difficile à utiliser avec un lecteur d'écran, le clavier ou un grand texte : [dites-le-nous](https://github.com/NenkaLab/proxy-dock/issues/new?template=accessibility.yml). Voir la [déclaration d'accessibilité](https://github.com/NenkaLab/proxy-dock/blob/main/ACCESSIBILITY.md).
+- Pour corriger ou traduire vous-même : le [guide de contribution](https://github.com/NenkaLab/proxy-dock/blob/main/CONTRIBUTING.md).
