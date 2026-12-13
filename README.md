@@ -25,7 +25,7 @@ turn each card on or off.
   </picture>
 </p>
 
-Guide: [the wiki](https://github.com/NenkaLab/proxy-dock/wiki) (English, [한국어](https://github.com/NenkaLab/proxy-dock/wiki/Home-ko)).
+Guide: [the wiki](https://github.com/NenkaLab/proxy-dock/wiki) (English, [한국어](https://github.com/NenkaLab/proxy-dock/wiki/ProxyDock-%ED%95%9C%EA%B5%AD%EC%96%B4)).
 
 ## Features
 

@@ -24,7 +24,7 @@
   </picture>
 </p>
 
-사용 안내: [위키](https://github.com/NenkaLab/proxy-dock/wiki/Home-ko) (한국어, [English](https://github.com/NenkaLab/proxy-dock/wiki)).
+사용 안내: [위키](https://github.com/NenkaLab/proxy-dock/wiki/ProxyDock-%ED%95%9C%EA%B5%AD%EC%96%B4) (한국어, [English](https://github.com/NenkaLab/proxy-dock/wiki)).
 
 ## 기능
 
