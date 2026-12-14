@@ -859,7 +859,7 @@ function actions(s){
     `<div class="list">${res.length?`<div class="log">${res.join("")}</div>`:`<div class="row sub">${esc(T.no_results)}</div>`}</div>`}
 // a text the app made in the languages pages showed in: this page's (until the app has it: its own)
 let appLang="";const inLang=t=>typeof t=="string"?t:(t[LANG]||t[appLang]||Object.values(t)[0]||"");
-function logs(s){return `<h2>${esc(T.log)}</h2><div class="list"><div class="log">`+(s.log||[]).slice().reverse().map(l=>`<span class="lv-${esc(l.level)}">${esc(l.time)} ${esc(l.text)}</span>`).join("\n")+`</div></div>`}
+function logs(s){return `<h2>${esc(T.log)}</h2><div class="list"><div class="log">`+(s.log||[]).slice().reverse().map(l=>`<span class="lv-${esc(l.level)}">${esc(l.time)} ${esc(inLang(l.text))}</span>`).join("\n")+`</div></div>`}
 function settings(s){const g=s.settings||{};
   const row=(k,label)=>`<div class="row"><div class="grow name">${esc(label)}</div>${sw(g[k],label,["set",k,g[k]?"off":"on"])}</div>`;
   const rs=(s.routines||[]).map(r=>`<div class="row"><div class="grow"><div class="name">${esc(r.name)}</div>${r.active?`<div class="sub run">${esc(T.running)}</div>`:""}</div>${sw(r.on,r.name,["routine",r.id,r.on?"off":"on"])}</div>`);

@@ -572,6 +572,7 @@ impl Controller {
             message: log::clean(message),
             proxy_id: String::new(),
             proxy_name: String::new(),
+            keys: log::keys_of(level, message),
         };
         self.add_log(e);
     }
@@ -4415,6 +4416,7 @@ impl Controller {
             message: log::clean(message),
             proxy_id: p["id"].as_str().unwrap_or("").into(),
             proxy_name: p["name"].as_str().unwrap_or("").into(),
+            keys: log::keys_of(level, message),
         });
     }
 

@@ -571,6 +571,7 @@ impl Worker {
             message: clean(message),
             proxy_id: pid.into(),
             proxy_name: name.into(),
+            keys: crate::log::keys_of(level, message),
         });
     }
 
@@ -675,6 +676,7 @@ impl Worker {
                         message: clean(m),
                         proxy_id: log_proxy["id"].as_str().unwrap_or("").into(),
                         proxy_name: log_proxy["name"].as_str().unwrap_or("").into(),
+                        keys: crate::log::keys_of(lv, m),
                     })
                 }),
                 died: Arc::new(move |text| {

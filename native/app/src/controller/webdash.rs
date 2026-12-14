@@ -25,9 +25,22 @@ struct WebResult {
     made: HashMap<String, String>,
 }
 
+/// a log line for the page: its message, the strings it was made from and in which language (read again in each
+/// page's language, see `i18n::retranslate`)
+struct WebLog {
+    time: String,
+    level: &'static str,
+    proxy: String,
+    message: String,
+    keys: Vec<String>,
+    from: String,
+    /// by language
+    made: HashMap<String, String>,
+}
+
 #[derive(Default)]
 pub(super) struct WebDash {
-    log: VecDeque<Value>,
+    log: VecDeque<WebLog>,
     results: VecDeque<WebResult>,
     /// the certificate the server uses, and its fingerprint
     cert: Option<CertInfo>,
@@ -70,11 +83,24 @@ impl Controller {
 
     /// a log line for the page
     pub(super) fn web_log(&mut self, e: &Entry) {
-        let text =
-            if e.proxy_name.is_empty() { e.message.clone() } else { format!("[{}] {}", e.proxy_name, e.message) };
-        self.web
-            .log
-            .push_back(json!({"time": e.time.get(11..19).unwrap_or(&e.time), "level": e.level.tag(), "text": text}));
+        self.web.log.push_back(WebLog {
+            time: e.time.get(11..19).unwrap_or(&e.time).to_string(),
+            level: e.level.tag(),
+            proxy: e.proxy_name.clone(),
+            message: e.message.clone(),
+            // (and this thread's: a card's line made on its own thread can hold words made here, "Stopped: {why}")
+            keys: {
+                let mut k = e.keys.clone();
+                for x in log::keys_of(e.level, &e.message) {
+                    if !k.contains(&x) {
+                        k.insert(0, x);
+                    }
+                }
+                k
+            },
+            from: proxydock_core::i18n::current(),
+            made: HashMap::new(),
+        });
         while self.web.log.len() > LOG_LINES {
             self.web.log.pop_front();
         }
@@ -325,6 +351,25 @@ impl Controller {
             let text: serde_json::Map<String, Value> = langs.iter().map(|l| (l.clone(), json!(r.made[l]))).collect();
             results.push(json!({"time": r.time, "ok": r.ok, "text": text}));
         }
+        let mut log = Vec::new();
+        for l in self.web.log.iter_mut() {
+            for lang in &langs {
+                if !l.made.contains_key(lang) {
+                    let t = proxydock_core::i18n::in_language(lang, || {
+                        proxydock_core::i18n::retranslate(&l.message, &l.keys, &l.from)
+                    });
+                    l.made.insert(lang.clone(), t);
+                }
+            }
+            let text: serde_json::Map<String, Value> = langs
+                .iter()
+                .map(|lang| {
+                    let m = &l.made[lang];
+                    (lang.clone(), json!(if l.proxy.is_empty() { m.clone() } else { format!("[{}] {m}", l.proxy) }))
+                })
+                .collect();
+            log.push(json!({"time": l.time, "level": l.level, "text": text}));
+        }
         let state = json!({
             "app": app_lang,
             "app_on": q.app_on,
@@ -337,7 +382,7 @@ impl Controller {
             "routines": routines,
             "settings": {"watch-exits": self.glob["watch_exits"] == json!(true), "sub-serve": self.glob["sub_serve"] == json!(true)},
             "results": results,
-            "log": self.web.log,
+            "log": log,
             "reply": reply,
             "busy": busy,
         });

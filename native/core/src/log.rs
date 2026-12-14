@@ -53,6 +53,14 @@ pub struct Entry {
     pub message: String,
     pub proxy_id: String,
     pub proxy_name: String,
+    /// the source strings the message was made from, for reading it in another language (`i18n::retranslate`)
+    pub keys: Vec<String>,
+}
+
+/// the source strings `message`, made just now on this thread, was made from (none for connection lines: many,
+/// and not translated)
+pub fn keys_of(level: Level, message: &str) -> Vec<String> {
+    if matches!(level, Level::Tcp | Level::Udp) { Vec::new() } else { crate::i18n::recent_for(message) }
 }
 
 /// control characters become spaces (log lines stay one line each)
@@ -453,6 +461,7 @@ mod tests {
             message: m.into(),
             proxy_id: "c".into(),
             proxy_name: "Card".into(),
+            keys: Vec::new(),
         };
         log.write(&entry("2026-12-05 23:59:59", Level::Info, "Started")).unwrap();
         log.write(&entry("2026-12-05 23:59:59", Level::Tcp, "a -> b")).unwrap();

@@ -102,7 +102,14 @@ pub fn tr(text: &str) -> String {
             keys.push(text.to_string());
         }
     });
-    if let Some(t) = OVERRIDE.with(|o| o.borrow().clone()) {
+    RECENT.with(|r| {
+        let mut r = r.borrow_mut();
+        if r.len() >= RECENT_KEYS {
+            r.pop_front();
+        }
+        r.push_back(text.to_string());
+    });
+    if let Some((_, t)) = OVERRIDE.with(|o| o.borrow().clone()) {
         return t.get(text).cloned().unwrap_or_else(|| text.to_string());
     }
     STATE.read().unwrap().as_ref().and_then(|s| s.table.get(text).cloned()).unwrap_or_else(|| text.to_string())
@@ -110,13 +117,47 @@ pub fn tr(text: &str) -> String {
 
 thread_local! {
     /// the table `tr` uses on this thread instead of the app's ([`in_language`])
-    static OVERRIDE: std::cell::RefCell<Option<Arc<HashMap<String, String>>>> = const { std::cell::RefCell::new(None) };
+    static OVERRIDE: std::cell::RefCell<Option<(String, Table)>> =
+        const { std::cell::RefCell::new(None) };
     /// the source strings `tr` was asked for on this thread ([`recording`])
     static RECORD: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+    /// the last source strings `tr` was asked for on this thread ([`recent_for`])
+    static RECENT: std::cell::RefCell<std::collections::VecDeque<String>> =
+        const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
 }
 
+/// the language `tr` speaks on this thread now (the app's, or the one of [`in_language`])
+pub fn speaking() -> String {
+    OVERRIDE.with(|o| o.borrow().as_ref().map(|(c, _)| c.clone())).unwrap_or_else(current)
+}
+
+/// how many of the last source strings are kept
+const RECENT_KEYS: usize = 64;
+
+/// The source strings `tr` was asked for lately on this thread that `text` (made with them just now) may hold:
+/// for [`retranslate`] later. A text made on another thread finds none, and stays as it is.
+pub fn recent_for(text: &str) -> Vec<String> {
+    let from = speaking();
+    let src = table_of(&from);
+    RECENT.with(|r| {
+        let mut keys: Vec<String> = Vec::new();
+        for k in r.borrow().iter() {
+            let made = src.get(k).map(String::as_str).unwrap_or(k);
+            // (its longest piece between placeholders is in the text; all placeholders: anything, so not)
+            let piece = made.split(['{', '}']).step_by(2).max_by_key(|p| p.len()).unwrap_or("");
+            if !piece.trim().is_empty() && text.contains(piece) && !keys.contains(k) {
+                keys.push(k.clone());
+            }
+        }
+        keys
+    })
+}
+
+/// a language's table, shared
+type Table = Arc<HashMap<String, String>>;
+
 /// a language's code, technical terms or not, and its table
-type Made = (String, bool, Arc<HashMap<String, String>>);
+type Made = (String, bool, Table);
 
 /// the tables made for [`in_language`]
 static TABLES: std::sync::Mutex<Vec<Made>> = std::sync::Mutex::new(Vec::new());
@@ -135,7 +176,7 @@ fn table_of(code: &str) -> Arc<HashMap<String, String>> {
 /// `f` with `tr` in the language `code` on this thread (another device's page, say), with the app's words
 pub fn in_language<R>(code: &str, f: impl FnOnce() -> R) -> R {
     let t = table_of(code);
-    let old = OVERRIDE.with(|o| o.replace(Some(t)));
+    let old = OVERRIDE.with(|o| o.replace(Some((code.to_string(), t))));
     let r = f();
     OVERRIDE.with(|o| *o.borrow_mut() = old);
     r
@@ -184,27 +225,93 @@ fn fill_values(template: &str, text: &str) -> Option<Vec<(String, String)>> {
     (!names.is_empty() || at.is_empty()).then_some(values)
 }
 
-/// `text`, made in the language `from` with `tr` asked for `keys` (see [`recording`]), in the language `tr` speaks
-/// now: when one of the keys is the whole of it, filled in; else `text` as it is
+/// `text`, made in the language `from` with `tr` asked for `keys` (see [`recording`], [`recent_for`]), in the
+/// language `tr` speaks now: a key that is the whole of it is filled in (its values read the same way); else
+/// its lines and its pieces between " · " and ": " each; what no key makes stays as it is
 pub fn retranslate(text: &str, keys: &[String], from: &str) -> String {
     let src = table_of(from);
+    again(text, keys, &src, 0)
+}
+
+fn again(text: &str, keys: &[String], src: &HashMap<String, String>, depth: u32) -> String {
+    if text.trim().is_empty() || depth > 4 {
+        return text.to_string();
+    }
+    if let Some(t) = whole(text, keys, src, depth) {
+        return t;
+    }
+    for sep in ["\n", " · ", ": "] {
+        if !text.contains(sep) {
+            continue;
+        }
+        // (pieces in a row that a key makes together come first: "Web dashboard: {msg}" holds a ": ")
+        let parts: Vec<&str> = text.split(sep).collect();
+        let (mut out, mut i) = (Vec::new(), 0);
+        while i < parts.len() {
+            let joined = (i + 2..=parts.len())
+                .rev()
+                .find_map(|j| whole(&parts[i..j].join(sep), keys, src, depth).map(|t| (t, j)));
+            match joined {
+                Some((t, j)) => {
+                    out.push(t);
+                    i = j;
+                }
+                None => {
+                    out.push(again(parts[i], keys, src, depth + 1));
+                    i += 1;
+                }
+            }
+        }
+        return out.join(sep);
+    }
+    // (the spaces around it kept)
+    let t = text.trim();
+    if t.len() != text.len() {
+        let at = text.find(t).unwrap_or(0);
+        return format!("{}{}{}", &text[..at], again(t, keys, src, depth + 1), &text[at + t.len()..]);
+    }
+    text.to_string()
+}
+
+/// `text` when one key makes the whole of it, in the language `tr` speaks now
+fn whole(text: &str, keys: &[String], src: &HashMap<String, String>, depth: u32) -> Option<String> {
     // (the last string asked for is most likely the text itself)
     for k in keys.iter().rev() {
         let made = src.get(k).map(String::as_str).unwrap_or(k);
+        if made.split(['{', '}']).step_by(2).all(|p| p.trim().is_empty()) {
+            continue;
+        }
         if let Some(values) = fill_values(made, text) {
             let mut out = tr(k);
             for (name, v) in values {
-                out = out.replace(&name, &v);
+                out = out.replace(&name, &again(&v, keys, src, depth + 1));
             }
-            return out;
+            return Some(out);
         }
     }
-    text.to_string()
+    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_log_line_in_parts() {
+        // (a line made of pieces, one of them a value made with another string)
+        let (text, keys) = in_language("ko", || {
+            let msg = tr("Started '{name}'").replace("{name}", "A");
+            let line =
+                format!("{} · B: {}", tr("Speed test failed"), tr("Web dashboard: {msg}").replace("{msg}", &msg));
+            let keys = recent_for(&line);
+            (line, keys)
+        });
+        assert!(!keys.is_empty(), "{keys:?}");
+        assert_eq!(
+            in_language("en", || retranslate(&text, &keys, "ko")),
+            "Speed test failed · B: Web dashboard: Started 'A'"
+        );
+    }
 
     #[test]
     fn another_language_and_back() {
