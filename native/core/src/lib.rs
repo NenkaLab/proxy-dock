@@ -36,6 +36,7 @@ pub mod schedule;
 pub mod secret;
 pub mod singbox;
 pub mod snippets;
+pub mod speedtest;
 pub mod subscription;
 pub mod subserve;
 pub mod sync;

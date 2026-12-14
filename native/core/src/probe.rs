@@ -164,24 +164,38 @@ fn tls_error(e: &std::io::Error) -> Option<&rustls::Error> {
     e.get_ref().and_then(|i| i.downcast_ref::<rustls::Error>())
 }
 
-fn roots() -> Arc<rustls::ClientConfig> {
-    let mut roots = rustls::RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    Arc::new(
-        rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .expect("ring supports the default versions")
-            .with_root_certificates(roots)
-            .with_no_client_auth(),
-    )
+/// the TLS client settings with the built-in root certificates (made once: building the store takes a few ms,
+/// which would otherwise count as the TLS phase of every test)
+pub(crate) fn roots() -> Arc<rustls::ClientConfig> {
+    static CONFIG: std::sync::OnceLock<Arc<rustls::ClientConfig>> = std::sync::OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            let mut roots = rustls::RootCertStore::empty();
+            roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+            Arc::new(
+                rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+                    .with_safe_default_protocol_versions()
+                    .expect("ring supports the default versions")
+                    .with_root_certificates(roots)
+                    .with_no_client_auth(),
+            )
+        })
+        .clone()
 }
 
 /// `probe_site`: HTTPS to host:443 through the SOCKS5 proxy on 127.0.0.1:port. Keys: ok, status, connect_ms,
 /// total_ms, error, kind ("" / "socks" / "tls" / "timeout" / "closed" / "net"), note; and for the waterfall the
-/// end of each phase in ms from the start (null when not reached): tcp_ms (the local proxy), connect_ms (the
-/// tunnel to the site), tls_ms (TLS handshake), first_byte_ms (the response's first byte).
+/// end of each phase in ms from the start (null when not reached): tcp_ms (the local proxy: its connection and
+/// the SOCKS greeting), connect_ms (the tunnel to the site), tls_ms (TLS handshake), sent_ms (the request sent),
+/// first_byte_ms (the answer's first byte); total_ms is when its head had come whole.
 pub fn probe_site(host: &str, port: u16) -> Map<String, Value> {
-    probe_once(host, port, "HEAD")
+    probe_once(host, port, "HEAD", PROBE_TIMEOUT)
+}
+
+/// One connection to `host` whose result does not count: the exit's first connection (its own handshake, a
+/// QUIC session) is paid here, not by the first site of the test
+pub fn warm_up(host: &str, port: u16) {
+    probe_once(host, port, "HEAD", Duration::from_secs(3));
 }
 
 /// The connection test's request: "auto" (HEAD, and GET once more when the site refuses HEAD with 405 / 501),
@@ -192,7 +206,7 @@ pub const TEST_METHODS: [&str; 5] = ["auto", "HEAD", "GET", "OPTIONS", "all"];
 pub fn probe_site_with(host: &str, port: u16, mode: &str) -> Map<String, Value> {
     match mode {
         "HEAD" | "GET" | "OPTIONS" => {
-            let mut r = probe_once(host, port, mode);
+            let mut r = probe_once(host, port, mode, PROBE_TIMEOUT);
             r.insert("method".into(), json!(mode));
             r
         }
@@ -200,7 +214,7 @@ pub fn probe_site_with(host: &str, port: u16, mode: &str) -> Map<String, Value> 
             let mut first: Option<Map<String, Value>> = None;
             let mut methods = vec![];
             for m in ["HEAD", "GET", "OPTIONS"] {
-                let r = probe_once(host, port, m);
+                let r = probe_once(host, port, m, PROBE_TIMEOUT);
                 let g = |k: &str| r.get(k).cloned().unwrap_or(json!(""));
                 methods.push(json!([m, g("status"), r.get("ok") == Some(&json!(true)), g("error")]));
                 // (the connection itself failed: the other methods would only wait as long again)
@@ -219,11 +233,11 @@ pub fn probe_site_with(host: &str, port: u16, mode: &str) -> Map<String, Value> 
             r
         }
         _ => {
-            let mut r = probe_once(host, port, "HEAD");
+            let mut r = probe_once(host, port, "HEAD", PROBE_TIMEOUT);
             let refused = r.get("ok") == Some(&json!(true))
                 && matches!(r.get("status").and_then(Value::as_str), Some("405") | Some("501"));
             if refused {
-                let again = probe_once(host, port, "GET");
+                let again = probe_once(host, port, "GET", PROBE_TIMEOUT);
                 if again.get("ok") == Some(&json!(true)) {
                     // the row keeps HEAD's times; GET's answer (and what the site showed with it) stands
                     r.insert("head_status".into(), r["status"].clone());
@@ -241,15 +255,15 @@ pub fn probe_site_with(host: &str, port: u16, mode: &str) -> Map<String, Value> 
     }
 }
 
-fn probe_once(host: &str, port: u16, method: &str) -> Map<String, Value> {
+fn probe_once(host: &str, port: u16, method: &str, timeout: Duration) -> Map<String, Value> {
     let mut res = json!({"ok": false, "status": "", "connect_ms": null, "total_ms": null, "error": "", "kind": "",
-        "tcp_ms": null, "tls_ms": null, "first_byte_ms": null})
+        "tcp_ms": null, "tls_ms": null, "sent_ms": null, "first_byte_ms": null})
     .as_object()
     .unwrap()
     .clone();
     let t0 = Instant::now();
     let local: SocketAddr = ([127, 0, 0, 1], port).into();
-    let mut s = match TcpStream::connect_timeout(&local, PROBE_TIMEOUT) {
+    let mut s = match TcpStream::connect_timeout(&local, timeout) {
         Ok(s) => s,
         Err(e) => {
             res.insert(
@@ -259,22 +273,14 @@ fn probe_once(host: &str, port: u16, method: &str) -> Map<String, Value> {
             return res;
         }
     };
-    res.insert("tcp_ms".into(), json!(ms(t0)));
-    let _ = s.set_read_timeout(Some(PROBE_TIMEOUT));
-    let _ = s.set_write_timeout(Some(PROBE_TIMEOUT));
+    let _ = s.set_nodelay(true);
+    let _ = s.set_read_timeout(Some(timeout));
+    let _ = s.set_write_timeout(Some(timeout));
     let r = (|| -> Result<(), Fail> {
-        s.write_all(b"\x05\x01\x00").map_err(Fail::Io)?;
-        recvn(&mut s, 2)?;
-        let hb = host.as_bytes();
-        let mut req = vec![5, 1, 0, 3, hb.len() as u8];
-        req.extend_from_slice(hb);
-        req.extend_from_slice(&443u16.to_be_bytes());
-        s.write_all(&req).map_err(Fail::Io)?;
-        let rep = recvn(&mut s, 4)?;
-        if rep[1] != 0 {
-            return Err(Fail::Socks(rep_name(rep[1])));
-        }
-        recvn(&mut s, if rep[3] == 4 { 18 } else { 6 })?;
+        // (the local proxy's phase ends with its greeting: the tunnel is the CONNECT alone)
+        socks_handshake(&mut s, host, 443, &mut || {
+            res.insert("tcp_ms".into(), json!(ms(t0)));
+        })?;
         res.insert("connect_ms".into(), json!(ms(t0)));
         let name = rustls::pki_types::ServerName::try_from(host.to_string())
             .map_err(|e| Fail::Io(std::io::Error::other(e.to_string())))?;
@@ -303,17 +309,30 @@ fn probe_once(host: &str, port: u16, method: &str) -> Map<String, Value> {
             "{method} / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)\r\nConnection: close\r\n\r\n"
         );
         tls.write_all(head.as_bytes()).map_err(Fail::Io)?;
-        let mut buf = [0u8; 512];
-        let n = match tls.read(&mut buf) {
-            Ok(n) => {
-                res.insert("first_byte_ms".into(), json!(ms(t0)));
-                n
+        tls.flush().map_err(Fail::Io)?;
+        res.insert("sent_ms".into(), json!(ms(t0)));
+        // the answer's head, whole (up to 16 KB): its first byte, and its end as the response phase's
+        let mut got: Vec<u8> = vec![];
+        let mut buf = [0u8; 4096];
+        loop {
+            match tls.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if got.is_empty() {
+                        res.insert("first_byte_ms".into(), json!(ms(t0)));
+                    }
+                    got.extend_from_slice(&buf[..n]);
+                    if got.windows(4).any(|w| w == b"\r\n\r\n") || got.len() >= 16 * 1024 {
+                        break;
+                    }
+                }
+                // a server that closes without close_notify: what arrived before counts
+                Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof && !tls.conn.is_handshaking() => break,
+                Err(_) if !got.is_empty() => break,
+                Err(e) => return Err(Fail::Io(e)),
             }
-            // a server that closes without close_notify: what arrived before counts
-            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof && !tls.conn.is_handshaking() => 0,
-            Err(e) => return Err(Fail::Io(e)),
-        };
-        let text: String = buf[..n].iter().map(|&b| b as char).collect();
+        }
+        let text: String = got.iter().map(|&b| b as char).collect();
         let line = text.split("\r\n").next().unwrap_or("");
         let parts: Vec<&str> = line.split_whitespace().collect();
         let status =
@@ -322,7 +341,7 @@ fn probe_once(host: &str, port: u16, method: &str) -> Map<String, Value> {
         res.insert("status".into(), json!(status));
         res.insert("ok".into(), json!(ok));
         // the site's "Server" header, when it came whole in what was read (e.g. "cloudflare", "AmazonS3")
-        // (only whole lines: the read may have cut the last one short)
+        // (only whole lines: a head over 16 KB is cut short)
         let whole = &text[..text.rfind("\r\n").unwrap_or(0)];
         if let Some(server) = whole.split("\r\n").skip(1).take_while(|l| !l.is_empty()).find_map(|l| {
             let (k, v) = l.split_once(':')?;
@@ -443,57 +462,9 @@ pub fn check_outbound(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, ch
     res
 }
 
-// --- speed test ---
+// --- simple requests through the proxy (the exit check; the speed test is in speedtest.rs) ---
 
-/// where an exit's download speed is measured unless the settings name another (`speed_test_url`)
-pub const SPEED_URL: &str = "https://speed.cloudflare.com/__down?bytes=99999999";
-/// where its upload speed is measured (POST) unless the settings name another (`speed_test_upload_url`)
-pub const SPEED_UP_URL: &str = "https://speed.cloudflare.com/__up";
-/// what the response time is measured with when the download address is Cloudflare's (an empty answer)
-const PING_URL: &str = "https://speed.cloudflare.com/__down?bytes=0";
-/// a download or upload stops after this long or this much, whichever comes first
-pub const SPEED_SECS: f64 = 10.0;
-pub const SPEED_BYTES: u64 = 99_999_999;
-pub const SPEED_UP_BYTES: u64 = 25_000_000;
-/// how many times the response time is measured
-const PINGS: usize = 5;
-
-/// one download or upload: what went, how long it took, the average and the best half second (Mbit/s)
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Transfer {
-    pub bytes: u64,
-    pub secs: f64,
-    pub mbps: f64,
-    /// the fastest half second (0: too short to tell, or not measured as for an upload)
-    pub peak_mbps: f64,
-}
-
-/// a speed test's result: the server, each response time (ms), the download and the upload (or why not)
-#[derive(Clone, Debug, PartialEq)]
-pub struct Speed {
-    pub server: String,
-    pub pings: Vec<f64>,
-    pub down: Transfer,
-    pub up: Result<Transfer, String>,
-}
-
-impl Speed {
-    /// (lowest, average, jitter: the average change from one response time to the next), ms
-    pub fn ping_stats(&self) -> Option<(f64, f64, f64)> {
-        let p = &self.pings;
-        if p.is_empty() {
-            return None;
-        }
-        let min = p.iter().copied().fold(f64::MAX, f64::min);
-        let avg = p.iter().sum::<f64>() / p.len() as f64;
-        let jitter = if p.len() > 1 {
-            p.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f64>() / (p.len() - 1) as f64
-        } else {
-            0.0
-        };
-        Some((min, avg, jitter))
-    }
-}
+pub use crate::speedtest::mbps;
 
 /// GET `url` (http or https) through the SOCKS5 proxy on 127.0.0.1:`port` and read the body for at most `secs`
 /// seconds or `limit` bytes: (body bytes read, seconds from the first body byte to the last)
@@ -667,8 +638,23 @@ pub fn http_via_socks(
 
 /// SOCKS5 without authentication: the greeting and CONNECT to host:port (its reply read)
 fn socks_request(s: &mut TcpStream, host: &str, port: u16) -> Result<(), Fail> {
+    socks_handshake(s, host, port, &mut || {})
+}
+
+/// The same, as text for a failure; `greeted` is called when the local proxy answered the greeting (the end of
+/// the "proxy" phase)
+pub(crate) fn socks_connect(s: &mut TcpStream, host: &str, port: u16, greeted: &mut dyn FnMut()) -> Result<(), String> {
+    socks_handshake(s, host, port, greeted).map_err(|e| match e {
+        Fail::Socks(m) => m,
+        Fail::Io(e) if e.to_string() == CLOSED => tr("The proxy closed the connection"),
+        Fail::Io(e) => describe_error(&e),
+    })
+}
+
+fn socks_handshake(s: &mut TcpStream, host: &str, port: u16, greeted: &mut dyn FnMut()) -> Result<(), Fail> {
     s.write_all(b"\x05\x01\x00").map_err(Fail::Io)?;
     recvn(s, 2)?;
+    greeted();
     let mut req = vec![5, 1, 0, 3, host.len() as u8];
     req.extend_from_slice(host.as_bytes());
     req.extend_from_slice(&port.to_be_bytes());
@@ -757,69 +743,6 @@ pub fn exit_check(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, check_
     let detail = mgr.last_error(check_id);
     let _ = mgr.stop(check_id).recv_timeout(Duration::from_secs(5));
     r.map_err(|e| if detail.is_empty() { e } else { detail })
-}
-
-/// A speed test through an exit (a temporary card like `check_outbound`): the response time (several short
-/// requests), the download and the upload (`speed_parts`), or why the exit could not be used
-pub fn speed_test(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, check_id: &str) -> Result<Speed, String> {
-    let port = free_port();
-    let checker = checker_for(proxy, glob, check_id, port);
-    if !mgr.start(&checker, glob).recv_timeout(Duration::from_secs(20)).unwrap_or(false) {
-        let msg = match mgr.state(check_id) {
-            State::Error(m) if !m.is_empty() => m,
-            _ => tr("Could not create the check connection"),
-        };
-        let _ = mgr.stop(check_id).recv_timeout(Duration::from_secs(5));
-        return Err(msg);
-    }
-    let r = speed_parts(port, glob);
-    let detail = mgr.last_error(check_id);
-    let _ = mgr.stop(check_id).recv_timeout(Duration::from_secs(5));
-    r.map_err(|e| if detail.is_empty() { e } else { detail })
-}
-
-/// The speed test through the SOCKS5 proxy on 127.0.0.1:`port`, with the addresses the settings name (empty:
-/// Cloudflare's). The upload is sized to take a few seconds: a 1 MB one first, then as much as that rate moves
-/// in 6 seconds (1 to 25 MB). A failed upload is reported in the result; the rest fails the test.
-pub fn speed_parts(port: u16, glob: &Map<String, Value>) -> Result<Speed, String> {
-    let set = |k: &str, d: &'static str| {
-        glob.get(k).and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_string).unwrap_or(d.into())
-    };
-    let (down_url, up_url) = (set("speed_test_url", SPEED_URL), set("speed_test_upload_url", SPEED_UP_URL));
-    let ping_url = if down_url == SPEED_URL { PING_URL.to_string() } else { down_url.clone() };
-    let mut pings = vec![];
-    let mut last_err = String::new();
-    for _ in 0..PINGS {
-        match http_via_socks(port, &ping_url, 0, PROBE_TIMEOUT.as_secs_f64(), 0, None) {
-            Ok(g) => pings.push(g.ttfb_ms),
-            Err(e) => last_err = e,
-        }
-    }
-    if pings.is_empty() {
-        return Err(last_err);
-    }
-    let g = http_via_socks(port, &down_url, 0, SPEED_SECS, SPEED_BYTES, None)?;
-    if g.bytes == 0 {
-        return Err(tr("No response"));
-    }
-    let down = Transfer { bytes: g.bytes, secs: g.secs, mbps: mbps(g.bytes, g.secs), peak_mbps: g.peak_mbps };
-    let upload = |size: u64| {
-        http_via_socks(port, &up_url, size, SPEED_SECS, 64 * 1024, None)
-            .and_then(|g| if g.sent == 0 { Err(tr("No response")) } else { Ok(g) })
-    };
-    let up = upload(1_000_000).and_then(|warm| {
-        let rate = warm.sent as f64 / warm.sent_secs.max(0.001);
-        let size = ((rate * 6.0) as u64).clamp(1_000_000, SPEED_UP_BYTES);
-        let g = if size <= warm.sent { warm } else { upload(size)? };
-        Ok(Transfer { bytes: g.sent, secs: g.sent_secs, mbps: mbps(g.sent, g.sent_secs), peak_mbps: 0.0 })
-    });
-    let server = crate::py::urlsplit(&down_url).map(|u| u.netloc).unwrap_or_default();
-    Ok(Speed { server, pings, down, up })
-}
-
-/// bytes in `secs` seconds as Mbit/s (a body that came at once counts as taking 1 ms)
-pub fn mbps(bytes: u64, secs: f64) -> f64 {
-    bytes as f64 * 8.0 / secs.max(0.001) / 1_000_000.0
 }
 
 /// `_check_inbound`: (ok, description) of the edited card's inbound
@@ -991,8 +914,9 @@ pub const PROBE_WORKERS: usize = 6;
 pub const PROBE_COOLDOWN: u64 = 15;
 pub const BRIDGE_ID: &str = "__probe__";
 
-/// the built-in test sites: (region, name, host); the region is translated with tr (Python `TEST_SITES`)
-pub const TEST_SITES: [(&str, &str, &str); 21] = [
+/// the built-in test sites: (region, name, host); the region is translated with tr (Python `TEST_SITES`, and
+/// more since: each was checked to answer HTTPS)
+pub const TEST_SITES: &[(&str, &str, &str)] = &[
     ("Global", "Google", "www.google.com"),
     ("Global", "YouTube", "www.youtube.com"),
     ("Global", "Microsoft", "www.microsoft.com"),
@@ -1002,18 +926,53 @@ pub const TEST_SITES: [(&str, &str, &str); 21] = [
     ("Global", "GitHub", "github.com"),
     ("Global", "Wikipedia", "www.wikipedia.org"),
     ("Global", "Netflix", "www.netflix.com"),
+    ("Global", "Facebook", "www.facebook.com"),
+    ("Global", "Instagram", "www.instagram.com"),
+    ("Global", "X", "x.com"),
+    ("Global", "LinkedIn", "www.linkedin.com"),
+    ("Global", "ChatGPT", "chatgpt.com"),
+    ("Global", "Telegram", "telegram.org"),
+    ("Global", "Discord", "discord.com"),
+    ("Global", "Spotify", "open.spotify.com"),
+    ("Global", "Twitch", "www.twitch.tv"),
+    ("Global", "Steam", "store.steampowered.com"),
+    ("Global", "WhatsApp", "web.whatsapp.com"),
     ("Korea", "NAVER", "www.naver.com"),
+    ("Korea", "Kakao", "www.kakao.com"),
     ("Japan", "Yahoo! JAPAN", "www.yahoo.co.jp"),
+    ("Japan", "NHK", "www.nhk.or.jp"),
     ("China", "Baidu", "www.baidu.com"),
-    ("USA", "CNN", "www.cnn.com"),
+    ("China", "Bilibili", "www.bilibili.com"),
+    ("China", "QQ", "www.qq.com"),
+    ("Taiwan", "udn", "udn.com"),
+    ("Hong Kong", "HK01", "www.hk01.com"),
+    ("Singapore", "The Straits Times", "www.straitstimes.com"),
+    ("Vietnam", "Tuoi Tre", "tuoitre.vn"),
+    ("Thailand", "Sanook", "www.sanook.com"),
+    ("Indonesia", "detikcom", "www.detik.com"),
+    ("Philippines", "Rappler", "www.rappler.com"),
+    ("India", "Flipkart", "www.flipkart.com"),
+    ("UAE", "Gulf News", "gulfnews.com"),
+    ("Israel", "ynet", "www.ynet.co.il"),
+    ("Turkey", "Hürriyet", "www.hurriyet.com.tr"),
+    ("Russia", "Yandex", "ya.ru"),
     ("UK", "BBC", "www.bbc.co.uk"),
     ("Germany", "DER SPIEGEL", "www.spiegel.de"),
     ("France", "Le Monde", "www.lemonde.fr"),
-    ("Brazil", "Globo", "www.globo.com"),
-    ("India", "Flipkart", "www.flipkart.com"),
-    ("Australia", "ABC", "www.abc.net.au"),
+    ("Italy", "la Repubblica", "www.repubblica.it"),
+    ("Spain", "EL PAÍS", "elpais.com"),
+    ("Netherlands", "NOS", "nos.nl"),
+    ("Poland", "Onet", "www.onet.pl"),
+    ("Sweden", "SVT", "www.svt.se"),
+    ("USA", "CNN", "www.cnn.com"),
     ("Canada", "CBC", "www.cbc.ca"),
-    ("Russia", "Yandex", "ya.ru"),
+    ("Mexico", "Mercado Libre", "www.mercadolibre.com.mx"),
+    ("Brazil", "Globo", "www.globo.com"),
+    ("Argentina", "Clarín", "www.clarin.com"),
+    ("Chile", "Emol", "www.emol.com"),
+    ("South Africa", "News24", "www.news24.com"),
+    ("Australia", "ABC", "www.abc.net.au"),
+    ("New Zealand", "NZ Herald", "www.nzherald.co.nz"),
 ];
 
 /// Every site of the test: (region, name, host, added by the user) (Python `ConnTestInterface.sites`)
@@ -1027,9 +986,14 @@ pub fn test_sites(glob: &Map<String, Value>) -> Vec<(String, String, String, boo
 
 /// The temporary SOCKS5 card on 127.0.0.1:`port` that leads to the card under test (Python `bridge_for`)
 pub fn bridge_for(proxy: &Value, port: u16) -> Value {
+    bridge_as(proxy, port, BRIDGE_ID)
+}
+
+/// the same with another id (the speed test's, which may run while the connection test does)
+pub fn bridge_as(proxy: &Value, port: u16, id: &str) -> Value {
     let ob = crate::graph::chain_outbound(&proxy["inbound"]);
     let mut p = crate::config::validate_proxy(&json!({
-        "id": BRIDGE_ID, "name": tr("Connection test"),
+        "id": id, "name": tr("Network test"),
         "inbound": {"type": "socks5", "host": "127.0.0.1", "port": 1}, "outbound": ob,
     }));
     p["inbound"]["port"] = json!(port);

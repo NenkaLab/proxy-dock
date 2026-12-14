@@ -442,27 +442,25 @@ fn speed_test_measures_response_time_download_and_upload() {
     let port = free_port();
     let web = speed_http(8_000_000);
     let p = card(json!({"type": "socks5", "host": "127.0.0.1", "port": port}), json!({"type": "direct"}));
-    let glob = config::validate_global(&json!({
-        "speed_test_url": format!("http://127.0.0.1:{web}/big"),
-        "speed_test_upload_url": format!("http://127.0.0.1:{web}/up"),
-    }));
+    let server = |up: String| {
+        json!({"speed_server": "custom-1", "speed_bytes": 8_000_000, "speed_servers": [
+            {"id": "custom-1", "name": "Here", "download": format!("http://127.0.0.1:{web}/big"), "upload": up}]})
+    };
+    let glob = config::validate_global(&server(format!("http://127.0.0.1:{web}/up")));
     let (hooks, _log, _) = Log::hooks();
     let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
-    let s = proxydock_core::probe::speed_parts(port, &glob).expect("speed test");
-    assert_eq!(s.server, format!("127.0.0.1:{web}"));
-    assert_eq!(s.pings.len(), 5, "{s:?}");
-    let (min, avg, _) = s.ping_stats().unwrap();
+    let s = proxydock_core::speedtest::speed_parts(port, &glob, &|_| {}).expect("speed test");
+    assert_eq!(s.server.host(), "127.0.0.1");
+    assert!(!s.idle.samples.is_empty(), "{s:?}");
+    let (min, avg) = (s.idle.min().unwrap(), s.idle.avg().unwrap());
     assert!(min > 0.0 && min <= avg && avg < 2000.0, "{s:?}");
     assert_eq!(s.down.bytes, 8_000_000);
     assert!(s.down.mbps > 1.0, "{s:?}");
     let up = s.up.clone().expect("upload");
-    assert!(up.bytes >= 1_000_000 && up.mbps > 1.0, "{s:?}");
+    assert!(up.bytes == 8_000_000 && up.mbps > 1.0, "{s:?}");
     // an upload address that refuses: the download still counts, the upload says why
-    let glob2 = config::validate_global(&json!({
-        "speed_test_url": format!("http://127.0.0.1:{web}/big"),
-        "speed_test_upload_url": format!("http://127.0.0.1:{}/up", free_port()),
-    }));
-    let s = proxydock_core::probe::speed_parts(port, &glob2).expect("speed test");
+    let glob2 = config::validate_global(&server(format!("http://127.0.0.1:{}/up", free_port())));
+    let s = proxydock_core::speedtest::speed_parts(port, &glob2, &|_| {}).expect("speed test");
     assert!(s.down.bytes > 0 && s.up.is_err(), "{s:?}");
     engine.stop();
 }
@@ -481,9 +479,9 @@ fn speed_test_real_site() {
     let glob = config::validate_global(&json!({}));
     let (hooks, _log, _) = Log::hooks();
     let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
-    let s = proxydock_core::probe::speed_parts(port, &glob).expect("speed test");
+    let s = proxydock_core::speedtest::speed_parts(port, &glob, &|p| eprintln!("{p:?}")).expect("speed test");
     eprintln!("{s:?}");
-    assert!(s.down.bytes > 0 && !s.pings.is_empty());
+    assert!(s.down.bytes > 0 && !s.idle.samples.is_empty());
     assert!(s.up.is_ok(), "{s:?}");
     engine.stop();
 }

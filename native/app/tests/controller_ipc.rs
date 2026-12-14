@@ -1159,24 +1159,31 @@ fn speed_test_badge() {
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
-    // the menu entry, "…" while it runs, then the speed in the block's badge and a message
+    // the menu entry: "…" while it runs, the speed tab opens and follows it, then the result there and the
+    // speed in the block's badge
     ipc::send(&mut w, &json!({"cmd": "node_action", "key": "d", "action": "speed"})).unwrap();
     let busy = expect(&rx, 5, |v| v["ev"] == "latency" && v["latency"]["badges"]["d"][0] == "…").expect("busy");
     assert!(busy["latency"]["badges"].get("s").is_none());
-    expect(&rx, 5, |v| v["ev"] == "info").expect("measuring");
-    let done = expect(&rx, 60, |v| v["ev"] == "show_text" || v["ev"] == "warn").expect("finished");
-    assert_eq!(done["ev"], "show_text", "{done}");
-    // (the result: the server, the response time, the download and the upload, a line each)
-    let lines: Vec<&str> = done["text"].as_str().unwrap().lines().collect();
-    assert_eq!(lines.len(), 4, "{done}");
-    assert!(lines[0].ends_with(&format!("127.0.0.1:{web}")) && lines[2].contains("bps"), "{done}");
+    expect(&rx, 5, |v| v["ev"] == "speed_open").expect("the tab opens");
+    let start = expect(&rx, 5, |v| v["ev"] == "speed_start").expect("started");
+    assert_eq!((start["target"].as_str(), start["name"].as_str()), (Some("exit:d"), Some("Direct")));
+    expect(&rx, 30, |v| v["ev"] == "speed_progress" && v["stage"] == "down").expect("downloading");
+    let done = expect(&rx, 60, |v| v["ev"] == "speed_result").expect("finished");
+    assert_eq!(done["ok"], true, "{done}");
+    // (the server sends 4 MB whatever is asked: each of the 4 connections reads that much)
+    assert_eq!(done["result"]["down"]["bytes"], 16_000_000, "{done}");
+    assert!(done["result"]["idle"]["median"].as_f64().is_some(), "{done}");
+    // (the text: the server, ping, latency, the download and its pings, the upload)
+    let text = done["text"].as_str().unwrap();
+    assert!(text.lines().next().unwrap().ends_with("127.0.0.1") && text.contains("bps"), "{text}");
     let badge = expect(&rx, 5, |v| v["ev"] == "latency").expect("badge");
     let text = badge["latency"]["badges"]["d"][0].as_str().unwrap().to_string();
     assert!(text.starts_with("↓ ") && text.contains("bps"), "{text}");
-    // a dead exit: a warning and ✕
+    // a dead exit: a failed result and ✕
     ipc::send(&mut w, &json!({"cmd": "node_action", "key": "s", "action": "speed"})).unwrap();
-    let done = expect(&rx, 40, |v| v["ev"] == "warn").expect("failed");
-    eprintln!("{}", done["message"]);
+    let done = expect(&rx, 40, |v| v["ev"] == "speed_result").expect("failed");
+    assert_eq!(done["ok"], false, "{done}");
+    eprintln!("{}", done["error"]);
     let badge = expect(&rx, 5, |v| v["ev"] == "latency").expect("badge");
     assert_eq!(badge["latency"]["badges"]["s"], json!(["✕", 3]));
     h.quit(Duration::from_secs(10));

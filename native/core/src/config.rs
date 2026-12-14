@@ -112,8 +112,11 @@ pub fn global_defaults() -> Map<String, Value> {
         "test_sites": [],
         // the connection test's request: auto (HEAD, then GET if refused), HEAD, GET, OPTIONS or all of them
         "test_method": "auto",
-        // where the speed test downloads from and uploads to ("" = probe::SPEED_URL / SPEED_UP_URL); http(s) addresses
-        "speed_test_url": "", "speed_test_upload_url": "",
+        // pings per site after its request (speedtest::TEST_PINGS; 0 = none)
+        "test_pings": 5,
+        // the speed test (speedtest.rs): the server ("auto" = the nearest built-in one, or a server's id), the bytes
+        // each way, the connections at once, and the user's own servers ([{id, name, download, upload}])
+        "speed_server": "auto", "speed_bytes": 20971520, "speed_streams": 4, "speed_servers": [],
         // measure the exits every few minutes and say when one stops or starts answering again
         "watch_exits": false, "watch_minutes": 5,
         // a subscription for other devices (subserve.rs): on, its port, the secret in its address
@@ -303,6 +306,43 @@ fn clamp_int(m: &mut Map<String, Value>, key: &str, lo: i64, hi: i64) {
 }
 
 /// Global settings (Python `config.validate_global`).
+/// The speed test's settings: the user's servers (a list of objects, which `typed` does not keep), the 3.13
+/// download / upload addresses moved over as one of them, the server, size and connections in range
+fn speed_settings(g: &mut Map<String, Value>, raw: &Value) {
+    use crate::speedtest::{DEFAULT_BYTES, MAX_BYTES, MAX_SERVERS, MIN_BYTES, STREAMS, custom_server};
+    let mut list: Vec<Value> = vec![];
+    for x in raw.get("speed_servers").and_then(Value::as_array).into_iter().flatten() {
+        let f = |k: &str| x[k].as_str().unwrap_or("").to_string();
+        let id = f("id");
+        let ok = id.starts_with("custom-") && !list.iter().any(|v| v["id"] == json!(id));
+        if let (true, Ok(v)) = (ok, custom_server(&id, &f("name"), &f("download"), &f("upload"))) {
+            list.push(v);
+        }
+    }
+    let old = |k: &str| raw.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("").to_string();
+    let (down, up) = (old("speed_test_url"), old("speed_test_upload_url"));
+    if !down.is_empty() && list.is_empty() {
+        if let Ok(v) = custom_server("custom-1", "", &down, &up) {
+            list.push(v);
+            g.insert("speed_server".into(), json!("custom-1"));
+        }
+    }
+    list.truncate(MAX_SERVERS);
+    let id = g["speed_server"].as_str().unwrap_or("").to_string();
+    let known = id == "auto"
+        || list.iter().any(|v| v["id"] == json!(id))
+        || crate::speedtest::servers(&Map::new()).iter().any(|s| s.id == id);
+    if !known {
+        g.insert("speed_server".into(), json!("auto"));
+    }
+    g.insert("speed_servers".into(), Value::Array(list));
+    let bytes = g["speed_bytes"].as_i64().unwrap_or(DEFAULT_BYTES).clamp(MIN_BYTES, MAX_BYTES);
+    g.insert("speed_bytes".into(), json!(bytes));
+    if !STREAMS.contains(&g["speed_streams"].as_i64().unwrap_or(0)) {
+        g.insert("speed_streams".into(), json!(4));
+    }
+}
+
 pub fn validate_global(raw: &Value) -> Map<String, Value> {
     let defaults = global_defaults();
     let mut g = typed(&defaults, raw);
@@ -332,12 +372,7 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
             g.insert(k.into(), json!("0.0.0.0"));
         }
     }
-    for k in ["speed_test_url", "speed_test_upload_url"] {
-        let su = s(&g, k);
-        if !su.is_empty() && !(su.starts_with("https://") || su.starts_with("http://")) {
-            g.insert(k.into(), json!(""));
-        }
-    }
+    speed_settings(&mut g, raw);
     if !LANGUAGE_CODES.contains(&s(&g, "language").as_str()) {
         g.insert("language".into(), json!("en"));
     }
@@ -373,6 +408,9 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
     g.insert("test_sites".into(), json!(hosts));
     if !crate::probe::TEST_METHODS.contains(&s(&g, "test_method").as_str()) {
         g.insert("test_method".into(), json!("auto"));
+    }
+    if !crate::speedtest::TEST_PINGS.contains(&g["test_pings"].as_i64().unwrap_or(-1)) {
+        g.insert("test_pings".into(), json!(5));
     }
     clamp_int(&mut g, "timeout", 10, 86400);
     if g["allowed_domains"].as_array().unwrap().is_empty() {
@@ -808,6 +846,33 @@ mod tests {
         assert_eq!(test_site_host("localhost"), None);
         assert_eq!(test_site_host("a..b"), None);
         assert_eq!(test_site_host("a b.com"), None);
+    }
+
+    #[test]
+    fn speed_test_settings() {
+        let g = validate_global(&json!({}));
+        assert_eq!((g["speed_server"].as_str(), g["speed_bytes"].as_i64()), (Some("auto"), Some(20 * 1024 * 1024)));
+        assert_eq!((g["speed_streams"].as_i64(), g["test_pings"].as_i64()), (Some(4), Some(5)));
+        // out of range or unknown: back in range, the default
+        let g = validate_global(&json!({"speed_bytes": 5, "speed_streams": 3, "test_pings": 7, "speed_server": "nope"}));
+        assert_eq!((g["speed_bytes"].as_i64(), g["speed_streams"].as_i64()), (Some(1024), Some(4)));
+        assert_eq!((g["test_pings"].as_i64(), g["speed_server"].as_str()), (Some(5), Some("auto")));
+        let g = validate_global(&json!({"speed_bytes": 999_999_999, "speed_server": "vultr-sel", "test_pings": 0}));
+        assert_eq!((g["speed_bytes"].as_i64(), g["speed_server"].as_str()), (Some(100 * 1024 * 1024), Some("vultr-sel")));
+        assert_eq!(g["test_pings"], 0);
+        // 3.13's addresses become a server of the user's, chosen
+        let g = validate_global(&json!({"speed_test_url": "http://10.0.0.1/big", "speed_test_upload_url": "http://10.0.0.1/up"}));
+        assert_eq!(g["speed_server"], "custom-1");
+        assert_eq!(g["speed_servers"], json!([{"id": "custom-1", "name": "10.0.0.1", "download": "http://10.0.0.1/big", "upload": "http://10.0.0.1/up"}]));
+        assert!(g.get("speed_test_url").is_none());
+        // the user's servers: kept when valid, ids unique
+        let g = validate_global(&json!({"speed_server": "custom-2", "speed_servers": [
+            {"id": "custom-2", "name": "A", "download": "https://a.example/f", "upload": ""},
+            {"id": "custom-2", "name": "B", "download": "https://b.example/f"},
+            {"id": "custom-3", "name": "C", "download": "ftp://c/f"},
+            {"id": "x", "name": "D", "download": "https://d.example/f"}]}));
+        assert_eq!(g["speed_servers"].as_array().unwrap().len(), 1);
+        assert_eq!(g["speed_server"], "custom-2");
     }
 
     #[test]
