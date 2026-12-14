@@ -2067,5 +2067,6 @@
  "Key file (*.key)": "Archivo de clave (*.key)",
  "Private key (*.pem *.key);;All files (*)": "Clave privada (*.pem *.key);;Todos los archivos (*)",
  "Certificate (*.pem *.crt *.cer);;All files (*)": "Certificado (*.pem *.crt *.cer);;Todos los archivos (*)",
- "Choose a file": "Elegir un archivo"
+ "Choose a file": "Elegir un archivo",
+ " · HTTP/3 only with a trusted certificate": " · HTTP/3 solo con un certificado de confianza"
 }

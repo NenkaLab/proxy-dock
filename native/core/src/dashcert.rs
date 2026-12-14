@@ -114,6 +114,12 @@ pub fn names_setting(text: &str) -> Vec<String> {
     if n.is_empty() { default_names() } else { n }
 }
 
+/// the same names in any order and case (a name taken out of the setting makes the certificate again too)
+fn same_names(a: &[String], b: &[String]) -> bool {
+    let set = |v: &[String]| v.iter().map(|n| n.to_ascii_lowercase()).collect::<std::collections::BTreeSet<_>>();
+    set(a) == set(b)
+}
+
 /// A self-signed certificate for `names` (IP addresses become IP names), valid from yesterday for `days`
 pub fn make_self_signed(names: &[String], days: u32) -> Result<(String, String), String> {
     use rcgen::{CertificateParams, DnType, IsCa, KeyPair, PKCS_ECDSA_P256_SHA256};
@@ -160,7 +166,7 @@ pub fn load(glob: &Map<String, Value>, dir: &Path) -> Result<Option<Pem>, String
             if let Ok(p) = read_pair(&c, &k)
                 && let Ok(i) = info_pem(&p.cert)
                 && i.days_left() > 30
-                && names.iter().all(|n| i.names.iter().any(|m| m.eq_ignore_ascii_case(n)))
+                && same_names(&names, &i.names)
             {
                 return Ok(Some(p));
             }
@@ -247,6 +253,12 @@ mod tests {
         let second = load(&other, &dir).unwrap().unwrap();
         assert_ne!(second, first, "new names: made again");
         assert_eq!(info_pem(&second.cert).unwrap().names, ["b.lan"]);
+        let fewer = g(json!({"web_ui_tls": "self", "web_ui_cert_names": "a.lan"}));
+        load(&on, &dir).unwrap();
+        assert_eq!(info_pem(&load(&fewer, &dir).unwrap().unwrap().cert).unwrap().names, ["a.lan"], "a name taken out");
+        let same = g(json!({"web_ui_tls": "self", "web_ui_cert_names": "A.LAN"}));
+        let kept = load(&fewer, &dir).unwrap().unwrap();
+        assert_eq!(load(&same, &dir).unwrap().unwrap(), kept, "case does not count");
         assert!(load(&g(json!({"web_ui_tls": "acme"})), &dir).is_err());
         assert!(load(&g(json!({"web_ui_tls": "files"})), &dir).is_err());
         let _ = std::fs::remove_dir_all(&dir);

@@ -1905,5 +1905,6 @@
  "Key file (*.key)": "密钥文件 (*.key)",
  "Private key (*.pem *.key);;All files (*)": "私钥 (*.pem *.key);;所有文件 (*)",
  "Certificate (*.pem *.crt *.cer);;All files (*)": "证书 (*.pem *.crt *.cer);;所有文件 (*)",
- "Choose a file": "选择文件"
+ "Choose a file": "选择文件",
+ " · HTTP/3 only with a trusted certificate": " · HTTP/3 仅在使用受信任证书时"
 }

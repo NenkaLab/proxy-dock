@@ -24,6 +24,8 @@ pub(super) struct WebDash {
     acme_next: Option<Instant>,
     /// what Let's Encrypt is doing / did last (the settings page shows it)
     status: String,
+    /// why a self-signed certificate stands in for the one the settings ask for ("" when it does not)
+    fallback: String,
 }
 
 /// bytes per second as "1.2 MB/s"
@@ -104,10 +106,14 @@ impl Controller {
     fn web_cert(&mut self) -> Option<Pem> {
         let dir = self.certs();
         match dashcert::load(&self.glob, &dir) {
-            Ok(p) => p,
+            Ok(p) => {
+                self.web.fallback.clear();
+                p
+            }
             Err(e) => {
                 let msg = format!("{}: {e}", tr("Dashboard HTTPS: a self-signed certificate is used for now"));
                 self.app_log(Level::Warn, &msg);
+                self.web.fallback = msg;
                 let mut g = self.glob.clone();
                 g.insert("web_ui_tls".into(), json!("self"));
                 dashcert::load(&g, &dir).ok().flatten()
@@ -571,7 +577,17 @@ impl Controller {
         if let Some(s) = &self.webui
             && s.tls_on()
         {
-            cert += &if s.h3_on() { tr(" · HTTP/3 on") } else { tr(" · HTTP/3 off") };
+            // (browsers take HTTP/3 only with a certificate they trust: it is not offered with a self-signed one)
+            cert += &if !s.h3_on() {
+                tr(" · HTTP/3 off")
+            } else if self.web.cert.as_ref().is_some_and(|c| c.self_signed) {
+                tr(" · HTTP/3 only with a trusted certificate")
+            } else {
+                tr(" · HTTP/3 on")
+            };
+        }
+        if !self.web.fallback.is_empty() && self.glob["web_ui_tls"].as_str().unwrap_or("off") != "off" {
+            cert = format!("{cert}\n{}", self.web.fallback);
         }
         m.insert("web_ui_cert".into(), json!(cert));
         m.insert("web_ui_acme_status".into(), json!(self.web.status));

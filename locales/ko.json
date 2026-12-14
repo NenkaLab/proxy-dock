@@ -2094,5 +2094,6 @@
  "Key file (*.key)": "키 파일 (*.key)",
  "Private key (*.pem *.key);;All files (*)": "개인 키 (*.pem *.key);;모든 파일 (*)",
  "Certificate (*.pem *.crt *.cer);;All files (*)": "인증서 (*.pem *.crt *.cer);;모든 파일 (*)",
- "Choose a file": "파일 선택"
+ "Choose a file": "파일 선택",
+ " · HTTP/3 only with a trusted certificate": " · HTTP/3는 신뢰되는 인증서에서만"
 }

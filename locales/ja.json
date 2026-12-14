@@ -2034,5 +2034,6 @@
  "Key file (*.key)": "キーファイル (*.key)",
  "Private key (*.pem *.key);;All files (*)": "秘密鍵 (*.pem *.key);;すべてのファイル (*)",
  "Certificate (*.pem *.crt *.cer);;All files (*)": "証明書 (*.pem *.crt *.cer);;すべてのファイル (*)",
- "Choose a file": "ファイルを選択"
+ "Choose a file": "ファイルを選択",
+ " · HTTP/3 only with a trusted certificate": " · HTTP/3 は信頼される証明書のときのみ"
 }
