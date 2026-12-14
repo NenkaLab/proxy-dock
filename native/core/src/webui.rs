@@ -753,6 +753,8 @@ h2{font-size:13px;color:var(--pri);margin:20px 4px 8px;font-weight:600}
 .sub{font-size:12px;color:var(--dim)}.run{color:var(--ok)}.fail{color:var(--bad)}
 button{font:inherit;font-weight:600;border:0;border-radius:20px;padding:8px 16px;background:var(--pri);color:var(--on-pri);min-height:40px;cursor:pointer}
 button.tonal{background:transparent;color:var(--pri);border:1px solid var(--line)}
+input[type=file]{font:inherit;color:var(--dim)}
+input[type=file]::file-selector-button{font:inherit;font-weight:600;border-radius:20px;padding:8px 16px;margin-right:12px;min-height:40px;cursor:pointer;background:transparent;color:var(--pri);border:1px solid var(--line)}
 button.icon{background:transparent;color:var(--dim);padding:8px;min-width:40px;display:inline-flex;align-items:center;justify-content:center}
 select,input[type=text],input[type=password],input[type=number]{font:inherit;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);min-height:40px}
 select{max-width:55%}.field{display:flex;flex-direction:column;gap:6px;padding:12px 16px}.field input:not([type=checkbox]){width:100%}
