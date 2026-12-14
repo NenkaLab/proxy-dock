@@ -2095,5 +2095,7 @@
  "'{name}' has no port": "'{name}' 沒有連接埠",
  "'{name}' now listens on port {port}": "'{name}' 現在監聽連接埠 {port}",
  "'{name}' starts with ProxyDock": "'{name}' 將隨 ProxyDock 啟動",
- "'{name}' no longer starts with ProxyDock": "'{name}' 不再隨 ProxyDock 啟動"
+ "'{name}' no longer starts with ProxyDock": "'{name}' 不再隨 ProxyDock 啟動",
+ "This device's language": "此裝置的語言",
+ "Kept in this browser (not a cookie)": "儲存在此瀏覽器中（不是 Cookie）"
 }

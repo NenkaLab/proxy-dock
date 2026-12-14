@@ -2128,5 +2128,7 @@
  "'{name}' has no port": "'{name}'에는 포트가 없습니다",
  "'{name}' now listens on port {port}": "'{name}'이(가) 이제 포트 {port}에서 받습니다",
  "'{name}' starts with ProxyDock": "'{name}'이(가) ProxyDock과 함께 시작합니다",
- "'{name}' no longer starts with ProxyDock": "'{name}'이(가) 더 이상 ProxyDock과 함께 시작하지 않습니다"
+ "'{name}' no longer starts with ProxyDock": "'{name}'이(가) 더 이상 ProxyDock과 함께 시작하지 않습니다",
+ "This device's language": "이 기기의 언어",
+ "Kept in this browser (not a cookie)": "이 브라우저에 저장됩니다(쿠키 아님)"
 }

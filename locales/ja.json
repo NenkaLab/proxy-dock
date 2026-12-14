@@ -2068,5 +2068,7 @@
  "'{name}' has no port": "'{name}' にはポートがありません",
  "'{name}' now listens on port {port}": "'{name}' はポート {port} で待ち受けるようになりました",
  "'{name}' starts with ProxyDock": "'{name}' は ProxyDock と一緒に開始します",
- "'{name}' no longer starts with ProxyDock": "'{name}' は ProxyDock と一緒に開始しなくなりました"
+ "'{name}' no longer starts with ProxyDock": "'{name}' は ProxyDock と一緒に開始しなくなりました",
+ "This device's language": "このデバイスの言語",
+ "Kept in this browser (not a cookie)": "このブラウザーに保存されます (Cookie ではありません)"
 }

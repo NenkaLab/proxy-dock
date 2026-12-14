@@ -1939,5 +1939,7 @@
  "'{name}' has no port": "'{name}' 没有端口",
  "'{name}' now listens on port {port}": "'{name}' 现在监听端口 {port}",
  "'{name}' starts with ProxyDock": "'{name}' 将随 ProxyDock 启动",
- "'{name}' no longer starts with ProxyDock": "'{name}' 不再随 ProxyDock 启动"
+ "'{name}' no longer starts with ProxyDock": "'{name}' 不再随 ProxyDock 启动",
+ "This device's language": "此设备的语言",
+ "Kept in this browser (not a cookie)": "保存在此浏览器中（不是 Cookie）"
 }

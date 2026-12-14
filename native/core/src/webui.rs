@@ -708,9 +708,21 @@ fn icons() -> Value {
     Value::Object(m)
 }
 
-/// the dashboard's texts, by key, in the app's language
+/// The dashboard's texts in every language the app has ({"app": the app's language, "names": [[code, name]],
+/// "langs": {code: {key: text}}}): the page picks the one of the device it is opened on, or the one chosen on it
 pub fn texts() -> Value {
-    use crate::i18n::tr;
+    use crate::i18n;
+    let prof = i18n::technical_terms();
+    let mut langs = serde_json::Map::new();
+    for (code, _) in i18n::LANGUAGES {
+        let table = i18n::load_table_terms(code, prof);
+        langs.insert(code.into(), texts_in(&|s: &str| table.get(s).cloned().unwrap_or_else(|| s.to_string())));
+    }
+    json!({"app": i18n::current(), "names": i18n::LANGUAGES, "langs": langs})
+}
+
+/// the dashboard's texts, by key, with `tr` for one language
+fn texts_in(tr: &dyn Fn(&str) -> String) -> Value {
     json!({
         "title": "ProxyDock",
         "on": tr("ProxyDock on"), "off": tr("ProxyDock off"),
@@ -734,6 +746,8 @@ pub fn texts() -> Value {
         "sign_out": tr("Sign out"), "wrong": tr("Wrong password or key"),
         "wait": tr("Too many tries: wait {n} s"),
         "insecure": tr("This connection is not encrypted: the password can be read on the way"),
+        "language": tr("Language"), "device_lang": tr("This device's language"),
+        "lang_note": tr("Kept in this browser (not a cookie)"),
     })
 }
 
@@ -780,7 +794,13 @@ label.chk{display:flex;gap:8px;align-items:center}.note{font-size:12px;color:var
 </main><nav id="nav" hidden></nav>
 <dialog id="dlg"></dialog>
 <script>
-const T=/*TEXTS*/{};const I=/*ICONS*/{};
+const TT=/*TEXTS*/{};const I=/*ICONS*/{};
+// the language: the one chosen on this page, else this device's (the browser's), else the app's
+function pickLang(){const c=localStorage.getItem("pd_lang");if(c&&TT.langs[c])return c;
+  for(const l of navigator.languages||[navigator.language||""]){const lo=l.toLowerCase();
+    if(lo.startsWith("zh"))return /tw|hk|mo|hant/.test(lo)?"zh_TW":"zh_CN";const p=lo.split("-")[0];if(TT.langs[p])return p}
+  return TT.app}
+const LANG=pickLang(),T=TT.langs[LANG];document.documentElement.lang=LANG.replace("_","-");
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const icon=n=>`<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="${I[n]||""}"/></svg>`;
@@ -809,13 +829,18 @@ function actions(s){
     ib("check",T.test+" "+c.name,["test",c.id])+ib("speed",T.speed+" "+c.name,["speed",c.id])+`</div>`);
   const exits=(s.exits||[]).map(x=>`<div class="row"><div class="grow name">${esc(x.name)}</div>`+
     ib("speed",T.speed+" "+x.name,["speed",x.id])+`<button class="tonal" data-a='${esc(JSON.stringify(["exit-ip",x.id]))}'>${esc(T.exit_ip)}</button></div>`);
-  const res=(s.results||[]).slice().reverse().map(r=>`<div class="row"><div class="grow"><div class="${r.ok===false?"fail":""}">${esc(r.text)}</div><div class="sub">${esc(r.time)}</div></div></div>`);
+  // (what runs now, above what has finished)
+  const now=(s.busy||[]).map(b=>`<div class="row"><div class="grow"><div class="name">${esc(T[b]||b)}</div><div class="sub run">${esc(T.running)}…</div></div></div>`);
+  const res=now.concat((s.results||[]).slice().reverse().map(r=>`<div class="row"><div class="grow"><div class="${r.ok===false?"fail":""}">${esc(r.text)}</div><div class="sub">${esc(r.time)}</div></div></div>`));
   return section(T.actions,all)+section(T.cards,cards)+section(T.exits,exits)+`<h2>${esc(T.results)}</h2><div class="list">${res.join("")||`<div class="row sub">${esc(T.no_results)}</div>`}</div>`}
 function logs(s){return `<h2>${esc(T.log)}</h2><div class="list"><div class="log">`+(s.log||[]).slice().reverse().map(l=>`<span class="lv-${esc(l.level)}">${esc(l.time)} ${esc(l.text)}</span>`).join("\n")+`</div></div>`}
 function settings(s){const g=s.settings||{};
   const row=(k,label)=>`<div class="row"><div class="grow name">${esc(label)}</div>${sw(g[k],label,["set",k,g[k]?"off":"on"])}</div>`;
   const rs=(s.routines||[]).map(r=>`<div class="row"><div class="grow"><div class="name">${esc(r.name)}</div>${r.active?`<div class="sub run">${esc(T.running)}</div>`:""}</div>${sw(r.on,r.name,["routine",r.id,r.on?"off":"on"])}</div>`);
-  return section(T.settings,[row("watch-exits",T.watch_exits),row("sub-serve",T.sub_serve)])+section(T.routines,rs)+
+  const cur=localStorage.getItem("pd_lang")||"";
+  const opts=[["",T.device_lang],...TT.names].map(([c,n])=>`<option value="${esc(c)}" ${c==cur?"selected":""}>${esc(n)}</option>`).join("");
+  const lang=`<div class="row"><div class="grow"><label class="name" for="lang">${esc(T.language)}</label><div class="sub">${esc(T.lang_note)}</div></div><select id="lang">${opts}</select></div>`;
+  return section(T.settings,[row("watch-exits",T.watch_exits),row("sub-serve",T.sub_serve),lang])+section(T.routines,rs)+
   section(T.profiles,[`<div class="field"><label for="pname">${esc(T.profile_name)}</label><input type="text" id="pname" value="${esc(s.profiles&&s.profiles.current||"")}"></div><div class="acts"><button data-psave="1">${esc(T.save_profile)}</button></div>`])+
   (need?"":`<div class="acts"><button class="tonal" data-logout="1">${icon("logout")} ${esc(T.sign_out)}</button></div>`)}
 function navBar(){const tabs=[["home",T.home],["actions",T.actions],["log",T.log],["settings",T.settings]];
@@ -859,7 +884,9 @@ document.addEventListener("click",async e=>{const t=e.target;
   const ed=t.closest("[data-edit]");if(ed)return editCard(ed.dataset.edit);
   if(t.closest("[data-psave]")){const n=$("#pname").value.trim();if(n)act(["profile-save",n]);return}
   if(t.closest("[data-logout]")){await post("logout",{});sessionStorage.removeItem("pd_token");last="";load()}});
-document.addEventListener("change",e=>{const t=e.target;if(t.dataset.g)act(["group",t.dataset.g,t.value]);if(t.dataset.p)act(["profile",t.value])});
+document.addEventListener("change",e=>{const t=e.target;if(t.dataset.g)act(["group",t.dataset.g,t.value]);if(t.dataset.p)act(["profile",t.value]);
+  // (the language chosen here is kept in this browser; "this device's" keeps nothing)
+  if(t.id=="lang"){if(t.value)localStorage.setItem("pd_lang",t.value);else localStorage.removeItem("pd_lang");location.reload()}});
 $("#title").textContent=T.title;load();setInterval(load,2000);
 </script></body></html>"##;
 
@@ -919,7 +946,8 @@ mod tests {
         let page = get(port, "/abcdef123456/", "");
         assert!(
             page.starts_with("HTTP/1.1 200")
-                && page.contains("const T={\"title\"")
+                && page.contains("const TT={\"app\"")
+                && page.contains("\"device_lang\"")
                 && !page.contains("/*TEXTS*/")
                 && !page.contains("/*ICONS*/")
                 && page.contains("\"home\":\"M"),

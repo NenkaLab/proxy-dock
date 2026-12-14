@@ -28,6 +28,8 @@ pub(super) struct WebDash {
     fallback: String,
     /// the last answer the page shows as a note ({"seq", "ok", "text"}): a command that failed, a profile saved
     reply: Value,
+    /// the app's language and words the page's texts were made with
+    texts_key: String,
 }
 
 /// bytes per second as "1.2 MB/s"
@@ -279,6 +281,11 @@ impl Controller {
                 json!({"id": r.id, "name": name, "on": r.on, "active": self.routines_active.contains(&r.id)})
             })
             .collect();
+        // (the page's keys of what runs now)
+        let busy: Vec<&str> = [self.conn_running.then_some("test"), self.speed_busy.is_some().then_some("speed")]
+            .into_iter()
+            .flatten()
+            .collect();
         let state = json!({
             "app_on": q.app_on,
             "cards": cards,
@@ -292,14 +299,18 @@ impl Controller {
             "results": self.web.results,
             "log": self.web.log,
             "reply": self.web.reply,
+            "busy": busy,
         });
         let auth = self.web_auth();
         let remembered = {
             let mut sh = srv.shared.locked();
             sh.secret = self.glob["web_ui_secret"].as_str().unwrap_or("").to_string();
             sh.state = state.to_string();
-            if sh.texts.is_null() {
+            // (made again when the app's language or its words change)
+            let key = format!("{} {}", proxydock_core::i18n::current(), proxydock_core::i18n::technical_terms());
+            if sh.texts.is_null() || self.web.texts_key != key {
                 sh.texts = webui::texts();
+                self.web.texts_key = key;
             }
             sh.auth = auth;
             std::mem::take(&mut sh.remembered_dirty).then(|| sh.remembered())
@@ -483,7 +494,10 @@ impl Controller {
                     "watch-exits" => "watch_exits",
                     "sub-serve" => "sub_serve",
                     _ => {
-                        return Some((false, tr("No setting '{name}' (watch-exits, sub-serve)").replace("{name}", key)));
+                        return Some((
+                            false,
+                            tr("No setting '{name}' (watch-exits, sub-serve)").replace("{name}", key),
+                        ));
                     }
                 };
                 let was = self.glob[field] == json!(true);

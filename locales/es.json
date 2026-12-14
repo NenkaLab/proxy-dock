@@ -2101,5 +2101,7 @@
  "'{name}' has no port": "'{name}' no tiene puerto",
  "'{name}' now listens on port {port}": "'{name}' ahora escucha en el puerto {port}",
  "'{name}' starts with ProxyDock": "'{name}' se inicia con ProxyDock",
- "'{name}' no longer starts with ProxyDock": "'{name}' ya no se inicia con ProxyDock"
+ "'{name}' no longer starts with ProxyDock": "'{name}' ya no se inicia con ProxyDock",
+ "This device's language": "Idioma de este dispositivo",
+ "Kept in this browser (not a cookie)": "Se guarda en este navegador (no es una cookie)"
 }
