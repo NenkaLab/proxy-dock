@@ -764,6 +764,8 @@ select{max-width:55%}.field{display:flex;flex-direction:column;gap:6px;padding:1
 svg{width:24px;height:24px;fill:currentColor;flex:none}
 #err,.warn{display:none;color:var(--bad);margin:8px 4px}.warn{display:block;font-size:13px}
 [hidden]{display:none!important}
+#toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);max-width:min(90vw,520px);background:var(--fg);color:var(--bg);padding:12px 16px;border-radius:8px;box-shadow:0 2px 8px #0005;z-index:5}
+#toast.fail{background:var(--bad);color:var(--bg)}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center}
 nav button{flex:1;max-width:140px;background:transparent;color:var(--dim);border-radius:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;padding:8px 4px 10px}
 nav button[aria-current=page]{color:var(--pri)}nav button[aria-current=page] svg{background:var(--sec);border-radius:16px;width:56px;padding:0 16px}
@@ -774,7 +776,7 @@ dialog{border:0;border-radius:28px;background:var(--card);color:var(--fg);paddin
 label.chk{display:flex;gap:8px;align-items:center}.note{font-size:12px;color:var(--dim)}
 </style></head><body><main>
 <h1><span class="grow" id="title">ProxyDock</span><span id="power"></span></h1>
-<div id="err"></div><div id="body"></div>
+<div id="err"></div><div id="body"></div><div id="toast" role="status" aria-live="polite" hidden></div>
 </main><nav id="nav" hidden></nav>
 <dialog id="dlg"></dialog>
 <script>
@@ -841,9 +843,13 @@ function editCard(id){const c=(S.cards||[]).find(c=>c.id==id);if(!c)return;const
   $("#es").onclick=async()=>{const n=$("#en").value.trim(),p=$("#ep")&&$("#ep").value,a=$("#ea").checked;d.close();
     if(n&&n!=c.name)await act(["card",c.id,"name",n]);if(p&&p!=String(c.port))await act(["card",c.id,"port",p]);if(a!=!!c.autostart)await act(["card",c.id,"autostart",a?"on":"off"])};
   d.showModal()}
+// a command that failed, or a profile saved, shows for a few seconds (not the one there when the page opened)
+let seen=null,toastT=0;
+function note(r){const q=r&&r.seq||0;if(seen!==null&&q>seen){const el=$("#toast");el.textContent=r.text;el.className=r.ok?"":"fail";
+  el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,4000)}seen=q}
 async function load(){if(busy)return;try{const r=await fetch("state",{cache:"no-store",headers:hdr(),credentials:"same-origin"});
   if(r.status==401){const info=await r.json();sessionStorage.removeItem("pd_token");if(!need)loginForm(info);$("#err").style.display="none";return}
-  if(!r.ok)throw 0;const t=await r.text();$("#err").style.display="none";
+  if(!r.ok)throw 0;const t=await r.text();$("#err").style.display="none";note(JSON.parse(t).reply);
   // (drawn again only when something changed, and not while a list, a field or the editor is open)
   const a=document.activeElement;if(t==last||$("#dlg").open||(a&&(a.tagName=="SELECT"||a.tagName=="INPUT"&&a.type!="checkbox")))return;last=t;need=null;render(JSON.parse(t))}
   catch(e){$("#err").textContent=T.offline;$("#err").style.display="block"}}

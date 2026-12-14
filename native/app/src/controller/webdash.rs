@@ -26,6 +26,8 @@ pub(super) struct WebDash {
     status: String,
     /// why a self-signed certificate stands in for the one the settings ask for ("" when it does not)
     fallback: String,
+    /// the last answer the page shows as a note ({"seq", "ok", "text"}): a command that failed, a profile saved
+    reply: Value,
 }
 
 /// bytes per second as "1.2 MB/s"
@@ -176,6 +178,12 @@ impl Controller {
         let act: webui::Act = Box::new(move |args: Vec<String>| {
             let _ = tx.locked().send(Msg::Work(Box::new(move |c: &mut Controller| {
                 let (ok, msg) = c.ctl(&args);
+                // (the page's commands run after its request is answered: a failure, or a profile saved, comes
+                // back as a note on the page)
+                if !ok || args.first().is_some_and(|a| a == "profile-save") {
+                    let seq = c.web.reply["seq"].as_u64().unwrap_or(0) + 1;
+                    c.web.reply = json!({"seq": seq, "ok": ok, "text": msg});
+                }
                 c.app_log(
                     if ok { Level::Setting } else { Level::Warn },
                     &tr("Web dashboard: {msg}").replace("{msg}", &msg),
@@ -283,6 +291,7 @@ impl Controller {
             "settings": {"watch-exits": self.glob["watch_exits"] == json!(true), "sub-serve": self.glob["sub_serve"] == json!(true)},
             "results": self.web.results,
             "log": self.web.log,
+            "reply": self.web.reply,
         });
         let auth = self.web_auth();
         let remembered = {
@@ -490,7 +499,7 @@ impl Controller {
             ["profile-save", name @ ..] if !name.is_empty() => {
                 let name = name.join(" ");
                 match self.profile_command("profile_save", &name) {
-                    Ok(()) => (true, format!("profile saved: {name}")),
+                    Ok(()) => (true, tr("Saved profile '{name}'").replace("{name}", &name)),
                     Err(e) => (false, e),
                 }
             }
