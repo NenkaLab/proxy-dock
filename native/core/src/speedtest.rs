@@ -251,7 +251,14 @@ impl Conn {
                 _ => {}
             }
         }
-        Ok(Answer { status, length, chunked, close, first: first.unwrap_or_else(Instant::now), rest: head[end + 4..].to_vec() })
+        Ok(Answer {
+            status,
+            length,
+            chunked,
+            close,
+            first: first.unwrap_or_else(Instant::now),
+            rest: head[end + 4..].to_vec(),
+        })
     }
 
     /// Read a small answer's body to its end, so the connection can carry the next request (or mark it spent)
@@ -399,7 +406,7 @@ pub enum Kind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Server {
     pub id: String,
-    /// untranslated: Global, Asia, Europe, North America, South America, Oceania, Africa, Middle East, Custom
+    /// untranslated: Global, Asia, Europe, North America, South America, Oceania, Africa, Middle East, Your servers
     pub region: String,
     /// untranslated country ("" for Cloudflare's nearest)
     pub country: String,
@@ -426,7 +433,9 @@ impl Server {
     pub fn down_url(&self, bytes: u64) -> String {
         match self.kind {
             Kind::Cloudflare => format!("{}/__down?bytes={bytes}", self.url),
-            Kind::LibreSpeed => format!("{}garbage.php?ckSize={}", self.url, bytes.div_ceil(1024 * 1024).clamp(1, 1024)),
+            Kind::LibreSpeed => {
+                format!("{}garbage.php?ckSize={}", self.url, bytes.div_ceil(1024 * 1024).clamp(1, 1024))
+            }
             Kind::File => self.url.clone(),
             Kind::Custom => self.url.replace("{bytes}", &bytes.to_string()),
         }
@@ -545,7 +554,7 @@ pub fn servers(glob: &Map<String, Value>) -> Vec<Server> {
         let g = |k: &str| s[k].as_str().unwrap_or("").to_string();
         out.push(Server {
             id: g("id"),
-            region: "Custom".into(),
+            region: "Your servers".into(),
             country: String::new(),
             city: String::new(),
             provider: g("name"),
@@ -619,7 +628,8 @@ pub struct Transfer {
     /// the fastest half second (0: shorter than that, or an upload)
     pub peak_mbps: f64,
     pub streams: usize,
-    /// how the first connection opened (its latency)
+    /// how the first connection opened (its latency); for an upload, a new connection to the upload server
+    /// apart (the answer only comes after the body), all zero when that failed
     pub phases: Phases,
     /// pings while it ran
     pub loaded: LatencyStats,
@@ -702,7 +712,8 @@ pub fn transfer(
                     };
                     let opened = Instant::now();
                     let mut ph = Phases::default();
-                    let conn = target(&url).and_then(|t| Conn::open(port, &t, OPEN_TIMEOUT, opened, &mut ph).map(|c| (t, c)));
+                    let conn =
+                        target(&url).and_then(|t| Conn::open(port, &t, OPEN_TIMEOUT, opened, &mut ph).map(|c| (t, c)));
                     gate.wait();
                     let (t, mut c) = match conn {
                         Ok(x) => x,
@@ -745,14 +756,7 @@ pub fn transfer(
                 let before = samples.iter().rev().find(|(s, _)| *s <= secs - TICK).copied().unwrap_or((0.0, 0));
                 let rate = mbps(bytes - before.1, secs - before.0);
                 curve.push(rate);
-                report(Progress {
-                    stage,
-                    mbps: rate,
-                    secs,
-                    bytes,
-                    ping: *last_ping.locked(),
-                    server: String::new(),
-                });
+                report(Progress { stage, mbps: rate, secs, bytes, ping: *last_ping.locked(), server: String::new() });
                 next_tick += TICK;
             }
             if secs > SPEED_MAX_SECS {
@@ -761,7 +765,9 @@ pub fn transfer(
         }
         let ends: Vec<StreamEnd> = handles
             .into_iter()
-            .map(|h| h.join().unwrap_or(StreamEnd { end: None, phases: Phases::default(), err: Some(tr("No response")) }))
+            .map(|h| {
+                h.join().unwrap_or(StreamEnd { end: None, phases: Phases::default(), err: Some(tr("No response")) })
+            })
             .collect();
         pings_stop.store(true, Ordering::Relaxed);
         let loaded = pinger.join().unwrap_or_default();
@@ -947,6 +953,14 @@ pub fn settings(glob: &Map<String, Value>) -> (String, u64, usize) {
     (id.to_string(), bytes as u64, streams as usize)
 }
 
+/// the middle one of a few new connections' latency
+fn median_latency(port: u16, url: &str, method: &str) -> Option<Phases> {
+    let mut tries: Vec<Phases> =
+        (0..LATENCY_TRIES).filter_map(|_| latency_once(port, url, method, PING_TIMEOUT).ok()).collect();
+    tries.sort_by(|a, b| a.first_byte.total_cmp(&b.first_byte));
+    tries.get(tries.len() / 2).copied()
+}
+
 /// The speed test through the SOCKS5 proxy on 127.0.0.1:`port`, with the server and sizes the settings name:
 /// the idle pings and latency, the download, then the upload (to Cloudflare when the server takes none). A
 /// failed upload is reported in the result; the rest fails the test.
@@ -981,37 +995,31 @@ pub fn speed_parts(port: u16, glob: &Map<String, Value>, report: &(dyn Fn(Progre
         // why: one more try that keeps its error
         return Err(latency_once(port, &ping_url, method, PING_TIMEOUT).err().unwrap_or_else(|| tr("No response")));
     }
-    let mut tries: Vec<Phases> =
-        (0..LATENCY_TRIES).filter_map(|_| latency_once(port, &ping_url, method, PING_TIMEOUT).ok()).collect();
-    tries.sort_by(|a, b| a.first_byte.total_cmp(&b.first_byte));
-    let latency = tries.get(tries.len() / 2).copied();
+    let latency = median_latency(port, &ping_url, method);
     report(at("down"));
-    let down = transfer(
-        port,
-        &|share| server.down_url(share),
-        None,
-        bytes,
-        streams,
-        (&ping_url, method),
-        "down",
-        &|p| report(Progress { server: name.clone(), ..p }),
-    )?;
+    let down =
+        transfer(port, &|share| server.down_url(share), None, bytes, streams, (&ping_url, method), "down", &|p| {
+            report(Progress { server: name.clone(), ..p })
+        })?;
     let up_to = up_server.as_ref().unwrap_or(&server);
     let up = match up_to.up_url() {
         None => Err(tr("This server takes no uploads")),
         Some(url) => {
             report(at("up"));
             let (up_ping, up_method) = up_to.ping_url();
-            transfer(
-                port,
-                &|_| String::new(),
-                Some(&url),
-                bytes,
-                streams,
-                (&up_ping, up_method),
-                "up",
-                &|p| report(Progress { server: name.clone(), ..p }),
-            )
+            // (an upload's answer comes after the whole body: its latency is the upload server's, measured
+            // apart, the idle one when it is the same server)
+            let up_latency = match &up_server {
+                Some(_) => median_latency(port, &up_ping, up_method),
+                None => latency,
+            };
+            transfer(port, &|_| String::new(), Some(&url), bytes, streams, (&up_ping, up_method), "up", &|p| {
+                report(Progress { server: name.clone(), ..p })
+            })
+            .map(|mut t| {
+                t.phases = up_latency.unwrap_or_default();
+                t
+            })
         }
     };
     Ok(Speed { server, up_server, idle, latency, down, up, bytes })
@@ -1140,7 +1148,9 @@ mod tests {
                         if text.starts_with("POST") {
                             let len: usize = text
                                 .lines()
-                                .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().to_string()))
+                                .find_map(|l| {
+                                    l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().to_string())
+                                })
                                 .and_then(|v| v.parse().ok())
                                 .unwrap_or(0);
                             let end = head.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
@@ -1209,8 +1219,8 @@ mod tests {
         let url = |n: u64| format!("http://127.0.0.1:{w}/big?n={n}");
         let ping_url = format!("http://127.0.0.1:{w}/");
         let ticks = Mutex::new(0);
-        let d = transfer(proxy, &url, None, 4_000_000, 4, (&ping_url, "GET"), "down", &|_| *ticks.locked() += 1)
-            .unwrap();
+        let d =
+            transfer(proxy, &url, None, 4_000_000, 4, (&ping_url, "GET"), "down", &|_| *ticks.locked() += 1).unwrap();
         assert_eq!((d.bytes, d.streams), (4_000_000, 4), "{d:?}");
         assert!(d.mbps > 1.0 && d.secs > 0.0, "{d:?}");
         assert!(d.phases.first_byte >= d.phases.sent && d.phases.sent > 0.0, "{d:?}");
@@ -1227,8 +1237,13 @@ mod tests {
     fn the_whole_test_with_a_custom_server() {
         let (proxy, w) = (socks_proxy(), web());
         let mut g = Map::new();
-        let s = custom_server("c1", "Here", &format!("http://127.0.0.1:{w}/big?n={{bytes}}"), &format!("http://127.0.0.1:{w}/up"))
-            .unwrap();
+        let s = custom_server(
+            "c1",
+            "Here",
+            &format!("http://127.0.0.1:{w}/big?n={{bytes}}"),
+            &format!("http://127.0.0.1:{w}/up"),
+        )
+        .unwrap();
         g.insert("speed_servers".into(), json!([s]));
         g.insert("speed_server".into(), json!("c1"));
         g.insert("speed_bytes".into(), json!(3_000_000));

@@ -321,11 +321,12 @@ fn speed_settings(g: &mut Map<String, Value>, raw: &Value) {
     }
     let old = |k: &str| raw.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("").to_string();
     let (down, up) = (old("speed_test_url"), old("speed_test_upload_url"));
-    if !down.is_empty() && list.is_empty() {
-        if let Ok(v) = custom_server("custom-1", "", &down, &up) {
-            list.push(v);
-            g.insert("speed_server".into(), json!("custom-1"));
-        }
+    if !down.is_empty()
+        && list.is_empty()
+        && let Ok(v) = custom_server("custom-1", "", &down, &up)
+    {
+        list.push(v);
+        g.insert("speed_server".into(), json!("custom-1"));
     }
     list.truncate(MAX_SERVERS);
     let id = g["speed_server"].as_str().unwrap_or("").to_string();
@@ -854,16 +855,25 @@ mod tests {
         assert_eq!((g["speed_server"].as_str(), g["speed_bytes"].as_i64()), (Some("auto"), Some(20 * 1024 * 1024)));
         assert_eq!((g["speed_streams"].as_i64(), g["test_pings"].as_i64()), (Some(4), Some(5)));
         // out of range or unknown: back in range, the default
-        let g = validate_global(&json!({"speed_bytes": 5, "speed_streams": 3, "test_pings": 7, "speed_server": "nope"}));
+        let g =
+            validate_global(&json!({"speed_bytes": 5, "speed_streams": 3, "test_pings": 7, "speed_server": "nope"}));
         assert_eq!((g["speed_bytes"].as_i64(), g["speed_streams"].as_i64()), (Some(1024), Some(4)));
         assert_eq!((g["test_pings"].as_i64(), g["speed_server"].as_str()), (Some(5), Some("auto")));
         let g = validate_global(&json!({"speed_bytes": 999_999_999, "speed_server": "vultr-sel", "test_pings": 0}));
-        assert_eq!((g["speed_bytes"].as_i64(), g["speed_server"].as_str()), (Some(100 * 1024 * 1024), Some("vultr-sel")));
+        assert_eq!(
+            (g["speed_bytes"].as_i64(), g["speed_server"].as_str()),
+            (Some(100 * 1024 * 1024), Some("vultr-sel"))
+        );
         assert_eq!(g["test_pings"], 0);
         // 3.13's addresses become a server of the user's, chosen
-        let g = validate_global(&json!({"speed_test_url": "http://10.0.0.1/big", "speed_test_upload_url": "http://10.0.0.1/up"}));
+        let g = validate_global(
+            &json!({"speed_test_url": "http://10.0.0.1/big", "speed_test_upload_url": "http://10.0.0.1/up"}),
+        );
         assert_eq!(g["speed_server"], "custom-1");
-        assert_eq!(g["speed_servers"], json!([{"id": "custom-1", "name": "10.0.0.1", "download": "http://10.0.0.1/big", "upload": "http://10.0.0.1/up"}]));
+        assert_eq!(
+            g["speed_servers"],
+            json!([{"id": "custom-1", "name": "10.0.0.1", "download": "http://10.0.0.1/big", "upload": "http://10.0.0.1/up"}])
+        );
         assert!(g.get("speed_test_url").is_none());
         // the user's servers: kept when valid, ids unique
         let g = validate_global(&json!({"speed_server": "custom-2", "speed_servers": [

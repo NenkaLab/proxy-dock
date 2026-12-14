@@ -1785,7 +1785,11 @@ impl Controller {
                 return;
             }
             let proxy = probe::outbound_proxy(&self.graph, id);
-            (probe::checker_for(&proxy, &self.glob, SPEED_ID, port), self.graph_node_name(id), Some(probe::latency_key(&self.graph, id)))
+            (
+                probe::checker_for(&proxy, &self.glob, SPEED_ID, port),
+                self.graph_node_name(id),
+                Some(probe::latency_key(&self.graph, id)),
+            )
         } else if let Some(id) = target.strip_prefix("card:") {
             let Some(proxy) = self.proxy(id).cloned() else { return };
             if self.manager.state(id) != State::Running {
@@ -1836,7 +1840,13 @@ impl Controller {
         });
     }
 
-    fn on_speed(&mut self, target: String, name: String, r: Result<proxydock_core::speedtest::Speed, String>, key: Option<Value>) {
+    fn on_speed(
+        &mut self,
+        target: String,
+        name: String,
+        r: Result<proxydock_core::speedtest::Speed, String>,
+        key: Option<Value>,
+    ) {
         self.speed_busy = None;
         let msg = match &r {
             Ok(sp) => {
@@ -4177,7 +4187,9 @@ impl Controller {
             "conn_test" => self.conn_test(id),
             "speed_test" => self.test_speed(n, v["target"].as_str().unwrap_or("").to_string()),
             // the speed test's choices and the user's servers (kept in the settings)
-            "speed_settings" | "conn_pings" | "speed_server_add" | "speed_server_remove" => self.speed_command(n, cmd, v),
+            "speed_settings" | "conn_pings" | "speed_server_add" | "speed_server_remove" => {
+                self.speed_command(n, cmd, v)
+            }
             "test_site_add" => {
                 let text = v["text"].as_str().unwrap_or("").to_string();
                 self.add_test_site(&text);
@@ -4625,7 +4637,8 @@ impl Controller {
                     self.send_to(n, &json!({"ev": "error", "message": format!("{}: {msg}", tr("Cannot add"))}));
                     return;
                 }
-                let id = (1..).map(|i| format!("custom-{i}")).find(|id| !list.iter().any(|x| x["id"] == json!(id))).unwrap();
+                let id =
+                    (1..).map(|i| format!("custom-{i}")).find(|id| !list.iter().any(|x| x["id"] == json!(id))).unwrap();
                 let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
                 match speedtest::custom_server(&id, &s("name"), &s("download"), &s("upload")) {
                     Ok(server) => {
@@ -4658,7 +4671,13 @@ impl Controller {
             *self.shared_glob.locked() = self.glob.clone();
             self.save();
         }
-        self.send_conn_sites();
+        // (the speed test's choices alone: the connection test's results stay)
+        if cmd == "conn_pings" {
+            self.send_conn_sites();
+        } else {
+            let speed = json!({"ev": "speed_info", "speed": self.speed_json()});
+            self.broadcast(&speed);
+        }
     }
 
     fn send_conn_sites(&mut self) {
@@ -4746,9 +4765,12 @@ impl Controller {
                 let t_test = Instant::now();
                 // (taken from the end: reversed, so the first site starts first)
                 let queue = Arc::new(Mutex::new(hosts.iter().cloned().enumerate().rev().collect::<Vec<_>>()));
+                // the sites that answered, for the pings after
+                let answered = Arc::new(Mutex::new(Vec::new()));
                 let workers: Vec<_> = (0..probe::PROBE_WORKERS.min(hosts.len()))
                     .map(|_| {
-                        let (queue, tx, method) = (queue.clone(), tx.clone(), method.clone());
+                        let (queue, tx, method, answered) =
+                            (queue.clone(), tx.clone(), method.clone(), answered.clone());
                         std::thread::spawn(move || {
                             loop {
                                 let next = queue.locked().pop();
@@ -4756,14 +4778,37 @@ impl Controller {
                                 let begin = t_test.elapsed().as_secs_f64() * 1000.0;
                                 let mut res = probe::probe_site_with(&host, port, &method);
                                 res.insert("start_ms".into(), json!(begin));
-                                // pings on a connection of their own, once the site answered
                                 if pings > 0 && res.get("ok") == Some(&json!(true)) {
-                                    let url = format!("https://{host}/");
-                                    let st = speedtest::ping(port, &url, "HEAD", pings, Duration::ZERO, None, &|_| {});
-                                    res.insert("pings".into(), st.to_json());
+                                    answered.locked().push((row, host, res.clone()));
                                 }
-                                let _ =
-                                    tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.on_conn_result(row, res))));
+                                let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
+                                    c.on_conn_result(row, res, false)
+                                })));
+                            }
+                        })
+                    })
+                    .collect();
+                for w in workers {
+                    let _ = w.join();
+                }
+                // then the pings, each site on a connection of its own: after every site, so they neither
+                // delay the later sites nor share the line with them (the waterfall stays the sites' own)
+                let mut list = std::mem::take(&mut *answered.locked());
+                list.sort_by_key(|(row, _, _)| std::cmp::Reverse(*row));
+                let queue = Arc::new(Mutex::new(list));
+                let workers: Vec<_> = (0..probe::PROBE_WORKERS)
+                    .map(|_| {
+                        let (queue, tx) = (queue.clone(), tx.clone());
+                        std::thread::spawn(move || {
+                            loop {
+                                let next = queue.locked().pop();
+                                let Some((row, host, mut res)) = next else { break };
+                                let url = format!("https://{host}/");
+                                let st = speedtest::ping(port, &url, "HEAD", pings, Duration::ZERO, None, &|_| {});
+                                res.insert("pings".into(), st.to_json());
+                                let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
+                                    c.on_conn_result(row, res, true)
+                                })));
                             }
                         })
                     })
@@ -4782,14 +4827,15 @@ impl Controller {
         });
     }
 
-    fn on_conn_result(&mut self, row: usize, res: Map<String, Value>) {
+    /// a site's result; `again`: the same result once more with its pings (the second pass)
+    fn on_conn_result(&mut self, row: usize, res: Map<String, Value>, again: bool) {
         let (text, conn, total, ok) = proxydock_core::probe::site_result(&res);
         let pings = res.get("pings").cloned().unwrap_or(Value::Null);
-        if ok {
+        if ok && !again {
             self.conn_ok.push(res.get("total_ms").and_then(Value::as_f64).unwrap_or(0.0));
-            if let (Some(p), Some(j)) = (pings["median"].as_f64(), pings["jitter"].as_f64()) {
-                self.conn_pings.push((p, j));
-            }
+        }
+        if let (Some(p), Some(j)) = (pings["median"].as_f64(), pings["jitter"].as_f64()) {
+            self.conn_pings.push((p, j));
         }
         // the waterfall: when the site started and the end of each phase (ms; null = not reached)
         let at = |k: &str| res.get(k).cloned().unwrap_or(Value::Null);
@@ -4808,7 +4854,7 @@ impl Controller {
             }
         }
         let msg = json!({"ev": "conn_result", "row": row, "result": [text, conn, total, ok], "tip": tip,
-                         "timing": timing, "pings": pings});
+                         "timing": timing, "pings": pings, "again": again});
         self.broadcast(&msg);
     }
 
@@ -5814,13 +5860,12 @@ pub fn speed_text(s: &proxydock_core::speedtest::Speed) -> String {
         let mut l = format!(
             "{} · {}",
             mbps_text(t.mbps),
-            tr("{size} in {secs} s").replace("{size}", &fmt_size(t.bytes as f64)).replace("{secs}", &format!("{:.1}", t.secs))
+            tr("{size} in {secs} s")
+                .replace("{size}", &fmt_size(t.bytes as f64))
+                .replace("{secs}", &format!("{:.1}", t.secs))
         );
         if t.peak_mbps > 0.0 {
-            l += &format!(
-                " · {}",
-                tr("steady {rate}").replace("{rate}", &mbps_text(t.steady_mbps))
-            );
+            l += &format!(" · {}", tr("steady {rate}").replace("{rate}", &mbps_text(t.steady_mbps)));
             l += &format!(" · {}", tr("peak {rate}").replace("{rate}", &mbps_text(t.peak_mbps)));
         }
         l += &format!(" · {}", tr("{n} connections").replace("{n}", &t.streams.to_string()));

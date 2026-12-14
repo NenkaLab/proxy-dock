@@ -771,7 +771,8 @@ fn statistics_and_connection_test() {
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
-    assert_eq!(hello["conn"]["sites"].as_array().unwrap().len(), 21);
+    const BUILT_IN: usize = proxydock_core::probe::TEST_SITES.len();
+    assert_eq!(hello["conn"]["sites"].as_array().unwrap().len(), BUILT_IN);
     assert_eq!(hello["conn"]["sites"][0], json!(["Global", "Google", "www.google.com", false]));
     assert_eq!(hello["history"]["meta"]["exits"][0], json!(["d", "Direct", ""]));
 
@@ -782,13 +783,13 @@ fn statistics_and_connection_test() {
     );
     ipc::send(&mut w, &json!({"cmd": "test_site_add", "text": "https://Example.COM/x"})).unwrap();
     let sites = expect(&rx, 5, |v| v["ev"] == "conn_sites").expect("sites");
-    assert_eq!(sites["conn"]["sites"][21], json!(["Added", "example.com", "example.com", true]));
+    assert_eq!(sites["conn"]["sites"][BUILT_IN], json!(["Added", "example.com", "example.com", true]));
     assert_eq!(saved(&path)["global"]["test_sites"], json!(["example.com"]));
     ipc::send(&mut w, &json!({"cmd": "test_site_add", "text": "www.google.com"})).unwrap();
     assert!(expect(&rx, 5, |v| v["ev"] == "info" && v["message"] == "Already in the list: www.google.com").is_some());
     ipc::send(&mut w, &json!({"cmd": "test_site_remove", "host": "example.com"})).unwrap();
     let sites = expect(&rx, 5, |v| v["ev"] == "conn_sites").expect("sites");
-    assert_eq!(sites["conn"]["sites"].as_array().unwrap().len(), 21);
+    assert_eq!(sites["conn"]["sites"].as_array().unwrap().len(), BUILT_IN);
 
     // the card runs: each second a point with every card, the total and the exit blocks
     let until = Instant::now() + Duration::from_secs(10);
@@ -802,7 +803,7 @@ fn statistics_and_connection_test() {
     // the connection test through the card: every site answers or fails, then the summary
     ipc::send(&mut w, &json!({"cmd": "conn_test", "id": "c"})).unwrap();
     let start = expect(&rx, 10, |v| v["ev"] == "conn_start").expect("start");
-    assert_eq!(start["total"], 21);
+    assert_eq!(start["total"], BUILT_IN);
     let mut rows = std::collections::HashSet::new();
     let done = loop {
         let v = expect(&rx, 60, |v| v["ev"] == "conn_result" || v["ev"] == "conn_done").expect("results");
@@ -811,7 +812,7 @@ fn statistics_and_connection_test() {
         }
         rows.insert(v["row"].as_u64().unwrap());
     };
-    assert_eq!(rows.len(), 21);
+    assert_eq!(rows.len(), BUILT_IN);
     assert_eq!(done["error"], "");
     eprintln!("{}", done["summary"]);
     assert!(done["summary"].as_str().unwrap().starts_with("Succeeded "));
