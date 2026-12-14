@@ -580,8 +580,10 @@ pub fn custom_server(id: &str, name: &str, download: &str, upload: &str) -> Resu
     Ok(json!({"id": id, "name": name, "download": download, "upload": upload}))
 }
 
-/// The server with the shortest tunnel (the CONNECT through the exit: no TLS, so quick) among `list`, all asked at
-/// once a few at a time; None when none answered
+/// The nearest server of `list` through the proxy, all asked at once a few at a time; None when none answered.
+/// Measured by a TLS handshake after the proxy's greeting: the server itself must answer it, while a CONNECT
+/// alone does not reach the server through every exit (Shadowsocks, VMess, Trojan, VLESS answer it with the
+/// exit's own connection, the same for every server).
 pub fn nearest(port: u16, list: &[Server]) -> Option<(Server, f64)> {
     let queue = Arc::new(Mutex::new(list.to_vec()));
     let best: Arc<Mutex<Option<(Server, f64)>>> = Arc::new(Mutex::new(None));
@@ -592,13 +594,11 @@ pub fn nearest(port: u16, list: &[Server]) -> Option<(Server, f64)> {
                 loop {
                     let Some(s) = queue.locked().pop() else { break };
                     let Ok(t) = target(&s.ping_url().0) else { continue };
-                    let local: SocketAddr = ([127, 0, 0, 1], port).into();
-                    let Ok(mut sock) = TcpStream::connect_timeout(&local, PING_TIMEOUT) else { continue };
-                    let _ = sock.set_read_timeout(Some(PING_TIMEOUT));
-                    let _ = sock.set_write_timeout(Some(PING_TIMEOUT));
-                    let mut greeted = Instant::now();
-                    if socks_connect(&mut sock, &t.host, t.port, &mut || greeted = Instant::now()).is_ok() {
-                        let d = ms(greeted);
+                    let t0 = Instant::now();
+                    let mut ph = Phases::default();
+                    if Conn::open(port, &t, PING_TIMEOUT, t0, &mut ph).is_ok() {
+                        // (an http server has no handshake: its CONNECT is what there is)
+                        let d = if t.https { ph.tls - ph.proxy } else { ph.connect - ph.proxy };
                         let mut b = best.locked();
                         if b.as_ref().is_none_or(|(_, x)| d < *x) {
                             *b = Some((s, d));
@@ -752,7 +752,10 @@ pub fn transfer(
             let secs = started.elapsed().as_secs_f64();
             let bytes = counter.load(Ordering::Relaxed);
             samples.push((secs, bytes));
-            if secs >= next_tick {
+            // (every byte gone, an upload waits for the server's answer: no more points, they would say 0)
+            if secs >= next_tick && bytes >= total {
+                next_tick += TICK;
+            } else if secs >= next_tick {
                 let before = samples.iter().rev().find(|(s, _)| *s <= secs - TICK).copied().unwrap_or((0.0, 0));
                 let rate = mbps(bytes - before.1, secs - before.0);
                 curve.push(rate);
