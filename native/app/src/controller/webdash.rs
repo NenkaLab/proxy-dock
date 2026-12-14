@@ -122,13 +122,18 @@ impl Controller {
             self.glob["web_ui_host"].as_str().and_then(|h| h.parse().ok()).unwrap_or([0, 0, 0, 0].into());
         let mut port = self.glob["web_ui_port"].as_u64().unwrap_or(8892) as u16;
         let on = self.glob["web_ui"] == json!(true);
-        // automatic: the port it has while it stays free and no card takes it, else a new free one (kept)
+        // automatic: the port it has while it stays free and no card takes it, else a new free one (kept); with
+        // HTTPS its UDP side has to be free too (HTTP/3), and a new one is free for both
+        let tls = self.glob["web_ui_tls"].as_str().unwrap_or("off") != "off";
         if on
             && self.glob["web_ui_port_auto"] == json!(true)
             && self.webui.as_ref().map(|s| s.port) != Some(port)
-            && (self.card_on_port(port).is_some() || std::net::TcpListener::bind((ip, port)).is_err())
-            && let Some(p) =
-                (0..20).filter_map(|_| proxydock_core::util::free_port().ok()).find(|p| self.card_on_port(*p).is_none())
+            && (self.card_on_port(port).is_some()
+                || std::net::TcpListener::bind((ip, port)).is_err()
+                || tls && std::net::UdpSocket::bind((ip, port)).is_err())
+            && let Some(p) = (0..20)
+                .filter_map(|_| proxydock_core::util::free_port_tcp_udp(ip).ok())
+                .find(|p| self.card_on_port(*p).is_none())
         {
             port = p;
             self.glob.insert("web_ui_port".into(), json!(p));

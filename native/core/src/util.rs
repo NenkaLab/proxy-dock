@@ -25,9 +25,32 @@ pub fn free_port() -> std::io::Result<u16> {
     Ok(std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
 }
 
+/// A port free on `ip` for both TCP and UDP (HTTP/3 next to HTTPS). The UDP side picks it: a port the system picks
+/// for TCP can fall in a range Windows keeps for UDP alone (Hyper-V, WinNAT), where UDP gets "access denied"
+pub fn free_port_tcp_udp(ip: std::net::IpAddr) -> std::io::Result<u16> {
+    let mut last = std::io::Error::other("no free port");
+    for _ in 0..20 {
+        let u = std::net::UdpSocket::bind((ip, 0))?;
+        let port = u.local_addr()?.port();
+        match std::net::TcpListener::bind((ip, port)) {
+            Ok(_) => return Ok(port),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_port_for_tcp_and_udp() {
+        let ip: std::net::IpAddr = [127, 0, 0, 1].into();
+        let p = free_port_tcp_udp(ip).unwrap();
+        let _t = std::net::TcpListener::bind((ip, p)).unwrap();
+        let _u = std::net::UdpSocket::bind((ip, p)).unwrap();
+    }
 
     #[test]
     fn helpers() {
