@@ -764,6 +764,7 @@ fn texts_in(tr: &dyn Fn(&str) -> String) -> Value {
         "sign_out": tr("Sign out"), "wrong": tr("Wrong password or key"),
         "wait": tr("Too many tries: wait {n} s"),
         "insecure": tr("This connection is not encrypted: the password can be read on the way"),
+        "off_note": tr("Every connection is refused (a kill switch). Each proxy keeps its own on / off"),
         "language": tr("Language"), "device_lang": tr("This device's language"),
         "lang_note": tr("Kept in this browser (not a cookie)"),
     })
@@ -809,7 +810,7 @@ dialog{border:0;border-radius:28px;background:var(--card);color:var(--fg);paddin
 label.chk{display:flex;gap:8px;align-items:center}.note{font-size:12px;color:var(--dim)}
 </style></head><body><main>
 <h1><span class="grow" id="title">ProxyDock</span><span id="power"></span></h1>
-<div id="err"></div><div id="body"></div><div id="toast" role="status" aria-live="polite" hidden></div>
+<div id="err"></div><div id="offnote" class="warn" hidden></div><div id="body"></div><div id="toast" role="status" aria-live="polite" hidden></div>
 </main><nav id="nav" hidden></nav>
 <dialog id="dlg"></dialog>
 <script>
@@ -872,7 +873,9 @@ function settings(s){const g=s.settings||{};
 function navBar(){const tabs=[["home",T.home],["actions",T.actions],["log",T.log],["settings",T.settings]];
   $("#nav").innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${k==tab?'aria-current="page"':""}>${icon(k=="actions"?"bolt":k)}<span>${esc(l)}</span></button>`).join("");$("#nav").hidden=false}
 function render(s){S=s;
-  $("#power").innerHTML=sw(s.app_on,"ProxyDock",[s.app_on?"off":"on"]);$("#title").textContent=s.app_on?T.on:T.off;navBar();
+  $("#power").innerHTML=sw(s.app_on,"ProxyDock",[s.app_on?"off":"on"]);$("#title").textContent=s.app_on?T.on:T.off;
+  // (off: the cards run on but refuse every connection)
+  $("#offnote").textContent=T.off_note;$("#offnote").hidden=!!s.app_on;navBar();
   $("#body").innerHTML=(tab=="actions"?actions:tab=="log"?logs:tab=="settings"?settings:home)(s)}
 function loginForm(info){need=info;$("#nav").hidden=true;$("#power").innerHTML="";$("#title").textContent=T.login;
   $("#body").innerHTML=(info.insecure?`<p class="warn">${esc(T.insecure)}</p>`:"")+`<div class="list">`+
