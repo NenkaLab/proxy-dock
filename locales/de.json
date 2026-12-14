@@ -2253,5 +2253,6 @@
  "'{name}' starts with ProxyDock": "'{name}' startet mit ProxyDock",
  "'{name}' no longer starts with ProxyDock": "'{name}' startet nicht mehr mit ProxyDock",
  "This device's language": "Sprache dieses Geräts",
- "Kept in this browser (not a cookie)": "In diesem Browser gespeichert (kein Cookie)"
+ "Kept in this browser (not a cookie)": "In diesem Browser gespeichert (kein Cookie)",
+ "No file chosen": "Keine Datei ausgewählt"
 }

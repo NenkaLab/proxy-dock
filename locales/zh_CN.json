@@ -1941,5 +1941,6 @@
  "'{name}' starts with ProxyDock": "'{name}' 将随 ProxyDock 启动",
  "'{name}' no longer starts with ProxyDock": "'{name}' 不再随 ProxyDock 启动",
  "This device's language": "此设备的语言",
- "Kept in this browser (not a cookie)": "保存在此浏览器中（不是 Cookie）"
+ "Kept in this browser (not a cookie)": "保存在此浏览器中（不是 Cookie）",
+ "No file chosen": "未选择文件"
 }

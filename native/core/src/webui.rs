@@ -765,6 +765,7 @@ fn texts_in(tr: &dyn Fn(&str) -> String) -> Value {
         "wait": tr("Too many tries: wait {n} s"),
         "insecure": tr("This connection is not encrypted: the password can be read on the way"),
         "off_note": tr("Every connection is refused (a kill switch). Each proxy keeps its own on / off"),
+        "choose_file": tr("Choose file"), "no_file": tr("No file chosen"),
         "language": tr("Language"), "device_lang": tr("This device's language"),
         "lang_note": tr("Kept in this browser (not a cookie)"),
     })
@@ -797,6 +798,9 @@ select{max-width:55%}.field{display:flex;flex-direction:column;gap:6px;padding:1
 svg{width:24px;height:24px;fill:currentColor;flex:none}
 #err,.warn{display:none;color:var(--bad);margin:8px 4px}.warn{display:block;font-size:13px}
 [hidden]{display:none!important}
+.pick{display:flex;align-items:center;gap:12px;min-width:0}.pick .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.field.langrow{flex-direction:row;align-items:center;justify-content:flex-end;gap:12px;font-size:13px;color:var(--dim)}.langrow label{margin:0}
+button:disabled{opacity:.5;cursor:default}
 #toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);max-width:min(90vw,520px);background:var(--fg);color:var(--bg);padding:12px 16px;border-radius:8px;box-shadow:0 2px 8px #0005;z-index:5}
 #toast.fail{background:var(--bad);color:var(--bg)}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center}
@@ -864,9 +868,7 @@ function logs(s){return `<h2>${esc(T.log)}</h2><div class="list"><div class="log
 function settings(s){const g=s.settings||{};
   const row=(k,label)=>`<div class="row"><div class="grow name">${esc(label)}</div>${sw(g[k],label,["set",k,g[k]?"off":"on"])}</div>`;
   const rs=(s.routines||[]).map(r=>`<div class="row"><div class="grow"><div class="name">${esc(r.name)}</div>${r.active?`<div class="sub run">${esc(T.running)}</div>`:""}</div>${sw(r.on,r.name,["routine",r.id,r.on?"off":"on"])}</div>`);
-  const cur=localStorage.getItem("pd_lang")||"";
-  const opts=[["",T.device_lang],...TT.names].map(([c,n])=>`<option value="${esc(c)}" ${c==cur?"selected":""}>${esc(n)}</option>`).join("");
-  const lang=`<div class="row"><div class="grow"><label class="name" for="lang">${esc(T.language)}</label><div class="sub">${esc(T.lang_note)}</div></div><select id="lang">${opts}</select></div>`;
+  const lang=`<div class="row"><div class="grow"><label class="name" for="lang">${esc(T.language)}</label><div class="sub">${esc(T.lang_note)}</div></div>${langSelect()}</div>`;
   return section(T.settings,[row("watch-exits",T.watch_exits),row("sub-serve",T.sub_serve),lang])+section(T.routines,rs)+
   section(T.profiles,[`<div class="field"><label for="pname">${esc(T.profile_name)}</label><input type="text" id="pname" value="${esc(s.profiles&&s.profiles.current||"")}"></div><div class="acts"><button data-psave="1">${esc(T.save_profile)}</button></div>`])+
   (need?"":`<div class="acts"><button class="tonal" data-logout="1">${icon("logout")} ${esc(T.sign_out)}</button></div>`)}
@@ -877,17 +879,27 @@ function render(s){S=s;
   // (off: the cards run on but refuse every connection)
   $("#offnote").textContent=T.off_note;$("#offnote").hidden=!!s.app_on;navBar();
   $("#body").innerHTML=(tab=="actions"?actions:tab=="log"?logs:tab=="settings"?settings:home)(s)}
+// the page's language: this device's, or one chosen here
+function langSelect(){const cur=localStorage.getItem("pd_lang")||"";
+  return `<select id="lang">`+[["",T.device_lang],...TT.names].map(([c,n])=>`<option value="${esc(c)}" ${c==cur?"selected":""}>${esc(n)}</option>`).join("")+`</select>`}
 function loginForm(info){need=info;$("#nav").hidden=true;$("#power").innerHTML="";$("#title").textContent=T.login;
   $("#body").innerHTML=(info.insecure?`<p class="warn">${esc(T.insecure)}</p>`:"")+`<div class="list">`+
   (info.password?`<div class="field"><label for="pw">${esc(T.password)}</label><input type="password" id="pw" autocomplete="current-password"></div>`:"")+
-  (info.key?`<div class="field"><label for="kf">${esc(info.password?T.or_key:T.key_file)}</label><input type="file" id="kf"></div>`:"")+
+  // (the page's own button: the browser's says its words in the browser's language)
+  (info.key?`<div class="field"><label for="kfb">${esc(info.password?T.or_key:T.key_file)}</label><div class="pick"><button type="button" class="tonal" id="kfb">${esc(T.choose_file)}</button><span class="sub" id="kfn">${esc(T.no_file)}</span><input type="file" id="kf" hidden></div></div>`:"")+
   (info.days>0?`<div class="field"><label class="chk"><input type="checkbox" id="rem"> ${esc(T.remember)}</label><span class="note">${esc(T.cookie_note)}</span></div>`:"")+
-  `<div class="acts"><button id="go">${icon("login")} ${esc(T.login)}</button></div></div><p class="warn" id="lerr" style="display:none"></p>`;
+  `<div class="acts"><button id="go">${icon("login")} ${esc(T.login)}</button></div></div><p class="warn" id="lerr" style="display:none"></p>`+
+  `<div class="field langrow"><label for="lang">${esc(T.language)}</label>${langSelect()}</div>`;
+  if($("#kf")){$("#kfb").onclick=()=>$("#kf").click();$("#kf").onchange=()=>{const f=$("#kf").files[0];$("#kfn").textContent=f?f.name:T.no_file}}
   const go=async()=>{const f=$("#kf")&&$("#kf").files[0];const key=f?await f.text():"";
     const r=await post("login",{password:$("#pw")?$("#pw").value:"",key,remember:!!($("#rem")&&$("#rem").checked)});const j=await r.json().catch(()=>({}));
     if(r.ok&&j.token){sessionStorage.setItem("pd_token",j.token);need=null;last="";document.activeElement.blur();load()}
-    else{const e=$("#lerr");e.textContent=r.status==429||j.wait>1?T.wait.replace("{n}",j.wait):T.wrong;e.style.display="block"}};
-  $("#go").onclick=go;const pw=$("#pw");if(pw){pw.onkeydown=e=>{if(e.key=="Enter")go()};pw.focus()}}
+    else{const e=$("#lerr"),b=$("#go"),wrong=r.status!=429;let n=j.wait||0;
+      // (wrong, and how long until the next try, counted down; the button waits as long)
+      const show=()=>{e.textContent=[wrong?T.wrong:"",n>0?T.wait.replace("{n}",n):""].filter(Boolean).join(" · ");b.disabled=n>0};
+      clearInterval(waitT);e.style.display="block";show();if(n>0)waitT=setInterval(()=>{n--;show();if(n<=0)clearInterval(waitT)},1000)}};
+  $("#go").onclick=go;const pw=$("#pw");if(pw){pw.onkeydown=e=>{if(e.key=="Enter"&&!$("#go").disabled)go()};pw.focus()}}
+let waitT=0;
 function editCard(id){const c=(S.cards||[]).find(c=>c.id==id);if(!c)return;const d=$("#dlg");
   d.innerHTML=`<h2 style="margin:20px 24px 4px">${esc(T.edit)}</h2><div class="field"><label for="en">${esc(T.name)}</label><input type="text" id="en" value="${esc(c.name)}"></div>`+
   (c.port?`<div class="field"><label for="ep">${esc(T.port)}</label><input type="number" id="ep" min="1" max="65535" value="${esc(c.port)}"></div>`:"")+

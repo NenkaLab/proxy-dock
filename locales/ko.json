@@ -2130,5 +2130,6 @@
  "'{name}' starts with ProxyDock": "'{name}'이(가) ProxyDock과 함께 시작합니다",
  "'{name}' no longer starts with ProxyDock": "'{name}'이(가) 더 이상 ProxyDock과 함께 시작하지 않습니다",
  "This device's language": "이 기기의 언어",
- "Kept in this browser (not a cookie)": "이 브라우저에 저장됩니다(쿠키 아님)"
+ "Kept in this browser (not a cookie)": "이 브라우저에 저장됩니다(쿠키 아님)",
+ "No file chosen": "선택한 파일 없음"
 }
