@@ -2070,6 +2070,18 @@ fn web_dashboard_https_sign_in_and_new_address() {
     ipc::send(&mut w, &json!({"cmd": "settings_save", "values": bad})).unwrap();
     let err = expect(&rx, 5, |v| v["ev"] == "error").expect("refused");
     assert!(err["message"].as_str().unwrap().contains("password or a key file"), "{err}");
+    // Settings' "Make key file": the file is written, and signs in on the page
+    let key_path = home.join("made.key");
+    ipc::send(&mut w, &json!({"cmd": "web_ui_key_make", "path": key_path.display().to_string()})).unwrap();
+    expect(&rx, 5, |v| v["ev"] == "settings" && v["settings"]["values"]["web_ui_key_set"] == json!(true))
+        .expect("a key");
+    let key = std::fs::read_to_string(&key_path).unwrap();
+    assert!(key.starts_with("ProxyDock dashboard key\n"), "{key}");
+    let body = json!({"key": key}).to_string();
+    let ok = post(&format!("/{secret}/login"), &body, "");
+    assert!(ok.starts_with("HTTP/1.1 200") && ok.contains("\"token\""), "{ok}");
+    let wrong = json!({"key": "ProxyDock dashboard key\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n"}).to_string();
+    assert!(post(&format!("/{secret}/login"), &wrong, "").starts_with("HTTP/1.1 401"));
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
