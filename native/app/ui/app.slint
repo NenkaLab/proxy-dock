@@ -305,6 +305,15 @@ export struct SettingsText {
     webui: string, webui-desc: string, webui-url: string, qr: string, webhost: string, webhost-desc: string,
     webhost-all: string, webhost-local: string, g-dns: string, turn-on: string, webport: string, webport-desc: string,
     auto: string,
+    // the dashboard's HTTPS, sign-in and new addresses
+    webtls: string, webtls-desc: string, certnames: string, certnames-desc: string, certdays: string, certfile: string,
+    keyfile: string, browse: string, acmedomain: string, acmedomain-desc: string, acmeemail: string, acmechal: string,
+    acmechal-desc: string, acmecf: string, acmecf-desc: string, acmecf-saved: string, acmestaging: string,
+    acmestaging-desc: string, acmerenew: string, acmerenew-desc: string, acmetos: string, acmetos-desc: string,
+    acme-get: string, acme-apply-first: string, certinfo: string, certread: string, weblogin: string, weblogin-desc: string,
+    webpass: string, webpass-saved: string, remove: string, webkey: string, webkey-desc: string, webkey-make: string,
+    webkey-none: string, webkey-set: string, remdays: string, remdays-desc: string, signout-all: string,
+    signout-all-desc: string, rotate: string,
     engine: string, latest: string, latest-badge: string, latest-desc: string,
     logs: string, logfile: string, open-folder: string, logmask: string, logmask-desc: string, saved-logs: string,
     delete-logs: string,
@@ -3268,6 +3277,54 @@ export global Settings {
     in property <bool> saved-webauto;
     in property <string> saved-webhost: "0.0.0.0";
     in property <string> weburl;
+    // the dashboard's HTTPS: where the certificate comes from (off, self-signed, files, Let's Encrypt) and its fields
+    in property <[string]> webtls-names;
+    in-out property <int> webtls;
+    in property <int> saved-webtls;
+    in-out property <string> certnames;
+    in property <string> saved-certnames;
+    in-out property <int> certdays: 825;
+    in property <int> saved-certdays: 825;
+    in-out property <string> certfile;
+    in property <string> saved-certfile;
+    in-out property <string> keyfile;
+    in property <string> saved-keyfile;
+    in-out property <string> acmedomain;
+    in property <string> saved-acmedomain;
+    in-out property <string> acmeemail;
+    in property <string> saved-acmeemail;
+    in property <[string]> acmechal-names;
+    in-out property <int> acmechal;
+    in property <int> saved-acmechal;
+    // a new Cloudflare token ("" keeps the saved one) and whether one is saved
+    in-out property <string> acmecf;
+    in property <bool> acmecf-set;
+    in-out property <bool> acmestaging;
+    in property <bool> saved-acmestaging;
+    in-out property <bool> acmerenew: true;
+    in property <bool> saved-acmerenew: true;
+    in-out property <int> acmedays: 30;
+    in property <int> saved-acmedays: 30;
+    in-out property <bool> acmetos;
+    in property <bool> saved-acmetos;
+    // the certificate in use, what Let's Encrypt did last, what "Read certificate" found
+    in property <string> webcert;
+    in-out property <string> acmestatus;
+    in-out property <string> certread;
+    // sign-in: asked for, a new password ("" keeps the saved one), what is saved, how long a device is remembered
+    in-out property <bool> weblogin;
+    in property <bool> saved-weblogin;
+    in-out property <string> webpass;
+    in property <bool> pass-set;
+    in property <bool> key-set;
+    in-out property <int> remdays: 30;
+    in property <int> saved-remdays: 30;
+    // "rotate", "sub-rotate", "sign-out-all", "clear-password", "clear-key", "acme"
+    callback web-cmd(string);
+    callback web-key-make();
+    // "cert" or "key": a file for the dashboard's certificate
+    callback web-browse(string);
+    callback web-cert-read(string);
     callback show-qr(string, string);
     // switching by network: the rules, and the network now ("" before the first look)
     callback copy-text(string);
@@ -3354,7 +3411,7 @@ export global Settings {
     in property <bool> saved-fins: true;
     in property <bool> saved-latest;
     out property <bool> dirty: Bk.dirty || admin != saved-admin || check-updates != saved-check-updates || text-size != saved-text-size || ui-font != saved-ui-font
-        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || watch != saved-watch || watchmin != saved-watchmin || subserve != saved-subserve || webui != saved-webui || webport != saved-webport || webhost != saved-webhost || webauto != saved-webauto || subport != saved-subport || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || terms != saved-terms || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
+        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || watch != saved-watch || watchmin != saved-watchmin || subserve != saved-subserve || webui != saved-webui || webport != saved-webport || webhost != saved-webhost || webauto != saved-webauto || webtls != saved-webtls || certnames != saved-certnames || certdays != saved-certdays || certfile != saved-certfile || keyfile != saved-keyfile || acmedomain != saved-acmedomain || acmeemail != saved-acmeemail || acmechal != saved-acmechal || acmecf != "" || acmestaging != saved-acmestaging || acmerenew != saved-acmerenew || acmedays != saved-acmedays || acmetos != saved-acmetos || weblogin != saved-weblogin || webpass != "" || remdays != saved-remdays || subport != saved-subport || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || terms != saved-terms || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
     public function revert() {
         self.allowed = self.saved-allowed;
         self.private = self.saved-private;
@@ -3370,6 +3427,22 @@ export global Settings {
         self.webport = self.saved-webport;
         self.webhost = self.saved-webhost;
         self.webauto = self.saved-webauto;
+        self.webtls = self.saved-webtls;
+        self.certnames = self.saved-certnames;
+        self.certdays = self.saved-certdays;
+        self.certfile = self.saved-certfile;
+        self.keyfile = self.saved-keyfile;
+        self.acmedomain = self.saved-acmedomain;
+        self.acmeemail = self.saved-acmeemail;
+        self.acmechal = self.saved-acmechal;
+        self.acmecf = "";
+        self.acmestaging = self.saved-acmestaging;
+        self.acmerenew = self.saved-acmerenew;
+        self.acmedays = self.saved-acmedays;
+        self.acmetos = self.saved-acmetos;
+        self.weblogin = self.saved-weblogin;
+        self.webpass = "";
+        self.remdays = self.saved-remdays;
         self.subport = self.saved-subport;
         self.logfile = self.saved-logfile;
         self.logmask = self.saved-logmask;
@@ -3818,6 +3891,10 @@ component SettingsDefaults inherits VerticalLayout {
                     text: Settings.text.copy;
                     clicked => { Settings.copy-text(Settings.suburl); }
                 }
+                AppButton {
+                    text: Settings.text.rotate;
+                    clicked => { Settings.web-cmd("sub-rotate"); }
+                }
             }
         }
     }
@@ -3882,6 +3959,195 @@ component SettingsDefaults inherits VerticalLayout {
                     text: Settings.text.qr;
                     clicked => { Settings.show-qr(Settings.text.webui, Settings.weburl); }
                 }
+                AppButton {
+                    text: Settings.text.rotate;
+                    clicked => { Settings.web-cmd("rotate"); }
+                }
+            }
+        }
+        SettingRow {
+            label: Settings.text.webtls;
+            desc: Settings.text.webtls-desc;
+            AppComboBox {
+                width: 220px;
+                label: parent.label;
+                enabled: Settings.webui;
+                model: Settings.webtls-names;
+                current-index <=> Settings.webtls;
+            }
+        }
+        if Settings.webtls == 1: SettingField {
+            label: Settings.text.certnames;
+            desc: Settings.text.certnames-desc;
+            AppLineEdit {
+                text <=> Settings.certnames;
+                placeholder-text: "localhost, 127.0.0.1, 192.168.0.10";
+            }
+        }
+        if Settings.webtls == 1: SettingRow {
+            label: Settings.text.certdays;
+            AppSpinBox {
+                label: parent.label;
+                width: 150px;
+                minimum: 1;
+                maximum: 3650;
+                value <=> Settings.certdays;
+            }
+        }
+        if Settings.webtls == 2: SettingField {
+            label: Settings.text.certfile;
+            HorizontalLayout {
+                spacing: 8px;
+                AppLineEdit {
+                    text <=> Settings.certfile;
+                    placeholder-text: "fullchain.pem";
+                }
+                AppButton {
+                    text: Settings.text.browse;
+                    clicked => { Settings.web-browse("cert"); }
+                }
+            }
+        }
+        if Settings.webtls == 2: SettingField {
+            label: Settings.text.keyfile;
+            HorizontalLayout {
+                spacing: 8px;
+                AppLineEdit {
+                    text <=> Settings.keyfile;
+                    placeholder-text: "privkey.pem";
+                }
+                AppButton {
+                    text: Settings.text.browse;
+                    clicked => { Settings.web-browse("key"); }
+                }
+            }
+        }
+        if Settings.webtls == 3: SettingField {
+            label: Settings.text.acmedomain;
+            desc: Settings.text.acmedomain-desc;
+            AppLineEdit {
+                text <=> Settings.acmedomain;
+                placeholder-text: "proxy.example.com";
+            }
+        }
+        if Settings.webtls == 3: SettingField {
+            label: Settings.text.acmeemail;
+            AppLineEdit {
+                text <=> Settings.acmeemail;
+                placeholder-text: "me@example.com";
+            }
+        }
+        if Settings.webtls == 3: SettingRow {
+            label: Settings.text.acmechal;
+            desc: Settings.text.acmechal-desc;
+            AppComboBox {
+                width: 220px;
+                label: parent.label;
+                model: Settings.acmechal-names;
+                current-index <=> Settings.acmechal;
+            }
+        }
+        if Settings.webtls == 3 && Settings.acmechal == 1: SettingField {
+            label: Settings.text.acmecf;
+            desc: Settings.text.acmecf-desc;
+            AppLineEdit {
+                text <=> Settings.acmecf;
+                input-type: InputType.password;
+                placeholder-text: Settings.acmecf-set ? Settings.text.acmecf-saved : "";
+            }
+        }
+        if Settings.webtls == 3: SettingRow {
+            label: Settings.text.acmestaging;
+            desc: Settings.text.acmestaging-desc;
+            AppSwitch { label: parent.label; checked <=> Settings.acmestaging; }
+        }
+        if Settings.webtls == 3: SettingRow {
+            label: Settings.text.acmerenew;
+            desc: Settings.text.acmerenew-desc;
+            AppSpinBox {
+                label: Settings.text.acmerenew;
+                width: 150px;
+                enabled: Settings.acmerenew;
+                minimum: 1;
+                maximum: 60;
+                value <=> Settings.acmedays;
+            }
+            AppSwitch { label: parent.label; checked <=> Settings.acmerenew; }
+        }
+        if Settings.webtls == 3: SettingRow {
+            label: Settings.text.acmetos;
+            desc: Settings.text.acmetos-desc;
+            AppSwitch { label: parent.label; checked <=> Settings.acmetos; }
+        }
+        if Settings.webtls == 3: SettingRow {
+            label: Settings.text.acme-get;
+            desc: Settings.dirty ? Settings.text.acme-apply-first : Settings.acmestatus;
+            AppButton {
+                text: Settings.text.acme-get;
+                primary: true;
+                enabled: !Settings.dirty && Settings.acmetos && Settings.webui;
+                clicked => { Settings.web-cmd("acme"); }
+            }
+        }
+        if Settings.webtls != 0: SettingRow {
+            label: Settings.text.certinfo;
+            desc: Settings.certread != "" ? Settings.certread : Settings.webcert;
+            AppButton {
+                text: Settings.text.certread;
+                clicked => { Settings.web-cert-read(Settings.webtls == 2 ? Settings.certfile : ""); }
+            }
+        }
+        SettingRow {
+            label: Settings.text.weblogin;
+            desc: Settings.text.weblogin-desc;
+            AppSwitch { label: parent.label; enabled: Settings.webui; checked <=> Settings.weblogin; }
+        }
+        if Settings.weblogin: SettingField {
+            label: Settings.text.webpass;
+            HorizontalLayout {
+                spacing: 8px;
+                AppLineEdit {
+                    text <=> Settings.webpass;
+                    input-type: InputType.password;
+                    placeholder-text: Settings.pass-set ? Settings.text.webpass-saved : "";
+                }
+                AppButton {
+                    text: Settings.text.remove;
+                    enabled: Settings.pass-set;
+                    clicked => { Settings.web-cmd("clear-password"); }
+                }
+            }
+        }
+        if Settings.weblogin: SettingRow {
+            label: Settings.text.webkey;
+            desc: Settings.text.webkey-desc + "\n" + (Settings.key-set ? Settings.text.webkey-set : Settings.text.webkey-none);
+            AppButton {
+                text: Settings.text.webkey-make;
+                clicked => { Settings.web-key-make(); }
+            }
+            AppButton {
+                text: Settings.text.remove;
+                enabled: Settings.key-set;
+                clicked => { Settings.web-cmd("clear-key"); }
+            }
+        }
+        if Settings.weblogin: SettingRow {
+            label: Settings.text.remdays;
+            desc: Settings.text.remdays-desc;
+            AppSpinBox {
+                label: parent.label;
+                width: 150px;
+                minimum: 0;
+                maximum: 365;
+                value <=> Settings.remdays;
+            }
+        }
+        if Settings.weblogin: SettingRow {
+            label: Settings.text.signout-all;
+            desc: Settings.text.signout-all-desc;
+            AppButton {
+                text: Settings.text.signout-all;
+                clicked => { Settings.web-cmd("sign-out-all"); }
             }
         }
     }

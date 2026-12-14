@@ -1919,26 +1919,129 @@ fn web_dashboard_controls_cards() {
         out
     };
     let state = || {
-        let r = http("GET /s3cr3t-s3cr3t/state HTTP/1.1\r\n\r\n".into());
+        let r = http("GET /s3cr3t-s3cr3t/state HTTP/1.1\r\nConnection: close\r\n\r\n".into());
         serde_json::from_str::<Value>(r.split("\r\n\r\n").nth(1).unwrap()).unwrap()
     };
     let s = state();
     assert_eq!(s["cards"][0]["name"], "web");
     assert_eq!(s["cards"][0]["state"], "stopped");
-    assert!(http("GET /wrong/state HTTP/1.1\r\n\r\n".into()).starts_with("HTTP/1.1 404"));
+    assert!(http("GET /wrong/state HTTP/1.1\r\nConnection: close\r\n\r\n".into()).starts_with("HTTP/1.1 404"));
     if exe.is_none() {
         eprintln!("sing-box not found: start not tried");
         h.quit(Duration::from_secs(10));
         return;
     }
     let body = r#"{"args":["start","a1"]}"#;
-    let r = http(format!("POST /s3cr3t-s3cr3t/do HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
+    let r = http(format!(
+        "POST /s3cr3t-s3cr3t/do HTTP/1.1\r\nConnection: close\r\nX-ProxyDock: 1\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    ));
     assert!(r.starts_with("HTTP/1.1 202"), "{r}");
     let until = Instant::now() + Duration::from_secs(20);
     while state()["cards"][0]["state"] != "running" && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(200));
     }
     assert_eq!(state()["cards"][0]["state"], "running");
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// The dashboard with HTTPS (a self-signed certificate made for it) and sign-in: the address is https, plain
+/// HTTP is answered only for clients that cannot do HTTPS, the password signs in, a new address takes the old
+/// one away and signs everyone out; the dashboard's ctl words edit a card and a setting
+#[test]
+fn web_dashboard_https_sign_in_and_new_address() {
+    use std::io::{Read, Write};
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-webtls-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    let (wport, cport, newport) = (free_port(), free_port(), free_port());
+    let settings = json!({"version": 3, "global": {"web_ui": true, "web_ui_port": wport, "web_ui_secret": "s3cr3t-s3cr3t",
+            "web_ui_host": "127.0.0.1", "welcome_done": true, "web_ui_tls": "self", "web_ui_cert_names": "localhost",
+            "web_ui_login": true, "web_ui_pass_hash": proxydock_core::webui::hash_password("correct horse")},
+        "graph": {
+        "inbounds": [{"id": "a1", "name": "web", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": cport}}],
+        "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let vals = hello["settings"]["values"].clone();
+    assert_eq!(vals["web_ui_url"], format!("https://127.0.0.1:{wport}/s3cr3t-s3cr3t/"));
+    assert_eq!(vals["web_ui_tls"], json!(1));
+    assert_eq!(vals["web_ui_pass_set"], json!(true));
+    assert!(vals["web_ui_cert"].as_str().unwrap().contains("localhost"), "{vals}");
+    let http = |req: String| {
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", wport)).unwrap();
+        s.write_all(req.as_bytes()).unwrap();
+        let mut out = String::new();
+        let _ = s.read_to_string(&mut out);
+        out
+    };
+    let get = |p: &str, extra: &str| http(format!("GET {p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n{extra}\r\n"));
+    let post = |p: &str, body: &str, extra: &str| {
+        http(format!(
+            "POST {p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-ProxyDock: 1\r\nContent-Length: {}\r\n{extra}\r\n{body}",
+            body.len()
+        ))
+    };
+    // a browser that can do HTTPS goes there; the rest are asked to sign in
+    assert!(get("/s3cr3t-s3cr3t/", "Upgrade-Insecure-Requests: 1\r\n").starts_with("HTTP/1.1 307"));
+    assert!(get("/s3cr3t-s3cr3t/state", "").starts_with("HTTP/1.1 401"));
+    let ok = post("/s3cr3t-s3cr3t/login", r#"{"password":"correct horse"}"#, "");
+    assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
+    let token = serde_json::from_str::<Value>(ok.split("\r\n\r\n").nth(1).unwrap()).unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let bearer = format!("Authorization: Bearer {token}\r\n");
+    let st = get("/s3cr3t-s3cr3t/state", &bearer);
+    assert!(st.starts_with("HTTP/1.1 200") && st.contains("\"exits\"") && st.contains("\"log\""), "{st}");
+    // the dashboard's words: a card's port and name, a setting
+    let body = json!({"args": ["card", "a1", "port", newport.to_string()]}).to_string();
+    assert!(post("/s3cr3t-s3cr3t/do", &body, &bearer).starts_with("HTTP/1.1 202"));
+    let body = json!({"args": ["set", "watch-exits", "on"]}).to_string();
+    assert!(post("/s3cr3t-s3cr3t/do", &body, &bearer).starts_with("HTTP/1.1 202"));
+    let run = |a: &[&str]| proxydock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert_eq!(run(&["card", "web", "name", "renamed"]).0, 0);
+    assert_eq!(run(&["card", "renamed", "port", "0"]).0, 1, "not a port");
+    assert_eq!(run(&["set", "nothing", "on"]).0, 1);
+    let until = Instant::now() + Duration::from_secs(5);
+    let saved = loop {
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        if v["graph"]["inbounds"][0]["inbound"]["port"] == json!(newport) && v["global"]["watch_exits"] == json!(true)
+            || Instant::now() > until
+        {
+            break v;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert_eq!(saved["graph"]["inbounds"][0]["inbound"]["port"], json!(newport));
+    assert_eq!(saved["graph"]["inbounds"][0]["name"], "renamed");
+    assert_eq!(saved["global"]["watch_exits"], json!(true));
+    // a new address: the old one is gone at once, and the sign-in with it
+    ipc::send(&mut w, &json!({"cmd": "web_ui_rotate"})).unwrap();
+    let v = expect(&rx, 5, |v| {
+        v["ev"] == "settings" && v["settings"]["values"]["web_ui_url"].as_str().is_some_and(|u| !u.contains("s3cr3t"))
+    })
+    .expect("a new address");
+    let url = v["settings"]["values"]["web_ui_url"].as_str().unwrap().to_string();
+    let secret = url.trim_end_matches('/').rsplit('/').next().unwrap().to_string();
+    assert_eq!(secret.len(), 32);
+    assert!(get("/s3cr3t-s3cr3t/state", &bearer).starts_with("HTTP/1.1 404"));
+    assert!(get(&format!("/{secret}/state"), &bearer).starts_with("HTTP/1.1 401"), "signed out");
+    // the settings: sign-in without a password or key is refused
+    let mut bad = v["settings"]["values"].clone();
+    ipc::send(&mut w, &json!({"cmd": "web_ui_auth_clear", "what": "password"})).unwrap();
+    expect(&rx, 5, |v| v["ev"] == "settings" && v["settings"]["values"]["web_ui_pass_set"] == json!(false))
+        .expect("cleared");
+    bad["web_ui_login"] = json!(true);
+    ipc::send(&mut w, &json!({"cmd": "settings_save", "values": bad})).unwrap();
+    let err = expect(&rx, 5, |v| v["ev"] == "error").expect("refused");
+    assert!(err["message"].as_str().unwrap().contains("password or a key file"), "{err}");
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }

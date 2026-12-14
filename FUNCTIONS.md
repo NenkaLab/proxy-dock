@@ -344,7 +344,9 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 
 - **명령줄 제어 `proxydock-ctl`**: 실행 중인 앱을 터미널이나 스크립트에서 제어합니다. `status`,
   `start|stop|restart <카드|all>`, `switch <이름> on|off|toggle`, `group <이름> <멤버>`, `on|off`(앱 전체 스위치),
-  `profile [<이름>]`, `import <파일>`. 이름은 대소문자를 구분하지 않습니다. 종료 코드 0 = 완료, 1 = 실패,
+  `profile [<이름>]`, `profile-save <이름>`, `test <카드>`, `speed <카드|출구>`, `exit-ip <출구>`, `close-connections`,
+  `routine <이름> on|off`, `set watch-exits|sub-serve on|off`, `card <카드> name|port|autostart <값>`, `import <파일>`.
+  이름은 대소문자를 구분하지 않습니다. 종료 코드 0 = 완료, 1 = 실패,
   3 = ProxyDock이 실행 중이 아님.
 - **전역 단축키**: ProxyDock이 실행 중이면 어느 프로그램에서나 ProxyDock 켜기/끄기, IF 스위치 하나 전환, 직접 고르는
   그룹의 다음 멤버. Linux는 X11에서만.
@@ -354,6 +356,15 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
   - 받을 주소: 0.0.0.0이면 모든 네트워크, 127.0.0.1이면 이 PC만, 이 PC의 특정 주소면 그 네트워크만.
   - 포트: **자동**이면 카드가 쓰지 않는 빈 포트를 골라 비어 있는 동안 계속 쓰고, 자동을 끄면 그 포트를 대시보드용으로
     예약해 같은 포트를 쓰는 카드가 있으면 설정을 저장하지 않습니다.
+  - 탭: 홈(카드와 속도·연결 수, 스위치, 그룹, 프로필, 연필로 카드 이름·포트·자동 시작 편집), 작업(모두 시작·정지, 모든 연결
+    끊기, 실행 중인 카드의 연결 테스트·속도 측정, 출구 블록의 속도 측정·출구 IP, 결과), 로그(최근 100줄), 설정(출구 감시,
+    구독 공유, 루틴 켜기·끄기, 프로필로 저장).
+  - HTTPS: 끔 / 자체 서명(이름·일수) / 인증서 파일(PEM, 인증서 읽기) / Let's Encrypt(HTTP-01 포트 80 또는 DNS-01
+    Cloudflare 토큰, 테스트 서비스, 만료 N일 전 자동 갱신, 지금 발급). TLS 1.3 우선·1.2 폴백, HTTP/2(ALPN), 공인 인증서면
+    HTTP/3(Alt-Svc). HTTPS가 켜져 있으면 `Upgrade-Insecure-Requests`를 보내는 브라우저는 https로 307, 나머지만 평문.
+  - 로그인(선택): 비밀번호(PBKDF2 해시만 저장) 또는 키 파일 업로드. 기본은 탭 세션(sessionStorage 토큰), "이 기기 기억"이면
+    HttpOnly·SameSite=Strict 쿠키(기억 기간 설정, 재시작 후에도 유지). 모든 기기 로그아웃.
+  - 새 주소 발급: 대시보드·구독 주소의 비밀값을 즉시 교체(옛 주소 404, 대시보드 세션 전부 폐기).
 - **다른 기기용 구독**: 네트워크의 휴대폰이나 다른 PC가 주소 하나를 구독으로 추가하면, 접속할 수 있는 실행 중인 서버
   카드(Shadowsocks, Hysteria2, VLESS, VMess, Trojan, TUIC, AnyTLS, SOCKS5, HTTP)를 공유 링크로, 끝에 `/clash`를 붙이면 Clash
   파일로 받습니다. 카드나 보드가 바뀌면 내용도 바뀝니다. 주소에 비밀값이 담기니 남에게 알리지 않습니다.
@@ -594,7 +605,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 
 | 분류 | 항목 |
 |---|---|
-| 프록시 기본값 | 그룹으로 나눔. 기본값: 허용 도메인, 내부망 차단, 유휴 시간 제한, 연결 기록, 종료 기록 · DNS: DNS 서버, DNS도 내보내는 쪽으로 · 속도 측정·출구 감시: 측정 주소 2개, 출구 감시와 간격 · 다른 기기용 구독: 사용, 포트, 주소 복사·QR · 웹 대시보드: 사용, 포트 + 자동, 받을 주소("모든 네트워크" / "이 PC만"), 주소 복사·QR |
+| 프록시 기본값 | 그룹으로 나눔. 기본값: 허용 도메인, 내부망 차단, 유휴 시간 제한, 연결 기록, 종료 기록 · DNS: DNS 서버, DNS도 내보내는 쪽으로 · 출구 감시: 사용과 간격 · 다른 기기용 구독: 사용, 포트, 주소 복사·QR · 웹 대시보드: 사용, 포트 + 자동, 받을 주소("모든 네트워크" / "이 PC만"), 주소 복사·QR·새 주소 발급, HTTPS(출처별 필드, 인증서 읽기, 지금 발급), 로그인(비밀번호, 키 파일, 기억 기간, 모든 기기 로그아웃) |
 | 시스템 | 로그인 시 시작, 시작 알림 숨기기, 관리자 권한으로 실행(Windows. 다음 시작부터 UAC로 승격된 복사본 하나, 거절하면 일반 권한으로 계속하고 로그에 경고), Windows 방화벽 외부 접근 차단 |
 | 단축키 | 전역 단축키: ProxyDock 켜기/끄기, IF 스위치 하나 전환, 직접 고르는 그룹의 다음 멤버. 칸을 누르고 키를 누르면 기록(Ctrl·Alt·Win + 키, F1~F24는 단독도 가능). 바로 저장·재등록, 다른 프로그램이 쓰는 키는 빨간 글씨와 로그. Linux는 X11만 |
 | 화면 | 언어(8개), **기술 용어**(받는 쪽·내보내는 쪽 대신 인바운드·아웃바운드 같은 도구·문서 용어로 표시), 테마(시스템 / 밝게 / 어둡게), 테마 색(앱 기본 / 시스템 강조색 / 프리셋 / 사용자 지정), 앱 배율, 글자 크기, 로그 글자 크기, X를 누르면 종료할지 숨길지, 흐름 지느러미 |
@@ -736,11 +747,14 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
   인증서 여부(manager·probe·form·checks 공용), `checks::server_errors`, `links::server_link`(공유 링크, 자체 서명이면 insecure),
   subserve Clash 항목, `wg::reality_keypair`·`uuid4`. e2e `server_cards_through_their_links`(실제 sing-box, 링크로 만든
   클라이언트로 6종 통과, REALITY는 로컬 HTTPS 카드의 핸드셰이크를 빌림).
-- **웹 대시보드**: `core/src/webui.rs`(작은 HTTP 서버, `/<secret>/` 페이지·`/state` JSON·`/do` POST {"args"}, 허용 명령
-  start/stop/restart/switch/group/on/off/profile만). 설정 `web_ui`, `web_ui_port`(8892), `web_ui_secret`(처음 켤 때 생성),
+- **웹 대시보드**: `core/src/webui.rs`(전용 tokio 런타임 2스레드, hyper h1/h2 + tokio-rustls, quinn+h3로 HTTP/3; 같은 포트에서
+  첫 바이트 0x16이면 TLS. `/<secret>/` 페이지·`/state` JSON·`/do` POST {"args"}(`X-ProxyDock: 1` 헤더 필수)·`/login`·`/logout`,
+  허용 명령 `webui::ALLOWED` + `card`). 인증서는 `core/src/dashcert.rs`(`web_ui_tls` off/self/files/acme, 정보 읽기, rustls
+  설정), Let's Encrypt는 `core/src/acme.rs`(instant-acme, HTTP-01 임시 포트 80 / DNS-01 Cloudflare API, `certs/dashboard-acme.*`).
+  컨트롤러 쪽은 `app/src/controller/webdash.rs`(apply/update, 설정 값·저장, `web_ui_*` IPC 명령, 대시보드 ctl 단어, 자동 갱신). 설정 `web_ui`, `web_ui_port`(8892), `web_ui_secret`(처음 켤 때 생성),
   `web_ui_port_auto`, `web_ui_host`(기본 0.0.0.0, 바꾸면 서버를 다시 열고, 주소 표시는 0.0.0.0이면 LAN IP, 아니면 그 주소).
   컨트롤러 `apply_webui`(버튼은 `ctl()`을 그대로 실행), `update_webui`(매초 상태). 페이지는 바뀔 때만 다시 그리고 드롭다운이
-  열려 있으면 건너뜀. IPC 테스트 `web_dashboard_controls_cards`.
+  열려 있으면 건너뜀. IPC 테스트 `web_dashboard_controls_cards`, `web_dashboard_https_sign_in_and_new_address`.
 - **속도 측정**: `core/src/probe.rs` `speed_parts`, 설정 `speed_test_url`·`speed_test_upload_url`(비우면 Cloudflare
   `__down?bytes=99999999`·`__up`. 100,000,000바이트 이상은 Cloudflare가 403). 결과 창은 `show_text`.
 - **그 밖의 설정 키**: PAC 파일 포트 `pac_port`(카드), SS 서버의 멀티플렉스 받기 `mux_accept`(카드), 연결 테스트 요청 방식

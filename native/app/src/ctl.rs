@@ -15,6 +15,14 @@ pub const USAGE: &str = "usage: proxydock-ctl <command>
   group <name> <member>       the member a hand-picked group uses
   on|off                      ProxyDock's own switch
   profile [<name>]            the saved profiles, or switch to one
+  profile-save <name>         save the board as a profile
+  test <card>                 a connection test through a running card
+  speed <card|exit>           a speed test through a running card or an exit block
+  exit-ip <exit>              the address and DNS servers sites see through an exit block
+  close-connections           close every card's connections
+  routine <name> on|off       turn a routine on or off
+  set watch-exits|sub-serve on|off
+  card <card> name <new name> | port <port> | autostart on|off
   import <file>               a Clash / sing-box config as blocks";
 
 fn file(config_path: &Path) -> PathBuf {

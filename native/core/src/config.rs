@@ -48,6 +48,9 @@ pub const INBOUND_TYPES: [&str; 16] = [
     "dns",
 ];
 
+/// where the web dashboard's certificate comes from (dashcert.rs)
+pub const WEB_TLS: [&str; 4] = ["off", "self", "files", "acme"];
+
 /// the ways a VLESS / VMess server card protects its traffic (VMess: no REALITY)
 pub const SERVER_SECURITY: [&str; 3] = ["tls", "reality", "none"];
 
@@ -131,6 +134,15 @@ pub fn global_defaults() -> Map<String, Value> {
         "sub_serve": false, "sub_serve_port": 8891, "sub_serve_secret": "", "sub_serve_host": "0.0.0.0",
         // the web dashboard for a phone's browser (webui.rs): on, its port, its secret path, its address
         "web_ui": false, "web_ui_port": 8892, "web_ui_port_auto": false, "web_ui_secret": "", "web_ui_host": "0.0.0.0",
+        // its HTTPS (dashcert.rs): off, self (self-signed: names, days), files (a certificate and key the user picked)
+        // or acme (Let's Encrypt, acme.rs: domains, e-mail, http or dns check, the Cloudflare token sealed to this
+        // user, the test service, renewing some days before it runs out, the terms agreed)
+        "web_ui_tls": "off", "web_ui_cert_names": "", "web_ui_cert_days": 825, "web_ui_cert_file": "", "web_ui_key_file": "",
+        "web_ui_acme_domain": "", "web_ui_acme_email": "", "web_ui_acme_challenge": "http", "web_ui_acme_cf_token": "",
+        "web_ui_acme_staging": false, "web_ui_acme_auto_renew": true, "web_ui_acme_renew_days": 30, "web_ui_acme_tos": false,
+        // its sign-in (webui.rs): asked for or not, the password's hash, the key file's hash, how long "Remember
+        // this device" lasts, and the remembered sessions ([token hash, expires]) kept across restarts
+        "web_ui_login": false, "web_ui_pass_hash": "", "web_ui_key_hash": "", "web_ui_remember_days": 30, "web_ui_sessions": [],
         "check_updates": true, "update_checked": 0,
         // global hotkeys ("Ctrl+Alt+P"; "" = none): ProxyDock's switch, one IF switch, the next member of one group
         "hotkey_app": "", "hotkey_switch": "", "hotkey_switch_id": "", "hotkey_group": "", "hotkey_group_id": "",
@@ -368,6 +380,19 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
     g.insert("sub_serve_port".into(), json!(sp));
     let secret: String = s(&g, "sub_serve_secret").chars().filter(char::is_ascii_alphanumeric).collect();
     g.insert("sub_serve_secret".into(), json!(secret));
+    if !WEB_TLS.contains(&s(&g, "web_ui_tls").as_str()) {
+        g.insert("web_ui_tls".into(), json!("off"));
+    }
+    if !["http", "dns"].contains(&s(&g, "web_ui_acme_challenge").as_str()) {
+        g.insert("web_ui_acme_challenge".into(), json!("http"));
+    }
+    for (k, lo, hi, def) in [
+        ("web_ui_cert_days", 1, 3650, 825),
+        ("web_ui_acme_renew_days", 1, 60, 30),
+        ("web_ui_remember_days", 0, 365, 30),
+    ] {
+        g.insert(k.into(), json!(g[k].as_i64().unwrap_or(def).clamp(lo, hi)));
+    }
     for k in ["sub_serve_host", "web_ui_host"] {
         if s(&g, k).parse::<std::net::IpAddr>().is_err() {
             g.insert(k.into(), json!("0.0.0.0"));

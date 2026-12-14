@@ -1,22 +1,72 @@
-//! The web dashboard: a page for a phone's browser on the same network (or this PC) that shows the cards, IF
-//! switches and hand-picked groups and changes them. It lives under a secret path like the subscription for other
-//! devices (`http://<LAN IP>:<port>/<secret>/`); whoever has the address can use it.
+//! The web dashboard: a page for a phone's browser (or this PC's) that shows the cards, IF switches, hand-picked
+//! groups, results and the log, and changes them. It lives under a secret path like the subscription for other
+//! devices (`http(s)://<address>:<port>/<secret>/`); with sign-in on, the address alone is not enough.
 //!
 //! The page reads `<secret>/state` (JSON the app refreshes every second) and posts `<secret>/do` with
 //! `{"args": [...]}`, the words `proxydock-ctl` takes; only the commands in `ALLOWED` are passed on.
+//!
+//! The server runs on its own small tokio runtime: over TCP HTTP/1.1 and HTTP/2 (ALPN), plain or TLS (1.3 first,
+//! 1.2 for older clients) on the same port; with a certificate browsers trust, HTTP/3 over QUIC on that port too,
+//! announced with Alt-Svc. With TLS on, a browser that can do HTTPS (it sends `Upgrade-Insecure-Requests`) is
+//! sent there; only clients that cannot get plain HTTP.
 
+use crate::dashcert::{self, Pem};
+use bytes::{Buf, Bytes};
 use serde_json::{Value, json};
-use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// the ctl commands the page may send
-pub const ALLOWED: [&str; 8] = ["start", "stop", "restart", "switch", "group", "on", "off", "profile"];
+pub const ALLOWED: [&str; 15] = [
+    "start",
+    "stop",
+    "restart",
+    "switch",
+    "group",
+    "on",
+    "off",
+    "profile",
+    "profile-save",
+    "test",
+    "speed",
+    "exit-ip",
+    "routine",
+    "close-connections",
+    "set",
+];
+/// …and this one, which edits a card
+const CARD: &str = "card";
 
 /// what the page asked for: `proxydock-ctl` words
 pub type Act = Box<dyn Fn(Vec<String>) + Send + Sync>;
+
+/// the largest request body taken
+const BODY_MAX: usize = 64 * 1024;
+/// a session not remembered ends after this long unused
+const IDLE: u64 = 12 * 3600;
+/// the password hash's PBKDF2 rounds
+const ROUNDS: u32 = 120_000;
+
+/// Who may use the dashboard
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Auth {
+    /// sign in before anything but the sign-in form
+    pub required: bool,
+    /// [`hash_password`] ("" for none)
+    pub pass_hash: String,
+    /// [`key_hash`] of the key file ("" for none)
+    pub key_hash: String,
+    /// how long "Remember this device" lasts
+    pub remember_days: u32,
+}
+
+struct Session {
+    /// unix seconds
+    expires: u64,
+    remembered: bool,
+}
 
 #[derive(Default)]
 pub struct Shared {
@@ -25,132 +75,616 @@ pub struct Shared {
     pub state: String,
     /// the page's language: its texts, by key
     pub texts: Value,
+    pub auth: Auth,
+    /// by the SHA-256 of the token
+    sessions: HashMap<String, Session>,
+    /// remembered sessions came or went: the app saves [`Shared::remembered`]
+    pub remembered_dirty: bool,
+    /// failed sign-ins by address: (how many, not before)
+    fails: HashMap<IpAddr, (u32, Instant)>,
+}
+
+fn now_unix() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn sha256_hex(b: &[u8]) -> String {
+    use sha2::Digest;
+    crate::util::hex(&sha2::Sha256::digest(b))
+}
+
+impl Shared {
+    /// the remembered sessions to keep across restarts: (token hash, expires in unix seconds)
+    pub fn remembered(&self) -> Vec<(String, u64)> {
+        let now = now_unix();
+        let mut v: Vec<(String, u64)> = self
+            .sessions
+            .iter()
+            .filter(|(_, s)| s.remembered && s.expires > now)
+            .map(|(h, s)| (h.clone(), s.expires))
+            .collect();
+        v.sort();
+        v
+    }
+
+    /// the remembered sessions saved last time
+    pub fn restore_remembered(&mut self, list: &[(String, u64)]) {
+        let now = now_unix();
+        for (h, exp) in list.iter().filter(|(_, e)| *e > now) {
+            self.sessions.insert(h.clone(), Session { expires: *exp, remembered: true });
+        }
+    }
+
+    /// every device signed out (a new address, a new password, "Sign out everywhere")
+    pub fn sign_out_all(&mut self) {
+        if self.sessions.values().any(|s| s.remembered) {
+            self.remembered_dirty = true;
+        }
+        self.sessions.clear();
+    }
+
+    /// the session a token belongs to, kept alive
+    fn session(&mut self, token: &str) -> bool {
+        let now = now_unix();
+        let h = sha256_hex(token.as_bytes());
+        match self.sessions.get_mut(&h) {
+            Some(s) if s.expires > now => {
+                if !s.remembered {
+                    s.expires = now + IDLE;
+                }
+                true
+            }
+            Some(_) => {
+                self.sessions.remove(&h);
+                false
+            }
+            None => false,
+        }
+    }
+}
+
+/// A password as it is kept: PBKDF2-HMAC-SHA256 with a random salt ("" stays "")
+pub fn hash_password(password: &str) -> String {
+    use base64::Engine;
+    if password.is_empty() {
+        return String::new();
+    }
+    let salt = crate::util::random_bytes(16);
+    let mut out = [0u8; 32];
+    ring::pbkdf2::derive(
+        ring::pbkdf2::PBKDF2_HMAC_SHA256,
+        std::num::NonZeroU32::new(ROUNDS).unwrap_or(std::num::NonZeroU32::MIN),
+        &salt,
+        password.as_bytes(),
+        &mut out,
+    );
+    let b = base64::engine::general_purpose::STANDARD_NO_PAD;
+    format!("pbkdf2-sha256${ROUNDS}${}${}", b.encode(salt), b.encode(out))
+}
+
+fn password_ok(stored: &str, password: &str) -> bool {
+    use base64::Engine;
+    let b = base64::engine::general_purpose::STANDARD_NO_PAD;
+    let p: Vec<&str> = stored.split('$').collect();
+    let [kind, rounds, salt, hash] = p.as_slice() else { return false };
+    let (Ok(rounds), Ok(salt), Ok(hash)) = (rounds.parse::<u32>(), b.decode(salt), b.decode(hash)) else {
+        return false;
+    };
+    let Some(rounds) = std::num::NonZeroU32::new(rounds) else { return false };
+    *kind == "pbkdf2-sha256"
+        && !password.is_empty()
+        && ring::pbkdf2::verify(ring::pbkdf2::PBKDF2_HMAC_SHA256, rounds, &salt, password.as_bytes(), &hash).is_ok()
+}
+
+/// A new key file: (its text, the hash the app keeps)
+pub fn make_key() -> (String, String) {
+    use base64::Engine;
+    let key = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(crate::util::random_bytes(32));
+    let text = format!("ProxyDock dashboard key\n{key}\n");
+    let h = key_hash(&text);
+    (text, h)
+}
+
+/// The hash of a key file's key (its last line that is not empty)
+pub fn key_hash(text: &str) -> String {
+    let key = text.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("");
+    if key.len() < 16 { String::new() } else { sha256_hex(key.as_bytes()) }
+}
+
+/// The certificate state the connections read
+#[derive(Default)]
+struct Tls {
+    tcp: Option<Arc<rustls::ServerConfig>>,
+    /// the certificate is one browsers trust: Alt-Svc for HTTP/3 and HSTS (never with a self-signed one,
+    /// where HSTS would take away the browser's "continue anyway")
+    public: bool,
+}
+
+struct Ctx {
+    shared: Arc<Mutex<Shared>>,
+    act: Act,
+    tls: RwLock<Tls>,
+    /// HTTP/3 is up on this port
+    h3_port: Mutex<Option<u16>>,
 }
 
 /// A running dashboard; stops when dropped
 pub struct Server {
     /// the address it listens on (0.0.0.0: every network)
-    pub ip: std::net::IpAddr,
+    pub ip: IpAddr,
     pub port: u16,
     pub shared: Arc<Mutex<Shared>>,
-    stop: Arc<AtomicBool>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    ctx: Arc<Ctx>,
+    quic: Option<quinn::Endpoint>,
+    /// why HTTP/3 is not on (when TLS is)
+    pub h3_error: Option<String>,
+    rt: Option<tokio::runtime::Runtime>,
+}
+
+fn io_err(e: impl std::fmt::Display) -> std::io::Error {
+    std::io::Error::other(e.to_string())
 }
 
 impl Server {
-    pub fn start(ip: std::net::IpAddr, port: u16, act: Act) -> std::io::Result<Server> {
-        let listener = TcpListener::bind(SocketAddr::new(ip, port))?;
+    /// Listen on `ip`:`port`; with `pem`, TLS (and HTTP/3 when the certificate is a public one)
+    pub fn start(ip: IpAddr, port: u16, pem: Option<&Pem>, act: Act) -> std::io::Result<Server> {
+        let tcp_cfg =
+            pem.map(|p| dashcert::server_config(p, &[b"h2", b"http/1.1"], false)).transpose().map_err(io_err)?;
+        let public = pem.is_some_and(|p| dashcert::info_pem(&p.cert).is_ok_and(|i| !i.self_signed));
+        let mut listener = std::net::TcpListener::bind(SocketAddr::new(ip, port))?;
+        // a port picked by the system is free for TCP only: with TLS, pick one whose UDP side is free too (HTTP/3)
+        for _ in 0..20 {
+            let picked = listener.local_addr()?;
+            if port != 0 || pem.is_none() || std::net::UdpSocket::bind(picked).is_ok() {
+                break;
+            }
+            listener = std::net::TcpListener::bind(SocketAddr::new(ip, 0))?;
+        }
         listener.set_nonblocking(true)?;
-        let stop = Arc::new(AtomicBool::new(false));
+        let port = listener.local_addr()?.port();
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .max_blocking_threads(8)
+            .thread_name("dashboard")
+            .enable_all()
+            .build()?;
         let shared = Arc::new(Mutex::new(Shared::default()));
-        let act = Arc::new(act);
-        let (flag, sh) = (stop.clone(), shared.clone());
-        let thread = std::thread::spawn(move || {
-            while !flag.load(Ordering::Relaxed) {
-                match listener.accept() {
-                    Ok((s, _)) => {
-                        let (sh, act) = (sh.clone(), act.clone());
-                        std::thread::spawn(move || answer(s, &sh, &act));
+        let ctx = Arc::new(Ctx {
+            shared: shared.clone(),
+            act,
+            tls: RwLock::new(Tls { tcp: tcp_cfg, public }),
+            h3_port: Mutex::new(None),
+        });
+        let (quic, h3_error) = match pem {
+            Some(p) => {
+                let _g = rt.enter();
+                match quic_endpoint(p, SocketAddr::new(ip, port)) {
+                    Ok(ep) => {
+                        *ctx.h3_port.lock().unwrap_or_else(|e| e.into_inner()) = Some(port);
+                        rt.spawn(h3_accept(ep.clone(), ctx.clone()));
+                        (Some(ep), None)
                     }
-                    Err(_) => std::thread::sleep(Duration::from_millis(100)),
+                    Err(e) => (None, Some(e)),
+                }
+            }
+            None => (None, None),
+        };
+        let c = ctx.clone();
+        rt.spawn(async move {
+            let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
+            loop {
+                match listener.accept().await {
+                    Ok((s, peer)) => {
+                        tokio::spawn(tcp_conn(s, peer.ip(), c.clone()));
+                    }
+                    Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
                 }
             }
         });
-        Ok(Server { ip, port, shared, stop, thread: Some(thread) })
+        Ok(Server { ip, port, shared, ctx, quic, h3_error, rt: Some(rt) })
+    }
+
+    pub fn tls_on(&self) -> bool {
+        self.ctx.tls.read().unwrap_or_else(|e| e.into_inner()).tcp.is_some()
+    }
+
+    /// HTTP/3 is up (and announced when the certificate is a public one)
+    pub fn h3_on(&self) -> bool {
+        self.quic.is_some()
+    }
+
+    /// A renewed certificate: new connections get it (HTTPS must already be on)
+    pub fn set_cert(&self, pem: &Pem) -> Result<(), String> {
+        let tcp = dashcert::server_config(pem, &[b"h2", b"http/1.1"], false)?;
+        if let Some(ep) = &self.quic {
+            ep.set_server_config(Some(quic_config(pem)?));
+        }
+        let mut t = self.ctx.tls.write().unwrap_or_else(|e| e.into_inner());
+        t.tcp = Some(tcp);
+        t.public = dashcert::info_pem(&pem.cert).is_ok_and(|i| !i.self_signed);
+        Ok(())
     }
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
+        if let Some(ep) = &self.quic {
+            ep.close(0u32.into(), b"");
+        }
+        if let Some(rt) = self.rt.take() {
+            rt.shutdown_timeout(Duration::from_secs(1));
         }
     }
 }
 
-/// a request: method, path (no query), body
-fn read_request(s: &mut TcpStream) -> Option<(String, String, Vec<u8>)> {
-    let mut req = vec![];
-    let mut buf = [0u8; 2048];
-    let head_end = loop {
-        if let Some(i) = req.windows(4).position(|w| w == b"\r\n\r\n") {
-            break i + 4;
-        }
-        if req.len() > 16 * 1024 {
-            return None;
-        }
-        match s.read(&mut buf) {
-            Ok(0) | Err(_) => return None,
-            Ok(n) => req.extend_from_slice(&buf[..n]),
-        }
-    };
-    let head = String::from_utf8_lossy(&req[..head_end]).into_owned();
-    let mut first = head.lines().next()?.split_whitespace();
-    let method = first.next()?.to_string();
-    let path = first.next()?.split('?').next()?.to_string();
-    let len: usize = head
-        .lines()
-        .find_map(|l| {
-            let (k, v) = l.split_once(':')?;
-            k.trim().eq_ignore_ascii_case("content-length").then(|| v.trim().parse().ok())?
-        })
-        .unwrap_or(0)
-        .min(64 * 1024);
-    let mut body = req[head_end..].to_vec();
-    while body.len() < len {
-        match s.read(&mut buf) {
-            Ok(0) | Err(_) => break,
-            Ok(n) => body.extend_from_slice(&buf[..n]),
-        }
-    }
-    body.truncate(len);
-    Some((method, path, body))
+fn quic_config(pem: &Pem) -> Result<quinn::ServerConfig, String> {
+    let tls = dashcert::server_config(pem, &[b"h3"], true)?;
+    let crypto = quinn::crypto::rustls::QuicServerConfig::try_from(tls).map_err(|e| e.to_string())?;
+    let mut cfg = quinn::ServerConfig::with_crypto(Arc::new(crypto));
+    let mut tr = quinn::TransportConfig::default();
+    tr.max_idle_timeout(Some(
+        Duration::from_secs(30).try_into().map_err(|e: quinn::VarIntBoundsExceeded| e.to_string())?,
+    ));
+    cfg.transport_config(Arc::new(tr));
+    Ok(cfg)
 }
 
-fn answer(mut s: TcpStream, shared: &Mutex<Shared>, act: &Act) {
-    let _ = s.set_nonblocking(false);
-    let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
-    let Some((method, path, body)) = read_request(&mut s) else { return };
-    let (secret, state, texts) = {
-        let sh = shared.lock().unwrap_or_else(|e| e.into_inner());
-        (sh.secret.clone(), sh.state.clone(), sh.texts.clone())
-    };
-    let base = format!("/{secret}");
-    let reply = |code: &str, ty: &str, body: &str| {
-        format!(
-            "HTTP/1.1 {code}\r\nContent-Type: {ty}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        )
-    };
-    let out = if secret.len() < 8 {
-        reply("404 Not Found", "text/plain", "")
-    } else if method == "GET" && path == base {
-        // (relative links need the trailing slash)
-        format!("HTTP/1.1 302 Found\r\nLocation: {base}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-    } else if method == "GET" && path == format!("{base}/") {
-        let page = PAGE.replace("/*TEXTS*/{}", &texts.to_string());
-        reply("200 OK", "text/html; charset=utf-8", &page)
-    } else if method == "GET" && path == format!("{base}/state") {
-        reply("200 OK", "application/json; charset=utf-8", if state.is_empty() { "{}" } else { &state })
-    } else if method == "POST" && path == format!("{base}/do") {
-        let args: Vec<String> = serde_json::from_slice::<Value>(&body)
-            .ok()
-            .and_then(|v| v["args"].as_array().cloned())
-            .unwrap_or_default()
+fn quic_endpoint(pem: &Pem, addr: SocketAddr) -> Result<quinn::Endpoint, String> {
+    quinn::Endpoint::server(quic_config(pem)?, addr).map_err(|e| e.to_string())
+}
+
+/// A request, whichever HTTP it came over
+pub struct Req {
+    pub method: String,
+    /// without the query
+    pub path: String,
+    /// names in lower case
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+    pub peer: IpAddr,
+    /// came over TLS (TCP or QUIC)
+    pub secure: bool,
+}
+
+impl Req {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+    }
+
+    fn cookie(&self, name: &str) -> Option<&str> {
+        self.headers
             .iter()
-            .filter_map(|a| a.as_str().map(String::from))
-            .collect();
-        if args.first().is_some_and(|a| ALLOWED.contains(&a.as_str())) && args.len() <= 3 {
-            act(args);
-            reply("202 Accepted", "application/json; charset=utf-8", "{}")
-        } else {
-            reply("400 Bad Request", "application/json; charset=utf-8", "{}")
+            .filter(|(k, _)| k == "cookie")
+            .flat_map(|(_, v)| v.split(';'))
+            .find_map(|c| c.trim().strip_prefix(name)?.strip_prefix('='))
+    }
+}
+
+pub struct Resp {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+fn resp(status: u16, ty: &str, body: impl Into<Vec<u8>>) -> Resp {
+    Resp { status, headers: vec![("content-type".into(), ty.into())], body: body.into() }
+}
+
+fn json_resp(status: u16, v: Value) -> Resp {
+    resp(status, "application/json; charset=utf-8", v.to_string())
+}
+
+async fn tcp_conn(s: tokio::net::TcpStream, peer: IpAddr, ctx: Arc<Ctx>) {
+    let mut first = [0u8; 1];
+    if !matches!(tokio::time::timeout(Duration::from_secs(10), s.peek(&mut first)).await, Ok(Ok(1))) {
+        return;
+    }
+    let tls = ctx.tls.read().unwrap_or_else(|e| e.into_inner()).tcp.clone();
+    // a TLS handshake starts with a handshake record (0x16)
+    if first[0] == 0x16 {
+        let Some(cfg) = tls else { return };
+        let acceptor = tokio_rustls::TlsAcceptor::from(cfg);
+        if let Ok(Ok(t)) = tokio::time::timeout(Duration::from_secs(10), acceptor.accept(s)).await {
+            serve(t, peer, true, ctx).await;
         }
     } else {
-        reply("404 Not Found", "text/plain", "")
+        serve(s, peer, false, ctx).await;
+    }
+}
+
+async fn serve<I>(io: I, peer: IpAddr, secure: bool, ctx: Arc<Ctx>)
+where
+    I: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    use http_body_util::BodyExt;
+    let svc = hyper::service::service_fn(move |req: http::Request<hyper::body::Incoming>| {
+        let ctx = ctx.clone();
+        async move {
+            let (parts, body) = req.into_parts();
+            let body = match http_body_util::Limited::new(body, BODY_MAX).collect().await {
+                Ok(b) => b.to_bytes().to_vec(),
+                Err(_) => return Ok::<_, std::convert::Infallible>(to_hyper(resp(413, "text/plain", ""), None)),
+            };
+            let host = parts.headers.get(http::header::HOST).and_then(|h| h.to_str().ok()).map(String::from);
+            let r = make_req(&parts.method, &parts.uri, &parts.headers, host, body, peer, secure);
+            let out = run(&ctx, r).await;
+            Ok(to_hyper(out, alt_svc(&ctx, secure)))
+        }
+    });
+    let mut b = hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new());
+    // (a connection kept open waits at most this long for its next request)
+    b.http1().timer(hyper_util::rt::TokioTimer::new()).header_read_timeout(Duration::from_secs(30));
+    b.http2().timer(hyper_util::rt::TokioTimer::new()).keep_alive_interval(Duration::from_secs(30));
+    let _ = b.serve_connection(hyper_util::rt::TokioIo::new(io), svc).await;
+}
+
+fn make_req(
+    method: &http::Method,
+    uri: &http::Uri,
+    headers: &http::HeaderMap,
+    host: Option<String>,
+    body: Vec<u8>,
+    peer: IpAddr,
+    secure: bool,
+) -> Req {
+    let mut hs: Vec<(String, String)> = headers
+        .iter()
+        .filter_map(|(k, v)| Some((k.as_str().to_ascii_lowercase(), v.to_str().ok()?.to_string())))
+        .collect();
+    // (HTTP/2 and 3 carry the host as the authority)
+    if !hs.iter().any(|(k, _)| k == "host")
+        && let Some(h) = host.or_else(|| uri.authority().map(|a| a.to_string()))
+    {
+        hs.push(("host".into(), h));
+    }
+    Req { method: method.as_str().to_string(), path: uri.path().to_string(), headers: hs, body, peer, secure }
+}
+
+/// the handler may hash a password: off the async threads
+async fn run(ctx: &Arc<Ctx>, r: Req) -> Resp {
+    let c = ctx.clone();
+    tokio::task::spawn_blocking(move || handle(&c, r)).await.unwrap_or_else(|_| resp(500, "text/plain", ""))
+}
+
+fn alt_svc(ctx: &Ctx, secure: bool) -> Option<String> {
+    let public = ctx.tls.read().unwrap_or_else(|e| e.into_inner()).public;
+    let port = *ctx.h3_port.lock().unwrap_or_else(|e| e.into_inner());
+    (secure && public).then_some(port).flatten().map(|p| format!("h3=\":{p}\"; ma=86400"))
+}
+
+fn to_hyper(r: Resp, alt: Option<String>) -> http::Response<http_body_util::Full<Bytes>> {
+    let mut b = http::Response::builder().status(r.status);
+    for (k, v) in r.headers.iter().chain(alt.map(|a| ("alt-svc".to_string(), a)).iter()) {
+        b = b.header(k, v);
+    }
+    b.body(http_body_util::Full::new(Bytes::from(r.body)))
+        .unwrap_or_else(|_| http::Response::new(http_body_util::Full::new(Bytes::new())))
+}
+
+async fn h3_accept(ep: quinn::Endpoint, ctx: Arc<Ctx>) {
+    while let Some(incoming) = ep.accept().await {
+        let ctx = ctx.clone();
+        tokio::spawn(async move {
+            let Ok(conn) = incoming.await else { return };
+            let peer = conn.remote_address().ip();
+            let Ok(mut h) = h3::server::Connection::<_, Bytes>::new(h3_quinn::Connection::new(conn)).await else {
+                return;
+            };
+            while let Ok(Some(resolver)) = h.accept().await {
+                let ctx = ctx.clone();
+                tokio::spawn(async move {
+                    let Ok((req, mut stream)) = resolver.resolve_request().await else { return };
+                    let mut body = vec![];
+                    while let Ok(Some(mut chunk)) = stream.recv_data().await {
+                        while chunk.has_remaining() {
+                            let c = chunk.chunk();
+                            body.extend_from_slice(c);
+                            let n = c.len();
+                            chunk.advance(n);
+                        }
+                        if body.len() > BODY_MAX {
+                            return;
+                        }
+                    }
+                    let r = make_req(req.method(), req.uri(), req.headers(), None, body, peer, true);
+                    let out = run(&ctx, r).await;
+                    let mut b = http::Response::builder().status(out.status);
+                    for (k, v) in &out.headers {
+                        b = b.header(k, v);
+                    }
+                    let Ok(head) = b.body(()) else { return };
+                    if stream.send_response(head).await.is_ok() {
+                        let _ = stream.send_data(Bytes::from(out.body)).await;
+                        let _ = stream.finish().await;
+                    }
+                });
+            }
+        });
+    }
+}
+
+/// what every answer carries
+fn harden(r: &mut Resp, secure: bool, public: bool) {
+    let h = &mut r.headers;
+    h.push(("cache-control".into(), "no-store".into()));
+    h.push(("referrer-policy".into(), "no-referrer".into()));
+    h.push(("x-content-type-options".into(), "nosniff".into()));
+    h.push(("x-frame-options".into(), "DENY".into()));
+    h.push((
+        "content-security-policy".into(),
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'".into(),
+    ));
+    if secure && public {
+        h.push(("strict-transport-security".into(), "max-age=31536000".into()));
+    }
+}
+
+/// the sign-in cookie: one name over HTTPS, another over plain HTTP (a Secure cookie is not sent there)
+fn cookie_name(secure: bool) -> &'static str {
+    if secure { "pd_s" } else { "pd_sh" }
+}
+
+fn handle(ctx: &Ctx, r: Req) -> Resp {
+    let (tls_on, public) = {
+        let t = ctx.tls.read().unwrap_or_else(|e| e.into_inner());
+        (t.tcp.is_some(), t.public)
     };
-    let _ = s.write_all(out.as_bytes());
+    let mut out = route(ctx, &r, tls_on);
+    harden(&mut out, r.secure, public);
+    out
+}
+
+fn route(ctx: &Ctx, r: &Req, tls_on: bool) -> Resp {
+    // HTTPS is on and this browser can use it: there
+    if tls_on && !r.secure && r.header("upgrade-insecure-requests") == Some("1") {
+        let host = r.header("host").unwrap_or("");
+        let mut out = resp(307, "text/plain", "");
+        out.headers.push(("location".into(), format!("https://{host}{}", r.path)));
+        out.headers.push(("vary".into(), "Upgrade-Insecure-Requests".into()));
+        return out;
+    }
+    let mut sh = ctx.shared.lock().unwrap_or_else(|e| e.into_inner());
+    let secret = sh.secret.clone();
+    if secret.len() < 8 {
+        return resp(404, "text/plain", "");
+    }
+    let base = format!("/{secret}");
+    let Some(rest) = r.path.strip_prefix(&base) else { return resp(404, "text/plain", "") };
+    let get = r.method == "GET" || r.method == "HEAD";
+    let post = r.method == "POST";
+    // a page elsewhere cannot send this header without asking first (CORS): no forged posts
+    let ours = r.header("x-proxydock") == Some("1");
+    let token = r
+        .header("authorization")
+        .and_then(|a| a.strip_prefix("Bearer "))
+        .or_else(|| r.cookie(cookie_name(r.secure)))
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+    let signed_in = |sh: &mut Shared| !sh.auth.required || (!token.is_empty() && sh.session(&token));
+    let ask = |sh: &Shared| {
+        json_resp(
+            401,
+            json!({"login": true, "password": !sh.auth.pass_hash.is_empty(), "key": !sh.auth.key_hash.is_empty(),
+                "insecure": !r.secure, "days": sh.auth.remember_days}),
+        )
+    };
+    match rest {
+        "" if get => {
+            // (relative links need the trailing slash)
+            let mut out = resp(302, "text/plain", "");
+            out.headers.push(("location".into(), format!("{base}/")));
+            out
+        }
+        "/" if get => {
+            let page = PAGE.replace("/*TEXTS*/{}", &sh.texts.to_string()).replace("/*ICONS*/{}", &icons().to_string());
+            resp(200, "text/html; charset=utf-8", page)
+        }
+        "/state" if get => {
+            if !signed_in(&mut sh) {
+                return ask(&sh);
+            }
+            let s = if sh.state.is_empty() { "{}".to_string() } else { sh.state.clone() };
+            resp(200, "application/json; charset=utf-8", s)
+        }
+        "/do" if post && ours => {
+            if !signed_in(&mut sh) {
+                return ask(&sh);
+            }
+            drop(sh);
+            let args: Vec<String> = serde_json::from_slice::<Value>(&r.body)
+                .ok()
+                .and_then(|v| v["args"].as_array().cloned())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|a| a.as_str().map(String::from))
+                .collect();
+            let first = args.first().map(String::as_str).unwrap_or("");
+            if (ALLOWED.contains(&first) && args.len() <= 3) || (first == CARD && args.len() == 4) {
+                (ctx.act)(args);
+                json_resp(202, json!({}))
+            } else {
+                json_resp(400, json!({}))
+            }
+        }
+        "/login" if post && ours => login(&mut sh, r, &base),
+        "/logout" if post && ours => {
+            let h = sha256_hex(token.as_bytes());
+            if sh.sessions.remove(&h).is_some_and(|s| s.remembered) {
+                sh.remembered_dirty = true;
+            }
+            let mut out = json_resp(200, json!({}));
+            out.headers.push((
+                "set-cookie".into(),
+                format!("{}=; Path={base}/; Max-Age=0; HttpOnly; SameSite=Strict", cookie_name(r.secure)),
+            ));
+            out
+        }
+        _ => resp(404, "text/plain", ""),
+    }
+}
+
+fn login(sh: &mut Shared, r: &Req, base: &str) -> Resp {
+    let now = Instant::now();
+    if let Some((_, until)) = sh.fails.get(&r.peer)
+        && *until > now
+    {
+        return json_resp(429, json!({"wait": (*until - now).as_secs() + 1}));
+    }
+    let v: Value = serde_json::from_slice(&r.body).unwrap_or_default();
+    let password = v["password"].as_str().unwrap_or("");
+    let key = v["key"].as_str().unwrap_or("");
+    let ok = (!sh.auth.pass_hash.is_empty() && password_ok(&sh.auth.pass_hash, password))
+        || (!sh.auth.key_hash.is_empty() && !key.is_empty() && key_hash(key) == sh.auth.key_hash);
+    if !ok {
+        let fails = sh.fails.get(&r.peer).map_or(0, |f| f.0) + 1;
+        let wait = (1u64 << (fails - 1).min(6)).min(60);
+        sh.fails.insert(r.peer, (fails, now + Duration::from_secs(wait)));
+        // (old entries go: the table does not grow without end)
+        sh.fails.retain(|_, (_, until)| now.duration_since(*until) < Duration::from_secs(3600));
+        return json_resp(401, json!({"wrong": true, "wait": wait}));
+    }
+    sh.fails.remove(&r.peer);
+    let token = crate::util::random_hex(32);
+    let remember = v["remember"] == json!(true) && sh.auth.remember_days > 0;
+    let secs = sh.auth.remember_days as u64 * 86400;
+    let expires = now_unix() + if remember { secs } else { IDLE };
+    sh.sessions.insert(sha256_hex(token.as_bytes()), Session { expires, remembered: remember });
+    let mut out = json_resp(200, json!({"token": token, "remembered": remember}));
+    if remember {
+        sh.remembered_dirty = true;
+        out.headers.push((
+            "set-cookie".into(),
+            format!(
+                "{}={token}; Path={base}/; Max-Age={secs}; HttpOnly; SameSite=Strict{}",
+                cookie_name(r.secure),
+                if r.secure { "; Secure" } else { "" }
+            ),
+        ));
+    }
+    out
+}
+
+/// the page's icons: Material Symbols paths, by name
+fn icons() -> Value {
+    let svg = [
+        ("home", include_str!("../../app/ui/icons/home.svg")),
+        ("bolt", include_str!("../../app/ui/icons/bolt.svg")),
+        ("log", include_str!("../../app/ui/icons/receipt_long.svg")),
+        ("settings", include_str!("../../app/ui/icons/settings.svg")),
+        ("logout", include_str!("../../app/ui/icons/logout.svg")),
+        ("edit", include_str!("../../app/ui/icons/edit.svg")),
+        ("close", include_str!("../../app/ui/icons/close.svg")),
+        ("speed", include_str!("../../app/ui/icons/speed.svg")),
+        ("check", include_str!("../../app/ui/icons/network_check.svg")),
+        ("login", include_str!("../../app/ui/icons/login.svg")),
+    ];
+    let mut m = serde_json::Map::new();
+    for (name, s) in svg {
+        let d = s.split(" d=\"").nth(1).and_then(|r| r.split('"').next()).unwrap_or("");
+        m.insert(name.into(), json!(d));
+    }
+    Value::Object(m)
 }
 
 /// the dashboard's texts, by key, in the app's language
@@ -160,9 +694,25 @@ pub fn texts() -> Value {
         "title": "ProxyDock",
         "on": tr("ProxyDock on"), "off": tr("ProxyDock off"),
         "cards": tr("Proxies"), "switches": tr("Switches"), "groups": tr("Groups"), "profiles": tr("Profiles"),
-        "start": tr("Start"), "stop": tr("Stop"),
+        "start": tr("Start"), "stop": tr("Stop"), "restart": tr("Restart"),
         "running": tr("Running"), "stopped": tr("Stopped"), "starting": tr("Starting"), "failed": tr("Failed"),
         "offline": tr("ProxyDock does not answer"),
+        "home": tr("Home"), "actions": tr("Actions"), "log": tr("Log"), "settings": tr("Settings"),
+        "test": tr("Connection test"), "speed": tr("Speed test"), "exit_ip": tr("Exit IP"),
+        "close_conns": tr("Close all connections"), "start_all": tr("Start all"), "stop_all": tr("Stop all"),
+        "routines": tr("Routines"), "results": tr("Results"), "no_results": tr("Nothing run yet"),
+        "exits": tr("Exits"),
+        "watch_exits": tr("Watch exits"), "sub_serve": tr("Subscription for other devices"),
+        "save_profile": tr("Save as profile"), "profile_name": tr("Profile name"),
+        "edit": tr("Edit"), "name": tr("Name"), "port": tr("Port"), "autostart": tr("Start with ProxyDock"),
+        "save": tr("Save"), "cancel": tr("Cancel"), "conns": tr("Connections"),
+        "login": tr("Sign in"), "password": tr("Password"), "key_file": tr("Key file"),
+        "or_key": tr("Or choose the key file ProxyDock made"),
+        "remember": tr("Remember this device"),
+        "cookie_note": tr("Keeps one cookie on this device to stay signed in; nothing else is stored or tracked. Without it, signing in lasts until this tab is closed."),
+        "sign_out": tr("Sign out"), "wrong": tr("Wrong password or key"),
+        "wait": tr("Too many tries: wait {n} s"),
+        "insecure": tr("This connection is not encrypted: the password can be read on the way"),
     })
 }
 
@@ -170,9 +720,9 @@ const PAGE: &str = r##"<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>ProxyDock</title>
 <style>
-:root{--bg:#f8f9ff;--card:#ffffff;--fg:#191c20;--dim:#43474e;--line:#c3c7cf;--pri:#0061a4;--on-pri:#fff;--ok:#1b7f3b;--bad:#ba1a1a}
-@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1d2024;--fg:#e1e2e8;--dim:#c3c7cf;--line:#43474e;--pri:#9ecaff;--on-pri:#003258;--ok:#7dd89a;--bad:#ffb4ab}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+:root{--bg:#f8f9ff;--card:#ffffff;--fg:#191c20;--dim:#43474e;--line:#c3c7cf;--pri:#0061a4;--on-pri:#fff;--ok:#1b7f3b;--bad:#ba1a1a;--sec:#d1e4ff}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1d2024;--fg:#e1e2e8;--dim:#c3c7cf;--line:#43474e;--pri:#9ecaff;--on-pri:#003258;--ok:#7dd89a;--bad:#ffb4ab;--sec:#284777}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:84px}
 main{max-width:560px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:4px 0 16px;display:flex;align-items:center;gap:12px}
 h2{font-size:13px;color:var(--pri);margin:20px 4px 8px;font-weight:600}
@@ -180,49 +730,114 @@ h2{font-size:13px;color:var(--pri);margin:20px 4px 8px;font-weight:600}
 .row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
 .row:first-child{border-top:0}.grow{flex:1;min-width:0}.name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sub{font-size:12px;color:var(--dim)}.run{color:var(--ok)}.fail{color:var(--bad)}
-button{font:inherit;font-weight:600;border:0;border-radius:20px;padding:8px 16px;background:var(--pri);color:var(--on-pri);min-height:40px}
+button{font:inherit;font-weight:600;border:0;border-radius:20px;padding:8px 16px;background:var(--pri);color:var(--on-pri);min-height:40px;cursor:pointer}
 button.tonal{background:transparent;color:var(--pri);border:1px solid var(--line)}
-select{font:inherit;padding:8px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);max-width:55%}
+button.icon{background:transparent;color:var(--dim);padding:8px;min-width:40px;display:inline-flex;align-items:center;justify-content:center}
+select,input[type=text],input[type=password],input[type=number]{font:inherit;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);min-height:40px}
+select{max-width:55%}.field{display:flex;flex-direction:column;gap:6px;padding:12px 16px}.field input{width:100%}
 .sw{appearance:none;width:52px;height:32px;border-radius:16px;background:var(--line);position:relative;margin:0;flex:none;cursor:pointer}
 .sw:after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:var(--card);transition:left .15s}
 .sw:checked{background:var(--pri)}.sw:checked:after{left:24px}
-#err{display:none;color:var(--bad);margin:8px 4px}
+svg{width:24px;height:24px;fill:currentColor;flex:none}
+#err,.warn{display:none;color:var(--bad);margin:8px 4px}.warn{display:block;font-size:13px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center}
+nav button{flex:1;max-width:140px;background:transparent;color:var(--dim);border-radius:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;padding:8px 4px 10px}
+nav button[aria-current=page]{color:var(--pri)}nav button[aria-current=page] svg{background:var(--sec);border-radius:16px;width:56px;padding:0 16px}
+.log{font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;padding:12px 16px}
+.lv-WARN,.lv-ERROR{color:var(--bad)}
+dialog{border:0;border-radius:28px;background:var(--card);color:var(--fg);padding:0;width:min(92vw,420px)}dialog::backdrop{background:#0008}
+.acts{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;flex-wrap:wrap}
+label.chk{display:flex;gap:8px;align-items:center}.note{font-size:12px;color:var(--dim)}
 </style></head><body><main>
-<h1><span class="grow" id="title">ProxyDock</span><input type="checkbox" class="sw" id="app" aria-label="ProxyDock"></h1>
+<h1><span class="grow" id="title">ProxyDock</span><span id="power"></span></h1>
 <div id="err"></div><div id="body"></div>
-</main><script>
-const T=/*TEXTS*/{};
+</main><nav id="nav" hidden></nav>
+<dialog id="dlg"></dialog>
+<script>
+const T=/*TEXTS*/{};const I=/*ICONS*/{};
 const $=s=>document.querySelector(s);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let busy=false;
-async function act(args){busy=true;try{await fetch("do",{method:"POST",headers:{"Content-Type":"application/json; charset=utf-8"},body:JSON.stringify({args})})}catch(e){}busy=false;setTimeout(load,400)}
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const icon=n=>`<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="${I[n]||""}"/></svg>`;
+let tab=sessionStorage.getItem("pd_tab")||"home",S=null,busy=false,last="",need=null;
+const hdr=()=>{const h={"X-ProxyDock":"1","Content-Type":"application/json; charset=utf-8"};const t=sessionStorage.getItem("pd_token");if(t)h.Authorization="Bearer "+t;return h};
+async function post(p,body){return fetch(p,{method:"POST",headers:hdr(),body:JSON.stringify(body),credentials:"same-origin"})}
+async function act(args){busy=true;try{const r=await post("do",{args});if(r.status==401){busy=false;return load()}}catch(e){}busy=false;setTimeout(load,400)}
 function section(title,rows){return rows.length?`<h2>${esc(title)}</h2><div class="list">${rows.join("")}</div>`:""}
-function render(s){
-  $("#app").checked=!!s.app_on;$("#title").textContent=s.app_on?T.on:T.off;
-  const cards=(s.cards||[]).map(c=>{const st=c.state||"stopped";const cls=st=="running"?"run":st=="failed"?"fail":"";
-    return `<div class="row"><div class="grow"><div class="name">${esc(c.name)}</div><div class="sub ${cls}">${esc(T[st]||st)}${c.rate?" · "+esc(c.rate):""}</div></div>`+
-    `<button class="${st=="running"?"tonal":""}" data-a='${esc(JSON.stringify([st=="running"?"stop":"start",c.id]))}'>${esc(st=="running"?T.stop:T.start)}</button></div>`});
-  const sws=(s.switches||[]).map(w=>`<div class="row"><div class="grow name">${esc(w.name)}</div><input type="checkbox" class="sw" ${w.on?"checked":""} aria-label="${esc(w.name)}" data-a='${esc(JSON.stringify(["switch",w.id,w.on?"off":"on"]))}'></div>`);
+function sw(on,label,a){return `<input type="checkbox" class="sw" ${on?"checked":""} aria-label="${esc(label)}" data-a='${esc(JSON.stringify(a))}'>`}
+function cardRow(c){const st=c.state||"stopped";const cls=st=="running"?"run":st=="failed"?"fail":"";const sub=[T[st]||st,c.type&&c.port?c.type+" :"+c.port:"",c.rate,c.conns?T.conns+" "+c.conns:"",c.exit_ip].filter(Boolean).join(" · ");
+  return `<div class="row"><div class="grow"><div class="name">${esc(c.name)}</div><div class="sub ${cls}">${esc(sub)}</div></div>`+
+  `<button class="icon" aria-label="${esc(T.edit+" "+c.name)}" data-edit="${esc(c.id)}">${icon("edit")}</button>`+
+  `<button class="${st=="running"?"tonal":""}" data-a='${esc(JSON.stringify([st=="running"?"stop":"start",c.id]))}'>${esc(st=="running"?T.stop:T.start)}</button></div>`}
+function home(s){
+  const sws=(s.switches||[]).map(w=>`<div class="row"><div class="grow name">${esc(w.name)}</div>${sw(w.on,w.name,["switch",w.id,w.on?"off":"on"])}</div>`);
   const gs=(s.groups||[]).map(g=>`<div class="row"><div class="grow name">${esc(g.name)}</div><select aria-label="${esc(g.name)}" data-g="${esc(g.id)}">`+
     g.members.map(m=>`<option value="${esc(m.id)}" ${m.id==g.selected?"selected":""}>${esc(m.name)}</option>`).join("")+`</select></div>`);
   const ps=(s.profiles&&s.profiles.list||[]).length?[`<div class="row"><div class="grow name">${esc(T.profiles)}</div><select aria-label="${esc(T.profiles)}" data-p="1">`+
     s.profiles.list.map(p=>`<option ${p==s.profiles.current?"selected":""}>${esc(p)}</option>`).join("")+`</select></div>`]:[];
-  $("#body").innerHTML=section(T.cards,cards)+section(T.switches,sws)+section(T.groups,gs)+section(T.profiles,ps);
-}
-let last="";
-async function load(){if(busy)return;try{const r=await fetch("state",{cache:"no-store"});if(!r.ok)throw 0;const t=await r.text();$("#err").style.display="none";
-  // (drawn again only when something changed, and not while a list is open)
-  if(t==last||(document.activeElement&&document.activeElement.tagName=="SELECT"))return;last=t;render(JSON.parse(t))}
+  return section(T.cards,(s.cards||[]).map(cardRow))+section(T.switches,sws)+section(T.groups,gs)+section(T.profiles,ps)}
+function actions(s){
+  const btn=(label,a,cls="tonal")=>`<button class="${cls}" data-a='${esc(JSON.stringify(a))}'>${esc(label)}</button>`;
+  const all=[`<div class="acts" style="justify-content:flex-start">${btn(T.start_all,["start","all"],"")}${btn(T.stop_all,["stop","all"])}${btn(T.close_conns,["close-connections"])}</div>`];
+  const ib=(n,label,a)=>`<button class="icon" aria-label="${esc(label)}" title="${esc(label)}" data-a='${esc(JSON.stringify(a))}'>${icon(n)}</button>`;
+  const cards=(s.cards||[]).filter(c=>c.state=="running").map(c=>`<div class="row"><div class="grow name">${esc(c.name)}</div>`+
+    ib("check",T.test+" "+c.name,["test",c.id])+ib("speed",T.speed+" "+c.name,["speed",c.id])+`</div>`);
+  const exits=(s.exits||[]).map(x=>`<div class="row"><div class="grow name">${esc(x.name)}</div>`+
+    ib("speed",T.speed+" "+x.name,["speed",x.id])+`<button class="tonal" data-a='${esc(JSON.stringify(["exit-ip",x.id]))}'>${esc(T.exit_ip)}</button></div>`);
+  const res=(s.results||[]).slice().reverse().map(r=>`<div class="row"><div class="grow"><div class="${r.ok===false?"fail":""}">${esc(r.text)}</div><div class="sub">${esc(r.time)}</div></div></div>`);
+  return section(T.actions,all)+section(T.cards,cards)+section(T.exits,exits)+`<h2>${esc(T.results)}</h2><div class="list">${res.join("")||`<div class="row sub">${esc(T.no_results)}</div>`}</div>`}
+function logs(s){return `<h2>${esc(T.log)}</h2><div class="list"><div class="log">`+(s.log||[]).slice().reverse().map(l=>`<span class="lv-${esc(l.level)}">${esc(l.time)} ${esc(l.text)}</span>`).join("\n")+`</div></div>`}
+function settings(s){const g=s.settings||{};
+  const row=(k,label)=>`<div class="row"><div class="grow name">${esc(label)}</div>${sw(g[k],label,["set",k,g[k]?"off":"on"])}</div>`;
+  const rs=(s.routines||[]).map(r=>`<div class="row"><div class="grow"><div class="name">${esc(r.name)}</div>${r.active?`<div class="sub run">${esc(T.running)}</div>`:""}</div>${sw(r.on,r.name,["routine",r.id,r.on?"off":"on"])}</div>`);
+  return section(T.settings,[row("watch-exits",T.watch_exits),row("sub-serve",T.sub_serve)])+section(T.routines,rs)+
+  section(T.profiles,[`<div class="field"><label for="pname">${esc(T.profile_name)}</label><input type="text" id="pname" value="${esc(s.profiles&&s.profiles.current||"")}"></div><div class="acts"><button data-psave="1">${esc(T.save_profile)}</button></div>`])+
+  (need?"":`<div class="acts"><button class="tonal" data-logout="1">${icon("logout")} ${esc(T.sign_out)}</button></div>`)}
+function navBar(){const tabs=[["home",T.home],["actions",T.actions],["log",T.log],["settings",T.settings]];
+  $("#nav").innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${k==tab?'aria-current="page"':""}>${icon(k=="actions"?"bolt":k)}<span>${esc(l)}</span></button>`).join("");$("#nav").hidden=false}
+function render(s){S=s;
+  $("#power").innerHTML=sw(s.app_on,"ProxyDock",[s.app_on?"off":"on"]);$("#title").textContent=s.app_on?T.on:T.off;navBar();
+  $("#body").innerHTML=(tab=="actions"?actions:tab=="log"?logs:tab=="settings"?settings:home)(s)}
+function loginForm(info){need=info;$("#nav").hidden=true;$("#power").innerHTML="";$("#title").textContent=T.login;
+  $("#body").innerHTML=(info.insecure?`<p class="warn">${esc(T.insecure)}</p>`:"")+`<div class="list">`+
+  (info.password?`<div class="field"><label for="pw">${esc(T.password)}</label><input type="password" id="pw" autocomplete="current-password"></div>`:"")+
+  (info.key?`<div class="field"><label for="kf">${esc(info.password?T.or_key:T.key_file)}</label><input type="file" id="kf"></div>`:"")+
+  (info.days>0?`<div class="field"><label class="chk"><input type="checkbox" id="rem"> ${esc(T.remember)}</label><span class="note">${esc(T.cookie_note)}</span></div>`:"")+
+  `<div class="acts"><button id="go">${icon("login")} ${esc(T.login)}</button></div></div><p class="warn" id="lerr" style="display:none"></p>`;
+  const go=async()=>{const f=$("#kf")&&$("#kf").files[0];const key=f?await f.text():"";
+    const r=await post("login",{password:$("#pw")?$("#pw").value:"",key,remember:!!($("#rem")&&$("#rem").checked)});const j=await r.json().catch(()=>({}));
+    if(r.ok&&j.token){sessionStorage.setItem("pd_token",j.token);need=null;last="";load()}
+    else{const e=$("#lerr");e.textContent=r.status==429||j.wait>1?T.wait.replace("{n}",j.wait):T.wrong;e.style.display="block"}};
+  $("#go").onclick=go;const pw=$("#pw");if(pw){pw.onkeydown=e=>{if(e.key=="Enter")go()};pw.focus()}}
+function editCard(id){const c=(S.cards||[]).find(c=>c.id==id);if(!c)return;const d=$("#dlg");
+  d.innerHTML=`<h2 style="margin:20px 24px 4px">${esc(T.edit)}</h2><div class="field"><label for="en">${esc(T.name)}</label><input type="text" id="en" value="${esc(c.name)}"></div>`+
+  (c.port?`<div class="field"><label for="ep">${esc(T.port)}</label><input type="number" id="ep" min="1" max="65535" value="${esc(c.port)}"></div>`:"")+
+  `<div class="field"><label class="chk"><input type="checkbox" id="ea" ${c.autostart?"checked":""}> ${esc(T.autostart)}</label></div>`+
+  `<div class="acts"><button class="tonal" id="ec">${esc(T.cancel)}</button><button id="es">${esc(T.save)}</button></div>`;
+  $("#ec").onclick=()=>d.close();
+  $("#es").onclick=async()=>{const n=$("#en").value.trim(),p=$("#ep")&&$("#ep").value,a=$("#ea").checked;d.close();
+    if(n&&n!=c.name)await act(["card",c.id,"name",n]);if(p&&p!=String(c.port))await act(["card",c.id,"port",p]);if(a!=!!c.autostart)await act(["card",c.id,"autostart",a?"on":"off"])};
+  d.showModal()}
+async function load(){if(busy)return;try{const r=await fetch("state",{cache:"no-store",headers:hdr(),credentials:"same-origin"});
+  if(r.status==401){const info=await r.json();sessionStorage.removeItem("pd_token");if(!need)loginForm(info);$("#err").style.display="none";return}
+  if(!r.ok)throw 0;const t=await r.text();$("#err").style.display="none";
+  // (drawn again only when something changed, and not while a list, a field or the editor is open)
+  const a=document.activeElement;if(t==last||$("#dlg").open||(a&&(a.tagName=="SELECT"||a.tagName=="INPUT"&&a.type!="checkbox")))return;last=t;need=null;render(JSON.parse(t))}
   catch(e){$("#err").textContent=T.offline;$("#err").style.display="block"}}
-document.addEventListener("click",e=>{const a=e.target.closest("[data-a]");if(a){e.preventDefault();act(JSON.parse(a.dataset.a))}});
+document.addEventListener("click",async e=>{const t=e.target;
+  const a=t.closest("[data-a]");if(a){e.preventDefault();return act(JSON.parse(a.dataset.a))}
+  const b=t.closest("[data-tab]");if(b){tab=b.dataset.tab;sessionStorage.setItem("pd_tab",tab);if(S)render(S);return}
+  const ed=t.closest("[data-edit]");if(ed)return editCard(ed.dataset.edit);
+  if(t.closest("[data-psave]")){const n=$("#pname").value.trim();if(n)act(["profile-save",n]);return}
+  if(t.closest("[data-logout]")){await post("logout",{});sessionStorage.removeItem("pd_token");last="";load()}});
 document.addEventListener("change",e=>{const t=e.target;if(t.dataset.g)act(["group",t.dataset.g,t.value]);if(t.dataset.p)act(["profile",t.value])});
-$("#app").addEventListener("change",e=>act([e.target.checked?"on":"off"]));
 $("#title").textContent=T.title;load();setInterval(load,2000);
 </script></body></html>"##;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
     use std::sync::mpsc;
 
     fn http(port: u16, req: &str) -> String {
@@ -233,42 +848,276 @@ mod tests {
         out
     }
 
-    #[test]
-    fn page_state_and_actions() {
+    fn get(port: u16, p: &str, extra: &str) -> String {
+        http(port, &format!("GET {p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n{extra}\r\n"))
+    }
+
+    fn post(port: u16, p: &str, body: &str, extra: &str) -> String {
+        http(
+            port,
+            &format!(
+                "POST {p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-ProxyDock: 1\r\nContent-Length: {}\r\n{extra}\r\n{body}",
+                body.len()
+            ),
+        )
+    }
+
+    fn body(r: &str) -> &str {
+        r.split("\r\n\r\n").nth(1).unwrap_or("")
+    }
+
+    fn server(pem: Option<&Pem>) -> (Server, mpsc::Receiver<Vec<String>>) {
         let (tx, rx) = mpsc::channel();
         let tx = Mutex::new(tx);
-        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let srv =
-            Server::start([127, 0, 0, 1].into(), port, Box::new(move |a| tx.lock().unwrap().send(a).unwrap())).unwrap();
+        let srv = Server::start([127, 0, 0, 1].into(), 0, pem, Box::new(move |a| tx.lock().unwrap().send(a).unwrap()))
+            .unwrap();
         {
             let mut sh = srv.shared.lock().unwrap();
             sh.secret = "abcdef123456".into();
             sh.state = json!({"app_on": true}).to_string();
             sh.texts = texts();
         }
-        let get = |p: &str| http(port, &format!("GET {p} HTTP/1.1\r\nHost: x\r\n\r\n"));
-        assert!(get("/").starts_with("HTTP/1.1 404"));
-        assert!(get("/abcdef123456").contains("Location: /abcdef123456/"));
-        let page = get("/abcdef123456/");
+        (srv, rx)
+    }
+
+    #[test]
+    fn page_state_and_actions() {
+        let (srv, rx) = server(None);
+        let port = srv.port;
+        assert!(get(port, "/", "").starts_with("HTTP/1.1 404"));
+        assert!(get(port, "/abcdef123456", "").to_lowercase().contains("location: /abcdef123456/"));
+        let page = get(port, "/abcdef123456/", "");
         assert!(
-            page.starts_with("HTTP/1.1 200") && page.contains("const T={\"title\"") && !page.contains("/*TEXTS*/"),
+            page.starts_with("HTTP/1.1 200")
+                && page.contains("const T={\"title\"")
+                && !page.contains("/*TEXTS*/")
+                && !page.contains("/*ICONS*/")
+                && page.contains("\"home\":\"M"),
             "{}",
-            &page[..200]
+            &page[..300.min(page.len())]
         );
-        assert!(get("/abcdef123456/state").ends_with("{\"app_on\":true}"));
-        let post = |body: &str| {
-            http(
-                port,
-                &format!("POST /abcdef123456/do HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n{body}", body.len()),
-            )
-        };
-        assert!(post(r#"{"args":["switch","Kill","on"]}"#).starts_with("HTTP/1.1 202"));
+        assert!(get(port, "/abcdef123456/state", "").ends_with("{\"app_on\":true}"));
+        assert!(post(port, "/abcdef123456/do", r#"{"args":["switch","Kill","on"]}"#, "").starts_with("HTTP/1.1 202"));
         assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), ["switch", "Kill", "on"]);
-        assert!(post(r#"{"args":["import","x","y"]}"#).starts_with("HTTP/1.1 400"), "not a dashboard command");
-        assert!(rx.try_recv().is_err());
         assert!(
-            http(port, "POST /wrong/do HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}").starts_with("HTTP/1.1 404"),
-            "the secret"
+            post(port, "/abcdef123456/do", r#"{"args":["card","a","port","8080"]}"#, "").starts_with("HTTP/1.1 202")
         );
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), ["card", "a", "port", "8080"]);
+        assert!(
+            post(port, "/abcdef123456/do", r#"{"args":["import","x","y"]}"#, "").starts_with("HTTP/1.1 400"),
+            "not a dashboard command"
+        );
+        let forged = http(
+            port,
+            "POST /abcdef123456/do HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 19\r\n\r\n{\"args\":[\"stop\"]}  ",
+        );
+        assert!(forged.starts_with("HTTP/1.1 404"), "a post without the header: {forged}");
+        assert!(rx.try_recv().is_err());
+        assert!(post(port, "/wrong/do", "{}", "").starts_with("HTTP/1.1 404"), "the secret");
+    }
+
+    #[test]
+    fn sign_in_sessions_and_cookies() {
+        let (srv, rx) = server(None);
+        let port = srv.port;
+        let (key_text, kh) = make_key();
+        {
+            let mut sh = srv.shared.lock().unwrap();
+            sh.auth = Auth { required: true, pass_hash: hash_password("hunter22"), key_hash: kh, remember_days: 30 };
+        }
+        let st = get(port, "/abcdef123456/state", "");
+        assert!(st.starts_with("HTTP/1.1 401") && body(&st).contains("\"password\":true"), "{st}");
+        assert!(post(port, "/abcdef123456/do", r#"{"args":["stop","all"]}"#, "").starts_with("HTTP/1.1 401"));
+        assert!(rx.try_recv().is_err());
+        // a wrong password: a pause before the next try
+        let w = post(port, "/abcdef123456/login", r#"{"password":"nope"}"#, "");
+        assert!(w.starts_with("HTTP/1.1 401") && body(&w).contains("\"wait\":1"), "{w}");
+        let early = post(port, "/abcdef123456/login", r#"{"password":"hunter22"}"#, "");
+        assert!(early.starts_with("HTTP/1.1 429"), "{early}");
+        srv.shared.lock().unwrap().fails.clear();
+        // the password, for this tab only: a token, no cookie
+        let ok = post(port, "/abcdef123456/login", r#"{"password":"hunter22"}"#, "");
+        assert!(ok.starts_with("HTTP/1.1 200") && !ok.to_lowercase().contains("set-cookie"), "{ok}");
+        let token = serde_json::from_str::<Value>(body(&ok)).unwrap()["token"].as_str().unwrap().to_string();
+        let bearer = format!("Authorization: Bearer {token}\r\n");
+        assert!(get(port, "/abcdef123456/state", &bearer).starts_with("HTTP/1.1 200"));
+        assert!(srv.shared.lock().unwrap().remembered().is_empty());
+        // the key file, remembered: a cookie, kept for the app to save
+        let body_key = json!({"key": key_text, "remember": true}).to_string();
+        let ok = post(port, "/abcdef123456/login", &body_key, "");
+        let cookie = ok.lines().find(|l| l.to_lowercase().starts_with("set-cookie:")).unwrap().to_string();
+        assert!(
+            cookie.contains("pd_sh=")
+                && cookie.contains("HttpOnly")
+                && cookie.contains("SameSite=Strict")
+                && cookie.contains("Max-Age=2592000")
+                && !cookie.contains("Secure"),
+            "{cookie}"
+        );
+        let value = cookie.split_once("pd_sh=").unwrap().1.split(';').next().unwrap().to_string();
+        let jar = format!("Cookie: other=1; pd_sh={value}\r\n");
+        assert!(get(port, "/abcdef123456/state", &jar).starts_with("HTTP/1.1 200"));
+        let saved = {
+            let mut sh = srv.shared.lock().unwrap();
+            assert!(std::mem::take(&mut sh.remembered_dirty));
+            sh.remembered()
+        };
+        assert_eq!(saved.len(), 1);
+        // after a restart the remembered one still works
+        {
+            let mut sh = srv.shared.lock().unwrap();
+            sh.sessions.clear();
+            sh.restore_remembered(&saved);
+        }
+        assert!(get(port, "/abcdef123456/state", &jar).starts_with("HTTP/1.1 200"));
+        assert!(get(port, "/abcdef123456/state", &bearer).starts_with("HTTP/1.1 401"), "not remembered: gone");
+        // signing out ends it
+        let out = post(port, "/abcdef123456/logout", "{}", &jar);
+        assert!(out.contains("Max-Age=0"), "{out}");
+        assert!(get(port, "/abcdef123456/state", &jar).starts_with("HTTP/1.1 401"));
+        assert!(!password_ok(&hash_password("a"), "b") && password_ok(&hash_password("a"), "a"));
+        assert_eq!(key_hash("short"), "");
+    }
+
+    /// accepts any certificate, offers `alpn`, and can be held to TLS 1.2
+    fn client(alpn: &[&[u8]], tls12_only: bool) -> Arc<rustls::ClientConfig> {
+        use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+        use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+        #[derive(Debug)]
+        struct Any(Vec<rustls::SignatureScheme>);
+        impl ServerCertVerifier for Any {
+            fn verify_server_cert(
+                &self,
+                _: &CertificateDer<'_>,
+                _: &[CertificateDer<'_>],
+                _: &ServerName<'_>,
+                _: &[u8],
+                _: UnixTime,
+            ) -> Result<ServerCertVerified, rustls::Error> {
+                Ok(ServerCertVerified::assertion())
+            }
+            fn verify_tls12_signature(
+                &self,
+                _: &[u8],
+                _: &CertificateDer<'_>,
+                _: &rustls::DigitallySignedStruct,
+            ) -> Result<HandshakeSignatureValid, rustls::Error> {
+                Ok(HandshakeSignatureValid::assertion())
+            }
+            fn verify_tls13_signature(
+                &self,
+                _: &[u8],
+                _: &CertificateDer<'_>,
+                _: &rustls::DigitallySignedStruct,
+            ) -> Result<HandshakeSignatureValid, rustls::Error> {
+                Ok(HandshakeSignatureValid::assertion())
+            }
+            fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+                self.0.clone()
+            }
+        }
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let schemes = provider.signature_verification_algorithms.supported_schemes();
+        let versions: &[&rustls::SupportedProtocolVersion] =
+            if tls12_only { &[&rustls::version::TLS12] } else { &[&rustls::version::TLS13, &rustls::version::TLS12] };
+        let mut c = rustls::ClientConfig::builder_with_provider(provider)
+            .with_protocol_versions(versions)
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(Any(schemes)))
+            .with_no_client_auth();
+        c.alpn_protocols = alpn.iter().map(|a| a.to_vec()).collect();
+        Arc::new(c)
+    }
+
+    fn tls_get(
+        port: u16,
+        cfg: Arc<rustls::ClientConfig>,
+        path: &str,
+    ) -> (rustls::ProtocolVersion, Option<Vec<u8>>, String) {
+        let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+        let conn = rustls::ClientConnection::new(cfg, name).unwrap();
+        let mut s = rustls::StreamOwned::new(conn, TcpStream::connect(("127.0.0.1", port)).unwrap());
+        write!(s, "GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
+        let mut out = String::new();
+        let _ = s.read_to_string(&mut out);
+        (s.conn.protocol_version().unwrap(), s.conn.alpn_protocol().map(<[u8]>::to_vec), out)
+    }
+
+    fn pem(names: &[&str]) -> Pem {
+        let names: Vec<String> = names.iter().map(|s| s.to_string()).collect();
+        let (cert, key) = dashcert::make_self_signed(&names, 30).unwrap();
+        Pem { cert, key }
+    }
+
+    #[test]
+    fn tls_versions_alpn_and_plain_http() {
+        let (srv, _rx) = server(Some(&pem(&["localhost", "127.0.0.1"])));
+        let port = srv.port;
+        assert!(srv.tls_on());
+        let (v, alpn, out) = tls_get(port, client(&[b"http/1.1"], false), "/abcdef123456/state");
+        assert_eq!(v, rustls::ProtocolVersion::TLSv1_3);
+        assert_eq!(alpn.as_deref(), Some(&b"http/1.1"[..]));
+        assert!(out.starts_with("HTTP/1.1 200") && out.ends_with("{\"app_on\":true}"), "{out}");
+        assert!(
+            !out.to_lowercase().contains("alt-svc") && !out.to_lowercase().contains("strict-transport"),
+            "self-signed: no HTTP/3 offer, no HSTS"
+        );
+        let (v, _, out) = tls_get(port, client(&[b"http/1.1"], true), "/abcdef123456/state");
+        assert_eq!(v, rustls::ProtocolVersion::TLSv1_2, "older clients still get in");
+        assert!(out.starts_with("HTTP/1.1 200"));
+        let (_, alpn, _) = tls_get(port, client(&[b"h2", b"http/1.1"], false), "/");
+        assert_eq!(alpn.as_deref(), Some(&b"h2"[..]), "HTTP/2 when the client offers it");
+        // plain HTTP on the same port: browsers that can do HTTPS go there, the rest are answered
+        let up = get(port, "/abcdef123456/state", "Upgrade-Insecure-Requests: 1\r\n");
+        assert!(
+            up.starts_with("HTTP/1.1 307") && up.to_lowercase().contains("location: https://x/abcdef123456/state"),
+            "{up}"
+        );
+        assert!(get(port, "/abcdef123456/state", "").starts_with("HTTP/1.1 200"));
+        // a renewed certificate is used by the next connection
+        let next = pem(&["renewed.example"]);
+        srv.set_cert(&next).unwrap();
+        let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+        let mut conn = rustls::ClientConnection::new(client(&[], false), name).unwrap();
+        let mut tcp = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        while conn.is_handshaking() {
+            conn.complete_io(&mut tcp).unwrap();
+        }
+        let der = conn.peer_certificates().unwrap()[0].to_vec();
+        assert_eq!(dashcert::info_der(&der).unwrap().names, ["renewed.example"]);
+    }
+
+    #[test]
+    fn http3_answers() {
+        let (srv, _rx) = server(Some(&pem(&["localhost"])));
+        assert!(srv.h3_on(), "{:?}", srv.h3_error);
+        let port = srv.port;
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let text = rt.block_on(async move {
+            let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(client(&[b"h3"], false)).unwrap();
+            let mut ep = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+            ep.set_default_client_config(quinn::ClientConfig::new(Arc::new(crypto)));
+            let conn = ep.connect(([127, 0, 0, 1], port).into(), "localhost").unwrap().await.unwrap();
+            let (mut driver, mut send) = h3::client::new(h3_quinn::Connection::new(conn)).await.unwrap();
+            tokio::spawn(async move {
+                let _ = std::future::poll_fn(|cx| driver.poll_close(cx)).await;
+            });
+            let req = http::Request::get(format!("https://localhost:{port}/abcdef123456/state")).body(()).unwrap();
+            let mut stream = send.send_request(req).await.unwrap();
+            stream.finish().await.unwrap();
+            let resp = stream.recv_response().await.unwrap();
+            assert_eq!(resp.status(), 200);
+            let mut out = vec![];
+            while let Some(mut c) = stream.recv_data().await.unwrap() {
+                while c.has_remaining() {
+                    let n = c.chunk().len();
+                    out.extend_from_slice(c.chunk());
+                    c.advance(n);
+                }
+            }
+            String::from_utf8(out).unwrap()
+        });
+        assert_eq!(text, "{\"app_on\":true}");
     }
 }

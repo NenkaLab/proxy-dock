@@ -36,7 +36,7 @@ fn generate(name: &str) -> Result<(String, String), rcgen::Error> {
 }
 
 /// a file only this user can read (Unix 0600; on Windows the profile folder already is private)
-fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
+pub fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create(true).truncate(true);
     #[cfg(unix)]

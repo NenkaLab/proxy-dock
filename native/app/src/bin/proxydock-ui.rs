@@ -3252,6 +3252,53 @@ fn show_settings(app: &App, v: &Value) {
     st.set_webhost(vals["web_ui_host"].as_str().unwrap_or("0.0.0.0").into());
     st.set_webauto(b("web_ui_port_auto"));
     st.set_weburl(vals["web_ui_url"].as_str().unwrap_or("").into());
+    let txt = |k: &str| SharedString::from(vals[k].as_str().unwrap_or(""));
+    st.set_webtls_names(ModelRc::new(VecModel::from(vec![
+        SharedString::from(tr("Off")),
+        tr("Self-signed").into(),
+        tr("Certificate files").into(),
+        tr("Let's Encrypt").into(),
+    ])));
+    st.set_acmechal_names(ModelRc::new(VecModel::from(vec![
+        SharedString::from(tr("HTTP (port 80)")),
+        tr("DNS (Cloudflare)").into(),
+    ])));
+    st.set_webtls(i("web_ui_tls"));
+    st.set_saved_webtls(i("web_ui_tls"));
+    st.set_certnames(txt("web_ui_cert_names"));
+    st.set_saved_certnames(txt("web_ui_cert_names"));
+    st.set_certdays(i("web_ui_cert_days"));
+    st.set_saved_certdays(i("web_ui_cert_days"));
+    st.set_certfile(txt("web_ui_cert_file"));
+    st.set_saved_certfile(txt("web_ui_cert_file"));
+    st.set_keyfile(txt("web_ui_key_file"));
+    st.set_saved_keyfile(txt("web_ui_key_file"));
+    st.set_acmedomain(txt("web_ui_acme_domain"));
+    st.set_saved_acmedomain(txt("web_ui_acme_domain"));
+    st.set_acmeemail(txt("web_ui_acme_email"));
+    st.set_saved_acmeemail(txt("web_ui_acme_email"));
+    st.set_acmechal(i("web_ui_acme_challenge"));
+    st.set_saved_acmechal(i("web_ui_acme_challenge"));
+    st.set_acmecf("".into());
+    st.set_acmecf_set(b("web_ui_acme_cf_set"));
+    st.set_acmestaging(b("web_ui_acme_staging"));
+    st.set_saved_acmestaging(b("web_ui_acme_staging"));
+    st.set_acmerenew(b("web_ui_acme_auto_renew"));
+    st.set_saved_acmerenew(b("web_ui_acme_auto_renew"));
+    st.set_acmedays(i("web_ui_acme_renew_days"));
+    st.set_saved_acmedays(i("web_ui_acme_renew_days"));
+    st.set_acmetos(b("web_ui_acme_tos"));
+    st.set_saved_acmetos(b("web_ui_acme_tos"));
+    st.set_webcert(txt("web_ui_cert"));
+    st.set_acmestatus(txt("web_ui_acme_status"));
+    st.set_certread("".into());
+    st.set_weblogin(b("web_ui_login"));
+    st.set_saved_weblogin(b("web_ui_login"));
+    st.set_webpass("".into());
+    st.set_pass_set(b("web_ui_pass_set"));
+    st.set_key_set(b("web_ui_key_set"));
+    st.set_remdays(i("web_ui_remember_days"));
+    st.set_saved_remdays(i("web_ui_remember_days"));
     st.set_logfile(b("log_to_file"));
     st.set_logmask(b("log_mask"));
     st.set_language(i("language"));
@@ -3533,7 +3580,7 @@ fn settings_text() -> SettingsText {
         subserve_url: t("Subscription address (keep it private: it gives the passwords)"),
         webui: t("Web dashboard"),
         webui_desc: t(
-            "A page for a phone's browser on this network: start and stop cards, flip switches, pick group members and profiles. Anyone with the address can use it",
+            "A page for a phone's browser: start, stop and edit cards, flip switches, pick group members and profiles, run tests and read the log. Anyone with the address can use it unless sign-in is on",
         ),
         webui_url: t("Dashboard address (keep it private: it controls ProxyDock)"),
         webhost: t("Dashboard listens on"),
@@ -3548,6 +3595,63 @@ fn settings_text() -> SettingsText {
             "Automatic: ProxyDock picks a free port no card uses and keeps it while it stays free. Off: this port is kept for the dashboard, and a card on it is refused",
         ),
         auto: t("Automatic"),
+        webtls: t("HTTPS"),
+        webtls_desc: t(
+            "Encrypts the dashboard. Self-signed works at once but browsers warn until you trust it; Let's Encrypt needs a domain that points at this PC. With HTTPS on, browsers that can use it are sent there; HTTP/3 is used with a certificate browsers trust",
+        ),
+        certnames: t("Names in the certificate"),
+        certnames_desc: t(
+            "The addresses and names you open the dashboard with, separated by commas (empty: localhost, this PC's address and its name)",
+        ),
+        certdays: t("Valid for (days)"),
+        certfile: t("Certificate file (PEM, with its chain)"),
+        keyfile: t("Private key file (PEM)"),
+        browse: t("Browse"),
+        acmedomain: t("Domain"),
+        acmedomain_desc: t(
+            "The name that points at this PC (several: separated by commas; *.example.com needs the DNS check)",
+        ),
+        acmeemail: t("E-mail for expiry notices (optional)"),
+        acmechal: t("How Let's Encrypt checks the domain"),
+        acmechal_desc: t(
+            "HTTP: Let's Encrypt connects to port 80 of this PC (forward port 80 on the router). DNS: a TXT record in the domain's Cloudflare zone, no port to open",
+        ),
+        acmecf: t("Cloudflare API token"),
+        acmecf_desc: t(
+            "A token that may edit the zone's DNS (Zone.DNS: Edit). It is kept encrypted for this Windows user",
+        ),
+        acmecf_saved: t("Saved (type to replace)"),
+        acmestaging: t("Test service"),
+        acmestaging_desc: t(
+            "Let's Encrypt's staging service: for trying the setup; browsers do not trust its certificates",
+        ),
+        acmerenew: t("Renew automatically"),
+        acmerenew_desc: t("Renews when the certificate runs out within this many days"),
+        acmetos: t("I agree to Let's Encrypt's terms"),
+        acmetos_desc: t("The Let's Encrypt Subscriber Agreement: letsencrypt.org/repository"),
+        acme_get: t("Get certificate now"),
+        acme_apply_first: t("Apply the settings first"),
+        certinfo: t("Certificate in use"),
+        certread: t("Read certificate"),
+        weblogin: t("Sign-in"),
+        weblogin_desc: t(
+            "The address alone is not enough: the page asks for the password or the key file. Without \"Remember this device\" a sign-in lasts until the tab closes",
+        ),
+        webpass: t("Password (at least 8 characters)"),
+        webpass_saved: t("Saved (type a new one to replace it)"),
+        remove: t("Remove"),
+        webkey: t("Key file"),
+        webkey_desc: t(
+            "A file you upload on the sign-in page instead of typing a password. A new one replaces the old",
+        ),
+        webkey_make: t("Make key file"),
+        webkey_none: t("None made yet"),
+        webkey_set: t("A key file is set"),
+        remdays: t("Remember a device for (days)"),
+        remdays_desc: t("\"Remember this device\" keeps one cookie for this long. 0: never remembered"),
+        signout_all: t("Sign out every device"),
+        signout_all_desc: t("Every browser signed in, remembered or not, must sign in again"),
+        rotate: t("New address"),
         webhost_local: t("This PC only"),
         qr: t("QR code"),
         copy: t("Copy"),
@@ -5758,7 +5862,15 @@ fn main() -> Result<(), slint::PlatformError> {
             send(json!({"cmd": "settings_save", "values": {
                 "allowed_domains": st.get_allowed().as_str(), "block_private": st.get_private(), "timeout": st.get_timeout(),
                 "log_connections": st.get_logconn(), "log_close": st.get_logclose(), "dns_server": st.get_dns().as_str(),
-                "dns_via_outbound": st.get_dnsvia(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "web_ui": st.get_webui(), "web_ui_port": st.get_webport(), "web_ui_host": st.get_webhost().as_str(), "web_ui_port_auto": st.get_webauto(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
+                "dns_via_outbound": st.get_dnsvia(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "web_ui": st.get_webui(), "web_ui_port": st.get_webport(), "web_ui_host": st.get_webhost().as_str(), "web_ui_port_auto": st.get_webauto(),
+                "web_ui_tls": st.get_webtls(), "web_ui_cert_names": st.get_certnames().as_str(), "web_ui_cert_days": st.get_certdays(),
+                "web_ui_cert_file": st.get_certfile().as_str(), "web_ui_key_file": st.get_keyfile().as_str(),
+                "web_ui_acme_domain": st.get_acmedomain().as_str(), "web_ui_acme_email": st.get_acmeemail().as_str(),
+                "web_ui_acme_challenge": st.get_acmechal(), "web_ui_acme_cf_token": st.get_acmecf().as_str(),
+                "web_ui_acme_staging": st.get_acmestaging(), "web_ui_acme_auto_renew": st.get_acmerenew(),
+                "web_ui_acme_renew_days": st.get_acmedays(), "web_ui_acme_tos": st.get_acmetos(),
+                "web_ui_login": st.get_weblogin(), "web_ui_password": st.get_webpass().as_str(), "web_ui_remember_days": st.get_remdays(),
+                "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
                 "theme": st.get_theme(), "ui_scale": st.get_scale(), "log_font_size": st.get_logsize(),
                 "close_exits": st.get_close(), "flow_fins": st.get_fins(), "singbox_latest": st.get_latest(), "run_as_admin": st.get_admin(), "check_updates": st.get_check_updates(),
                 "text_size": st.get_text_size(), "theme_color": st.get_theme_color().as_str(),
@@ -5773,6 +5885,72 @@ fn main() -> Result<(), slint::PlatformError> {
                 "mono_font": FONTS.with(|f| f.borrow().mono.get((st.get_mono_font() - 1).max(-1) as usize).cloned().filter(|_| st.get_mono_font() > 0).unwrap_or_default()),
             }}));
         });
+        // the dashboard's buttons: new addresses and "Sign out every device" ask first
+        let (send_w, weak) = (send_n.clone(), app.as_weak());
+        st.on_web_cmd(move |what| {
+            let Some(a) = weak.upgrade() else { return };
+            let ask = |cmd: Value, yes: String, text: String| {
+                CONFIRM.with(|c| *c.borrow_mut() = Some(cmd));
+                a.set_t_yes(yes.into());
+                a.set_confirm_text(text.into());
+            };
+            match what.as_str() {
+                "rotate" => ask(
+                    json!({"cmd": "web_ui_rotate"}),
+                    tr("New address"),
+                    tr("Make a new dashboard address? The old one stops working at once and every device signs in again."),
+                ),
+                "sub-rotate" => ask(
+                    json!({"cmd": "sub_serve_rotate"}),
+                    tr("New address"),
+                    tr("Make a new subscription address? The old one stops working at once; other devices need the new one."),
+                ),
+                "sign-out-all" => ask(
+                    json!({"cmd": "web_ui_sign_out_all"}),
+                    tr("Sign out every device"),
+                    tr("Sign out every browser from the dashboard?"),
+                ),
+                "clear-password" => send_w(json!({"cmd": "web_ui_auth_clear", "what": "password"})),
+                "clear-key" => send_w(json!({"cmd": "web_ui_auth_clear", "what": "key"})),
+                "acme" => send_w(json!({"cmd": "web_ui_acme_issue"})),
+                _ => {}
+            }
+        });
+        let (send_w, weak) = (send_n.clone(), app.as_weak());
+        st.on_web_key_make(move || {
+            let Some(a) = weak.upgrade() else { return };
+            let (owner, send) = (owner_hwnd(&a), send_w.clone());
+            std::thread::spawn(move || {
+                if let Some(path) = proxydock::filedlg::save(
+                    owner,
+                    &tr("Save the key file"),
+                    &tr("Key file (*.key)"),
+                    "proxydock-dashboard.key",
+                ) {
+                    send(json!({"cmd": "web_ui_key_make", "path": path.display().to_string()}));
+                }
+            });
+        });
+        let weak = app.as_weak();
+        st.on_web_browse(move |which| {
+            let Some(a) = weak.upgrade() else { return };
+            let (owner, weak) = (owner_hwnd(&a), weak.clone());
+            let filter = if which == "key" {
+                tr("Private key (*.pem *.key);;All files (*)")
+            } else {
+                tr("Certificate (*.pem *.crt *.cer);;All files (*)")
+            };
+            std::thread::spawn(move || {
+                let Some(path) = proxydock::filedlg::open(owner, &tr("Choose a file"), &filter) else { return };
+                let path = SharedString::from(path.display().to_string());
+                let _ = weak.upgrade_in_event_loop(move |a| {
+                    let st = a.global::<Settings>();
+                    if which == "key" { st.set_keyfile(path) } else { st.set_certfile(path) }
+                });
+            });
+        });
+        let send_w = send_n.clone();
+        st.on_web_cert_read(move |path| send_w(json!({"cmd": "web_ui_cert_read", "path": path.as_str()})));
         // "Delete log files": the question box first
         let weak = app.as_weak();
         {
@@ -6497,6 +6675,12 @@ fn main() -> Result<(), slint::PlatformError> {
                                 set_route(&m, (!ways.is_empty()).then_some(&ways));
                             }
                             "settings" => show_settings(&app, &v["settings"]),
+                            "web_cert" => {
+                                app.global::<Settings>().set_certread(v["text"].as_str().unwrap_or("").into())
+                            }
+                            "web_acme" => {
+                                app.global::<Settings>().set_acmestatus(v["text"].as_str().unwrap_or("").into())
+                            }
                             "bypass_consent" => open_bypass_consent(&app, &v),
                             "language" => {
                                 proxydock_core::i18n::apply(&v);

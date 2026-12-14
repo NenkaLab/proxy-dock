@@ -1,7 +1,8 @@
 //! ProxyDock core: everything that is not drawing a window. Ported from the Python app (`proxydock/`) module by
 //! module; each Rust module names the Python one it replaces, and its behaviour is checked against that one.
-#![recursion_limit = "256"] // json! of the outbound defaults
+#![recursion_limit = "512"] // json! of the outbound defaults
 
+pub mod acme;
 pub mod archive;
 pub mod bypass;
 pub mod certinfo;
@@ -9,6 +10,7 @@ pub mod checks;
 pub mod clash;
 pub mod colors;
 pub mod config;
+pub mod dashcert;
 pub mod dns;
 pub mod edit;
 pub mod form;

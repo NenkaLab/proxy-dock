@@ -19,6 +19,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod webdash;
+
 pub const LOG_KEEP: usize = 5000;
 /// log lines a newly opened window gets
 pub const LOG_SEND: usize = 2000;
@@ -354,6 +356,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         usage_minute: 0,
         subserve: None,
         webui: None,
+        web: Default::default(),
         net_last: None,
         net_busy: false,
         next_net: Instant::now(),
@@ -502,6 +505,8 @@ struct Controller {
     /// the subscription for other devices while it is on
     subserve: Option<proxydock_core::subserve::Server>,
     webui: Option<proxydock_core::webui::Server>,
+    /// the dashboard's log, results, certificate and Let's Encrypt state
+    web: webdash::WebDash,
     /// switching by network: the network last seen (None = act on the next look), a look under way, the next one
     net_last: Option<proxydock_core::netwatch::NetState>,
     net_busy: bool,
@@ -582,6 +587,7 @@ impl Controller {
             );
         }
         self.broadcast(&json!({"ev": "log", "entries": [entry_json(&e)]}));
+        self.web_log(&e);
         // (the files get the addresses hidden when the user asked; the window always shows them)
         if self.file_log.is_some() || log::is_event(e.level) {
             let dir = self.log_dir();
@@ -714,7 +720,7 @@ impl Controller {
         let scale = config::UI_SCALES.iter().position(|x| Some(*x) == g["ui_scale"].as_i64()).unwrap_or(1);
         let domains: Vec<&str> =
             g["allowed_domains"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-        json!({
+        let mut out = json!({
             "values": {
                 "allowed_domains": domains.join(", "), "block_private": g["block_private"], "timeout": g["timeout"],
                 "log_connections": g["log_connections"], "log_close": g["log_close"],
@@ -771,7 +777,11 @@ impl Controller {
             "bypass": self.bypass_json(),
             "app_on": self.app_on,
             "hotkeys": self.hotkeys_json(),
-        })
+        });
+        if let Some(v) = out["values"].as_object_mut() {
+            v.extend(self.web_settings_values());
+        }
+        out
     }
 
     /// What a routine's actions can pick: the cards and the hand-picked groups (with their members), by id
@@ -1521,6 +1531,10 @@ impl Controller {
         };
         let codes: Vec<&str> = proxydock_core::i18n::LANGUAGES.iter().map(|(c, _)| *c).collect();
         let mut g = self.glob.clone();
+        if let Err(e) = self.web_settings_save(vals, &mut g) {
+            self.broadcast(&json!({"ev": "error", "message": format!("{}: {e}", tr("Web dashboard"))}));
+            return;
+        }
         for k in [
             "block_private",
             "log_connections",
@@ -1830,6 +1844,10 @@ impl Controller {
         std::thread::spawn(move || {
             let r = proxydock_core::probe::exit_check(&remote, &proxy, &glob, &format!("__exitip_{id}__"));
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
+                match &r {
+                    Ok(info) => c.web_result(true, &format!("{name}: {}", exit_info_text(info).replace('\n', " · "))),
+                    Err(e) => c.web_result(false, &format!("{} · {name}: {e}", tr("Exit check failed"))),
+                }
                 let msg = match r {
                     Ok(info) => json!({"ev": "show_text", "title": name, "text": exit_info_text(&info)}),
                     Err(e) => json!({"ev": "warn", "message": format!("{}
@@ -1852,10 +1870,12 @@ impl Controller {
             Ok(sp) => {
                 let text = speed_text(sp);
                 self.app_log(Level::Info, &format!("{} · {name}\n{text}", tr("Speed test finished")));
+                self.web_result(true, &format!("{name}: {}", text.replace('\n', " · ")));
                 json!({"ev": "speed_result", "target": target, "name": name, "ok": true, "result": sp.to_json(), "text": text})
             }
             Err(e) => {
                 self.app_log(Level::Fail, &format!("{} · {name}: {e}", tr("Speed test failed")));
+                self.web_result(false, &format!("{} · {name}: {e}", tr("Speed test failed")));
                 json!({"ev": "speed_result", "target": target, "name": name, "ok": false, "error": e})
             }
         };
@@ -4101,6 +4121,9 @@ impl Controller {
                 self.send_to(n, &msg);
             }
             "note" => self.note(v),
+            c if c.starts_with("web_ui_") || c == "sub_serve_rotate" => {
+                self.web_command(n, c, v);
+            }
             "profile_save" | "profile_load" | "profile_delete" => {
                 let r = self.profile_command(cmd, v["name"].as_str().unwrap_or(""));
                 if let Err(e) = r {
@@ -4884,6 +4907,7 @@ impl Controller {
             let clock = log::now_text();
             msg + &tr("  ·  finished at {strftime}").replace("{strftime}", clock.get(11..).unwrap_or(""))
         };
+        self.web_result(err.is_empty(), &format!("{}: {summary}", tr("Connection test")));
         let msg = json!({"ev": "conn_done", "error": err, "summary": summary});
         self.broadcast(&msg);
     }
@@ -5266,113 +5290,10 @@ impl Controller {
             .map(|n| n["name"].as_str().unwrap_or("").to_string())
     }
 
-    fn webui_url(&self) -> String {
-        match &self.webui {
-            Some(s) => format!(
-                "http://{}/{}/",
-                // every network: this PC's LAN address; one address: that one (127.0.0.1 for this PC only)
-                proxydock_core::net::host_port(
-                    &if s.ip.is_unspecified() { proxydock_core::wg::local_lan_ip() } else { s.ip.to_string() },
-                    s.port as i64
-                ),
-                self.glob["web_ui_secret"].as_str().unwrap_or("")
-            ),
-            None => String::new(),
-        }
-    }
-
-    /// The web dashboard as the settings say: opened (its buttons run ctl commands here), moved, or closed
-    fn apply_webui(&mut self) {
-        let ip: std::net::IpAddr =
-            self.glob["web_ui_host"].as_str().and_then(|h| h.parse().ok()).unwrap_or([0, 0, 0, 0].into());
-        let mut port = self.glob["web_ui_port"].as_u64().unwrap_or(8892) as u16;
-        // automatic: the port it has while it stays free and no card takes it, else a new free one (kept)
-        if self.glob["web_ui"] == json!(true)
-            && self.glob["web_ui_port_auto"] == json!(true)
-            && self.webui.as_ref().map(|s| s.port) != Some(port)
-            && (self.card_on_port(port).is_some() || std::net::TcpListener::bind((ip, port)).is_err())
-            && let Some(p) =
-                (0..20).filter_map(|_| proxydock_core::util::free_port().ok()).find(|p| self.card_on_port(*p).is_none())
-        {
-            port = p;
-            self.glob.insert("web_ui_port".into(), json!(p));
-            self.save();
-            let s = self.settings_json();
-            self.broadcast(&json!({"ev": "settings", "settings": s}));
-        }
-        let want = (self.glob["web_ui"] == json!(true)).then_some((ip, port));
-        if self.webui.as_ref().map(|s| (s.ip, s.port)) == want {
-            self.update_webui();
-            return;
-        }
-        self.webui = None;
-        let Some((ip, port)) = want else { return };
-        let tx = std::sync::Mutex::new(self.tx.clone());
-        let act: proxydock_core::webui::Act = Box::new(move |args: Vec<String>| {
-            let _ = tx.locked().send(Msg::Work(Box::new(move |c: &mut Controller| {
-                let (ok, msg) = c.ctl(&args);
-                c.app_log(
-                    if ok { Level::Setting } else { Level::Warn },
-                    &tr("Web dashboard: {msg}").replace("{msg}", &msg),
-                );
-                c.update_webui();
-            })));
-        });
-        match proxydock_core::webui::Server::start(ip, port, act) {
-            Ok(s) => {
-                self.webui = Some(s);
-                self.update_webui();
-                self.app_log(Level::Setting, &tr("Web dashboard: {url}").replace("{url}", &self.webui_url()));
-            }
-            Err(e) => {
-                let msg = format!(
-                    "{}: {}",
-                    tr("The web dashboard could not open its port"),
-                    proxydock_core::probe::describe_error(&e)
-                );
-                self.app_log(Level::Warn, &msg);
-                self.broadcast(&json!({"ev": "error", "message": msg}));
-            }
-        }
-    }
-
-    /// What the dashboard shows: the cards, switches, hand-picked groups and profiles
-    fn update_webui(&mut self) {
-        let Some(srv) = &self.webui else { return };
-        let q = self.quick.locked().clone();
-        let cards: Vec<Value> = self
-            .proxies
-            .iter()
-            .map(|p| {
-                let id = p["id"].as_str().unwrap_or("");
-                let state = match self.manager.state(id) {
-                    State::Running => "running",
-                    State::Starting => "starting",
-                    State::Error(_) => "failed",
-                    State::Stopped => "stopped",
-                };
-                json!({"id": id, "name": p["name"], "state": state})
-            })
-            .collect();
-        let state = json!({
-            "app_on": q.app_on,
-            "cards": cards,
-            "switches": q.switches.iter().map(|(id, n, on)| json!({"id": id, "name": n, "on": on})).collect::<Vec<_>>(),
-            "groups": q.groups.iter().map(|(id, n, ms, sel)| json!({"id": id, "name": n, "selected": sel,
-                "members": ms.iter().map(|(i, m)| json!({"id": i, "name": m})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
-            "profiles": self.profiles_json(),
-        });
-        let mut sh = srv.shared.locked();
-        sh.secret = self.glob["web_ui_secret"].as_str().unwrap_or("").to_string();
-        sh.state = state.to_string();
-        if sh.texts.is_null() {
-            sh.texts = proxydock_core::webui::texts();
-        }
-    }
-
     fn on_tick(&mut self) {
         self.run_schedules();
         self.update_webui();
+        self.acme_tick();
         self.watch_network();
         self.routines_clock();
         self.usage_minute();
@@ -5522,6 +5443,9 @@ impl Controller {
             n["id"].as_str() == Some(x) || n["name"].as_str().is_some_and(|m| m.eq_ignore_ascii_case(x))
         };
         let card = |c: &Controller, x: &str| c.proxies.iter().find(|p| same(p, x)).cloned();
+        if let Some(r) = self.web_ctl(&a) {
+            return r;
+        }
         let q = self.quick.locked().clone();
         match a.as_slice() {
             // (ctl reads the file and sends its name and text)
