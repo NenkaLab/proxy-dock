@@ -13,10 +13,22 @@ const RESULTS: usize = 20;
 const ACME_LOOK: Duration = Duration::from_secs(3600);
 const ACME_RETRY: Duration = Duration::from_secs(6 * 3600);
 
+/// a text for the page, made again in the language of each page that shows it
+type Render = Box<dyn Fn() -> String + Send>;
+
+/// a test's result on the page's Actions tab: what ran on its first line, what came of it under it
+struct WebResult {
+    time: String,
+    ok: bool,
+    text: Render,
+    /// by language
+    made: HashMap<String, String>,
+}
+
 #[derive(Default)]
 pub(super) struct WebDash {
     log: VecDeque<Value>,
-    results: VecDeque<Value>,
+    results: VecDeque<WebResult>,
     /// the certificate the server uses, and its fingerprint
     cert: Option<CertInfo>,
     sig: String,
@@ -26,8 +38,8 @@ pub(super) struct WebDash {
     status: String,
     /// why a self-signed certificate stands in for the one the settings ask for ("" when it does not)
     fallback: String,
-    /// the last answer the page shows as a note ({"seq", "ok", "text"}): a command that failed, a profile saved
-    reply: Value,
+    /// the last answer the page shows as a note (its number, ok, text): a command that failed, a profile saved
+    reply: Option<(u64, bool, Render)>,
     /// the app's language and words the page's texts were made with
     texts_key: String,
 }
@@ -68,10 +80,11 @@ impl Controller {
         }
     }
 
-    /// a test's result for the page's Actions tab
-    pub(super) fn web_result(&mut self, ok: bool, text: &str) {
+    /// a test's result for the page's Actions tab, as `text` makes it in a language (`tr` speaks it)
+    pub(super) fn web_result(&mut self, ok: bool, text: impl Fn() -> String + Send + 'static) {
         let time = log::now_text();
-        self.web.results.push_back(json!({"time": time.get(11..19).unwrap_or(&time), "ok": ok, "text": text}));
+        let time = time.get(11..19).unwrap_or(&time).to_string();
+        self.web.results.push_back(WebResult { time, ok, text: Box::new(text), made: HashMap::new() });
         while self.web.results.len() > RESULTS {
             self.web.results.pop_front();
         }
@@ -179,12 +192,14 @@ impl Controller {
         let tx = std::sync::Mutex::new(self.tx.clone());
         let act: webui::Act = Box::new(move |args: Vec<String>| {
             let _ = tx.locked().send(Msg::Work(Box::new(move |c: &mut Controller| {
-                let (ok, msg) = c.ctl(&args);
+                let ((ok, msg), keys) = proxydock_core::i18n::recording(|| c.ctl(&args));
                 // (the page's commands run after its request is answered: a failure, or a profile saved, comes
-                // back as a note on the page)
+                // back as a note on the page, in the page's language)
                 if !ok || args.first().is_some_and(|a| a == "profile-save") {
-                    let seq = c.web.reply["seq"].as_u64().unwrap_or(0) + 1;
-                    c.web.reply = json!({"seq": seq, "ok": ok, "text": msg});
+                    let seq = c.web.reply.as_ref().map_or(0, |r| r.0) + 1;
+                    let (text, from) = (msg.clone(), proxydock_core::i18n::current());
+                    let render: Render = Box::new(move || proxydock_core::i18n::retranslate(&text, &keys, &from));
+                    c.web.reply = Some((seq, ok, render));
                 }
                 c.app_log(
                     if ok { Level::Setting } else { Level::Warn },
@@ -286,7 +301,32 @@ impl Controller {
             .into_iter()
             .flatten()
             .collect();
+        // (results and notes in the app's language and in each open page's)
+        let app_lang = proxydock_core::i18n::current();
+        let mut langs = srv.shared.locked().page_langs();
+        if !langs.contains(&app_lang) {
+            langs.push(app_lang.clone());
+        }
+        let in_langs = |f: &dyn Fn() -> String| -> serde_json::Map<String, Value> {
+            langs.iter().map(|l| (l.clone(), json!(proxydock_core::i18n::in_language(l, f)))).collect()
+        };
+        let reply = match &self.web.reply {
+            Some((seq, ok, text)) => json!({"seq": seq, "ok": ok, "text": in_langs(text)}),
+            None => Value::Null,
+        };
+        let mut results = Vec::new();
+        for r in self.web.results.iter_mut() {
+            for l in &langs {
+                if !r.made.contains_key(l) {
+                    let t = proxydock_core::i18n::in_language(l, &r.text);
+                    r.made.insert(l.clone(), t);
+                }
+            }
+            let text: serde_json::Map<String, Value> = langs.iter().map(|l| (l.clone(), json!(r.made[l]))).collect();
+            results.push(json!({"time": r.time, "ok": r.ok, "text": text}));
+        }
         let state = json!({
+            "app": app_lang,
             "app_on": q.app_on,
             "cards": cards,
             "exits": exits,
@@ -296,9 +336,9 @@ impl Controller {
             "profiles": self.profiles_json(),
             "routines": routines,
             "settings": {"watch-exits": self.glob["watch_exits"] == json!(true), "sub-serve": self.glob["sub_serve"] == json!(true)},
-            "results": self.web.results,
+            "results": results,
             "log": self.web.log,
-            "reply": self.web.reply,
+            "reply": reply,
             "busy": busy,
         });
         let auth = self.web_auth();
@@ -800,25 +840,4 @@ pub(super) fn cert_text(i: &CertInfo) -> String {
         .replace("{names}", &i.names.join(", "))
         .replace("{date}", i.not_after.get(..10).unwrap_or(&i.not_after))
         .replace("{days}", &i.days_left().to_string())
-}
-
-/// A multi-line result as one line for the dashboard: blank lines dropped, the rest joined with " · " (a space
-/// after a line that ends in a colon: a heading and its first item)
-pub(super) fn one_line(text: &str) -> String {
-    let mut out = String::new();
-    for l in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        if !out.is_empty() {
-            out += if out.ends_with(':') { " " } else { " · " };
-        }
-        out += l;
-    }
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn one_line_joins_lines() {
-        assert_eq!(super::one_line("a\n\nDNS:\n  1.1.1.1\n  8.8.8.8\n"), "a · DNS: 1.1.1.1 · 8.8.8.8");
-    }
 }

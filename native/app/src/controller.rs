@@ -1844,9 +1844,12 @@ impl Controller {
         std::thread::spawn(move || {
             let r = proxydock_core::probe::exit_check(&remote, &proxy, &glob, &format!("__exitip_{id}__"));
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
-                match &r {
-                    Ok(info) => c.web_result(true, &format!("{name}: {}", webdash::one_line(&exit_info_text(info)))),
-                    Err(e) => c.web_result(false, &format!("{} · {name}: {e}", tr("Exit check failed"))),
+                let title = name.clone();
+                match r.clone() {
+                    Ok(info) => {
+                        c.web_result(true, move || format!("{title} · {}\n{}", tr("Exit IP"), exit_info_text(&info)))
+                    }
+                    Err(e) => c.web_result(false, move || format!("{title} · {}\n{e}", tr("Exit check failed"))),
                 }
                 let msg = match r {
                     Ok(info) => json!({"ev": "show_text", "title": name, "text": exit_info_text(&info)}),
@@ -1870,12 +1873,14 @@ impl Controller {
             Ok(sp) => {
                 let text = speed_text(sp);
                 self.app_log(Level::Info, &format!("{} · {name}\n{text}", tr("Speed test finished")));
-                self.web_result(true, &format!("{name}: {}", webdash::one_line(&text)));
+                let (title, sp2) = (name.clone(), sp.clone());
+                self.web_result(true, move || format!("{title} · {}\n{}", tr("Speed test"), speed_text(&sp2)));
                 json!({"ev": "speed_result", "target": target, "name": name, "ok": true, "result": sp.to_json(), "text": text})
             }
             Err(e) => {
                 self.app_log(Level::Fail, &format!("{} · {name}: {e}", tr("Speed test failed")));
-                self.web_result(false, &format!("{} · {name}: {e}", tr("Speed test failed")));
+                let (title, e2) = (name.clone(), e.clone());
+                self.web_result(false, move || format!("{title} · {}\n{e2}", tr("Speed test failed")));
                 json!({"ev": "speed_result", "target": target, "name": name, "ok": false, "error": e})
             }
         };
@@ -4883,31 +4888,43 @@ impl Controller {
 
     fn on_conn_done(&mut self, err: String) {
         self.conn_running = false;
-        let summary = if !err.is_empty() {
-            self.app_log(Level::Fail, &tr("Connection test failed: {err}").replace("{err}", &err));
-            tr("Could not start the test: {err}").replace("{err}", &err)
-        } else {
-            let n = self.conn_ok.len();
-            let mut msg = tr("Succeeded {len} / {len2}")
-                .replace("{len}", &n.to_string())
-                .replace("{len2}", &self.conn_total.to_string());
-            if n > 0 {
-                let avg = self.conn_ok.iter().sum::<f64>() / n as f64;
+        let n = self.conn_ok.len();
+        let total = self.conn_total;
+        let avg = (n > 0).then(|| self.conn_ok.iter().sum::<f64>() / n as f64);
+        let k = self.conn_pings.len();
+        let pings = (k > 0).then(|| {
+            let ping = self.conn_pings.iter().map(|x| x.0).sum::<f64>() / k as f64;
+            (ping, self.conn_pings.iter().map(|x| x.1).sum::<f64>() / k as f64)
+        });
+        // (made again in the language of the page that shows it)
+        let counts = move || {
+            let mut msg =
+                tr("Succeeded {len} / {len2}").replace("{len}", &n.to_string()).replace("{len2}", &total.to_string());
+            if let Some(avg) = avg {
                 msg += &tr(" · average {avg:.0f} ms").replace("{avg:.0f}", &format!("{avg:.0}"));
             }
-            let k = self.conn_pings.len();
-            if k > 0 {
-                let ping = self.conn_pings.iter().map(|x| x.0).sum::<f64>() / k as f64;
-                let jitter = self.conn_pings.iter().map(|x| x.1).sum::<f64>() / k as f64;
+            if let Some((ping, jitter)) = pings {
                 msg += &tr(" · ping {ping} · jitter {jitter}")
                     .replace("{ping}", &ms_text(ping))
                     .replace("{jitter}", &ms_text(jitter));
             }
+            msg
+        };
+        let summary = if !err.is_empty() {
+            self.app_log(Level::Fail, &tr("Connection test failed: {err}").replace("{err}", &err));
+            tr("Could not start the test: {err}").replace("{err}", &err)
+        } else {
+            let msg = counts();
             self.app_log(Level::Info, &tr("Connection test finished: {msg}").replace("{msg}", &msg));
             let clock = log::now_text();
             msg + &tr("  ·  finished at {strftime}").replace("{strftime}", clock.get(11..).unwrap_or(""))
         };
-        self.web_result(err.is_empty(), &format!("{}: {summary}", tr("Connection test")));
+        let e2 = err.clone();
+        self.web_result(err.is_empty(), move || {
+            let body =
+                if e2.is_empty() { counts() } else { tr("Could not start the test: {err}").replace("{err}", &e2) };
+            format!("{}\n{body}", tr("Connection test"))
+        });
         let msg = json!({"ev": "conn_done", "error": err, "summary": summary});
         self.broadcast(&msg);
     }

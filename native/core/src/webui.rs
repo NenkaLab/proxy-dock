@@ -82,6 +82,8 @@ pub struct Shared {
     pub remembered_dirty: bool,
     /// failed sign-ins by address: (how many, not before)
     fails: HashMap<IpAddr, (u32, Instant)>,
+    /// the languages pages showed in lately, and when
+    langs: Vec<(String, Instant)>,
 }
 
 fn now_unix() -> u64 {
@@ -94,6 +96,19 @@ fn sha256_hex(b: &[u8]) -> String {
 }
 
 impl Shared {
+    /// the languages of the pages open lately (the app makes the results in each)
+    pub fn page_langs(&mut self) -> Vec<String> {
+        self.langs.retain(|(_, t)| t.elapsed() < Duration::from_secs(60));
+        self.langs.iter().map(|(c, _)| c.clone()).collect()
+    }
+
+    fn page_lang(&mut self, code: &str) {
+        if crate::i18n::LANGUAGES.iter().any(|(c, _)| *c == code) {
+            self.langs.retain(|(c, _)| c != code);
+            self.langs.push((code.to_string(), Instant::now()));
+        }
+    }
+
     /// the remembered sessions to keep across restarts: (token hash, expires in unix seconds)
     pub fn remembered(&self) -> Vec<(String, u64)> {
         let now = now_unix();
@@ -605,6 +620,9 @@ fn route(ctx: &Ctx, r: &Req, tls_on: bool) -> Resp {
             if !signed_in(&mut sh) {
                 return ask(&sh);
             }
+            if let Some(l) = r.header("x-proxydock-lang") {
+                sh.page_lang(l);
+            }
             let s = if sh.state.is_empty() { "{}".to_string() } else { sh.state.clone() };
             resp(200, "application/json; charset=utf-8", s)
         }
@@ -785,6 +803,7 @@ nav button{flex:1;max-width:140px;background:transparent;color:var(--dim);border
 nav button[aria-current=page]{color:var(--pri)}nav button[aria-current=page] svg{background:var(--sec);border-radius:16px;width:56px;padding:0 16px}
 .log{font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;padding:12px 16px}
 .lv-WARN,.lv-ERROR{color:var(--bad)}
+.res+.res{margin-top:10px}.res .body{padding-left:9ch}.res .body div{padding-left:2ch;text-indent:-2ch}
 dialog{border:0;border-radius:28px;background:var(--card);color:var(--fg);padding:0;width:min(92vw,420px)}dialog::backdrop{background:#0008}
 .acts{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;flex-wrap:wrap}
 label.chk{display:flex;gap:8px;align-items:center}.note{font-size:12px;color:var(--dim)}
@@ -805,7 +824,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const icon=n=>`<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="${I[n]||""}"/></svg>`;
 let tab=sessionStorage.getItem("pd_tab")||"home",S=null,busy=false,last="",need=null;
-const hdr=()=>{const h={"X-ProxyDock":"1","Content-Type":"application/json; charset=utf-8"};const t=sessionStorage.getItem("pd_token");if(t)h.Authorization="Bearer "+t;return h};
+const hdr=()=>{const h={"X-ProxyDock":"1","X-ProxyDock-Lang":LANG,"Content-Type":"application/json; charset=utf-8"};const t=sessionStorage.getItem("pd_token");if(t)h.Authorization="Bearer "+t;return h};
 async function post(p,body){return fetch(p,{method:"POST",headers:hdr(),body:JSON.stringify(body),credentials:"same-origin"})}
 async function act(args){busy=true;try{const r=await post("do",{args});if(r.status==401){busy=false;return load()}}catch(e){}busy=false;setTimeout(load,400)}
 function section(title,rows){return rows.length?`<h2>${esc(title)}</h2><div class="list">${rows.join("")}</div>`:""}
@@ -831,8 +850,15 @@ function actions(s){
     ib("speed",T.speed+" "+x.name,["speed",x.id])+`<button class="tonal" data-a='${esc(JSON.stringify(["exit-ip",x.id]))}'>${esc(T.exit_ip)}</button></div>`);
   // (what runs now, above what has finished)
   const now=(s.busy||[]).map(b=>`<div class="row"><div class="grow"><div class="name">${esc(T[b]||b)}</div><div class="sub run">${esc(T.running)}…</div></div></div>`);
-  const res=now.concat((s.results||[]).slice().reverse().map(r=>`<div class="row"><div class="grow"><div class="${r.ok===false?"fail":""}">${esc(r.text)}</div><div class="sub">${esc(r.time)}</div></div></div>`));
-  return section(T.actions,all)+section(T.cards,cards)+section(T.exits,exits)+`<h2>${esc(T.results)}</h2><div class="list">${res.join("")||`<div class="row sub">${esc(T.no_results)}</div>`}</div>`}
+  // (like the log: the time and what ran, then its lines under it)
+  const res=(s.results||[]).slice().reverse().map(r=>{const [head,...body]=inLang(r.text).split("\n");
+    return `<div class="res"><div class="${r.ok===false?"lv-WARN":""}"><span class="sub">${esc(r.time)}</span> ${esc(head)}</div><div class="body">`+
+      body.filter(l=>l.trim()).map(l=>`<div>${esc(l)}</div>`).join("")+`</div></div>`});
+  const out=now.length?`<div class="list">${now.join("")}</div>`:"";
+  return section(T.actions,all)+section(T.cards,cards)+section(T.exits,exits)+`<h2>${esc(T.results)}</h2>`+out+
+    `<div class="list">${res.length?`<div class="log">${res.join("")}</div>`:`<div class="row sub">${esc(T.no_results)}</div>`}</div>`}
+// a text the app made in the languages pages showed in: this page's (until the app has it: its own)
+let appLang="";const inLang=t=>typeof t=="string"?t:(t[LANG]||t[appLang]||Object.values(t)[0]||"");
 function logs(s){return `<h2>${esc(T.log)}</h2><div class="list"><div class="log">`+(s.log||[]).slice().reverse().map(l=>`<span class="lv-${esc(l.level)}">${esc(l.time)} ${esc(l.text)}</span>`).join("\n")+`</div></div>`}
 function settings(s){const g=s.settings||{};
   const row=(k,label)=>`<div class="row"><div class="grow name">${esc(label)}</div>${sw(g[k],label,["set",k,g[k]?"off":"on"])}</div>`;
@@ -870,11 +896,11 @@ function editCard(id){const c=(S.cards||[]).find(c=>c.id==id);if(!c)return;const
   d.showModal()}
 // a command that failed, or a profile saved, shows for a few seconds (not the one there when the page opened)
 let seen=null,toastT=0;
-function note(r){const q=r&&r.seq||0;if(seen!==null&&q>seen){const el=$("#toast");el.textContent=r.text;el.className=r.ok?"":"fail";
+function note(r){const q=r&&r.seq||0;if(seen!==null&&q>seen){const el=$("#toast");el.textContent=inLang(r.text);el.className=r.ok?"":"fail";
   el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,4000)}seen=q}
 async function load(){if(busy)return;try{const r=await fetch("state",{cache:"no-store",headers:hdr(),credentials:"same-origin"});
   if(r.status==401){const info=await r.json();sessionStorage.removeItem("pd_token");if(!need)loginForm(info);$("#err").style.display="none";return}
-  if(!r.ok)throw 0;const t=await r.text();$("#err").style.display="none";note(JSON.parse(t).reply);
+  if(!r.ok)throw 0;const t=await r.text();$("#err").style.display="none";const st=JSON.parse(t);appLang=st.app||"";note(st.reply);
   // (drawn again only when something changed, and not while a list, a field or the editor is open)
   const a=document.activeElement;if(t==last||$("#dlg").open||(a&&(a.tagName=="SELECT"||a.tagName=="INPUT"&&a.type!="checkbox")))return;last=t;need=null;render(JSON.parse(t))}
   catch(e){$("#err").textContent=T.offline;$("#err").style.display="block"}}

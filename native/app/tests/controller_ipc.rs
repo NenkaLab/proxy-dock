@@ -2037,16 +2037,19 @@ fn web_dashboard_https_sign_in_and_new_address() {
     let body = json!({"args": ["test", "nothing"]}).to_string();
     assert!(post("/s3cr3t-s3cr3t/do", &body, &bearer).starts_with("HTTP/1.1 202"));
     let until = Instant::now() + Duration::from_secs(5);
+    // (a page in German: the note comes in English, the app's language, and in German)
+    let de = format!("{bearer}X-ProxyDock-Lang: de\r\n");
     let reply = loop {
-        let st = get("/s3cr3t-s3cr3t/state", &bearer);
+        let st = get("/s3cr3t-s3cr3t/state", &de);
         let v: Value = serde_json::from_str(st.split("\r\n\r\n").nth(1).unwrap_or("null")).unwrap_or_default();
-        if v["reply"]["seq"].as_u64().is_some() || Instant::now() > until {
+        if v["reply"]["text"]["de"].is_string() || Instant::now() > until {
             break v["reply"].clone();
         }
         std::thread::sleep(Duration::from_millis(100));
     };
     assert_eq!(reply["ok"], json!(false), "{reply}");
-    assert!(reply["text"].as_str().unwrap().contains("nothing"), "{reply}");
+    assert_eq!(reply["text"]["en"], json!("No card 'nothing'"), "{reply}");
+    assert_eq!(reply["text"]["de"], json!("Keine Karte 'nothing'"), "{reply}");
     let run = |a: &[&str]| proxydock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
     assert_eq!(run(&["card", "web", "name", "renamed"]).0, 0);
     assert_eq!(run(&["card", "renamed", "port", "0"]).0, 1, "not a port");

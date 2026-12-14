@@ -8,7 +8,7 @@
 //! The tables are the Python app's own files, built in.
 
 use std::collections::HashMap;
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
 pub const DEFAULT_LANGUAGE: &str = "en";
 pub const LANGUAGES: [(&str, &str); 8] = [
@@ -97,12 +97,127 @@ pub fn current() -> String {
 
 /// Python `_t(text)`
 pub fn tr(text: &str) -> String {
+    RECORD.with(|r| {
+        if let Some(keys) = r.borrow_mut().as_mut() {
+            keys.push(text.to_string());
+        }
+    });
+    if let Some(t) = OVERRIDE.with(|o| o.borrow().clone()) {
+        return t.get(text).cloned().unwrap_or_else(|| text.to_string());
+    }
     STATE.read().unwrap().as_ref().and_then(|s| s.table.get(text).cloned()).unwrap_or_else(|| text.to_string())
+}
+
+thread_local! {
+    /// the table `tr` uses on this thread instead of the app's ([`in_language`])
+    static OVERRIDE: std::cell::RefCell<Option<Arc<HashMap<String, String>>>> = const { std::cell::RefCell::new(None) };
+    /// the source strings `tr` was asked for on this thread ([`recording`])
+    static RECORD: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// a language's code, technical terms or not, and its table
+type Made = (String, bool, Arc<HashMap<String, String>>);
+
+/// the tables made for [`in_language`]
+static TABLES: std::sync::Mutex<Vec<Made>> = std::sync::Mutex::new(Vec::new());
+
+fn table_of(code: &str) -> Arc<HashMap<String, String>> {
+    let prof = technical_terms();
+    let mut tables = TABLES.lock().unwrap();
+    if let Some((_, _, t)) = tables.iter().find(|(c, p, _)| c == code && *p == prof) {
+        return t.clone();
+    }
+    let t = Arc::new(load_table_terms(code, prof));
+    tables.push((code.to_string(), prof, t.clone()));
+    t
+}
+
+/// `f` with `tr` in the language `code` on this thread (another device's page, say), with the app's words
+pub fn in_language<R>(code: &str, f: impl FnOnce() -> R) -> R {
+    let t = table_of(code);
+    let old = OVERRIDE.with(|o| o.replace(Some(t)));
+    let r = f();
+    OVERRIDE.with(|o| *o.borrow_mut() = old);
+    r
+}
+
+/// `f`, and the source strings `tr` was asked for meanwhile on this thread (for [`retranslate`])
+pub fn recording<R>(f: impl FnOnce() -> R) -> (R, Vec<String>) {
+    let old = RECORD.with(|r| r.replace(Some(Vec::new())));
+    let out = f();
+    let keys = RECORD.with(|r| std::mem::replace(&mut *r.borrow_mut(), old)).unwrap_or_default();
+    (out, keys)
+}
+
+/// The values of a template's placeholders in `text` ("Started '{name}'" and "Started 'A'": name = A), when the
+/// whole of `text` is the template filled in
+fn fill_values(template: &str, text: &str) -> Option<Vec<(String, String)>> {
+    // literal, placeholder, literal, ...
+    let mut parts: Vec<&str> = Vec::new();
+    let mut names = Vec::new();
+    let mut rest = template;
+    while let Some(i) = rest.find('{') {
+        let j = rest[i..].find('}')? + i;
+        parts.push(&rest[..i]);
+        names.push(rest[i..=j].to_string());
+        rest = &rest[j + 1..];
+    }
+    parts.push(rest);
+    let mut at = text.strip_prefix(parts[0])?;
+    let mut values = Vec::new();
+    for (k, name) in names.iter().enumerate() {
+        let lit = parts[k + 1];
+        let end = if k + 1 == names.len() {
+            if !at.ends_with(lit) {
+                return None;
+            }
+            at.len() - lit.len()
+        } else if lit.is_empty() {
+            return None;
+        } else {
+            at.find(lit)?
+        };
+        values.push((name.clone(), at[..end].to_string()));
+        at = &at[end + lit.len()..];
+    }
+    // (no placeholder: the text is the template)
+    (!names.is_empty() || at.is_empty()).then_some(values)
+}
+
+/// `text`, made in the language `from` with `tr` asked for `keys` (see [`recording`]), in the language `tr` speaks
+/// now: when one of the keys is the whole of it, filled in; else `text` as it is
+pub fn retranslate(text: &str, keys: &[String], from: &str) -> String {
+    let src = table_of(from);
+    // (the last string asked for is most likely the text itself)
+    for k in keys.iter().rev() {
+        let made = src.get(k).map(String::as_str).unwrap_or(k);
+        if let Some(values) = fill_values(made, text) {
+            let mut out = tr(k);
+            for (name, v) in values {
+                out = out.replace(&name, &v);
+            }
+            return out;
+        }
+    }
+    text.to_string()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_language_and_back() {
+        // (made in Korean, read in German and English)
+        let (text, keys) = in_language("ko", || recording(|| tr("Started '{name}'").replace("{name}", "A b")));
+        assert_eq!(text, "'A b' 시작함");
+        assert_eq!(in_language("de", || retranslate(&text, &keys, "ko")), "'A b' gestartet");
+        assert_eq!(in_language("en", || retranslate(&text, &keys, "ko")), "Started 'A b'");
+        // (not one of the keys as a whole: as it is)
+        assert_eq!(in_language("de", || retranslate("x: 1", &keys, "ko")), "x: 1");
+        let (t2, k2) = in_language("ko", || recording(|| tr("Exit watch on")));
+        assert_eq!(in_language("fr", || retranslate(&t2, &k2, "ko")), "Surveillance des sorties activée");
+    }
 
     #[test]
     fn korean_table() {
