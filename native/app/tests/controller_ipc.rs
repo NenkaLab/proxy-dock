@@ -23,8 +23,9 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
     g
 }
 
+/// a port free for TCP and UDP both (cards listen on both; Windows keeps some ranges for UDP alone)
 fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    proxydock_core::util::free_port_tcp_udp([127, 0, 0, 1].into()).unwrap()
 }
 
 fn singbox() -> Option<PathBuf> {

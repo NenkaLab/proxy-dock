@@ -25,16 +25,21 @@ pub fn free_port() -> std::io::Result<u16> {
     Ok(std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
 }
 
-/// A port free on `ip` for both TCP and UDP (HTTP/3 next to HTTPS). The UDP side picks it: a port the system picks
-/// for TCP can fall in a range Windows keeps for UDP alone (Hyper-V, WinNAT), where UDP gets "access denied"
+/// A port free on `ip` for both TCP and UDP (HTTP/3 next to HTTPS; a card's TCP and UDP). Windows keeps ranges
+/// of 100 ports for TCP or UDP alone (Hyper-V, WinNAT) and hands ports out nearly in order, so the ports it picks
+/// can fall in such a range many times in a row: after its first pick, random ports are tried, each for both.
 pub fn free_port_tcp_udp(ip: std::net::IpAddr) -> std::io::Result<u16> {
     let mut last = std::io::Error::other("no free port");
-    for _ in 0..20 {
-        let u = std::net::UdpSocket::bind((ip, 0))?;
-        let port = u.local_addr()?.port();
-        match std::net::TcpListener::bind((ip, port)) {
-            Ok(_) => return Ok(port),
-            Err(e) => last = e,
+    for i in 0..200 {
+        let port = if i == 0 {
+            std::net::UdpSocket::bind((ip, 0))?.local_addr()?.port()
+        } else {
+            let r = random_bytes(2);
+            20000 + (u16::from_le_bytes([r[0], r[1]]) % 40000)
+        };
+        match (std::net::TcpListener::bind((ip, port)), std::net::UdpSocket::bind((ip, port))) {
+            (Ok(_), Ok(_)) => return Ok(port),
+            (Err(e), _) | (_, Err(e)) => last = e,
         }
     }
     Err(last)
@@ -47,9 +52,12 @@ mod tests {
     #[test]
     fn a_port_for_tcp_and_udp() {
         let ip: std::net::IpAddr = [127, 0, 0, 1].into();
-        let p = free_port_tcp_udp(ip).unwrap();
-        let _t = std::net::TcpListener::bind((ip, p)).unwrap();
-        let _u = std::net::UdpSocket::bind((ip, p)).unwrap();
+        // (many times: the ports Windows keeps for one of the two come in runs)
+        for _ in 0..300 {
+            let p = free_port_tcp_udp(ip).unwrap();
+            let _t = std::net::TcpListener::bind((ip, p)).unwrap();
+            let _u = std::net::UdpSocket::bind((ip, p)).unwrap();
+        }
     }
 
     #[test]

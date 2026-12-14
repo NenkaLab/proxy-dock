@@ -419,8 +419,9 @@ pub fn checker_for(proxy: &Value, glob: &Map<String, Value>, id: &str, port: u16
     Value::Object(p)
 }
 
+/// a loopback port for a temporary card: free for UDP too (a SOCKS5 card listens on both)
 fn free_port() -> u16 {
-    crate::util::free_port().unwrap_or(0)
+    crate::util::free_port_tcp_udp([127, 0, 0, 1].into()).unwrap_or(0)
 }
 
 /// `check_outbound`: one of CHECK_SITES over HTTPS through the outbound. The result of probe_site plus site,
