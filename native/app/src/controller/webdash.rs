@@ -419,7 +419,9 @@ impl Controller {
         let not_running = |name: &str| (false, tr("'{name}' is not running").replace("{name}", name));
         Some(match a {
             ["test", x] => {
-                let Some((id, name)) = card_id(self, x) else { return Some((false, format!("no card '{x}'"))) };
+                let Some((id, name)) = card_id(self, x) else {
+                    return Some((false, tr("No card '{name}'").replace("{name}", x)));
+                };
                 if self.manager.state(&id) != State::Running {
                     return Some(not_running(&name));
                 }
@@ -427,7 +429,7 @@ impl Controller {
                     return Some((false, tr("A connection test is already running")));
                 }
                 self.conn_test(&id);
-                (true, format!("test: {name}"))
+                (true, tr("Testing the connection of '{name}'").replace("{name}", &name))
             }
             ["speed", x] => {
                 if self.speed_busy.is_some() {
@@ -438,21 +440,21 @@ impl Controller {
                         return Some(not_running(&name));
                     }
                     self.test_speed(0, format!("card:{id}"));
-                    (true, format!("speed: {name}"))
+                    (true, tr("Measuring the speed of '{name}'").replace("{name}", &name))
                 } else if let Some(id) = exit_id(self, x) {
                     self.test_speed(0, format!("exit:{id}"));
-                    (true, format!("speed: {}", self.graph_node_name(&id)))
+                    (true, tr("Measuring the speed of '{name}'").replace("{name}", &self.graph_node_name(&id)))
                 } else {
-                    (false, format!("no card or exit '{x}'"))
+                    (false, tr("No card or exit '{name}'").replace("{name}", x))
                 }
             }
             ["exit-ip", x] => match exit_id(self, x) {
                 Some(id) => {
                     let name = self.graph_node_name(&id);
                     self.check_exit(0, id);
-                    (true, format!("exit-ip: {name}"))
+                    (true, tr("Checking the exit IP of '{name}'").replace("{name}", &name))
                 }
-                None => (false, format!("no exit '{x}'")),
+                None => (false, tr("No exit '{name}'").replace("{name}", x)),
             },
             ["close-connections"] => {
                 let ids: Vec<String> = self.proxies.iter().filter_map(|p| p["id"].as_str().map(String::from)).collect();
@@ -465,7 +467,7 @@ impl Controller {
                 let Some(on) = on_off(w) else { return Some((false, crate::ctl::USAGE.to_string())) };
                 let mut list = proxydock_core::routines::load(&self.glob);
                 let Some(r) = list.iter_mut().find(|r| r.id == *x || r.name.eq_ignore_ascii_case(x)) else {
-                    return Some((false, format!("no routine '{x}'")));
+                    return Some((false, tr("No routine '{name}'").replace("{name}", x)));
                 };
                 r.on = on;
                 let name = r.name.clone();
@@ -473,14 +475,16 @@ impl Controller {
                 self.glob_saved();
                 self.run_routines(false);
                 self.send_settings();
-                (true, format!("routine {name}: {w}"))
+                (true, tr(if on { "Routine '{name}' on" } else { "Routine '{name}' off" }).replace("{name}", &name))
             }
             ["set", key, w] => {
                 let Some(on) = on_off(w) else { return Some((false, crate::ctl::USAGE.to_string())) };
                 let field = match *key {
                     "watch-exits" => "watch_exits",
                     "sub-serve" => "sub_serve",
-                    _ => return Some((false, format!("no setting '{key}' (watch-exits, sub-serve)"))),
+                    _ => {
+                        return Some((false, tr("No setting '{name}' (watch-exits, sub-serve)").replace("{name}", key)));
+                    }
                 };
                 let was = self.glob[field] == json!(true);
                 self.glob.insert(field.into(), json!(on));
@@ -494,7 +498,13 @@ impl Controller {
                 }
                 self.apply_subserve();
                 self.send_settings();
-                (true, format!("{key}: {w}"))
+                let text = match (field, on) {
+                    ("watch_exits", true) => tr("Exit watch on"),
+                    ("watch_exits", false) => tr("Exit watch off"),
+                    (_, true) => tr("Subscription for other devices on"),
+                    (_, false) => tr("Subscription for other devices off"),
+                };
+                (true, text)
             }
             ["profile-save", name @ ..] if !name.is_empty() => {
                 let name = name.join(" ");
@@ -504,12 +514,14 @@ impl Controller {
                 }
             }
             ["card", x, field, value] => {
-                let Some((id, name)) = card_id(self, x) else { return Some((false, format!("no card '{x}'"))) };
+                let Some((id, name)) = card_id(self, x) else {
+                    return Some((false, tr("No card '{name}'").replace("{name}", x)));
+                };
                 match *field {
                     "name" => match edit::rename(&mut self.graph, &id, value) {
                         Some(new) => {
                             self.graph_changed();
-                            (true, format!("{name} → {new}"))
+                            (true, tr("Renamed '{name}' to '{new}'").replace("{name}", &name).replace("{new}", &new))
                         }
                         None => (false, tr("That name cannot be used")),
                     },
@@ -538,16 +550,29 @@ impl Controller {
                             .and_then(|l| l.iter_mut().find(|n| n["id"] == json!(id)))
                             .filter(|n| n["inbound"]["type"] != "tun")
                         else {
-                            return Some((false, format!("no port on '{name}'")));
+                            return Some((false, tr("'{name}' has no port").replace("{name}", &name)));
                         };
                         n["inbound"]["port"] = json!(port);
                         self.graph_changed();
-                        (true, format!("{name}: port {port}"))
+                        (
+                            true,
+                            tr("'{name}' now listens on port {port}")
+                                .replace("{name}", &name)
+                                .replace("{port}", &port.to_string()),
+                        )
                     }
                     "autostart" => {
                         let Some(on) = on_off(value) else { return Some((false, crate::ctl::USAGE.to_string())) };
                         self.platform_command(&json!({"cmd": "set_flag", "id": id, "key": "autostart", "on": on}));
-                        (true, format!("{name}: autostart {value}"))
+                        (
+                            true,
+                            tr(if on {
+                                "'{name}' starts with ProxyDock"
+                            } else {
+                                "'{name}' no longer starts with ProxyDock"
+                            })
+                            .replace("{name}", &name),
+                        )
                     }
                     _ => (false, crate::ctl::USAGE.to_string()),
                 }

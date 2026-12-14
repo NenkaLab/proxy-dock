@@ -5477,7 +5477,7 @@ impl Controller {
             ["profile", name @ ..] => {
                 let name = name.join(" ");
                 match self.profile_command("profile_load", &name) {
-                    Ok(()) => (true, format!("profile: {name}")),
+                    Ok(()) => (true, tr("Loaded profile '{name}'").replace("{name}", &name)),
                     Err(e) => (false, e),
                 }
             }
@@ -5516,10 +5516,15 @@ impl Controller {
                         self.ctl(&[verb.to_string(), id.clone()]);
                     }
                 }
-                (true, format!("{verb}: {} cards", ids.len()))
+                let text = match *verb {
+                    "start" => tr("Started {n} cards"),
+                    "stop" => tr("Stopped {n} cards"),
+                    _ => tr("Restarted {n} cards"),
+                };
+                (true, text.replace("{n}", &ids.len().to_string()))
             }
             [verb @ ("start" | "stop" | "restart"), name] => {
-                let Some(p) = card(self, name) else { return (false, format!("no card '{name}'")) };
+                let Some(p) = card(self, name) else { return (false, tr("No card '{name}'").replace("{name}", name)) };
                 let id = p["id"].as_str().unwrap_or("").to_string();
                 self.restart_at.remove(&id);
                 self.waiting_link.remove(&id);
@@ -5533,18 +5538,24 @@ impl Controller {
                     if p["unlinked"] == json!(true) {
                         return (
                             false,
-                            format!("'{}' leads to no exit: it cannot start", p["name"].as_str().unwrap_or("")),
+                            tr("'{name}' leads to no exit: it cannot start")
+                                .replace("{name}", p["name"].as_str().unwrap_or("")),
                         );
                     }
                     let _ = self.manager.start(&p, &self.glob);
                 }
-                (true, format!("{verb}: {}", p["name"].as_str().unwrap_or("")))
+                let text = match *verb {
+                    "start" => tr("Started '{name}'"),
+                    "stop" => tr("Stopped '{name}'"),
+                    _ => tr("Restarted '{name}'"),
+                };
+                (true, text.replace("{name}", p["name"].as_str().unwrap_or("")))
             }
             ["switch", name, state @ ("on" | "off" | "toggle")] => {
                 let Some((id, sname, on)) =
                     q.switches.iter().find(|(id, n, _)| id == name || n.eq_ignore_ascii_case(name))
                 else {
-                    return (false, format!("no switch '{name}'"));
+                    return (false, tr("No switch '{name}'").replace("{name}", name));
                 };
                 let to = match *state {
                     "on" => true,
@@ -5552,26 +5563,31 @@ impl Controller {
                     _ => !on,
                 };
                 self.platform_command(&json!({"cmd": "set_switch", "id": id, "on": to}));
-                (true, format!("switch {sname}: {}", if to { "on" } else { "off" }))
+                (true, tr(if to { "Switch '{name}' on" } else { "Switch '{name}' off" }).replace("{name}", sname))
             }
             ["group", name, member @ ..] if !member.is_empty() => {
                 let member = member.join(" ");
                 let Some((gid, gname, members, _)) =
                     q.groups.iter().find(|(id, n, _, _)| id == name || n.eq_ignore_ascii_case(name))
                 else {
-                    return (false, format!("no hand-picked group '{name}'"));
+                    return (false, tr("No hand-picked group '{name}'").replace("{name}", name));
                 };
                 let Some((mid, mname)) =
                     members.iter().find(|(id, n)| *id == member || n.eq_ignore_ascii_case(&member))
                 else {
-                    return (false, format!("'{member}' is not a member of '{gname}'"));
+                    return (
+                        false,
+                        tr("'{member}' is not a member of '{group}'")
+                            .replace("{member}", &member)
+                            .replace("{group}", gname),
+                    );
                 };
                 self.platform_command(&json!({"cmd": "select_member", "group": gid, "member": mid}));
-                (true, format!("group {gname}: {mname}"))
+                (true, tr("Group '{group}': {member}").replace("{group}", gname).replace("{member}", mname))
             }
             [state @ ("on" | "off")] => {
                 self.home_power(*state == "on");
-                (true, format!("ProxyDock: {state}"))
+                (true, tr(if *state == "on" { "ProxyDock on" } else { "ProxyDock off" }))
             }
             _ => (false, crate::ctl::USAGE.to_string()),
         }

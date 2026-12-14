@@ -1519,7 +1519,7 @@ fn command_line_control() {
     let (code, text) = run(&["status"]);
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("web") && text.contains("switch  Kill") && text.contains("group   Pick"), "{text}");
-    assert_eq!(run(&["switch", "kill", "on"]), (0, "switch Kill: on".into()));
+    assert_eq!(run(&["switch", "kill", "on"]), (0, "Switch 'Kill' on".into()));
     assert!(run(&["status"]).1.contains("Kill                     on"));
     assert_eq!(run(&["group", "Pick", "other"]).0, 0);
     assert!(run(&["status"]).1.lines().any(|l| l.starts_with("group   Pick") && l.ends_with("Other")));
