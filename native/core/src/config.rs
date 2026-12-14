@@ -141,7 +141,7 @@ pub fn global_defaults() -> Map<String, Value> {
         "web_ui_acme_domain": "", "web_ui_acme_email": "", "web_ui_acme_challenge": "http", "web_ui_acme_cf_token": "",
         "web_ui_acme_staging": false, "web_ui_acme_auto_renew": true, "web_ui_acme_renew_days": 30, "web_ui_acme_tos": false,
         // its sign-in (webui.rs): asked for or not, the password's hash, the key file's hash, how long "Remember
-        // this device" lasts, and the remembered sessions ([token hash, expires]) kept across restarts
+        // this device" lasts, and the remembered sessions ("token hash:expires") kept across restarts
         "web_ui_login": false, "web_ui_pass_hash": "", "web_ui_key_hash": "", "web_ui_remember_days": 30, "web_ui_sessions": [],
         "check_updates": true, "update_checked": 0,
         // global hotkeys ("Ctrl+Alt+P"; "" = none): ProxyDock's switch, one IF switch, the next member of one group

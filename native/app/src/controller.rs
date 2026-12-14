@@ -1845,7 +1845,7 @@ impl Controller {
             let r = proxydock_core::probe::exit_check(&remote, &proxy, &glob, &format!("__exitip_{id}__"));
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                 match &r {
-                    Ok(info) => c.web_result(true, &format!("{name}: {}", exit_info_text(info).replace('\n', " · "))),
+                    Ok(info) => c.web_result(true, &format!("{name}: {}", webdash::one_line(&exit_info_text(info)))),
                     Err(e) => c.web_result(false, &format!("{} · {name}: {e}", tr("Exit check failed"))),
                 }
                 let msg = match r {
@@ -1870,7 +1870,7 @@ impl Controller {
             Ok(sp) => {
                 let text = speed_text(sp);
                 self.app_log(Level::Info, &format!("{} · {name}\n{text}", tr("Speed test finished")));
-                self.web_result(true, &format!("{name}: {}", text.replace('\n', " · ")));
+                self.web_result(true, &format!("{name}: {}", webdash::one_line(&text)));
                 json!({"ev": "speed_result", "target": target, "name": name, "ok": true, "result": sp.to_json(), "text": text})
             }
             Err(e) => {

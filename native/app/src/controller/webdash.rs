@@ -181,7 +181,10 @@ impl Controller {
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .filter_map(|x| Some((x[0].as_str()?.to_string(), x[1].as_u64()?)))
+                    .filter_map(|x| {
+                        let (h, e) = x.as_str()?.split_once(':')?;
+                        Some((h.to_string(), e.parse().ok()?))
+                    })
                     .collect();
                 s.shared.locked().restore_remembered(&saved);
                 self.webui = Some(s);
@@ -283,7 +286,8 @@ impl Controller {
         };
         // (remembered devices stay signed in across restarts)
         if let Some(list) = remembered {
-            let v: Vec<Value> = list.into_iter().map(|(h, e)| json!([h, e])).collect();
+            // ("hash:expires": settings lists hold strings only)
+            let v: Vec<Value> = list.into_iter().map(|(h, e)| json!(format!("{h}:{e}"))).collect();
             self.glob.insert("web_ui_sessions".into(), json!(v));
             *self.shared_glob.locked() = self.glob.clone();
             self.save();
@@ -727,4 +731,25 @@ pub(super) fn cert_text(i: &CertInfo) -> String {
         .replace("{names}", &i.names.join(", "))
         .replace("{date}", i.not_after.get(..10).unwrap_or(&i.not_after))
         .replace("{days}", &i.days_left().to_string())
+}
+
+/// A multi-line result as one line for the dashboard: blank lines dropped, the rest joined with " · " (a space
+/// after a line that ends in a colon: a heading and its first item)
+pub(super) fn one_line(text: &str) -> String {
+    let mut out = String::new();
+    for l in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if !out.is_empty() {
+            out += if out.ends_with(':') { " " } else { " · " };
+        }
+        out += l;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn one_line_joins_lines() {
+        assert_eq!(super::one_line("a\n\nDNS:\n  1.1.1.1\n  8.8.8.8\n"), "a · DNS: 1.1.1.1 · 8.8.8.8");
+    }
 }

@@ -231,23 +231,46 @@ impl Server {
         let tcp_cfg =
             pem.map(|p| dashcert::server_config(p, &[b"h2", b"http/1.1"], false)).transpose().map_err(io_err)?;
         let public = pem.is_some_and(|p| dashcert::info_pem(&p.cert).is_ok_and(|i| !i.self_signed));
-        let mut listener = std::net::TcpListener::bind(SocketAddr::new(ip, port))?;
-        // a port picked by the system is free for TCP only: with TLS, pick one whose UDP side is free too (HTTP/3)
-        for _ in 0..20 {
-            let picked = listener.local_addr()?;
-            if port != 0 || pem.is_none() || std::net::UdpSocket::bind(picked).is_ok() {
-                break;
-            }
-            listener = std::net::TcpListener::bind(SocketAddr::new(ip, 0))?;
-        }
-        listener.set_nonblocking(true)?;
-        let port = listener.local_addr()?.port();
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .max_blocking_threads(8)
             .thread_name("dashboard")
             .enable_all()
             .build()?;
+        // with TLS, the same port over UDP for HTTP/3. A port the system picks comes from the UDP side first (it
+        // skips the ranges Windows keeps for UDP alone), then TCP takes the same one; a port set by hand stays,
+        // without HTTP/3 if its UDP side is taken
+        let mut quic = Err(String::new());
+        let listener = match pem {
+            Some(p) if port == 0 => {
+                let _g = rt.enter();
+                let mut found = None;
+                for _ in 0..20 {
+                    let u = std::net::UdpSocket::bind(SocketAddr::new(ip, 0))?;
+                    if let Ok(l) = std::net::TcpListener::bind(u.local_addr()?) {
+                        quic = quic_endpoint(p, u);
+                        found = Some(l);
+                        break;
+                    }
+                }
+                match found {
+                    Some(l) => l,
+                    None => std::net::TcpListener::bind(SocketAddr::new(ip, 0))?,
+                }
+            }
+            _ => {
+                let l = std::net::TcpListener::bind(SocketAddr::new(ip, port))?;
+                if let Some(p) = pem {
+                    let _g = rt.enter();
+                    quic = std::net::UdpSocket::bind(l.local_addr()?)
+                        .map_err(|e| e.to_string())
+                        .and_then(|u| quic_endpoint(p, u));
+                }
+                l
+            }
+        };
+        listener.set_nonblocking(true)?;
+        let port = listener.local_addr()?.port();
         let shared = Arc::new(Mutex::new(Shared::default()));
         let ctx = Arc::new(Ctx {
             shared: shared.clone(),
@@ -255,19 +278,15 @@ impl Server {
             tls: RwLock::new(Tls { tcp: tcp_cfg, public }),
             h3_port: Mutex::new(None),
         });
-        let (quic, h3_error) = match pem {
-            Some(p) => {
-                let _g = rt.enter();
-                match quic_endpoint(p, SocketAddr::new(ip, port)) {
-                    Ok(ep) => {
-                        *ctx.h3_port.lock().unwrap_or_else(|e| e.into_inner()) = Some(port);
-                        rt.spawn(h3_accept(ep.clone(), ctx.clone()));
-                        (Some(ep), None)
-                    }
-                    Err(e) => (None, Some(e)),
-                }
+        let (quic, h3_error) = match (pem, quic) {
+            (None, _) => (None, None),
+            (Some(_), Ok(ep)) if ep.local_addr().is_ok_and(|a| a.port() == port) => {
+                *ctx.h3_port.lock().unwrap_or_else(|e| e.into_inner()) = Some(port);
+                rt.spawn(h3_accept(ep.clone(), ctx.clone()));
+                (Some(ep), None)
             }
-            None => (None, None),
+            (Some(_), Ok(_)) => (None, Some("no free UDP port".to_string())),
+            (Some(_), Err(e)) => (None, Some(e)),
         };
         let c = ctx.clone();
         rt.spawn(async move {
@@ -329,8 +348,10 @@ fn quic_config(pem: &Pem) -> Result<quinn::ServerConfig, String> {
     Ok(cfg)
 }
 
-fn quic_endpoint(pem: &Pem, addr: SocketAddr) -> Result<quinn::Endpoint, String> {
-    quinn::Endpoint::server(quic_config(pem)?, addr).map_err(|e| e.to_string())
+fn quic_endpoint(pem: &Pem, socket: std::net::UdpSocket) -> Result<quinn::Endpoint, String> {
+    let runtime = quinn::default_runtime().ok_or("no async runtime")?;
+    quinn::Endpoint::new(quinn::EndpointConfig::default(), Some(quic_config(pem)?), socket, runtime)
+        .map_err(|e| e.to_string())
 }
 
 /// A request, whichever HTTP it came over
@@ -734,12 +755,13 @@ button{font:inherit;font-weight:600;border:0;border-radius:20px;padding:8px 16px
 button.tonal{background:transparent;color:var(--pri);border:1px solid var(--line)}
 button.icon{background:transparent;color:var(--dim);padding:8px;min-width:40px;display:inline-flex;align-items:center;justify-content:center}
 select,input[type=text],input[type=password],input[type=number]{font:inherit;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);min-height:40px}
-select{max-width:55%}.field{display:flex;flex-direction:column;gap:6px;padding:12px 16px}.field input{width:100%}
+select{max-width:55%}.field{display:flex;flex-direction:column;gap:6px;padding:12px 16px}.field input:not([type=checkbox]){width:100%}
 .sw{appearance:none;width:52px;height:32px;border-radius:16px;background:var(--line);position:relative;margin:0;flex:none;cursor:pointer}
 .sw:after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:var(--card);transition:left .15s}
 .sw:checked{background:var(--pri)}.sw:checked:after{left:24px}
 svg{width:24px;height:24px;fill:currentColor;flex:none}
 #err,.warn{display:none;color:var(--bad);margin:8px 4px}.warn{display:block;font-size:13px}
+[hidden]{display:none!important}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center}
 nav button{flex:1;max-width:140px;background:transparent;color:var(--dim);border-radius:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;padding:8px 4px 10px}
 nav button[aria-current=page]{color:var(--pri)}nav button[aria-current=page] svg{background:var(--sec);border-radius:16px;width:56px;padding:0 16px}
@@ -805,7 +827,7 @@ function loginForm(info){need=info;$("#nav").hidden=true;$("#power").innerHTML="
   `<div class="acts"><button id="go">${icon("login")} ${esc(T.login)}</button></div></div><p class="warn" id="lerr" style="display:none"></p>`;
   const go=async()=>{const f=$("#kf")&&$("#kf").files[0];const key=f?await f.text():"";
     const r=await post("login",{password:$("#pw")?$("#pw").value:"",key,remember:!!($("#rem")&&$("#rem").checked)});const j=await r.json().catch(()=>({}));
-    if(r.ok&&j.token){sessionStorage.setItem("pd_token",j.token);need=null;last="";load()}
+    if(r.ok&&j.token){sessionStorage.setItem("pd_token",j.token);need=null;last="";document.activeElement.blur();load()}
     else{const e=$("#lerr");e.textContent=r.status==429||j.wait>1?T.wait.replace("{n}",j.wait):T.wrong;e.style.display="block"}};
   $("#go").onclick=go;const pw=$("#pw");if(pw){pw.onkeydown=e=>{if(e.key=="Enter")go()};pw.focus()}}
 function editCard(id){const c=(S.cards||[]).find(c=>c.id==id);if(!c)return;const d=$("#dlg");

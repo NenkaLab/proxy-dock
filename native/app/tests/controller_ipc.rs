@@ -1966,8 +1966,8 @@ fn web_dashboard_https_sign_in_and_new_address() {
         "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
     std::fs::write(&path, settings.to_string()).unwrap();
     proxydock_core::singbox::guard::set_run_dir(home.join("run"));
-    let h = controller::spawn(path.clone()).unwrap();
-    let (mut w, rx) = connect(&h, &h.token);
+    let mut h = controller::spawn(path.clone()).unwrap();
+    let (mut w, mut rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
     let vals = hello["settings"]["values"].clone();
     assert_eq!(vals["web_ui_url"], format!("https://127.0.0.1:{wport}/s3cr3t-s3cr3t/"));
@@ -2000,6 +2000,34 @@ fn web_dashboard_https_sign_in_and_new_address() {
     let bearer = format!("Authorization: Bearer {token}\r\n");
     let st = get("/s3cr3t-s3cr3t/state", &bearer);
     assert!(st.starts_with("HTTP/1.1 200") && st.contains("\"exits\"") && st.contains("\"log\""), "{st}");
+    // "remember this device": a cookie that still signs in after a restart
+    let rem = post("/s3cr3t-s3cr3t/login", r#"{"password":"correct horse","remember":true}"#, "");
+    let cookie = rem
+        .lines()
+        .find_map(|l| l.to_ascii_lowercase().starts_with("set-cookie:").then(|| l[11..].trim().to_string()))
+        .expect("a cookie");
+    let jar = format!("Cookie: {}\r\n", cookie.split(';').next().unwrap());
+    let until = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < until {
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        if v["global"]["web_ui_sessions"].as_array().is_some_and(|a| !a.is_empty()) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    h.quit(Duration::from_secs(10));
+    drop(w);
+    h = controller::spawn(path.clone()).unwrap();
+    (w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello again");
+    let st = get("/s3cr3t-s3cr3t/state", &jar);
+    assert!(st.starts_with("HTTP/1.1 200"), "remembered across a restart: {st}");
+    let ok = post("/s3cr3t-s3cr3t/login", r#"{"password":"correct horse"}"#, "");
+    let token = serde_json::from_str::<Value>(ok.split("\r\n\r\n").nth(1).unwrap()).unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let bearer = format!("Authorization: Bearer {token}\r\n");
     // the dashboard's words: a card's port and name, a setting
     let body = json!({"args": ["card", "a1", "port", newport.to_string()]}).to_string();
     assert!(post("/s3cr3t-s3cr3t/do", &body, &bearer).starts_with("HTTP/1.1 202"));
