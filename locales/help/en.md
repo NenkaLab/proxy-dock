@@ -219,7 +219,7 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 - A **wireless pair** links two distant blocks with no line. The input block and the output block carry the same pair number.
 - Neither costs anything at run time; they only tidy the paths.
 
-# Log, stats and connection test
+# Log, stats and network test
 
 ## Log
 
@@ -240,17 +240,23 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 - A 60-second graph as total / per proxy / per exit. The scale shows speeds and hovering shows each line's value for that second.
 - Right-click the graph: copy values (a table per second), update rate (1, 2, 5 s, pause), clear graph.
 
-## Connection test
+## Network test
 
-- It tests 21 default sites and your own sites (up to 30), six at a time.
-- A waterfall by step (TCP, TLS, first byte) shows which step is slow, with sorting and scrolling.
-- It is the quickest way to see that a card or exit really gets out.
+The tabs at the top pick the **connection test** or the **speed test**.
+
+- The **connection test** tries 56 default sites (32 countries and regions) and your own sites (up to 30), six at a time. It is the quickest way to see that a card or exit really gets out.
+  - Rows are in waterfall order by default. Each bar is split into proxy (this PC's proxy connection), connect (through the exit to the site), TLS, waiting (from the request to the first byte) and response; hover a bar for each step's time.
+  - **Latency** is a new connection to its first byte, **ping** is a request on a connection already open to its answer (the median of the pings per site), and **jitter** is how much the pings vary. ICMP ping does not cross a proxy, so a small HTTPS request stands for it.
+- The **speed test** measures ping, latency, download and upload through a running card or an exit.
+  - Pick a server (automatic = the nearest, or one by region and country), or add your own with **Add server** (`{bytes}` in the download address becomes the size).
+  - Choose the size each way (1 KB to 100 MB, 20 MB by default) and the connections at once. A small size shows the latency more than the speed.
+  - Pings keep going during the download and upload, so **ping under load** shows how much the delay grows when the line is full (bufferbloat).
 
 ## Latency
 
 The latency badge on the canvas is measured for the selected block or for all exits. Subscriptions and auto groups measure their servers themselves and pick the faster one.
 
-**Test speed (download and upload)** (an exit's right-click menu) measures through that exit: the response time five times (lowest, average and jitter), a download of up to 10 seconds or 100 MB (average and the fastest half second), then an upload sized to take a few seconds (up to 25 MB). The result opens in a window and the badge shows `↓ 85 ↑ 20 Mbps`. One test runs at a time. Both addresses are in Settings (empty = Cloudflare's speed test); an upload address that refuses only leaves the upload unmeasured.
+**Test speed (download and upload)** (an exit's right-click menu) opens the network test's speed tab and starts measuring that exit. The result shows in the tab and the block's badge shows `↓ 85 ↑ 20 Mbps`. One test runs at a time.
 
 - **Subscription for other devices** (Settings → Proxy defaults): phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (Shadowsocks, Hysteria2, SOCKS5, HTTP), as share links or, with `/clash` at the end, a Clash file. Keep the address private: it carries the passwords.
 
@@ -389,7 +395,7 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 
 | Key | Action |
 |---|---|
-| Alt+1 to 9 (or Ctrl+1 to 9, Cmd on macOS) | Home · Canvas · Proxies · Stats · Connections · Connection test · Log · Routines · Settings |
+| Alt+1 to 9 (or Ctrl+1 to 9, Cmd on macOS) | Home · Canvas · Proxies · Stats · Connections · Network test · Log · Routines · Settings |
 | Ctrl+S | Apply settings / save in the editor |
 | Esc | Close confirm, consent, program picker, update windows and toasts; clear the log selection |
 | Ctrl+F | Go to the log search box |

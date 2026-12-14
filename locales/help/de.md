@@ -219,7 +219,7 @@ Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Ne
 - Ein **Funk-Paar** verbindet zwei entfernte Blöcke ohne Linie. Eingangs- und Ausgangsblock tragen dieselbe Paarnummer.
 - Beides kostet zur Laufzeit nichts; es räumt nur die Wege auf.
 
-# Protokoll, Statistik und Verbindungstest
+# Protokoll, Statistik und Netzwerktest
 
 ## Protokoll
 
@@ -240,17 +240,23 @@ Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Ne
 - Ein 60-Sekunden-Diagramm als Summe / je Proxy / je Ausgang. Die Skala zeigt Geschwindigkeiten, und beim Darüberfahren siehst du den Wert jeder Linie für diese Sekunde.
 - Rechtsklick auf das Diagramm: Werte kopieren (Tabelle pro Sekunde), Aktualisierungsrate (1, 2, 5 s, Pause), Diagramm leeren.
 
-## Verbindungstest
+## Netzwerktest
 
-- Er testet 21 Standardseiten und deine eigenen Seiten (bis zu 30), sechs gleichzeitig.
-- Ein Wasserfall nach Schritten (TCP, TLS, erstes Byte) zeigt, welcher Schritt langsam ist, mit Sortierung und Scrollen.
-- Es ist der schnellste Weg zu sehen, dass eine Karte oder ein Ausgang wirklich hinauskommt.
+Die Reiter oben wählen den **Verbindungstest** oder den **Geschwindigkeitstest**.
+
+- Der **Verbindungstest** prüft 56 Standardseiten (32 Länder und Regionen) und deine eigenen Seiten (bis zu 30), sechs gleichzeitig. Es ist der schnellste Weg zu sehen, dass eine Karte oder ein Ausgang wirklich hinauskommt.
+  - Die Zeilen stehen standardmäßig in Wasserfall-Reihenfolge. Jeder Balken teilt sich in Proxy (die Proxyverbindung dieses PCs), Verbinden (über den Ausgang zur Seite), TLS, Warten (von der Anfrage bis zum ersten Byte) und Antwort; mit der Maus über dem Balken siehst du die Zeit jedes Schritts.
+  - **Latenz** ist eine neue Verbindung bis zu ihrem ersten Byte, **Ping** eine Anfrage auf einer schon offenen Verbindung bis zur Antwort (der Median der Pings je Seite) und **Jitter**, wie stark die Pings schwanken. ICMP-Ping geht nicht durch einen Proxy, daher steht eine kleine HTTPS-Anfrage dafür.
+- Der **Geschwindigkeitstest** misst Ping, Latenz, Download und Upload über eine laufende Karte oder einen Ausgang.
+  - Wähle einen Server (automatisch = der nächste, oder einer nach Region und Land) oder füge mit **Server hinzufügen** einen eigenen hinzu (`{bytes}` in der Download-Adresse wird zur Größe).
+  - Wähle die Menge je Richtung (1 KB bis 100 MB, standardmäßig 20 MB) und die gleichzeitigen Verbindungen. Eine kleine Menge zeigt eher die Latenz als die Geschwindigkeit.
+  - Während Download und Upload laufen die Pings weiter, so zeigt **Ping unter Last**, wie stark die Verzögerung bei voller Leitung wächst (Bufferbloat).
 
 ## Latenz
 
 Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für alle Ausgänge gemessen. Abos und auto-Gruppen messen ihre Server selbst und wählen den schnelleren.
 
-**Geschwindigkeit testen (Download und Upload)** (Rechtsklickmenü eines Ausgangs) misst über diesen Ausgang: fünfmal die Antwortzeit (niedrigste, Schnitt und Jitter), einen Download von bis zu 10 Sekunden oder 100 MB (Schnitt und schnellste halbe Sekunde), dann einen Upload, dessen Größe für einige Sekunden passt (bis 25 MB). Das Ergebnis öffnet sich in einem Fenster, das Abzeichen zeigt `↓ 85 ↑ 20 Mbps`. Es läuft immer nur eine Messung. Beide Adressen stehen in den Einstellungen (leer = Geschwindigkeitstest von Cloudflare); lehnt die Upload-Adresse ab, fehlt nur der Upload.
+**Geschwindigkeit testen (Download und Upload)** (Rechtsklickmenü eines Ausgangs) öffnet den Geschwindigkeits-Reiter des Netzwerktests und startet die Messung dieses Ausgangs. Das Ergebnis erscheint im Reiter, das Abzeichen des Blocks zeigt `↓ 85 ↑ 20 Mbps`. Es läuft immer nur eine Messung.
 
 - **Abonnement für andere Geräte** (Einstellungen → Proxy-Standards): Handys und andere PCs im Netz fügen eine Adresse als Abonnement hinzu und erhalten die laufenden Serverkarten, die sie erreichen (Shadowsocks, Hysteria2, SOCKS5, HTTP), als Freigabelinks oder mit `/clash` am Ende als Clash-Datei. Die Adresse geheim halten: sie enthält die Passwörter.
 
@@ -389,7 +395,7 @@ Selbst wenn ein VPN, TUN oder eine andere App das gesamte Netz des PCs hält, sc
 
 | Taste | Aktion |
 |---|---|
-| Alt+1 bis 9 (oder Strg+1 bis 9, Cmd unter macOS) | Start · Leinwand · Proxys · Statistik · Verbindungen · Verbindungstest · Protokoll · Routinen · Einstellungen |
+| Alt+1 bis 9 (oder Strg+1 bis 9, Cmd unter macOS) | Start · Leinwand · Proxys · Statistik · Verbindungen · Netzwerktest · Protokoll · Routinen · Einstellungen |
 | Strg+S | Einstellungen übernehmen / im Editor speichern |
 | Esc | Bestätigungs-, Einwilligungs-, Programmauswahl- und Update-Fenster sowie Toasts schließen; Protokollauswahl aufheben |
 | Strg+F | Zum Protokoll-Suchfeld |

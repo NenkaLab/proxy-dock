@@ -219,7 +219,7 @@ Los campos del editor que necesitan el motor sing-box incluido lo indican: elegi
 - Un **par inalámbrico** une dos bloques distantes sin línea. El bloque de entrada y el de salida llevan el mismo número de par.
 - Ninguno cuesta nada al ejecutar; solo ordenan los caminos.
 
-# Registro, estadísticas y prueba de conexión
+# Registro, estadísticas y prueba de red
 
 ## Registro
 
@@ -240,17 +240,23 @@ Los campos del editor que necesitan el motor sing-box incluido lo indican: elegi
 - Un gráfico de 60 segundos como total / por proxy / por salida. La escala muestra velocidades y al pasar el ratón ves el valor de cada línea en ese segundo.
 - Clic derecho en el gráfico: copiar valores (una tabla por segundo), velocidad de actualización (1, 2, 5 s, pausa), borrar gráfico.
 
-## Prueba de conexión
+## Prueba de red
 
-- Prueba 21 sitios predeterminados y tus propios sitios (hasta 30), seis a la vez.
-- Una cascada por pasos (TCP, TLS, primer byte) muestra qué paso es lento, con ordenación y desplazamiento.
-- Es la forma más rápida de ver que una tarjeta o una salida realmente sale.
+Las pestañas de arriba eligen la **prueba de conexión** o la **prueba de velocidad**.
+
+- La **prueba de conexión** prueba 56 sitios predeterminados (32 países y regiones) y tus propios sitios (hasta 30), seis a la vez. Es la forma más rápida de ver que una tarjeta o una salida realmente sale.
+  - Las filas van en orden de cascada por defecto. Cada barra se divide en proxy (la conexión al proxy de este PC), conexión (por la salida hasta el sitio), TLS, espera (de la petición al primer byte) y respuesta; pasa el ratón por una barra para ver el tiempo de cada paso.
+  - La **latencia** es una conexión nueva hasta su primer byte, el **ping** es una petición en una conexión ya abierta hasta su respuesta (la mediana de los pings de cada sitio) y el **jitter** es cuánto varían los pings. El ping ICMP no atraviesa un proxy, así que una pequeña petición HTTPS lo sustituye.
+- La **prueba de velocidad** mide ping, latencia, bajada y subida a través de una tarjeta en ejecución o una salida.
+  - Elige un servidor (automático = el más cercano, o uno por región y país) o añade el tuyo con **Añadir servidor** (`{bytes}` en la dirección de bajada se sustituye por el tamaño).
+  - Elige la cantidad en cada sentido (de 1 KB a 100 MB, 20 MB por defecto) y las conexiones simultáneas. Una cantidad pequeña muestra más la latencia que la velocidad.
+  - Los pings siguen durante la bajada y la subida, así que el **ping con carga** muestra cuánto crece el retardo cuando la línea está llena (bufferbloat).
 
 ## Latencia
 
 La insignia de latencia del lienzo se mide para el bloque seleccionado o para todas las salidas. Las suscripciones y los grupos auto miden sus servidores por sí mismos y eligen el más rápido.
 
-**Probar velocidad (bajada y subida)** (menú contextual de una salida) mide por esa salida: cinco veces el tiempo de respuesta (mínimo, media y fluctuación), una bajada de 10 segundos o 100 MB como máximo (media y el medio segundo más rápido) y luego una subida con el tamaño justo para durar unos segundos (25 MB como máximo). El resultado se abre en una ventana y la insignia muestra `↓ 85 ↑ 20 Mbps`. Solo se mide una a la vez. Las dos direcciones están en Ajustes (vacío = prueba de velocidad de Cloudflare); si la dirección de subida la rechaza, solo falta la subida.
+**Probar velocidad (bajada y subida)** (menú contextual de una salida) abre la pestaña de velocidad de la prueba de red y empieza a medir esa salida. El resultado aparece en la pestaña y la insignia del bloque muestra `↓ 85 ↑ 20 Mbps`. Solo se mide una a la vez.
 
 - **Suscripción para otros dispositivos** (Ajustes → Valores predeterminados): los teléfonos y otros PC de la red añaden una dirección como suscripción y reciben las tarjetas servidor en ejecución que pueden alcanzar (Shadowsocks, Hysteria2, SOCKS5, HTTP), como enlaces para compartir o, con `/clash` al final, como archivo Clash. Mantén la dirección privada: incluye las contraseñas.
 
@@ -389,7 +395,7 @@ Aunque una VPN, TUN u otra aplicación retenga toda la red del PC, poner la **In
 
 | Tecla | Acción |
 |---|---|
-| Alt+1 a 9 (o Ctrl+1 a 9, Cmd en macOS) | Inicio · Lienzo · Proxies · Estadísticas · Conexiones · Prueba de conexión · Registro · Rutinas · Ajustes |
+| Alt+1 a 9 (o Ctrl+1 a 9, Cmd en macOS) | Inicio · Lienzo · Proxies · Estadísticas · Conexiones · Prueba de red · Registro · Rutinas · Ajustes |
 | Ctrl+S | Aplicar ajustes / guardar en el editor |
 | Esc | Cerrar ventanas de confirmación, consentimiento, selector de programa y actualización y los avisos; quitar la selección del registro |
 | Ctrl+F | Ir al cuadro de búsqueda del registro |

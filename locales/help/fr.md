@@ -219,7 +219,7 @@ Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent 
 - Une **paire sans fil** relie deux blocs éloignés sans ligne. Le bloc d'entrée et le bloc de sortie portent le même numéro de paire.
 - Aucun ne coûte rien à l'exécution ; ils ne font que ranger les chemins.
 
-# Journal, statistiques et test de connexion
+# Journal, statistiques et test réseau
 
 ## Journal
 
@@ -240,17 +240,23 @@ Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent 
 - Un graphique de 60 secondes en total / par proxy / par sortie. L'échelle montre les débits et, au survol, la valeur de chaque ligne pour cette seconde.
 - Clic droit sur le graphique : copier les valeurs (un tableau par seconde), fréquence d'actualisation (1, 2, 5 s, pause), effacer le graphique.
 
-## Test de connexion
+## Test réseau
 
-- Il teste 21 sites par défaut et vos propres sites (jusqu'à 30), six à la fois.
-- Une cascade par étapes (TCP, TLS, premier octet) montre quelle étape est lente, avec tri et défilement.
-- C'est le moyen le plus rapide de voir qu'une carte ou une sortie sort vraiment.
+Les onglets du haut choisissent le **test de connexion** ou le **test de débit**.
+
+- Le **test de connexion** teste 56 sites par défaut (32 pays et régions) et vos propres sites (jusqu'à 30), six à la fois. C'est le moyen le plus rapide de voir qu'une carte ou une sortie sort vraiment.
+  - Les lignes suivent l'ordre de la cascade par défaut. Chaque barre se divise en proxy (la connexion au proxy de ce PC), connexion (par la sortie jusqu'au site), TLS, attente (de la requête au premier octet) et réponse ; survolez une barre pour voir le temps de chaque étape.
+  - La **latence** est une nouvelle connexion jusqu'à son premier octet, le **ping** une requête sur une connexion déjà ouverte jusqu'à sa réponse (la médiane des pings de chaque site) et la **gigue** l'écart entre les pings. Le ping ICMP ne traverse pas un proxy, une petite requête HTTPS le remplace donc.
+- Le **test de débit** mesure ping, latence, réception et envoi par une carte en cours ou une sortie.
+  - Choisissez un serveur (automatique = le plus proche, ou un par région et pays) ou ajoutez le vôtre avec **Ajouter un serveur** (`{bytes}` dans l'adresse de réception devient la taille).
+  - Choisissez la quantité dans chaque sens (de 1 Ko à 100 Mo, 20 Mo par défaut) et les connexions simultanées. Une petite quantité montre plus la latence que le débit.
+  - Les pings continuent pendant la réception et l'envoi : le **ping en charge** montre combien le délai augmente quand la ligne est pleine (bufferbloat).
 
 ## Latence
 
 Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour toutes les sorties. Les abonnements et les groupes auto mesurent eux-mêmes leurs serveurs et prennent le plus rapide.
 
-**Tester la vitesse (réception et envoi)** (menu clic droit d’une sortie) mesure par cette sortie : cinq fois le temps de réponse (plus bas, moyenne et gigue), une réception de 10 secondes ou 100 Mo au plus (moyenne et la demi-seconde la plus rapide), puis un envoi dimensionné pour durer quelques secondes (25 Mo au plus). Le résultat s’ouvre dans une fenêtre et le badge affiche `↓ 85 ↑ 20 Mbps`. Une seule mesure à la fois. Les deux adresses sont dans les Réglages (vide = test de vitesse de Cloudflare) ; si l’adresse d’envoi refuse, seul l’envoi n’est pas mesuré.
+**Tester la vitesse (réception et envoi)** (menu clic droit d’une sortie) ouvre l'onglet de débit du test réseau et lance la mesure de cette sortie. Le résultat s'affiche dans l'onglet et le badge du bloc affiche `↓ 85 ↑ 20 Mbps`. Une seule mesure à la fois.
 
 - **Abonnement pour les autres appareils** (Réglages → Valeurs par défaut) : les téléphones et autres PC du réseau ajoutent une adresse comme abonnement et reçoivent les cartes serveur en cours qu’ils peuvent joindre (Shadowsocks, Hysteria2, SOCKS5, HTTP), en liens de partage ou, avec `/clash` à la fin, en fichier Clash. Gardez l’adresse privée : elle contient les mots de passe.
 
@@ -389,7 +395,7 @@ Même quand un VPN, TUN ou une autre application tient tout le réseau du PC, r�
 
 | Touche | Action |
 |---|---|
-| Alt+1 à 9 (ou Ctrl+1 à 9, Cmd sous macOS) | Accueil · Canevas · Proxys · Statistiques · Connexions · Test de connexion · Journal · Routines · Réglages |
+| Alt+1 à 9 (ou Ctrl+1 à 9, Cmd sous macOS) | Accueil · Canevas · Proxys · Statistiques · Connexions · Test réseau · Journal · Routines · Réglages |
 | Ctrl+S | Appliquer les réglages / enregistrer dans l'éditeur |
 | Échap | Fermer les fenêtres de confirmation, de consentement, de sélection de programme, de mise à jour et les messages ; annuler la sélection du journal |
 | Ctrl+F | Aller au champ de recherche du journal |

@@ -299,7 +299,7 @@ export struct SettingsText {
     title: string, apply: string, changed: string, revert: string,
     defaults: string, allowed: string, allowed-desc: string, private: string, private-desc: string,
     timeout: string, timeout-desc: string, logconn: string, logconn-desc: string, logclose: string, logclose-desc: string,
-    dns: string, dns-desc: string, dnsvia: string, dnsvia-desc: string, speedurl: string, speedurl-desc: string, speedup: string, speedup-desc: string,
+    dns: string, dns-desc: string, dnsvia: string, dnsvia-desc: string,
     watch: string, watch-desc: string, watch-minutes: string,
     subserve: string, subserve-desc: string, subserve-port: string, subserve-url: string, copy: string,
     webui: string, webui-desc: string, webui-url: string, qr: string, webhost: string, webhost-desc: string,
@@ -2639,7 +2639,7 @@ component PageActions inherits HorizontalLayout {
         current-index <=> Stats.choice;
         selected => { Stats.changed(); }
     }
-    if root.page == 6: AppComboBox {
+    if root.page == 6 && Conn.tab == 0: AppComboBox {
         width: root.icon-only ? 120px : 190px;
         model: Conn.methods;
         current-index <=> Conn.method;
@@ -2647,14 +2647,22 @@ component PageActions inherits HorizontalLayout {
         enabled: Conn.editable;
         selected => { Conn.method-changed(); }
     }
-    if root.page == 6: AppComboBox {
+    if root.page == 6 && Conn.tab == 0: AppComboBox {
+        width: root.icon-only ? 90px : 120px;
+        model: Conn.ping-choices;
+        current-index <=> Conn.pings;
+        label: Conn.pings-label;
+        enabled: Conn.editable;
+        selected => { Conn.pings-changed(); }
+    }
+    if root.page == 6 && Conn.tab == 0: AppComboBox {
         width: root.icon-only ? 180px : 220px;
         model: Conn.proxies;
         current-index <=> Conn.proxy;
         enabled: Conn.proxies.length > 0;
         selected => { Conn.proxy-changed(); }
     }
-    if root.page == 6: AppButton {
+    if root.page == 6 && Conn.tab == 0: AppButton {
         min-width: root.icon-only ? 40px : 190px;
         icon-only: root.icon-only;
         text: Conn.button;
@@ -2663,6 +2671,24 @@ component PageActions inherits HorizontalLayout {
         primary: true;
         enabled: Conn.button-enabled;
         clicked => { Conn.start(); }
+    }
+    if root.page == 6 && Conn.tab == 1: AppComboBox {
+        width: root.icon-only ? 180px : 240px;
+        model: Speed.targets;
+        current-index <=> Speed.target;
+        label: Speed.target-label;
+        enabled: Speed.targets.length > 0 && !Speed.busy;
+        selected => { Speed.target-changed(); }
+    }
+    if root.page == 6 && Conn.tab == 1: AppButton {
+        min-width: root.icon-only ? 40px : 160px;
+        icon-only: root.icon-only;
+        text: Speed.button;
+        icon: @image-url("icons/speed.svg");
+        colorize-icon: true;
+        primary: true;
+        enabled: Speed.button-enabled;
+        clicked => { Speed.start(); }
     }
 }
 
@@ -3221,10 +3247,6 @@ export global Settings {
     in-out property <string> dns;
     in-out property <bool> dnsvia;
     // where the speed test downloads from and uploads to ("" = the built-in addresses)
-    in-out property <string> speedurl;
-    in property <string> saved-speedurl;
-    in-out property <string> speedup;
-    in property <string> saved-speedup;
     // the exit watch and its interval (minutes)
     in-out property <bool> watch;
     in property <bool> saved-watch;
@@ -3332,7 +3354,7 @@ export global Settings {
     in property <bool> saved-fins: true;
     in property <bool> saved-latest;
     out property <bool> dirty: Bk.dirty || admin != saved-admin || check-updates != saved-check-updates || text-size != saved-text-size || ui-font != saved-ui-font
-        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || speedurl != saved-speedurl || speedup != saved-speedup || watch != saved-watch || watchmin != saved-watchmin || subserve != saved-subserve || webui != saved-webui || webport != saved-webport || webhost != saved-webhost || webauto != saved-webauto || subport != saved-subport || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || terms != saved-terms || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
+        || mono-font != saved-mono-font || allowed != saved-allowed || private != saved-private || timeout != saved-timeout || logconn != saved-logconn || logclose != saved-logclose || dns != saved-dns || dnsvia != saved-dnsvia || watch != saved-watch || watchmin != saved-watchmin || subserve != saved-subserve || webui != saved-webui || webport != saved-webport || webhost != saved-webhost || webauto != saved-webauto || subport != saved-subport || logfile != saved-logfile || logmask != saved-logmask || language != saved-language || terms != saved-terms || theme != saved-theme || theme-color != saved-theme-color || scale != saved-scale || logsize != saved-logsize || close != saved-close || fins != saved-fins || latest != saved-latest;
     public function revert() {
         self.allowed = self.saved-allowed;
         self.private = self.saved-private;
@@ -3341,8 +3363,6 @@ export global Settings {
         self.logclose = self.saved-logclose;
         self.dns = self.saved-dns;
         self.dnsvia = self.saved-dnsvia;
-        self.speedurl = self.saved-speedurl;
-        self.speedup = self.saved-speedup;
         self.watch = self.saved-watch;
         self.watchmin = self.saved-watchmin;
         self.subserve = self.saved-subserve;
@@ -3757,22 +3777,6 @@ component SettingsDefaults inherits VerticalLayout {
     }
     SettingsSection {
         title: Settings.text.g-speed;
-        SettingField {
-            label: Settings.text.speedurl;
-            desc: Settings.text.speedurl-desc;
-            AppLineEdit {
-                text <=> Settings.speedurl;
-                placeholder-text: "https://speed.cloudflare.com/__down?bytes=99999999";
-            }
-        }
-        SettingField {
-            label: Settings.text.speedup;
-            desc: Settings.text.speedup-desc;
-            AppLineEdit {
-                text <=> Settings.speedup;
-                placeholder-text: "https://speed.cloudflare.com/__up";
-            }
-        }
         SettingRow {
             label: Settings.text.watch;
             desc: Settings.text.watch-desc;
@@ -6110,10 +6114,29 @@ export struct ConnRow {
     // the waterfall (ms; -1 not reached): the site's start from the test's start, then the end of each phase
     // from the site's start: the local proxy, the tunnel to the site, TLS, the first byte, the end
     w-start: float, w-tcp: float, w-connect: float, w-tls: float, w-first: float, w-total: float,
+    // the request sent (-1 unknown: the waiting phase starts at TLS's end), and the bar's tooltip (each phase)
+    w-sent: float, w-tip: string,
+    // latency (a new connection to its first byte), ping (median, on a connection already open), jitter; the
+    // numbers to sort by (-1 unknown)
+    lat: string, ping: string, jitter: string, lat-ms: float, ping-ms: float, jitter-ms: float,
 }
+
+// a time mark of the waterfall: ms from the test's start, its label
+export struct WTick { at: float, label: string }
 
 export global Conn {
     in property <string> title;
+    // the network test page's tabs: the connection test, the speed test
+    in property <[string]> tabs;
+    in-out property <int> tab;
+    callback tab-changed();
+    // pings per site (speedtest::TEST_PINGS: off, 3, 5, 10) and its box's name
+    in property <[string]> ping-choices;
+    in-out property <int> pings;
+    in property <string> pings-label;
+    callback pings-changed();
+    // the waterfall's time marks
+    in property <[WTick]> w-ticks;
     in property <[string]> proxies;
     in-out property <int> proxy;
     // the request each site gets (probe.rs TEST_METHODS: auto, HEAD, GET, OPTIONS, all), and its box's name
@@ -6197,7 +6220,8 @@ component ConnHead inherits Rectangle {
     }
 }
 
-// one site's bar in the waterfall: each phase in its colour, from the site's start (all on the test's time scale)
+// one site's bar in the waterfall: each phase in its colour, from the site's start (all on the test's time scale),
+// over the time marks; hovered, each phase's time
 component WaterfallBar inherits Rectangle {
     in property <ConnRow> r;
     // px per ms
@@ -6205,8 +6229,15 @@ component WaterfallBar inherits Rectangle {
     property <[float]> ends: [root.r.w-tcp, root.r.w-connect, root.r.w-tls, root.r.w-first, root.r.w-total];
     // (10 px in from the column's start, clear of the time before it)
     property <length> x0: 10px + max(0, root.r.w-start) * root.k * 1px;
+    for t in Conn.w-ticks: Rectangle {
+        x: 10px + t.at * root.k * 1px;
+        width: 1px;
+        height: parent.height;
+        background: M3.on-surface.with-alpha(0.08);
+    }
     for i in 5: Rectangle {
-        property <float> from: i == 0 ? 0 : root.ends[i - 1];
+        // (waiting starts when the request went: the moment between it and TLS's end is the request itself)
+        property <float> from: i == 0 ? 0 : i == 3 && root.r.w-sent >= 0 ? root.r.w-sent : root.ends[i - 1];
         property <float> to: root.ends[i];
         visible: root.r.w-start >= 0 && self.from >= 0 && self.to > self.from;
         x: root.x0 + self.from * root.k * 1px;
@@ -6224,6 +6255,11 @@ component WaterfallBar inherits Rectangle {
         height: 10px;
         background: M3.error.with-alpha(0.55);
     }
+    Tipper {
+        text: root.r.w-tip;
+        hover: bar-ta.has-hover && root.r.w-tip != "";
+    }
+    bar-ta := TouchArea { }
 }
 
 component ConnPage inherits VerticalLayout {
@@ -6233,11 +6269,11 @@ component ConnPage inherits VerticalLayout {
     property <length> w-region: 72px;
     property <length> w-name: 112px;
     property <length> w-host: 150px;
-    property <length> w-ms: 70px;
+    property <length> w-ms: 62px;
     property <length> w-fall: 244px;
     property <length> w-remove: 28px;
-    property <length> fixed-w: root.w-index + root.w-region + root.w-name + root.w-host + 2 * root.w-ms + root.w-fall + root.w-remove
-        + 8 * 12px + 28px;
+    property <length> fixed-w: root.w-index + root.w-region + root.w-name + root.w-host + 5 * root.w-ms + root.w-fall + root.w-remove
+        + 11 * 12px + 28px;
     property <length> w-result: max(120px, conn-scroll.visible-width - root.fixed-w);
     property <length> table-w: root.fixed-w + root.w-result;
     HorizontalLayout {
@@ -6294,7 +6330,7 @@ component ConnPage inherits VerticalLayout {
         VerticalLayout {
             // the header: stays at the top, follows the table sideways
             Rectangle {
-                height: 40px;
+                height: 48px;
                 background: M3.surface-container-high;
                 clip: true;
                 HorizontalLayout {
@@ -6310,7 +6346,21 @@ component ConnPage inherits VerticalLayout {
                     ConnHead { width: root.w-result; text: Conn.columns[3]; column: 4; }
                     ConnHead { width: root.w-ms; text: Conn.columns[4]; column: 5; right: true; }
                     ConnHead { width: root.w-ms; text: Conn.columns[5]; column: 6; right: true; }
-                    ConnHead { width: root.w-fall; text: Conn.t-waterfall; column: 7; pad: 10px; }
+                    ConnHead { width: root.w-ms; text: Conn.columns[6]; column: 8; right: true; }
+                    ConnHead { width: root.w-ms; text: Conn.columns[7]; column: 9; right: true; }
+                    ConnHead { width: root.w-ms; text: Conn.columns[8]; column: 10; right: true; }
+                    Rectangle {
+                        width: root.w-fall;
+                        ConnHead { width: 100%; height: 100%; text: Conn.t-waterfall; column: 7; pad: 10px; }
+                        // the time marks' labels, along the bottom
+                        for t in Conn.w-ticks: Text {
+                            x: 10px + t.at * (root.w-fall / 1px - 14) / Conn.w-max * 1px - self.width / 2;
+                            y: parent.height - self.height - 2px;
+                            text: t.label;
+                            font-size: Type.label-small;
+                            color: M3.on-surface-variant;
+                        }
+                    }
                     Rectangle { width: root.w-remove; }
                 }
             }
@@ -6353,6 +6403,9 @@ component ConnPage inherits VerticalLayout {
                                 }
                                 Text { width: root.w-ms; text: r.conn; font-size: Type.body-small; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }
                                 Text { width: root.w-ms; text: r.total; font-size: Type.body-small; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }
+                                Text { width: root.w-ms; text: r.lat; font-size: Type.body-small; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }
+                                Text { width: root.w-ms; text: r.ping; font-size: Type.body-small; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }
+                                Text { width: root.w-ms; text: r.jitter; font-size: Type.body-small; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }
                                 WaterfallBar {
                                     width: root.w-fall;
                                     r: r;
@@ -6410,6 +6463,398 @@ component ConnPage inherits VerticalLayout {
                     content: conn-scroll.content-height;
                     view: conn-scroll.visible-height;
                     fade-color: M3.surface-container-low;
+                }
+            }
+        }
+    }
+}
+
+
+// --- the speed test (the network test page's second tab; speedtest.rs) ---
+
+// a result card: what it measured, the main number and its unit, a line of each detail
+export struct SpeedCard { title: string, value: string, unit: string, lines: [string], tone: int }
+// a past run of this session
+export struct SpeedHistRow { time: string, target: string, server: string, ping: string, jitter: string, down: string, up: string }
+
+export global Speed {
+    // what it measures through: the running cards, then the exits
+    in property <[string]> targets;
+    in-out property <int> target;
+    in property <string> target-label;
+    callback target-changed();
+    // the server (captions for the regions), the size each way and its unit, the connections at once
+    in property <[string]> servers;
+    in property <[bool]> server-heads;
+    in property <int> server-head-count;
+    in-out property <int> server;
+    in property <string> server-label;
+    in-out property <string> size;
+    in property <[string]> units: ["KB", "MB"];
+    in-out property <int> unit;
+    in property <string> size-label;
+    in property <[string]> stream-choices: ["1", "4", "8"];
+    in-out property <int> streams;
+    in property <string> streams-label;
+    callback settings-changed();
+    in property <bool> custom-selected;
+    in property <string> t-add-server;
+    in property <string> t-remove-server;
+    callback remove-server();
+    // the button, and whether a test runs
+    in property <string> button;
+    in property <bool> button-enabled;
+    in property <bool> busy;
+    // the steps (finding a server, pings, download, upload) and the one under way (-1 none)
+    in property <[string]> stages;
+    in property <int> stage: -1;
+    // the number now (Mbps, or the latest ping), its unit and a line under it
+    in property <string> now;
+    in property <string> now-unit;
+    in property <string> now-sub;
+    // the download's and the upload's speed over time: SVG paths in a chart-w x chart-h box (y down)
+    in property <string> down-path;
+    in property <string> up-path;
+    // (the chart's size in pixels, set by the chart: the paths are drawn at that size)
+    in-out property <float> chart-w: 100;
+    in-out property <float> chart-h: 100;
+    callback chart-resized();
+    in property <string> chart-max;
+    in property <string> t-down;
+    in property <string> t-up;
+    // the result
+    in property <[SpeedCard]> cards;
+    // the latency's phases (ms: proxy, connect, TLS, waiting) and their sentence
+    in property <[float]> phases;
+    in property <string> phases-text;
+    in property <string> t-phases;
+    in property <string> server-text;
+    in property <string> note;
+    in property <string> summary;
+    in property <string> t-copy;
+    callback copy();
+    // this session's runs
+    in property <string> t-history;
+    in property <[string]> hist-columns;
+    in property <[SpeedHistRow]> history;
+    callback start();
+    // the "add a server" dialog
+    in-out property <bool> adding;
+    in-out property <string> add-name;
+    in-out property <string> add-down;
+    in-out property <string> add-up;
+    in property <string> t-add-title;
+    in property <string> t-add-hint;
+    in property <string> t-name;
+    in property <string> t-down-url;
+    in property <string> t-up-url;
+    in property <string> t-cancel: "Cancel";
+    in property <string> t-ok: "Add";
+    callback add-server();
+}
+
+component SpeedResultCard inherits Rectangle {
+    in property <SpeedCard> card;
+    border-radius: Shape.large-increased;
+    background: M3.surface-container-low;
+    preferred-width: 100px;
+    horizontal-stretch: 1;
+    VerticalLayout {
+        padding: 16px;
+        padding-left: 20px;
+        spacing: 4px;
+        Text { text: root.card.title; font-size: Type.body-small; color: M3.on-surface-variant; overflow: elide; }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text {
+                text: root.card.value;
+                font-size: Type.headline-medium;
+                font-weight: 700;
+                color: root.card.tone == 2 ? M3.error : M3.on-surface;
+                vertical-alignment: bottom;
+            }
+            Text {
+                text: root.card.unit;
+                font-size: Type.body-medium;
+                color: M3.on-surface-variant;
+                vertical-alignment: bottom;
+            }
+        }
+        for l in root.card.lines: Text {
+            text: l;
+            font-size: Type.body-small;
+            color: M3.on-surface-variant;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component SpeedPage inherits VerticalLayout {
+    spacing: 12px;
+    // the choices
+    HorizontalLayout {
+        spacing: 8px;
+        AppComboBox {
+            horizontal-stretch: 1;
+            min-width: 220px;
+            model: Speed.servers;
+            heads: Speed.server-heads;
+            head-count: Speed.server-head-count;
+            current-index <=> Speed.server;
+            label: Speed.server-label;
+            enabled: !Speed.busy;
+            selected => { Speed.settings-changed(); }
+        }
+        AppLineEdit {
+            width: 90px;
+            text <=> Speed.size;
+            label: Speed.size-label;
+            placeholder-text: Speed.size-label;
+            enabled: !Speed.busy;
+            accepted => { Speed.settings-changed(); }
+            changed has-focus => { if !self.has-focus { Speed.settings-changed(); } }
+        }
+        AppComboBox {
+            width: 100px;
+            model: Speed.units;
+            current-index <=> Speed.unit;
+            label: Speed.size-label;
+            enabled: !Speed.busy;
+            selected => { Speed.settings-changed(); }
+        }
+        AppComboBox {
+            width: 120px;
+            model: Speed.stream-choices;
+            current-index <=> Speed.streams;
+            label: Speed.streams-label;
+            enabled: !Speed.busy;
+            selected => { Speed.settings-changed(); }
+        }
+        AppButton {
+            text: Speed.t-add-server;
+            icon: @image-url("icons/add.svg");
+            colorize-icon: true;
+            enabled: !Speed.busy;
+            clicked => {
+                Speed.add-name = "";
+                Speed.add-down = "";
+                Speed.add-up = "";
+                Speed.adding = true;
+            }
+        }
+        if Speed.custom-selected: AppButton {
+            text: Speed.t-remove-server;
+            icon: @image-url("icons/delete.svg");
+            colorize-icon: true;
+            enabled: !Speed.busy;
+            clicked => { Speed.remove-server(); }
+        }
+    }
+    Text {
+        text: Speed.summary;
+        font-size: Type.body-small;
+        color: M3.on-surface-variant;
+        wrap: word-wrap;
+    }
+    ScrollView {
+        vertical-stretch: 1;
+        content-height: speed-lay.preferred-height;
+        speed-lay := VerticalLayout {
+            width: parent.visible-width - 14px;
+            spacing: 12px;
+            // now: the steps, the number, the speed over time
+            Rectangle {
+                height: 220px;
+                border-radius: Shape.large-increased;
+                background: M3.surface-container-low;
+                HorizontalLayout {
+                    padding: 20px;
+                    spacing: 24px;
+                    VerticalLayout {
+                        width: 230px;
+                        spacing: 8px;
+                        for st[i] in Speed.stages: HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                width: 8px;
+                                height: 8px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 4px;
+                                background: i == Speed.stage ? M3.primary : i < Speed.stage ? M3.success : M3.on-surface.with-alpha(0.2);
+                            }
+                            Text {
+                                text: st;
+                                font-size: Type.body-dense;
+                                font-weight: i == Speed.stage ? 700 : 400;
+                                color: i == Speed.stage ? M3.on-surface : M3.on-surface-variant;
+                            }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            Text { text: Speed.now; font-size: Type.headline-large; font-weight: 700; color: M3.on-surface; vertical-alignment: bottom; }
+                            Text { text: Speed.now-unit; font-size: Type.body-medium; color: M3.on-surface-variant; vertical-alignment: bottom; }
+                        }
+                        Text { text: Speed.now-sub; font-size: Type.body-small; color: M3.on-surface-variant; overflow: elide; }
+                    }
+                    VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 14px;
+                            alignment: end;
+                            for name[i] in [Speed.t-down, Speed.t-up]: HorizontalLayout {
+                                spacing: 6px;
+                                Rectangle {
+                                    width: 12px;
+                                    height: 3px;
+                                    y: (parent.height - self.height) / 2;
+                                    background: i == 0 ? WaterfallColors.phase[4] : WaterfallColors.phase[2];
+                                }
+                                Text { text: name; font-size: Type.body-small; color: M3.on-surface-variant; }
+                            }
+                            Text { text: Speed.chart-max; font-size: Type.body-small; color: M3.on-surface-variant; }
+                        }
+                        chart := Rectangle {
+                            vertical-stretch: 1;
+                            init => {
+                                Speed.chart-w = self.width / 1px;
+                                Speed.chart-h = self.height / 1px;
+                            }
+                            changed width => {
+                                Speed.chart-w = self.width / 1px;
+                                Speed.chart-resized();
+                            }
+                            changed height => {
+                                Speed.chart-h = self.height / 1px;
+                                Speed.chart-resized();
+                            }
+                            for i in 5: Rectangle {
+                                y: chart.height * i / 4;
+                                height: 1px;
+                                background: M3.on-surface.with-alpha(0.08);
+                            }
+                            Path {
+                                width: chart.width;
+                                height: chart.height;
+                                viewbox-x: 0;
+                                viewbox-y: 0;
+                                viewbox-width: Speed.chart-w;
+                                viewbox-height: Speed.chart-h;
+                                commands: Speed.down-path;
+                                stroke: WaterfallColors.phase[4];
+                                stroke-width: 2px;
+                                visible: Speed.down-path != "";
+                            }
+                            Path {
+                                width: chart.width;
+                                height: chart.height;
+                                viewbox-x: 0;
+                                viewbox-y: 0;
+                                viewbox-width: Speed.chart-w;
+                                viewbox-height: Speed.chart-h;
+                                commands: Speed.up-path;
+                                stroke: WaterfallColors.phase[2];
+                                stroke-width: 2px;
+                                visible: Speed.up-path != "";
+                            }
+                        }
+                    }
+                }
+            }
+            // the result: idle, download, upload
+            if Speed.cards.length > 0: HorizontalLayout {
+                spacing: 12px;
+                for c in Speed.cards: SpeedResultCard { card: c; }
+            }
+            // how a new connection's time was spent
+            if Speed.phases.length == 4: Rectangle {
+                height: ph-lay.preferred-height;
+                border-radius: Shape.large;
+                background: M3.surface-container-low;
+                ph-lay := VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    Text { text: Speed.t-phases; font-size: Type.body-small; color: M3.on-surface-variant; }
+                    phase-row := Rectangle {
+                        height: 12px;
+                        property <float> sum: max(0.001, Speed.phases[0] + Speed.phases[1] + Speed.phases[2] + Speed.phases[3]);
+                        // proxy, connect, TLS, waiting (the waterfall's colours)
+                        for i in 4: Rectangle {
+                            property <float> before: i == 0 ? 0 : i == 1 ? Speed.phases[0] : i == 2 ? Speed.phases[0] + Speed.phases[1] : Speed.phases[0] + Speed.phases[1] + Speed.phases[2];
+                            x: phase-row.width * self.before / phase-row.sum;
+                            width: max(1px, phase-row.width * Speed.phases[i] / phase-row.sum);
+                            background: WaterfallColors.phase[i == 3 ? 3 : i];
+                        }
+                    }
+                    Text { text: Speed.phases-text; font-size: Type.body-small; color: M3.on-surface; wrap: word-wrap; }
+                }
+            }
+            if Speed.server-text != "": HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: Speed.server-text + (Speed.note == "" ? "" : "\n" + Speed.note);
+                    font-size: Type.body-small;
+                    color: M3.on-surface-variant;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                AppButton {
+                    text: Speed.t-copy;
+                    icon: @image-url("icons/content_copy.svg");
+                    colorize-icon: true;
+                    clicked => { Speed.copy(); }
+                }
+            }
+            // this session's runs
+            if Speed.history.length > 0: Rectangle {
+                height: hist-lay.preferred-height;
+                border-radius: Shape.large;
+                background: M3.surface-container-low;
+                clip: true;
+                hist-lay := VerticalLayout {
+                    Rectangle {
+                        height: 36px;
+                        background: M3.surface-container-high;
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            spacing: 12px;
+                            for col[i] in Speed.hist-columns: Text {
+                                min-width: i == 1 || i == 2 ? 60px : 76px;
+                                max-width: i == 1 || i == 2 ? 2000px : 76px;
+                                horizontal-stretch: i == 1 || i == 2 ? 1 : 0;
+                                text: col;
+                                font-size: Type.body-small;
+                                font-weight: 700;
+                                color: M3.on-surface-variant;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                    for h[i] in Speed.history: Rectangle {
+                        height: 32px;
+                        background: mod(i, 2) == 1 ? M3.on-surface.with-alpha(0.03) : transparent;
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            spacing: 12px;
+                            for v[j] in [h.time, h.target, h.server, h.ping, h.jitter, h.down, h.up]: Text {
+                                min-width: j == 1 || j == 2 ? 60px : 76px;
+                                max-width: j == 1 || j == 2 ? 2000px : 76px;
+                                horizontal-stretch: j == 1 || j == 2 ? 1 : 0;
+                                text: v;
+                                font-size: Type.body-small;
+                                font-family: j >= 3 || j == 0 ? Type.mono : "";
+                                color: M3.on-surface;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -7335,6 +7780,43 @@ component UpdateDialogs inherits Rectangle {
                     Upd.install();
                 }
             }
+        }
+    }
+}
+
+// the network test page: the connection test and the speed test, a tab each
+component NetPage inherits VerticalLayout {
+    spacing: 8px;
+    TabRow {
+        tabs: Conn.tabs;
+        current: Conn.tab;
+        picked(n) => {
+            Conn.tab = n;
+            Conn.tab-changed();
+        }
+    }
+    if Conn.tab == 0: ConnPage { vertical-stretch: 1; }
+    if Conn.tab == 1: SpeedPage { vertical-stretch: 1; }
+}
+
+component SpeedServerDialog inherits Rectangle {
+    if Speed.adding: Dialog {
+        card-width: 520px;
+        Text { text: Speed.t-add-title; font-size: 20px * Type.scale; font-weight: 700; color: M3.on-surface; wrap: word-wrap; }
+        Text { text: Speed.t-add-hint; font-size: Type.body-dense; color: M3.on-surface-variant; wrap: word-wrap; }
+        AppLineEdit { text <=> Speed.add-name; placeholder-text: Speed.t-name; label: Speed.t-name; }
+        AppLineEdit { text <=> Speed.add-down; placeholder-text: Speed.t-down-url; label: Speed.t-down-url; }
+        AppLineEdit {
+            text <=> Speed.add-up;
+            placeholder-text: Speed.t-up-url;
+            label: Speed.t-up-url;
+            accepted => { Speed.add-server(); }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            AppButton { text: Speed.t-cancel; clicked => { Speed.adding = false; } }
+            AppButton { text: Speed.t-ok; primary: true; enabled: Speed.add-down != ""; clicked => { Speed.add-server(); } }
         }
     }
 }
@@ -8761,11 +9243,13 @@ export component App inherits Window {
                         x: (parent.width - self.width) / 2;
                         y: 0;
                     }
-                    conn-page := ConnPage {
+                    NetPage {
                         visible: root.page == 6;
-                        width: min(parent.width, root.content-max);
+                        // (wider than the other pages: the connection table has ten columns and the waterfall)
+                        width: min(parent.width, root.content-max + 280px);
                         x: (parent.width - self.width) / 2;
                         y: 0;
+                        height: parent.height;
                     }
                     ConnsPage {
                         visible: root.page == 11;
@@ -9323,6 +9807,7 @@ export component App inherits Window {
     }
     UpdateDialogs { }
     QrDialog { }
+    SpeedServerDialog { }
     ColorPickerDialog { }
     if root.toast != "": Rectangle {
         // above the canvas toolbar on the canvas, at the bottom elsewhere

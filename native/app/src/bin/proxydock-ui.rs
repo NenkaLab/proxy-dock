@@ -3240,8 +3240,6 @@ fn show_settings(app: &App, v: &Value) {
     st.set_logclose(b("log_close"));
     st.set_dns(vals["dns_server"].as_str().unwrap_or("").into());
     st.set_dnsvia(b("dns_via_outbound"));
-    st.set_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
-    st.set_speedup(vals["speed_test_upload_url"].as_str().unwrap_or("").into());
     routines_from_settings(app, v);
     st.set_watch(b("watch_exits"));
     st.set_watchmin(i("watch_minutes"));
@@ -3271,8 +3269,6 @@ fn show_settings(app: &App, v: &Value) {
     st.set_saved_logclose(b("log_close"));
     st.set_saved_dns(vals["dns_server"].as_str().unwrap_or("").into());
     st.set_saved_dnsvia(b("dns_via_outbound"));
-    st.set_saved_speedurl(vals["speed_test_url"].as_str().unwrap_or("").into());
-    st.set_saved_speedup(vals["speed_test_upload_url"].as_str().unwrap_or("").into());
     st.set_saved_watch(b("watch_exits"));
     st.set_saved_watchmin(i("watch_minutes"));
     st.set_saved_subserve(b("sub_serve"));
@@ -3523,14 +3519,6 @@ fn settings_text() -> SettingsText {
         dnsvia: t("DNS through the outbound"),
         dnsvia_desc: t(
             "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)",
-        ),
-        speedurl: t("Speed test address"),
-        speedurl_desc: t(
-            "A large file the speed test downloads through the exit for up to 10 seconds or 100 MB; its response time is measured on it too. Empty = Cloudflare's speed test",
-        ),
-        speedup: t("Upload test address"),
-        speedup_desc: t(
-            "An address that takes a POST of any size: the speed test uploads to it for a few seconds (up to 25 MB). Empty = Cloudflare's speed test",
         ),
         watch: t("Watch exits"),
         watch_desc: t(
@@ -5771,7 +5759,7 @@ fn main() -> Result<(), slint::PlatformError> {
             send(json!({"cmd": "settings_save", "values": {
                 "allowed_domains": st.get_allowed().as_str(), "block_private": st.get_private(), "timeout": st.get_timeout(),
                 "log_connections": st.get_logconn(), "log_close": st.get_logclose(), "dns_server": st.get_dns().as_str(),
-                "dns_via_outbound": st.get_dnsvia(), "speed_test_url": st.get_speedurl().as_str(), "speed_test_upload_url": st.get_speedup().as_str(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "web_ui": st.get_webui(), "web_ui_port": st.get_webport(), "web_ui_host": st.get_webhost().as_str(), "web_ui_port_auto": st.get_webauto(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
+                "dns_via_outbound": st.get_dnsvia(), "watch_exits": st.get_watch(), "watch_minutes": st.get_watchmin(), "sub_serve": st.get_subserve(), "sub_serve_port": st.get_subport(), "web_ui": st.get_webui(), "web_ui_port": st.get_webport(), "web_ui_host": st.get_webhost().as_str(), "web_ui_port_auto": st.get_webauto(), "log_to_file": st.get_logfile(), "log_mask": st.get_logmask(), "language": st.get_language(), "tech_terms": st.get_terms(),
                 "theme": st.get_theme(), "ui_scale": st.get_scale(), "log_font_size": st.get_logsize(),
                 "close_exits": st.get_close(), "flow_fins": st.get_fins(), "singbox_latest": st.get_latest(), "run_as_admin": st.get_admin(), "check_updates": st.get_check_updates(),
                 "text_size": st.get_text_size(), "theme_color": st.get_theme_color().as_str(),
@@ -6081,6 +6069,87 @@ fn main() -> Result<(), slint::PlatformError> {
         c.on_proxy_changed(move || {
             if let Some(a) = weak.upgrade() {
                 conn_sync(&a);
+            }
+        });
+        let (send5, weak5) = (send.clone(), app.as_weak());
+        c.on_pings_changed(move || {
+            let Some(a) = weak5.upgrade() else { return };
+            let i = a.global::<Conn>().get_pings().max(0) as usize;
+            let n = proxydock_core::speedtest::TEST_PINGS.get(i).copied().unwrap_or(5);
+            send5(json!({"cmd": "conn_pings", "pings": n}));
+        });
+        c.on_tab_changed(|| {});
+        // the speed test: start (after a short pause, as the connection test), its choices, the user's servers
+        let sp = app.global::<Speed>();
+        let (send6, weak) = (send.clone(), app.as_weak());
+        sp.on_start(move || {
+            let Some(a) = weak.upgrade() else { return };
+            let busy = SPEED.with(|s| {
+                let s = s.borrow();
+                s.busy || s.preparing || s.cooldown > 0
+            });
+            if busy || speed_selected(&a).is_none() {
+                return;
+            }
+            // (the choices as typed: a size not yet confirmed counts)
+            send6(speed_choices(&a));
+            SPEED.with(|s| s.borrow_mut().preparing = true);
+            speed_sync(&a);
+            let (send, weak) = (send6.clone(), a.as_weak());
+            slint::Timer::single_shot(std::time::Duration::from_millis(300), move || {
+                let Some(a) = weak.upgrade() else { return };
+                match speed_selected(&a) {
+                    Some((target, _)) => send(json!({"cmd": "speed_test", "target": target})),
+                    None => {
+                        SPEED.with(|s| s.borrow_mut().preparing = false);
+                        speed_sync(&a);
+                    }
+                }
+            });
+        });
+        let (send7, weak) = (send.clone(), app.as_weak());
+        sp.on_settings_changed(move || {
+            if let Some(a) = weak.upgrade() {
+                send7(speed_choices(&a));
+            }
+        });
+        let weak = app.as_weak();
+        sp.on_target_changed(move || {
+            if let Some(a) = weak.upgrade() {
+                speed_sync(&a);
+            }
+        });
+        let weak = app.as_weak();
+        sp.on_chart_resized(move || {
+            if let Some(a) = weak.upgrade() {
+                speed_chart(&a);
+            }
+        });
+        let (send8, weak) = (send.clone(), app.as_weak());
+        sp.on_add_server(move || {
+            let Some(a) = weak.upgrade() else { return };
+            let sp = a.global::<Speed>();
+            send8(json!({"cmd": "speed_server_add", "name": sp.get_add_name().as_str(),
+                         "download": sp.get_add_down().as_str(), "upload": sp.get_add_up().as_str()}));
+            sp.set_adding(false);
+        });
+        let (send9, weak) = (send.clone(), app.as_weak());
+        sp.on_remove_server(move || {
+            let Some(a) = weak.upgrade() else { return };
+            let i = a.global::<Speed>().get_server().max(0) as usize;
+            let id = SPEED.with(|s| s.borrow().servers.get(i).cloned().flatten());
+            if let Some(id) = id {
+                send9(json!({"cmd": "speed_server_remove", "id": id}));
+            }
+        });
+        let weak = app.as_weak();
+        sp.on_copy(move || {
+            let Some(a) = weak.upgrade() else { return };
+            let text = SPEED.with(|s| s.borrow().text.clone());
+            if set_clipboard_text(&text) {
+                show_toast(&a, &tr("Copied"), true, 2.5);
+            } else {
+                show_toast(&a, &tr("Cannot use the clipboard"), false, 5.0);
             }
         });
     }
@@ -6492,6 +6561,9 @@ fn main() -> Result<(), slint::PlatformError> {
                                 u.set_ask_install(!path.is_empty());
                             }
                             "conn_start" | "conn_result" | "conn_done" => conn_event(&app, &v),
+                            "speed_info" | "speed_open" | "speed_start" | "speed_progress" | "speed_result" => {
+                                speed_event(&app, &v)
+                            }
                             "log" => m.add_logs(v["entries"].as_array().map(Vec::as_slice).unwrap_or(&[])),
                             _ => {}
                         }
@@ -7722,7 +7794,7 @@ fn stats_labels(app: &App) {
     app.set_t_stats(tr("Statistics").into());
     app.set_t_home(tr("Home").into());
     home_labels(app);
-    app.set_t_conn(tr("Connection test").into());
+    app.set_t_conn(tr("Network test").into());
     welcome_labels(app);
     app.set_t_profiles(tr("Profiles").into());
     app.set_t_profile_save_as(tr("Save the board as a profile…").into());
@@ -7855,10 +7927,16 @@ struct ConnState {
     timeout: u64,
     cooldown_secs: u64,
     done: usize,
-    /// the column the table is sorted by (0 = the sites' order) and whether downwards
+    /// the second pass: the sites pinged so far
+    pinged: usize,
+    /// the column the table is sorted by (0 = the sites' order, 7 = the waterfall: the default) and whether
+    /// downwards
     sort_col: i32,
     sort_desc: bool,
 }
+
+/// the waterfall's column: the table's order until another is chosen
+const SORT_WATERFALL: i32 = 7;
 
 /// a waterfall-less row (not tested yet): every time unknown
 fn conn_untimed(r: &mut ConnRow) {
@@ -7870,20 +7948,43 @@ fn conn_untimed(r: &mut ConnRow) {
     r.w_tls = -1.0;
     r.w_first = -1.0;
     r.w_total = -1.0;
+    r.w_sent = -1.0;
+    r.w_tip = SharedString::new();
+    r.lat = SharedString::new();
+    r.ping = SharedString::new();
+    r.jitter = SharedString::new();
+    r.lat_ms = -1.0;
+    r.ping_ms = -1.0;
+    r.jitter_ms = -1.0;
 }
 
 thread_local! {
-    static CONN: std::cell::RefCell<ConnState> = std::cell::RefCell::new(ConnState::default());
+    static CONN: std::cell::RefCell<ConnState> =
+        std::cell::RefCell::new(ConnState { sort_col: SORT_WATERFALL, ..ConnState::default() });
     static CONN_TIMER: slint::Timer = slint::Timer::default();
 }
 
 fn conn_labels(app: &App) {
     let c = app.global::<Conn>();
-    c.set_title(tr("Connection test").into());
+    c.set_title(tr("Network test").into());
+    let tabs: Vec<SharedString> =
+        [tr("Connection test"), tr("Speed test")].into_iter().map(SharedString::from).collect();
+    c.set_tabs(ModelRc::new(VecModel::from(tabs)));
+    // (in speedtest::TEST_PINGS' order: 0, 3, 5, 10)
+    let pings: Vec<SharedString> = proxydock_core::speedtest::TEST_PINGS
+        .iter()
+        .map(|n| if *n == 0 { tr("No pings") } else { tr("{n} pings").replace("{n}", &n.to_string()) })
+        .map(SharedString::from)
+        .collect();
+    c.set_ping_choices(ModelRc::new(VecModel::from(pings)));
+    c.set_pings_label(tr("Pings per site").into());
     c.set_placeholder(tr("Add a site, e.g. example.com").into());
     c.set_add_text(tr("Add").into());
     let cols: Vec<SharedString> =
-        ["Region", "Site", "Address", "Result", "Connect", "All"].iter().map(|x| SharedString::from(tr(x))).collect();
+        ["Region", "Site", "Address", "Result", "Connect", "All", "Latency", "Ping", "Jitter"]
+            .iter()
+            .map(|x| SharedString::from(tr(x)))
+            .collect();
     c.set_columns(ModelRc::new(VecModel::from(cols)));
     c.set_t_waterfall(tr("Waterfall").into());
     // (in probe.rs TEST_METHODS' order: auto, HEAD, GET, OPTIONS, all)
@@ -7897,6 +7998,7 @@ fn conn_labels(app: &App) {
     let phases: Vec<SharedString> =
         ["Proxy", "Connect", "TLS", "Waiting", "Response"].iter().map(|x| SharedString::from(tr(x))).collect();
     c.set_phases(ModelRc::new(VecModel::from(phases)));
+    speed_labels(app);
 }
 
 /// the table: the rows in the chosen order (an unknown number last either way), and the waterfall's scale
@@ -7910,6 +8012,9 @@ fn conn_rows(app: &App) {
                 5 => r.conn_ms,
                 6 => r.total_ms,
                 7 => r.w_start,
+                8 => r.lat_ms,
+                9 => r.ping_ms,
+                10 => r.jitter_ms,
                 _ => 0.0,
             }
         };
@@ -7928,14 +8033,21 @@ fn conn_rows(app: &App) {
                     };
                     rank(a).cmp(&rank(b)).then_with(|| a.result.cmp(&b.result))
                 }
-                5..=7 => {
+                5..=10 => {
                     let (x, y) = (num(a), num(b));
                     // unknown times stay at the bottom whichever way
                     match (x < 0.0, y < 0.0) {
                         (true, true) => Ordering::Equal,
                         (true, false) => return Ordering::Greater,
                         (false, true) => return Ordering::Less,
-                        _ => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
+                        // (the waterfall: by the start, then by the end)
+                        _ => x.partial_cmp(&y).unwrap_or(Ordering::Equal).then_with(|| {
+                            if col == SORT_WATERFALL {
+                                (a.w_start + a.w_total).partial_cmp(&(b.w_start + b.w_total)).unwrap_or(Ordering::Equal)
+                            } else {
+                                Ordering::Equal
+                            }
+                        }),
                     }
                 }
                 _ => Ordering::Equal,
@@ -7949,7 +8061,67 @@ fn conn_rows(app: &App) {
         c.set_sort_col(col);
         c.set_sort_desc(desc);
         c.set_w_max(w_max.max(1.0));
+        c.set_w_ticks(ModelRc::new(VecModel::from(waterfall_ticks(w_max))));
     });
+}
+
+/// the waterfall's time marks: a round step that gives at most 5 of them after 0 ("250 ms", "1 s", "2.5 s")
+fn waterfall_ticks(w_max: f32) -> Vec<WTick> {
+    if w_max <= 0.0 {
+        return vec![];
+    }
+    const STEPS: [f32; 12] =
+        [50.0, 100.0, 200.0, 250.0, 500.0, 1000.0, 2000.0, 2500.0, 5000.0, 10000.0, 20000.0, 30000.0];
+    let step = STEPS.iter().copied().find(|s| w_max / s <= 5.0).unwrap_or(60000.0);
+    (1..)
+        .map(|i| i as f32 * step)
+        .take_while(|at| *at <= w_max)
+        .map(|at| WTick {
+            at,
+            label: if at < 1000.0 {
+                format!("{at:.0} ms")
+            } else {
+                format!("{} s", ((at / 1000.0) * 10.0).round() / 10.0)
+            }
+            .into(),
+        })
+        .collect()
+}
+
+/// a time in the table: "41 ms", "3.2 ms"
+fn ms_cell(v: f64) -> String {
+    if v < 10.0 { format!("{v:.1} ms") } else { format!("{v:.0} ms") }
+}
+
+/// a site's waterfall bar, phase by phase (ms from its start); a failed one with where it stopped
+fn waterfall_tip(t: &Value, failed: Option<&str>) -> String {
+    let at = |k: &str| t[k].as_f64().filter(|v| *v >= 0.0);
+    let Some(start) = at("start") else { return String::new() };
+    let mut parts = vec![tr("Start +{ms}").replace("{ms}", &ms_cell(start))];
+    let mut prev = 0.0;
+    let phase =
+        |name: &str, end: Option<f64>, from: f64| end.map(|e| (format!("{} {}", tr(name), ms_cell(e - from)), e));
+    for (name, key) in [("Proxy", "tcp"), ("Connect", "connect"), ("TLS", "tls")] {
+        if let Some((text, e)) = phase(name, at(key), prev) {
+            parts.push(text);
+            prev = e;
+        }
+    }
+    if let Some(first) = at("first_byte") {
+        parts.push(format!("{} {}", tr("Waiting"), ms_cell(first - at("sent").unwrap_or(prev))));
+        prev = first;
+    }
+    if let Some(total) = at("total") {
+        if failed.is_none() {
+            parts.push(format!("{} {}", tr("Response"), ms_cell(total - prev)));
+        }
+        parts.push(tr("total {ms}").replace("{ms}", &ms_cell(total)));
+    }
+    let mut tip = parts.join(" · ");
+    if let Some(e) = failed {
+        tip += &format!("\n{e}");
+    }
+    tip
 }
 
 /// the sites (results cleared) from the core's "conn"
@@ -7961,25 +8133,18 @@ fn conn_sites(app: &App, v: &Value) {
             .into_iter()
             .flatten()
             .enumerate()
-            .map(|(i, x)| ConnRow {
-                index: i as i32 + 1,
-                conn_ms: -1.0,
-                total_ms: -1.0,
-                w_start: -1.0,
-                w_tcp: -1.0,
-                w_connect: -1.0,
-                w_tls: -1.0,
-                w_first: -1.0,
-                w_total: -1.0,
-                region: x[0].as_str().unwrap_or("").into(),
-                name: x[1].as_str().unwrap_or("").into(),
-                host: x[2].as_str().unwrap_or("").into(),
-                added: x[3] == json!(true),
-                result: "-".into(),
-                tip: SharedString::new(),
-                conn: SharedString::new(),
-                total: SharedString::new(),
-                tone: 0,
+            .map(|(i, x)| {
+                let mut r = ConnRow {
+                    index: i as i32 + 1,
+                    region: x[0].as_str().unwrap_or("").into(),
+                    name: x[1].as_str().unwrap_or("").into(),
+                    host: x[2].as_str().unwrap_or("").into(),
+                    added: x[3] == json!(true),
+                    result: "-".into(),
+                    ..ConnRow::default()
+                };
+                conn_untimed(&mut r);
+                r
             })
             .collect();
         s.running = v["running"] == json!(true);
@@ -7991,7 +8156,13 @@ fn conn_sites(app: &App, v: &Value) {
     let method = v["method"].as_str().unwrap_or("auto");
     let i = proxydock_core::probe::TEST_METHODS.iter().position(|m| *m == method).unwrap_or(0);
     app.global::<Conn>().set_method(i as i32);
+    let pings = v["pings"].as_i64().unwrap_or(5);
+    let p = proxydock_core::speedtest::TEST_PINGS.iter().position(|n| *n == pings).unwrap_or(2);
+    app.global::<Conn>().set_pings(p as i32);
     app.global::<Conn>().set_site(SharedString::new());
+    if v["speed"].is_object() {
+        speed_info(app, &v["speed"]);
+    }
     conn_rows(app);
     conn_sync(app);
 }
@@ -8021,6 +8192,7 @@ fn conn_cards(app: &App, m: &Models) {
         s.cards = running;
     });
     conn_sync(app);
+    speed_targets(app);
 }
 
 fn conn_selected(app: &App) -> Option<(String, String)> {
@@ -8074,6 +8246,7 @@ fn conn_event(app: &App, v: &Value) {
                 s.running = true;
                 s.preparing = false;
                 s.done = 0;
+                s.pinged = 0;
                 for r in s.rows.iter_mut() {
                     r.result = tr("Waiting…").into();
                     r.tip = SharedString::new();
@@ -8095,9 +8268,15 @@ fn conn_event(app: &App, v: &Value) {
         "conn_result" => {
             let row = v["row"].as_u64().unwrap_or(0) as usize;
             let r = &v["result"];
+            // (again: a site's pings, after every site)
+            let again = v["again"] == json!(true);
             let (done, total) = CONN.with(|s| {
                 let mut s = s.borrow_mut();
-                s.done += 1;
+                if again {
+                    s.pinged += 1;
+                } else {
+                    s.done += 1;
+                }
                 s.has_results = true;
                 if let Some(x) = s.rows.get_mut(row) {
                     x.result = r[0].as_str().unwrap_or("").into();
@@ -8114,17 +8293,30 @@ fn conn_event(app: &App, v: &Value) {
                     x.w_tls = ms("tls");
                     x.w_first = ms("first_byte");
                     x.w_total = ms("total");
+                    x.w_sent = ms("sent");
                     x.conn_ms = x.w_connect;
                     x.total_ms = x.w_total;
+                    let failed = (x.tone == 2).then(|| x.result.to_string());
+                    x.w_tip = waterfall_tip(t, failed.as_deref()).into();
+                    // latency: the first byte of the answer on a new connection
+                    x.lat_ms = x.w_first;
+                    x.lat = if x.w_first >= 0.0 { ms_cell(x.w_first as f64).into() } else { SharedString::new() };
+                    let p = &v["pings"];
+                    match (p["median"].as_f64(), p["jitter"].as_f64()) {
+                        (Some(m), Some(j)) => {
+                            (x.ping_ms, x.jitter_ms) = (m as f32, j as f32);
+                            x.ping = ms_cell(m).into();
+                            x.jitter = ms_cell(j).into();
+                        }
+                        // every ping lost
+                        _ if p.is_object() => x.ping = "✕".into(),
+                        _ => {}
+                    }
                 }
-                (s.done, s.rows.len())
+                if again { (s.pinged, s.rows.iter().filter(|x| x.tone == 1).count()) } else { (s.done, s.rows.len()) }
             });
-            c.set_summary(
-                tr("Testing… {len} / {len2}")
-                    .replace("{len}", &done.to_string())
-                    .replace("{len2}", &total.to_string())
-                    .into(),
-            );
+            let text = if again { tr("Measuring ping… {len} / {len2}") } else { tr("Testing… {len} / {len2}") };
+            c.set_summary(text.replace("{len}", &done.to_string()).replace("{len2}", &total.to_string()).into());
             conn_rows(app);
         }
         "conn_done" => {
@@ -8157,6 +8349,547 @@ fn conn_event(app: &App, v: &Value) {
         }
         _ => {}
     }
+}
+
+// --- the speed test (the network test page's second tab) ---
+
+#[derive(Default)]
+struct SpeedState {
+    /// the choice box: (target, label) of the running cards, then the exits
+    targets: Vec<(String, String)>,
+    exits: Vec<(String, String)>,
+    /// the server box: each entry's server id (None: a region's caption); the user's own servers' ids
+    servers: Vec<Option<String>>,
+    custom: Vec<String>,
+    bytes: u64,
+    streams: usize,
+    busy: bool,
+    preparing: bool,
+    cooldown: u64,
+    has_result: bool,
+    /// Mbps every half second
+    down: Vec<f64>,
+    up: Vec<f64>,
+    /// the last result as text (Copy)
+    text: String,
+    history: Vec<SpeedHistRow>,
+}
+
+thread_local! {
+    static SPEED: std::cell::RefCell<SpeedState> = std::cell::RefCell::new(SpeedState::default());
+    static SPEED_TIMER: slint::Timer = slint::Timer::default();
+}
+
+/// seconds before the speed test can run again
+const SPEED_COOLDOWN: u64 = 10;
+
+fn speed_labels(app: &App) {
+    let sp = app.global::<Speed>();
+    sp.set_target_label(tr("Measure through").into());
+    sp.set_server_label(tr("Speed test server").into());
+    sp.set_size_label(tr("Size each way").into());
+    let streams: Vec<SharedString> = proxydock_core::speedtest::STREAMS
+        .iter()
+        .map(|n| tr(if *n == 1 { "1 connection" } else { "{n} connections" }).replace("{n}", &n.to_string()))
+        .map(SharedString::from)
+        .collect();
+    sp.set_stream_choices(ModelRc::new(VecModel::from(streams)));
+    sp.set_streams_label(tr("Connections at once").into());
+    sp.set_t_add_server(tr("Add server").into());
+    sp.set_t_remove_server(tr("Remove server").into());
+    let stages: Vec<SharedString> = ["Finding the nearest server", "Ping", "Download", "Upload"]
+        .iter()
+        .map(|x| SharedString::from(tr(x)))
+        .collect();
+    sp.set_stages(ModelRc::new(VecModel::from(stages)));
+    sp.set_t_down(tr("Download").into());
+    sp.set_t_up(tr("Upload").into());
+    sp.set_t_phases(tr("A new connection's latency, phase by phase").into());
+    sp.set_t_copy(tr("Copy result").into());
+    sp.set_t_history(tr("This session").into());
+    let cols: Vec<SharedString> = ["Time", "Through", "Server", "Ping", "Jitter", "Download", "Upload"]
+        .iter()
+        .map(|x| SharedString::from(tr(x)))
+        .collect();
+    sp.set_hist_columns(ModelRc::new(VecModel::from(cols)));
+    sp.set_t_add_title(tr("Add a speed test server").into());
+    sp.set_t_add_hint(
+        tr("The download address is read up to the size chosen ({bytes} in it becomes that size). The upload address, if any, gets a POST of that many bytes. http:// or https://.")
+            .into(),
+    );
+    sp.set_t_name(tr("Name (optional)").into());
+    sp.set_t_down_url(tr("Download address").into());
+    sp.set_t_up_url(tr("Upload address (optional)").into());
+    sp.set_t_cancel(tr("Cancel").into());
+    sp.set_t_ok(tr("Add").into());
+}
+
+/// the speed test's choices from the core ("speed" in "conn", or "speed_info")
+fn speed_info(app: &App, v: &Value) {
+    let sp = app.global::<Speed>();
+    let selected = v["server"].as_str().unwrap_or("auto").to_string();
+    let mut names = vec![SharedString::from(tr("Auto (the nearest server)"))];
+    let mut heads = vec![false];
+    let mut ids = vec![Some("auto".to_string())];
+    let mut custom = vec![];
+    let mut group = String::new();
+    for x in v["servers"].as_array().into_iter().flatten() {
+        let g = x["group"].as_str().unwrap_or("").to_string();
+        if g != group {
+            names.push(g.clone().into());
+            heads.push(true);
+            ids.push(None);
+            group = g;
+        }
+        let mut name = x["name"].as_str().unwrap_or("").to_string();
+        if x["upload"] != json!(true) {
+            name += &format!(" ({})", tr("download only"));
+        }
+        names.push(name.into());
+        heads.push(false);
+        let id = x["id"].as_str().unwrap_or("").to_string();
+        if x["custom"] == json!(true) {
+            custom.push(id.clone());
+        }
+        ids.push(Some(id));
+    }
+    let index = ids.iter().position(|i| i.as_deref() == Some(selected.as_str())).unwrap_or(0);
+    sp.set_server_head_count(heads.iter().filter(|h| **h).count() as i32);
+    sp.set_servers(ModelRc::new(VecModel::from(names)));
+    sp.set_server_heads(ModelRc::new(VecModel::from(heads)));
+    sp.set_server(index as i32);
+    sp.set_custom_selected(custom.contains(&selected));
+    let bytes = v["bytes"].as_u64().unwrap_or(20 << 20);
+    let (num, unit) = if bytes >= 1 << 20 && bytes.is_multiple_of(1 << 20) {
+        ((bytes >> 20).to_string(), 1)
+    } else if bytes >= 1 << 20 {
+        (format!("{}", ((bytes as f64 / (1u64 << 20) as f64) * 100.0).round() / 100.0), 1)
+    } else {
+        ((bytes as f64 / 1024.0).round().to_string(), 0)
+    };
+    sp.set_size(num.into());
+    sp.set_unit(unit);
+    let streams = v["streams"].as_u64().unwrap_or(4) as usize;
+    let si = proxydock_core::speedtest::STREAMS.iter().position(|n| *n as usize == streams).unwrap_or(1);
+    sp.set_streams(si as i32);
+    let exits: Vec<(String, String)> = v["exits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|e| (format!("exit:{}", e[0].as_str().unwrap_or("")), e[1].as_str().unwrap_or("").to_string()))
+        .collect();
+    SPEED.with(|s| {
+        let mut s = s.borrow_mut();
+        s.servers = ids;
+        s.custom = custom;
+        s.bytes = bytes;
+        s.streams = streams;
+        s.exits = exits;
+        s.busy = !v["busy"].is_null();
+    });
+    speed_targets(app);
+}
+
+/// the choice of what to measure through: the running cards (as the connection test), then the exits; kept on
+/// the same one
+fn speed_targets(app: &App) {
+    let sp = app.global::<Speed>();
+    let cards: Vec<(String, String)> = CONN.with(|c| {
+        c.borrow().cards.iter().map(|(id, name)| (format!("card:{id}"), format!("{} · {name}", tr("Card")))).collect()
+    });
+    SPEED.with(|s| {
+        let mut s = s.borrow_mut();
+        let exits: Vec<(String, String)> =
+            s.exits.iter().map(|(t, name)| (t.clone(), format!("{} · {name}", tr("Exit")))).collect();
+        let all: Vec<(String, String)> = cards.into_iter().chain(exits).collect();
+        if all == s.targets {
+            return;
+        }
+        let current = s.targets.get(sp.get_target().max(0) as usize).map(|x| x.0.clone());
+        let names: Vec<SharedString> = all.iter().map(|x| SharedString::from(x.1.as_str())).collect();
+        sp.set_targets(ModelRc::new(VecModel::from(names)));
+        let idx = current.and_then(|t| all.iter().position(|x| x.0 == t)).unwrap_or(0);
+        sp.set_target(idx as i32);
+        s.targets = all;
+    });
+    speed_sync(app);
+}
+
+fn speed_selected(app: &App) -> Option<(String, String)> {
+    let i = app.global::<Speed>().get_target().max(0) as usize;
+    SPEED.with(|s| s.borrow().targets.get(i).cloned())
+}
+
+/// the button and the line over the result while nothing runs
+fn speed_sync(app: &App) {
+    let sp = app.global::<Speed>();
+    let sel = speed_selected(app);
+    SPEED.with(|s| {
+        let s = s.borrow();
+        sp.set_busy(s.busy);
+        let (text, enabled) = if s.busy {
+            (tr("Testing…"), false)
+        } else if s.preparing {
+            (tr("Preparing…"), false)
+        } else if s.cooldown > 0 {
+            (tr("Test again ({cooldown}s)").replace("{cooldown}", &s.cooldown.to_string()), false)
+        } else {
+            (tr(if s.has_result { "Test again" } else { "Start test" }), sel.is_some())
+        };
+        sp.set_button(text.into());
+        sp.set_button_enabled(enabled);
+        if s.busy {
+            return;
+        }
+        let summary = match &sel {
+            Some((_, name)) => {
+                let mut t = tr("Measures ping and latency, then downloads and uploads {size} each through '{name}' with {n} connections.")
+                    .replace("{size}", &fmt_size(s.bytes as f64))
+                    .replace("{name}", name)
+                    .replace("{n}", &s.streams.to_string());
+                if s.bytes < 1 << 20 {
+                    t += " ";
+                    t += &tr("A small size shows the latency more than the speed.");
+                }
+                t
+            }
+            None => tr("Nothing to measure through: start a card, or add an exit on the board."),
+        };
+        sp.set_summary(summary.into());
+    });
+}
+
+/// "5.2" + "Mbps", "1.2" + "Gbps"
+fn mbps_parts(m: f64) -> (String, String) {
+    if m >= 1000.0 {
+        (format!("{:.2}", m / 1000.0), "Gbps".into())
+    } else if m >= 100.0 {
+        (format!("{m:.0}"), "Mbps".into())
+    } else if m >= 10.0 {
+        (format!("{m:.1}"), "Mbps".into())
+    } else {
+        (format!("{m:.2}"), "Mbps".into())
+    }
+}
+
+fn mbps_short(m: f64) -> String {
+    let (v, u) = mbps_parts(m);
+    format!("{v} {u}")
+}
+
+/// the download's and the upload's speed over time as lines (half a second per point)
+fn speed_chart(app: &App) {
+    let sp = app.global::<Speed>();
+    SPEED.with(|s| {
+        let s = s.borrow();
+        let points = s.down.len().max(s.up.len()).max(10);
+        let top = s.down.iter().chain(s.up.iter()).copied().fold(1.0, f64::max) * 1.1;
+        // (drawn at the chart's size in pixels: a Path keeps its viewbox's shape)
+        let (w, h) = (sp.get_chart_w().max(1.0) as f64, sp.get_chart_h().max(1.0) as f64);
+        let step = w / points.saturating_sub(1).max(1) as f64;
+        let path = |vals: &[f64]| -> String {
+            vals.iter()
+                .enumerate()
+                .map(|(i, v)| {
+                    let y = (h - v / top * h).clamp(1.0, h - 1.0);
+                    format!("{} {:.1} {:.1}", if i == 0 { "M" } else { "L" }, i as f64 * step, y)
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        sp.set_down_path(if s.down.len() > 1 { path(&s.down) } else { String::new() }.into());
+        sp.set_up_path(if s.up.len() > 1 { path(&s.up) } else { String::new() }.into());
+        sp.set_chart_max(if s.down.is_empty() && s.up.is_empty() { String::new() } else { mbps_short(top) }.into());
+    });
+}
+
+/// a ping summary in a result card's lines
+fn speed_ping_lines(p: &Value) -> Option<(f64, String)> {
+    let med = p["median"].as_f64()?;
+    let line = tr("lowest {min} · jitter {jitter} · lost {lost}/{sent}")
+        .replace("{min}", &ms_cell(p["min"].as_f64().unwrap_or(med)))
+        .replace("{jitter}", &ms_cell(p["jitter"].as_f64().unwrap_or(0.0)))
+        .replace("{lost}", &p["lost"].as_u64().unwrap_or(0).to_string())
+        .replace("{sent}", &p["sent"].as_u64().unwrap_or(0).to_string());
+    Some((med, line))
+}
+
+/// the speed test's result: the cards, the latency's phases, the server, this session's runs
+fn speed_result(app: &App, v: &Value) {
+    let sp = app.global::<Speed>();
+    let name = v["name"].as_str().unwrap_or("");
+    if v["ok"] != json!(true) {
+        let err = v["error"].as_str().unwrap_or("");
+        sp.set_cards(ModelRc::new(VecModel::from(vec![SpeedCard {
+            title: tr("Speed test failed").into(),
+            value: "✕".into(),
+            unit: SharedString::new(),
+            lines: ModelRc::new(VecModel::from(vec![SharedString::from(err)])),
+            tone: 2,
+        }])));
+        sp.set_phases(ModelRc::new(VecModel::from(Vec::<f32>::new())));
+        sp.set_server_text(SharedString::new());
+        sp.set_now("✕".into());
+        sp.set_now_unit(SharedString::new());
+        sp.set_now_sub(err.into());
+        return;
+    }
+    let r = &v["result"];
+    let lines =
+        |l: Vec<String>| ModelRc::new(VecModel::from(l.into_iter().map(SharedString::from).collect::<Vec<_>>()));
+    let mut cards = vec![];
+    // idle: ping, jitter, loss, latency
+    let idle = speed_ping_lines(&r["idle"]);
+    let mut l = vec![];
+    if let Some((_, line)) = &idle {
+        l.push(line.clone());
+    }
+    if let Some(f) = r["latency"]["first_byte"].as_f64() {
+        l.push(tr("latency {ms} (a new connection)").replace("{ms}", &ms_cell(f)));
+    }
+    cards.push(SpeedCard {
+        title: tr("Ping").into(),
+        value: idle.as_ref().map(|(m, _)| format!("{:.0}", m.round())).unwrap_or("✕".into()).into(),
+        unit: "ms".into(),
+        lines: lines(l),
+        tone: 0,
+    });
+    let transfer = |title: &str, t: &Value| -> SpeedCard {
+        if let Some(e) = t["error"].as_str() {
+            return SpeedCard {
+                title: title.into(),
+                value: "—".into(),
+                unit: SharedString::new(),
+                lines: lines(vec![e.to_string()]),
+                tone: 2,
+            };
+        }
+        let m = t["mbps"].as_f64().unwrap_or(0.0);
+        let (val, unit) = mbps_parts(m);
+        let mut l = vec![];
+        let peak = t["peak_mbps"].as_f64().unwrap_or(0.0);
+        if peak > 0.0 {
+            l.push(
+                tr("steady {steady} · peak {peak}")
+                    .replace("{steady}", &mbps_short(t["steady_mbps"].as_f64().unwrap_or(m)))
+                    .replace("{peak}", &mbps_short(peak)),
+            );
+        }
+        l.push(
+            tr("{size} in {secs} s · {n} connections")
+                .replace("{size}", &fmt_size(t["bytes"].as_f64().unwrap_or(0.0)))
+                .replace("{secs}", &format!("{:.1}", t["secs"].as_f64().unwrap_or(0.0)))
+                .replace("{n}", &t["streams"].to_string()),
+        );
+        if let Some((med, line)) = speed_ping_lines(&t["loaded"]) {
+            l.push(tr("ping under load {ms}").replace("{ms}", &ms_cell(med)) + " · " + &line);
+        }
+        if let Some(f) = t["phases"]["first_byte"].as_f64().filter(|f| *f > 0.0) {
+            l.push(tr("latency {ms} (a new connection)").replace("{ms}", &ms_cell(f)));
+        }
+        SpeedCard { title: title.into(), value: val.into(), unit: unit.into(), lines: lines(l), tone: 0 }
+    };
+    cards.push(transfer(&tr("Download"), &r["down"]));
+    cards.push(transfer(&tr("Upload"), &r["up"]));
+    sp.set_cards(ModelRc::new(VecModel::from(cards)));
+    // the latency's phases: proxy, connect, TLS, waiting (the request and the wait for its answer)
+    let ph = &r["latency"];
+    match (ph["proxy"].as_f64(), ph["connect"].as_f64(), ph["tls"].as_f64(), ph["first_byte"].as_f64()) {
+        (Some(p), Some(c), Some(t), Some(f)) => {
+            let parts = [p, c - p, t - c, f - t];
+            sp.set_phases(ModelRc::new(VecModel::from(parts.iter().map(|x| x.max(0.0) as f32).collect::<Vec<_>>())));
+            sp.set_phases_text(
+                format!(
+                    "{} {} · {} {} · TLS {} · {} {} · {}",
+                    tr("Proxy"),
+                    ms_cell(parts[0]),
+                    tr("Connect"),
+                    ms_cell(parts[1]),
+                    ms_cell(parts[2]),
+                    tr("Waiting"),
+                    ms_cell(parts[3]),
+                    tr("total {ms}").replace("{ms}", &ms_cell(f))
+                )
+                .into(),
+            );
+        }
+        _ => sp.set_phases(ModelRc::new(VecModel::from(Vec::<f32>::new()))),
+    }
+    let server = r["server"].as_str().unwrap_or("");
+    let mut text =
+        tr("Server: {server} ({host})").replace("{server}", server).replace("{host}", r["host"].as_str().unwrap_or(""));
+    if let Some(up) = r["up_server"].as_str() {
+        text += "\n";
+        text += &tr("Upload: {server} (this server takes no uploads)").replace("{server}", up);
+    }
+    sp.set_server_text(text.into());
+    let bytes = r["bytes"].as_u64().unwrap_or(0);
+    sp.set_note(
+        if bytes < 1 << 20 { tr("A small size shows the latency more than the speed.") } else { String::new() }.into(),
+    );
+    let down = r["down"]["mbps"].as_f64().map(mbps_short).unwrap_or_default();
+    let up = r["up"]["mbps"].as_f64().map(mbps_short).unwrap_or("—".into());
+    sp.set_now(mbps_parts(r["down"]["mbps"].as_f64().unwrap_or(0.0)).0.into());
+    sp.set_now_unit(mbps_parts(r["down"]["mbps"].as_f64().unwrap_or(0.0)).1.into());
+    sp.set_now_sub(format!("↓ {down} · ↑ {up}").into());
+    let clock = proxydock_core::log::now_text();
+    let row = SpeedHistRow {
+        time: clock.get(11..19).unwrap_or("").into(),
+        target: name.into(),
+        server: server.into(),
+        ping: r["idle"]["median"].as_f64().map(ms_cell).unwrap_or_default().into(),
+        jitter: r["idle"]["jitter"].as_f64().map(ms_cell).unwrap_or_default().into(),
+        down: down.into(),
+        up: up.into(),
+    };
+    SPEED.with(|s| {
+        let mut s = s.borrow_mut();
+        s.text = v["text"].as_str().unwrap_or("").to_string();
+        s.history.insert(0, row);
+        s.history.truncate(20);
+        sp.set_history(ModelRc::new(VecModel::from(s.history.clone())));
+    });
+}
+
+/// the speed test's events from the core
+fn speed_event(app: &App, v: &Value) {
+    let sp = app.global::<Speed>();
+    match v["ev"].as_str().unwrap_or("") {
+        "speed_info" => speed_info(app, &v["speed"]),
+        // this window asked for it (an exit's menu): to the speed tab
+        "speed_open" => {
+            if app.get_page() != EDITOR_PAGE {
+                jump(app, 6);
+            }
+            app.global::<Conn>().set_tab(1);
+        }
+        "speed_start" => {
+            SPEED.with(|s| {
+                let mut s = s.borrow_mut();
+                s.busy = true;
+                s.preparing = false;
+                s.down.clear();
+                s.up.clear();
+            });
+            sp.set_stage(-1);
+            sp.set_cards(ModelRc::new(VecModel::from(Vec::<SpeedCard>::new())));
+            sp.set_phases(ModelRc::new(VecModel::from(Vec::<f32>::new())));
+            sp.set_server_text(SharedString::new());
+            sp.set_note(SharedString::new());
+            sp.set_now("…".into());
+            sp.set_now_unit(SharedString::new());
+            sp.set_now_sub(SharedString::new());
+            sp.set_summary(tr("Testing '{name}'…").replace("{name}", v["name"].as_str().unwrap_or("")).into());
+            speed_chart(app);
+            speed_sync(app);
+        }
+        "speed_progress" => {
+            let stage = v["stage"].as_str().unwrap_or("");
+            sp.set_stage(match stage {
+                "server" => 0,
+                "idle" => 1,
+                "down" => 2,
+                _ => 3,
+            });
+            let server = v["server"].as_str().unwrap_or("");
+            if !server.is_empty() {
+                sp.set_summary(tr("Server: {server}").replace("{server}", server).into());
+            }
+            let ping = v["ping"].as_f64();
+            match stage {
+                "server" => {
+                    sp.set_now("…".into());
+                    sp.set_now_unit(SharedString::new());
+                }
+                "idle" => {
+                    if let Some(p) = ping {
+                        sp.set_now(format!("{p:.0}").into());
+                        sp.set_now_unit("ms".into());
+                        sp.set_now_sub(tr("Ping").into());
+                    }
+                }
+                _ => {
+                    let secs = v["secs"].as_f64().unwrap_or(0.0);
+                    if secs <= 0.0 {
+                        sp.set_now("…".into());
+                        sp.set_now_unit(SharedString::new());
+                        sp.set_now_sub(SharedString::new());
+                        return;
+                    }
+                    let m = v["mbps"].as_f64().unwrap_or(0.0);
+                    SPEED.with(|s| {
+                        let mut s = s.borrow_mut();
+                        if stage == "down" { s.down.push(m) } else { s.up.push(m) }
+                    });
+                    let (val, unit) = mbps_parts(m);
+                    sp.set_now(val.into());
+                    sp.set_now_unit(unit.into());
+                    let mut sub = fmt_size(v["bytes"].as_f64().unwrap_or(0.0));
+                    if let Some(p) = ping {
+                        sub += " · ";
+                        sub += &tr("ping under load {ms}").replace("{ms}", &ms_cell(p));
+                    }
+                    sp.set_now_sub(sub.into());
+                    speed_chart(app);
+                }
+            }
+        }
+        "speed_result" => {
+            sp.set_stage(4);
+            SPEED.with(|s| {
+                let mut s = s.borrow_mut();
+                s.busy = false;
+                s.has_result = true;
+                s.cooldown = SPEED_COOLDOWN;
+            });
+            speed_result(app, v);
+            speed_sync(app);
+            let weak = app.as_weak();
+            SPEED_TIMER.with(|t| {
+                t.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(1), move || {
+                    let Some(a) = weak.upgrade() else { return };
+                    let left = SPEED.with(|s| {
+                        let mut s = s.borrow_mut();
+                        s.cooldown = s.cooldown.saturating_sub(1);
+                        s.cooldown
+                    });
+                    if left == 0 {
+                        SPEED_TIMER.with(|t| t.stop());
+                    }
+                    let busy = SPEED.with(|s| s.borrow().busy);
+                    if !busy {
+                        let sp = a.global::<Speed>();
+                        if left > 0 {
+                            sp.set_button(
+                                tr("Test again ({cooldown}s)").replace("{cooldown}", &left.to_string()).into(),
+                            );
+                        } else {
+                            speed_sync(&a);
+                        }
+                    }
+                });
+            });
+        }
+        _ => {}
+    }
+}
+
+/// the choices as the settings keep them: the server's id, the size in bytes (1 KB to 100 MB), the connections
+fn speed_choices(app: &App) -> Value {
+    use proxydock_core::speedtest::{MAX_BYTES, MIN_BYTES, STREAMS};
+    let sp = app.global::<Speed>();
+    let id = SPEED.with(|s| s.borrow().servers.get(sp.get_server().max(0) as usize).cloned().flatten());
+    let unit: f64 = if sp.get_unit() == 1 { (1u64 << 20) as f64 } else { 1024.0 };
+    let bytes = sp
+        .get_size()
+        .trim()
+        .replace(',', ".")
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map(|v| ((v * unit).round() as i64).clamp(MIN_BYTES, MAX_BYTES));
+    let streams = STREAMS.get(sp.get_streams().max(0) as usize).copied();
+    json!({"cmd": "speed_settings", "speed_server": id, "speed_bytes": bytes, "speed_streams": streams})
 }
 
 // --- how to use, about, licenses (Python ui/help.py, about.py, license.py) ---
