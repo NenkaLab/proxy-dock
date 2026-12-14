@@ -1777,7 +1777,6 @@
  "Add an action": "動作を追加",
  "Wi-Fi or network name": "Wi-Fi・ネットワーク名",
  "New routine": "新しいルーチン",
- "Speed test and exit watch": "速度測定・出口の監視",
  "Dashboard port: the card '{name}' uses port {port}": "ダッシュボードのポート：カード「{name}」がポート {port} を使っています",
  "Automatic: ProxyDock picks a free port no card uses and keeps it while it stays free. Off: this port is kept for the dashboard, and a card on it is refused": "自動：どのカードも使わない空きポートを選び、空いている間は使い続けます。オフ：このポートをダッシュボード用に予約し、同じポートのカードは拒否します",
  "Wired": "有線",

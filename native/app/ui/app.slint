@@ -303,7 +303,7 @@ export struct SettingsText {
     watch: string, watch-desc: string, watch-minutes: string,
     subserve: string, subserve-desc: string, subserve-port: string, subserve-url: string, copy: string,
     webui: string, webui-desc: string, webui-url: string, qr: string, webhost: string, webhost-desc: string,
-    webhost-all: string, webhost-local: string, g-dns: string, g-speed: string, turn-on: string, webport: string, webport-desc: string,
+    webhost-all: string, webhost-local: string, g-dns: string, turn-on: string, webport: string, webport-desc: string,
     auto: string,
     engine: string, latest: string, latest-badge: string, latest-desc: string,
     logs: string, logfile: string, open-folder: string, logmask: string, logmask-desc: string, saved-logs: string,
@@ -3776,9 +3776,9 @@ component SettingsDefaults inherits VerticalLayout {
         }
     }
     SettingsSection {
-        title: Settings.text.g-speed;
+        title: Settings.text.watch;
         SettingRow {
-            label: Settings.text.watch;
+            label: Settings.text.turn-on;
             desc: Settings.text.watch-desc;
             AppSpinBox {
                 label: Settings.text.watch-minutes;
@@ -3788,7 +3788,7 @@ component SettingsDefaults inherits VerticalLayout {
                 maximum: 1440;
                 value <=> Settings.watchmin;
             }
-            AppSwitch { label: parent.label; checked <=> Settings.watch; }
+            AppSwitch { label: Settings.text.watch; checked <=> Settings.watch; }
         }
     }
     SettingsSection {

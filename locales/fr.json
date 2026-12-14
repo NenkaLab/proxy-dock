@@ -1777,7 +1777,6 @@
  "Add an action": "Ajouter une action",
  "Wi-Fi or network name": "Nom du Wi-Fi ou du réseau",
  "New routine": "Nouvelle routine",
- "Speed test and exit watch": "Test de vitesse et surveillance des sorties",
  "Dashboard port: the card '{name}' uses port {port}": "Port du tableau de bord : la carte « {name} » utilise le port {port}",
  "Automatic: ProxyDock picks a free port no card uses and keeps it while it stays free. Off: this port is kept for the dashboard, and a card on it is refused": "Automatique : ProxyDock choisit un port libre qu’aucune carte n’utilise et le garde tant qu’il reste libre. Désactivé : ce port est réservé au tableau de bord, une carte qui l’utilise est refusée",
  "Wired": "Filaire",

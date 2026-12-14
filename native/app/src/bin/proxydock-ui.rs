@@ -3542,7 +3542,6 @@ fn settings_text() -> SettingsText {
         ),
         webhost_all: t("Every network"),
         g_dns: t("DNS"),
-        g_speed: t("Speed test and exit watch"),
         turn_on: t("Turn it on"),
         webport: t("Port"),
         webport_desc: t(

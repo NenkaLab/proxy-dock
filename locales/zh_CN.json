@@ -1648,7 +1648,6 @@
  "Add an action": "添加动作",
  "Wi-Fi or network name": "Wi-Fi 或网络名称",
  "New routine": "新例程",
- "Speed test and exit watch": "速度测试与出口监视",
  "Dashboard port: the card '{name}' uses port {port}": "仪表板端口：卡片“{name}”正在使用端口 {port}",
  "Automatic: ProxyDock picks a free port no card uses and keeps it while it stays free. Off: this port is kept for the dashboard, and a card on it is refused": "自动：选择没有卡片使用的空闲端口，并在其空闲时一直使用。关闭：为仪表板保留此端口，使用相同端口的卡片将被拒绝",
  "Wired": "有线",

@@ -1960,7 +1960,6 @@
  "Add an action": "Aktion hinzufügen",
  "Wi-Fi or network name": "WLAN- oder Netzwerkname",
  "New routine": "Neue Routine",
- "Speed test and exit watch": "Geschwindigkeitstest und Ausgangsüberwachung",
  "Dashboard port: the card '{name}' uses port {port}": "Dashboard-Port: Die Karte „{name}“ nutzt Port {port}",
  "Automatic: ProxyDock picks a free port no card uses and keeps it while it stays free. Off: this port is kept for the dashboard, and a card on it is refused": "Automatisch: ProxyDock wählt einen freien Port, den keine Karte nutzt, und behält ihn, solange er frei ist. Aus: Dieser Port ist für das Dashboard reserviert, eine Karte darauf wird abgelehnt",
  "Wired": "Kabel",
