@@ -27,6 +27,9 @@ pub const SPEED_MAX_SECS: f64 = 15.0;
 pub const MIN_BYTES: i64 = 1024;
 pub const MAX_BYTES: i64 = 100 * 1024 * 1024;
 pub const DEFAULT_BYTES: i64 = 20 * 1024 * 1024;
+/// the most one download request asks for: Cloudflare answers 100,000,000 bytes and more with 403, so a
+/// connection that is to take more asks again for the rest
+const DOWN_MOST: u64 = 99_999_999;
 /// the connections a transfer uses at the same time (`speed_streams`)
 pub const STREAMS: [i64; 3] = [1, 4, 8];
 /// pings per site in the connection test (`test_pings`; 0: none)
@@ -706,9 +709,10 @@ pub fn transfer(
             .map(|&share| {
                 let (counter, stop, gate) = (&counter, &stop, &gate);
                 sc.spawn(move || {
+                    let first = if up.is_some() { share } else { share.min(DOWN_MOST) };
                     let url = match up {
                         Some(u) => u.to_string(),
-                        None => down_url(share),
+                        None => down_url(first),
                     };
                     let opened = Instant::now();
                     let mut ph = Phases::default();
@@ -722,7 +726,12 @@ pub fn transfer(
                     let r = if up.is_some() {
                         send_body(&mut c, &t, share, counter, stop, opened, &mut ph)
                     } else {
-                        read_body(&mut c, &t, share, counter, stop, opened, &mut ph)
+                        read_body(&mut c, &t, first, counter, stop, opened, &mut ph).and_then(|(end, got)| {
+                            if got < first {
+                                return Ok(end);
+                            }
+                            more_body(port, down_url, share, got, counter, stop).map(|e| e.unwrap_or(end))
+                        })
                     };
                     let _ = c.sock.shutdown(std::net::Shutdown::Both);
                     match r {
@@ -819,7 +828,33 @@ pub fn transfer(
     })
 }
 
-/// GET and read `share` bytes of the body (or to its end): when the last came
+/// The rest of a download past its first request (`got` bytes, all it asked for): more requests of at most
+/// DOWN_MOST, each on a new connection, until `share` came, the server sends less than asked or time is up.
+/// When the last came, if any did.
+fn more_body(
+    port: u16,
+    down_url: &(dyn Fn(u64) -> String + Sync),
+    share: u64,
+    mut got: u64,
+    counter: &AtomicU64,
+    stop: &AtomicBool,
+) -> Result<Option<Instant>, String> {
+    let mut end = None;
+    let mut asked = got;
+    while got == asked && got < share && !stop.load(Ordering::Relaxed) {
+        let piece = (share - got).min(DOWN_MOST);
+        let opened = Instant::now();
+        let mut ph = Phases::default();
+        let t = target(&down_url(piece))?;
+        let mut c = Conn::open(port, &t, OPEN_TIMEOUT, opened, &mut ph)?;
+        let (e, k) = read_body(&mut c, &t, piece, counter, stop, opened, &mut ph)?;
+        let _ = c.sock.shutdown(std::net::Shutdown::Both);
+        (end, got, asked) = (Some(e), got + k, asked + piece);
+    }
+    Ok(end)
+}
+
+/// GET and read `share` bytes of the body (or to its end): when the last came, and how many
 fn read_body(
     c: &mut Conn,
     t: &Target,
@@ -828,7 +863,7 @@ fn read_body(
     stop: &AtomicBool,
     opened: Instant,
     ph: &mut Phases,
-) -> Result<Instant, String> {
+) -> Result<(Instant, u64), String> {
     c.send_head("GET", t, None, false)?;
     ph.sent = ms(opened);
     let a = c.read_head()?;
@@ -857,7 +892,7 @@ fn read_body(
             Err(e) => return Err(io_text(&e)),
         }
     }
-    Ok(last)
+    Ok((last, got))
 }
 
 /// POST `share` zero bytes: when the server answered (or, out of time, when the last went)
@@ -1234,6 +1269,15 @@ mod tests {
         let dead = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let bad = |_: u64| format!("http://127.0.0.1:{dead}/big?n=10");
         assert!(transfer(proxy, &bad, None, 1000, 1, (&ping_url, "GET"), "down", &|_| {}).is_err());
+        // more than one request may ask for (as Cloudflare takes): asked for again in parts
+        let asked = Mutex::new(vec![]);
+        let parts = |n: u64| {
+            asked.locked().push(n);
+            url(n)
+        };
+        let total = DOWN_MOST * 2 + 5;
+        let d = transfer(proxy, &parts, None, total, 1, (&ping_url, "GET"), "down", &|_| {}).unwrap();
+        assert_eq!((d.bytes, asked.locked().clone()), (total, vec![DOWN_MOST, DOWN_MOST, 5]), "{d:?}");
     }
 
     #[test]
