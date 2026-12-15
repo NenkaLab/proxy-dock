@@ -774,6 +774,7 @@ fn texts_in(tr: &dyn Fn(&str) -> String) -> Value {
 const PAGE: &str = r##"<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>ProxyDock</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 163 163'%3E%3Cpath fill='%230078D4' d='M0 0h163v163H0z'/%3E%3Cg fill='%23D9D9D9'%3E%3Crect width='116' height='20' x='24' y='106' rx='6'/%3E%3Crect width='20' height='35' x='104' y='65' rx='6'/%3E%3Crect width='20' height='51' x='72' y='49' rx='6'/%3E%3Crect width='20' height='63' x='40' y='37' rx='6'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root{--bg:#f8f9ff;--card:#ffffff;--fg:#191c20;--dim:#43474e;--line:#c3c7cf;--pri:#0061a4;--on-pri:#fff;--ok:#1b7f3b;--bad:#ba1a1a;--sec:#d1e4ff}
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1d2024;--fg:#e1e2e8;--dim:#c3c7cf;--line:#43474e;--pri:#9ecaff;--on-pri:#003258;--ok:#7dd89a;--bad:#ffb4ab;--sec:#284777}}
@@ -988,6 +989,7 @@ mod tests {
         assert!(
             page.starts_with("HTTP/1.1 200")
                 && page.contains("const TT={\"app\"")
+                && page.contains("rel=\"icon\" type=\"image/svg+xml\"")
                 && page.contains("\"device_lang\"")
                 && !page.contains("/*TEXTS*/")
                 && !page.contains("/*ICONS*/")
