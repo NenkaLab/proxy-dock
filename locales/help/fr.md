@@ -119,7 +119,7 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 - **Détecter le nom des sites** (sniffing) : lit le nom du site au début de chaque connexion (TLS, HTTP, QUIC) pour que les règles de domaine et les domaines autorisés s'appliquent aussi aux applications qui se connectent par adresse IP. Les cartes TUN le font toujours.
 - **Port du fichier PAC** (cartes HTTP, SOCKS5 + HTTP et SOCKS5) : tant que la carte tourne, `http://<adresse de la carte>:<port>/proxy.pac` sert un fichier de configuration automatique du proxy. Réglez un navigateur, Windows ou un téléphone sur « proxy automatique » avec cette adresse ; les adresses locales vont en direct. « Copier l’adresse du fichier PAC » est dans le menu de la carte.
 - **Adresse · port** : `127.0.0.1` = ce PC seulement, `0.0.0.0` = les autres PC aussi. **Vérifier la disponibilité** indique si le port est libre.
-- **Réglages locaux (remplacements)** : domaines autorisés, bloquer le réseau privé, délai d'inactivité, journaliser les connexions, journaliser les détails de fermeture, serveur DNS, DNS via la sortie. Décochez « Utiliser le global » pour donner à cette carte seule sa propre valeur. Les valeurs par défaut viennent des réglages par défaut des proxys dans **Réglages**.
+- **Réglages locaux (remplacements)** : domaines autorisés, bloquer le réseau privé, délai d'inactivité, journaliser les connexions, journaliser les détails de fermeture, serveur DNS, DNS via la sortie. Décochez « Utiliser le global » pour donner à cette carte seule sa propre valeur. Les valeurs par défaut viennent de **Réglages > Proxy**.
 - **TUN** demande des droits d'administrateur : une invite UAC sous Windows, un mot de passe sous macOS et Linux. **Strict route** arrête aussi le trafic qui tente de contourner le TUN, mais peut casser IPv6 sous Windows ; ne l'activez que si nécessaire. **DNS Fake-IP** donne aux applications des adresses factices (198.18.x.x) et résout le vrai nom là où le trafic repart, pour que les noms ne fuient pas.
 
 ## Blocs de sortie
@@ -232,7 +232,7 @@ Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent 
 
 - **Enregistrer dans un fichier** démarre un nouveau fichier tous les 2 Mo et garde 3 sauvegardes. **Masquer les adresses dans les journaux enregistrés** ne laisse que le début des IP publiques et un court code à la place des noms de sites (un même site reçoit toujours le même code). L'écran montre toujours tout.
 - Le **journal d'événements** est toujours actif. Il ne garde que les lignes d'erreur, d'avertissement, de réglage et d'information dans un fichier par jour (`events-AAAA-MM-JJ.log`) pendant 7 jours : pourquoi une carte s'est arrêtée ou a redémarré, redémarrages automatiques et changements d'état des machines virtuelles de Ligne directe.
-- Ouvrir le dossier des journaux, la taille des journaux enregistrés et [Supprimer les fichiers de journal] sont dans **Réglages > Journaux**. La sauvegarde quotidienne des journaux est décrite dans l'onglet **Réglages et sauvegarde**.
+- Ouvrir le dossier des journaux, la taille des journaux enregistrés et [Supprimer les fichiers de journal] sont, avec la sauvegarde quotidienne des journaux, dans **Réglages > Journaux et sauvegarde**.
 
 ## Statistiques
 
@@ -258,7 +258,7 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 **Tester la vitesse (réception et envoi)** (menu clic droit d’une sortie) ouvre l'onglet de débit du test réseau et lance la mesure de cette sortie. Le résultat s'affiche dans l'onglet et le badge du bloc affiche `↓ 85 ↑ 20 Mbps`. Une seule mesure à la fois.
 
-- **Abonnement pour les autres appareils** (Réglages → Valeurs par défaut) : les téléphones et autres PC du réseau ajoutent une adresse comme abonnement et reçoivent les cartes serveur en cours qu’ils peuvent joindre (Shadowsocks, Hysteria2, SOCKS5, HTTP), en liens de partage ou, avec `/clash` à la fin, en fichier Clash. Gardez l’adresse privée : elle contient les mots de passe.
+- **Abonnement pour les autres appareils** (Réglages → Accès à distance) : les téléphones et autres PC du réseau ajoutent une adresse comme abonnement et reçoivent les cartes serveur en cours qu’ils peuvent joindre (Shadowsocks, Hysteria2, SOCKS5, HTTP), en liens de partage ou, avec `/clash` à la fin, en fichier Clash. Gardez l’adresse privée : elle contient les mots de passe.
 
 - **Consommation dans le temps** (Statistiques) : en plus de la minute en direct, le graphique montre la dernière heure, le dernier jour ou 30 jours, et les totaux du jour et du mois ; ils sont conservés entre les redémarrages (`usage.json`). Une carte peut avoir une **limite mensuelle** (Go, dans son éditeur) : l’atteindre notifie, ou notifie et arrête la carte.
 
@@ -278,24 +278,22 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Cartes serveur pour d’autres appareils** : entrées VLESS (TLS ou REALITY, flow Vision), VMess, Trojan, TUIC et AnyTLS. Une nouvelle carte reçoit tout de suite un UUID / mot de passe (et, pour REALITY, une paire de clés et un Short ID) ; en TLS, un certificat auto-signé est créé si vous n’en donnez pas. Le QR de la carte, « Copier l’adresse » et l’abonnement pour d’autres appareils donnent le lien de partage correspondant.
 
-- **Tableau de bord web** (Réglages → Valeurs par défaut) : une page pour le navigateur d’un téléphone sur le même réseau, à une adresse secrète (Copier ou QR code). Elle montre et modifie les cartes, les interrupteurs IF, les groupes choisis à la main et les profils (démarrer / arrêter, activer / désactiver, membre, profil, interrupteur général de ProxyDock). Quiconque a l’adresse peut l’utiliser : gardez-la privée. L’adresse d’écoute se règle aussi : 0.0.0.0 pour tous les réseaux, 127.0.0.1 pour ce PC seulement, ou une adresse de ce PC. Le port a sa propre ligne : **Automatique** choisit un port libre qu’aucune carte n’utilise et le garde tant qu’il reste libre ; sans Automatique, le port est réservé au tableau de bord et l’enregistrement est refusé tant qu’une carte écoute dessus.
+- **Tableau de bord web** (Réglages → Accès à distance) : une page pour le navigateur d’un téléphone sur le même réseau, à une adresse secrète (Copier ou QR code). Elle montre et modifie les cartes, les interrupteurs IF, les groupes choisis à la main et les profils (démarrer / arrêter, activer / désactiver, membre, profil, interrupteur général de ProxyDock). Quiconque a l’adresse peut l’utiliser : gardez-la privée. L’adresse d’écoute se règle aussi : 0.0.0.0 pour tous les réseaux, 127.0.0.1 pour ce PC seulement, ou une adresse de ce PC. Le port a sa propre ligne : **Automatique** choisit un port libre qu’aucune carte n’utilise et le garde tant qu’il reste libre ; sans Automatique, le port est réservé au tableau de bord et l’enregistrement est refusé tant qu’une carte écoute dessus.
 - **Tableau de bord : plus de commandes, HTTPS et connexion.** Onglets : Accueil (cartes avec débit et connexions, interrupteurs, groupes, profils ; le crayon modifie le nom, le port et « Démarrer avec ProxyDock » d'une carte), Actions (tout démarrer / arrêter, fermer toutes les connexions, tests de connexion et de vitesse des cartes en marche, test de vitesse et IP de sortie des blocs de sortie, résultats), Journal (les 100 dernières lignes) et Réglages (surveillance des sorties, abonnement, routines activées / désactivées, enregistrer comme profil). **HTTPS** : Désactivé, Auto-signé (noms et jours au choix ; les navigateurs avertissent tant que vous ne lui faites pas confiance), Fichiers de certificat (certificat PEM avec sa chaîne et clé ; **Lire le certificat** montre l'émetteur, les noms et les dates) ou Let's Encrypt (un domaine qui pointe vers ce PC ; vérification par HTTP sur le port 80 ou par DNS avec un jeton d'API Cloudflare conservé chiffré ; service de test, renouvellement automatique, **Obtenir le certificat maintenant**). TLS 1.3 d'abord, 1.2 pour les clients plus anciens, HTTP/2 si le navigateur le propose et HTTP/3 avec un certificat de confiance. Avec HTTPS, les navigateurs qui le peuvent y sont redirigés ; seuls les autres clients reçoivent HTTP. La **connexion** demande un mot de passe (conservé uniquement sous forme de hachage) ou un fichier de clé créé par ProxyDock ; elle dure jusqu'à la fermeture de l'onglet ou, avec **Se souvenir de cet appareil**, un cookie pendant les jours choisis. **Déconnecter tous les appareils** les termine tous. Si l'adresse a fuité, **Nouvelle adresse** en crée une autre aussitôt : l'ancienne cesse de fonctionner et chacun se reconnecte (l'abonnement a le même bouton). La page parle la langue de l'appareil sur lequel elle s'ouvre ; son onglet Réglages permet d'en choisir une autre, conservée dans ce navigateur.
 
 **Vérifier l’IP et le DNS de la sortie** (menu d’une sortie) affiche l’adresse vue par les sites via cette sortie, avec son pays et son réseau, et les serveurs DNS qui résolvent les noms pour elle (avec le service bash.ws). Un avertissement apparaît si les serveurs DNS sont dans un autre pays.
 
-**Surveiller les sorties** (Réglages > Valeurs par défaut) mesure toutes les quelques minutes les sorties des cartes actives. Quand l’une échoue deux fois de suite, une notification et une ligne du journal le signalent, et de nouveau quand elle répond.
+**Surveiller les sorties** (Réglages > Proxy) mesure toutes les quelques minutes les sorties des cartes actives. Quand l’une échoue deux fois de suite, une notification et une ligne du journal le signalent, et de nouveau quand elle répond.
 
 # Réglages et sauvegarde
 
 ## La page des réglages
 
-Les réglages forment une liste de catégories : Valeurs par défaut des proxys / Système / Affichage / Moteur / Journaux / Sauvegarde / Mises à jour / Ligne directe. En dessous : Mode d'emploi (cette aide), À propos et Licences. Quand vous changez quelque chose, une barre d'application apparaît en bas : [Appliquer] ou Ctrl+S enregistre, annuler rétablit. Si vous tentez de passer à une autre page sans appliquer, la barre tremble, devient rouge et la page reste.
+Les réglages forment une liste de catégories : Général / Système et démarrage / Proxy / Accès à distance / Moteur de proxy / Journaux et sauvegarde / Mises à jour / Ligne directe. En dessous : Mode d'emploi (cette aide), À propos et Licences. Une fonction qu'on active et désactive en entier (surveiller les sorties, tableau de bord web, connexion, abonnement, sauvegardes automatiques) est une carte avec son interrupteur en haut ; ses réglages n'apparaissent dessous que lorsqu'elle est activée. Les réglages rarement changés sont repliés sous **Avancé**, qui s'ouvre de lui-même quand l'un d'eux n'est pas à sa valeur par défaut. Quand vous changez quelque chose, une barre d'application apparaît en bas : [Appliquer] ou Ctrl+S enregistre, annuler rétablit. Si vous tentez de passer à une autre page sans appliquer, la barre tremble, devient rouge et la page reste.
 
-## Valeurs par défaut des proxys
+## Général
 
-- **Domaines autorisés** (`*` = tous, `*.example.com` = sous-domaines inclus), **bloquer le réseau privé** (IP privées, localhost) et **délai d'inactivité**.
-- **Journaliser les connexions**, **journaliser les détails de fermeture**, **serveur DNS** (plusieurs séparés par des virgules) et **DNS via la sortie**.
-- Chaque carte peut les remplacer par ses réglages locaux dans l'éditeur.
+Langue (8), **Termes techniques** (les mots réseau comme inbound, outbound et routeur tels que les outils et la documentation les écrivent, au lieu de mots simples), thème (système / clair / sombre), couleur du thème (défaut de l'application / accent du système / préréglage / personnalisée), taille du texte, échelle de l'application et ce que fait le bouton X. Sous **Avancé** : taille du texte du journal et ailerons de flux. La transparence de la fenêtre et les polices de l'interface et du journal sont dans une carte repliée à part.
 
 ## Système
 
@@ -305,23 +303,28 @@ Les réglages forment une liste de catégories : Valeurs par défaut des proxys 
 - **Ligne de commande** : `proxydock-ctl` (à côté de ProxyDock) pilote l’application en cours depuis un terminal ou un script : `proxydock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Les noms ignorent la casse. Code de sortie 0 = fait, 1 = non fait, 3 = ProxyDock ne tourne pas.
 - **Pare-feu Windows**, bloquer l'accès externe : active ou désactive une règle qui bloque les connexions d'autres PC vers ProxyDock, sing-box et Hysteria (UAC). Le même PC (127.0.0.1) fonctionne toujours.
 
-## Affichage
+## Proxy
 
-Langue (8), **Termes techniques** (les mots réseau comme inbound, outbound et routeur tels que les outils et la documentation les écrivent, au lieu de mots simples), thème (système / clair / sombre), couleur du thème (défaut de l'application / accent du système / préréglage / personnalisée), échelle de l'application, taille du texte, police de l'interface et police du journal.
+- **Domaines autorisés** (`*` = tous, `*.example.com` = sous-domaines inclus), **bloquer le réseau privé** (IP privées, localhost) et **délai d'inactivité**. Sous **Avancé** : **journaliser les connexions** et **journaliser les détails de fermeture**.
+- **Serveur DNS** (plusieurs séparés par des virgules) et **DNS via la sortie**.
+- Chaque carte peut les remplacer par ses réglages locaux dans l'éditeur.
+- **Surveiller les sorties**, avec les minutes entre les vérifications.
+
+## Accès à distance
+
+Le **tableau de bord web** (port, adresse d'écoute, son adresse, HTTPS), la **connexion** et l'**abonnement pour les autres appareils**, chacun sur sa carte. Ce que fait chacun est décrit plus haut sous **Latence**.
 
 ## Moteur
 
 Montre la version du sing-box fourni. **Utiliser le dernier sing-box** (expérimental) télécharge la version la plus récente en arrière-plan.
 
-## Journaux
+## Journaux et sauvegarde
 
-Taille du texte du journal, enregistrer dans un fichier, masquer les adresses dans les journaux enregistrés, la taille des journaux enregistrés et leur suppression, et l'ouverture du dossier des journaux. Vous pouvez faire **sauvegarder les journaux une fois par jour en tar.xz** ; définissez combien de temps les garder (jours, mois, années) et les sauvegardes plus anciennes sont supprimées automatiquement.
-
-## Sauvegarde
-
+- **Journaux** : enregistrer dans un fichier, le dossier des journaux, masquer les adresses dans les journaux enregistrés, la taille des journaux enregistrés et leur suppression, et **Sauvegarder maintenant** avec l'heure de la dernière sauvegarde des journaux.
 - **Sauvegarde manuelle** : enregistre tous les blocs, cartes et réglages dans un fichier (JSON) ; [Ouvrir] le restaure. La restauration demande confirmation, et Ctrl+Z ramène les blocs. Un fichier qui n'est pas un fichier de réglages ProxyDock donne « Ce n'est pas un fichier de réglages ProxyDock » et ne change rien.
-- **Sauvegarde automatique** : enregistre vos réglages d'elle-même à l'intervalle défini.
-- Les fichiers de sauvegarde sont **verrouillés avec DPAPI** par défaut (ils ne s'ouvrent que pour ce compte utilisateur Windows), de sorte que les mots de passe ne sortent pas en clair. Pour une sauvegarde à utiliser sur un autre PC, activez l'interrupteur **texte brut**. Le fichier contient alors les mots de passe tels quels, conservez-le donc avec soin.
+- **Sauvegarder les paramètres automatiquement** : enregistre vos réglages d'elle-même à l'intervalle et dans le dossier définis ; les sauvegardes plus anciennes que la durée définie peuvent être supprimées. Même sauvegarde automatique désactivée, **Sauvegarder maintenant** enregistre une fois.
+- **Sauvegarder les journaux chaque jour** : regroupe les journaux de chaque jour dans un tar.xz ; définissez combien de temps les garder (jours, mois, années) et les sauvegardes plus anciennes sont supprimées automatiquement.
+- Les fichiers de sauvegarde sont **verrouillés avec DPAPI** par défaut (ils ne s'ouvrent que pour ce compte utilisateur Windows), de sorte que les mots de passe ne sortent pas en clair. Pour une sauvegarde à utiliser sur un autre PC, activez l'interrupteur **Restaurable sur d'autres PC**. Le fichier contient alors les mots de passe tels quels, conservez-le donc avec soin.
 - Si vous restaurez sur un autre PC, les mots de passe sont rechiffrés sur ce PC.
 
 ## Mises à jour

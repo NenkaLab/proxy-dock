@@ -119,7 +119,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 - **Seitennamen erkennen** (Sniffing): liest den Seitennamen am Anfang jeder Verbindung (TLS, HTTP, QUIC), damit Domainregeln und erlaubte Domains auch für Apps gelten, die sich per IP-Adresse verbinden. TUN-Karten tun das immer.
 - **PAC-Datei-Port** (HTTP-, SOCKS5 + HTTP- und SOCKS5-Karten): Solange die Karte läuft, liefert `http://<Kartenadresse>:<Port>/proxy.pac` eine Proxy-Autokonfiguration. Browser, Windows oder Handy auf „automatischer Proxy“ mit dieser Adresse stellen; lokale Adressen gehen direkt. „PAC-Dateiadresse kopieren“ steht im Kartenmenü.
 - **Adresse · Port**: `127.0.0.1` = nur dieser PC, `0.0.0.0` = auch andere PCs. **Verfügbarkeit prüfen** zeigt, ob der Port frei ist.
-- **Lokale Einstellungen (Überschreibungen)**: erlaubte Domains, privates Netz blockieren, Leerlauf-Zeitlimit, Verbindungen protokollieren, Details zum Verbindungsende protokollieren, DNS-Server, DNS über den Ausgang. Wenn du „Global verwenden“ abwählst, hat nur diese Karte einen eigenen Wert. Die Vorgaben stammen aus den Proxy-Standards in den **Einstellungen**.
+- **Lokale Einstellungen (Überschreibungen)**: erlaubte Domains, privates Netz blockieren, Leerlauf-Zeitlimit, Verbindungen protokollieren, Details zum Verbindungsende protokollieren, DNS-Server, DNS über den Ausgang. Wenn du „Global verwenden“ abwählst, hat nur diese Karte einen eigenen Wert. Die Vorgaben stammen aus **Einstellungen > Proxy**.
 - **TUN** braucht Administratorrechte: eine UAC-Abfrage unter Windows, ein Passwort unter macOS und Linux. **Strict Route** stoppt auch Verkehr, der das TUN umgehen will, kann aber unter Windows IPv6 stören; schalte es nur bei Bedarf ein. **Fake-IP-DNS** gibt Apps Platzhalteradressen (198.18.x.x) und löst den echten Namen dort auf, wo der Verkehr hinausgeht, damit keine Namen durchsickern.
 
 ## Ausgangs-Blöcke
@@ -232,7 +232,7 @@ Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Ne
 
 - **In Datei speichern** beginnt alle 2 MB eine neue Datei und behält 3 Sicherungen. **Adressen in gespeicherten Protokollen verbergen** lässt vom Anfang öffentlicher IPs und statt Seitennamen einen kurzen Code übrig (dieselbe Seite bekommt immer denselben Code). Der Bildschirm zeigt weiterhin alles.
 - Das **Ereignisprotokoll** ist immer an. Es hält nur Fehler-, Warn-, Einstellungs- und Infozeilen in einer Datei pro Tag (`events-JJJJ-MM-TT.log`) 7 Tage lang: warum eine Karte stoppte oder neu startete, automatische Neustarts und Zustandsänderungen der Direktleitung-VMs.
-- Protokollordner öffnen, die Größe gespeicherter Protokolle und [Protokolldateien löschen] findest du unter **Einstellungen > Protokolle**. Die tägliche Protokollsicherung steht im Tab **Einstellungen und Backup**.
+- Protokollordner öffnen, die Größe gespeicherter Protokolle und [Protokolldateien löschen] findest du zusammen mit der täglichen Protokollsicherung unter **Einstellungen > Logs und Sicherung**.
 
 ## Statistik
 
@@ -258,7 +258,7 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 **Geschwindigkeit testen (Download und Upload)** (Rechtsklickmenü eines Ausgangs) öffnet den Geschwindigkeits-Reiter des Netzwerktests und startet die Messung dieses Ausgangs. Das Ergebnis erscheint im Reiter, das Abzeichen des Blocks zeigt `↓ 85 ↑ 20 Mbps`. Es läuft immer nur eine Messung.
 
-- **Abonnement für andere Geräte** (Einstellungen → Proxy-Standards): Handys und andere PCs im Netz fügen eine Adresse als Abonnement hinzu und erhalten die laufenden Serverkarten, die sie erreichen (Shadowsocks, Hysteria2, SOCKS5, HTTP), als Freigabelinks oder mit `/clash` am Ende als Clash-Datei. Die Adresse geheim halten: sie enthält die Passwörter.
+- **Abonnement für andere Geräte** (Einstellungen → Fernzugriff): Handys und andere PCs im Netz fügen eine Adresse als Abonnement hinzu und erhalten die laufenden Serverkarten, die sie erreichen (Shadowsocks, Hysteria2, SOCKS5, HTTP), als Freigabelinks oder mit `/clash` am Ende als Clash-Datei. Die Adresse geheim halten: sie enthält die Passwörter.
 
 - **Verbrauch über die Zeit** (Statistik): neben der Live-Minute zeigt der Graph die letzte Stunde, den letzten Tag oder 30 Tage sowie die Summen für heute und diesen Monat; sie bleiben über Neustarts erhalten (`usage.json`). Eine Karte kann ein **Monatslimit** (GB, im Editor) haben: beim Erreichen wird benachrichtigt oder benachrichtigt und die Karte gestoppt.
 
@@ -278,24 +278,22 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 - **Server-Karten für andere Geräte**: VLESS (TLS oder REALITY, Vision-Flow), VMess, Trojan, TUIC und AnyTLS als Eingänge. Eine neue Karte erhält sofort UUID / Passwort (bei REALITY auch Schlüsselpaar und Short ID); bei TLS wird ein selbstsigniertes Zertifikat erzeugt, wenn keines angegeben ist. QR-Code, „Adresse kopieren“ und das Abo für andere Geräte liefern den passenden Freigabelink.
 
-- **Web-Dashboard** (Einstellungen → Proxy-Standards): eine Seite für den Browser eines Handys im selben Netz unter einer geheimen Adresse (Kopieren oder QR-Code). Sie zeigt Karten, IF-Schalter, handgewählte Gruppen und Profile und ändert sie (Start / Stopp, an / aus, Mitglied, Profil, ProxyDocks eigener Schalter). Wer die Adresse kennt, kann sie nutzen: geheim halten. Auch die Adresse, auf der es lauscht, ist einstellbar: 0.0.0.0 für alle Netzwerke, 127.0.0.1 nur für diesen PC oder eine Adresse dieses PCs. Der Port hat eine eigene Zeile: **Automatisch** wählt einen freien Port, den keine Karte nutzt, und behält ihn, solange er frei ist; ohne Automatisch ist der Port für das Dashboard reserviert, und Speichern wird abgelehnt, solange eine Karte darauf lauscht.
+- **Web-Dashboard** (Einstellungen → Fernzugriff): eine Seite für den Browser eines Handys im selben Netz unter einer geheimen Adresse (Kopieren oder QR-Code). Sie zeigt Karten, IF-Schalter, handgewählte Gruppen und Profile und ändert sie (Start / Stopp, an / aus, Mitglied, Profil, ProxyDocks eigener Schalter). Wer die Adresse kennt, kann sie nutzen: geheim halten. Auch die Adresse, auf der es lauscht, ist einstellbar: 0.0.0.0 für alle Netzwerke, 127.0.0.1 nur für diesen PC oder eine Adresse dieses PCs. Der Port hat eine eigene Zeile: **Automatisch** wählt einen freien Port, den keine Karte nutzt, und behält ihn, solange er frei ist; ohne Automatisch ist der Port für das Dashboard reserviert, und Speichern wird abgelehnt, solange eine Karte darauf lauscht.
 - **Dashboard: mehr Steuerung, HTTPS und Anmeldung.** Tabs: Start (Karten mit Geschwindigkeit und Verbindungen, Schalter, Gruppen, Profile; der Stift bearbeitet Name, Port und „Mit ProxyDock starten“ einer Karte), Aktionen (alle starten / stoppen, alle Verbindungen schließen, Verbindungs- und Geschwindigkeitstests laufender Karten, Geschwindigkeitstest und Ausgangs-IP von Ausgangsblöcken, Ergebnisse), Protokoll (die letzten 100 Zeilen) und Einstellungen (Ausgangsüberwachung, Abonnement, Routinen an / aus, als Profil speichern). **HTTPS**: Aus, Selbstsigniert (Namen und Tage nach Wahl; Browser warnen, bis Sie ihm vertrauen), Zertifikatsdateien (PEM-Zertifikat mit Kette und Schlüssel; **Zertifikat lesen** zeigt Aussteller, Namen und Daten) oder Let's Encrypt (eine Domain, die auf diesen PC zeigt; Prüfung per HTTP auf Port 80 oder per DNS mit einem verschlüsselt gespeicherten Cloudflare-API-Token; Testdienst, automatische Erneuerung, **Zertifikat jetzt holen**). Zuerst TLS 1.3, für ältere Clients 1.2, HTTP/2 wenn angeboten, HTTP/3 mit vertrauenswürdigem Zertifikat. Mit HTTPS werden Browser, die es können, dorthin geschickt; nur andere Clients bekommen HTTP. **Anmeldung** verlangt ein Passwort (nur als Hash gespeichert) oder eine von ProxyDock erstellte Schlüsseldatei; sie gilt bis zum Schließen des Tabs oder mit **Dieses Gerät merken** per Cookie für die eingestellten Tage. **Alle Geräte abmelden** beendet alle. Ist die Adresse durchgesickert, erstellt **Neue Adresse** sofort eine neue: die alte funktioniert nicht mehr und alle melden sich neu an (das Abonnement hat denselben Knopf). Die Seite spricht die Sprache des Geräts, auf dem sie geöffnet wird; im Tab Einstellungen der Seite lässt sich eine andere wählen (in diesem Browser gespeichert).
 
 **Ausgangs-IP und DNS prüfen** (Menü eines Ausgangs) zeigt die Adresse, die Seiten über diesen Ausgang sehen, mit Land und Netz, und die DNS-Server, die dafür Namen nachschlagen (über den Dienst bash.ws). Liegen die DNS-Server in einem anderen Land, erscheint eine Warnung.
 
-**Ausgänge überwachen** (Einstellungen > Proxy-Standards) misst alle paar Minuten die Ausgänge laufender Karten. Scheitert einer zweimal hintereinander, melden das eine Benachrichtigung und eine Logzeile, ebenso wenn er wieder antwortet.
+**Ausgänge überwachen** (Einstellungen > Proxy) misst alle paar Minuten die Ausgänge laufender Karten. Scheitert einer zweimal hintereinander, melden das eine Benachrichtigung und eine Logzeile, ebenso wenn er wieder antwortet.
 
 # Einstellungen und Backup
 
 ## Die Einstellungsseite
 
-Die Einstellungen sind eine Liste von Kategorien: Proxy-Standards / System / Anzeige / Engine / Protokolle / Backup / Updates / Direktleitung. Darunter folgen Anleitung (diese Hilfe), Info und Lizenzen. Änderst du etwas, erscheint unten eine Übernehmen-Leiste: [Übernehmen] oder Strg+S speichert, Abbrechen macht rückgängig. Versuchst du ohne Übernehmen auf eine andere Seite zu wechseln, wackelt die Leiste, wird rot, und die Seite bleibt.
+Die Einstellungen sind eine Liste von Kategorien: Allgemein / System und Start / Proxy / Fernzugriff / Proxy-Engine / Logs und Sicherung / Updates / Direktleitung. Darunter folgen Anleitung (diese Hilfe), Info und Lizenzen. Eine Funktion, die als Ganzes ein- und ausgeschaltet wird (Ausgänge überwachen, Web-Dashboard, Anmeldung, Abonnement, automatische Sicherungen), ist eine Karte mit ihrem Schalter oben; ihre Einstellungen erscheinen darunter nur, solange sie an ist. Selten geänderte Einstellungen sind unter **Erweitert** eingeklappt; das öffnet sich von selbst, wenn eine davon nicht auf ihrem Standard steht. Änderst du etwas, erscheint unten eine Übernehmen-Leiste: [Übernehmen] oder Strg+S speichert, Abbrechen macht rückgängig. Versuchst du ohne Übernehmen auf eine andere Seite zu wechseln, wackelt die Leiste, wird rot, und die Seite bleibt.
 
-## Proxy-Standards
+## Allgemein
 
-- **Erlaubte Domains** (`*` = alle, `*.example.com` = inklusive Subdomains), **privates Netz blockieren** (private IPs, localhost) und **Leerlauf-Zeitlimit**.
-- **Verbindungen protokollieren**, **Details zum Verbindungsende protokollieren**, **DNS-Server** (mehrere durch Komma getrennt) und **DNS über den Ausgang**.
-- Jede Karte kann sie mit ihren lokalen Einstellungen im Editor überschreiben.
+Sprache (8), **Fachbegriffe** (Netzwerkwörter wie Inbound, Outbound und Router so, wie Werkzeuge und Dokumentationen sie schreiben, statt einfacher Wörter), Design (System / hell / dunkel), Designfarbe (App-Standard / Systemakzent / Vorgabe / eigene), Textgröße, App-Skalierung und was die X-Schaltfläche tut. Unter **Erweitert**: Protokoll-Textgröße und Flussflossen. Fenstertransparenz sowie UI- und Protokollschrift liegen in einer eigenen eingeklappten Karte.
 
 ## System
 
@@ -305,23 +303,28 @@ Die Einstellungen sind eine Liste von Kategorien: Proxy-Standards / System / Anz
 - **Befehlszeile**: `proxydock-ctl` (neben ProxyDock) steuert die laufende App aus einem Terminal oder Skript: `proxydock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Namen ohne Rücksicht auf Groß-/Kleinschreibung. Exit-Code 0 = erledigt, 1 = nicht erledigt, 3 = ProxyDock läuft nicht.
 - **Windows-Firewall**, Zugriff von außen blockieren: Schaltet eine Regel ein oder aus, die Verbindungen anderer PCs zu ProxyDock, sing-box und Hysteria blockiert (UAC). Derselbe PC (127.0.0.1) funktioniert weiter.
 
-## Anzeige
+## Proxy
 
-Sprache (8), **Fachbegriffe** (Netzwerkwörter wie Inbound, Outbound und Router so, wie Werkzeuge und Dokumentationen sie schreiben, statt einfacher Wörter), Design (System / hell / dunkel), Designfarbe (App-Standard / Systemakzent / Vorgabe / eigene), App-Skalierung, Textgröße, UI-Schrift und Protokollschrift.
+- **Erlaubte Domains** (`*` = alle, `*.example.com` = inklusive Subdomains), **privates Netz blockieren** (private IPs, localhost) und **Leerlauf-Zeitlimit**. Unter **Erweitert**: **Verbindungen protokollieren** und **Details zum Verbindungsende protokollieren**.
+- **DNS-Server** (mehrere durch Komma getrennt) und **DNS über den Ausgang**.
+- Jede Karte kann sie mit ihren lokalen Einstellungen im Editor überschreiben.
+- **Ausgänge überwachen**, mit den Minuten zwischen den Prüfungen.
+
+## Fernzugriff
+
+**Web-Dashboard** (Port, Adresse, auf der es lauscht, seine Adresse, HTTPS), **Anmeldung** und **Abonnement für andere Geräte**, jeweils eine eigene Karte. Was sie tun, steht oben unter **Latenz**.
 
 ## Engine
 
 Zeigt die Version des mitgelieferten sing-box. **Neuestes sing-box verwenden** (experimentell) lädt die neueste Version im Hintergrund herunter.
 
-## Protokolle
+## Logs und Sicherung
 
-Protokoll-Textgröße, in Datei speichern, Adressen in gespeicherten Protokollen verbergen, die Größe gespeicherter Protokolle und deren Löschen sowie das Öffnen des Protokollordners. Du kannst die Protokolle **einmal täglich als tar.xz sichern** lassen; lege fest, wie lange sie aufbewahrt werden (Tage, Monate, Jahre), und ältere Sicherungen werden automatisch gelöscht.
-
-## Backup
-
+- **Protokolle**: in Datei speichern, der Protokollordner, Adressen in gespeicherten Protokollen verbergen, die Größe gespeicherter Protokolle und deren Löschen sowie **Jetzt sichern** mit dem Zeitpunkt der letzten Protokollsicherung.
 - **Manuelles Backup**: Speichert alle Blöcke, Karten und Einstellungen in einer Datei (JSON); [Öffnen] stellt sie wieder her. Das Wiederherstellen fragt vorher nach, und mit Strg+Z kommen die Blöcke zurück. Eine Datei, die keine ProxyDock-Einstellungsdatei ist, ergibt „Keine ProxyDock-Einstellungsdatei“ und ändert nichts.
-- **Automatisches Backup**: Speichert deine Einstellungen im festgelegten Intervall selbst.
-- Backup-Dateien sind standardmäßig **mit DPAPI gesperrt** (sie öffnen sich nur für dieses Windows-Benutzerkonto), sodass Passwörter nicht im Klartext hinausgehen. Für ein Backup, das du auf einem anderen PC nutzen willst, schalte den Schalter **Klartext** ein. Die Datei enthält dann die Passwörter unverändert, bewahre sie also sorgfältig auf.
+- **Einstellungen automatisch sichern**: speichert deine Einstellungen selbst im festgelegten Intervall im festgelegten Ordner; ältere Sicherungen als der festgelegte Zeitraum können gelöscht werden. Auch bei ausgeschalteter automatischer Sicherung speichert **Jetzt sichern** einmal.
+- **Logs täglich sichern**: packt die Protokolle jedes Tages in ein tar.xz; lege fest, wie lange sie aufbewahrt werden (Tage, Monate, Jahre), und ältere Sicherungen werden automatisch gelöscht.
+- Backup-Dateien sind standardmäßig **mit DPAPI gesperrt** (sie öffnen sich nur für dieses Windows-Benutzerkonto), sodass Passwörter nicht im Klartext hinausgehen. Für ein Backup, das du auf einem anderen PC nutzen willst, schalte den Schalter **Auf anderen PCs wiederherstellbar** ein. Die Datei enthält dann die Passwörter unverändert, bewahre sie also sorgfältig auf.
 - Stellst du auf einem anderen PC wieder her, werden die Passwörter auf diesem PC neu verschlüsselt.
 
 ## Updates

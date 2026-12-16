@@ -119,7 +119,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 - **Detectar nombres de sitio** (sniffing): lee el nombre del sitio al inicio de cada conexión (TLS, HTTP, QUIC) para que las reglas de dominio y los dominios permitidos también funcionen con las apps que se conectan por dirección IP. Las tarjetas TUN siempre lo hacen.
 - **Puerto del archivo PAC** (tarjetas HTTP, SOCKS5 + HTTP y SOCKS5): mientras la tarjeta funciona, `http://<dirección de la tarjeta>:<puerto>/proxy.pac` sirve un archivo de configuración automática de proxy. Configura un navegador, Windows o un teléfono con «proxy automático» y esa dirección; las direcciones locales van directas. «Copiar dirección del archivo PAC» está en el menú de la tarjeta.
 - **Dirección · puerto**: `127.0.0.1` es solo este PC, `0.0.0.0` admite otros PC. **Comprobar disponibilidad** dice si el puerto está libre.
-- **Ajustes locales (sobrescrituras)**: dominios permitidos, bloquear red privada, tiempo de inactividad, registrar conexiones, registrar detalles de cierre, servidor DNS, DNS por la salida. Desmarca «Usar global» para dar solo a esta tarjeta su propio valor. Los valores por defecto vienen de los ajustes predeterminados de proxy en **Ajustes**.
+- **Ajustes locales (sobrescrituras)**: dominios permitidos, bloquear red privada, tiempo de inactividad, registrar conexiones, registrar detalles de cierre, servidor DNS, DNS por la salida. Desmarca «Usar global» para dar solo a esta tarjeta su propio valor. Los valores por defecto vienen de **Ajustes > Proxy**.
 - **TUN** necesita derechos de administrador: un aviso UAC en Windows, una contraseña en macOS y Linux. **Strict route** también detiene el tráfico que intenta rodear el TUN, pero puede romper IPv6 en Windows, así que actívalo solo si hace falta. **DNS Fake-IP** da a las aplicaciones direcciones ficticias (198.18.x.x) y resuelve el nombre real donde sale el tráfico, para que no se filtren nombres.
 
 ## Bloques de salida
@@ -232,7 +232,7 @@ Los campos del editor que necesitan el motor sing-box incluido lo indican: elegi
 
 - **Guardar en archivo** empieza un archivo nuevo cada 2 MB y conserva 3 copias. **Ocultar direcciones en los registros guardados** deja la primera parte de las IP públicas y un código corto en lugar de los nombres de sitio (el mismo sitio recibe siempre el mismo código). La pantalla sigue mostrándolo todo.
 - El **registro de eventos** está siempre activo. Guarda solo líneas de error, aviso, ajustes e información en un archivo por día (`events-AAAA-MM-DD.log`) durante 7 días: por qué una tarjeta se detuvo o reinició, reinicios automáticos y cambios de estado de las máquinas virtuales de Línea directa.
-- Abrir la carpeta de registros, el tamaño de los registros guardados y [Eliminar archivos de registro] están en **Ajustes > Registros**. La copia diaria de registros se explica en la pestaña **Ajustes y copia de seguridad**.
+- Abrir la carpeta de registros, el tamaño de los registros guardados y [Eliminar archivos de registro] están, junto con la copia diaria de registros, en **Ajustes > Registros y copia de seguridad**.
 
 ## Estadísticas
 
@@ -258,7 +258,7 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 **Probar velocidad (bajada y subida)** (menú contextual de una salida) abre la pestaña de velocidad de la prueba de red y empieza a medir esa salida. El resultado aparece en la pestaña y la insignia del bloque muestra `↓ 85 ↑ 20 Mbps`. Solo se mide una a la vez.
 
-- **Suscripción para otros dispositivos** (Ajustes → Valores predeterminados): los teléfonos y otros PC de la red añaden una dirección como suscripción y reciben las tarjetas servidor en ejecución que pueden alcanzar (Shadowsocks, Hysteria2, SOCKS5, HTTP), como enlaces para compartir o, con `/clash` al final, como archivo Clash. Mantén la dirección privada: incluye las contraseñas.
+- **Suscripción para otros dispositivos** (Ajustes → Acceso remoto): los teléfonos y otros PC de la red añaden una dirección como suscripción y reciben las tarjetas servidor en ejecución que pueden alcanzar (Shadowsocks, Hysteria2, SOCKS5, HTTP), como enlaces para compartir o, con `/clash` al final, como archivo Clash. Mantén la dirección privada: incluye las contraseñas.
 
 - **Consumo en el tiempo** (Estadísticas): además del minuto en vivo, el gráfico muestra la última hora, el último día o 30 días, y los totales de hoy y del mes; se conservan entre reinicios (`usage.json`). Una tarjeta puede tener un **límite mensual** (GB, en su editor): al alcanzarlo avisa, o avisa y detiene la tarjeta.
 
@@ -278,24 +278,22 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Tarjetas de servidor para otros dispositivos**: entradas VLESS (TLS o REALITY, flow Vision), VMess, Trojan, TUIC y AnyTLS. Una tarjeta nueva recibe al momento un UUID / contraseña (y, con REALITY, un par de claves y un Short ID); con TLS se crea un certificado autofirmado si no se indica uno. El QR de la tarjeta, «Copiar dirección» y la suscripción para otros dispositivos dan el enlace para compartir correspondiente.
 
-- **Panel web** (Ajustes → Valores predeterminados): una página para el navegador de un móvil en la misma red, en una dirección secreta (Copiar o código QR). Muestra y cambia las tarjetas, los interruptores IF, los grupos elegidos a mano y los perfiles (iniciar / detener, activar / desactivar, miembro, perfil, el interruptor general de ProxyDock). Cualquiera con la dirección puede usarla: manténgala privada. La dirección en la que escucha también se ajusta: 0.0.0.0 para todas las redes, 127.0.0.1 solo para este PC, o una dirección de este PC. El puerto tiene su propia fila: **Automático** elige un puerto libre que ninguna tarjeta use y lo mantiene mientras siga libre; sin Automático, el puerto queda reservado para el panel y no se guarda mientras una tarjeta escuche en él.
+- **Panel web** (Ajustes → Acceso remoto): una página para el navegador de un móvil en la misma red, en una dirección secreta (Copiar o código QR). Muestra y cambia las tarjetas, los interruptores IF, los grupos elegidos a mano y los perfiles (iniciar / detener, activar / desactivar, miembro, perfil, el interruptor general de ProxyDock). Cualquiera con la dirección puede usarla: manténgala privada. La dirección en la que escucha también se ajusta: 0.0.0.0 para todas las redes, 127.0.0.1 solo para este PC, o una dirección de este PC. El puerto tiene su propia fila: **Automático** elige un puerto libre que ninguna tarjeta use y lo mantiene mientras siga libre; sin Automático, el puerto queda reservado para el panel y no se guarda mientras una tarjeta escuche en él.
 - **Panel: más controles, HTTPS e inicio de sesión.** Pestañas: Inicio (tarjetas con velocidad y conexiones, interruptores, grupos, perfiles; el lápiz edita el nombre, el puerto y «Iniciar con ProxyDock» de una tarjeta), Acciones (iniciar / detener todo, cerrar todas las conexiones, pruebas de conexión y velocidad de tarjetas en marcha, prueba de velocidad e IP de salida de bloques de salida, resultados), Registro (las últimas 100 líneas) y Ajustes (vigilancia de salidas, suscripción, rutinas sí / no, guardar como perfil). **HTTPS**: Desactivado, Autofirmado (nombres y días a elegir; los navegadores avisan hasta que confíes en él), Archivos de certificado (certificado PEM con su cadena y clave; **Leer certificado** muestra emisor, nombres y fechas) o Let's Encrypt (un dominio que apunte a este PC; comprobación por HTTP en el puerto 80 o por DNS con un token de la API de Cloudflare guardado cifrado; servicio de pruebas, renovación automática, **Obtener certificado ahora**). Primero TLS 1.3, 1.2 para clientes antiguos, HTTP/2 si el navegador lo ofrece y HTTP/3 con un certificado de confianza. Con HTTPS, los navegadores que pueden usarlo se envían allí; solo los demás reciben HTTP. El **inicio de sesión** pide una contraseña (guardada solo como hash) o un archivo de clave creado por ProxyDock; dura hasta cerrar la pestaña o, con **Recordar este dispositivo**, una cookie durante los días elegidos. **Cerrar sesión en todos los dispositivos** los termina todos. Si la dirección se filtró, **Nueva dirección** crea otra al instante: la anterior deja de funcionar y todos vuelven a iniciar sesión (la suscripción tiene el mismo botón). La página usa el idioma del dispositivo en que se abre; en su pestaña Ajustes se puede elegir otro, que se guarda en ese navegador.
 
 **Comprobar IP y DNS de la salida** (menú de una salida) muestra la dirección que ven los sitios a través de esa salida, con su país y red, y los servidores DNS que resuelven los nombres para ella (con el servicio bash.ws). Aparece un aviso si los servidores DNS están en otro país.
 
-**Vigilar salidas** (Ajustes > Valores predeterminados) mide cada pocos minutos las salidas de las tarjetas en marcha. Cuando una falla dos veces seguidas, lo indican una notificación y una línea del registro, y también cuando vuelve a responder.
+**Vigilar salidas** (Ajustes > Proxy) mide cada pocos minutos las salidas de las tarjetas en marcha. Cuando una falla dos veces seguidas, lo indican una notificación y una línea del registro, y también cuando vuelve a responder.
 
 # Ajustes y copia de seguridad
 
 ## La página de ajustes
 
-Ajustes es una lista de categorías: Valores predeterminados de proxy / Sistema / Pantalla / Motor / Registros / Copia de seguridad / Actualizaciones / Línea directa. Debajo están Cómo usar (esta ayuda), Acerca de y Licencias. Al cambiar algo aparece abajo una barra de aplicar: [Aplicar] o Ctrl+S guarda, cancelar revierte. Si intentas ir a otra página sin aplicar, la barra tiembla, se pone roja y la página se queda.
+Ajustes es una lista de categorías: General / Sistema e inicio / Proxy / Acceso remoto / Motor de proxy / Registros y copia de seguridad / Actualizaciones / Línea directa. Debajo están Cómo usar (esta ayuda), Acerca de y Licencias. Una función que se activa y desactiva entera (vigilar salidas, panel web, inicio de sesión, suscripción, copias automáticas) es una tarjeta con su interruptor arriba; sus ajustes aparecen debajo solo mientras está activada. Los ajustes que casi nadie cambia están plegados en **Avanzado**, que se abre solo cuando alguno no tiene su valor predeterminado. Al cambiar algo aparece abajo una barra de aplicar: [Aplicar] o Ctrl+S guarda, cancelar revierte. Si intentas ir a otra página sin aplicar, la barra tiembla, se pone roja y la página se queda.
 
-## Valores predeterminados de proxy
+## General
 
-- **Dominios permitidos** (`*` = todos, `*.example.com` = incluidos subdominios), **bloquear red privada** (IP privadas, localhost) y **tiempo de inactividad**.
-- **Registrar conexiones**, **registrar detalles de cierre**, **servidor DNS** (varios separados por comas) y **DNS por la salida**.
-- Cada tarjeta puede sobrescribirlos con sus ajustes locales en el editor.
+Idioma (8), **Términos técnicos** (palabras de red como inbound, outbound y router tal como las escriben las herramientas y la documentación, en lugar de palabras sencillas), tema (sistema / claro / oscuro), color del tema (predeterminado de la aplicación / acento del sistema / preajuste / personalizado), tamaño del texto, escala de la aplicación y qué hace el botón X. En **Avanzado**: tamaño del texto del registro y aletas de flujo. La transparencia de la ventana y las fuentes de la interfaz y del registro están en una tarjeta plegada aparte.
 
 ## Sistema
 
@@ -305,23 +303,28 @@ Ajustes es una lista de categorías: Valores predeterminados de proxy / Sistema 
 - **Línea de comandos**: `proxydock-ctl` (junto a ProxyDock) controla la app en ejecución desde una terminal o un script: `proxydock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Los nombres no distinguen mayúsculas. Código de salida 0 = hecho, 1 = no hecho, 3 = ProxyDock no está en ejecución.
 - **Cortafuegos de Windows**, bloquear acceso externo: activa o desactiva una regla que bloquea las conexiones de otros PC hacia ProxyDock, sing-box y Hysteria (UAC). El mismo PC (127.0.0.1) sigue funcionando.
 
-## Pantalla
+## Proxy
 
-Idioma (8), **Términos técnicos** (palabras de red como inbound, outbound y router tal como las escriben las herramientas y la documentación, en lugar de palabras sencillas), tema (sistema / claro / oscuro), color del tema (predeterminado de la aplicación / acento del sistema / preajuste / personalizado), escala de la aplicación, tamaño del texto, fuente de la interfaz y fuente del registro.
+- **Dominios permitidos** (`*` = todos, `*.example.com` = incluidos subdominios), **bloquear red privada** (IP privadas, localhost) y **tiempo de inactividad**. En **Avanzado**: **registrar conexiones** y **registrar detalles de cierre**.
+- **Servidor DNS** (varios separados por comas) y **DNS por la salida**.
+- Cada tarjeta puede sobrescribirlos con sus ajustes locales en el editor.
+- **Vigilar salidas**, con los minutos entre comprobaciones.
+
+## Acceso remoto
+
+El **panel web** (puerto, dirección en la que escucha, su dirección, HTTPS), el **inicio de sesión** y la **suscripción para otros dispositivos**, cada uno en su tarjeta. Lo que hace cada uno se explica arriba en **Latencia**.
 
 ## Motor
 
 Muestra la versión del sing-box incluido. **Usar el último sing-box** (experimental) descarga la versión más reciente en segundo plano.
 
-## Registros
+## Registros y copia de seguridad
 
-Tamaño del texto del registro, guardar en archivo, ocultar direcciones en los registros guardados, el tamaño de los registros guardados y su borrado, y abrir la carpeta de registros. Puedes hacer que los registros se **copien una vez al día como tar.xz**; define cuánto tiempo se conservan (días, meses, años) y las copias más antiguas se borran automáticamente.
-
-## Copia de seguridad
-
+- **Registros**: guardar en archivo, la carpeta de registros, ocultar direcciones en los registros guardados, el tamaño de los registros guardados y su borrado, y **Hacer copia ahora** con la hora de la última copia de registros.
 - **Copia manual**: guarda todos los bloques, tarjetas y ajustes en un archivo (JSON); [Abrir] lo restaura. Restaurar pregunta antes, y Ctrl+Z devuelve los bloques. Un archivo que no sea de ajustes de ProxyDock da «No es un archivo de ajustes de ProxyDock» y no cambia nada.
-- **Copia automática**: guarda tus ajustes por sí sola en el intervalo que definas.
-- Los archivos de copia están **bloqueados con DPAPI** por defecto (solo se abren para esta cuenta de usuario de Windows), así que las contraseñas no salen en texto plano. Para una copia que quieras usar en otro PC, activa el interruptor de **texto plano**. Entonces el archivo contiene las contraseñas tal cual, así que guárdalo con cuidado.
+- **Guardar la configuración automáticamente**: guarda tus ajustes por sí sola en el intervalo y la carpeta que definas; las copias más antiguas que el periodo definido se pueden borrar. Aunque la copia automática esté desactivada, **Hacer copia ahora** guarda una vez.
+- **Guardar los registros cada día**: empaqueta los registros de cada día en un tar.xz; define cuánto tiempo se conservan (días, meses, años) y las copias más antiguas se borran automáticamente.
+- Los archivos de copia están **bloqueados con DPAPI** por defecto (solo se abren para esta cuenta de usuario de Windows), así que las contraseñas no salen en texto plano. Para una copia que quieras usar en otro PC, activa el interruptor **Restaurable en otros PC**. Entonces el archivo contiene las contraseñas tal cual, así que guárdalo con cuidado.
 - Si restauras en otro PC, las contraseñas se vuelven a cifrar en ese PC.
 
 ## Actualizaciones

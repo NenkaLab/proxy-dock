@@ -119,7 +119,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 - **Detect site names** (sniffing): reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address. TUN cards always do this.
 - **PAC file port** (HTTP, SOCKS5 + HTTP and SOCKS5 cards): while the card runs, `http://<card address>:<port>/proxy.pac` serves a proxy auto-config file. Set a browser, Windows or a phone to "automatic proxy" with that address; local addresses go direct. "Copy PAC file address" is on the card's menu.
 - **Address · port**: `127.0.0.1` is this PC only, `0.0.0.0` lets other PCs in. **Check availability** tells you whether the port is free.
-- **Local settings (overrides)**: allowed domains, block private network, idle timeout, log connections, log close details, DNS server, DNS through the outbound. Uncheck "Use global" to give only this card its own value. The defaults come from the proxy defaults in **Settings**.
+- **Local settings (overrides)**: allowed domains, block private network, idle timeout, log connections, log close details, DNS server, DNS through the outbound. Uncheck "Use global" to give only this card its own value. The defaults come from **Settings > Proxy**.
 - **TUN** needs administrator rights: a UAC prompt on Windows, a password on macOS and Linux. **Strict route** also stops traffic that tries to go around the TUN, but it can break IPv6 on Windows, so turn it on only if needed. **Fake-IP DNS** hands apps placeholder addresses (198.18.x.x) and looks the real name up where the traffic leaves, so names do not leak.
 
 ## Outbound blocks
@@ -232,7 +232,7 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 
 - **Save to file** starts a new file every 2 MB and keeps 3 backups. **Hide addresses in saved logs** leaves the first part of public IPs and a short code instead of site names (the same site always gets the same code). The screen still shows everything.
 - The **event log** is always on. It keeps only error, warning, settings and info lines in one file a day (`events-YYYY-MM-DD.log`) for 7 days: why a card stopped or restarted, automatic restarts and Direct line VM state changes.
-- Opening the log folder, the saved log size and [Delete log files] are in **Settings > Logs**. The daily log backup is covered in the **Settings and backup** tab.
+- Opening the log folder, the saved log size and [Delete log files] are in **Settings > Logs and backup**, with the daily log backup.
 
 ## Statistics
 
@@ -258,7 +258,7 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 **Test speed (download and upload)** (an exit's right-click menu) opens the network test's speed tab and starts measuring that exit. The result shows in the tab and the block's badge shows `↓ 85 ↑ 20 Mbps`. One test runs at a time.
 
-- **Subscription for other devices** (Settings → Proxy defaults): phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (Shadowsocks, Hysteria2, SOCKS5, HTTP), as share links or, with `/clash` at the end, a Clash file. Keep the address private: it carries the passwords.
+- **Subscription for other devices** (Settings → Remote access): phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (Shadowsocks, Hysteria2, SOCKS5, HTTP), as share links or, with `/clash` at the end, a Clash file. Keep the address private: it carries the passwords.
 
 - **Usage over time** (Statistics): besides the live minute, the graph shows the last hour, day or 30 days, and the totals for today and this month; they are kept across restarts (`usage.json`). A card can have a **monthly limit** (GB, in its editor): reaching it notifies you, or notifies and stops the card.
 
@@ -278,24 +278,22 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Server cards for other devices**: VLESS (TLS or REALITY, Vision flow), VMess, Trojan, TUIC and AnyTLS inbounds. A new card gets a UUID / password (and a REALITY key pair and short ID) at once; with TLS a self-signed certificate is made unless you give one. The card's QR, "Copy address" and the subscription for other devices hand out the matching share link.
 
-- **Web dashboard** (Settings → Proxy defaults): a page for a phone's browser on the same network, at a secret address (Copy or QR code). It shows the cards, IF switches, hand-picked groups and profiles and changes them (start / stop, on / off, member, profile, ProxyDock's own switch). Anyone with the address can use it: keep it private. The address it listens on is a setting too: 0.0.0.0 for every network, 127.0.0.1 for this PC only, or one of this PC's addresses. The port is set in its own row: **Automatic** picks a free port no card uses and keeps it while it stays free; with Automatic off the port is kept for the dashboard, and saving refuses it while a card listens on it.
+- **Web dashboard** (Settings → Remote access): a page for a phone's browser on the same network, at a secret address (Copy or QR code). It shows the cards, IF switches, hand-picked groups and profiles and changes them (start / stop, on / off, member, profile, ProxyDock's own switch). Anyone with the address can use it: keep it private. The address it listens on is a setting too: 0.0.0.0 for every network, 127.0.0.1 for this PC only, or one of this PC's addresses. The port is set in its own row: **Automatic** picks a free port no card uses and keeps it while it stays free; with Automatic off the port is kept for the dashboard, and saving refuses it while a card listens on it.
 - **Dashboard: more controls, HTTPS and sign-in.** Its tabs: Home (cards with their speed and connections, switches, groups, profiles; the pencil edits a card's name, port and start with ProxyDock), Actions (start / stop all, close all connections, connection and speed tests of running cards, speed test and exit IP of exit blocks, the results), Log (the last 100 lines) and Settings (exit watch, subscription, routines on / off, save as profile). **HTTPS** is Off, Self-signed (the names and days you set; browsers warn until you trust it), Certificate files (PEM certificate with its chain and key; **Read certificate** shows who issued it, its names and dates) or Let's Encrypt (a domain that points at this PC; checked over HTTP on port 80, or DNS with a Cloudflare API token kept encrypted; the test service, automatic renewal some days before it runs out, **Get certificate now**). TLS 1.3 comes first, 1.2 for older clients, HTTP/2 when the browser offers it, and HTTP/3 with a certificate browsers trust. With HTTPS on, browsers that can use it are sent there; only clients that cannot get plain HTTP. **Sign-in** asks for a password (kept only as a hash) or a key file ProxyDock makes (uploaded on the sign-in page); a sign-in lasts until the tab closes, or, with **Remember this device**, keeps one cookie for the days set. **Sign out every device** ends them all. If the address got out, **New address** makes a new one at once: the old one stops working and everyone signs in again (the subscription has the same button). The page speaks the language of the device it is opened on; its Settings tab can pick another, kept in that browser.
 
 **Check exit IP and DNS** (an exit's menu) shows the address sites see through that exit, with its country and network, and the DNS servers that look names up for it (with the bash.ws service). A warning appears when the DNS servers are in another country.
 
-**Watch exits** (Settings > Proxy defaults) measures the exits of running cards every few minutes. When one fails twice in a row, a notification and a log line say so, and again when it answers.
+**Watch exits** (Settings > Proxy) measures the exits of running cards every few minutes. When one fails twice in a row, a notification and a log line say so, and again when it answers.
 
 # Settings and backup
 
 ## The settings page
 
-Settings is a list of categories: Proxy defaults / System / Display / Engine / Logs / Backup / Updates / Direct line. Below them are How to use (this help), About and Licenses. When you change something, an apply bar appears at the bottom: [Apply] or Ctrl+S saves, cancel reverts. If you try to leave for another page without applying, the bar shakes, turns red and the page stays.
+Settings is a list of categories: General / System and startup / Proxy / Remote access / Proxy engine / Logs and backup / Updates / Direct line. Below them are How to use (this help), About and Licenses. A feature that is turned on and off as a whole (exit watch, web dashboard, sign-in, subscription, automatic backups) is one card with its switch at the top; its settings appear under it only while it is on. Settings few people change are folded under **Advanced**; it opens by itself when one of them is not at its default. When you change something, an apply bar appears at the bottom: [Apply] or Ctrl+S saves, cancel reverts. If you try to leave for another page without applying, the bar shakes, turns red and the page stays.
 
-## Proxy defaults
+## General
 
-- **Allowed domains** (`*` = all, `*.example.com` = including subdomains), **block private network** (private IPs, localhost) and **idle timeout**.
-- **Log connections**, **log close details**, **DNS server** (several separated by commas) and **DNS through the outbound**.
-- Each card can override them with its local settings in the editor.
+Language (8), **Technical terms** (networking words such as inbound, outbound and router as tools and documents write them, instead of plain words), theme (system / light / dark), theme colour (app default / system accent / preset / custom), text size, app scale and what the X button does. Under **Advanced**: log text size and flow fins. Window look (transparency) and the UI and log fonts are folded in a card of their own.
 
 ## System
 
@@ -305,23 +303,28 @@ Settings is a list of categories: Proxy defaults / System / Display / Engine / L
 - **Command line**: `proxydock-ctl` (next to ProxyDock) controls the running app from a terminal or script: `proxydock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Names are matched in any case. Exit code 0 = done, 1 = not done, 3 = ProxyDock is not running.
 - **Windows firewall** block external access: turns a rule on or off that blocks connections from other PCs into ProxyDock, sing-box and Hysteria (UAC). The same PC (127.0.0.1) still works.
 
-## Display
+## Proxy
 
-Language (8), **Technical terms** (networking words such as inbound, outbound and router as tools and documents write them, instead of plain words), theme (system / light / dark), theme colour (app default / system accent / preset / custom), app scale, text size, UI font and log font.
+- **Allowed domains** (`*` = all, `*.example.com` = including subdomains), **block private network** (private IPs, localhost) and **idle timeout**. Under **Advanced**: **log connections** and **log close details**.
+- **DNS server** (several separated by commas) and **DNS through the outbound**.
+- Each card can override them with its local settings in the editor.
+- **Watch exits**, with the minutes between checks.
+
+## Remote access
+
+The **web dashboard** (port, the address it listens on, its address, HTTPS), **sign-in** and the **subscription for other devices**, each a card of its own. What each does is described under **Latency** above.
 
 ## Engine
 
 Shows the version of the bundled sing-box. **Use the latest sing-box** (experimental) downloads the newest version in the background.
 
-## Logs
+## Logs and backup
 
-Log text size, save to file, hide addresses in saved logs, the saved log size and deleting it, and opening the log folder. You can have the logs **backed up once a day as tar.xz**; set how long to keep them (days, months, years) and older backups are deleted automatically.
-
-## Backup
-
+- **Logs**: save to file, the log folder, hide addresses in saved logs, the saved log size and deleting it, and **Back up now** with the time of the last log backup.
 - **Manual backup**: saves all blocks, cards and settings to one file (JSON); [Open] restores it. Restoring asks first, and Ctrl+Z brings the blocks back. A file that is not a ProxyDock settings file gives "Not a ProxyDock settings file" and changes nothing.
-- **Automatic backup**: saves your settings by itself at the interval you set.
-- Backup files are **locked with DPAPI** by default (they open only for this Windows user account), so passwords do not leave in plain text. For a backup you want to use on another PC, turn on the **plain text** switch. The file then holds the passwords as they are, so store it carefully.
+- **Back up the settings automatically**: saves your settings by itself at the interval you set, in the folder you set; older backups can be deleted after the period you set.
+- **Back up the logs every day**: packs each day's logs into one tar.xz; set how long to keep them (days, months, years) and older backups are deleted automatically.
+- Backup files are **locked with DPAPI** by default (they open only for this Windows user account), so passwords do not leave in plain text. For a backup you want to use on another PC, turn on **Restorable on other PCs**. The file then holds the passwords as they are, so store it carefully.
 - When you restore on another PC, the passwords are encrypted again on that PC.
 
 ## Updates
