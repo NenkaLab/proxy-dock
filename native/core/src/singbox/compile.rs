@@ -1074,9 +1074,25 @@ pub fn match_fields(m: &Value) -> R<Value> {
         d.insert("port_range".into(), json!(ranges));
     }
     if opt(m, "process_name").is_some() {
-        d.insert("process_name".into(), json!(strs(m.get("process_name"))));
+        // sing-box's process_name compares the file name case-sensitively ("Chrome.exe" misses chrome.exe), so the
+        // names go as a case-blind pattern on the file's path
+        let names: Vec<String> = strs(m.get("process_name")).iter().map(|n| program_regex(n)).collect();
+        d.insert("process_path_regex".into(), json!(names));
     }
     Ok(Value::Object(d))
+}
+
+/// a program's file name as a pattern on its path (Go RE2): that file in any folder, case ignored
+fn program_regex(name: &str) -> String {
+    let mut out = String::from(r"(?i)(?:^|[\\/])");
+    for c in name.trim().chars() {
+        if r"\.+*?()|[]{}^$".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('$');
+    out
 }
 
 /// conditions of every router rule on the way (all must match)
@@ -1851,6 +1867,26 @@ mod shadowtls_and_hysteria1_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn programs_match_case_blind() {
+        // sing-box compares process_name case-sensitively: the names go as patterns on the path instead
+        let d = match_fields(&json!({"process_name": ["Chrome.exe", "notepad++.exe"]})).unwrap();
+        assert!(d.get("process_name").is_none());
+        assert_eq!(
+            d["process_path_regex"],
+            json!([r"(?i)(?:^|[\\/])Chrome\.exe$", r"(?i)(?:^|[\\/])notepad\+\+\.exe$"])
+        );
+        let re = |n: &str| regex_lite::Regex::new(&program_regex(n)).unwrap();
+        let chrome = re("Chrome.exe");
+        assert!(chrome.is_match(r"C:\Program Files\Google\Chrome\Application\chrome.exe"));
+        assert!(chrome.is_match("/opt/google/CHROME.EXE"));
+        assert!(chrome.is_match("chrome.exe"));
+        assert!(!chrome.is_match(r"C:\x\mychrome.exe"));
+        assert!(!chrome.is_match(r"C:\x\chromeXexe"));
+        assert!(!chrome.is_match(r"C:\x\chrome.exe.bak"));
+        assert!(re("notepad++.exe").is_match(r"C:\Program Files\Notepad++\notepad++.exe"));
+    }
 
     #[test]
     fn multiplex_and_brutal() {
