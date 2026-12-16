@@ -2109,5 +2109,8 @@
  "Let go to add": "放開即可加入",
  "and {n} more": "等另外 {n} 處",
  "Not running now": "未執行",
- "{name} is not a program": "{name} 不是程式"
+ "{name} is not a program": "{name} 不是程式",
+ "This file only": "僅此檔案",
+ "Match only the program at this path, not every program with this name": "只比對此路徑的程式，而不是所有同名程式",
+ "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.": "名稱會比對任何資料夾中的該程式，「僅此檔案」只比對這一個檔案。程式現在不必正在執行。"
 }

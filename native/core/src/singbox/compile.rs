@@ -1075,18 +1075,30 @@ pub fn match_fields(m: &Value) -> R<Value> {
     }
     if opt(m, "process_name").is_some() {
         // sing-box's process_name compares the file name case-sensitively ("Chrome.exe" misses chrome.exe), so the
-        // names go as a case-blind pattern on the file's path
-        let names: Vec<String> = strs(m.get("process_name")).iter().map(|n| program_regex(n)).collect();
-        d.insert("process_path_regex".into(), json!(names));
+        // programs go as case-blind patterns on the program's path: a name in any folder, a path that one file
+        let programs: Vec<String> = strs(m.get("process_name")).iter().map(|n| program_regex(n)).collect();
+        d.insert("process_path_regex".into(), json!(programs));
     }
     Ok(Value::Object(d))
 }
 
-/// a program's file name as a pattern on its path (Go RE2): that file in any folder, case ignored
-fn program_regex(name: &str) -> String {
-    let mut out = String::from(r"(?i)(?:^|[\\/])");
-    for c in name.trim().chars() {
-        if r"\.+*?()|[]{}^$".contains(c) {
+/// whether a program condition's entry is a file's path ("C:\\Games\\game.exe") rather than a file name
+pub fn is_program_path(entry: &str) -> bool {
+    entry.contains(['\\', '/'])
+}
+
+/// a program condition's entry as a pattern on the program's path (Go RE2), case ignored: a file name matches
+/// that file in any folder, a path that file only (either slash)
+fn program_regex(entry: &str) -> String {
+    let entry = entry.trim();
+    let path = is_program_path(entry);
+    let mut out = String::from(if path { "(?i)^" } else { r"(?i)(?:^|[\\/])" });
+    for c in entry.chars() {
+        if c == '\\' || c == '/' {
+            out.push_str(r"[\\/]");
+            continue;
+        }
+        if r".+*?()|[]{}^$".contains(c) {
             out.push('\\');
         }
         out.push(c);

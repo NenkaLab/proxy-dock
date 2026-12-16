@@ -160,9 +160,19 @@ export struct InfoLine { text: string, tone: int }
 
 // an entry of a right-click menu (`action` goes back to the core)
 export struct MenuLeaf { action: string, title: string, checked: bool }
-// a program in the program picker: its file name (what rules match), the line under it (where it runs from), its
-// icon (empty: none) and the letter drawn in its place, and whether it is not running now (a badge by the name)
-export struct PickItem { name: string, sub: string, icon: image, letter: string, stopped: bool }
+// a program in the program picker: the entry as the field keeps it (a file name, or the path of one file), its file
+// name, the line under it (where it runs from), its icon (empty: none) and the letter drawn in its place, whether
+// it is not running now (a badge by the name), and whether the entry is that one file (and can be: its path known)
+export struct PickItem {
+    key: string,
+    name: string,
+    sub: string,
+    icon: image,
+    letter: string,
+    stopped: bool,
+    exact: bool,
+    can-exact: bool,
+}
 
 // the first-run guide (an empty board): ways to start, each a callback key
 export struct WelcomeChoice { key: string, icon: image, title: string, desc: string }
@@ -7642,6 +7652,11 @@ component PickPane inherits Rectangle {
     in property <string> move-tip;
     // the badge of a program that is not running now
     in property <string> stopped-text;
+    // each row's "this file only" chip (the rule's side): its words and tooltip
+    in property <bool> exact-chips;
+    in property <string> exact-text;
+    in property <string> exact-tip;
+    callback exact(string, bool);
     // a drag or a file is over this side: drawn as a drop target, with this line
     in property <bool> target;
     in property <string> target-text;
@@ -7718,21 +7733,21 @@ component PickPane inherits Rectangle {
                     accessible-role: list-item;
                     accessible-label: item.name;
                     accessible-description: item.sub;
-                    accessible-action-default => { root.move(item.name); }
+                    accessible-action-default => { root.move(item.key); }
                     KeyFocus {
                         radius: 8px;
                         activate => {
                             row-layer.flash();
-                            root.move(item.name);
+                            root.move(item.key);
                         }
                     }
                     row-touch := TouchArea {
                         mouse-cursor: parent.dragging ? MouseCursor.grabbing : MouseCursor.default;
-                        double-clicked => { root.move(item.name); }
+                        double-clicked => { root.move(item.key); }
                         pointer-event(e) => {
                             if e.button == PointerEventButton.left && e.kind == PointerEventKind.up && parent.dragging {
                                 parent.dragging = false;
-                                root.drop(item.name, self.absolute-position.x + self.mouse-x,
+                                root.drop(item.key, self.absolute-position.x + self.mouse-x,
                                     self.absolute-position.y + self.mouse-y);
                             }
                         }
@@ -7742,7 +7757,7 @@ component PickPane inherits Rectangle {
                                 parent.dragging = true;
                             }
                             if parent.dragging {
-                                root.drag(item.name, self.absolute-position.x + self.mouse-x,
+                                root.drag(item.key, self.absolute-position.x + self.mouse-x,
                                     self.absolute-position.y + self.mouse-y);
                             }
                         }
@@ -7808,11 +7823,69 @@ component PickPane inherits Rectangle {
                                 overflow: elide;
                             }
                         }
+                        // "this file only": the entry becomes the path (filter chip: a check when on)
+                        if root.exact-chips && (item.exact || item.can-exact): Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            height: 32px;
+                            width: chip-row.preferred-width + 24px;
+                            border-radius: 8px;
+                            background: item.exact ? M3.secondary-container : transparent;
+                            border-width: item.exact ? 0px : 1px;
+                            border-color: M3.outline-variant;
+                            accessible-role: checkbox;
+                            accessible-label: root.exact-text;
+                            accessible-description: root.exact-tip;
+                            accessible-checked: item.exact;
+                            accessible-action-default => { root.exact(item.key, !item.exact); }
+                            chip-layer := StateLayer {
+                                border-radius: parent.border-radius;
+                                tint: item.exact ? M3.on-secondary-container : M3.on-surface-variant;
+                                hover: chip-touch.has-hover;
+                                pressed: chip-touch.pressed;
+                                press-x: chip-touch.pressed-x;
+                                press-y: chip-touch.pressed-y;
+                            }
+                            chip-row := HorizontalLayout {
+                                x: 12px;
+                                spacing: 6px;
+                                if item.exact: Image {
+                                    width: 18px;
+                                    height: 18px;
+                                    y: (parent.height - self.height) / 2;
+                                    source: @image-url("icons/check.svg");
+                                    colorize: M3.on-secondary-container;
+                                }
+                                Text {
+                                    text: root.exact-text;
+                                    font-size: Type.label-large;
+                                    color: item.exact ? M3.on-secondary-container : M3.on-surface-variant;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            KeyFocus {
+                                radius: 8px;
+                                activate => {
+                                    chip-layer.flash();
+                                    root.exact(item.key, !item.exact);
+                                }
+                            }
+                            Tipper {
+                                text: root.exact-tip;
+                                hover: chip-touch.has-hover;
+                            }
+                            chip-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    Tip.shown = false;
+                                    root.exact(item.key, !item.exact);
+                                }
+                            }
+                        }
                         IconButton {
                             y: (parent.height - self.height) / 2;
                             icon: root.move-icon;
                             tip: root.move-tip;
-                            clicked => { root.move(item.name); }
+                            clicked => { root.move(item.key); }
                         }
                     }
                 }
@@ -8487,18 +8560,22 @@ export component App inherits Window {
     in property <string> t-pick-running: "Running programs";
     in property <string> t-pick-search: "Search running programs";
     in property <string> t-pick-file: "Find a program...";
-    in property <string> t-pick-note: "Rules match the program's file name, so it does not need to be running now.";
+    in property <string> t-pick-note: "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.";
     in property <string> t-pick-empty: "Pick from the running programs, or drop a program file or a shortcut here";
     in property <string> t-pick-empty-admin: "Pick from the running programs, or find a program file";
     in property <string> t-pick-add: "Add";
     in property <string> t-pick-remove: "Remove";
     in property <string> t-pick-stopped: "Not running";
+    in property <string> t-pick-exact: "This file only";
+    in property <string> t-pick-exact-tip: "Match only the program at this path, not every program with this name";
     in property <string> t-pick-drop: "Let go to add";
     in property <string> t-pick-apply: "Apply";
     in property <string> t-add: "Add";
     callback picker-filter();
     callback picker-add(string);
     callback picker-remove(string);
+    // a rule's entry made the path of its file (true) or its file name again
+    callback picker-exact(string, bool);
     callback picker-browse();
     callback picker-done();
     in property <string> t-yes: "Delete";
@@ -10542,6 +10619,10 @@ export component App inherits Window {
                             move-icon: @image-url("icons/remove.svg");
                             move-tip: root.t-pick-remove;
                             stopped-text: root.t-pick-stopped;
+                            exact-chips: true;
+                            exact-text: root.t-pick-exact;
+                            exact-tip: root.t-pick-exact-tip;
+                            exact(key, on) => { root.picker-exact(key, on); }
                             target: pick-overlay.over-chosen || (root.picker-drop-hover && !root.picker-no-drop);
                             target-text: pick-overlay.over-chosen || root.picker-drop-hover ? root.t-pick-drop : "";
                             move(name) => { root.picker-remove(name); }

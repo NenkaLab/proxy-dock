@@ -1953,5 +1953,8 @@
  "Let go to add": "松开即可添加",
  "and {n} more": "等另外 {n} 处",
  "Not running now": "未运行",
- "{name} is not a program": "{name} 不是程序"
+ "{name} is not a program": "{name} 不是程序",
+ "This file only": "仅此文件",
+ "Match only the program at this path, not every program with this name": "只匹配此路径的程序，而不是所有同名程序",
+ "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.": "名称匹配任何文件夹中的该程序，“仅此文件”只匹配这一个文件。程序现在不必正在运行。"
 }

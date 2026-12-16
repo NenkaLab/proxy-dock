@@ -2265,5 +2265,8 @@
  "Let go to add": "Loslassen zum Hinzufügen",
  "and {n} more": "und {n} weitere",
  "Not running now": "Läuft nicht",
- "{name} is not a program": "{name} ist kein Programm"
+ "{name} is not a program": "{name} ist kein Programm",
+ "This file only": "Nur diese Datei",
+ "Match only the program at this path, not every program with this name": "Nur das Programm unter diesem Pfad, nicht jedes Programm mit diesem Namen",
+ "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.": "Ein Programmname gilt in jedem Ordner, „Nur diese Datei“ nur für diese eine Datei. Das Programm muss gerade nicht laufen."
 }

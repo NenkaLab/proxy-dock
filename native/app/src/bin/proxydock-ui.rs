@@ -1614,7 +1614,8 @@ fn open_picker(app: &App, key: &str) {
         }
     }
     let running = proxydock_core::netinfo::running_programs_with_paths();
-    let paths: Vec<String> = running.iter().filter_map(|(_, p)| p.first().cloned()).collect();
+    let mut paths: Vec<String> = running.iter().filter_map(|(_, p)| p.first().cloned()).collect();
+    paths.extend(chosen.iter().filter(|e| proxydock_core::singbox::compile::is_program_path(e)).cloned());
     PICKER.with(|p| *p.borrow_mut() = Picker { key: key.to_string(), running, chosen, files: HashMap::new() });
     app.set_picker_search(SharedString::new());
     app.set_picker_drop_hover(false);
@@ -1656,8 +1657,15 @@ fn load_pick_icons(app: &App, paths: Vec<String>) {
     });
 }
 
-/// a picker row: the program, the file it runs from (and how many others), its icon
-fn pick_row(name: &str, paths: &[String], running: bool) -> PickItem {
+/// the file name of a program entry (a name, or a path of one file)
+fn entry_name(entry: &str) -> &str {
+    entry.rsplit(['\\', '/']).next().unwrap_or(entry)
+}
+
+/// a picker row for `entry` as the field keeps it: its file name, where it runs from (and how many others), its
+/// icon; `exact`: the entry is that one file; `known`: a path it can be made into
+fn pick_row(entry: &str, paths: &[String], running: bool, exact: bool, known: bool) -> PickItem {
+    let name = entry_name(entry);
     let path = paths.first().cloned().unwrap_or_default();
     let icon = PICK_ICONS.with(|c| c.borrow().get(&path.to_lowercase()).cloned().flatten()).unwrap_or_default();
     let mut sub = path.clone();
@@ -1665,35 +1673,60 @@ fn pick_row(name: &str, paths: &[String], running: bool) -> PickItem {
         sub = format!("{sub}  {}", tr("and {n} more").replace("{n}", &(paths.len() - 1).to_string()));
     }
     let letter = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-    PickItem { name: name.into(), sub: sub.into(), icon, letter: letter.into(), stopped: !running }
+    PickItem {
+        key: entry.into(),
+        name: name.into(),
+        sub: sub.into(),
+        icon,
+        letter: letter.into(),
+        stopped: !running,
+        exact,
+        can_exact: known,
+    }
+}
+
+/// the path a program name could be made into: where it runs from now, else the file it was added from
+fn known_path(p: &Picker, name: &str) -> Option<String> {
+    p.running
+        .iter()
+        .find(|(r, _)| r.eq_ignore_ascii_case(name))
+        .and_then(|(_, paths)| paths.first().cloned())
+        .or_else(|| p.files.get(&name.to_lowercase()).cloned())
 }
 
 fn picker_rows(app: &App) {
     let words = app.get_picker_search().trim().to_lowercase();
     let (chosen, items): (Vec<PickItem>, Vec<PickItem>) = PICKER.with(|p| {
         let p = p.borrow();
-        let find = |n: &str| p.running.iter().find(|(r, _)| r.eq_ignore_ascii_case(n));
         let chosen = p
             .chosen
             .iter()
-            .map(|n| match find(n) {
-                Some((_, paths)) => pick_row(n, paths, true),
-                None => {
-                    let file: Vec<String> = p.files.get(&n.to_lowercase()).cloned().into_iter().collect();
-                    pick_row(n, &file, false)
+            .map(|e| {
+                if proxydock_core::singbox::compile::is_program_path(e) {
+                    let running = p.running.iter().any(|(_, paths)| paths.iter().any(|x| x.eq_ignore_ascii_case(e)));
+                    pick_row(e, std::slice::from_ref(e), running, true, true)
+                } else {
+                    match p.running.iter().find(|(r, _)| r.eq_ignore_ascii_case(e)) {
+                        Some((_, paths)) => pick_row(e, paths, true, false, !paths.is_empty()),
+                        None => {
+                            let file: Vec<String> = p.files.get(&e.to_lowercase()).cloned().into_iter().collect();
+                            let known = !file.is_empty();
+                            pick_row(e, &file, false, false, known)
+                        }
+                    }
                 }
             })
             .collect();
         let items = p
             .running
             .iter()
-            .filter(|(n, _)| !p.chosen.iter().any(|c| c.eq_ignore_ascii_case(n)))
+            .filter(|(n, _)| !p.chosen.iter().any(|c| entry_name(c).eq_ignore_ascii_case(n)))
             .filter(|(n, paths)| {
                 words.is_empty()
                     || n.to_lowercase().contains(&words)
                     || paths.iter().any(|x| x.to_lowercase().contains(&words))
             })
-            .map(|(n, paths)| pick_row(n, paths, true))
+            .map(|(n, paths)| pick_row(n, paths, true, false, false))
             .collect();
         (chosen, items)
     });
@@ -1701,17 +1734,40 @@ fn picker_rows(app: &App) {
     app.set_picker_items(ModelRc::new(VecModel::from(items)));
 }
 
-/// move a program to the rule's side (`add`) or back
-fn picker_move(app: &App, name: &str, add: bool) {
+/// move an entry to the rule's side (`add`) or back
+fn picker_move(app: &App, entry: &str, add: bool) {
     PICKER.with(|p| {
         let mut p = p.borrow_mut();
-        let at = p.chosen.iter().position(|c| c.eq_ignore_ascii_case(name));
+        let at = p.chosen.iter().position(|c| c.eq_ignore_ascii_case(entry));
         match (add, at) {
-            (true, None) => p.chosen.push(name.to_string()),
+            (true, None) => p.chosen.push(entry.to_string()),
             (false, Some(i)) => {
                 p.chosen.remove(i);
             }
             _ => {}
+        }
+    });
+    picker_rows(app);
+}
+
+/// "This file only": a rule's entry becomes the path of its file (`on`) or its file name again
+fn picker_exact(app: &App, entry: &str, on: bool) {
+    PICKER.with(|p| {
+        let mut p = p.borrow_mut();
+        let Some(i) = p.chosen.iter().position(|c| c.eq_ignore_ascii_case(entry)) else { return };
+        let new = if on {
+            let Some(path) = known_path(&p, entry) else { return };
+            path
+        } else {
+            let name = entry_name(entry).to_string();
+            // (the path stays known, to be chosen again)
+            p.files.insert(name.to_lowercase(), entry.to_string());
+            name
+        };
+        if p.chosen.iter().enumerate().any(|(j, c)| j != i && c.eq_ignore_ascii_case(&new)) {
+            p.chosen.remove(i);
+        } else {
+            p.chosen[i] = new;
         }
     });
     picker_rows(app);
@@ -4123,12 +4179,14 @@ fn labels(app: &App) {
     app.set_t_pick_running(tr("Running programs").into());
     app.set_t_pick_search(tr("Search running programs").into());
     app.set_t_pick_file(tr("Find a program...").into());
-    app.set_t_pick_note(tr("Rules match the program's file name, so it does not need to be running now.").into());
+    app.set_t_pick_note(tr("A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.").into());
     app.set_t_pick_empty(tr("Pick from the running programs, or drop a program file or a shortcut here").into());
     app.set_t_pick_empty_admin(tr("Pick from the running programs, or find a program file").into());
     app.set_t_pick_add(tr("Add to this rule").into());
     app.set_t_pick_remove(tr("Remove from this rule").into());
     app.set_t_pick_stopped(tr("Not running now").into());
+    app.set_t_pick_exact(tr("This file only").into());
+    app.set_t_pick_exact_tip(tr("Match only the program at this path, not every program with this name").into());
     app.set_t_pick_drop(tr("Let go to add").into());
     app.set_t_pick_apply(tr("Apply").into());
     app.set_t_add(tr("Add").into());
@@ -5638,6 +5696,12 @@ fn main() -> Result<(), slint::PlatformError> {
         app.on_picker_remove(move |name| {
             if let Some(a) = weak_r.upgrade() {
                 picker_move(&a, &name, false);
+            }
+        });
+        let weak_x = app.as_weak();
+        app.on_picker_exact(move |entry, on| {
+            if let Some(a) = weak_x.upgrade() {
+                picker_exact(&a, &entry, on);
             }
         });
         let send_d = send.clone();

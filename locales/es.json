@@ -2115,5 +2115,8 @@
  "Let go to add": "Suelte para añadir",
  "and {n} more": "y {n} más",
  "Not running now": "Sin ejecutar",
- "{name} is not a program": "{name} no es un programa"
+ "{name} is not a program": "{name} no es un programa",
+ "This file only": "Solo este archivo",
+ "Match only the program at this path, not every program with this name": "Solo el programa de esta ruta, no todos los programas con este nombre",
+ "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.": "El nombre de un programa coincide en cualquier carpeta y «Solo este archivo», solo con ese archivo. No hace falta que se esté ejecutando."
 }

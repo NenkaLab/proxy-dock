@@ -71,7 +71,7 @@ const CONDS: [(&str, &str, &str); 11] = [
     ("geoip", "GeoIP country", "kr, jp, us"),
     ("geosite", "Geosite category", "google, netflix, category-ads-all"),
     ("port", "Destination port", "443, 8000-9000"),
-    ("process_name", "Program", "chrome.exe, game.exe"),
+    ("process_name", "Program", "chrome.exe, C:\\Games\\game.exe"),
     ("source_ip_cidr", "Client IP / range", "192.168.0.10, 10.0.0.0/24"),
     ("inbound", "From cards", ""),
     ("rule_list", "Rule list (URL or file)", "https://example.com/ads.txt, C:\\lists\\work.srs"),

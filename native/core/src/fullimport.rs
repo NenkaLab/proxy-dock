@@ -255,7 +255,8 @@ fn clash_cfg(text: &str, doc: &Y, name: &str) -> Result<Build, String> {
                 "IP-CIDR" | "IP-CIDR6" => "ip_cidr",
                 "SRC-IP-CIDR" => "source_ip_cidr",
                 "DST-PORT" => "port",
-                "PROCESS-NAME" => "process_name",
+                // (a path in the program condition is that one file)
+                "PROCESS-NAME" | "PROCESS-PATH" => "process_name",
                 "GEOSITE" => "geosite",
                 "GEOIP" if value.eq_ignore_ascii_case("lan") || value.eq_ignore_ascii_case("private") => {
                     m.insert("ip_private".into(), json!(true));
@@ -454,12 +455,22 @@ fn singbox(v: &Value, name: &str) -> Build {
         for (k, val) in r.as_object().into_iter().flatten() {
             match k.as_str() {
                 "outbound" | "action" | "invert" if !(k == "invert" && val == &json!(true)) => {}
-                "domain" | "domain_suffix" | "domain_keyword" | "ip_cidr" | "source_ip_cidr" | "process_name"
-                | "geoip" | "geosite" => {
+                "domain" | "domain_suffix" | "domain_keyword" | "ip_cidr" | "source_ip_cidr" | "geoip" | "geosite" => {
                     m.insert(k.clone(), json!(strs(val)));
+                }
+                "process_name" => {
+                    let mut list = strs(val);
+                    list.extend(strs(m.get("process_name").unwrap_or(&json!([]))));
+                    m.insert("process_name".into(), json!(list));
                 }
                 "port" => {
                     m.insert("port".into(), json!(strs(val)));
+                }
+                // (a path in the program condition is that one file)
+                "process_path" => {
+                    let mut list = strs(m.get("process_name").unwrap_or(&json!([])));
+                    list.extend(strs(val));
+                    m.insert("process_name".into(), json!(list));
                 }
                 "ip_is_private" if val == &json!(true) => {
                     m.insert("ip_private".into(), json!(true));

@@ -2082,5 +2082,8 @@
  "Let go to add": "離すと追加します",
  "and {n} more": "ほか {n} か所",
  "Not running now": "未実行",
- "{name} is not a program": "{name} はプログラムではありません"
+ "{name} is not a program": "{name} はプログラムではありません",
+ "This file only": "このファイルのみ",
+ "Match only the program at this path, not every program with this name": "同じ名前のすべてのプログラムではなく、このパスのプログラムだけに一致させます",
+ "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.": "名前はどのフォルダーにあってもそのプログラムに一致し、「このファイルのみ」はそのファイルだけに一致します。今実行中でなくてもかまいません。"
 }

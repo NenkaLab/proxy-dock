@@ -34,6 +34,29 @@ fn strs(v: &Value) -> Vec<String> {
     v.as_array().into_iter().flatten().filter_map(Value::as_str).map(|s| s.trim().to_lowercase()).collect()
 }
 
+/// a program condition (lower-case entries: file names, or paths of one file) against the program asked about
+/// (a file name or a path): a path entry asked about by name alone cannot be told
+fn program_verdict(entries: &[String], asked: &str) -> Verdict {
+    let norm = |p: &str| p.trim().to_lowercase().replace('/', "\\");
+    let base = |p: &str| norm(p).rsplit('\\').next().unwrap_or_default().to_string();
+    let asked_path = crate::singbox::compile::is_program_path(asked);
+    let mut unknown = false;
+    for e in entries {
+        if !crate::singbox::compile::is_program_path(e) {
+            if *e == base(asked) {
+                return Verdict::Yes;
+            }
+        } else if asked_path {
+            if norm(e) == norm(asked) {
+                return Verdict::Yes;
+            }
+        } else if base(e) == base(asked) {
+            unknown = true;
+        }
+    }
+    if unknown { Verdict::Unknown } else { Verdict::No }
+}
+
 /// whether `s` is an address or an address range ("10.0.0.0/8")
 pub fn parse_cidr(s: &str) -> Option<IpAddr> {
     let (a, p) = s.split_once('/').unwrap_or((s, "0"));
@@ -126,10 +149,15 @@ fn check(m: &Value, q: &Query) -> Verdict {
         }
     }
     let procs = strs(&m["process_name"]);
-    if !procs.is_empty() && !procs.contains(&q.process.trim().to_lowercase()) {
-        return Verdict::No;
+    let mut proc_unknown = false;
+    if !procs.is_empty() {
+        match program_verdict(&procs, &q.process) {
+            Verdict::No => return Verdict::No,
+            Verdict::Unknown => proc_unknown = true,
+            Verdict::Yes => {}
+        }
     }
-    if dest_set && !dest_yes { Verdict::Unknown } else { Verdict::Yes }
+    if (dest_set && !dest_yes) || proc_unknown { Verdict::Unknown } else { Verdict::Yes }
 }
 
 /// Which way card `p` (a compiled proxy: `routes`, `exit`) sends `q`
@@ -185,6 +213,26 @@ mod tests {
         let mut app = q("example.org", 443);
         app.process = "telegram.exe".into();
         assert_eq!(t(&app).block.as_deref(), Some("a"));
+        app.process = r"C:\Apps\Telegram.EXE".into();
+        assert_eq!(t(&app).block.as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn programs_by_path() {
+        let p = json!({"exit": "d", "routes": [
+            {"name": "game", "block": "g", "match": [{"process_name": [r"C:\Games\game.exe"]}]},
+        ]});
+        let mut a = q("example.org", 443);
+        a.process = r"c:/games/GAME.exe".into();
+        assert_eq!(test(&p, &a).block.as_deref(), Some("g"));
+        a.process = r"D:\Other\game.exe".into();
+        assert_eq!(test(&p, &a).block.as_deref(), Some("d"));
+        // by name alone it may or may not be that file
+        a.process = "game.exe".into();
+        let o = test(&p, &a);
+        assert_eq!((o.block.as_deref(), o.unknown), (Some("d"), vec!["game".to_string()]));
+        a.process = "other.exe".into();
+        assert_eq!(test(&p, &a).unknown, Vec::<String>::new());
     }
 
     #[test]

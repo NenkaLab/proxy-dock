@@ -2142,5 +2142,8 @@
  "Let go to add": "놓으면 추가됩니다",
  "and {n} more": "외 {n}곳",
  "Not running now": "실행 중 아님",
- "{name} is not a program": "{name}은(는) 프로그램이 아닙니다"
+ "{name} is not a program": "{name}은(는) 프로그램이 아닙니다",
+ "This file only": "이 파일만",
+ "Match only the program at this path, not every program with this name": "이름이 같은 모든 프로그램이 아니라 이 경로의 프로그램만 맞춥니다",
+ "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.": "이름은 어느 폴더에 있든 그 프로그램에 맞고, \"이 파일만\"은 그 파일 하나에만 맞습니다. 지금 실행 중이 아니어도 됩니다."
 }
