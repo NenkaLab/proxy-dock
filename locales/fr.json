@@ -2071,5 +2071,16 @@
  "'{name}' no longer starts with ProxyDock": "'{name}' ne démarre plus avec ProxyDock",
  "This device's language": "Langue de cet appareil",
  "Kept in this browser (not a cookie)": "Conservé dans ce navigateur (pas un cookie)",
- "No file chosen": "Aucun fichier choisi"
+ "No file chosen": "Aucun fichier choisi",
+ "Programs for this rule": "Programmes de cette règle",
+ "Running programs": "Programmes en cours",
+ "Find a program...": "Trouver un programme...",
+ "Pick from the running programs, or drop a program file or a shortcut here": "Choisissez parmi les programmes en cours, ou déposez ici un fichier de programme ou un raccourci",
+ "Pick from the running programs, or find a program file": "Choisissez parmi les programmes en cours, ou trouvez un fichier de programme",
+ "Add to this rule": "Ajouter à cette règle",
+ "Remove from this rule": "Retirer de cette règle",
+ "Let go to add": "Relâchez pour ajouter",
+ "and {n} more": "et {n} autres",
+ "Not running now": "Pas lancé",
+ "{name} is not a program": "{name} n'est pas un programme"
 }

@@ -2254,5 +2254,16 @@
  "'{name}' no longer starts with ProxyDock": "'{name}' startet nicht mehr mit ProxyDock",
  "This device's language": "Sprache dieses Geräts",
  "Kept in this browser (not a cookie)": "In diesem Browser gespeichert (kein Cookie)",
- "No file chosen": "Keine Datei ausgewählt"
+ "No file chosen": "Keine Datei ausgewählt",
+ "Programs for this rule": "Programme dieser Regel",
+ "Running programs": "Laufende Programme",
+ "Find a program...": "Programm suchen...",
+ "Pick from the running programs, or drop a program file or a shortcut here": "Wählen Sie aus den laufenden Programmen oder ziehen Sie eine Programmdatei oder Verknüpfung hierher",
+ "Pick from the running programs, or find a program file": "Wählen Sie aus den laufenden Programmen oder suchen Sie eine Programmdatei",
+ "Add to this rule": "Zu dieser Regel hinzufügen",
+ "Remove from this rule": "Aus dieser Regel entfernen",
+ "Let go to add": "Loslassen zum Hinzufügen",
+ "and {n} more": "und {n} weitere",
+ "Not running now": "Läuft nicht",
+ "{name} is not a program": "{name} ist kein Programm"
 }

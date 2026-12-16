@@ -27,29 +27,50 @@ pub fn interfaces() -> Vec<Iface> {
     out
 }
 
+/// Windows' own processes, left out of the program lists
+const SKIP: [&str; 14] = [
+    "system idle process",
+    "system",
+    "registry",
+    "smss.exe",
+    "csrss.exe",
+    "wininit.exe",
+    "services.exe",
+    "lsass.exe",
+    "svchost.exe",
+    "fontdrvhost.exe",
+    "dwm.exe",
+    "memory compression",
+    "conhost.exe",
+    "tasklist.exe",
+];
+
 /// Sorted names of the programs running now (e.g. chrome.exe), Windows' own processes left out.
 pub fn running_programs() -> Vec<String> {
-    const SKIP: [&str; 14] = [
-        "system idle process",
-        "system",
-        "registry",
-        "smss.exe",
-        "csrss.exe",
-        "wininit.exe",
-        "services.exe",
-        "lsass.exe",
-        "svchost.exe",
-        "fontdrvhost.exe",
-        "dwm.exe",
-        "memory compression",
-        "conhost.exe",
-        "tasklist.exe",
-    ];
-    let mut names: Vec<String> =
-        imp::process_names().into_iter().filter(|n| !SKIP.contains(&n.to_lowercase().as_str())).collect();
-    names.sort_by_key(|n| n.to_lowercase());
-    names.dedup();
-    names
+    running_programs_with_paths().into_iter().map(|(name, _)| name).collect()
+}
+
+/// The programs running now, sorted by name (one entry per name, case ignored), each with the files it runs from
+/// (sorted; empty where the system does not say, e.g. an elevated process seen from a normal one).
+pub fn running_programs_with_paths() -> Vec<(String, Vec<String>)> {
+    let mut out: Vec<(String, Vec<String>)> = vec![];
+    let mut procs = imp::processes();
+    procs.retain(|(n, _)| !SKIP.contains(&n.to_lowercase().as_str()));
+    procs.sort_by_key(|(n, _)| n.to_lowercase());
+    for (name, path) in procs {
+        match out.last_mut() {
+            Some((last, paths)) if last.eq_ignore_ascii_case(&name) => {
+                if !path.is_empty() && !paths.iter().any(|p| p.eq_ignore_ascii_case(&path)) {
+                    paths.push(path);
+                }
+            }
+            _ => out.push((name, if path.is_empty() { vec![] } else { vec![path] })),
+        }
+    }
+    for (_, paths) in &mut out {
+        paths.sort_by_key(|p| p.to_lowercase());
+    }
+    out
 }
 
 #[cfg(windows)]
@@ -154,12 +175,13 @@ mod imp {
         out
     }
 
-    pub fn process_names() -> Vec<String> {
+    /// (exe name, its full path or "") of every process
+    pub fn processes() -> Vec<(String, String)> {
         let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
         if snap == INVALID_HANDLE_VALUE || snap.is_null() {
             return vec![];
         }
-        let mut names = vec![];
+        let mut out = vec![];
         let mut e: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
         e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
         let mut ok = unsafe { Process32FirstW(snap, &mut e) } != 0;
@@ -167,12 +189,31 @@ mod imp {
             let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
             let name = String::from_utf16_lossy(&e.szExeFile[..len]);
             if name.to_lowercase().ends_with(".exe") {
-                names.push(name);
+                out.push((name, image_path(e.th32ProcessID)));
             }
             ok = unsafe { Process32NextW(snap, &mut e) } != 0;
         }
         unsafe { CloseHandle(snap) };
-        names
+        out
+    }
+
+    /// the file a process runs from ("" when it cannot be asked)
+    fn image_path(pid: u32) -> String {
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+        };
+        if pid == 0 {
+            return String::new();
+        }
+        let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if h.is_null() {
+            return String::new();
+        }
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = unsafe { QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) } != 0;
+        unsafe { CloseHandle(h) };
+        if ok { String::from_utf16_lossy(&buf[..len as usize]) } else { String::new() }
     }
 }
 
@@ -184,7 +225,7 @@ mod imp {
         vec![]
     }
 
-    pub fn process_names() -> Vec<String> {
+    pub fn processes() -> Vec<(String, String)> {
         let out = std::process::Command::new("ps")
             .args(["-A", "-o", "comm="])
             .output()
@@ -193,7 +234,12 @@ mod imp {
         out.lines()
             .map(str::trim)
             .filter(|x| !x.is_empty())
-            .map(|x| x.rsplit('/').next().unwrap_or(x).to_string())
+            .map(|x| {
+                (
+                    x.rsplit('/').next().unwrap_or(x).to_string(),
+                    if x.starts_with('/') { x.to_string() } else { String::new() },
+                )
+            })
             .collect()
     }
 }

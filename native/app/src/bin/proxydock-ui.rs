@@ -1582,60 +1582,178 @@ fn browse_filter(key: &str) -> String {
 
 #[derive(Default)]
 struct Picker {
-    /// the field the programs go into, the running programs, the chosen ones
+    /// the field the programs go into; the running programs (name, the files it runs from); the field's programs
+    /// as the picker has them now; files added by hand or dropped (lower-case name -> path)
     key: String,
-    all: Vec<String>,
+    running: Vec<(String, Vec<String>)>,
     chosen: Vec<String>,
+    files: HashMap<String, String>,
 }
 
 thread_local! {
     static PICKER: std::cell::RefCell<Picker> = std::cell::RefCell::new(Picker::default());
+    /// program icons by lower-case path (None: the file has none), kept while the window lives
+    static PICK_ICONS: std::cell::RefCell<HashMap<String, Option<slint::Image>>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// the icons' size in pixels: 32 px at the window's scale
+fn pick_icon_size(app: &App) -> u32 {
+    (32.0 * app.window().scale_factor()).ceil().clamp(16.0, 256.0) as u32
 }
 
 fn split_list(text: &str) -> Vec<String> {
     text.replace(';', ",").split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect()
 }
 
-/// the program picker for field `key` (Python `ProgramPicker`): the programs running now, the ones already in
-/// the field checked
+/// the program picker for field `key`: the field's programs on the left, the running ones on the right
 fn open_picker(app: &App, key: &str) {
-    let have: Vec<String> = split_list(&field_text(app, key)).iter().map(|x| x.to_lowercase()).collect();
-    let all = proxydock_core::netinfo::running_programs();
-    let chosen = all.iter().filter(|n| have.contains(&n.to_lowercase())).cloned().collect();
-    PICKER.with(|p| *p.borrow_mut() = Picker { key: key.to_string(), all, chosen });
+    let mut chosen: Vec<String> = vec![];
+    for n in split_list(&field_text(app, key)) {
+        if !chosen.iter().any(|c| c.eq_ignore_ascii_case(&n)) {
+            chosen.push(n);
+        }
+    }
+    let running = proxydock_core::netinfo::running_programs_with_paths();
+    let paths: Vec<String> = running.iter().filter_map(|(_, p)| p.first().cloned()).collect();
+    PICKER.with(|p| *p.borrow_mut() = Picker { key: key.to_string(), running, chosen, files: HashMap::new() });
     app.set_picker_search(SharedString::new());
+    app.set_picker_drop_hover(false);
+    app.set_picker_error(SharedString::new());
     picker_rows(app);
     app.set_picker_open(true);
+    load_pick_icons(app, paths);
+}
+
+/// read the icons of `paths` not seen yet on a thread of its own, then show them
+fn load_pick_icons(app: &App, paths: Vec<String>) {
+    let todo: Vec<String> =
+        PICK_ICONS.with(|c| paths.into_iter().filter(|p| !c.borrow().contains_key(&p.to_lowercase())).collect());
+    if todo.is_empty() {
+        return;
+    }
+    let size = pick_icon_size(app);
+    let weak = app.as_weak();
+    std::thread::spawn(move || {
+        let got: Vec<(String, Option<slint::SharedPixelBuffer<slint::Rgba8Pixel>>)> = todo
+            .into_iter()
+            .map(|path| {
+                let buf = proxydock::progicon::exe_icon(&path, size)
+                    .map(|(w, h, px)| slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&px, w, h));
+                (path.to_lowercase(), buf)
+            })
+            .collect();
+        let _ = weak.upgrade_in_event_loop(move |a| {
+            PICK_ICONS.with(|c| {
+                let mut c = c.borrow_mut();
+                for (path, buf) in got {
+                    c.insert(path, buf.map(slint::Image::from_rgba8));
+                }
+            });
+            if a.get_picker_open() {
+                picker_rows(&a);
+            }
+        });
+    });
+}
+
+/// a picker row: the program, the file it runs from (and how many others), its icon
+fn pick_row(name: &str, paths: &[String], running: bool) -> PickItem {
+    let path = paths.first().cloned().unwrap_or_default();
+    let icon = PICK_ICONS.with(|c| c.borrow().get(&path.to_lowercase()).cloned().flatten()).unwrap_or_default();
+    let mut sub = path.clone();
+    if paths.len() > 1 {
+        sub = format!("{sub}  {}", tr("and {n} more").replace("{n}", &(paths.len() - 1).to_string()));
+    }
+    let letter = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+    PickItem { name: name.into(), sub: sub.into(), icon, letter: letter.into(), stopped: !running }
 }
 
 fn picker_rows(app: &App) {
     let words = app.get_picker_search().trim().to_lowercase();
-    let rows: Vec<PickItem> = PICKER.with(|p| {
+    let (chosen, items): (Vec<PickItem>, Vec<PickItem>) = PICKER.with(|p| {
         let p = p.borrow();
-        p.all
+        let find = |n: &str| p.running.iter().find(|(r, _)| r.eq_ignore_ascii_case(n));
+        let chosen = p
+            .chosen
             .iter()
-            .filter(|n| words.is_empty() || n.to_lowercase().contains(&words))
-            .map(|n| PickItem { name: n.into(), checked: p.chosen.contains(n) })
-            .collect()
+            .map(|n| match find(n) {
+                Some((_, paths)) => pick_row(n, paths, true),
+                None => {
+                    let file: Vec<String> = p.files.get(&n.to_lowercase()).cloned().into_iter().collect();
+                    pick_row(n, &file, false)
+                }
+            })
+            .collect();
+        let items = p
+            .running
+            .iter()
+            .filter(|(n, _)| !p.chosen.iter().any(|c| c.eq_ignore_ascii_case(n)))
+            .filter(|(n, paths)| {
+                words.is_empty()
+                    || n.to_lowercase().contains(&words)
+                    || paths.iter().any(|x| x.to_lowercase().contains(&words))
+            })
+            .map(|(n, paths)| pick_row(n, paths, true))
+            .collect();
+        (chosen, items)
     });
-    app.set_picker_items(ModelRc::new(VecModel::from(rows)));
+    app.set_picker_chosen(ModelRc::new(VecModel::from(chosen)));
+    app.set_picker_items(ModelRc::new(VecModel::from(items)));
 }
 
-/// the field with the chosen programs added (Python `add_programs`: the ones there stay, no doubles)
-fn picker_apply(app: &App, send: &dyn Fn(Value), extra: &[String]) {
+/// move a program to the rule's side (`add`) or back
+fn picker_move(app: &App, name: &str, add: bool) {
+    PICKER.with(|p| {
+        let mut p = p.borrow_mut();
+        let at = p.chosen.iter().position(|c| c.eq_ignore_ascii_case(name));
+        match (add, at) {
+            (true, None) => p.chosen.push(name.to_string()),
+            (false, Some(i)) => {
+                p.chosen.remove(i);
+            }
+            _ => {}
+        }
+    });
+    picker_rows(app);
+}
+
+/// a program file (or a shortcut to one) chosen or dropped: on the rule's side, with its icon
+fn picker_add_file(app: &App, path: std::path::PathBuf) {
+    let weak = app.as_weak();
+    // a shortcut is read through COM: a thread of its own
+    std::thread::spawn(move || {
+        let program = proxydock::progicon::program_of(&path);
+        let _ = weak.upgrade_in_event_loop(move |a| {
+            if !a.get_picker_open() {
+                return;
+            }
+            let Some(program) = program else {
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                a.set_picker_error(tr("{name} is not a program").replace("{name}", &name).into());
+                return;
+            };
+            let name = program.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if name.is_empty() {
+                return;
+            }
+            a.set_picker_error(SharedString::new());
+            let full = program.to_string_lossy().into_owned();
+            PICKER.with(|p| {
+                p.borrow_mut().files.insert(name.to_lowercase(), full.clone());
+            });
+            picker_move(&a, &name, true);
+            load_pick_icons(&a, vec![full]);
+        });
+    });
+}
+
+/// the field set to the rule's side of the picker (in its order)
+fn picker_apply(send: &dyn Fn(Value)) {
     let (key, chosen) = PICKER.with(|p| {
         let p = p.borrow();
         (p.key.clone(), p.chosen.clone())
     });
-    let mut cur = split_list(&field_text(app, &key));
-    let mut low: Vec<String> = cur.iter().map(|x| x.to_lowercase()).collect();
-    for x in chosen.iter().chain(extra) {
-        if !low.contains(&x.to_lowercase()) {
-            low.push(x.to_lowercase());
-            cur.push(x.clone());
-        }
-    }
-    preview_with(send, &key, &cur.join(", "));
+    preview_with(send, &key, &chosen.join(", "));
 }
 
 /// the native window exists (winit makes it after the event loop starts)
@@ -4001,9 +4119,18 @@ fn labels(app: &App) {
     )));
     app.set_t_palette_custom(tr("Custom colour…").into());
     app.set_t_pick_title(tr("Choose programs").into());
+    app.set_t_pick_chosen(tr("Programs for this rule").into());
+    app.set_t_pick_running(tr("Running programs").into());
     app.set_t_pick_search(tr("Search running programs").into());
-    app.set_t_pick_file(tr("Choose a program file...").into());
+    app.set_t_pick_file(tr("Find a program...").into());
     app.set_t_pick_note(tr("Rules match the program's file name, so it does not need to be running now.").into());
+    app.set_t_pick_empty(tr("Pick from the running programs, or drop a program file or a shortcut here").into());
+    app.set_t_pick_empty_admin(tr("Pick from the running programs, or find a program file").into());
+    app.set_t_pick_add(tr("Add to this rule").into());
+    app.set_t_pick_remove(tr("Remove from this rule").into());
+    app.set_t_pick_stopped(tr("Not running now").into());
+    app.set_t_pick_drop(tr("Let go to add").into());
+    app.set_t_pick_apply(tr("Apply").into());
     app.set_t_add(tr("Add").into());
     // (the level groups' names: in the language set by now)
     let levels: Vec<SharedString> = level_filters().into_iter().map(|(n, _)| SharedString::from(n)).collect();
@@ -5473,6 +5600,28 @@ fn main() -> Result<(), slint::PlatformError> {
             });
             send_p(msg);
         });
+        // program files and shortcuts dropped on the window go to the open program picker. An elevated window
+        // gets no drops from Explorer (Windows keeps them from a normal-level process), so the picker says so.
+        app.set_picker_no_drop(cfg!(windows) && proxydock_core::manager::is_admin());
+        {
+            use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+            let weak = app.as_weak();
+            app.window().on_winit_window_event(move |_, ev| {
+                let Some(a) = weak.upgrade() else { return EventResult::Propagate };
+                match ev {
+                    WindowEvent::HoveredFile(_) => a.set_picker_drop_hover(a.get_picker_open()),
+                    WindowEvent::HoveredFileCancelled => a.set_picker_drop_hover(false),
+                    WindowEvent::DroppedFile(path) => {
+                        a.set_picker_drop_hover(false);
+                        if a.get_picker_open() {
+                            picker_add_file(&a, path.clone());
+                        }
+                    }
+                    _ => {}
+                }
+                EventResult::Propagate
+            });
+        }
         let weak_f = app.as_weak();
         app.on_picker_filter(move || {
             if let Some(a) = weak_f.upgrade() {
@@ -5480,40 +5629,29 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
         let weak_t = app.as_weak();
-        app.on_picker_toggle(move |name| {
-            PICKER.with(|p| {
-                let mut p = p.borrow_mut();
-                let name = name.to_string();
-                if let Some(i) = p.chosen.iter().position(|n| *n == name) {
-                    p.chosen.remove(i);
-                } else {
-                    p.chosen.push(name);
-                }
-            });
+        app.on_picker_add(move |name| {
             if let Some(a) = weak_t.upgrade() {
-                picker_rows(&a);
+                picker_move(&a, &name, true);
             }
         });
-        let (send_d, weak_d) = (send.clone(), app.as_weak());
-        app.on_picker_done(move || {
-            if let Some(a) = weak_d.upgrade() {
-                picker_apply(&a, &send_d, &[]);
+        let weak_r = app.as_weak();
+        app.on_picker_remove(move |name| {
+            if let Some(a) = weak_r.upgrade() {
+                picker_move(&a, &name, false);
             }
         });
-        // "Choose a program file...": its file name is added and the picker closes
-        let (send_b, weak_b) = (send.clone(), app.as_weak());
+        let send_d = send.clone();
+        app.on_picker_done(move || picker_apply(&send_d));
+        // "Find a program...": the file (or what a shortcut opens) goes on the rule's side
+        let weak_b = app.as_weak();
         app.on_picker_browse(move || {
             let Some(a) = weak_b.upgrade() else { return };
             let owner = owner_hwnd(&a);
-            let (send, weak) = (send_b.clone(), weak_b.clone());
-            let (title, filter) = (tr("Choose a program file..."), tr("Programs (*.exe);;All files (*)"));
+            let weak = weak_b.clone();
+            let (title, filter) = (tr("Find a program..."), tr("Programs (*.exe);;All files (*)"));
             std::thread::spawn(move || {
                 let Some(path) = proxydock::filedlg::open(owner, &title, &filter) else { return };
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let _ = weak.upgrade_in_event_loop(move |a| {
-                    a.set_picker_open(false);
-                    picker_apply(&a, &send, &[name]);
-                });
+                let _ = weak.upgrade_in_event_loop(move |a| picker_add_file(&a, path));
             });
         });
         let send_c = send.clone();

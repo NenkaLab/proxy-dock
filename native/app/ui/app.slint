@@ -160,8 +160,9 @@ export struct InfoLine { text: string, tone: int }
 
 // an entry of a right-click menu (`action` goes back to the core)
 export struct MenuLeaf { action: string, title: string, checked: bool }
-// a program in the program picker (Python `ProgramPicker`)
-export struct PickItem { name: string, checked: bool }
+// a program in the program picker: its file name (what rules match), the line under it (where it runs from), its
+// icon (empty: none) and the letter drawn in its place, and whether it is not running now (a badge by the name)
+export struct PickItem { name: string, sub: string, icon: image, letter: string, stopped: bool }
 
 // the first-run guide (an empty board): ways to start, each a callback key
 export struct WelcomeChoice { key: string, icon: image, title: string, desc: string }
@@ -7626,6 +7627,226 @@ component Dialog inherits Rectangle {
     }
 }
 
+// One side of the program picker: a title with a count, an optional search, the programs (each with its icon,
+// name and path, and a button that moves it to the other side). Rows are dragged to the other side too: the
+// picker hears where the pointer is (window coordinates) and what was let go.
+component PickPane inherits Rectangle {
+    in property <string> title;
+    in property <[PickItem]> items;
+    in property <string> empty-text;
+    in property <bool> searchable;
+    in-out property <string> search;
+    in property <string> search-hint;
+    // the button on each row: its icon and what it says (tooltip, screen readers)
+    in property <image> move-icon;
+    in property <string> move-tip;
+    // the badge of a program that is not running now
+    in property <string> stopped-text;
+    // a drag or a file is over this side: drawn as a drop target, with this line
+    in property <bool> target;
+    in property <string> target-text;
+    callback move(string);
+    callback filter();
+    callback drag(string, length, length);
+    callback drop(string, length, length);
+    border-radius: Shape.large;
+    background: M3.surface-container;
+    border-width: root.target ? 2px : 0px;
+    border-color: M3.primary;
+    animate border-width { duration: Motion.fast-effects; }
+    VerticalLayout {
+        padding-top: 12px;
+        spacing: 8px;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 8px;
+            Text {
+                text: root.title;
+                font-size: Type.title-small;
+                font-weight: 600;
+                color: M3.on-surface;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle {
+                width: count.preferred-width + 12px;
+                height: 20px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 10px;
+                background: M3.secondary-container;
+                count := Text {
+                    text: root.items.length;
+                    font-size: Type.label-small;
+                    color: M3.on-secondary-container;
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.searchable: HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            AppLineEdit {
+                text <=> root.search;
+                placeholder-text: root.search-hint;
+                edited => { root.filter(); }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            if root.items.length == 0: Text {
+                x: 24px;
+                width: parent.width - 48px;
+                text: root.empty-text;
+                font-size: Type.body-medium;
+                color: M3.on-surface-variant;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            list := ListView {
+                for item in root.items: Rectangle {
+                    height: 64px;
+                    property <bool> dragging;
+                    row-layer := StateLayer {
+                        hover: row-touch.has-hover;
+                        pressed: row-touch.pressed && !parent.dragging;
+                        press-x: row-touch.pressed-x;
+                        press-y: row-touch.pressed-y;
+                    }
+                    accessible-role: list-item;
+                    accessible-label: item.name;
+                    accessible-description: item.sub;
+                    accessible-action-default => { root.move(item.name); }
+                    KeyFocus {
+                        radius: 8px;
+                        activate => {
+                            row-layer.flash();
+                            root.move(item.name);
+                        }
+                    }
+                    row-touch := TouchArea {
+                        mouse-cursor: parent.dragging ? MouseCursor.grabbing : MouseCursor.default;
+                        double-clicked => { root.move(item.name); }
+                        pointer-event(e) => {
+                            if e.button == PointerEventButton.left && e.kind == PointerEventKind.up && parent.dragging {
+                                parent.dragging = false;
+                                root.drop(item.name, self.absolute-position.x + self.mouse-x,
+                                    self.absolute-position.y + self.mouse-y);
+                            }
+                        }
+                        moved => {
+                            if self.pressed && !parent.dragging
+                                && abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) > 8px {
+                                parent.dragging = true;
+                            }
+                            if parent.dragging {
+                                root.drag(item.name, self.absolute-position.x + self.mouse-x,
+                                    self.absolute-position.y + self.mouse-y);
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 8px;
+                        spacing: 16px;
+                        opacity: parent.dragging ? 0.4 : 1;
+                        Rectangle {
+                            width: 32px;
+                            height: 32px;
+                            y: (parent.height - self.height) / 2;
+                            if item.icon.width > 0: Image {
+                                width: 32px;
+                                height: 32px;
+                                source: item.icon;
+                                image-fit: contain;
+                            }
+                            // no icon: the name's first letter on a tile
+                            if item.icon.width == 0: Rectangle {
+                                border-radius: 8px;
+                                background: M3.tertiary-container;
+                                Text {
+                                    text: item.letter;
+                                    font-size: Type.title-medium;
+                                    font-weight: 600;
+                                    color: M3.on-tertiary-container;
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: item.name;
+                                    font-size: Type.body-large;
+                                    color: M3.on-surface;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                if item.stopped: Rectangle {
+                                    width: stopped-label.preferred-width + 16px;
+                                    height: 20px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 10px;
+                                    background: M3.surface-container-highest;
+                                    stopped-label := Text {
+                                        text: root.stopped-text;
+                                        font-size: Type.label-small;
+                                        color: M3.on-surface-variant;
+                                    }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                            }
+                            if item.sub != "": Text {
+                                text: item.sub;
+                                font-size: Type.body-small;
+                                color: M3.on-surface-variant;
+                                overflow: elide;
+                            }
+                        }
+                        IconButton {
+                            y: (parent.height - self.height) / 2;
+                            icon: root.move-icon;
+                            tip: root.move-tip;
+                            clicked => { root.move(item.name); }
+                        }
+                    }
+                }
+            }
+            EdgeFade {
+                x: 0;
+                width: parent.width - 14px;
+                offset: list.content-y;
+                content: list.content-height;
+                view: list.visible-height;
+                fade-color: M3.surface-container;
+            }
+            // what letting go here does
+            if root.target && root.target-text != "": Rectangle {
+                x: 12px;
+                y: parent.height - self.height - 12px;
+                width: parent.width - 24px;
+                height: target-line.preferred-height + 16px;
+                border-radius: Shape.medium;
+                background: M3.primary;
+                target-line := Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    text: root.target-text;
+                    font-size: Type.label-large;
+                    color: M3.on-primary;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
+
 // the colour picker (ColorPickerDialog): a hue ring around a square for the other two values of the chosen space
 // (RGB: saturation x value, HSL: saturation x lightness, OKLCH: chroma x lightness), three sliders, and the
 // colour as text in every form. The window process keeps the colour (colorpick.rs) and fills this in.
@@ -8249,17 +8470,35 @@ export component App inherits Window {
     in-out property <length> canvas-pan-y <=> editor.pan-y;
     // a question before something that cannot be taken back (delete): its text, and the answer yes
     in-out property <string> confirm-text;
-    // the program picker (a router rule's "Choose..."): the running programs, a search, a program file
+    // the program picker (a router rule's "Choose..."): the programs the rule has (left) and the running ones it
+    // does not (right, with a search); rows move by button, double click or drag, and program files and shortcuts
+    // dropped on the window are added. Its Apply puts the left side in the field.
     in-out property <bool> picker-open;
+    in property <[PickItem]> picker-chosen;
     in property <[PickItem]> picker-items;
     in-out property <string> picker-search;
+    // a file is being dragged over the window; files cannot be dropped here (an elevated window)
+    in-out property <bool> picker-drop-hover;
+    in property <bool> picker-no-drop;
+    // a dropped or chosen file that is no program: said in place of the note line
+    in property <string> picker-error;
     in property <string> t-pick-title: "Choose programs";
+    in property <string> t-pick-chosen: "Programs for this rule";
+    in property <string> t-pick-running: "Running programs";
     in property <string> t-pick-search: "Search running programs";
-    in property <string> t-pick-file: "Choose a program file...";
+    in property <string> t-pick-file: "Find a program...";
     in property <string> t-pick-note: "Rules match the program's file name, so it does not need to be running now.";
+    in property <string> t-pick-empty: "Pick from the running programs, or drop a program file or a shortcut here";
+    in property <string> t-pick-empty-admin: "Pick from the running programs, or find a program file";
+    in property <string> t-pick-add: "Add";
+    in property <string> t-pick-remove: "Remove";
+    in property <string> t-pick-stopped: "Not running";
+    in property <string> t-pick-drop: "Let go to add";
+    in property <string> t-pick-apply: "Apply";
     in property <string> t-add: "Add";
     callback picker-filter();
-    callback picker-toggle(string);
+    callback picker-add(string);
+    callback picker-remove(string);
     callback picker-browse();
     callback picker-done();
     in property <string> t-yes: "Delete";
@@ -10234,8 +10473,35 @@ export component App inherits Window {
             }
         }
     }
-    if root.picker-open: Rectangle {
+    if root.picker-open: pick-overlay := Rectangle {
         background: M3.scrim;
+        // a row being dragged: its name, the side it comes from (0 the rule's, 1 the running ones), the pointer
+        property <string> drag-name;
+        property <int> drag-from;
+        property <length> drag-x;
+        property <length> drag-y;
+        function over(pane-x: length, pane-y: length, pane-w: length, pane-h: length) -> bool {
+            self.drag-x >= pane-x && self.drag-x <= pane-x + pane-w && self.drag-y >= pane-y && self.drag-y <= pane-y + pane-h
+        }
+        property <bool> over-chosen: self.drag-name != "" && self.drag-from == 1
+            && self.over(chosen-pane.absolute-position.x, chosen-pane.absolute-position.y, chosen-pane.width, chosen-pane.height);
+        property <bool> over-running: self.drag-name != "" && self.drag-from == 0
+            && self.over(running-pane.absolute-position.x, running-pane.absolute-position.y, running-pane.width, running-pane.height);
+        function dragged(from: int, name: string, x: length, y: length) {
+            self.drag-from = from;
+            self.drag-name = name;
+            self.drag-x = x;
+            self.drag-y = y;
+        }
+        function dropped(from: int, name: string, x: length, y: length) {
+            self.dragged(from, name, x, y);
+            if self.over-chosen {
+                root.picker-add(name);
+            } else if self.over-running {
+                root.picker-remove(name);
+            }
+            self.drag-name = "";
+        }
         TouchArea {
             clicked => { root.picker-open = false; }
         }
@@ -10248,8 +10514,8 @@ export component App inherits Window {
                 reject
             }
             Rectangle {
-                width: min(parent.width - 80px, 520px);
-                height: min(parent.height - 80px, 640px);
+                width: min(parent.width - 80px, 960px);
+                height: min(parent.height - 80px, 720px);
                 border-radius: Shape.extra-large;
                 background: M3.surface-container-high;
                 TouchArea { }
@@ -10261,81 +10527,51 @@ export component App inherits Window {
                         font-size: Type.headline-small;
                         color: M3.on-surface;
                     }
-                    AppLineEdit {
-                        init => { self.focus(); }
-                        text <=> root.picker-search;
-                        placeholder-text: root.t-pick-search;
-                        edited => { root.picker-filter(); }
-                    }
-                    Rectangle {
+                    // side by side when there is room, else the rule's programs above the running ones
+                    body := Rectangle {
                         vertical-stretch: 1;
-                        border-radius: Shape.large;
-                        background: M3.surface-container;
-                        clip: true;
-                        if root.picker-items.length == 0: Text {
-                            text: UiText.no-match;
-                            font-size: Type.body-medium;
-                            color: M3.on-surface-variant;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        property <bool> wide: self.width >= 640px;
+                        chosen-pane := PickPane {
+                            x: 0;
+                            y: 0;
+                            width: body.wide ? (body.width - 16px) / 2 : body.width;
+                            height: body.wide ? body.height : (body.height - 16px) * 0.45;
+                            title: root.t-pick-chosen;
+                            items: root.picker-chosen;
+                            empty-text: root.picker-no-drop ? root.t-pick-empty-admin : root.t-pick-empty;
+                            move-icon: @image-url("icons/remove.svg");
+                            move-tip: root.t-pick-remove;
+                            stopped-text: root.t-pick-stopped;
+                            target: pick-overlay.over-chosen || (root.picker-drop-hover && !root.picker-no-drop);
+                            target-text: pick-overlay.over-chosen || root.picker-drop-hover ? root.t-pick-drop : "";
+                            move(name) => { root.picker-remove(name); }
+                            drag(name, x, y) => { pick-overlay.dragged(0, name, x, y); }
+                            drop(name, x, y) => { pick-overlay.dropped(0, name, x, y); }
                         }
-                        ListView {
-                            for item in root.picker-items: Rectangle {
-                                height: 56px;
-                                pick-layer := StateLayer {
-                                    hover: pick-touch.has-hover;
-                                    pressed: pick-touch.pressed;
-                                    press-x: pick-touch.pressed-x;
-                                    press-y: pick-touch.pressed-y;
-                                }
-                                accessible-role: checkbox;
-                                accessible-label: item.name;
-                                accessible-checked: item.checked;
-                                accessible-action-default => { root.picker-toggle(item.name); }
-                                KeyFocus {
-                                    activate => {
-                                        pick-layer.flash();
-                                        root.picker-toggle(item.name);
-                                    }
-                                }
-                                pick-touch := TouchArea {
-                                    clicked => { root.picker-toggle(item.name); }
-                                }
-                                HorizontalLayout {
-                                    padding-left: 16px;
-                                    padding-right: 16px;
-                                    spacing: 16px;
-                                    Rectangle {
-                                        width: 18px;
-                                        height: 18px;
-                                        y: (parent.height - self.height) / 2;
-                                        border-radius: 2px;
-                                        border-width: item.checked ? 0px : 2px;
-                                        border-color: M3.on-surface-variant;
-                                        background: item.checked ? M3.primary : transparent;
-                                        Image {
-                                            visible: item.checked;
-                                            width: 16px;
-                                            height: 16px;
-                                            source: @image-url("icons/check.svg");
-                                            colorize: M3.on-primary;
-                                        }
-                                    }
-                                    Text {
-                                        text: item.name;
-                                        vertical-alignment: center;
-                                        font-size: Type.body-large;
-                                        color: M3.on-surface;
-                                        overflow: elide;
-                                    }
-                                }
-                            }
+                        running-pane := PickPane {
+                            x: body.wide ? chosen-pane.width + 16px : 0;
+                            y: body.wide ? 0 : chosen-pane.height + 16px;
+                            width: body.wide ? body.width - chosen-pane.width - 16px : body.width;
+                            height: body.wide ? body.height : body.height - chosen-pane.height - 16px;
+                            title: root.t-pick-running;
+                            items: root.picker-items;
+                            empty-text: UiText.no-match;
+                            searchable: true;
+                            search <=> root.picker-search;
+                            search-hint: root.t-pick-search;
+                            move-icon: @image-url("icons/add.svg");
+                            move-tip: root.t-pick-add;
+                            target: pick-overlay.over-running;
+                            filter => { root.picker-filter(); }
+                            move(name) => { root.picker-add(name); }
+                            drag(name, x, y) => { pick-overlay.dragged(1, name, x, y); }
+                            drop(name, x, y) => { pick-overlay.dropped(1, name, x, y); }
                         }
                     }
                     Text {
-                        text: root.t-pick-note;
+                        text: root.picker-error != "" ? root.picker-error : root.t-pick-note;
                         font-size: Type.body-medium;
-                        color: M3.on-surface-variant;
+                        color: root.picker-error != "" ? M3.error : M3.on-surface-variant;
                         wrap: word-wrap;
                     }
                     HorizontalLayout {
@@ -10351,7 +10587,7 @@ export component App inherits Window {
                             clicked => { root.picker-open = false; }
                         }
                         AppButton {
-                            text: root.t-add;
+                            text: root.t-pick-apply;
                             primary: true;
                             clicked => {
                                 root.picker-open = false;
@@ -10360,6 +10596,23 @@ export component App inherits Window {
                         }
                     }
                 }
+            }
+        }
+        // the dragged row's name under the pointer
+        if self.drag-name != "": Rectangle {
+            x: pick-overlay.drag-x - pick-overlay.absolute-position.x + 12px;
+            y: pick-overlay.drag-y - pick-overlay.absolute-position.y + 12px;
+            width: ghost-text.preferred-width + 32px;
+            height: 36px;
+            border-radius: 18px;
+            background: M3.inverse-surface;
+            drop-shadow-blur: 8px;
+            drop-shadow-offset-y: 2px;
+            drop-shadow-color: #0000004d;
+            ghost-text := Text {
+                text: pick-overlay.drag-name;
+                font-size: Type.label-large;
+                color: M3.inverse-on-surface;
             }
         }
     }

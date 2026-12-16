@@ -2098,5 +2098,16 @@
  "'{name}' no longer starts with ProxyDock": "'{name}' 不再隨 ProxyDock 啟動",
  "This device's language": "此裝置的語言",
  "Kept in this browser (not a cookie)": "儲存在此瀏覽器中（不是 Cookie）",
- "No file chosen": "未選擇檔案"
+ "No file chosen": "未選擇檔案",
+ "Programs for this rule": "此規則的程式",
+ "Running programs": "執行中的程式",
+ "Find a program...": "尋找程式...",
+ "Pick from the running programs, or drop a program file or a shortcut here": "從執行中的程式選擇，或將程式檔案或捷徑拖放到這裡",
+ "Pick from the running programs, or find a program file": "從執行中的程式選擇，或尋找程式檔案",
+ "Add to this rule": "加入此規則",
+ "Remove from this rule": "從此規則移除",
+ "Let go to add": "放開即可加入",
+ "and {n} more": "等另外 {n} 處",
+ "Not running now": "未執行",
+ "{name} is not a program": "{name} 不是程式"
 }

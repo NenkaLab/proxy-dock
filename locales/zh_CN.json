@@ -1942,5 +1942,16 @@
  "'{name}' no longer starts with ProxyDock": "'{name}' 不再随 ProxyDock 启动",
  "This device's language": "此设备的语言",
  "Kept in this browser (not a cookie)": "保存在此浏览器中（不是 Cookie）",
- "No file chosen": "未选择文件"
+ "No file chosen": "未选择文件",
+ "Programs for this rule": "此规则的程序",
+ "Running programs": "正在运行的程序",
+ "Find a program...": "查找程序...",
+ "Pick from the running programs, or drop a program file or a shortcut here": "从正在运行的程序中选择，或将程序文件或快捷方式拖放到这里",
+ "Pick from the running programs, or find a program file": "从正在运行的程序中选择，或查找程序文件",
+ "Add to this rule": "添加到此规则",
+ "Remove from this rule": "从此规则移除",
+ "Let go to add": "松开即可添加",
+ "and {n} more": "等另外 {n} 处",
+ "Not running now": "未运行",
+ "{name} is not a program": "{name} 不是程序"
 }

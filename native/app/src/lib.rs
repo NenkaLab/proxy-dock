@@ -13,3 +13,4 @@ pub mod front;
 pub mod gamut;
 pub mod icon;
 pub mod ipc;
+pub mod progicon;

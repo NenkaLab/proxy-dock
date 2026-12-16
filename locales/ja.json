@@ -2071,5 +2071,16 @@
  "'{name}' no longer starts with ProxyDock": "'{name}' は ProxyDock と一緒に開始しなくなりました",
  "This device's language": "このデバイスの言語",
  "Kept in this browser (not a cookie)": "このブラウザーに保存されます (Cookie ではありません)",
- "No file chosen": "ファイルが選択されていません"
+ "No file chosen": "ファイルが選択されていません",
+ "Programs for this rule": "このルールのプログラム",
+ "Running programs": "実行中のプログラム",
+ "Find a program...": "プログラムを探す...",
+ "Pick from the running programs, or drop a program file or a shortcut here": "実行中のプログラムから選ぶか、プログラム ファイルやショートカットをここにドロップしてください",
+ "Pick from the running programs, or find a program file": "実行中のプログラムから選ぶか、プログラム ファイルを探してください",
+ "Add to this rule": "このルールに追加",
+ "Remove from this rule": "このルールから外す",
+ "Let go to add": "離すと追加します",
+ "and {n} more": "ほか {n} か所",
+ "Not running now": "未実行",
+ "{name} is not a program": "{name} はプログラムではありません"
 }

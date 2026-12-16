@@ -2131,5 +2131,16 @@
  "'{name}' no longer starts with ProxyDock": "'{name}'이(가) 더 이상 ProxyDock과 함께 시작하지 않습니다",
  "This device's language": "이 기기의 언어",
  "Kept in this browser (not a cookie)": "이 브라우저에 저장됩니다(쿠키 아님)",
- "No file chosen": "선택한 파일 없음"
+ "No file chosen": "선택한 파일 없음",
+ "Programs for this rule": "이 규칙의 프로그램",
+ "Running programs": "실행 중인 프로그램",
+ "Find a program...": "프로그램 찾기...",
+ "Pick from the running programs, or drop a program file or a shortcut here": "실행 중인 프로그램에서 고르거나, 프로그램 파일이나 바로 가기를 여기에 끌어다 놓으세요",
+ "Pick from the running programs, or find a program file": "실행 중인 프로그램에서 고르거나 프로그램 파일을 찾으세요",
+ "Add to this rule": "이 규칙에 추가",
+ "Remove from this rule": "이 규칙에서 빼기",
+ "Let go to add": "놓으면 추가됩니다",
+ "and {n} more": "외 {n}곳",
+ "Not running now": "실행 중 아님",
+ "{name} is not a program": "{name}은(는) 프로그램이 아닙니다"
 }
