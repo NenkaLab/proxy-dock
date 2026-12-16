@@ -307,6 +307,7 @@ export global CanvasText {
 
 // the settings page's texts (translated in proxydock-ui.rs)
 export struct SettingsText {
+    search: string, search-none: string,
     advanced: string, cat-general: string, cat-proxy: string, cat-remote: string, cat-logbackup: string,
     title: string, apply: string, changed: string, revert: string,
     defaults: string, allowed: string, allowed-desc: string, private: string, private-desc: string,
@@ -2713,6 +2714,9 @@ component PageActions inherits HorizontalLayout {
 }
 
 // a settings category (or a group's name) in the list left of the settings
+// a setting the settings search finds: its name and what it does (matched), its tab, where the tab is (shown),
+// the row to light up there (a row's find key: its name unless it has its own) and the fold to open first
+export struct SettingHit { label: string, desc: string, cat: int, place: string, anchor: string, fold: string }
 export struct SettingsCat { label: string, icon: image, page: int, cat: int, header: bool, show: bool }
 
 component CatItem inherits Rectangle {
@@ -3259,6 +3263,14 @@ export global Bk {
 
 export global Settings {
     in property <SettingsText> text;
+    // the settings search: the row to light up (its find key), the fold to open for it, and where the row is (its
+    // window y, with a counter for each time it says so) for the page to scroll to
+    in-out property <string> hit;
+    in-out property <string> reveal;
+    in-out property <length> hit-y;
+    in-out property <int> hit-y-serial;
+    // the settings that match the words typed (proxydock-ui.rs), out of all of them
+    pure callback find(string, [SettingHit]) -> [SettingHit];
     in-out property <string> allowed;
     in-out property <bool> private;
     in-out property <int> timeout: 120;
@@ -3710,10 +3722,47 @@ component SettingsSection inherits VerticalLayout {
     }
 }
 
+// The settings search's mark on the row it found (`key` is Settings.hit): a tint that fades, and the row's place
+// told to the page, which scrolls there (a moment after it shows: a tab just opened is laid out by then)
+component HitGlow inherits Rectangle {
+    in property <string> key;
+    property <bool> lit: Settings.hit != "" && self.key == Settings.hit;
+    property <bool> pending;
+    width: 100%;
+    height: 100%;
+    background: M3.primary.with-alpha(self.lit ? 0.16 : 0);
+    animate background { duration: Motion.slow-effects; }
+    init => {
+        if self.lit {
+            self.pending = true;
+        }
+    }
+    changed lit => {
+        if self.lit {
+            self.pending = true;
+        }
+    }
+    Timer {
+        interval: 150ms;
+        running: root.pending;
+        triggered => {
+            root.pending = false;
+            Settings.hit-y = root.absolute-position.y;
+            Settings.hit-y-serial += 1;
+        }
+    }
+}
+
 // a card in a settings group, for content that is not a single row
 component SettingTile inherits Rectangle {
+    // what the settings search finds it by
+    in property <string> find-key;
     background: M3.surface-container-low;
     border-radius: Shape.extra-small;
+    HitGlow {
+        key: root.find-key;
+        border-radius: root.border-radius;
+    }
     VerticalLayout {
         padding: 20px;
         padding-top: 16px;
@@ -3730,8 +3779,14 @@ component SettingRow inherits Rectangle {
     in property <string> badge;
     // the description is a path (or the like): monospace, wrapped at any character
     in property <bool> desc-path;
+    // what the settings search finds it by (its name, unless two rows share one)
+    in property <string> find-key: self.label;
     background: M3.surface-container-low;
     border-radius: Shape.extra-small;
+    HitGlow {
+        key: root.find-key;
+        border-radius: root.border-radius;
+    }
     HorizontalLayout {
         padding-left: 20px;
         padding-right: 20px;
@@ -3792,6 +3847,7 @@ component SettingRow inherits Rectangle {
 component SettingField inherits SettingTile {
     in property <string> label;
     in property <string> desc;
+    find-key: self.label;
     Text {
         text: root.label;
         font-size: Type.body-large;
@@ -3814,6 +3870,14 @@ component SettingField inherits SettingTile {
 // a card of its own, the groups 24 px apart), else rows in a group.
 component Disclosure inherits VerticalLayout {
     in property <bool> modified;
+    // its name for the settings search, which opens it to show a row in it
+    in property <string> key;
+    property <bool> asked: self.key != "" && Settings.reveal == self.key;
+    changed asked => {
+        if self.asked {
+            self.open = true;
+        }
+    }
     in property <bool> standalone;
     in property <string> label: Settings.text.advanced;
     property <bool> open;
@@ -3825,7 +3889,7 @@ component Disclosure inherits VerticalLayout {
         self.touched = true;
         self.open = !self.open;
     }
-    init => { self.open = self.modified; }
+    init => { self.open = self.modified || self.asked; }
     changed modified => {
         if self.modified && !self.touched {
             self.open = true;
@@ -3919,6 +3983,10 @@ component FeatureSection inherits Rectangle {
         Rectangle {
             background: M3.surface-container-low;
             border-radius: Shape.extra-small;
+            HitGlow {
+                key: root.title;
+                border-radius: parent.border-radius;
+            }
             HorizontalLayout {
                 padding: 20px;
                 spacing: 16px;
@@ -3995,6 +4063,7 @@ component SettingsProxy inherits VerticalLayout {
         }
         // (on by default: open when it is off, or the close details on)
         Disclosure {
+            key: "proxy-adv";
             modified: !Settings.logconn || Settings.logclose;
             SettingRow {
                 label: Settings.text.logconn;
@@ -4216,6 +4285,7 @@ component SettingsRemote inherits VerticalLayout {
         }
         // (automatic renewal is on by default)
         if Settings.webtls != 0: Disclosure {
+            key: "remote-tls";
             modified: Settings.acmestaging || !Settings.acmerenew;
             if Settings.webtls == 3: SettingRow {
                 label: Settings.text.acmestaging;
@@ -4288,6 +4358,7 @@ component SettingsRemote inherits VerticalLayout {
             }
         }
         Disclosure {
+            key: "remote-login";
             modified: Settings.remdays != 30;
             if Settings.weblogin: SettingRow {
                 label: Settings.text.remdays;
@@ -4308,6 +4379,7 @@ component SettingsRemote inherits VerticalLayout {
         on <=> Settings.subserve;
         SettingRow {
             label: Settings.text.subserve-port;
+            find-key: "subserve-port";
             AppSpinBox {
                 label: parent.label;
                 width: 150px;
@@ -4882,6 +4954,7 @@ component SettingsDisplay inherits SettingsSection {
     }
     // the theme: cards with a preview of each (the M3 way), not a menu
     SettingTile {
+        find-key: "theme";
         Text {
             text: Settings.text.theme;
             font-size: Type.body-large;
@@ -4971,6 +5044,7 @@ component SettingsDisplay inherits SettingsSection {
     }
     // (defaults: 10 pt, the fins on)
     Disclosure {
+        key: "general-adv";
         modified: Settings.logsize != 10 || !Settings.fins;
         SettingRow {
             label: Settings.text.logsize;
@@ -5250,6 +5324,7 @@ component SettingsDisplayAll inherits VerticalLayout {
     SettingsDisplay {}
     // the window's look and the fonts, folded (defaults: opaque, no hover change, the language's fonts)
     Disclosure {
+        key: "general-look";
         standalone: true;
         label: (WindowLook.available ? WindowLook.t-title + " · " : "") + Settings.text.fonts;
         modified: WindowLook.opacity < 0.995 || WindowLook.opaque-hover || Settings.ui-font != 0 || Settings.mono-font != 0;
@@ -5370,6 +5445,7 @@ component SettingsLogsBackup inherits VerticalLayout {
         SettingRow {
             label: Bk.t-last;
             desc: Bk.log-last != "" ? Bk.log-last : Bk.t-never;
+            find-key: "log-last";
             AppButton {
                 text: Bk.t-now;
                 icon: @image-url("icons/save.svg");
@@ -5402,6 +5478,7 @@ component SettingsLogsBackup inherits VerticalLayout {
         SettingRow {
             label: Bk.t-last;
             desc: Bk.set-last != "" ? Bk.set-last : Bk.t-never;
+            find-key: "set-last";
             AppButton {
                 text: Bk.t-now;
                 icon: @image-url("icons/save.svg");
@@ -5426,6 +5503,7 @@ component SettingsLogsBackup inherits VerticalLayout {
             }
         }
         FolderRow {
+            find-key: "set-dir";
             label: Bk.t-backup-folder;
             folder: Bk.set-backup-dir;
             default-folder: Bk.default-set-backup-dir;
@@ -5434,11 +5512,13 @@ component SettingsLogsBackup inherits VerticalLayout {
             open => { Bk.open-folder(Bk.set-backup-dir != "" ? Bk.set-backup-dir : Bk.default-set-backup-dir); }
         }
         KeepRow {
+            find-key: "set-keep";
             desc: Bk.t-keep-desc;
             keep <=> Bk.set-keep;
             unit <=> Bk.set-unit;
         }
         SettingRow {
+            find-key: "set-prune";
             label: Bk.t-prune;
             desc: Bk.t-prune-desc;
             AppSwitch { label: parent.label; checked <=> Bk.set-prune; }
@@ -5454,6 +5534,7 @@ component SettingsLogsBackup inherits VerticalLayout {
         desc: Bk.t-log-backup-desc;
         on <=> Bk.log-backup;
         FolderRow {
+            find-key: "log-dir";
             label: Bk.t-backup-folder;
             folder: Bk.log-backup-dir;
             default-folder: Bk.default-log-backup-dir;
@@ -5462,11 +5543,13 @@ component SettingsLogsBackup inherits VerticalLayout {
             open => { Bk.open-folder(Bk.log-backup-dir != "" ? Bk.log-backup-dir : Bk.default-log-backup-dir); }
         }
         KeepRow {
+            find-key: "log-keep";
             desc: Bk.t-keep-desc;
             keep <=> Bk.log-keep;
             unit <=> Bk.log-unit;
         }
         SettingRow {
+            find-key: "log-prune";
             label: Bk.t-prune;
             desc: Bk.t-prune-desc;
             AppSwitch { label: parent.label; checked <=> Bk.log-prune; }
@@ -8923,6 +9006,104 @@ export component App inherits Window {
         { label: root.t-about, icon: @image-url("icons/info.svg"), page: 8, show: true },
         { label: Info.licenses, icon: @image-url("icons/description.svg"), page: 9, show: true },
     ];
+    // every setting the settings search looks through (the anchors: the row to light up, or the card that holds
+    // it while that card's feature is off or the row hidden)
+    property <[SettingHit]> set-index: [
+        { label: Settings.text.language, desc: Settings.text.language-desc, cat: 0, place: root.cats[1].label, anchor: Settings.text.language, fold: "" },
+        { label: Settings.text.terms, desc: Settings.text.terms-desc, cat: 0, place: root.cats[1].label, anchor: Settings.text.terms, fold: "" },
+        { label: Settings.text.theme, desc: Settings.text.theme-desc, cat: 0, place: root.cats[1].label, anchor: "theme", fold: "" },
+        { label: Settings.text.text-size, desc: Settings.text.text-size-desc, cat: 0, place: root.cats[1].label, anchor: Settings.text.text-size, fold: "" },
+        { label: Settings.text.scale, desc: Settings.text.scale-desc, cat: 0, place: root.cats[1].label, anchor: Settings.text.scale, fold: "" },
+        { label: Settings.text.close, desc: Settings.text.close-desc, cat: 0, place: root.cats[1].label, anchor: Settings.text.close, fold: "" },
+        { label: Settings.text.logsize, desc: Settings.text.logsize-desc, cat: 0, place: root.cats[1].label + " · " + Settings.text.advanced, anchor: Settings.text.logsize, fold: "general-adv" },
+        { label: Settings.text.fins, desc: Settings.text.fins-desc, cat: 0, place: root.cats[1].label + " · " + Settings.text.advanced, anchor: Settings.text.fins, fold: "general-adv" },
+        { label: WindowLook.t-opacity, desc: WindowLook.t-opacity-desc, cat: 0, place: root.cats[1].label + " · " + Settings.text.advanced, anchor: WindowLook.t-opacity, fold: "general-look" },
+        { label: WindowLook.t-hover, desc: WindowLook.t-hover-desc, cat: 0, place: root.cats[1].label + " · " + Settings.text.advanced, anchor: WindowLook.t-hover, fold: "general-look" },
+        { label: Settings.text.ui-font, desc: "", cat: 0, place: root.cats[1].label + " · " + Settings.text.advanced, anchor: Settings.text.ui-font, fold: "general-look" },
+        { label: Settings.text.mono-font, desc: "", cat: 0, place: root.cats[1].label + " · " + Settings.text.advanced, anchor: Settings.text.mono-font, fold: "general-look" },
+        { label: Settings.text.login, desc: Settings.text.login-desc, cat: 1, place: root.cats[2].label, anchor: Settings.text.login, fold: "" },
+        { label: Settings.text.hidden, desc: Settings.text.hidden-desc, cat: 1, place: root.cats[2].label, anchor: Settings.text.hidden, fold: "" },
+        { label: Settings.text.admin, desc: Settings.text.admin-desc, cat: 1, place: root.cats[2].label, anchor: Settings.text.admin, fold: "" },
+        { label: Hotkeys.t-app, desc: "", cat: 1, place: root.cats[2].label, anchor: Hotkeys.t-app, fold: "" },
+        { label: Hotkeys.t-switch, desc: "", cat: 1, place: root.cats[2].label, anchor: Hotkeys.t-switch, fold: "" },
+        { label: Hotkeys.t-group, desc: "", cat: 1, place: root.cats[2].label, anchor: Hotkeys.t-group, fold: "" },
+        { label: Settings.text.fw-block, desc: Settings.text.fw-block-desc, cat: 1, place: root.cats[2].label, anchor: Settings.text.fw-block, fold: "" },
+        { label: Settings.text.allowed, desc: Settings.text.allowed-desc, cat: 2, place: root.cats[3].label, anchor: Settings.text.allowed, fold: "" },
+        { label: Settings.text.private, desc: Settings.text.private-desc, cat: 2, place: root.cats[3].label, anchor: Settings.text.private, fold: "" },
+        { label: Settings.text.timeout, desc: Settings.text.timeout-desc, cat: 2, place: root.cats[3].label, anchor: Settings.text.timeout, fold: "" },
+        { label: Settings.text.logconn, desc: Settings.text.logconn-desc, cat: 2, place: root.cats[3].label + " · " + Settings.text.advanced, anchor: Settings.text.logconn, fold: "proxy-adv" },
+        { label: Settings.text.logclose, desc: Settings.text.logclose-desc, cat: 2, place: root.cats[3].label + " · " + Settings.text.advanced, anchor: Settings.text.logclose, fold: "proxy-adv" },
+        { label: Settings.text.dns, desc: Settings.text.dns-desc, cat: 2, place: root.cats[3].label, anchor: Settings.text.dns, fold: "" },
+        { label: Settings.text.dnsvia, desc: Settings.text.dnsvia-desc, cat: 2, place: root.cats[3].label, anchor: Settings.text.dnsvia, fold: "" },
+        { label: Settings.text.watch, desc: Settings.text.watch-desc, cat: 2, place: root.cats[3].label, anchor: Settings.text.watch, fold: "" },
+        { label: Settings.text.watch-minutes, desc: "", cat: 2, place: root.cats[3].label, anchor: (Settings.watch ? Settings.text.watch-minutes : Settings.text.watch), fold: "" },
+        { label: Settings.text.webui, desc: Settings.text.webui-desc, cat: 3, place: root.cats[4].label, anchor: Settings.text.webui, fold: "" },
+        { label: Settings.text.webui + " · " + Settings.text.webport, desc: Settings.text.webport-desc, cat: 3, place: root.cats[4].label, anchor: (Settings.webui ? Settings.text.webport : Settings.text.webui), fold: "" },
+        { label: Settings.text.webhost, desc: Settings.text.webhost-desc, cat: 3, place: root.cats[4].label, anchor: (Settings.webui ? Settings.text.webhost : Settings.text.webui), fold: "" },
+        { label: Settings.text.webui-url, desc: "", cat: 3, place: root.cats[4].label, anchor: (Settings.webui && Settings.weburl != "" ? Settings.text.webui-url : Settings.text.webui), fold: "" },
+        { label: Settings.text.webtls, desc: Settings.text.webtls-desc, cat: 3, place: root.cats[4].label, anchor: (Settings.webui ? Settings.text.webtls : Settings.text.webui), fold: "" },
+        { label: Settings.text.certnames, desc: Settings.text.certnames-desc, cat: 3, place: root.cats[4].label, anchor: (!Settings.webui ? Settings.text.webui : Settings.webtls == 1 ? Settings.text.certnames : Settings.text.webtls), fold: "" },
+        { label: Settings.text.certdays, desc: "", cat: 3, place: root.cats[4].label, anchor: (!Settings.webui ? Settings.text.webui : Settings.webtls == 1 ? Settings.text.certdays : Settings.text.webtls), fold: "" },
+        { label: Settings.text.certfile, desc: "", cat: 3, place: root.cats[4].label, anchor: (!Settings.webui ? Settings.text.webui : Settings.webtls == 2 ? Settings.text.certfile : Settings.text.webtls), fold: "" },
+        { label: Settings.text.keyfile, desc: "", cat: 3, place: root.cats[4].label, anchor: (!Settings.webui ? Settings.text.webui : Settings.webtls == 2 ? Settings.text.keyfile : Settings.text.webtls), fold: "" },
+        { label: Settings.text.acmedomain, desc: Settings.text.acmedomain-desc, cat: 3, place: root.cats[4].label, anchor: (!Settings.webui ? Settings.text.webui : Settings.webtls == 3 ? Settings.text.acmedomain : Settings.text.webtls), fold: "" },
+        { label: Settings.text.acmeemail, desc: "", cat: 3, place: root.cats[4].label, anchor: (!Settings.webui ? Settings.text.webui : Settings.webtls == 3 ? Settings.text.acmeemail : Settings.text.webtls), fold: "" },
+        { label: Settings.text.acmechal, desc: Settings.text.acmechal-desc, cat: 3, place: root.cats[4].label, anchor: (!Settings.webui ? Settings.text.webui : Settings.webtls == 3 ? Settings.text.acmechal : Settings.text.webtls), fold: "" },
+        { label: Settings.text.acmecf, desc: Settings.text.acmecf-desc, cat: 3, place: root.cats[4].label, anchor: (Settings.webui && Settings.webtls == 3 && Settings.acmechal == 1 ? Settings.text.acmecf : (!Settings.webui ? Settings.text.webui : Settings.webtls == 3 ? Settings.text.acmechal : Settings.text.webtls)), fold: "" },
+        { label: Settings.text.acmetos, desc: Settings.text.acmetos-desc, cat: 3, place: root.cats[4].label, anchor: (!Settings.webui ? Settings.text.webui : Settings.webtls == 3 ? Settings.text.acmetos : Settings.text.webtls), fold: "" },
+        { label: Settings.text.acme-get, desc: "", cat: 3, place: root.cats[4].label, anchor: (!Settings.webui ? Settings.text.webui : Settings.webtls == 3 ? Settings.text.acme-get : Settings.text.webtls), fold: "" },
+        { label: Settings.text.acmestaging, desc: Settings.text.acmestaging-desc, cat: 3, place: root.cats[4].label + " · " + Settings.text.advanced, anchor: (!Settings.webui ? Settings.text.webui : Settings.webtls == 3 ? Settings.text.acmestaging : Settings.text.webtls), fold: "remote-tls" },
+        { label: Settings.text.acmerenew, desc: Settings.text.acmerenew-desc, cat: 3, place: root.cats[4].label + " · " + Settings.text.advanced, anchor: (!Settings.webui ? Settings.text.webui : Settings.webtls == 3 ? Settings.text.acmerenew : Settings.text.webtls), fold: "remote-tls" },
+        { label: Settings.text.certinfo, desc: "", cat: 3, place: root.cats[4].label + " · " + Settings.text.advanced, anchor: (Settings.webui && Settings.webtls != 0 ? Settings.text.certinfo : (Settings.webui ? Settings.text.webtls : Settings.text.webui)), fold: "remote-tls" },
+        { label: Settings.text.weblogin, desc: Settings.text.weblogin-desc, cat: 3, place: root.cats[4].label, anchor: Settings.text.weblogin, fold: "" },
+        { label: Settings.text.webpass, desc: "", cat: 3, place: root.cats[4].label, anchor: (Settings.weblogin ? Settings.text.webpass : Settings.text.weblogin), fold: "" },
+        { label: Settings.text.webkey, desc: Settings.text.webkey-desc, cat: 3, place: root.cats[4].label, anchor: (Settings.weblogin ? Settings.text.webkey : Settings.text.weblogin), fold: "" },
+        { label: Settings.text.signout-all, desc: Settings.text.signout-all-desc, cat: 3, place: root.cats[4].label, anchor: (Settings.weblogin ? Settings.text.signout-all : Settings.text.weblogin), fold: "" },
+        { label: Settings.text.remdays, desc: Settings.text.remdays-desc, cat: 3, place: root.cats[4].label + " · " + Settings.text.advanced, anchor: (Settings.weblogin ? Settings.text.remdays : Settings.text.weblogin), fold: "remote-login" },
+        { label: Settings.text.subserve, desc: Settings.text.subserve-desc, cat: 3, place: root.cats[4].label, anchor: Settings.text.subserve, fold: "" },
+        { label: Settings.text.subserve + " · " + Settings.text.subserve-port, desc: "", cat: 3, place: root.cats[4].label, anchor: (Settings.subserve ? "subserve-port" : Settings.text.subserve), fold: "" },
+        { label: Settings.text.subserve-url, desc: "", cat: 3, place: root.cats[4].label, anchor: (Settings.subserve && Settings.suburl != "" ? Settings.text.subserve-url : Settings.text.subserve), fold: "" },
+        { label: Settings.text.latest, desc: Settings.text.latest-desc, cat: 4, place: root.cats[5].label, anchor: Settings.text.latest, fold: "" },
+        { label: Settings.text.logfile, desc: "", cat: 5, place: root.cats[6].label, anchor: Settings.text.logfile, fold: "" },
+        { label: Bk.t-log-folder, desc: "", cat: 5, place: root.cats[6].label, anchor: Bk.t-log-folder, fold: "" },
+        { label: Settings.text.logmask, desc: Settings.text.logmask-desc, cat: 5, place: root.cats[6].label, anchor: Settings.text.logmask, fold: "" },
+        { label: Settings.text.saved-logs, desc: Settings.text.delete-logs, cat: 5, place: root.cats[6].label, anchor: Settings.text.saved-logs, fold: "" },
+        { label: Settings.text.logs + " · " + Bk.t-last, desc: Bk.t-now, cat: 5, place: root.cats[6].label, anchor: "log-last", fold: "" },
+        { label: UiText.backup-save, desc: UiText.backup-save-desc, cat: 5, place: root.cats[6].label, anchor: UiText.backup-save, fold: "" },
+        { label: UiText.backup-restore, desc: UiText.backup-restore-desc, cat: 5, place: root.cats[6].label, anchor: UiText.backup-restore, fold: "" },
+        { label: UiText.backup + " · " + Bk.t-last, desc: Bk.t-now, cat: 5, place: root.cats[6].label, anchor: "set-last", fold: "" },
+        { label: Bk.t-set-backup, desc: Bk.t-set-backup-desc, cat: 5, place: root.cats[6].label, anchor: Bk.t-set-backup, fold: "" },
+        { label: Bk.t-every, desc: Bk.t-every-desc, cat: 5, place: root.cats[6].label, anchor: (Bk.set-backup ? Bk.t-every : Bk.t-set-backup), fold: "" },
+        { label: Bk.t-set-backup + " · " + Bk.t-backup-folder, desc: "", cat: 5, place: root.cats[6].label, anchor: (Bk.set-backup ? "set-dir" : Bk.t-set-backup), fold: "" },
+        { label: Bk.t-set-backup + " · " + Bk.t-keep, desc: Bk.t-keep-desc, cat: 5, place: root.cats[6].label, anchor: (Bk.set-backup ? "set-keep" : Bk.t-set-backup), fold: "" },
+        { label: Bk.t-set-backup + " · " + Bk.t-prune, desc: Bk.t-prune-desc, cat: 5, place: root.cats[6].label, anchor: (Bk.set-backup ? "set-prune" : Bk.t-set-backup), fold: "" },
+        { label: Bk.t-plain, desc: Bk.t-plain-desc, cat: 5, place: root.cats[6].label, anchor: (Bk.set-backup ? Bk.t-plain : Bk.t-set-backup), fold: "" },
+        { label: Bk.t-log-backup, desc: Bk.t-log-backup-desc, cat: 5, place: root.cats[6].label, anchor: Bk.t-log-backup, fold: "" },
+        { label: Bk.t-log-backup + " · " + Bk.t-backup-folder, desc: "", cat: 5, place: root.cats[6].label, anchor: (Bk.log-backup ? "log-dir" : Bk.t-log-backup), fold: "" },
+        { label: Bk.t-log-backup + " · " + Bk.t-keep, desc: Bk.t-keep-desc, cat: 5, place: root.cats[6].label, anchor: (Bk.log-backup ? "log-keep" : Bk.t-log-backup), fold: "" },
+        { label: Bk.t-log-backup + " · " + Bk.t-prune, desc: Bk.t-prune-desc, cat: 5, place: root.cats[6].label, anchor: (Bk.log-backup ? "log-prune" : Bk.t-log-backup), fold: "" },
+        { label: Settings.text.check-updates, desc: Settings.text.check-updates-desc, cat: 6, place: root.cats[7].label, anchor: Settings.text.check-updates, fold: "" },
+        { label: Bypass.text.keep, desc: Bypass.text.keep-desc, cat: 7, place: root.cats[8].label, anchor: Bypass.text.keep, fold: "" },
+        { label: Bypass.text.add-title, desc: Bypass.text.add-desc, cat: 7, place: root.cats[8].label, anchor: Bypass.text.name-hint, fold: "" },
+    ];
+    // the search: its words, what they match, the one chosen with the arrows, and whether the list is closed
+    in-out property <string> set-query;
+    property <[SettingHit]> set-hits: root.set-query == "" ? [] : Settings.find(root.set-query, root.set-index);
+    property <int> set-pick;
+    property <bool> set-shut;
+    // to a setting the search found: its tab, its fold open, the row lit (the row scrolls into view itself)
+    // (debug builds' screenshots: the search's chosen result, as Enter)
+    public function set-go-pick() {
+        if root.set-hits.length > 0 {
+            root.set-go(root.set-hits[Math.min(root.set-pick, root.set-hits.length - 1)]);
+        }
+    }
+    function set-go(h: SettingHit) {
+        root.settings-cat = h.cat;
+        Settings.reveal = h.fold;
+        Settings.hit = h.anchor;
+        root.set-shut = true;
+    }
     property <string> page-title: root.page == 0 ? (root.profile != "" ? root.t-canvas + " · " + root.profile : root.t-canvas) : root.page == 1 ? root.t-proxy : root.page == 2 ? root.t-logs
         : root.page == 3 ? root.form-title : root.page == 4 ? root.cats[root.settings-cat + 1].label
         : root.page == 5 ? Stats.title : root.page == 6 ? Conn.title : root.page == 11 ? Conns.title : root.page == 12 ? Routines.title : root.page == 10 ? root.t-home
@@ -9137,6 +9318,12 @@ export component App inherits Window {
             if (event.text == "f" || event.text == "F") && root.page == 2 {
                 log-search-box.focus();
                 log-search-box.select-all();
+                return accept;
+            }
+            if (event.text == "f" || event.text == "F") && root.page == 4 {
+                set-search-box.focus();
+                set-search-box.select-all();
+                root.set-shut = false;
                 return accept;
             }
             if event.text == "0" && root.page == 0 {
@@ -10068,7 +10255,84 @@ export component App inherits Window {
                             // the chosen settings
                             Rectangle {
                                 visible: root.page == 4;
+                                // the search box's room
+                                property <length> top: 56px;
+                                // a row the search found: scrolled to, a little under the top
+                                property <int> jump: Settings.hit-y-serial;
+                                changed jump => {
+                                    settings-scroll.content-y = max(min(0px,
+                                        settings-scroll.content-y - (Settings.hit-y - settings-scroll.absolute-position.y) + 24px),
+                                        settings-scroll.visible-height - settings-scroll.content-height);
+                                }
+                                // the lit row fades after a moment
+                                Timer {
+                                    interval: 1800ms;
+                                    running: Settings.hit != "";
+                                    triggered => {
+                                        Settings.hit = "";
+                                        Settings.reveal = "";
+                                    }
+                                }
+                                // a click anywhere else closes the list (a moment later: a click on the list itself goes first)
+                                property <bool> box-focus: set-search-box.has-focus;
+                                changed box-focus => {
+                                    if !self.box-focus {
+                                        shut-later.running = true;
+                                    }
+                                }
+                                shut-later := Timer {
+                                    interval: 250ms;
+                                    running: false;
+                                    triggered => {
+                                        self.running = false;
+                                        if !set-search-box.has-focus {
+                                            root.set-shut = true;
+                                        }
+                                    }
+                                }
+                                set-search := FocusScope {
+                                    x: 0;
+                                    y: 0;
+                                    width: settings-scroll.used-w;
+                                    height: 40px;
+                                    focus-on-click: false;
+                                    focus-on-tab-navigation: false;
+                                    // Up / Down through the list, Escape closes it (then empties the box)
+                                    key-pressed(e) => {
+                                        if root.set-hits.length > 0 && !root.set-shut && (e.text == Key.DownArrow || e.text == Key.UpArrow) {
+                                            root.set-pick = Math.max(0, Math.min(root.set-hits.length - 1, root.set-pick + (e.text == Key.DownArrow ? 1 : -1)));
+                                            return accept;
+                                        }
+                                        if e.text == Key.Escape && root.set-query != "" {
+                                            if root.set-shut {
+                                                root.set-query = "";
+                                            } else {
+                                                root.set-shut = true;
+                                            }
+                                            return accept;
+                                        }
+                                        reject
+                                    }
+                                    set-search-box := AppLineEdit {
+                                        width: 100%;
+                                        height: 100%;
+                                        label: Settings.text.search;
+                                        placeholder-text: Settings.text.search;
+                                        text <=> root.set-query;
+                                        edited => {
+                                            root.set-pick = 0;
+                                            root.set-shut = false;
+                                        }
+                                        accepted => {
+                                            if root.set-hits.length > 0 {
+                                                root.set-go(root.set-hits[Math.min(root.set-pick, root.set-hits.length - 1)]);
+                                            }
+                                        }
+                                    }
+                                }
                                 settings-scroll := ScrollView {
+                                    y: parent.top;
+                                    height: parent.height - parent.top;
                                     // (a readable width)
                                     out property <length> used-w: min(self.visible-width - 16px, 760px);
                                     VerticalLayout {
@@ -10090,11 +10354,77 @@ export component App inherits Window {
                                 EdgeFade {
                                     // (not over the scroll bar)
                                     x: 0;
+                                    y: settings-scroll.y;
                                     width: parent.width - 14px;
+                                    height: settings-scroll.height;
                                     offset: settings-scroll.content-y;
                                     content: settings-scroll.content-height;
                                     view: settings-scroll.visible-height;
                                     fade-color: M3.surface;
+                                }
+                                // what the search found: each setting's name and its tab; a click or Enter goes there
+                                if root.set-query != "" && !root.set-shut: Rectangle {
+                                    x: 0;
+                                    y: set-search.height + 4px;
+                                    width: settings-scroll.used-w;
+                                    height: min(hit-list.preferred-height, parent.height - self.y - 16px);
+                                    border-radius: Shape.large;
+                                    background: M3.surface-container;
+                                    drop-shadow-blur: 8px;
+                                    drop-shadow-offset-y: 2px;
+                                    drop-shadow-color: #0004;
+                                    clip: true;
+                                    // (clicks stop here, not on the settings under it)
+                                    TouchArea {}
+                                    hit-list := VerticalLayout {
+                                        padding-top: 8px;
+                                        padding-bottom: 8px;
+                                        if root.set-hits.length == 0: HorizontalLayout {
+                                            height: 48px;
+                                            padding-left: 16px;
+                                            Text {
+                                                text: Settings.text.search-none;
+                                                font-size: Type.body-medium;
+                                                color: M3.on-surface-variant;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        for h[i] in root.set-hits: Rectangle {
+                                            height: max(56px, hit-text.preferred-height + 16px);
+                                            background: i == root.set-pick ? M3.secondary-container : transparent;
+                                            accessible-role: button;
+                                            accessible-label: h.label + ", " + h.place;
+                                            accessible-action-default => { root.set-go(h); }
+                                            StateLayer {
+                                                hover: hit-ta.has-hover;
+                                                pressed: hit-ta.pressed;
+                                                press-x: hit-ta.pressed-x;
+                                                press-y: hit-ta.pressed-y;
+                                            }
+                                            hit-text := VerticalLayout {
+                                                padding-left: 16px;
+                                                padding-right: 16px;
+                                                alignment: center;
+                                                spacing: 2px;
+                                                Text {
+                                                    text: h.label;
+                                                    font-size: Type.body-large;
+                                                    color: i == root.set-pick ? M3.on-secondary-container : M3.on-surface;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    text: h.place;
+                                                    font-size: Type.body-small;
+                                                    color: M3.on-surface-variant;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                            hit-ta := TouchArea {
+                                                clicked => { root.set-go(h); }
+                                                moved => { root.set-pick = i; }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             // (as tall as the room: they scroll inside)

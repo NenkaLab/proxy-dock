@@ -2272,5 +2272,7 @@
  "Remote access": "Fernzugriff",
  "Logs and backup": "Logs und Sicherung",
  "Every few minutes the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "Alle paar Minuten werden die Ausgänge laufender Karten gemessen; antwortet einer nicht mehr oder wieder, melden das eine Benachrichtigung und eine Logzeile",
- "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "Handys und andere PCs im Netz fügen eine Adresse als Abonnement hinzu und erhalten die laufenden Serverkarten, die sie erreichen (Freigabelinks, oder eine Clash-Datei mit /clash am Ende)"
+ "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "Handys und andere PCs im Netz fügen eine Adresse als Abonnement hinzu und erhalten die laufenden Serverkarten, die sie erreichen (Freigabelinks, oder eine Clash-Datei mit /clash am Ende)",
+ "Search settings (Ctrl+F)": "Einstellungen durchsuchen (Strg+F)",
+ "No setting matches": "Keine passende Einstellung"
 }

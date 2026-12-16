@@ -2149,5 +2149,7 @@
  "Remote access": "원격 접속",
  "Logs and backup": "로그와 백업",
  "Every few minutes the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "몇 분마다 실행 중인 카드의 출구를 측정해, 응답이 끊기거나 다시 응답하면 알림과 로그로 알려 줍니다",
- "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "네트워크의 휴대폰이나 다른 PC가 주소 하나를 구독으로 추가하면, 접속할 수 있는 실행 중인 서버 카드를 받습니다(공유 링크, 끝에 /clash를 붙이면 Clash 파일)"
+ "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "네트워크의 휴대폰이나 다른 PC가 주소 하나를 구독으로 추가하면, 접속할 수 있는 실행 중인 서버 카드를 받습니다(공유 링크, 끝에 /clash를 붙이면 Clash 파일)",
+ "Search settings (Ctrl+F)": "설정 검색 (Ctrl+F)",
+ "No setting matches": "맞는 설정이 없습니다"
 }

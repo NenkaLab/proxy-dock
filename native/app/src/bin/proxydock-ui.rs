@@ -3714,6 +3714,8 @@ fn settings_text() -> SettingsText {
     use proxydock_core::singbox::latest;
     let t = |s: &str| SharedString::from(tr(s));
     SettingsText {
+        search: t("Search settings (Ctrl+F)"),
+        search_none: t("No setting matches"),
         advanced: t("Advanced"),
         cat_general: t("General"),
         cat_proxy: t("Proxy"),
@@ -3894,6 +3896,27 @@ fn settings_text() -> SettingsText {
         fw_off: t("Turn block off"),
         cat_system: t("System and startup"),
     }
+}
+
+/// The settings search: the settings whose name, description or tab hold every word typed (letters compared
+/// without case); those whose name holds them all first, each kind in the order they are on the pages
+fn find_settings(query: &str, all: &[SettingHit]) -> Vec<SettingHit> {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let has_all = |text: String| words.iter().all(|w| text.contains(w.as_str()));
+    let (mut by_name, mut rest) = (Vec::new(), Vec::new());
+    for h in all {
+        if has_all(h.label.to_lowercase()) {
+            by_name.push(h.clone());
+        } else if has_all(format!("{}\n{}\n{}", h.label, h.desc, h.place).to_lowercase()) {
+            rest.push(h.clone());
+        }
+    }
+    by_name.extend(rest);
+    by_name.truncate(40);
+    by_name
 }
 
 /// Settings > Logs / Backup: the log folder and the automatic backups, as saved
@@ -5116,6 +5139,20 @@ fn main() -> Result<(), slint::PlatformError> {
             app.set_page(4);
             app.set_settings_cat(c);
         }
+        // PROXYDOCK_SETTINGS_FIND=<words> types them in the settings search; PROXYDOCK_SETTINGS_GO=1 then goes to
+        // the first setting found (after a while: the texts and values come first)
+        if let Ok(q) = std::env::var("PROXYDOCK_SETTINGS_FIND") {
+            app.set_page(4);
+            app.set_set_query(q.into());
+            if std::env::var("PROXYDOCK_SETTINGS_GO").is_ok_and(|v| v == "1") {
+                let weak = app.as_weak();
+                slint::Timer::single_shot(std::time::Duration::from_millis(3000), move || {
+                    if let Some(a) = weak.upgrade() {
+                        a.invoke_set_go_pick();
+                    }
+                });
+            }
+        }
         if std::env::var("PROXYDOCK_BYPASS_CONSENT").is_ok_and(|v| v == "1") {
             open_bypass_consent(&app, &json!({"name": "", "adapter": "Wi-Fi", "memory_mb": 200}));
         }
@@ -6180,6 +6217,10 @@ fn main() -> Result<(), slint::PlatformError> {
             CONFIRM.with(|c| *c.borrow_mut() = Some(json!({"cmd": "log_files_delete"})));
             a.set_t_yes(tr("Delete").into());
             a.set_confirm_text(tr("Delete all saved log files? This cannot be undone.").into());
+        });
+        st.on_find(|q, all| {
+            let all: Vec<SettingHit> = all.iter().collect();
+            ModelRc::new(VecModel::from(find_settings(&q, &all)))
         });
         let weak = app.as_weak();
         st.on_open_log_dir(move || {

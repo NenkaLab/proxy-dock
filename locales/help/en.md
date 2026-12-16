@@ -291,6 +291,8 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 Settings is a list of categories: General / System and startup / Proxy / Remote access / Proxy engine / Logs and backup / Updates / Direct line. Below them are How to use (this help), About and Licenses. A feature that is turned on and off as a whole (exit watch, web dashboard, sign-in, subscription, automatic backups) is one card with its switch at the top; its settings appear under it only while it is on. Settings few people change are folded under **Advanced**; it opens by itself when one of them is not at its default. When you change something, an apply bar appears at the bottom: [Apply] or Ctrl+S saves, cancel reverts. If you try to leave for another page without applying, the bar shakes, turns red and the page stays.
 
+The search box over the settings (Ctrl+F) finds a setting by any word of its name or description, in every tab. Each result says which tab it is in; Enter or a click goes there, opens the Advanced fold it is in and lights the row for a moment. A setting inside a feature that is off lights the feature's card instead: turn it on to see the setting. Up and Down move through the results, Escape closes them.
+
 ## General
 
 Language (8), **Technical terms** (networking words such as inbound, outbound and router as tools and documents write them, instead of plain words), theme (system / light / dark), theme colour (app default / system accent / preset / custom), text size, app scale and what the X button does. Under **Advanced**: log text size and flow fins. Window look (transparency) and the UI and log fonts are folded in a card of their own.
