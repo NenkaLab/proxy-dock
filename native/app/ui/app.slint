@@ -3262,7 +3262,8 @@ export global Settings {
     in-out property <string> allowed;
     in-out property <bool> private;
     in-out property <int> timeout: 120;
-    in-out property <bool> logconn;
+    // (the saved default until the core's values come)
+    in-out property <bool> logconn: true;
     in-out property <bool> logclose;
     in-out property <string> dns;
     in-out property <bool> dnsvia;
@@ -3808,16 +3809,28 @@ component SettingField inherits SettingTile {
 }
 
 // Settings few people change, folded under "Advanced" (progressive disclosure): a row that opens and closes them.
-// Open from the start when one of them is not at its default (`changed`), so nothing set is hidden. `standalone`:
-// whole groups folded (its head a card of its own, the groups 24 px apart), else rows in a group.
+// Open when one of them is not at its default (`modified`), so nothing set is hidden: from the start, or when the
+// core's values come later, until the row is opened or closed by hand. `standalone`: whole groups folded (its head
+// a card of its own, the groups 24 px apart), else rows in a group.
 component Disclosure inherits VerticalLayout {
-    in property <bool> changed;
+    in property <bool> modified;
     in property <bool> standalone;
     in property <string> label: Settings.text.advanced;
     property <bool> open;
     // (no opening animation for the state it starts in)
     property <bool> armed;
-    init => { self.open = self.changed; }
+    // opened or closed by hand: left as it is
+    property <bool> touched;
+    function flip() {
+        self.touched = true;
+        self.open = !self.open;
+    }
+    init => { self.open = self.modified; }
+    changed modified => {
+        if self.modified && !self.touched {
+            self.open = true;
+        }
+    }
     Timer {
         interval: 300ms;
         running: !root.armed;
@@ -3831,7 +3844,7 @@ component Disclosure inherits VerticalLayout {
         accessible-label: root.label;
         accessible-expandable: true;
         accessible-expanded: root.open;
-        accessible-action-default => { root.open = !root.open; }
+        accessible-action-default => { root.flip(); }
         head-layer := StateLayer {
             border-radius: parent.border-radius;
             hover: head-ta.has-hover;
@@ -3864,10 +3877,10 @@ component Disclosure inherits VerticalLayout {
             radius: parent.border-radius;
             activate => {
                 head-layer.flash();
-                root.open = !root.open;
+                root.flip();
             }
         }
-        head-ta := TouchArea { clicked => { root.open = !root.open; } }
+        head-ta := TouchArea { clicked => { root.flip(); } }
     }
     Rectangle {
         height: root.open ? fold.preferred-height : 0px;
@@ -3982,7 +3995,7 @@ component SettingsProxy inherits VerticalLayout {
         }
         // (on by default: open when it is off, or the close details on)
         Disclosure {
-            changed: !Settings.logconn || Settings.logclose;
+            modified: !Settings.logconn || Settings.logclose;
             SettingRow {
                 label: Settings.text.logconn;
                 desc: Settings.text.logconn-desc;
@@ -4203,7 +4216,7 @@ component SettingsRemote inherits VerticalLayout {
         }
         // (automatic renewal is on by default)
         if Settings.webtls != 0: Disclosure {
-            changed: Settings.acmestaging || !Settings.acmerenew;
+            modified: Settings.acmestaging || !Settings.acmerenew;
             if Settings.webtls == 3: SettingRow {
                 label: Settings.text.acmestaging;
                 desc: Settings.text.acmestaging-desc;
@@ -4275,7 +4288,7 @@ component SettingsRemote inherits VerticalLayout {
             }
         }
         Disclosure {
-            changed: Settings.remdays != 30;
+            modified: Settings.remdays != 30;
             if Settings.weblogin: SettingRow {
                 label: Settings.text.remdays;
                 desc: Settings.text.remdays-desc;
@@ -4958,7 +4971,7 @@ component SettingsDisplay inherits SettingsSection {
     }
     // (defaults: 10 pt, the fins on)
     Disclosure {
-        changed: Settings.logsize != 10 || !Settings.fins;
+        modified: Settings.logsize != 10 || !Settings.fins;
         SettingRow {
             label: Settings.text.logsize;
             desc: Settings.text.logsize-desc;
@@ -5239,7 +5252,7 @@ component SettingsDisplayAll inherits VerticalLayout {
     Disclosure {
         standalone: true;
         label: (WindowLook.available ? WindowLook.t-title + " · " : "") + Settings.text.fonts;
-        changed: WindowLook.opacity < 0.995 || WindowLook.opaque-hover || Settings.ui-font != 0 || Settings.mono-font != 0;
+        modified: WindowLook.opacity < 0.995 || WindowLook.opaque-hover || Settings.ui-font != 0 || Settings.mono-font != 0;
         if WindowLook.available: SettingsWindowLook {}
         SettingsFonts {}
     }
