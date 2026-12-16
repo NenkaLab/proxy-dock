@@ -330,7 +330,7 @@
  "Forward to": "転送先",
  "France": "フランス",
  "From a share link (clipboard)": "共有リンクから (クリップボード)",
- "General": "基本",
+ "General": "一般",
  "Generate": "生成",
  "Generated automatically. Keep it secret": "自動で作られます。他人に教えないでください",
  "GeoIP country": "GeoIP の国",
@@ -2085,5 +2085,9 @@
  "{name} is not a program": "{name} はプログラムではありません",
  "This file only": "このファイルのみ",
  "Match only the program at this path, not every program with this name": "同じ名前のすべてのプログラムではなく、このパスのプログラムだけに一致させます",
- "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.": "名前はどのフォルダーにあってもそのプログラムに一致し、「このファイルのみ」はそのファイルだけに一致します。今実行中でなくてもかまいません。"
+ "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.": "名前はどのフォルダーにあってもそのプログラムに一致し、「このファイルのみ」はそのファイルだけに一致します。今実行中でなくてもかまいません。",
+ "Remote access": "リモートアクセス",
+ "Logs and backup": "ログとバックアップ",
+ "Every few minutes the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "数分ごとに実行中のカードの出口を測定し、応答しなくなったときや再び応答したときに通知とログでお知らせします",
+ "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "ネットワーク上のスマホやほかの PC がこのアドレスを購読として追加すると、接続できる実行中のサーバーカードを受け取れます（共有リンク、末尾に /clash で Clash ファイル）"
 }

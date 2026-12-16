@@ -3714,6 +3714,11 @@ fn settings_text() -> SettingsText {
     use proxydock_core::singbox::latest;
     let t = |s: &str| SharedString::from(tr(s));
     SettingsText {
+        advanced: t("Advanced"),
+        cat_general: t("General"),
+        cat_proxy: t("Proxy"),
+        cat_remote: t("Remote access"),
+        cat_logbackup: t("Logs and backup"),
         title: t("Settings"),
         apply: t("Apply"),
         changed: t("Settings have unsaved changes"),
@@ -3743,12 +3748,12 @@ fn settings_text() -> SettingsText {
         ),
         watch: t("Watch exits"),
         watch_desc: t(
-            "Every few minutes (the number, in minutes) the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so",
+            "Every few minutes the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so",
         ),
         watch_minutes: t("Minutes between checks"),
         subserve: t("Subscription for other devices"),
         subserve_desc: t(
-            "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end). The number is the port",
+            "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)",
         ),
         subserve_port: t("Port"),
         subserve_url: t("Subscription address (keep it private: it gives the passwords)"),
@@ -3887,7 +3892,6 @@ fn settings_text() -> SettingsText {
         ),
         fw_on: t("Turn block on"),
         fw_off: t("Turn block off"),
-        cat_defaults: t("Proxy defaults"),
         cat_system: t("System and startup"),
     }
 }

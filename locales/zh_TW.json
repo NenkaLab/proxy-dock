@@ -2112,5 +2112,9 @@
  "{name} is not a program": "{name} 不是程式",
  "This file only": "僅此檔案",
  "Match only the program at this path, not every program with this name": "只比對此路徑的程式，而不是所有同名程式",
- "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.": "名稱會比對任何資料夾中的該程式，「僅此檔案」只比對這一個檔案。程式現在不必正在執行。"
+ "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.": "名稱會比對任何資料夾中的該程式，「僅此檔案」只比對這一個檔案。程式現在不必正在執行。",
+ "Remote access": "遠端存取",
+ "Logs and backup": "記錄與備份",
+ "Every few minutes the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "每隔幾分鐘量測執行中卡片的出口；出口停止或恢復回應時以通知和記錄提示",
+ "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "網路中的手機或其他電腦把這個位址加入為訂閱後，即可取得可連線的執行中伺服器卡片（分享連結；結尾加 /clash 為 Clash 檔案）"
 }

@@ -307,6 +307,7 @@ export global CanvasText {
 
 // the settings page's texts (translated in proxydock-ui.rs)
 export struct SettingsText {
+    advanced: string, cat-general: string, cat-proxy: string, cat-remote: string, cat-logbackup: string,
     title: string, apply: string, changed: string, revert: string,
     defaults: string, allowed: string, allowed-desc: string, private: string, private-desc: string,
     timeout: string, timeout-desc: string, logconn: string, logconn-desc: string, logclose: string, logclose-desc: string,
@@ -336,7 +337,6 @@ export struct SettingsText {
     updates: string, check-updates: string, check-updates-desc: string,
     firewall: string, fw-block: string, fw-block-desc: string, fw-on: string, fw-off: string,
     // the settings' categories (short names)
-    cat-defaults: string,
     cat-system: string,
 }
 
@@ -3807,7 +3807,152 @@ component SettingField inherits SettingTile {
     @children
 }
 
-component SettingsDefaults inherits VerticalLayout {
+// Settings few people change, folded under "Advanced" (progressive disclosure): a row that opens and closes them.
+// Open from the start when one of them is not at its default (`changed`), so nothing set is hidden. `standalone`:
+// whole groups folded (its head a card of its own, the groups 24 px apart), else rows in a group.
+component Disclosure inherits VerticalLayout {
+    in property <bool> changed;
+    in property <bool> standalone;
+    in property <string> label: Settings.text.advanced;
+    property <bool> open;
+    // (no opening animation for the state it starts in)
+    property <bool> armed;
+    init => { self.open = self.changed; }
+    Timer {
+        interval: 300ms;
+        running: !root.armed;
+        triggered => { root.armed = true; }
+    }
+    Rectangle {
+        min-height: max(56px, Type.body-large * 2.5);
+        background: M3.surface-container-low;
+        border-radius: root.standalone ? Shape.extra-large : Shape.extra-small;
+        accessible-role: button;
+        accessible-label: root.label;
+        accessible-expandable: true;
+        accessible-expanded: root.open;
+        accessible-action-default => { root.open = !root.open; }
+        head-layer := StateLayer {
+            border-radius: parent.border-radius;
+            hover: head-ta.has-hover;
+            pressed: head-ta.pressed;
+            press-x: head-ta.pressed-x;
+            press-y: head-ta.pressed-y;
+        }
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 16px;
+            spacing: 12px;
+            Text {
+                text: root.label;
+                font-size: Type.body-large;
+                color: M3.on-surface-variant;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 24px;
+                    height: 24px;
+                    source: root.open ? @image-url("icons/expand_less.svg") : @image-url("icons/expand_more.svg");
+                    colorize: M3.on-surface-variant;
+                }
+            }
+        }
+        KeyFocus {
+            radius: parent.border-radius;
+            activate => {
+                head-layer.flash();
+                root.open = !root.open;
+            }
+        }
+        head-ta := TouchArea { clicked => { root.open = !root.open; } }
+    }
+    Rectangle {
+        height: root.open ? fold.preferred-height : 0px;
+        visible: self.height > 0.5px;
+        clip: true;
+        animate height { duration: root.armed ? Motion.fast-spatial : 0ms; easing: Motion.emphasized; }
+        fold := VerticalLayout {
+            y: 0px;
+            width: parent.width;
+            height: self.preferred-height;
+            padding-top: root.standalone ? 24px : 2px;
+            spacing: root.standalone ? 24px : 2px;
+            @children
+        }
+    }
+}
+
+// A feature turned on and off as a whole (as the Routines page's cards): a card with its name, what it does and its
+// switch; its settings under it only while it is on, the rest of the time the one card.
+component FeatureSection inherits Rectangle {
+    in property <string> title;
+    in property <string> desc;
+    in-out property <bool> on;
+    in property <bool> enabled: true;
+    property <bool> armed;
+    border-radius: Shape.extra-large;
+    clip: true;
+    Timer {
+        interval: 300ms;
+        running: !root.armed;
+        triggered => { root.armed = true; }
+    }
+    VerticalLayout {
+        Rectangle {
+            background: M3.surface-container-low;
+            border-radius: Shape.extra-small;
+            HorizontalLayout {
+                padding: 20px;
+                spacing: 16px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    alignment: center;
+                    Text {
+                        text: root.title;
+                        font-size: Type.title-medium;
+                        font-weight: 600;
+                        color: M3.on-surface;
+                        wrap: word-wrap;
+                    }
+                    if root.desc != "": Text {
+                        text: root.desc;
+                        font-size: 13px * Type.scale;
+                        color: M3.on-surface-variant;
+                        wrap: word-wrap;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    AppSwitch {
+                        label: root.title;
+                        enabled: root.enabled;
+                        checked <=> root.on;
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: root.on ? rows.preferred-height : 0px;
+            visible: self.height > 0.5px;
+            clip: true;
+            animate height { duration: root.armed ? Motion.fast-spatial : 0ms; easing: Motion.emphasized; }
+            rows := VerticalLayout {
+                y: 0px;
+                width: parent.width;
+                height: self.preferred-height;
+                padding-top: 2px;
+                spacing: 2px;
+                @children
+            }
+        }
+    }
+}
+
+component SettingsProxy inherits VerticalLayout {
     spacing: 24px;
     SettingsSection {
         title: Settings.text.defaults;
@@ -3832,15 +3977,19 @@ component SettingsDefaults inherits VerticalLayout {
                 value <=> Settings.timeout;
             }
         }
-        SettingRow {
-            label: Settings.text.logconn;
-            desc: Settings.text.logconn-desc;
-            AppSwitch { label: parent.label; checked <=> Settings.logconn; }
-        }
-        SettingRow {
-            label: Settings.text.logclose;
-            desc: Settings.text.logclose-desc;
-            AppSwitch { label: parent.label; checked <=> Settings.logclose; }
+        // (on by default: open when it is off, or the close details on)
+        Disclosure {
+            changed: !Settings.logconn || Settings.logclose;
+            SettingRow {
+                label: Settings.text.logconn;
+                desc: Settings.text.logconn-desc;
+                AppSwitch { label: parent.label; checked <=> Settings.logconn; }
+            }
+            SettingRow {
+                label: Settings.text.logclose;
+                desc: Settings.text.logclose-desc;
+                AppSwitch { label: parent.label; checked <=> Settings.logclose; }
+            }
         }
     }
     SettingsSection {
@@ -3859,63 +4008,30 @@ component SettingsDefaults inherits VerticalLayout {
             AppSwitch { label: parent.label; checked <=> Settings.dnsvia; }
         }
     }
-    SettingsSection {
+    FeatureSection {
         title: Settings.text.watch;
+        desc: Settings.text.watch-desc;
+        on <=> Settings.watch;
         SettingRow {
-            label: Settings.text.turn-on;
-            desc: Settings.text.watch-desc;
+            label: Settings.text.watch-minutes;
             AppSpinBox {
-                label: Settings.text.watch-minutes;
+                label: parent.label;
                 width: 150px;
-                enabled: Settings.watch;
                 minimum: 1;
                 maximum: 1440;
                 value <=> Settings.watchmin;
             }
-            AppSwitch { label: Settings.text.watch; checked <=> Settings.watch; }
         }
     }
-    SettingsSection {
-        title: Settings.text.subserve;
-        SettingRow {
-            label: Settings.text.turn-on;
-            desc: Settings.text.subserve-desc;
-            AppSpinBox {
-                label: Settings.text.subserve-port;
-                width: 150px;
-                enabled: Settings.subserve;
-                minimum: 1;
-                maximum: 65535;
-                value <=> Settings.subport;
-            }
-            AppSwitch { label: Settings.text.subserve; checked <=> Settings.subserve; }
-        }
-        if Settings.suburl != "": SettingField {
-            label: Settings.text.subserve-url;
-            HorizontalLayout {
-                spacing: 8px;
-                AppLineEdit {
-                    read-only: true;
-                    text: Settings.suburl;
-                }
-                AppButton {
-                    text: Settings.text.copy;
-                    clicked => { Settings.copy-text(Settings.suburl); }
-                }
-                AppButton {
-                    text: Settings.text.rotate;
-                    clicked => { Settings.web-cmd("sub-rotate"); }
-                }
-            }
-        }
-    }
-    SettingsSection {
+}
+
+// Settings > Remote access: the web dashboard (its address, HTTPS and sign-in) and the subscription other devices read
+component SettingsRemote inherits VerticalLayout {
+    spacing: 24px;
+    FeatureSection {
         title: Settings.text.webui;
-        SettingRow {
-            label: Settings.text.turn-on;
-            desc: Settings.text.webui-desc;
-            AppSwitch { label: Settings.text.webui; checked <=> Settings.webui; }
-        }
+        desc: Settings.text.webui-desc;
+        on <=> Settings.webui;
         SettingRow {
             label: Settings.text.webport;
             desc: Settings.text.webport-desc;
@@ -4068,24 +4184,6 @@ component SettingsDefaults inherits VerticalLayout {
             }
         }
         if Settings.webtls == 3: SettingRow {
-            label: Settings.text.acmestaging;
-            desc: Settings.text.acmestaging-desc;
-            AppSwitch { label: parent.label; checked <=> Settings.acmestaging; }
-        }
-        if Settings.webtls == 3: SettingRow {
-            label: Settings.text.acmerenew;
-            desc: Settings.text.acmerenew-desc;
-            AppSpinBox {
-                label: Settings.text.acmerenew;
-                width: 150px;
-                enabled: Settings.acmerenew;
-                minimum: 1;
-                maximum: 60;
-                value <=> Settings.acmedays;
-            }
-            AppSwitch { label: parent.label; checked <=> Settings.acmerenew; }
-        }
-        if Settings.webtls == 3: SettingRow {
             label: Settings.text.acmetos;
             desc: Settings.text.acmetos-desc;
             AppSwitch { label: parent.label; checked <=> Settings.acmetos; }
@@ -4100,19 +4198,42 @@ component SettingsDefaults inherits VerticalLayout {
                 clicked => { Settings.web-cmd("acme"); }
             }
         }
-        if Settings.webtls != 0: SettingRow {
-            label: Settings.text.certinfo;
-            desc: Settings.certread != "" ? Settings.certread : Settings.webcert;
-            AppButton {
-                text: Settings.text.certread;
-                clicked => { Settings.web-cert-read(Settings.webtls == 2 ? Settings.certfile : ""); }
+        // (automatic renewal is on by default)
+        if Settings.webtls != 0: Disclosure {
+            changed: Settings.acmestaging || !Settings.acmerenew;
+            if Settings.webtls == 3: SettingRow {
+                label: Settings.text.acmestaging;
+                desc: Settings.text.acmestaging-desc;
+                AppSwitch { label: parent.label; checked <=> Settings.acmestaging; }
+            }
+            if Settings.webtls == 3: SettingRow {
+                label: Settings.text.acmerenew;
+                desc: Settings.text.acmerenew-desc;
+                AppSpinBox {
+                    label: Settings.text.acmerenew;
+                    width: 150px;
+                    enabled: Settings.acmerenew;
+                    minimum: 1;
+                    maximum: 60;
+                    value <=> Settings.acmedays;
+                }
+                AppSwitch { label: parent.label; checked <=> Settings.acmerenew; }
+            }
+            if Settings.webtls != 0: SettingRow {
+                label: Settings.text.certinfo;
+                desc: Settings.certread != "" ? Settings.certread : Settings.webcert;
+                AppButton {
+                    text: Settings.text.certread;
+                    clicked => { Settings.web-cert-read(Settings.webtls == 2 ? Settings.certfile : ""); }
+                }
             }
         }
-        SettingRow {
-            label: Settings.text.weblogin;
-            desc: Settings.text.weblogin-desc;
-            AppSwitch { label: parent.label; enabled: Settings.webui; checked <=> Settings.weblogin; }
-        }
+    }
+    FeatureSection {
+        title: Settings.text.weblogin;
+        desc: Settings.text.weblogin-desc;
+        enabled: Settings.webui;
+        on <=> Settings.weblogin;
         if Settings.weblogin: SettingField {
             label: Settings.text.webpass;
             HorizontalLayout {
@@ -4143,22 +4264,58 @@ component SettingsDefaults inherits VerticalLayout {
             }
         }
         if Settings.weblogin: SettingRow {
-            label: Settings.text.remdays;
-            desc: Settings.text.remdays-desc;
-            AppSpinBox {
-                label: parent.label;
-                width: 150px;
-                minimum: 0;
-                maximum: 365;
-                value <=> Settings.remdays;
-            }
-        }
-        if Settings.weblogin: SettingRow {
             label: Settings.text.signout-all;
             desc: Settings.text.signout-all-desc;
             AppButton {
                 text: Settings.text.signout-all;
                 clicked => { Settings.web-cmd("sign-out-all"); }
+            }
+        }
+        Disclosure {
+            changed: Settings.remdays != 30;
+            if Settings.weblogin: SettingRow {
+                label: Settings.text.remdays;
+                desc: Settings.text.remdays-desc;
+                AppSpinBox {
+                    label: parent.label;
+                    width: 150px;
+                    minimum: 0;
+                    maximum: 365;
+                    value <=> Settings.remdays;
+                }
+            }
+        }
+    }
+    FeatureSection {
+        title: Settings.text.subserve;
+        desc: Settings.text.subserve-desc;
+        on <=> Settings.subserve;
+        SettingRow {
+            label: Settings.text.subserve-port;
+            AppSpinBox {
+                label: parent.label;
+                width: 150px;
+                minimum: 1;
+                maximum: 65535;
+                value <=> Settings.subport;
+            }
+        }
+        if Settings.suburl != "": SettingField {
+            label: Settings.text.subserve-url;
+            HorizontalLayout {
+                spacing: 8px;
+                AppLineEdit {
+                    read-only: true;
+                    text: Settings.suburl;
+                }
+                AppButton {
+                    text: Settings.text.copy;
+                    clicked => { Settings.copy-text(Settings.suburl); }
+                }
+                AppButton {
+                    text: Settings.text.rotate;
+                    clicked => { Settings.web-cmd("sub-rotate"); }
+                }
             }
         }
     }
@@ -4794,25 +4951,29 @@ component SettingsDisplay inherits SettingsSection {
         }
     }
     SettingRow {
-        label: Settings.text.logsize;
-        desc: Settings.text.logsize-desc;
-        AppSpinBox {
-            label: parent.label;
-            width: 150px;
-            minimum: 8;
-            maximum: 20;
-            value <=> Settings.logsize;
-        }
-    }
-    SettingRow {
-        label: Settings.text.fins;
-        desc: Settings.text.fins-desc;
-        AppSwitch { label: parent.label; checked <=> Settings.fins; }
-    }
-    SettingRow {
         label: Settings.text.close;
         desc: Settings.text.close-desc;
         AppSwitch { label: parent.label; checked <=> Settings.close; }
+    }
+    // (defaults: 10 pt, the fins on)
+    Disclosure {
+        changed: Settings.logsize != 10 || !Settings.fins;
+        SettingRow {
+            label: Settings.text.logsize;
+            desc: Settings.text.logsize-desc;
+            AppSpinBox {
+                label: parent.label;
+                width: 150px;
+                minimum: 8;
+                maximum: 20;
+                value <=> Settings.logsize;
+            }
+        }
+        SettingRow {
+            label: Settings.text.fins;
+            desc: Settings.text.fins-desc;
+            AppSwitch { label: parent.label; checked <=> Settings.fins; }
+        }
     }
 }
 
@@ -5073,8 +5234,14 @@ component SettingsWindowLook inherits SettingsSection {
 component SettingsDisplayAll inherits VerticalLayout {
     spacing: 24px;
     SettingsDisplay {}
-    if WindowLook.available: SettingsWindowLook {}
-    SettingsFonts {}
+    // the window's look and the fonts, folded (defaults: opaque, no hover change, the language's fonts)
+    Disclosure {
+        standalone: true;
+        label: (WindowLook.available ? WindowLook.t-title + " · " : "") + Settings.text.fonts;
+        changed: WindowLook.opacity < 0.995 || WindowLook.opaque-hover || Settings.ui-font != 0 || Settings.mono-font != 0;
+        if WindowLook.available: SettingsWindowLook {}
+        SettingsFonts {}
+    }
 }
 
 component SettingsEngine inherits SettingsSection {
@@ -5150,7 +5317,9 @@ component KeepRow inherits SettingRow {
     }
 }
 
-component SettingsLogs inherits VerticalLayout {
+// Settings > Logs and backup: the log files, the settings file saved and restored, and both automatic backups
+// ("Back up now" by each one's last backup, whether or not the automatic one is on)
+component SettingsLogsBackup inherits VerticalLayout {
     spacing: 24px;
     SettingsSection {
         title: Settings.text.logs;
@@ -5184,32 +5353,6 @@ component SettingsLogs inherits VerticalLayout {
                 clicked => { Settings.delete-logs(); }
             }
         }
-    }
-    SettingsSection {
-        title: Bk.t-auto;
-        SettingRow {
-            label: Bk.t-log-backup;
-            desc: Bk.t-log-backup-desc;
-            AppSwitch { label: parent.label; checked <=> Bk.log-backup; }
-        }
-        FolderRow {
-            label: Bk.t-backup-folder;
-            folder: Bk.log-backup-dir;
-            default-folder: Bk.default-log-backup-dir;
-            change => { Bk.choose-folder("log-backup"); }
-            reset => { Bk.log-backup-dir = ""; }
-            open => { Bk.open-folder(Bk.log-backup-dir != "" ? Bk.log-backup-dir : Bk.default-log-backup-dir); }
-        }
-        KeepRow {
-            desc: Bk.t-keep-desc;
-            keep <=> Bk.log-keep;
-            unit <=> Bk.log-unit;
-        }
-        SettingRow {
-            label: Bk.t-prune;
-            desc: Bk.t-prune-desc;
-            AppSwitch { label: parent.label; checked <=> Bk.log-prune; }
-        }
         SettingRow {
             label: Bk.t-last;
             desc: Bk.log-last != "" ? Bk.log-last : Bk.t-never;
@@ -5222,10 +5365,6 @@ component SettingsLogs inherits VerticalLayout {
             }
         }
     }
-}
-
-component SettingsBackup inherits VerticalLayout {
-    spacing: 24px;
     SettingsSection {
         title: UiText.backup;
         SettingRow {
@@ -5246,14 +5385,22 @@ component SettingsBackup inherits VerticalLayout {
                 clicked => { UiText.do-restore(); }
             }
         }
-    }
-    SettingsSection {
-        title: Bk.t-auto;
         SettingRow {
-            label: Bk.t-set-backup;
-            desc: Bk.t-set-backup-desc;
-            AppSwitch { label: parent.label; checked <=> Bk.set-backup; }
+            label: Bk.t-last;
+            desc: Bk.set-last != "" ? Bk.set-last : Bk.t-never;
+            AppButton {
+                text: Bk.t-now;
+                icon: @image-url("icons/save.svg");
+                colorize-icon: true;
+                enabled: !Bk.busy;
+                clicked => { Bk.backup-now("settings"); }
+            }
         }
+    }
+    FeatureSection {
+        title: Bk.t-set-backup;
+        desc: Bk.t-set-backup-desc;
+        on <=> Bk.set-backup;
         SettingRow {
             label: Bk.t-every;
             desc: Bk.t-every-desc;
@@ -5287,16 +5434,28 @@ component SettingsBackup inherits VerticalLayout {
             desc: Bk.t-plain-desc;
             AppSwitch { label: parent.label; checked <=> Bk.set-plain; }
         }
+    }
+    FeatureSection {
+        title: Bk.t-log-backup;
+        desc: Bk.t-log-backup-desc;
+        on <=> Bk.log-backup;
+        FolderRow {
+            label: Bk.t-backup-folder;
+            folder: Bk.log-backup-dir;
+            default-folder: Bk.default-log-backup-dir;
+            change => { Bk.choose-folder("log-backup"); }
+            reset => { Bk.log-backup-dir = ""; }
+            open => { Bk.open-folder(Bk.log-backup-dir != "" ? Bk.log-backup-dir : Bk.default-log-backup-dir); }
+        }
+        KeepRow {
+            desc: Bk.t-keep-desc;
+            keep <=> Bk.log-keep;
+            unit <=> Bk.log-unit;
+        }
         SettingRow {
-            label: Bk.t-last;
-            desc: Bk.set-last != "" ? Bk.set-last : Bk.t-never;
-            AppButton {
-                text: Bk.t-now;
-                icon: @image-url("icons/save.svg");
-                colorize-icon: true;
-                enabled: !Bk.busy;
-                clicked => { Bk.backup-now("settings"); }
-            }
+            label: Bk.t-prune;
+            desc: Bk.t-prune-desc;
+            AppSwitch { label: parent.label; checked <=> Bk.log-prune; }
         }
     }
 }
@@ -8737,12 +8896,12 @@ export component App inherits Window {
     in-out property <int> settings-cat: 0;
     property <[SettingsCat]> cats: [
         { label: Settings.text.title, header: true, show: true },
-        { label: Settings.text.cat-defaults, icon: @image-url("icons/tune.svg"), page: 4, cat: 0, show: true },
+        { label: Settings.text.cat-general, icon: @image-url("icons/palette.svg"), page: 4, cat: 0, show: true },
         { label: Settings.text.cat-system, icon: @image-url("icons/power_settings_new.svg"), page: 4, cat: 1, show: true },
-        { label: Settings.text.display, icon: @image-url("icons/palette.svg"), page: 4, cat: 2, show: true },
-        { label: Settings.text.engine, icon: @image-url("icons/memory.svg"), page: 4, cat: 3, show: true },
-        { label: Settings.text.logs, icon: @image-url("icons/receipt_long.svg"), page: 4, cat: 4, show: true },
-        { label: UiText.backup, icon: @image-url("icons/save.svg"), page: 4, cat: 5, show: true },
+        { label: Settings.text.cat-proxy, icon: @image-url("icons/tune.svg"), page: 4, cat: 2, show: true },
+        { label: Settings.text.cat-remote, icon: @image-url("icons/login.svg"), page: 4, cat: 3, show: true },
+        { label: Settings.text.engine, icon: @image-url("icons/memory.svg"), page: 4, cat: 4, show: true },
+        { label: Settings.text.cat-logbackup, icon: @image-url("icons/receipt_long.svg"), page: 4, cat: 5, show: true },
         { label: Settings.text.updates, icon: @image-url("icons/sync.svg"), page: 4, cat: 6, show: true },
         { label: Bypass.text.title, icon: @image-url("icons/alt_route.svg"), page: 4, cat: 7, show: true },
         { label: "ProxyDock", header: true, show: true },
@@ -9904,12 +10063,12 @@ export component App inherits Window {
                                         // room for the apply bar
                                         padding-bottom: 96px;
                                         alignment: start;
-                                        if root.settings-cat == 0: SettingsDefaults {}
+                                        if root.settings-cat == 0: SettingsDisplayAll {}
                                         if root.settings-cat == 1: SettingsSystem {}
-                                        if root.settings-cat == 2: SettingsDisplayAll {}
-                                        if root.settings-cat == 3: SettingsEngine {}
-                                        if root.settings-cat == 4: SettingsLogs {}
-                                        if root.settings-cat == 5: SettingsBackup {}
+                                        if root.settings-cat == 2: SettingsProxy {}
+                                        if root.settings-cat == 3: SettingsRemote {}
+                                        if root.settings-cat == 4: SettingsEngine {}
+                                        if root.settings-cat == 5: SettingsLogsBackup {}
                                         if root.settings-cat == 6: SettingsUpdates {}
                                         if root.settings-cat == 7: SettingsBypass {}
                                     }

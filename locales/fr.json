@@ -2085,5 +2085,9 @@
  "{name} is not a program": "{name} n'est pas un programme",
  "This file only": "Ce fichier seulement",
  "Match only the program at this path, not every program with this name": "Uniquement le programme à cet emplacement, pas tous les programmes de ce nom",
- "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.": "Le nom d'un programme correspond dans n'importe quel dossier, et « Ce fichier seulement » à ce seul fichier. Il n'a pas besoin d'être en cours d'exécution."
+ "A program's name matches it in any folder, and \"This file only\" that one file. It does not need to be running now.": "Le nom d'un programme correspond dans n'importe quel dossier, et « Ce fichier seulement » à ce seul fichier. Il n'a pas besoin d'être en cours d'exécution.",
+ "Remote access": "Accès à distance",
+ "Logs and backup": "Journaux et sauvegarde",
+ "Every few minutes the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "Toutes les quelques minutes, les sorties des cartes actives sont mesurées ; quand l’une ne répond plus, ou répond de nouveau, une notification et une ligne du journal le signalent",
+ "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "Les téléphones et autres PC du réseau ajoutent une adresse comme abonnement et reçoivent les cartes serveur en cours qu’ils peuvent joindre (liens de partage, ou fichier Clash avec /clash à la fin)"
 }
