@@ -2116,5 +2116,6 @@
  "Every few minutes the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "每隔幾分鐘量測執行中卡片的出口；出口停止或恢復回應時以通知和記錄提示",
  "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "網路中的手機或其他電腦把這個位址加入為訂閱後，即可取得可連線的執行中伺服器卡片（分享連結；結尾加 /clash 為 Clash 檔案）",
  "Search settings (Ctrl+F)": "搜尋設定 (Ctrl+F)",
- "No setting matches": "沒有相符的設定"
+ "No setting matches": "沒有相符的設定",
+ "1 file, {size} (the event log keeps {days} days)": "1 個檔案，{size}（事件記錄保留 {days} 天）"
 }

@@ -2089,5 +2089,6 @@
  "Every few minutes the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "数分ごとに実行中のカードの出口を測定し、応答しなくなったときや再び応答したときに通知とログでお知らせします",
  "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "ネットワーク上のスマホやほかの PC がこのアドレスを購読として追加すると、接続できる実行中のサーバーカードを受け取れます（共有リンク、末尾に /clash で Clash ファイル）",
  "Search settings (Ctrl+F)": "設定を検索 (Ctrl+F)",
- "No setting matches": "一致する設定はありません"
+ "No setting matches": "一致する設定はありません",
+ "1 file, {size} (the event log keeps {days} days)": "ファイル 1 個、{size} (イベントログは {days} 日保存)"
 }

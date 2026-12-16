@@ -1960,5 +1960,6 @@
  "Every few minutes the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "每隔几分钟测量运行中卡片的出口；出口停止或恢复响应时以通知和日志提示",
  "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "网络中的手机或其他电脑把这个地址添加为订阅后，即可获得可连接的正在运行的服务器卡片（分享链接；末尾加 /clash 为 Clash 文件）",
  "Search settings (Ctrl+F)": "搜索设置 (Ctrl+F)",
- "No setting matches": "没有匹配的设置"
+ "No setting matches": "没有匹配的设置",
+ "1 file, {size} (the event log keeps {days} days)": "1 个文件，{size}（事件日志保留 {days} 天）"
 }

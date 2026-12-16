@@ -1449,10 +1449,15 @@ impl Controller {
         let text = if n == 0 {
             tr("No saved log files")
         } else {
-            tr("{n} files, {size} (the event log keeps {days} days)")
-                .replace("{n}", &n.to_string())
-                .replace("{size}", &log::fmt_size(size as f64))
-                .replace("{days}", &log::EVENT_DAYS.to_string())
+            // (one file: its own words, for the languages whose plural differs)
+            if n == 1 {
+                tr("1 file, {size} (the event log keeps {days} days)")
+            } else {
+                tr("{n} files, {size} (the event log keeps {days} days)")
+            }
+            .replace("{n}", &n.to_string())
+            .replace("{size}", &log::fmt_size(size as f64))
+            .replace("{days}", &log::EVENT_DAYS.to_string())
         };
         json!({"count": n, "bytes": size, "text": text})
     }

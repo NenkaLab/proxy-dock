@@ -2122,5 +2122,6 @@
  "Every few minutes the exits of running cards are measured; when one stops answering, or answers again, a notification and a log line say so": "Cada pocos minutos se miden las salidas de las tarjetas en marcha; cuando una deja de responder, o vuelve a hacerlo, lo indican una notificación y una línea del registro",
  "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "Los teléfonos y otros PC de la red añaden una dirección como suscripción y reciben las tarjetas servidor en ejecución que pueden alcanzar (enlaces para compartir, o un archivo Clash con /clash al final)",
  "Search settings (Ctrl+F)": "Buscar ajustes (Ctrl+F)",
- "No setting matches": "Ningún ajuste coincide"
+ "No setting matches": "Ningún ajuste coincide",
+ "1 file, {size} (the event log keeps {days} days)": "1 archivo, {size} (el registro de eventos guarda {days} días)"
 }
