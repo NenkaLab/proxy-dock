@@ -314,7 +314,7 @@ Sprache (8), **Fachbegriffe** (Netzwerkwörter wie Inbound, Outbound und Router 
 
 **Web-Dashboard** (Port, Adresse, auf der es lauscht, seine Adresse, HTTPS), **Anmeldung** und **Abonnement für andere Geräte**, jeweils eine eigene Karte. Was sie tun, steht oben unter **Latenz**.
 
-## Engine
+## Proxy-Engine
 
 Zeigt die Version des mitgelieferten sing-box. **Neuestes sing-box verwenden** (experimentell) lädt die neueste Version im Hintergrund herunter.
 

@@ -314,7 +314,7 @@ Language (8), **Technical terms** (networking words such as inbound, outbound an
 
 The **web dashboard** (port, the address it listens on, its address, HTTPS), **sign-in** and the **subscription for other devices**, each a card of its own. What each does is described under **Latency** above.
 
-## Engine
+## Proxy engine
 
 Shows the version of the bundled sing-box. **Use the latest sing-box** (experimental) downloads the newest version in the background.
 

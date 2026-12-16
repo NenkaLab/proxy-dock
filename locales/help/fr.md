@@ -314,7 +314,7 @@ Langue (8), **Termes techniques** (les mots réseau comme inbound, outbound et r
 
 Le **tableau de bord web** (port, adresse d'écoute, son adresse, HTTPS), la **connexion** et l'**abonnement pour les autres appareils**, chacun sur sa carte. Ce que fait chacun est décrit plus haut sous **Latence**.
 
-## Moteur
+## Moteur de proxy
 
 Montre la version du sing-box fourni. **Utiliser le dernier sing-box** (expérimental) télécharge la version la plus récente en arrière-plan.
 

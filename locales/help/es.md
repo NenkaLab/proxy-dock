@@ -314,7 +314,7 @@ Idioma (8), **Términos técnicos** (palabras de red como inbound, outbound y ro
 
 El **panel web** (puerto, dirección en la que escucha, su dirección, HTTPS), el **inicio de sesión** y la **suscripción para otros dispositivos**, cada uno en su tarjeta. Lo que hace cada uno se explica arriba en **Latencia**.
 
-## Motor
+## Motor de proxy
 
 Muestra la versión del sing-box incluido. **Usar el último sing-box** (experimental) descarga la versión más reciente en segundo plano.
 
