@@ -6937,7 +6937,18 @@ component ConnPage inherits VerticalLayout {
                                 Text { width: root.w-ms; text: r.conn; font-size: Type.body-small; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }
                                 Text { width: root.w-ms; text: r.total; font-size: Type.body-small; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }
                                 Text { width: root.w-ms; text: r.lat; font-size: Type.body-small; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }
-                                Text { width: root.w-ms; text: r.ping; font-size: Type.body-small; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }
+                                // (every ping lost: an icon, the fonts have no ✕)
+                                if r.ping != "✕": Text { width: root.w-ms; text: r.ping; font-size: Type.body-small; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }
+                                if r.ping == "✕": Rectangle {
+                                    width: root.w-ms;
+                                    Image {
+                                        x: parent.width - self.width;
+                                        width: 14px;
+                                        height: 14px;
+                                        source: @image-url("icons/close.svg");
+                                        colorize: M3.error;
+                                    }
+                                }
                                 Text { width: root.w-ms; text: r.jitter; font-size: Type.body-small; font-family: Type.mono; color: M3.on-surface; vertical-alignment: center; horizontal-alignment: right; }
                                 WaterfallBar {
                                     width: root.w-fall;
@@ -7212,7 +7223,14 @@ component SpeedResultCard inherits Rectangle {
         HorizontalLayout {
             spacing: 6px;
             alignment: start;
-            Text {
+            // (failed: an icon, the fonts have no ✕)
+            if root.card.value == "✕": Image {
+                width: 30px;
+                height: 30px;
+                source: @image-url("icons/close.svg");
+                colorize: M3.error;
+            }
+            if root.card.value != "✕": Text {
                 text: root.card.value;
                 font-size: Type.headline-medium;
                 font-weight: 700;
@@ -7339,7 +7357,13 @@ component SpeedPage inherits VerticalLayout {
                         HorizontalLayout {
                             spacing: 6px;
                             alignment: start;
-                            Text { text: Speed.now; font-size: Type.headline-large; font-weight: 700; color: M3.on-surface; vertical-alignment: bottom; }
+                            if Speed.now == "✕": Image {
+                                width: 36px;
+                                height: 36px;
+                                source: @image-url("icons/close.svg");
+                                colorize: M3.error;
+                            }
+                            if Speed.now != "✕": Text { text: Speed.now; font-size: Type.headline-large; font-weight: 700; color: M3.on-surface; vertical-alignment: bottom; }
                             Text { text: Speed.now-unit; font-size: Type.body-medium; color: M3.on-surface-variant; vertical-alignment: bottom; }
                         }
                         Text { text: Speed.now-sub; font-size: Type.body-small; color: M3.on-surface-variant; overflow: elide; }
