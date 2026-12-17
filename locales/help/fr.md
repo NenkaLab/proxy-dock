@@ -249,7 +249,8 @@ Les onglets du haut choisissent le **test de connexion** ou le **test de débit*
   - La **latence** est une nouvelle connexion jusqu'à son premier octet, le **ping** une requête sur une connexion déjà ouverte jusqu'à sa réponse (la médiane des pings de chaque site) et la **gigue** l'écart entre les pings. Le ping ICMP ne traverse pas un proxy, une petite requête HTTPS le remplace donc.
 - Le **test de débit** mesure ping, latence, réception et envoi par une carte en cours ou une sortie.
   - Choisissez un serveur (automatique = le plus proche, ou un par région et pays) ou ajoutez le vôtre avec **Ajouter un serveur** (`{bytes}` dans l'adresse de réception devient la taille).
-  - Choisissez la quantité dans chaque sens (de 1 Ko à 100 Mo, 20 Mo par défaut) et les connexions simultanées. Une petite quantité montre plus la latence que le débit.
+  - Choisissez la quantité dans chaque sens (de 1 Ko à 1 Go, 20 Mo par défaut) et les connexions simultanées. Une petite quantité montre plus la latence que le débit ; au-delà de 100 Mo, chaque connexion l’envoie en parties d’environ 100 Mo.
+  - Le téléchargement et l’envoi ont chacun leur graphique sur toute la largeur : les points se resserrent vers la gauche à mesure qu’ils arrivent. Survolez un graphique pour voir le temps, le débit, la quantité passée et le ping sous charge à cet instant.
   - Les pings continuent pendant la réception et l'envoi : le **ping en charge** montre combien le délai augmente quand la ligne est pleine (bufferbloat).
 
 ## Latence

@@ -6546,7 +6546,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = app.as_weak();
         sp.on_chart_resized(move || {
             if let Some(a) = weak.upgrade() {
-                speed_chart(&a);
+                speed_chart(&a, None);
             }
         });
         let (send8, weak) = (send.clone(), app.as_weak());
@@ -8797,17 +8797,119 @@ struct SpeedState {
     preparing: bool,
     cooldown: u64,
     has_result: bool,
-    /// Mbps every half second
-    down: Vec<f64>,
-    up: Vec<f64>,
+    /// a point every half second of each direction, and each one's line as drawn
+    down: Vec<SpeedPoint>,
+    up: Vec<SpeedPoint>,
+    down_line: SpeedLine,
+    up_line: SpeedLine,
+    /// the size each way of the test under way (bytes)
+    total: u64,
     /// the last result as text (Copy)
     text: String,
     history: Vec<SpeedHistRow>,
 }
 
+/// how far a transfer had got at a point of its curve
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct SpeedPoint {
+    secs: f64,
+    bytes: u64,
+    mbps: f64,
+    ping: Option<f64>,
+}
+
+/// One chart's line as drawn: Mbps at evenly spaced places across the whole width and the chart's top, moving
+/// from `from` to `to` over SPEED_MOVE once a point came (each new point squeezes the ones before to the left)
+#[derive(Clone, Debug, Default)]
+struct SpeedLine {
+    from: Vec<f64>,
+    from_top: f64,
+    to: Vec<f64>,
+    to_top: f64,
+    since: Option<std::time::Instant>,
+}
+
+/// how long a chart takes to move to its new shape, and how often it is drawn meanwhile
+const SPEED_MOVE: std::time::Duration = std::time::Duration::from_millis(250);
+const SPEED_FRAME: std::time::Duration = std::time::Duration::from_millis(33);
+
+/// `vals` at `k` evenly spaced places from the first to the last (one value: the same everywhere)
+fn speed_resample(vals: &[f64], k: usize) -> Vec<f64> {
+    match vals.len() {
+        0 => vec![],
+        1 => vec![vals[0]; k],
+        n => (0..k)
+            .map(|j| {
+                let x = j as f64 / (k.max(2) - 1) as f64 * (n - 1) as f64;
+                let i = (x.floor() as usize).min(n - 2);
+                vals[i] + (vals[i + 1] - vals[i]) * (x - i as f64)
+            })
+            .collect(),
+    }
+}
+
+/// a chart's top for its values: a tenth over the highest (at least 1 Mbps)
+fn speed_top(vals: &[f64]) -> f64 {
+    vals.iter().copied().fold(1.0, f64::max) * 1.1
+}
+
+impl SpeedLine {
+    /// how far the move is (0..1, eased out)
+    fn progress(&self) -> f64 {
+        let t = self.since.map_or(1.0, |s| (s.elapsed().as_secs_f64() / SPEED_MOVE.as_secs_f64()).min(1.0));
+        1.0 - (1.0 - t).powi(3)
+    }
+
+    fn moving(&self) -> bool {
+        self.since.is_some_and(|s| s.elapsed() < SPEED_MOVE)
+    }
+
+    /// the values and the top as they stand now
+    fn now(&self) -> (Vec<f64>, f64) {
+        let e = self.progress();
+        if e >= 1.0 || self.from.len() != self.to.len() {
+            return (self.to.clone(), self.to_top);
+        }
+        let vals = self.from.iter().zip(&self.to).map(|(a, b)| a + (b - a) * e).collect();
+        (vals, self.from_top + (self.to_top - self.from_top) * e)
+    }
+
+    /// Move to `vals` at `k` places; `smooth`: from where it stands (the first points and a new size: at once)
+    fn aim(&mut self, vals: &[f64], k: usize, smooth: bool) {
+        let to = speed_resample(vals, k);
+        let top = speed_top(vals);
+        let (now, now_top) = self.now();
+        if smooth && now.len() == k && !to.is_empty() {
+            (self.from, self.from_top, self.since) = (now, now_top, Some(std::time::Instant::now()));
+        } else {
+            (self.from, self.from_top, self.since) = (vec![], top, None);
+        }
+        (self.to, self.to_top) = (to, top);
+    }
+
+    /// the SVG path across a w x h box (y down), "" with nothing to draw
+    fn path(&self, w: f64, h: f64) -> String {
+        let (vals, top) = self.now();
+        if vals.len() < 2 {
+            return String::new();
+        }
+        let step = w / (vals.len() - 1) as f64;
+        vals.iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let y = (h - v / top.max(0.001) * h).clamp(1.0, h - 1.0);
+                format!("{} {:.1} {:.1}", if i == 0 { "M" } else { "L" }, i as f64 * step, y)
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
 thread_local! {
     static SPEED: std::cell::RefCell<SpeedState> = std::cell::RefCell::new(SpeedState::default());
     static SPEED_TIMER: slint::Timer = slint::Timer::default();
+    /// draws the charts while one moves
+    static SPEED_ANIM: slint::Timer = slint::Timer::default();
 }
 
 /// seconds before the speed test can run again
@@ -8890,7 +8992,9 @@ fn speed_info(app: &App, v: &Value) {
     sp.set_server(index as i32);
     sp.set_custom_selected(custom.contains(&selected));
     let bytes = v["bytes"].as_u64().unwrap_or(20 << 20);
-    let (num, unit) = if bytes >= 1 << 20 && bytes.is_multiple_of(1 << 20) {
+    let (num, unit) = if bytes >= 1 << 30 && bytes.is_multiple_of(1 << 30) {
+        ((bytes >> 30).to_string(), 2)
+    } else if bytes >= 1 << 20 && bytes.is_multiple_of(1 << 20) {
         ((bytes >> 20).to_string(), 1)
     } else if bytes >= 1 << 20 {
         (format!("{}", ((bytes as f64 / (1u64 << 20) as f64) * 100.0).round() / 100.0), 1)
@@ -8980,6 +9084,11 @@ fn speed_sync(app: &App) {
                 if s.bytes < 1 << 20 {
                     t += " ";
                     t += &tr("A small size shows the latency more than the speed.");
+                } else if s.bytes > 100 << 20 {
+                    t += " ";
+                    t += &tr("Up to {size} of data a run (both ways), less when a slow route stops it at {secs} seconds.")
+                        .replace("{size}", &fmt_size(2.0 * s.bytes as f64))
+                        .replace("{secs}", &format!("{}", proxydock_core::speedtest::SPEED_MAX_SECS));
                 }
                 t
             }
@@ -9007,29 +9116,88 @@ fn mbps_short(m: f64) -> String {
     format!("{v} {u}")
 }
 
-/// the download's and the upload's speed over time as lines (half a second per point)
-fn speed_chart(app: &App) {
+/// places across a chart for its line: one every 4 px
+fn speed_places(w: f64) -> usize {
+    ((w / 4.0).round() as usize).clamp(8, 400)
+}
+
+/// a point as the mouse over the chart shows it: when, how fast, how much went of `total`, the ping
+fn speed_tip(p: &SpeedPoint, total: u64) -> SpeedTip {
+    let mut done = fmt_size(p.bytes as f64);
+    if total > 0 {
+        done = tr("{done} of {total} ({pct}%)")
+            .replace("{done}", &done)
+            .replace("{total}", &fmt_size(total as f64))
+            .replace("{pct}", &format!("{:.0}", (p.bytes as f64 / total as f64 * 100.0).min(100.0).floor()));
+    }
+    SpeedTip {
+        time: tr("{secs} s").replace("{secs}", &format!("{:.1}", p.secs)).into(),
+        done: done.into(),
+        rate: mbps_short(p.mbps).into(),
+        ping: p.ping.map(|ms| tr("ping under load {ms}").replace("{ms}", &ms_cell(ms))).unwrap_or_default().into(),
+    }
+}
+
+/// a direction's points for the mouse
+fn speed_tips(points: &[SpeedPoint], total: u64) -> ModelRc<SpeedTip> {
+    ModelRc::new(VecModel::from(points.iter().map(|p| speed_tip(p, total)).collect::<Vec<_>>()))
+}
+
+/// The download's and the upload's speed over time, a chart each across its whole width: `moved` = the
+/// direction that got a new point (it moves there over SPEED_MOVE), None = both at once (a new size, a new test)
+fn speed_chart(app: &App, moved: Option<&str>) {
+    let sp = app.global::<Speed>();
+    // (drawn at the chart's size in pixels: a Path keeps its viewbox's shape)
+    let (w, h) = (sp.get_chart_w().max(1.0) as f64, sp.get_chart_h().max(1.0) as f64);
+    let k = speed_places(w);
+    SPEED.with(|s| {
+        let mut s = s.borrow_mut();
+        let s = &mut *s;
+        for (dir, points, line) in [("down", &s.down, &mut s.down_line), ("up", &s.up, &mut s.up_line)] {
+            if moved.is_none_or(|m| m == dir) {
+                let vals: Vec<f64> = points.iter().map(|p| p.mbps).collect();
+                line.aim(&vals, k, moved.is_some());
+            }
+        }
+        let max = |p: &[SpeedPoint], l: &SpeedLine| if p.is_empty() { String::new() } else { mbps_short(l.to_top) };
+        sp.set_down_max(max(&s.down, &s.down_line).into());
+        sp.set_up_max(max(&s.up, &s.up_line).into());
+        match moved {
+            Some("down") => sp.set_down_tips(speed_tips(&s.down, s.total)),
+            Some(_) => sp.set_up_tips(speed_tips(&s.up, s.total)),
+            None => {
+                sp.set_down_tips(speed_tips(&s.down, s.total));
+                sp.set_up_tips(speed_tips(&s.up, s.total));
+            }
+        }
+    });
+    speed_draw(app, w, h);
+    // (while a line moves: drawn again every frame)
+    if SPEED.with(|s| s.borrow().down_line.moving() || s.borrow().up_line.moving()) {
+        let weak = app.as_weak();
+        SPEED_ANIM.with(|t| {
+            if t.running() {
+                return;
+            }
+            t.start(slint::TimerMode::Repeated, SPEED_FRAME, move || {
+                let Some(a) = weak.upgrade() else { return };
+                let sp = a.global::<Speed>();
+                speed_draw(&a, sp.get_chart_w().max(1.0) as f64, sp.get_chart_h().max(1.0) as f64);
+                if !SPEED.with(|s| s.borrow().down_line.moving() || s.borrow().up_line.moving()) {
+                    SPEED_ANIM.with(|t| t.stop());
+                }
+            });
+        });
+    }
+}
+
+/// both lines as they stand now
+fn speed_draw(app: &App, w: f64, h: f64) {
     let sp = app.global::<Speed>();
     SPEED.with(|s| {
         let s = s.borrow();
-        let points = s.down.len().max(s.up.len()).max(10);
-        let top = s.down.iter().chain(s.up.iter()).copied().fold(1.0, f64::max) * 1.1;
-        // (drawn at the chart's size in pixels: a Path keeps its viewbox's shape)
-        let (w, h) = (sp.get_chart_w().max(1.0) as f64, sp.get_chart_h().max(1.0) as f64);
-        let step = w / points.saturating_sub(1).max(1) as f64;
-        let path = |vals: &[f64]| -> String {
-            vals.iter()
-                .enumerate()
-                .map(|(i, v)| {
-                    let y = (h - v / top * h).clamp(1.0, h - 1.0);
-                    format!("{} {:.1} {:.1}", if i == 0 { "M" } else { "L" }, i as f64 * step, y)
-                })
-                .collect::<Vec<_>>()
-                .join(" ")
-        };
-        sp.set_down_path(if s.down.len() > 1 { path(&s.down) } else { String::new() }.into());
-        sp.set_up_path(if s.up.len() > 1 { path(&s.up) } else { String::new() }.into());
-        sp.set_chart_max(if s.down.is_empty() && s.up.is_empty() { String::new() } else { mbps_short(top) }.into());
+        sp.set_down_path(s.down_line.path(w, h).into());
+        sp.set_up_path(s.up_line.path(w, h).into());
     });
 }
 
@@ -9200,7 +9368,10 @@ fn speed_event(app: &App, v: &Value) {
                 s.preparing = false;
                 s.down.clear();
                 s.up.clear();
+                s.total = s.bytes;
             });
+            sp.set_down_empty(SharedString::new());
+            sp.set_up_empty(tr("After the download").into());
             sp.set_stage(-1);
             sp.set_cards(ModelRc::new(VecModel::from(Vec::<SpeedCard>::new())));
             sp.set_phases(ModelRc::new(VecModel::from(Vec::<f32>::new())));
@@ -9210,7 +9381,7 @@ fn speed_event(app: &App, v: &Value) {
             sp.set_now_unit(SharedString::new());
             sp.set_now_sub(SharedString::new());
             sp.set_summary(tr("Testing '{name}'…").replace("{name}", v["name"].as_str().unwrap_or("")).into());
-            speed_chart(app);
+            speed_chart(app, None);
             speed_sync(app);
         }
         "speed_progress" => {
@@ -9247,10 +9418,15 @@ fn speed_event(app: &App, v: &Value) {
                         return;
                     }
                     let m = v["mbps"].as_f64().unwrap_or(0.0);
+                    let point =
+                        SpeedPoint { secs, bytes: v["bytes"].as_u64().unwrap_or(0), mbps: m, ping: v["ping"].as_f64() };
                     SPEED.with(|s| {
                         let mut s = s.borrow_mut();
-                        if stage == "down" { s.down.push(m) } else { s.up.push(m) }
+                        if stage == "down" { s.down.push(point) } else { s.up.push(point) }
                     });
+                    if stage == "up" {
+                        sp.set_up_empty(SharedString::new());
+                    }
                     let (val, unit) = mbps_parts(m);
                     sp.set_now(val.into());
                     sp.set_now_unit(unit.into());
@@ -9260,7 +9436,7 @@ fn speed_event(app: &App, v: &Value) {
                         sub += &tr("ping under load {ms}").replace("{ms}", &ms_cell(p));
                     }
                     sp.set_now_sub(sub.into());
-                    speed_chart(app);
+                    speed_chart(app, Some(if stage == "down" { "down" } else { "up" }));
                 }
             }
         }
@@ -9273,6 +9449,13 @@ fn speed_event(app: &App, v: &Value) {
                 s.cooldown = SPEED_COOLDOWN;
             });
             speed_result(app, v);
+            // a chart with no line: why (the upload's error), else nothing
+            let no_up = SPEED.with(|s| s.borrow().up.is_empty());
+            if no_up {
+                let r = &v["result"];
+                let why = r["up"]["error"].as_str().unwrap_or("");
+                sp.set_up_empty(why.into());
+            }
             speed_sync(app);
             let weak = app.as_weak();
             SPEED_TIMER.with(|t| {
@@ -9309,7 +9492,11 @@ fn speed_choices(app: &App) -> Value {
     use proxydock_core::speedtest::{MAX_BYTES, MIN_BYTES, STREAMS};
     let sp = app.global::<Speed>();
     let id = SPEED.with(|s| s.borrow().servers.get(sp.get_server().max(0) as usize).cloned().flatten());
-    let unit: f64 = if sp.get_unit() == 1 { (1u64 << 20) as f64 } else { 1024.0 };
+    let unit = match sp.get_unit() {
+        2 => (1u64 << 30) as f64,
+        1 => (1u64 << 20) as f64,
+        _ => 1024.0,
+    };
     let bytes = sp
         .get_size()
         .trim()
@@ -10126,6 +10313,29 @@ fn home_labels(app: &App) {
 #[cfg(test)]
 mod chart_tests {
     use super::*;
+
+    #[test]
+    fn speed_lines_span_the_whole_width() {
+        // one point: flat across; more: the first and the last at the ends, straight between
+        assert_eq!(speed_resample(&[], 5), Vec::<f64>::new());
+        assert_eq!(speed_resample(&[3.0], 4), vec![3.0; 4]);
+        assert_eq!(speed_resample(&[0.0, 10.0], 5), vec![0.0, 2.5, 5.0, 7.5, 10.0]);
+        assert_eq!(speed_resample(&[1.0, 5.0, 3.0], 3), vec![1.0, 5.0, 3.0]);
+        // the first aim is at once; the next moves from where the line stood and ends at the new shape
+        let mut l = SpeedLine::default();
+        l.aim(&[10.0], 8, true);
+        assert!(!l.moving() && l.now().0 == vec![10.0; 8]);
+        l.aim(&[10.0, 20.0], 8, true);
+        assert!(l.moving() && l.from == vec![10.0; 8]);
+        assert_eq!(l.to.last().copied(), Some(20.0));
+        assert!((l.to_top - 22.0).abs() < 1e-9);
+        l.since = Some(std::time::Instant::now() - SPEED_MOVE);
+        assert_eq!(l.now(), (l.to.clone(), l.to_top));
+        assert!(l.path(100.0, 50.0).starts_with("M 0.0 "));
+        // a new size: at once
+        l.aim(&[10.0, 20.0], 12, true);
+        assert!(!l.moving() && l.to.len() == 12);
+    }
 
     #[test]
     fn graph_tops_are_round() {

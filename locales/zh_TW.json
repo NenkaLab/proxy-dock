@@ -2117,5 +2117,9 @@
  "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "網路中的手機或其他電腦把這個位址加入為訂閱後，即可取得可連線的執行中伺服器卡片（分享連結；結尾加 /clash 為 Clash 檔案）",
  "Search settings (Ctrl+F)": "搜尋設定 (Ctrl+F)",
  "No setting matches": "沒有相符的設定",
- "1 file, {size} (the event log keeps {days} days)": "1 個檔案，{size}（事件記錄保留 {days} 天）"
+ "1 file, {size} (the event log keeps {days} days)": "1 個檔案，{size}（事件記錄保留 {days} 天）",
+ "{done} of {total} ({pct}%)": "{done} / {total}（{pct}%）",
+ "{secs} s": "{secs} 秒",
+ "After the download": "下載完成後開始",
+ "Up to {size} of data a run (both ways), less when a slow route stops it at {secs} seconds.": "每次最多使用 {size} 資料（下載和上傳合計）；慢速線路在 {secs} 秒時停止，用量會更少。"
 }

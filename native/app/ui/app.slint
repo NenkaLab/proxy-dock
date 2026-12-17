@@ -7007,6 +7007,8 @@ component ConnPage inherits VerticalLayout {
 
 // a result card: what it measured, the main number and its unit, a line of each detail
 export struct SpeedCard { title: string, value: string, unit: string, lines: [string], tone: int }
+// a point of the speed over time, as the mouse over it shows it: when, how much went (of all), how fast, the ping
+export struct SpeedTip { time: string, done: string, rate: string, ping: string }
 // a past run of this session
 export struct SpeedHistRow { time: string, target: string, server: string, ping: string, jitter: string, down: string, up: string }
 
@@ -7023,7 +7025,7 @@ export global Speed {
     in-out property <int> server;
     in property <string> server-label;
     in-out property <string> size;
-    in property <[string]> units: ["KB", "MB"];
+    in property <[string]> units: ["KB", "MB", "GB"];
     in-out property <int> unit;
     in property <string> size-label;
     in property <[string]> stream-choices: ["1", "4", "8"];
@@ -7045,14 +7047,20 @@ export global Speed {
     in property <string> now;
     in property <string> now-unit;
     in property <string> now-sub;
-    // the download's and the upload's speed over time: SVG paths in a chart-w x chart-h box (y down)
+    // the download's and the upload's speed over time, a chart each: SVG paths in a chart-w x chart-h box (y down),
+    // each chart's top, its points for the mouse, and a line while it has none ("" = nothing)
     in property <string> down-path;
     in property <string> up-path;
-    // (the chart's size in pixels, set by the chart: the paths are drawn at that size)
+    // (the charts' size in pixels, set by the first: the paths are drawn at that size)
     in-out property <float> chart-w: 100;
     in-out property <float> chart-h: 100;
     callback chart-resized();
-    in property <string> chart-max;
+    in property <string> down-max;
+    in property <string> up-max;
+    in property <[SpeedTip]> down-tips;
+    in property <[SpeedTip]> up-tips;
+    in property <string> down-empty;
+    in property <string> up-empty;
     in property <string> t-down;
     in property <string> t-up;
     // the result
@@ -7084,6 +7092,110 @@ export global Speed {
     in property <string> t-cancel: "Cancel";
     in property <string> t-ok: "Add";
     callback add-server();
+}
+
+// one direction's speed over time: its name and top, the line across the whole width, and under the mouse a line
+// at the nearest point with how far it had got there
+component SpeedChart inherits VerticalLayout {
+    in property <string> title;
+    in property <color> color;
+    in property <string> top;
+    in property <string> path;
+    in property <[SpeedTip]> tips;
+    in property <string> empty;
+    // (the one that sets the charts' size)
+    in property <bool> sizes;
+    spacing: 4px;
+    vertical-stretch: 1;
+    HorizontalLayout {
+        spacing: 6px;
+        Rectangle {
+            width: 12px;
+            height: 3px;
+            y: (parent.height - self.height) / 2;
+            background: root.color;
+        }
+        Text { text: root.title; font-size: Type.body-small; color: M3.on-surface-variant; }
+        Rectangle { horizontal-stretch: 1; }
+        Text { text: root.top; font-size: Type.body-small; color: M3.on-surface-variant; }
+    }
+    chart := Rectangle {
+        vertical-stretch: 1;
+        min-height: 56px;
+        init => {
+            if root.sizes {
+                Speed.chart-w = self.width / 1px;
+                Speed.chart-h = self.height / 1px;
+            }
+        }
+        changed width => {
+            if root.sizes {
+                Speed.chart-w = self.width / 1px;
+                Speed.chart-resized();
+            }
+        }
+        changed height => {
+            if root.sizes {
+                Speed.chart-h = self.height / 1px;
+                Speed.chart-resized();
+            }
+        }
+        for i in 3: Rectangle {
+            y: i == 2 ? chart.height - 1px : chart.height * i / 2;
+            height: 1px;
+            background: M3.on-surface.with-alpha(0.08);
+        }
+        Path {
+            width: chart.width;
+            height: chart.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: Speed.chart-w;
+            viewbox-height: Speed.chart-h;
+            commands: root.path;
+            stroke: root.color;
+            stroke-width: 2px;
+            visible: root.path != "";
+        }
+        if root.path == "" && root.empty != "": Text {
+            text: root.empty;
+            font-size: Type.body-small;
+            color: M3.on-surface-variant.with-alpha(0.7);
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        hover := TouchArea { }
+        property <int> n: root.tips.length;
+        property <int> at: self.n <= 1 ? 0 : max(0, min(self.n - 1, round(hover.mouse-x / max(1px, chart.width) * (self.n - 1))));
+        property <length> at-x: self.n > 1 ? chart.width * self.at / (self.n - 1) : max(0px, min(chart.width - 1px, hover.mouse-x));
+        if hover.has-hover && chart.n > 0: Rectangle {
+            x: chart.at-x;
+            width: 1px;
+            background: M3.on-surface.with-alpha(0.38);
+        }
+        if hover.has-hover && chart.n > 0: Rectangle {
+            x: chart.at-x + 12px + self.width > chart.width ? chart.at-x - 12px - self.width : chart.at-x + 12px;
+            y: 4px;
+            width: box.preferred-width;
+            height: box.preferred-height;
+            border-radius: Shape.small;
+            background: M3.inverse-surface;
+            box := VerticalLayout {
+                padding: 8px;
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 2px;
+                Text { text: root.tips[chart.at].time; font-size: Type.label-small; color: M3.inverse-on-surface; }
+                Text { text: root.tips[chart.at].rate; font-size: Type.body-small; font-weight: 700; color: M3.inverse-on-surface; }
+                Text { text: root.tips[chart.at].done; font-size: Type.body-small; color: M3.inverse-on-surface; }
+                if root.tips[chart.at].ping != "": Text {
+                    text: root.tips[chart.at].ping;
+                    font-size: Type.body-small;
+                    color: M3.inverse-on-surface;
+                }
+            }
+        }
+    }
 }
 
 component SpeedResultCard inherits Rectangle {
@@ -7196,9 +7308,9 @@ component SpeedPage inherits VerticalLayout {
         speed-lay := VerticalLayout {
             width: parent.visible-width - 14px;
             spacing: 12px;
-            // now: the steps, the number, the speed over time
+            // now: the steps, the number, the speed over time (the download's and the upload's apart)
             Rectangle {
-                height: 220px;
+                height: 290px;
                 border-radius: Shape.large-increased;
                 background: M3.surface-container-low;
                 HorizontalLayout {
@@ -7233,65 +7345,23 @@ component SpeedPage inherits VerticalLayout {
                         Text { text: Speed.now-sub; font-size: Type.body-small; color: M3.on-surface-variant; overflow: elide; }
                     }
                     VerticalLayout {
-                        spacing: 6px;
-                        HorizontalLayout {
-                            spacing: 14px;
-                            alignment: end;
-                            for name[i] in [Speed.t-down, Speed.t-up]: HorizontalLayout {
-                                spacing: 6px;
-                                Rectangle {
-                                    width: 12px;
-                                    height: 3px;
-                                    y: (parent.height - self.height) / 2;
-                                    background: i == 0 ? WaterfallColors.phase[4] : WaterfallColors.phase[2];
-                                }
-                                Text { text: name; font-size: Type.body-small; color: M3.on-surface-variant; }
-                            }
-                            Text { text: Speed.chart-max; font-size: Type.body-small; color: M3.on-surface-variant; }
+                        spacing: 10px;
+                        SpeedChart {
+                            title: Speed.t-down;
+                            color: WaterfallColors.phase[4];
+                            top: Speed.down-max;
+                            path: Speed.down-path;
+                            tips: Speed.down-tips;
+                            empty: Speed.down-empty;
+                            sizes: true;
                         }
-                        chart := Rectangle {
-                            vertical-stretch: 1;
-                            init => {
-                                Speed.chart-w = self.width / 1px;
-                                Speed.chart-h = self.height / 1px;
-                            }
-                            changed width => {
-                                Speed.chart-w = self.width / 1px;
-                                Speed.chart-resized();
-                            }
-                            changed height => {
-                                Speed.chart-h = self.height / 1px;
-                                Speed.chart-resized();
-                            }
-                            for i in 5: Rectangle {
-                                y: chart.height * i / 4;
-                                height: 1px;
-                                background: M3.on-surface.with-alpha(0.08);
-                            }
-                            Path {
-                                width: chart.width;
-                                height: chart.height;
-                                viewbox-x: 0;
-                                viewbox-y: 0;
-                                viewbox-width: Speed.chart-w;
-                                viewbox-height: Speed.chart-h;
-                                commands: Speed.down-path;
-                                stroke: WaterfallColors.phase[4];
-                                stroke-width: 2px;
-                                visible: Speed.down-path != "";
-                            }
-                            Path {
-                                width: chart.width;
-                                height: chart.height;
-                                viewbox-x: 0;
-                                viewbox-y: 0;
-                                viewbox-width: Speed.chart-w;
-                                viewbox-height: Speed.chart-h;
-                                commands: Speed.up-path;
-                                stroke: WaterfallColors.phase[2];
-                                stroke-width: 2px;
-                                visible: Speed.up-path != "";
-                            }
+                        SpeedChart {
+                            title: Speed.t-up;
+                            color: WaterfallColors.phase[2];
+                            top: Speed.up-max;
+                            path: Speed.up-path;
+                            tips: Speed.up-tips;
+                            empty: Speed.up-empty;
                         }
                     }
                 }

@@ -25,11 +25,18 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(8);
 pub const SPEED_MAX_SECS: f64 = 15.0;
 /// how much each of the download and the upload moves (bytes; the settings' `speed_bytes`)
 pub const MIN_BYTES: i64 = 1024;
-pub const MAX_BYTES: i64 = 100 * 1024 * 1024;
+pub const MAX_BYTES: i64 = 1024 * 1024 * 1024;
 pub const DEFAULT_BYTES: i64 = 20 * 1024 * 1024;
-/// the most one download request asks for: Cloudflare answers 100,000,000 bytes and more with 403, so a
-/// connection that is to take more asks again for the rest
-const DOWN_MOST: u64 = 99_999_999;
+/// the most one request moves: Cloudflare answers a download of 100,000,000 bytes and more with 403 and takes
+/// no bigger upload, so a connection that is to move more sends another request for the rest (on the same
+/// connection while the server keeps it open)
+#[cfg(not(test))]
+const PIECE_MOST: u64 = 99_999_999;
+/// Cloudflare's downloads: asked for as they are up to 10 MiB, else as 99,999,999 bytes and read in part
+const CF_EXACT: u64 = 10 * 1024 * 1024;
+const CF_PIECE: u64 = 99_999_999;
+#[cfg(test)]
+const PIECE_MOST: u64 = 999_999;
 /// the connections a transfer uses at the same time (`speed_streams`)
 pub const STREAMS: [i64; 3] = [1, 4, 8];
 /// pings per site in the connection test (`test_pings`; 0: none)
@@ -435,7 +442,11 @@ impl Server {
 
     pub fn down_url(&self, bytes: u64) -> String {
         match self.kind {
-            Kind::Cloudflare => format!("{}/__down?bytes={bytes}", self.url),
+            // (it answers some sizes with 403, 11 to 20 MB and over 100 MB among them: past CF_EXACT it is asked
+            // for PIECE_MOST, which it takes, and the transfer reads only what it wants of it)
+            Kind::Cloudflare => {
+                format!("{}/__down?bytes={}", self.url, if bytes <= CF_EXACT { bytes } else { CF_PIECE })
+            }
             Kind::LibreSpeed => {
                 format!("{}garbage.php?ckSize={}", self.url, bytes.div_ceil(1024 * 1024).clamp(1, 1024))
             }
@@ -709,7 +720,7 @@ pub fn transfer(
             .map(|&share| {
                 let (counter, stop, gate) = (&counter, &stop, &gate);
                 sc.spawn(move || {
-                    let first = if up.is_some() { share } else { share.min(DOWN_MOST) };
+                    let first = share.min(PIECE_MOST);
                     let url = match up {
                         Some(u) => u.to_string(),
                         None => down_url(first),
@@ -719,21 +730,11 @@ pub fn transfer(
                     let conn =
                         target(&url).and_then(|t| Conn::open(port, &t, OPEN_TIMEOUT, opened, &mut ph).map(|c| (t, c)));
                     gate.wait();
-                    let (t, mut c) = match conn {
+                    let (t, c) = match conn {
                         Ok(x) => x,
                         Err(e) => return StreamEnd { end: None, phases: ph, err: Some(e) },
                     };
-                    let r = if up.is_some() {
-                        send_body(&mut c, &t, share, counter, stop, opened, &mut ph)
-                    } else {
-                        read_body(&mut c, &t, first, counter, stop, opened, &mut ph).and_then(|(end, got)| {
-                            if got < first {
-                                return Ok(end);
-                            }
-                            more_body(port, down_url, share, got, counter, stop).map(|e| e.unwrap_or(end))
-                        })
-                    };
-                    let _ = c.sock.shutdown(std::net::Shutdown::Both);
+                    let r = pieces(port, down_url, up, share, (t, c, opened), &mut ph, counter, stop);
                     match r {
                         Ok(end) => StreamEnd { end: Some(end), phases: ph, err: None },
                         Err(e) => StreamEnd { end: None, phases: ph, err: Some(e) },
@@ -828,43 +829,92 @@ pub fn transfer(
     })
 }
 
-/// The rest of a download past its first request (`got` bytes, all it asked for): more requests of at most
-/// DOWN_MOST, each on a new connection, until `share` came, the server sends less than asked or time is up.
-/// When the last came, if any did.
-fn more_body(
+/// One connection's `share` in requests of at most PIECE_MOST: downloads ask `down_url(piece)`, uploads POST to
+/// `up`. The first goes on `first` (opened at its instant; its phases into `ph`), each next one on the same
+/// connection while the server keeps it open (once more on a new one when a kept one fails), else on a new one.
+/// Until the share went, a download sends less than asked or time is up; when the last came.
+#[allow(clippy::too_many_arguments)]
+fn pieces(
     port: u16,
     down_url: &(dyn Fn(u64) -> String + Sync),
+    up: Option<&str>,
     share: u64,
-    mut got: u64,
+    first: (Target, Conn, Instant),
+    ph: &mut Phases,
     counter: &AtomicU64,
     stop: &AtomicBool,
-) -> Result<Option<Instant>, String> {
-    let mut end = None;
-    let mut asked = got;
-    while got == asked && got < share && !stop.load(Ordering::Relaxed) {
-        let piece = (share - got).min(DOWN_MOST);
-        let opened = Instant::now();
-        let mut ph = Phases::default();
-        let t = target(&down_url(piece))?;
-        let mut c = Conn::open(port, &t, OPEN_TIMEOUT, opened, &mut ph)?;
-        let (e, k) = read_body(&mut c, &t, piece, counter, stop, opened, &mut ph)?;
-        let _ = c.sock.shutdown(std::net::Shutdown::Both);
-        (end, got, asked) = (Some(e), got + k, asked + piece);
+) -> Result<Instant, String> {
+    let (t, c, opened) = first;
+    let mut conn = Some((t, c, opened));
+    let (mut done, mut end, mut retried) = (0u64, None, false);
+    let mut n = 0usize;
+    while done < share && !(n > 0 && stop.load(Ordering::Relaxed)) {
+        let piece = (share - done).min(PIECE_MOST);
+        let keep = done + piece < share;
+        let (t, mut c, t0, reused) = match conn.take() {
+            Some((t, c, t0)) => (t, c, t0, n > 0),
+            None => {
+                let t = target(&match up {
+                    Some(u) => u.to_string(),
+                    None => down_url(piece),
+                })?;
+                let t0 = Instant::now();
+                let c = Conn::open(port, &t, OPEN_TIMEOUT, t0, &mut Phases::default())?;
+                (t, c, t0, false)
+            }
+        };
+        // (a kept connection asks with the new size: the same host and port)
+        let t = if reused && up.is_none() { target(&down_url(piece))? } else { t };
+        let mut scratch = Phases::default();
+        let p = if n == 0 { &mut *ph } else { &mut scratch };
+        let r = if up.is_some() {
+            send_body(&mut c, &t, piece, keep, counter, stop, t0, p)
+        } else {
+            read_body(&mut c, &t, piece, keep, counter, stop, t0, p)
+        };
+        let (e, k) = match r {
+            Ok(x) => x,
+            // the server closed a kept connection while it waited: once more on a new one
+            Err(_) if reused && !retried => {
+                retried = true;
+                let _ = c.sock.shutdown(std::net::Shutdown::Both);
+                continue;
+            }
+            Err(e) => {
+                let _ = c.sock.shutdown(std::net::Shutdown::Both);
+                return Err(e);
+            }
+        };
+        (end, done, retried, n) = (Some(e), done + k, false, n + 1);
+        if k < piece || !c.reusable {
+            let _ = c.sock.shutdown(std::net::Shutdown::Both);
+            if k < piece {
+                break;
+            }
+        } else {
+            conn = Some((t, c, Instant::now()));
+        }
     }
-    Ok(end)
+    if let Some((_, c, _)) = conn {
+        let _ = c.sock.shutdown(std::net::Shutdown::Both);
+    }
+    end.ok_or_else(|| tr("No response"))
 }
 
-/// GET and read `share` bytes of the body (or to its end): when the last came, and how many
+/// GET and read `share` bytes of the body (or to its end): when the last came, and how many. `keep` asks the
+/// server to keep the connection for another request; it stays reusable when the whole body came.
+#[allow(clippy::too_many_arguments)]
 fn read_body(
     c: &mut Conn,
     t: &Target,
     share: u64,
+    keep: bool,
     counter: &AtomicU64,
     stop: &AtomicBool,
     opened: Instant,
     ph: &mut Phases,
 ) -> Result<(Instant, u64), String> {
-    c.send_head("GET", t, None, false)?;
+    c.send_head("GET", t, None, keep)?;
     ph.sent = ms(opened);
     let a = c.read_head()?;
     ph.first_byte = a.first.duration_since(opened).as_secs_f64() * 1000.0;
@@ -892,27 +942,32 @@ fn read_body(
             Err(e) => return Err(io_text(&e)),
         }
     }
+    c.reusable = keep && !a.close && !a.chunked && a.length == Some(got);
     Ok((last, got))
 }
 
-/// POST `share` zero bytes: when the server answered (or, out of time, when the last went)
+/// POST `share` zero bytes: when the server answered (or, out of time, when the last went), and how many went.
+/// `keep` asks the server to keep the connection for another request.
+#[allow(clippy::too_many_arguments)]
 fn send_body(
     c: &mut Conn,
     t: &Target,
     share: u64,
+    keep: bool,
     counter: &AtomicU64,
     stop: &AtomicBool,
     opened: Instant,
     ph: &mut Phases,
-) -> Result<Instant, String> {
-    c.send_head("POST", t, Some(share), false)?;
+) -> Result<(Instant, u64), String> {
+    c.send_head("POST", t, Some(share), keep)?;
     ph.sent = ms(opened);
     let zeros = vec![0u8; 64 * 1024];
     let mut sent = 0u64;
     let mut last = Instant::now();
     while sent < share {
         if stop.load(Ordering::Relaxed) {
-            return Ok(last);
+            c.reusable = false;
+            return Ok((last, sent));
         }
         let k = (share - sent).min(zeros.len() as u64) as usize;
         c.stream.write_all(&zeros[..k]).map_err(|e| io_text(&e))?;
@@ -926,7 +981,12 @@ fn send_body(
     if !(200..300).contains(&a.status) {
         return Err(format!("HTTP {}", a.status));
     }
-    Ok(a.first)
+    if keep {
+        c.finish(&a, false);
+    } else {
+        c.reusable = false;
+    }
+    Ok((a.first, sent))
 }
 
 // --- the whole test ---
@@ -1087,6 +1147,7 @@ mod tests {
         let list = servers(&Map::new());
         let cf = &list[0];
         assert_eq!(cf.down_url(1000), "https://speed.cloudflare.com/__down?bytes=1000");
+        assert_eq!(cf.down_url(15_000_000), "https://speed.cloudflare.com/__down?bytes=99999999");
         assert_eq!(cf.up_url().unwrap(), "https://speed.cloudflare.com/__up");
         assert_eq!(cf.ping_url(), ("https://speed.cloudflare.com/__down?bytes=0".into(), "GET"));
         let ls = list.iter().find(|s| s.id == "ls-a573").unwrap();
@@ -1163,13 +1224,28 @@ mod tests {
         port
     }
 
+    /// what a test web server saw: the connections, and each big GET's and POST's size
+    #[derive(Default)]
+    struct Seen {
+        conns: usize,
+        sizes: Vec<usize>,
+    }
+
     /// a web server: keep-alive answers to small requests ("/close" closes after each), GET /big?n=N sends N
-    /// bytes, POST reads its body and answers "ok"
+    /// bytes, POST reads its body and answers "ok" (both keep the connection when asked to)
     fn web() -> u16 {
+        web_seen().0
+    }
+
+    fn web_seen() -> (u16, Arc<Mutex<Seen>>) {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
+        let seen = Arc::new(Mutex::new(Seen::default()));
+        let seen2 = seen.clone();
         std::thread::spawn(move || {
             for s in l.incoming().flatten() {
+                seen2.locked().conns += 1;
+                let seen = seen2.clone();
                 std::thread::spawn(move || {
                     let mut s = s;
                     let mut buf = vec![0u8; 64 * 1024];
@@ -1183,6 +1259,10 @@ mod tests {
                         }
                         let text = String::from_utf8_lossy(&head).to_string();
                         let path = text.split_whitespace().nth(1).unwrap_or("/").to_string();
+                        let keep = text.to_ascii_lowercase().contains("connection: keep-alive")
+                            && !path.starts_with("/close-big");
+                        let path = path.replacen("/close-big", "/big", 1);
+                        let conn = if keep { "keep-alive" } else { "close" };
                         if text.starts_with("POST") {
                             let len: usize = text
                                 .lines()
@@ -1194,16 +1274,21 @@ mod tests {
                             let end = head.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
                             let mut got = head.len() - end;
                             while got < len {
-                                match s.read(&mut buf) {
+                                match s.read(&mut buf[..(len - got).min(64 * 1024)]) {
                                     Ok(0) | Err(_) => return,
                                     Ok(n) => got += n,
                                 }
                             }
-                            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+                            seen.locked().sizes.push(len);
+                            let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: {conn}\r\n\r\nok");
+                            if keep {
+                                continue;
+                            }
                             return;
                         }
                         if let Some(n) = path.strip_prefix("/big?n=").and_then(|n| n.parse::<usize>().ok()) {
-                            let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {n}\r\nConnection: close\r\n\r\n");
+                            seen.locked().sizes.push(n);
+                            let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {n}\r\nConnection: {conn}\r\n\r\n");
                             let chunk = vec![b'x'; 64 * 1024];
                             let mut left = n;
                             while left > 0 {
@@ -1212,6 +1297,9 @@ mod tests {
                                     return;
                                 }
                                 left -= k;
+                            }
+                            if keep {
+                                continue;
                             }
                             return;
                         }
@@ -1229,7 +1317,7 @@ mod tests {
                 });
             }
         });
-        port
+        (port, seen)
     }
 
     #[test]
@@ -1269,15 +1357,32 @@ mod tests {
         let dead = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let bad = |_: u64| format!("http://127.0.0.1:{dead}/big?n=10");
         assert!(transfer(proxy, &bad, None, 1000, 1, (&ping_url, "GET"), "down", &|_| {}).is_err());
-        // more than one request may ask for (as Cloudflare takes): asked for again in parts
-        let asked = Mutex::new(vec![]);
-        let parts = |n: u64| {
-            asked.locked().push(n);
-            url(n)
-        };
-        let total = DOWN_MOST * 2 + 5;
-        let d = transfer(proxy, &parts, None, total, 1, (&ping_url, "GET"), "down", &|_| {}).unwrap();
-        assert_eq!((d.bytes, asked.locked().clone()), (total, vec![DOWN_MOST, DOWN_MOST, 5]), "{d:?}");
+    }
+
+    /// more than one request takes (as Cloudflare does): the rest in parts on the same connection, both ways
+    #[test]
+    fn big_transfers_in_parts_on_one_connection() {
+        let (proxy, w) = (socks_proxy(), web());
+        let ping_url = format!("http://127.0.0.1:{w}/");
+        let (big, seen) = web_seen();
+        let url = |n: u64| format!("http://127.0.0.1:{big}/big?n={n}");
+        let total = PIECE_MOST * 2 + 5;
+        let parts = vec![PIECE_MOST as usize, PIECE_MOST as usize, 5];
+        let d = transfer(proxy, &url, None, total, 1, (&ping_url, "GET"), "down", &|_| {}).unwrap();
+        assert_eq!(d.bytes, total, "{d:?}");
+        let got = std::mem::take(&mut *seen.locked());
+        assert_eq!((got.conns, got.sizes), (1, parts.clone()));
+        let up = format!("http://127.0.0.1:{big}/up");
+        let u = transfer(proxy, &url, Some(&up), total, 1, (&ping_url, "GET"), "up", &|_| {}).unwrap();
+        assert_eq!(u.bytes, total, "{u:?}");
+        let got = std::mem::take(&mut *seen.locked());
+        assert_eq!((got.conns, got.sizes), (1, parts));
+        // a server that closes after each answer: a new connection for each part
+        let (close, seen) = web_seen();
+        let url = |n: u64| format!("http://127.0.0.1:{close}/close-big?n={n}");
+        let d = transfer(proxy, &url, None, total, 1, (&ping_url, "GET"), "down", &|_| {}).unwrap();
+        let conns = seen.locked().conns;
+        assert_eq!((d.bytes, conns), (total, 3), "{d:?}");
     }
 
     #[test]

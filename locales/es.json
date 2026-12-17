@@ -2123,5 +2123,9 @@
  "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "Los teléfonos y otros PC de la red añaden una dirección como suscripción y reciben las tarjetas servidor en ejecución que pueden alcanzar (enlaces para compartir, o un archivo Clash con /clash al final)",
  "Search settings (Ctrl+F)": "Buscar ajustes (Ctrl+F)",
  "No setting matches": "Ningún ajuste coincide",
- "1 file, {size} (the event log keeps {days} days)": "1 archivo, {size} (el registro de eventos guarda {days} días)"
+ "1 file, {size} (the event log keeps {days} days)": "1 archivo, {size} (el registro de eventos guarda {days} días)",
+ "{done} of {total} ({pct}%)": "{done} de {total} ({pct} %)",
+ "{secs} s": "{secs} s",
+ "After the download": "Después de la descarga",
+ "Up to {size} of data a run (both ways), less when a slow route stops it at {secs} seconds.": "Hasta {size} de datos por prueba (en ambos sentidos), menos si una ruta lenta se detiene a los {secs} segundos."
 }

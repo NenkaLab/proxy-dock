@@ -2150,5 +2150,9 @@
  "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "네트워크의 휴대폰이나 다른 PC가 주소 하나를 구독으로 추가하면, 접속할 수 있는 실행 중인 서버 카드를 받습니다(공유 링크, 끝에 /clash를 붙이면 Clash 파일)",
  "Search settings (Ctrl+F)": "설정 검색 (Ctrl+F)",
  "No setting matches": "맞는 설정이 없습니다",
- "1 file, {size} (the event log keeps {days} days)": "파일 1개, {size} (이벤트 로그는 {days}일 보관)"
+ "1 file, {size} (the event log keeps {days} days)": "파일 1개, {size} (이벤트 로그는 {days}일 보관)",
+ "{done} of {total} ({pct}%)": "{done} / {total} ({pct}%)",
+ "{secs} s": "{secs}초",
+ "After the download": "다운로드 다음에 시작",
+ "Up to {size} of data a run (both ways), less when a slow route stops it at {secs} seconds.": "한 번에 데이터를 최대 {size}(다운로드와 업로드 합계) 써요. 느린 경로에서 {secs}초에 멈추면 그보다 적게 써요."
 }

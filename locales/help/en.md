@@ -249,7 +249,8 @@ The tabs at the top pick the **connection test** or the **speed test**.
   - **Latency** is a new connection to its first byte, **ping** is a request on a connection already open to its answer (the median of the pings per site), and **jitter** is how much the pings vary. ICMP ping does not cross a proxy, so a small HTTPS request stands for it.
 - The **speed test** measures ping, latency, download and upload through a running card or an exit.
   - Pick a server (automatic = the nearest, or one by region and country), or add your own with **Add server** (`{bytes}` in the download address becomes the size).
-  - Choose the size each way (1 KB to 100 MB, 20 MB by default) and the connections at once. A small size shows the latency more than the speed.
+  - Choose the size each way (1 KB to 1 GB, 20 MB by default) and the connections at once. A small size shows the latency more than the speed; over 100 MB each connection sends it in parts of about 100 MB.
+  - The download and the upload each get a chart across its whole width: points squeeze to the left as they come. Hover a chart for that moment's time, speed, how much had gone and the ping under load.
   - Pings keep going during the download and upload, so **ping under load** shows how much the delay grows when the line is full (bufferbloat).
 
 ## Latency

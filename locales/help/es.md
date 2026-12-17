@@ -249,7 +249,8 @@ Las pestañas de arriba eligen la **prueba de conexión** o la **prueba de veloc
   - La **latencia** es una conexión nueva hasta su primer byte, el **ping** es una petición en una conexión ya abierta hasta su respuesta (la mediana de los pings de cada sitio) y el **jitter** es cuánto varían los pings. El ping ICMP no atraviesa un proxy, así que una pequeña petición HTTPS lo sustituye.
 - La **prueba de velocidad** mide ping, latencia, bajada y subida a través de una tarjeta en ejecución o una salida.
   - Elige un servidor (automático = el más cercano, o uno por región y país) o añade el tuyo con **Añadir servidor** (`{bytes}` en la dirección de bajada se sustituye por el tamaño).
-  - Elige la cantidad en cada sentido (de 1 KB a 100 MB, 20 MB por defecto) y las conexiones simultáneas. Una cantidad pequeña muestra más la latencia que la velocidad.
+  - Elige la cantidad en cada sentido (de 1 KB a 1 GB, 20 MB por defecto) y las conexiones simultáneas. Una cantidad pequeña muestra más la latencia que la velocidad; por encima de 100 MB cada conexión la envía en partes de unos 100 MB.
+  - La descarga y la subida tienen cada una su gráfico a todo el ancho: los puntos se comprimen hacia la izquierda según llegan. Pasa el ratón sobre un gráfico para ver el tiempo, la velocidad, lo transferido y el ping bajo carga en ese momento.
   - Los pings siguen durante la bajada y la subida, así que el **ping con carga** muestra cuánto crece el retardo cuando la línea está llena (bufferbloat).
 
 ## Latencia

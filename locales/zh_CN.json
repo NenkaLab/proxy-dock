@@ -1961,5 +1961,9 @@
  "Phones and other PCs on the network add one address as a subscription and get the running server cards they can reach (share links, or a Clash file with /clash at the end)": "网络中的手机或其他电脑把这个地址添加为订阅后，即可获得可连接的正在运行的服务器卡片（分享链接；末尾加 /clash 为 Clash 文件）",
  "Search settings (Ctrl+F)": "搜索设置 (Ctrl+F)",
  "No setting matches": "没有匹配的设置",
- "1 file, {size} (the event log keeps {days} days)": "1 个文件，{size}（事件日志保留 {days} 天）"
+ "1 file, {size} (the event log keeps {days} days)": "1 个文件，{size}（事件日志保留 {days} 天）",
+ "{done} of {total} ({pct}%)": "{done} / {total}（{pct}%）",
+ "{secs} s": "{secs} 秒",
+ "After the download": "下载完成后开始",
+ "Up to {size} of data a run (both ways), less when a slow route stops it at {secs} seconds.": "每次最多使用 {size} 数据（下载和上传合计）；慢速线路在 {secs} 秒时停止，用量会更少。"
 }

@@ -884,10 +884,11 @@ mod tests {
             validate_global(&json!({"speed_bytes": 5, "speed_streams": 3, "test_pings": 7, "speed_server": "nope"}));
         assert_eq!((g["speed_bytes"].as_i64(), g["speed_streams"].as_i64()), (Some(1024), Some(4)));
         assert_eq!((g["test_pings"].as_i64(), g["speed_server"].as_str()), (Some(5), Some("auto")));
-        let g = validate_global(&json!({"speed_bytes": 999_999_999, "speed_server": "vultr-sel", "test_pings": 0}));
+        let g =
+            validate_global(&json!({"speed_bytes": 5_000_000_000_i64, "speed_server": "vultr-sel", "test_pings": 0}));
         assert_eq!(
             (g["speed_bytes"].as_i64(), g["speed_server"].as_str()),
-            (Some(100 * 1024 * 1024), Some("vultr-sel"))
+            (Some(1024 * 1024 * 1024), Some("vultr-sel"))
         );
         assert_eq!(g["test_pings"], 0);
         // 3.13's addresses become a server of the user's, chosen

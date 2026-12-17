@@ -249,7 +249,8 @@ Die Reiter oben wählen den **Verbindungstest** oder den **Geschwindigkeitstest*
   - **Latenz** ist eine neue Verbindung bis zu ihrem ersten Byte, **Ping** eine Anfrage auf einer schon offenen Verbindung bis zur Antwort (der Median der Pings je Seite) und **Jitter**, wie stark die Pings schwanken. ICMP-Ping geht nicht durch einen Proxy, daher steht eine kleine HTTPS-Anfrage dafür.
 - Der **Geschwindigkeitstest** misst Ping, Latenz, Download und Upload über eine laufende Karte oder einen Ausgang.
   - Wähle einen Server (automatisch = der nächste, oder einer nach Region und Land) oder füge mit **Server hinzufügen** einen eigenen hinzu (`{bytes}` in der Download-Adresse wird zur Größe).
-  - Wähle die Menge je Richtung (1 KB bis 100 MB, standardmäßig 20 MB) und die gleichzeitigen Verbindungen. Eine kleine Menge zeigt eher die Latenz als die Geschwindigkeit.
+  - Wähle die Menge je Richtung (1 KB bis 1 GB, standardmäßig 20 MB) und die gleichzeitigen Verbindungen. Eine kleine Menge zeigt eher die Latenz als die Geschwindigkeit; über 100 MB sendet jede Verbindung sie in Teilen von etwa 100 MB.
+  - Download und Upload haben je ein eigenes Diagramm über die ganze Breite: neue Punkte schieben die alten nach links zusammen. Mit der Maus über einem Diagramm siehst du Zeit, Geschwindigkeit, übertragene Menge und Ping unter Last an dieser Stelle.
   - Während Download und Upload laufen die Pings weiter, so zeigt **Ping unter Last**, wie stark die Verzögerung bei voller Leitung wächst (Bufferbloat).
 
 ## Latenz
