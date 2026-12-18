@@ -8924,7 +8924,7 @@ component LockScreen inherits Rectangle {
                 spacing: 16px;
                 Image {
                     height: 56px;
-                    source: @image-url("icons/shield.svg");
+                    source: @image-url("icons/lock.svg");
                     colorize: M3.primary;
                     image-fit: contain;
                 }
@@ -9206,7 +9206,7 @@ component SettingsLock inherits VerticalLayout {
             desc: AppLock.t-lock-now-desc;
             AppButton {
                 text: AppLock.t-lock-now;
-                icon: @image-url("icons/shield.svg");
+                icon: @image-url("icons/lock.svg");
                 clicked => { AppLock.lock-now(); }
             }
         }
@@ -12955,7 +12955,7 @@ export component Panel inherits Window {
                     padding: 24px;
                     Image {
                         height: 40px;
-                        source: @image-url("icons/shield.svg");
+                        source: @image-url("icons/lock.svg");
                         colorize: M3.primary;
                         image-fit: contain;
                     }
