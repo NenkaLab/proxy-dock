@@ -23,6 +23,8 @@ pub enum KeyError {
     Timeout,
     /// the key is already a way to unlock (it holds one of the lock's credentials)
     Added,
+    /// the key signed but gave no secret (no hmac-secret / PRF)
+    NoSecret,
     Other(String),
 }
 
@@ -35,6 +37,7 @@ impl KeyError {
             KeyError::Cancelled => "key_cancelled",
             KeyError::Timeout => "key_timeout",
             KeyError::Added => "key_added",
+            KeyError::NoSecret => "key_no_secret",
             KeyError::Other(_) => "key_failed",
         }
     }

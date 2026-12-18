@@ -161,9 +161,17 @@ mod imp {
             pvExtension: (&mut on as *mut BOOL).cast(),
         };
         let mut opts: WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS = unsafe { std::mem::zeroed() };
-        opts.dwVersion = WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS_VERSION_3;
+        let prf = unsafe { WebAuthNGetApiVersionNumber() } >= WEBAUTHN_API_VERSION_6;
+        if prf {
+            // PRF (WebAuthn's name for hmac-secret): Windows asks a USB key for hmac-secret with it, and a phone
+            // (passkeys over Bluetooth) only knows PRF and gives it only to credentials made with it on
+            opts.dwVersion = WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS_VERSION_6;
+            opts.bEnablePrf = BOOL(1);
+        } else {
+            opts.dwVersion = WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS_VERSION_3;
+            opts.Extensions = WEBAUTHN_EXTENSIONS { cExtensions: 1, pExtensions: &mut ext };
+        }
         opts.dwTimeoutMilliseconds = 60_000;
-        opts.Extensions = WEBAUTHN_EXTENSIONS { cExtensions: 1, pExtensions: &mut ext };
         opts.dwAuthenticatorAttachment = WEBAUTHN_AUTHENTICATOR_ATTACHMENT_CROSS_PLATFORM;
         opts.dwUserVerificationRequirement = WEBAUTHN_USER_VERIFICATION_REQUIREMENT_DISCOURAGED;
         opts.dwAttestationConveyancePreference = WEBAUTHN_ATTESTATION_CONVEYANCE_PREFERENCE_NONE;
@@ -185,7 +193,12 @@ mod imp {
                 .map_err(error)?;
             let a = &*att;
             let id = std::slice::from_raw_parts(a.pbCredentialId, a.cbCredentialId as usize).to_vec();
+            // (a key or phone that turned PRF down will give no secret: say so now, not after a second touch)
+            let refused = prf && a.dwVersion >= WEBAUTHN_CREDENTIAL_ATTESTATION_VERSION_5 && !a.bPrfEnabled.as_bool();
             WebAuthNFreeCredentialAttestation(Some(att));
+            if refused {
+                return Err(KeyError::NoSecret);
+            }
             Ok(id)
         }
     }
@@ -241,7 +254,7 @@ mod imp {
                 let id = std::slice::from_raw_parts(r.Credential.pbId, r.Credential.cbId as usize).to_vec();
                 Ok((id, out))
             } else {
-                Err(KeyError::Other("this key does not support hmac-secret".into()))
+                Err(KeyError::NoSecret)
             };
             WebAuthNFreeAssertion(a);
             got

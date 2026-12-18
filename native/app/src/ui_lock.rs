@@ -146,6 +146,7 @@ pub fn error_text(code: &str, wait: i64, left: Option<u64>) -> String {
         "key_timeout" => tr("The key was not touched in time"),
         "key_failed" => tr("The security key did not work"),
         "key_added" => tr("That key is already a way to unlock"),
+        "key_no_secret" => tr("This key or phone cannot give the secret the lock needs (hmac-secret / PRF)"),
         "net_empty" => tr("Give at least one condition"),
         "net_mac" => tr("That is not a MAC address (like 00:11:22:33:44:55)"),
         "net_range" => tr("That is not an IP range (like 192.168.0.0/24)"),

@@ -2314,5 +2314,6 @@
  "The security key was cancelled": "보안 키 사용을 취소했어요",
  "The key was not touched in time": "시간 안에 키를 터치하지 않았어요",
  "The security key did not work": "보안 키가 동작하지 않았어요",
- "That key is already a way to unlock": "이미 잠금 해제 방법으로 등록된 키예요"
+ "That key is already a way to unlock": "이미 잠금 해제 방법으로 등록된 키예요",
+ "This key or phone cannot give the secret the lock needs (hmac-secret / PRF)": "이 키나 휴대폰은 잠금에 필요한 비밀값을 주지 못해요 (hmac-secret / PRF)"
 }
