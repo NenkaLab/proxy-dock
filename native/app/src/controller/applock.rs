@@ -1,0 +1,682 @@
+//! The app lock's side of the controller (Settings > App lock and security): the settings stay encrypted until a
+//! way to unlock is given; the window and the tray panel stay locked until the user is back; every settings change
+//! is confirmed (once per few minutes), and with the admin lock on only the admin's ways confirm it.
+//!
+//! Three states: the data (the settings can be read: the cards run), the use (the window and panel can be worked)
+//! and the change (settings may be changed: a confirmation in the last few minutes). The keys themselves are in
+//! `proxydock_core::lock`: the data key for as long as the data is open, the admin key only during the grace.
+
+use super::*;
+use proxydock_core::lock::{self, Keys, Kind, Policy, Secret, UnlockError, Vault};
+
+/// commands the window sends that change settings: confirmed first
+const CHANGE_CMDS: [&str; 44] = [
+    "settings_save",
+    "routines_save",
+    "hotkey_set",
+    "profile_save",
+    "profile_load",
+    "profile_delete",
+    "snippet_save",
+    "snippet_delete",
+    "restore",
+    "backup",
+    "log_files_delete",
+    "note",
+    "undo",
+    "redo",
+    "add",
+    "node_action",
+    "connect",
+    "disconnect",
+    "lane_map",
+    "delete",
+    "duplicate",
+    "rename",
+    "color",
+    "fill",
+    "group",
+    "ungroup",
+    "group_delete",
+    "group_color",
+    "group_add",
+    "group_port_add",
+    "edit_save",
+    "edit_action",
+    "test_site_add",
+    "test_site_remove",
+    "conn_method",
+    "speed_server_add",
+    "speed_server_remove",
+    "startup",
+    "startup_hidden",
+    "firewall",
+    "update_install",
+    "update_download",
+    "pc_restore",
+    "sub_serve_rotate",
+];
+
+/// commands a locked window may still send (nothing it shows can be worked while the lock screen covers it)
+// (`ctl` checks its own: reading is allowed)
+const LOCKED_CMDS: [&str; 7] = ["open_window", "restart", "edit_close", "usage_series", "connections", "quit", "ctl"];
+
+/// `proxydock-ctl` and dashboard commands that only read
+const CTL_READ: [&str; 3] = ["status", "profile", "profiles"];
+
+#[derive(Default)]
+pub(super) struct LockState {
+    /// a lock file is there
+    pub enabled: bool,
+    /// the settings are open (always, without a lock)
+    pub data_open: bool,
+    /// the window and panel may be worked
+    pub ui_open: bool,
+    /// a settings change is allowed until then (and the admin key is kept until then)
+    grace_until: Option<Instant>,
+    admin_keys: Option<Keys>,
+    /// the opened keys may change settings (the admin lock is off, or they hold the admin key)
+    may_change: bool,
+    /// the last time a window or the panel was used (idle time where the OS does not tell)
+    last_use: Option<Instant>,
+    /// each window's command that waits for a confirmation; the one confirmed just now passes once
+    pending: HashMap<u64, Value>,
+    pass_once: bool,
+    policy: Policy,
+    admin_separate: bool,
+    /// the lock file's policy was changed by hand (put back to the defaults when it opened)
+    tampered: bool,
+    /// the screen locks and the sleep: the last tick and the last look at the OS session
+    last_tick: Option<Instant>,
+    next_os_look: Option<Instant>,
+    os_locked: bool,
+    /// the global settings the lock file keeps for the lock screen (written when they change)
+    ui_saved: Map<String, Value>,
+}
+
+impl LockState {
+    /// a window went away: its waiting command with it
+    pub fn forget(&mut self, n: u64) {
+        self.pending.remove(&n);
+    }
+
+    fn grace(&self) -> bool {
+        self.grace_until.is_some_and(|t| Instant::now() < t)
+    }
+}
+
+impl Controller {
+    pub(super) fn lock_dir(&self) -> PathBuf {
+        self.config_path.parent().map(Path::to_path_buf).unwrap_or_default()
+    }
+
+    /// the lock is on and the screens are not skipped (debug builds: PROXYDOCK_LOCK=off)
+    fn lock_screens(&self) -> bool {
+        self.lock.enabled && !lock::dev_skip_screens()
+    }
+
+    /// the window and panel are locked now
+    pub(super) fn ui_locked(&self) -> bool {
+        self.lock_screens() && !(self.lock.data_open && self.lock.ui_open)
+    }
+
+    /// At start, before the settings are read: whether they are locked, and the ways that open them without the
+    /// user (debug builds: PROXYDOCK_DEV_UNLOCK; the OS account when the policy says so). Returns false while the
+    /// settings stay locked.
+    pub(super) fn lock_start(&mut self) -> bool {
+        let dir = self.lock_dir();
+        self.lock.enabled = lock::enabled_in(&dir);
+        if !self.lock.enabled {
+            lock::set_open(None);
+            self.lock.data_open = true;
+            self.lock.ui_open = true;
+            return true;
+        }
+        let vault = match Vault::load(&dir) {
+            Ok(v) => v,
+            Err(e) => {
+                self.app_log(Level::Warn, &tr("Could not read the app lock: {e}").replace("{e}", &e));
+                return false;
+            }
+        };
+        self.lock.policy = vault.policy.clone();
+        self.lock.admin_separate = vault.admin_separate;
+        self.lock.ui_saved = vault.ui.clone();
+        if lock::is_open() {
+            self.lock.data_open = true;
+            return true;
+        }
+        if let Some(pw) = lock::dev_unlock_password()
+            && let Ok(keys) = vault.open(&Secret::of("password", &pw).expect("a kind"))
+        {
+            self.app_log(Level::Warn, "PROXYDOCK_DEV_UNLOCK: the settings were opened without asking (debug build)");
+            self.lock_opened(keys, &vault, false);
+            return true;
+        }
+        if vault.policy.autostart == "os"
+            && vault.has(Kind::Os)
+            && let Ok(keys) = vault.open(&Secret::Os)
+        {
+            // (the data only: the window still asks)
+            self.lock_opened(keys, &vault, false);
+            return true;
+        }
+        false
+    }
+
+    /// The settings while they are locked: defaults with the lock file's language and look, no cards.
+    pub(super) fn load_locked(&mut self) {
+        let mut g = Map::new();
+        for (k, v) in &self.lock.ui_saved {
+            if lock::UI_KEYS.contains(&k.as_str()) {
+                g.insert(k.clone(), v.clone());
+            }
+        }
+        self.glob = config::validate_global(&Value::Object(g));
+        proxydock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
+        self.graph = graph::validate(&json!({}));
+        // (never written over the locked file)
+        self.can_save = false;
+        self.lock.data_open = false;
+        self.lock.ui_open = false;
+        self.rebuild();
+        *self.shared_glob.locked() = self.glob.clone();
+        self.app_log(Level::Info, &tr("ProxyDock is locked: unlock it to start the cards"));
+    }
+
+    /// keys opened: kept for the data; the admin key only for the grace
+    fn lock_opened(&mut self, keys: Keys, vault: &Vault, user: bool) {
+        let tampered = !vault.signed_by(&keys);
+        self.lock.may_change = vault.may_change(&keys);
+        let admin = keys.admin.is_some();
+        lock::set_open(Some(Keys { data: keys.data.clone(), admin: None, slot: keys.slot.clone() }));
+        self.lock.data_open = true;
+        if user {
+            self.lock.ui_open = true;
+            self.lock.last_use = Some(Instant::now());
+            if self.lock.may_change {
+                self.lock.admin_keys = admin.then(|| keys.clone());
+                self.lock.grace_until =
+                    Some(Instant::now() + Duration::from_secs(u64::from(self.lock.policy.grace_minutes) * 60));
+            }
+        }
+        if tampered {
+            self.lock_repair(&keys);
+        }
+    }
+
+    /// the lock file's policy or roles were changed outside ProxyDock: the strict defaults again, and a warning
+    fn lock_repair(&mut self, keys: &Keys) {
+        let dir = self.lock_dir();
+        let Ok(mut v) = Vault::load(&dir) else { return };
+        v.policy = Policy::default();
+        // (a slot without the admin key means the admin lock was on)
+        v.admin_separate = v.admin_separate || v.slots.iter().any(|s| !s.is_admin());
+        v.sign(keys);
+        let _ = v.save(&dir);
+        self.lock.policy = v.policy.clone();
+        self.lock.admin_separate = v.admin_separate;
+        self.lock.may_change = v.may_change(keys);
+        self.lock.tampered = true;
+        self.app_log(Level::Warn, &tr("The app lock's settings were changed outside ProxyDock: they were set back"));
+    }
+
+    /// what the window and panel are told about the lock
+    pub(super) fn lock_json(&self) -> Value {
+        let vault = if self.lock.enabled { Vault::load(&self.lock_dir()).ok() } else { None };
+        let slots: Vec<Value> = vault
+            .iter()
+            .flat_map(|v| v.slots.iter())
+            .map(|s| json!({"id": s.id, "kind": s.kind, "label": s.label, "admin": s.is_admin(), "created": s.created}))
+            .collect();
+        let kinds: Vec<&str> = Kind::ALL
+            .into_iter()
+            .filter(|k| *k != Kind::Os && vault.as_ref().is_some_and(|v| v.has(*k)))
+            .map(Kind::name)
+            .collect();
+        let wait = vault.as_ref().map(|v| v.wait_left(lock::now())).unwrap_or(0);
+        json!({
+            "enabled": self.lock.enabled,
+            "locked": self.ui_locked(),
+            "data_open": self.lock.data_open,
+            "may_change": !self.lock.enabled || self.lock.may_change,
+            "grace": self.lock.grace(),
+            "admin_separate": self.lock.admin_separate,
+            "kinds": kinds,
+            "slots": slots,
+            "policy": self.lock.policy,
+            "wait": wait,
+            "fails": vault.as_ref().map(|v| v.fails).unwrap_or(0),
+            "tampered": self.lock.tampered,
+            "dev_bypass": lock::DEV_BYPASS_BUILT && self.lock.enabled && lock::dev_skip_screens(),
+            "idle_known": proxydock_core::presence::idle_seconds().is_some(),
+            "os_lock_known": cfg!(not(target_os = "macos")),
+            "os_secret": proxydock_core::secret::protect("x").is_ok(),
+        })
+    }
+
+    pub(super) fn lock_broadcast(&mut self) {
+        let msg = json!({"ev": "lock", "lock": self.lock_json()});
+        self.broadcast(&msg);
+        // (the tray's menu and panel follow)
+        self.publish_cards();
+        self.send_panels();
+    }
+
+    /// Lock the window and panel now (the cards keep running).
+    pub(super) fn lock_now(&mut self, why: &str) {
+        if !self.lock.enabled || !self.lock.ui_open {
+            return;
+        }
+        self.lock.ui_open = false;
+        self.lock.grace_until = None;
+        self.lock.admin_keys = None;
+        self.lock.pending.clear();
+        self.app_log(Level::Info, &tr("ProxyDock locked ({why})").replace("{why}", why));
+        self.lock_broadcast();
+    }
+
+    /// a window or the panel was used
+    pub(super) fn lock_touch(&mut self) {
+        self.lock.last_use = Some(Instant::now());
+    }
+
+    /// Whether a window's command may run now. A command that changes settings without a confirmation waits for
+    /// one (the window is asked); anything but a few harmless ones waits while the window is locked.
+    pub(super) fn lock_gate(&mut self, n: u64, cmd: &str, v: &Value) -> bool {
+        if !self.lock.enabled || cmd.starts_with("lock_") {
+            return true;
+        }
+        self.lock_touch();
+        if std::mem::take(&mut self.lock.pass_once) && !self.ui_locked() {
+            return true;
+        }
+        if self.ui_locked() {
+            if LOCKED_CMDS.contains(&cmd) || lock::dev_skip_screens() {
+                return true;
+            }
+            self.send_to(n, &json!({"ev": "lock", "lock": self.lock_json()}));
+            return false;
+        }
+        let change = CHANGE_CMDS.contains(&cmd)
+            || (cmd.starts_with("web_ui_") && cmd != "web_ui_copy")
+            || cmd.starts_with("bypass_") && cmd != "bypass_refresh" && cmd != "bypass_check";
+        if !change || lock::dev_skip_screens() || (self.lock.may_change && self.lock.grace()) {
+            return true;
+        }
+        self.lock.pending.insert(n, v.clone());
+        let admin = self.lock.admin_separate && !self.lock.may_change;
+        self.send_to(n, &json!({"ev": "lock_confirm", "admin": admin, "lock": self.lock_json()}));
+        false
+    }
+
+    /// whether the tray's own actions (its menu, hotkeys) may run: not while locked
+    pub(super) fn lock_allows_tray(&mut self) -> bool {
+        if !self.ui_locked() {
+            return true;
+        }
+        self.notify_user(&tr("ProxyDock is locked: open it to unlock"));
+        false
+    }
+
+    /// `proxydock-ctl` and the web dashboard: only reading while locked
+    pub(super) fn lock_allows_ctl(&self, args: &[&str]) -> Result<(), String> {
+        if !self.ui_locked() || args.first().is_some_and(|a| CTL_READ.contains(a) && args.len() == 1) {
+            return Ok(());
+        }
+        Err(tr("ProxyDock is locked: unlock it in the window first"))
+    }
+
+    /// Each second: the idle time, the OS session's lock and sleep (a tick that came much later), the grace.
+    pub(super) fn lock_tick(&mut self) {
+        let now = Instant::now();
+        let slept = self.lock.last_tick.is_some_and(|t| now.duration_since(t) > Duration::from_secs(30));
+        self.lock.last_tick = Some(now);
+        if !self.lock.enabled {
+            return;
+        }
+        if self.lock.grace_until.is_some() && !self.lock.grace() {
+            self.lock.grace_until = None;
+            self.lock.admin_keys = None;
+        }
+        if !self.lock.ui_open {
+            return;
+        }
+        let p = self.lock.policy.clone();
+        if p.lock_on_os_lock && slept {
+            self.lock_now(&tr("the computer slept"));
+            return;
+        }
+        if p.lock_on_os_lock && self.lock.next_os_look.is_none_or(|t| now >= t) {
+            // (Linux asks logind: every few seconds)
+            self.lock.next_os_look = Some(now + Duration::from_secs(if cfg!(windows) { 1 } else { 5 }));
+            let locked = proxydock_core::presence::screen_locked() == Some(true);
+            let was = std::mem::replace(&mut self.lock.os_locked, locked);
+            if locked && !was {
+                self.lock_now(&tr("the session was locked"));
+                return;
+            }
+        }
+        if p.idle_minutes > 0 {
+            let idle = proxydock_core::presence::idle_seconds()
+                .unwrap_or_else(|| self.lock.last_use.map(|t| now.duration_since(t).as_secs()).unwrap_or(0));
+            if idle >= u64::from(p.idle_minutes) * 60 {
+                self.lock_now(&tr("idle for {n} minutes").replace("{n}", &p.idle_minutes.to_string()));
+            }
+        }
+    }
+
+    /// a window opens: locked first when the policy says so (the first window after none)
+    pub(super) fn lock_window_opens(&mut self) {
+        if self.lock.policy.lock_on_open && !self.has_window() {
+            self.lock_now(&tr("the window opened"));
+        }
+    }
+
+    /// the last window closed: locked when the policy locks on opening (so the panel is locked too)
+    pub(super) fn lock_window_closed(&mut self) {
+        if self.lock.enabled && self.lock.policy.lock_on_open && !self.has_window() {
+            self.lock_now(&tr("the window closed"));
+        }
+    }
+
+    /// the lock file's copy of the look and language, written when it changes (on every save)
+    pub(super) fn lock_save_ui(&mut self) {
+        if !self.lock.enabled || !self.lock.data_open {
+            return;
+        }
+        let ui: Map<String, Value> =
+            lock::UI_KEYS.iter().filter_map(|k| self.glob.get(*k).map(|v| (k.to_string(), v.clone()))).collect();
+        if ui == self.lock.ui_saved {
+            return;
+        }
+        let dir = self.lock_dir();
+        if let Ok(mut v) = Vault::load(&dir) {
+            v.ui = ui.clone();
+            if v.save(&dir).is_ok() {
+                self.lock.ui_saved = ui;
+            }
+        }
+    }
+
+    /// what a failed try tells the window
+    fn lock_error(&mut self, n: u64, e: UnlockError) {
+        let (code, wait, left) = match e {
+            UnlockError::Wait(s) => ("wait", s, None),
+            UnlockError::Wrong { left } => ("wrong", 0, left),
+            UnlockError::Wiped => ("wiped", 0, None),
+            UnlockError::NoSlot => ("no_slot", 0, None),
+            UnlockError::File(m) => {
+                self.app_log(Level::Warn, &tr("Could not read the app lock: {e}").replace("{e}", &m));
+                ("file", 0, None)
+            }
+        };
+        if code == "wrong" || code == "wait" {
+            self.app_log(Level::Warn, &tr("A wrong unlock attempt"));
+        }
+        self.send_to(
+            n,
+            &json!({"ev": "lock_error", "code": code, "wait": wait, "left": left, "lock": self.lock_json()}),
+        );
+    }
+
+    /// the files the wipe removes (the settings and the profiles; the lock file is removed by the lock)
+    fn wipe_paths(&self) -> Vec<PathBuf> {
+        let c = &self.config_path;
+        vec![
+            c.clone(),
+            c.with_file_name("config.json.tmp"),
+            c.with_file_name("config.v2.json"),
+            PathBuf::from(format!("{}.broken", c.display())),
+            proxydock_core::profiles::dir_of(c),
+        ]
+    }
+
+    /// The `lock_*` commands of the window.
+    pub(super) fn lock_command(&mut self, n: u64, cmd: &str, v: &Value) {
+        let dir = self.lock_dir();
+        let kind = v["kind"].as_str().unwrap_or("");
+        let text = v["text"].as_str().unwrap_or("");
+        match cmd {
+            "lock_state" => self.send_to(n, &json!({"ev": "lock", "lock": self.lock_json()})),
+            "lock_now" => self.lock_now(&tr("by the user")),
+            "lock_cancel" => {
+                self.lock.pending.remove(&n);
+            }
+            // a way given on the lock screen or to confirm a change
+            "lock_unlock" => {
+                if !self.lock.enabled {
+                    return;
+                }
+                let Some(secret) = Secret::of(kind, text) else { return };
+                let paths = self.wipe_paths();
+                let r = lock::attempt(&dir, &secret, lock::now(), || {
+                    for p in &paths {
+                        let _ = if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
+                    }
+                });
+                match r {
+                    Ok(keys) => {
+                        let Ok(vault) = Vault::load(&dir) else { return };
+                        let was_open = self.lock.data_open;
+                        self.lock_opened(keys, &vault, true);
+                        self.app_log(Level::Info, &tr("ProxyDock unlocked"));
+                        if !was_open {
+                            // the settings for the first time: read, the cards start, the windows start over
+                            self.load();
+                            self.apply_subserve();
+                            self.apply_webui();
+                            self.resend_hello();
+                        }
+                        self.lock_broadcast();
+                        if let Some(p) = self.lock.pending.remove(&n) {
+                            if self.lock.may_change {
+                                self.lock.pass_once = true;
+                                self.on_command(n, &p);
+                                self.lock.pass_once = false;
+                            } else {
+                                self.send_to(
+                                    n,
+                                    &json!({"ev": "lock_confirm", "admin": true, "lock": self.lock_json()}),
+                                );
+                                self.lock.pending.insert(n, p);
+                            }
+                        }
+                    }
+                    Err(UnlockError::Wiped) => {
+                        self.app_log(Level::Warn, &tr("Too many wrong attempts: the settings were wiped"));
+                        lock::set_open(None);
+                        self.lock = LockState::default();
+                        self.load();
+                        self.resend_hello();
+                        self.lock_broadcast();
+                        self.send_to(n, &json!({"ev": "lock_error", "code": "wiped", "wait": 0, "left": null, "lock": self.lock_json()}));
+                    }
+                    Err(e) => self.lock_error(n, e),
+                }
+            }
+            // turn the lock on: the first way, the recovery phrase's length, the policy
+            "lock_setup" => {
+                if self.lock.enabled {
+                    return;
+                }
+                let Some(secret) = Secret::of(kind, text) else { return };
+                let words = v["words"].as_u64().unwrap_or(12) as u32;
+                let policy: Policy = serde_json::from_value(v["policy"].clone()).unwrap_or_default();
+                let (mut vault, keys, phrase) = match Vault::create(&secret, words, policy) {
+                    Ok(x) => x,
+                    Err(e) => {
+                        self.send_to(
+                            n,
+                            &json!({"ev": "lock_error", "code": e, "wait": 0, "left": null, "lock": self.lock_json()}),
+                        );
+                        return;
+                    }
+                };
+                vault.ui = lock::UI_KEYS
+                    .iter()
+                    .filter_map(|k| self.glob.get(*k).map(|v| (k.to_string(), v.clone())))
+                    .collect();
+                if let Err(e) = vault.save(&dir) {
+                    self.send_to(n, &json!({"ev": "error", "message": e}));
+                    return;
+                }
+                lock::set_open(Some(keys.clone()));
+                if let Err(e) = config::save_to(&self.config_path, &self.glob, &self.graph) {
+                    // (back as it was)
+                    lock::set_open(None);
+                    let _ = std::fs::remove_file(lock::path_in(&dir));
+                    self.send_to(n, &json!({"ev": "error", "message": format!("{e:?}")}));
+                    return;
+                }
+                let failed = proxydock_core::profiles::rewrite_all(
+                    &proxydock_core::profiles::dir_of(&self.config_path),
+                    None,
+                    Some(&keys),
+                );
+                if failed > 0 {
+                    self.app_log(
+                        Level::Warn,
+                        &tr("{n} profiles could not be encrypted").replace("{n}", &failed.to_string()),
+                    );
+                }
+                self.lock.enabled = true;
+                self.lock.policy = vault.policy.clone();
+                self.lock.admin_separate = false;
+                self.lock.ui_saved = vault.ui.clone();
+                self.lock_opened(keys, &vault, true);
+                self.app_log(Level::Setting, &tr("App lock turned on"));
+                self.send_to(n, &json!({"ev": "lock_phrase", "phrase": phrase.as_str(), "first": true}));
+                self.lock_broadcast();
+            }
+            // turn it off: an admin's way given again right now
+            "lock_disable" => {
+                if !self.lock.enabled {
+                    return;
+                }
+                let Some(secret) = Secret::of(kind, text) else { return };
+                let vault = match Vault::load(&dir) {
+                    Ok(v) => v,
+                    Err(e) => return self.lock_error(n, UnlockError::File(e)),
+                };
+                let keys = match vault.open(&secret) {
+                    Ok(k) if vault.may_change(&k) => k,
+                    Ok(_) => {
+                        self.send_to(n, &json!({"ev": "lock_error", "code": "admin_needed", "wait": 0, "left": null, "lock": self.lock_json()}));
+                        return;
+                    }
+                    Err(e) => return self.lock_error(n, e),
+                };
+                let failed = proxydock_core::profiles::rewrite_all(
+                    &proxydock_core::profiles::dir_of(&self.config_path),
+                    Some(&keys),
+                    None,
+                );
+                lock::set_open(None);
+                // (plain over the locked file: on purpose here)
+                let written = config::save_text(&self.glob, &self.graph)
+                    .and_then(|text| config::write_text(&self.config_path, &text));
+                if let Err(e) = written {
+                    lock::set_open(Some(keys));
+                    self.send_to(n, &json!({"ev": "error", "message": format!("{e:?}")}));
+                    return;
+                }
+                let _ = std::fs::remove_file(lock::path_in(&dir));
+                if failed > 0 {
+                    self.app_log(
+                        Level::Warn,
+                        &tr("{n} profiles could not be decrypted").replace("{n}", &failed.to_string()),
+                    );
+                }
+                self.lock = LockState { enabled: false, data_open: true, ui_open: true, ..Default::default() };
+                self.app_log(Level::Setting, &tr("App lock turned off"));
+                self.lock_broadcast();
+            }
+            "lock_add" | "lock_remove" | "lock_renew" | "lock_policy" | "lock_admin" => self.lock_change(n, cmd, v),
+            _ => {}
+        }
+    }
+
+    /// Changes to the lock itself: they need a confirmation like any other setting (the admin's, with the admin
+    /// lock on), and the admin key for what only the admin may do.
+    fn lock_change(&mut self, n: u64, cmd: &str, v: &Value) {
+        if !self.lock.enabled || self.ui_locked() {
+            return;
+        }
+        let confirmed = std::mem::take(&mut self.lock.pass_once) && self.lock.may_change;
+        if !confirmed && !(self.lock.may_change && self.lock.grace()) {
+            self.lock.pending.insert(n, v.clone());
+            let admin = self.lock.admin_separate && !self.lock.may_change;
+            self.send_to(n, &json!({"ev": "lock_confirm", "admin": admin, "lock": self.lock_json()}));
+            return;
+        }
+        let dir = self.lock_dir();
+        let Ok(mut vault) = Vault::load(&dir) else { return };
+        // the keys for this change: the admin's while the grace lasts, else the data key alone
+        let keys = match (self.lock.admin_keys.clone(), lock::open_keys()) {
+            (Some(a), _) => a,
+            (None, Some(k)) => k,
+            (None, None) => return,
+        };
+        let r: Result<Option<String>, String> = match cmd {
+            "lock_add" => {
+                let kind = v["kind"].as_str().unwrap_or("");
+                Secret::of(kind, v["text"].as_str().unwrap_or("")).ok_or_else(|| "no such kind".to_string()).and_then(
+                    |s| {
+                        vault
+                            .add(&keys, &s, v["label"].as_str().unwrap_or(""), v["admin"] != json!(false))
+                            .map(|_| None)
+                    },
+                )
+            }
+            "lock_remove" => vault.remove(&keys, v["id"].as_str().unwrap_or("")).map(|_| None),
+            "lock_renew" => {
+                vault.renew_recovery(&keys, v["words"].as_u64().unwrap_or(12) as u32).map(|p| Some(p.to_string()))
+            }
+            "lock_policy" => match serde_json::from_value::<Policy>(v["policy"].clone()) {
+                Ok(p) if p.autostart == "os" && !vault.has(Kind::Os) => Err("os_slot_needed".into()),
+                Ok(p) => {
+                    vault.policy = p.clean();
+                    vault.sign(&keys);
+                    Ok(None)
+                }
+                Err(e) => Err(e.to_string()),
+            },
+            _ => {
+                let admins: Vec<String> =
+                    v["admins"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
+                vault.set_admin_separate(&keys, v["on"] == json!(true), &admins).map(|_| None)
+            }
+        };
+        match r {
+            Ok(phrase) => {
+                if let Err(e) = vault.save(&dir) {
+                    self.send_to(n, &json!({"ev": "error", "message": e}));
+                    return;
+                }
+                self.lock.policy = vault.policy.clone();
+                self.lock.admin_separate = vault.admin_separate;
+                self.lock.may_change = vault.may_change(&keys);
+                self.lock.tampered = false;
+                let what = match cmd {
+                    "lock_add" => tr("A way to unlock was added"),
+                    "lock_remove" => tr("A way to unlock was removed"),
+                    "lock_renew" => tr("A new recovery phrase was made (the old one no longer works)"),
+                    "lock_policy" => tr("App lock settings saved"),
+                    _ => tr(if vault.admin_separate { "Admin lock turned on" } else { "Admin lock turned off" }),
+                };
+                self.app_log(Level::Setting, &what);
+                if let Some(p) = phrase {
+                    self.send_to(n, &json!({"ev": "lock_phrase", "phrase": p, "first": false}));
+                }
+                self.lock_broadcast();
+            }
+            Err(code) => {
+                self.send_to(
+                    n,
+                    &json!({"ev": "lock_error", "code": code, "wait": 0, "left": null, "lock": self.lock_json()}),
+                );
+            }
+        }
+    }
+}

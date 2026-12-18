@@ -40,12 +40,17 @@ h3 = "0.0.9"
 h3-quinn = "0.0.12"
 instant-acme = { version = "0.8.6", default-features = false, features = ["ring", "hyper-rustls", "time"] }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls", "ring"] }
+# the app lock (lock.rs): Argon2id for passwords and PINs, keys wiped from memory, BIP39 recovery phrases (English)
+argon2 = "0.5"
+zeroize = "1"
+bip39 = { version = "2", default-features = false, features = ["std"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_JobObjects", "Win32_System_Threading",
     "Win32_System_SystemInformation", "Win32_UI_Shell", "Win32_System_Registry", "Win32_Networking_WinInet", "Win32_System_Time", "Win32_Networking_WinSock",
     "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_System_Diagnostics_ToolHelp",
+    "Win32_UI_Input_KeyboardAndMouse", "Win32_System_StationsAndDesktops",
 ] }
 
 # the Direct line on macOS: Virtualization.framework (vmnet and xpc are plain C, declared in bypass/macos.rs)

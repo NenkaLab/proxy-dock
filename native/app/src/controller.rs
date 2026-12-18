@@ -19,6 +19,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod applock;
 mod webdash;
 
 pub const LOG_KEEP: usize = 5000;
@@ -388,6 +389,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         undo_base: Value::Null,
         undo_open: false,
         undo_quiet: false,
+        lock: Default::default(),
     };
     c.load();
     c.usage = proxydock_core::usage::Usage::load(&c.config_path.with_file_name("usage.json"));
@@ -548,6 +550,8 @@ struct Controller {
     undo_open: bool,
     /// background changes (a subscription refresh) are not steps
     undo_quiet: bool,
+    /// the app lock (applock.rs)
+    lock: applock::LockState,
 }
 
 fn entry_json(e: &Entry) -> Value {
@@ -2470,6 +2474,11 @@ impl Controller {
 
     /// settings file -> global settings and the compiled cards; then the autostart cards start
     fn load(&mut self) {
+        if !self.lock_start() {
+            // (the app lock: nothing is read or started until it opens)
+            self.load_locked();
+            return;
+        }
         match config::load_from(&self.config_path) {
             Ok(l) => {
                 self.glob = l.global;
@@ -2610,6 +2619,7 @@ impl Controller {
             let msg = tr("Failed to save settings: {e}").replace("{e}", &format!("{e:?}"));
             self.app_log(Level::Warn, &msg);
         }
+        self.lock_save_ui();
         self.note_change();
     }
 
@@ -3889,6 +3899,37 @@ impl Controller {
         self.clients.values().any(|c| c.ready && !c.panel)
     }
 
+    /// what a window is sent first (and again when the app lock opens the settings); `logs`: the recent log lines
+    fn window_hello(&self, logs: bool) -> Value {
+        let cards: Vec<Value> = self.proxies.iter().map(|p| self.card_json(p)).collect();
+        let skip = self.logs.len().saturating_sub(LOG_SEND);
+        let logs: Vec<Value> = if logs { self.logs.iter().skip(skip).map(entry_json).collect() } else { vec![] };
+        let canvas = self.canvas_json();
+        json!({"ev": "hello", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"], "cards": cards, "logs": logs, "stats": self.stats_json(), "canvas": canvas, "undo": !self.undo.is_empty(), "redo": !self.redo.is_empty(),
+            "add_menu": self.add_menu_json(), "welcome": self.welcome_due(), "profiles": self.profiles_json(),
+            "settings": self.settings_json(), "latency": self.latency_json(),
+            "history": self.stat_history_json(), "conn": self.conn_sites_json(), "about": self.about_json(),
+            "update": self.update_json(), "lock": self.lock_json()})
+    }
+
+    /// what the tray's status panel is sent first
+    fn panel_hello(&self) -> Value {
+        json!({"ev": "hello", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"], "settings": self.settings_json(),
+            "state": self.panel_json(), "history": self.stat_hist.get("").map(|h| h.iter().map(|(u, d)| [*u, *d]).collect::<Vec<_>>()).unwrap_or_default(),
+            "lock": self.lock_json()})
+    }
+
+    /// the settings were read after the app lock opened: every window and panel starts over with them
+    fn resend_hello(&mut self) {
+        let window = self.window_hello(false);
+        let panel = self.panel_hello();
+        let ids: Vec<(u64, bool)> = self.clients.iter().filter(|(_, c)| c.ready).map(|(n, c)| (*n, c.panel)).collect();
+        for (n, is_panel) in ids {
+            // (proxydock-ctl clients are panels that ask for nothing: a hello does them no harm)
+            self.send_to(n, if is_panel { &panel } else { &window });
+        }
+    }
+
     /// what the tray's status panel shows: ProxyDock's switch, the cards, the rates and connections, the switch
     /// blocks and the groups picked by hand
     fn panel_json(&self) -> Value {
@@ -3915,7 +3956,9 @@ impl Controller {
             .collect();
         json!({"app_on": self.app_on, "running": running, "errors": errors, "total": self.proxies.len(),
             "up": rate[0].as_f64().unwrap_or(0.0), "down": rate[1].as_f64().unwrap_or(0.0),
-            "tcp": all["tcp"], "udp": all["udp"], "switches": switches, "groups": groups})
+            "tcp": all["tcp"], "udp": all["udp"], "switches": switches, "groups": groups,
+            // (the app lock: the switches hidden behind an unlock button)
+            "locked": self.ui_locked()})
     }
 
     /// the state to every status panel that is open
@@ -3966,13 +4009,30 @@ impl Controller {
                     }
                 }
                 Msg::ClientGone(n) => {
-                    self.clients.remove(&n);
+                    let window = self.clients.remove(&n).is_some_and(|c| c.ready && !c.panel);
+                    self.lock.forget(n);
+                    if window {
+                        self.lock_window_closed();
+                    }
                 }
                 Msg::Tick => self.on_tick(),
                 Msg::Work(f) => f(&mut self),
-                Msg::Toggle(id) => self.toggle(&id),
-                Msg::StopAll => self.stop_all(),
-                Msg::Tray(v) => self.platform_command(&v),
+                // (the tray's menu and hotkeys: not while the app lock is closed)
+                Msg::Toggle(id) => {
+                    if self.lock_allows_tray() {
+                        self.toggle(&id)
+                    }
+                }
+                Msg::StopAll => {
+                    if self.lock_allows_tray() {
+                        self.stop_all()
+                    }
+                }
+                Msg::Tray(v) => {
+                    if self.lock_allows_tray() {
+                        self.platform_command(&v)
+                    }
+                }
                 Msg::Quit(done) => {
                     self.restart_at.clear();
                     self.manager.stop_all(Duration::from_secs(10), &tr("ProxyDock is quitting"));
@@ -3982,6 +4042,8 @@ impl Controller {
                         self.save();
                     }
                     crate::ctl::unpublish(&self.config_path, &self.token);
+                    // (the app lock's keys go with it)
+                    proxydock_core::lock::set_open(None);
                     let _ = self.usage.save(&self.config_path.with_file_name("usage.json"));
                     let _ = done.send(());
                     break;
@@ -4042,28 +4104,27 @@ impl Controller {
                 && v["panel"] == json!(true)
             {
                 // the tray's status panel: a small hello
-                let hello = json!({"ev": "hello", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"], "settings": self.settings_json(),
-                    "state": self.panel_json(), "history": self.stat_hist.get("").map(|h| h.iter().map(|(u, d)| [*u, *d]).collect::<Vec<_>>()).unwrap_or_default()});
+                let hello = self.panel_hello();
                 if let Some(c) = self.clients.get_mut(&n) {
                     c.panel = true;
                     c.ready = ipc::send(&mut c.stream, &hello).is_ok();
                 }
             } else if cmd == "hello" && ipc::same(v["token"].as_str().unwrap_or(""), &self.token) {
-                let cards: Vec<Value> = self.proxies.iter().map(|p| self.card_json(p)).collect();
-                let skip = self.logs.len().saturating_sub(LOG_SEND);
-                let logs: Vec<Value> = self.logs.iter().skip(skip).map(entry_json).collect();
-                let canvas = self.canvas_json();
-                let hello = json!({"ev": "hello", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"], "cards": cards, "logs": logs, "stats": self.stats_json(), "canvas": canvas, "undo": !self.undo.is_empty(), "redo": !self.redo.is_empty(),
-                    "add_menu": self.add_menu_json(), "welcome": self.welcome_due(), "profiles": self.profiles_json(),
-                    "settings": self.settings_json(), "latency": self.latency_json(),
-                    "history": self.stat_history_json(), "conn": self.conn_sites_json(), "about": self.about_json(),
-                    "update": self.update_json()});
+                self.lock_window_opens();
+                let hello = self.window_hello(true);
                 if let Some(c) = self.clients.get_mut(&n) {
                     c.ready = ipc::send(&mut c.stream, &hello).is_ok();
                 }
             } else if let Some(c) = self.clients.remove(&n) {
                 let _ = c.stream.shutdown(std::net::Shutdown::Both); // wrong token: drop it
             }
+            return;
+        }
+        if cmd.starts_with("lock_") {
+            self.lock_command(n, cmd, v);
+            return;
+        }
+        if !self.lock_gate(n, cmd, v) {
             return;
         }
         let id = v["id"].as_str().unwrap_or("");
@@ -5315,6 +5376,11 @@ impl Controller {
     }
 
     fn on_tick(&mut self) {
+        self.lock_tick();
+        if !self.lock.data_open {
+            // (locked: no settings to act on)
+            return;
+        }
         self.run_schedules();
         self.update_webui();
         self.acme_tick();
@@ -5467,6 +5533,9 @@ impl Controller {
             n["id"].as_str() == Some(x) || n["name"].as_str().is_some_and(|m| m.eq_ignore_ascii_case(x))
         };
         let card = |c: &Controller, x: &str| c.proxies.iter().find(|p| same(p, x)).cloned();
+        if let Err(e) = self.lock_allows_ctl(&a) {
+            return (false, e);
+        }
         if let Some(r) = self.web_ctl(&a) {
             return r;
         }

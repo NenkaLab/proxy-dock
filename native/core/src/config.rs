@@ -676,6 +676,8 @@ pub enum LoadError {
     Unreadable(String),
     /// (not used any more: settings v2 are read and turned into a graph)
     OldFormat,
+    /// encrypted by the app lock and not unlocked yet
+    Locked,
 }
 
 /// Settings read from `config.json`: validated global settings and the graph with the inbound / outbound settings
@@ -689,6 +691,13 @@ pub struct Loaded {
 }
 
 pub fn parse(text: &str) -> Result<Loaded, LoadError> {
+    if crate::lock::is_sealed(text) {
+        // (the app lock: opened with the data key of this process)
+        let keys = crate::lock::open_keys().ok_or(LoadError::Locked)?;
+        let plain = crate::lock::open_text(&keys, LOCK_WHAT, text)
+            .ok_or_else(|| LoadError::Unreadable("the settings cannot be decrypted with this lock".into()))?;
+        return parse(&plain);
+    }
     let raw: Value = serde_json::from_str(text).map_err(|e| LoadError::Unreadable(e.to_string()))?;
     let empty = Map::new();
     let raw = raw.as_object().unwrap_or(&empty);
@@ -1000,7 +1009,12 @@ pub enum SaveError {
     /// passwords could not be encrypted (nothing written)
     Seal(String),
     Write(String),
+    /// the file is encrypted by the app lock and this process has not unlocked it (nothing written)
+    Locked,
 }
+
+/// what the app lock binds the settings file's encryption to
+pub const LOCK_WHAT: &str = "config";
 
 /// The settings file's contents for global settings and a (validated) graph: secrets of every inbound and
 /// outbound block sealed (Python `config.save`).
@@ -1021,7 +1035,12 @@ pub fn save_text(glob: &Map<String, Value>, graph: &Map<String, Value>) -> Resul
         g.insert(key.into(), Value::Array(sealed));
     }
     let data = json!({"version": 3, "global": glob, "graph": g});
-    Ok(py_json(&data))
+    let text = py_json(&data);
+    // (the app lock: the whole file encrypted with the data key)
+    Ok(match crate::lock::open_keys() {
+        Some(keys) => crate::lock::seal_text(&keys, LOCK_WHAT, &text),
+        None => text,
+    })
 }
 
 /// A backup of the settings: the settings file's own form with the passwords as they are (not sealed: the
@@ -1033,7 +1052,16 @@ pub fn backup_text(glob: &Map<String, Value>, graph: &Map<String, Value>) -> Str
 
 /// Write the settings file through `<file>.tmp` (replaced in one step, so a crash never leaves half a file).
 pub fn save_to(path: &std::path::Path, glob: &Map<String, Value>, graph: &Map<String, Value>) -> Result<(), SaveError> {
+    if !crate::lock::is_open() && std::fs::read_to_string(path).is_ok_and(|t| crate::lock::is_sealed(&t)) {
+        // (never a plain copy over the locked one)
+        return Err(SaveError::Locked);
+    }
     let text = save_text(glob, graph)?;
+    write_text(path, &text)
+}
+
+/// Write the settings file's text through `<file>.tmp` (no check of the app lock: [`save_to`] does that).
+pub fn write_text(path: &std::path::Path, text: &str) -> Result<(), SaveError> {
     let w = |e: std::io::Error| SaveError::Write(e.to_string());
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(w)?;

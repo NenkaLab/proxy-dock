@@ -1,0 +1,948 @@
+//! The app lock (Settings > App lock and security): the settings are encrypted with a data key, and every way to
+//! unlock them (password, PIN, recovery phrase, the OS account) keeps its own copy of that key, wrapped with a key
+//! made from what the user gives (a key slot, as LUKS and KeePassXC do). Adding or removing a way never re-encrypts
+//! the settings.
+//!
+//! `lock.json` beside the settings holds the slots, the lock policy and the failure count. The settings file itself
+//! becomes `{"proxydock-vault": 1, "data": base64(nonce | ChaCha20-Poly1305 ciphertext and tag)}`.
+//!
+//! Roles: every slot wraps the data key; a slot that may change settings also wraps the admin key. While the admin
+//! lock is off every slot can (unlocking is enough); turning it on keeps the admin key only in the slots chosen as
+//! the admin's, so the people who only open the app cannot change its settings. The recovery phrase is always one of
+//! the admin's.
+//!
+//! What it does not do: someone who can run their own code as this user can copy the files and attack the password
+//! offline (Argon2id makes each guess cost ~0.3 s and 64 MiB; a PIN is also tied to this OS account), or delete them
+//! (losing the settings). The failure limit and wiping stop a person at the keyboard, not a copied file.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use base64::Engine;
+use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
+use ring::hmac;
+use ring::rand::{SecureRandom, SystemRandom};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+use crate::sync::Locked;
+
+/// the lock's file in the settings folder
+pub const FILE: &str = "lock.json";
+const VERSION: i64 = 1;
+/// the key that marks an encrypted file
+const SEALED_TAG: &str = "proxydock-vault";
+
+/// Argon2id cost of passwords and PINs: 64 MiB, 3 passes (about 0.3 s here); kept in each slot so it can grow
+#[cfg(not(test))]
+const KDF: (u32, u32, u32) = (64 * 1024, 3, 1);
+#[cfg(test)]
+const KDF: (u32, u32, u32) = (256, 1, 1);
+
+/// failures allowed before each try must wait
+const FREE_TRIES: u32 = 5;
+
+pub type Key = Zeroizing<[u8; 32]>;
+
+fn b64(b: &[u8]) -> String {
+    base64::engine::general_purpose::STANDARD.encode(b)
+}
+
+fn unb64(s: &str) -> Option<Vec<u8>> {
+    base64::engine::general_purpose::STANDARD.decode(s.trim()).ok()
+}
+
+fn random<const N: usize>() -> [u8; N] {
+    let mut b = [0u8; N];
+    SystemRandom::new().fill(&mut b).expect("the system has a secure random source");
+    b
+}
+
+fn new_key() -> Key {
+    Zeroizing::new(random())
+}
+
+pub fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// base64(nonce | ciphertext and tag) of `plain` under `key`, bound to `aad`
+fn seal_bytes(key: &[u8; 32], plain: &[u8], aad: &[u8]) -> String {
+    let k = LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, key).expect("32-byte key"));
+    let nonce: [u8; NONCE_LEN] = random();
+    let mut buf = plain.to_vec();
+    k.seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(aad), &mut buf)
+        .expect("sealing a small buffer");
+    let mut out = nonce.to_vec();
+    out.extend_from_slice(&buf);
+    zeroize::Zeroize::zeroize(&mut buf);
+    b64(&out)
+}
+
+fn open_bytes(key: &[u8; 32], sealed: &str, aad: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+    let raw = unb64(sealed)?;
+    if raw.len() < NONCE_LEN + 16 {
+        return None;
+    }
+    let (nonce, rest) = raw.split_at(NONCE_LEN);
+    let k = LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, key).ok()?);
+    let mut buf = Zeroizing::new(rest.to_vec());
+    let n = k.open_in_place(Nonce::try_assume_unique_for_key(nonce).ok()?, Aad::from(aad), &mut buf).ok()?.len();
+    buf.truncate(n);
+    Some(buf)
+}
+
+/// HKDF-SHA256 of `ikm` with `salt` for one purpose
+fn hkdf(ikm: &[u8], salt: &[u8], info: &str) -> Key {
+    struct Len32;
+    impl ring::hkdf::KeyType for Len32 {
+        fn len(&self) -> usize {
+            32
+        }
+    }
+    let prk = ring::hkdf::Salt::new(ring::hkdf::HKDF_SHA256, salt).extract(ikm);
+    let info = [info.as_bytes()];
+    let okm = prk.expand(&info, Len32).expect("32 bytes is a valid HKDF length");
+    let mut out = new_key();
+    okm.fill(&mut out[..]).expect("32 bytes is a valid HKDF length");
+    out
+}
+
+fn argon2id(secret: &[u8], salt: &[u8], (m, t, p): (u32, u32, u32)) -> Result<Key, String> {
+    let params = argon2::Params::new(m, t, p, Some(32)).map_err(|e| e.to_string())?;
+    let a = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
+    let mut out = new_key();
+    a.hash_password_into(secret, salt, &mut out[..]).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// What the user gives
+
+/// The kinds of slot. Portable ones open the settings on another PC too; the others are tied to this OS account.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Password,
+    /// 6-12 digits, tied to this OS account (DPAPI / Keychain / Secret Service)
+    Pin,
+    /// the BIP39 phrase shown once
+    Recovery,
+    /// no input: opens on this OS account alone (unlock at sign-in)
+    Os,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 4] = [Kind::Password, Kind::Pin, Kind::Recovery, Kind::Os];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Password => "password",
+            Kind::Pin => "pin",
+            Kind::Recovery => "recovery",
+            Kind::Os => "os",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|k| k.name() == s)
+    }
+
+    /// opens the settings on another computer or account too
+    pub fn portable(self) -> bool {
+        matches!(self, Kind::Password | Kind::Recovery)
+    }
+}
+
+/// What the user typed (wiped from memory when dropped)
+pub enum Secret {
+    Password(Zeroizing<String>),
+    Pin(Zeroizing<String>),
+    Recovery(Zeroizing<String>),
+    Os,
+}
+
+impl Secret {
+    pub fn kind(&self) -> Kind {
+        match self {
+            Secret::Password(_) => Kind::Password,
+            Secret::Pin(_) => Kind::Pin,
+            Secret::Recovery(_) => Kind::Recovery,
+            Secret::Os => Kind::Os,
+        }
+    }
+
+    /// from a kind's name and the text typed ("" for os)
+    pub fn of(kind: &str, text: &str) -> Option<Secret> {
+        let t = Zeroizing::new(text.to_string());
+        Some(match Kind::from_name(kind)? {
+            Kind::Password => Secret::Password(t),
+            Kind::Pin => Secret::Pin(t),
+            Kind::Recovery => Secret::Recovery(t),
+            Kind::Os => Secret::Os,
+        })
+    }
+}
+
+/// shortest password allowed (the window also rates its strength)
+pub const MIN_PASSWORD: usize = 8;
+
+/// why a new password / PIN cannot be used
+pub fn check_new(secret: &Secret) -> Result<(), &'static str> {
+    match secret {
+        Secret::Password(p) if p.chars().count() < MIN_PASSWORD => Err("password_short"),
+        Secret::Pin(p) if !(6..=12).contains(&p.len()) || !p.bytes().all(|b| b.is_ascii_digit()) => Err("pin_digits"),
+        _ => Ok(()),
+    }
+}
+
+/// recovery phrase lengths offered (128, 192, 256 bits)
+pub const RECOVERY_WORDS: [u32; 3] = [12, 18, 24];
+
+/// a new recovery phrase of `words` words (12, 18 or 24)
+pub fn new_recovery(words: u32) -> Zeroizing<String> {
+    let bytes = match words {
+        18 => 24,
+        24 => 32,
+        _ => 16,
+    };
+    let entropy: Zeroizing<[u8; 32]> = Zeroizing::new(random());
+    let m = bip39::Mnemonic::from_entropy(&entropy[..bytes]).expect("16/24/32 bytes are valid BIP39 entropy");
+    Zeroizing::new(m.to_string())
+}
+
+/// the phrase's entropy: words are matched without case and extra spaces; None when a word is unknown or the
+/// checksum is wrong (a typo)
+fn recovery_entropy(phrase: &str) -> Option<Zeroizing<Vec<u8>>> {
+    let clean = Zeroizing::new(phrase.split_whitespace().map(str::to_lowercase).collect::<Vec<_>>().join(" "));
+    let m = bip39::Mnemonic::parse_in(bip39::Language::English, clean.as_str()).ok()?;
+    Some(Zeroizing::new(m.to_entropy()))
+}
+
+/// whether a recovery phrase is well formed (known words, right checksum), for the window's hint
+pub fn recovery_valid(phrase: &str) -> bool {
+    recovery_entropy(phrase).is_some()
+}
+
+/// the English BIP39 words starting with `prefix` (the recovery field's completion)
+pub fn recovery_words(prefix: &str) -> Vec<&'static str> {
+    bip39::Language::English.words_by_prefix(&prefix.to_lowercase()).iter().take(8).copied().collect()
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The file
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Slot {
+    pub id: String,
+    pub kind: String,
+    /// the user's name for it ("" = the kind's name)
+    #[serde(default)]
+    pub label: String,
+    pub salt: String,
+    /// Argon2id memory (KiB), passes, lanes (password and PIN)
+    #[serde(default)]
+    pub kdf: (u32, u32, u32),
+    /// the OS account's part (PIN, os): base64 of 32 random bytes, protected like the secret fields
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub os: String,
+    /// the data key
+    pub wrapped: String,
+    /// the admin key (slots that may change settings)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub admin: String,
+    #[serde(default)]
+    pub created: i64,
+}
+
+impl Slot {
+    pub fn kind(&self) -> Option<Kind> {
+        Kind::from_name(&self.kind)
+    }
+
+    pub fn is_admin(&self) -> bool {
+        !self.admin.is_empty()
+    }
+
+    fn aad(&self, what: &str) -> Vec<u8> {
+        format!("{}|{}|{what}", self.id, self.kind).into_bytes()
+    }
+}
+
+/// When to lock and what happens on failures (in the file so it applies before unlocking; signed with the data key)
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Policy {
+    /// lock again when the window opens (otherwise only at start, idle and OS lock)
+    pub lock_on_open: bool,
+    /// lock after this many idle minutes (0 = never)
+    pub idle_minutes: u32,
+    /// lock when the OS session locks or sleeps
+    pub lock_on_os_lock: bool,
+    /// minutes a confirmed change lets the next ones through
+    pub grace_minutes: u32,
+    /// wipe the settings after this many failures in a row (0 = never)
+    pub wipe_after: u32,
+    /// at sign-in: "prompt" asks, "os" opens with the OS account (an os slot)
+    pub autostart: String,
+}
+
+impl Default for Policy {
+    fn default() -> Self {
+        Policy {
+            lock_on_open: true,
+            idle_minutes: 10,
+            lock_on_os_lock: true,
+            grace_minutes: 5,
+            wipe_after: 0,
+            autostart: "prompt".into(),
+        }
+    }
+}
+
+pub const IDLE_CHOICES: [u32; 5] = [0, 5, 10, 15, 30];
+pub const WIPE_CHOICES: [u32; 4] = [0, 5, 10, 20];
+
+impl Policy {
+    /// a policy with every value in range
+    pub fn clean(mut self) -> Policy {
+        self.idle_minutes = self.idle_minutes.min(24 * 60);
+        self.grace_minutes = self.grace_minutes.min(60);
+        if self.wipe_after != 0 {
+            self.wipe_after = self.wipe_after.clamp(3, 100);
+        }
+        if self.autostart != "os" {
+            self.autostart = "prompt".into();
+        }
+        self
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Vault {
+    pub version: i64,
+    /// the admin lock: only admin slots may change settings
+    #[serde(default)]
+    pub admin_separate: bool,
+    pub slots: Vec<Slot>,
+    #[serde(default)]
+    pub policy: Policy,
+    /// failures in a row and until when the next try must wait (unix seconds)
+    #[serde(default)]
+    pub fails: u32,
+    #[serde(default)]
+    pub wait_until: i64,
+    /// HMAC of the policy and roles with a key made from the data key
+    #[serde(default)]
+    pub mac: String,
+    /// what the lock screen needs before the settings open (language, theme, sizes: nothing secret)
+    #[serde(default)]
+    pub ui: serde_json::Map<String, Value>,
+}
+
+/// the global settings kept readable in the lock file for the lock screen
+pub const UI_KEYS: [&str; 5] = ["language", "tech_terms", "theme", "ui_scale", "text_size"];
+
+pub fn path_in(dir: &Path) -> PathBuf {
+    dir.join(FILE)
+}
+
+/// whether the settings in `dir` are locked (a lock file is there)
+pub fn enabled_in(dir: &Path) -> bool {
+    path_in(dir).exists()
+}
+
+#[derive(Debug, PartialEq)]
+pub enum UnlockError {
+    /// wait this many seconds before the next try
+    Wait(i64),
+    /// wrong; `left` tries before the settings are wiped (None = no limit)
+    Wrong { left: Option<u32> },
+    /// too many failures: the settings were wiped
+    Wiped,
+    /// no slot of that kind
+    NoSlot,
+    /// the file cannot be read or written
+    File(String),
+}
+
+impl Vault {
+    pub fn load(dir: &Path) -> Result<Vault, String> {
+        let text = std::fs::read_to_string(path_in(dir)).map_err(|e| e.to_string())?;
+        let v: Vault = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        if v.version > VERSION {
+            return Err(format!("lock file version {} (newer than this ProxyDock)", v.version));
+        }
+        Ok(v)
+    }
+
+    pub fn save(&self, dir: &Path) -> Result<(), String> {
+        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        write_private(&path_in(dir), text.as_bytes()).map_err(|e| e.to_string())
+    }
+
+    /// A new lock: a data key and an admin key, the recovery phrase (`words` words) and the first way to unlock.
+    /// Returns the vault, the keys and the phrase to show once.
+    pub fn create(first: &Secret, words: u32, policy: Policy) -> Result<(Vault, Keys, Zeroizing<String>), String> {
+        if matches!(first, Secret::Recovery(_)) {
+            return Err("the first way cannot be the recovery phrase".into());
+        }
+        check_new(first).map_err(String::from)?;
+        let keys = Keys { data: new_key(), admin: Some(new_key()), slot: String::new() };
+        let mut v = Vault {
+            version: VERSION,
+            admin_separate: false,
+            slots: vec![],
+            policy: policy.clean(),
+            fails: 0,
+            wait_until: 0,
+            mac: String::new(),
+            ui: Default::default(),
+        };
+        let phrase = new_recovery(words);
+        v.add(&keys, &Secret::Recovery(phrase.clone()), "", true)?;
+        v.add(&keys, first, "", true)?;
+        v.sign(&keys);
+        Ok((v, keys, phrase))
+    }
+
+    pub fn has(&self, kind: Kind) -> bool {
+        self.slots.iter().any(|s| s.kind() == Some(kind))
+    }
+
+    /// Add a way to unlock. `admin`: it may change settings (with the admin lock on, that needs the admin key; with
+    /// it off the new way gets the admin key whenever `keys` has it). Returns the new slot's id.
+    pub fn add(&mut self, keys: &Keys, secret: &Secret, label: &str, admin: bool) -> Result<String, String> {
+        if !matches!(secret, Secret::Recovery(_)) {
+            check_new(secret).map_err(String::from)?;
+        }
+        if secret.kind() == Kind::Os && self.has(Kind::Os) {
+            return Err("already unlocks with the OS account".into());
+        }
+        // (with the admin lock off every slot may change settings: it gets the admin key when it is open here)
+        let admin_key = match (admin || !self.admin_separate, &keys.admin) {
+            (true, Some(k)) => Some(k),
+            (true, None) if self.admin_separate || secret.kind() == Kind::Recovery => {
+                return Err("admin_needed".into());
+            }
+            _ => None,
+        };
+        let salt: [u8; 16] = random();
+        let mut slot = Slot {
+            id: crate::ids::new_id(),
+            kind: secret.kind().name().into(),
+            label: label.trim().chars().take(40).collect(),
+            salt: b64(&salt),
+            kdf: if matches!(secret.kind(), Kind::Password | Kind::Pin) { KDF } else { (0, 0, 0) },
+            os: String::new(),
+            wrapped: String::new(),
+            admin: String::new(),
+            created: now(),
+        };
+        if matches!(secret.kind(), Kind::Pin | Kind::Os) {
+            let part: Zeroizing<[u8; 32]> = Zeroizing::new(random());
+            slot.os = crate::secret::protect(&b64(&part[..])).map_err(|e| e.0)?;
+        }
+        let kek = derive(&slot, secret).ok_or("the OS account's key cannot be read")?;
+        slot.wrapped = seal_bytes(&kek, &keys.data[..], &slot.aad("data"));
+        if let Some(a) = admin_key {
+            slot.admin = seal_bytes(&kek, &a[..], &slot.aad("admin"));
+        }
+        let id = slot.id.clone();
+        self.slots.push(slot);
+        self.sign(keys);
+        Ok(id)
+    }
+
+    /// Remove a way. The recovery phrase cannot be removed (only made again), and one other way must stay; with the
+    /// admin lock on, one admin way besides the phrase too.
+    pub fn remove(&mut self, keys: &Keys, id: &str) -> Result<(), String> {
+        let Some(i) = self.slots.iter().position(|s| s.id == id) else { return Err("no such slot".into()) };
+        if self.slots[i].kind() == Some(Kind::Recovery) {
+            return Err("recovery_kept".into());
+        }
+        let others: Vec<&Slot> = self.slots.iter().filter(|s| s.id != id && s.kind() != Some(Kind::Recovery)).collect();
+        if !others.iter().any(|s| s.kind() != Some(Kind::Os)) {
+            return Err("last_way".into());
+        }
+        if self.admin_separate && !others.iter().any(|s| s.is_admin()) {
+            return Err("last_admin_way".into());
+        }
+        self.slots.remove(i);
+        self.sign(keys);
+        Ok(())
+    }
+
+    /// A new recovery phrase in place of the old one (which stops working). Needs the admin key.
+    pub fn renew_recovery(&mut self, keys: &Keys, words: u32) -> Result<Zeroizing<String>, String> {
+        if keys.admin.is_none() {
+            return Err("admin_needed".into());
+        }
+        let phrase = new_recovery(words);
+        let old: Vec<String> =
+            self.slots.iter().filter(|s| s.kind() == Some(Kind::Recovery)).map(|s| s.id.clone()).collect();
+        self.add(keys, &Secret::Recovery(phrase.clone()), "", true)?;
+        self.slots.retain(|s| !old.contains(&s.id));
+        self.sign(keys);
+        Ok(phrase)
+    }
+
+    /// Turn the admin lock on or off. On: only the slots in `admins` (and the recovery phrase) keep the admin key,
+    /// and at least one of them is not the phrase. Off: the roles stay as they are but are no longer asked for
+    /// (their keys are not known here, so a slot without the admin key cannot get it back without its secret).
+    pub fn set_admin_separate(&mut self, keys: &Keys, on: bool, admins: &[String]) -> Result<(), String> {
+        if keys.admin.is_none() {
+            return Err("admin_needed".into());
+        }
+        if on {
+            let keep = |s: &Slot| s.kind() == Some(Kind::Recovery) || admins.contains(&s.id);
+            if !self.slots.iter().any(|s| s.kind() != Some(Kind::Recovery) && admins.contains(&s.id) && s.is_admin()) {
+                return Err("last_admin_way".into());
+            }
+            if !self.slots.iter().any(|s| !keep(s)) {
+                return Err("no_user_way".into());
+            }
+            for s in &mut self.slots {
+                if !keep(s) {
+                    s.admin.clear();
+                }
+            }
+        }
+        self.admin_separate = on;
+        self.sign(keys);
+        Ok(())
+    }
+
+    /// whether `keys` may change settings here
+    pub fn may_change(&self, keys: &Keys) -> bool {
+        !self.admin_separate || keys.admin.is_some()
+    }
+
+    /// what the signature covers: the roles, the admin lock and the policy
+    fn signed_text(&self) -> String {
+        let roles: Vec<Value> = self.slots.iter().map(|s| json!([s.id, s.kind, s.is_admin()])).collect();
+        json!({"admin_separate": self.admin_separate, "policy": self.policy, "roles": roles}).to_string()
+    }
+
+    fn mac_of(&self, keys: &Keys) -> String {
+        let k = hkdf(&keys.data[..], b"proxydock-lock", "policy-mac");
+        b64(hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &k[..]), self.signed_text().as_bytes()).as_ref())
+    }
+
+    pub fn sign(&mut self, keys: &Keys) {
+        self.mac = self.mac_of(keys);
+    }
+
+    /// whether the policy and roles are as the app last wrote them (not changed in the file by hand)
+    pub fn signed_by(&self, keys: &Keys) -> bool {
+        let k = hkdf(&keys.data[..], b"proxydock-lock", "policy-mac");
+        let tag = unb64(&self.mac).unwrap_or_default();
+        hmac::verify(&hmac::Key::new(hmac::HMAC_SHA256, &k[..]), self.signed_text().as_bytes(), &tag).is_ok()
+    }
+
+    /// seconds to wait before the next try (0 = now)
+    pub fn wait_left(&self, at: i64) -> i64 {
+        (self.wait_until - at).max(0)
+    }
+
+    /// Try to open the keys with `secret` (no file is touched; see [`attempt`]).
+    pub fn open(&self, secret: &Secret) -> Result<Keys, UnlockError> {
+        let mut any = false;
+        for s in self.slots.iter().filter(|s| s.kind() == Some(secret.kind())) {
+            any = true;
+            let Some(kek) = derive(s, secret) else { continue };
+            let Some(data) = open_bytes(&kek, &s.wrapped, &s.aad("data")) else { continue };
+            let Some(data) = key_of(&data) else { continue };
+            let admin = if s.admin.is_empty() {
+                None
+            } else {
+                open_bytes(&kek, &s.admin, &s.aad("admin")).as_deref().and_then(|b| key_of(b))
+            };
+            return Ok(Keys { data, admin, slot: s.id.clone() });
+        }
+        Err(if any { UnlockError::Wrong { left: None } } else { UnlockError::NoSlot })
+    }
+
+    /// the wait after `fails` failures in a row: none for the first five, then 30 s doubling up to an hour
+    pub fn backoff(fails: u32) -> i64 {
+        if fails < FREE_TRIES { 0 } else { (30i64 << (fails - FREE_TRIES).min(7)).min(3600) }
+    }
+}
+
+fn key_of(b: &[u8]) -> Option<Key> {
+    let arr: [u8; 32] = b.try_into().ok()?;
+    Some(Zeroizing::new(arr))
+}
+
+/// the key that wraps a slot's copies, from what the user gave
+fn derive(slot: &Slot, secret: &Secret) -> Option<Key> {
+    let salt = unb64(&slot.salt)?;
+    let os_part = || -> Option<Zeroizing<Vec<u8>>> {
+        let text = Zeroizing::new(crate::secret::unprotect(&slot.os)?);
+        unb64(&text).map(Zeroizing::new)
+    };
+    match secret {
+        Secret::Password(p) => argon2id(p.as_bytes(), &salt, slot.kdf).ok(),
+        Secret::Pin(p) => {
+            let stretched = argon2id(p.as_bytes(), &salt, slot.kdf).ok()?;
+            let mut ikm = Zeroizing::new(stretched.to_vec());
+            ikm.extend_from_slice(&os_part()?);
+            Some(hkdf(&ikm, &salt, "pin"))
+        }
+        Secret::Recovery(phrase) => Some(hkdf(&recovery_entropy(phrase)?, &salt, "recovery")),
+        Secret::Os => Some(hkdf(&os_part()?, &salt, "os")),
+    }
+}
+
+/// The opened keys: the data key, the admin key when the slot may change settings, and which slot opened them
+pub struct Keys {
+    pub data: Key,
+    pub admin: Option<Key>,
+    pub slot: String,
+}
+
+impl Clone for Keys {
+    fn clone(&self) -> Keys {
+        Keys { data: self.data.clone(), admin: self.admin.clone(), slot: self.slot.clone() }
+    }
+}
+
+/// One try at unlocking the settings in `dir`, with the failure count, the wait and the wipe kept in the file.
+/// `wipe` removes the settings (called when the policy's limit is reached).
+pub fn attempt(dir: &Path, secret: &Secret, at: i64, wipe: impl FnOnce()) -> Result<Keys, UnlockError> {
+    let mut v = Vault::load(dir).map_err(UnlockError::File)?;
+    let wait = v.wait_left(at);
+    if wait > 0 {
+        return Err(UnlockError::Wait(wait));
+    }
+    match v.open(secret) {
+        Ok(keys) => {
+            if v.fails != 0 || v.wait_until != 0 {
+                v.fails = 0;
+                v.wait_until = 0;
+                v.save(dir).map_err(UnlockError::File)?;
+            }
+            Ok(keys)
+        }
+        // (no slot of that kind is not a guess: not counted)
+        Err(UnlockError::NoSlot) => Err(UnlockError::NoSlot),
+        Err(_) => {
+            v.fails += 1;
+            let limit = v.policy.wipe_after;
+            if limit > 0 && v.fails >= limit {
+                wipe();
+                let _ = std::fs::remove_file(path_in(dir));
+                return Err(UnlockError::Wiped);
+            }
+            v.wait_until = at + Vault::backoff(v.fails);
+            v.save(dir).map_err(UnlockError::File)?;
+            Err(UnlockError::Wrong { left: (limit > 0).then(|| limit - v.fails) })
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The open keys of this process, and the encrypted files
+
+/// the keys while the settings are open (None while locked or when there is no lock)
+static OPEN: Mutex<Option<Keys>> = Mutex::new(None);
+
+pub fn set_open(keys: Option<Keys>) {
+    *OPEN.locked() = keys;
+}
+
+/// the open keys (a copy, wiped when dropped)
+pub fn open_keys() -> Option<Keys> {
+    OPEN.locked().clone()
+}
+
+pub fn is_open() -> bool {
+    OPEN.locked().is_some()
+}
+
+/// whether a file's text is an encrypted one
+pub fn is_sealed(text: &str) -> bool {
+    let t = text.trim_start();
+    t.starts_with('{') && t.contains(SEALED_TAG) && sealed_data(text).is_some()
+}
+
+fn sealed_data(text: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    v.get(SEALED_TAG)?.as_i64()?;
+    v.get("data")?.as_str().map(String::from)
+}
+
+/// `plain` encrypted with the data key, as a file's text; `what` binds it to one use (a file cannot stand in for
+/// another)
+pub fn seal_text(keys: &Keys, what: &str, plain: &str) -> String {
+    let data = seal_bytes(&keys.data, plain.as_bytes(), what.as_bytes());
+    json!({SEALED_TAG: 1, "data": data}).to_string()
+}
+
+/// an encrypted file's text opened with the data key (None: not sealed, another key, or changed)
+pub fn open_text(keys: &Keys, what: &str, text: &str) -> Option<Zeroizing<String>> {
+    let plain = open_bytes(&keys.data, &sealed_data(text)?, what.as_bytes())?;
+    String::from_utf8(plain.to_vec()).ok().map(Zeroizing::new)
+}
+
+/// Write a file only the user can read, through `<file>.tmp` (replaced in one step).
+pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_file_name(format!("{}.tmp", path.file_name().and_then(|n| n.to_str()).unwrap_or("file")));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+    }
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Debug builds only: skip the lock while developing. In release builds none of this (not even the variables'
+// names) is compiled in; `release_has_no_bypass` checks it.
+
+/// PROXYDOCK_LOCK=off (debug builds): the lock screens are skipped
+pub fn dev_skip_screens() -> bool {
+    #[cfg(debug_assertions)]
+    {
+        std::env::var("PROXYDOCK_LOCK").is_ok_and(|v| v == "off")
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        false
+    }
+}
+
+/// PROXYDOCK_DEV_UNLOCK=<password> (debug builds): the settings open with it at start
+pub fn dev_unlock_password() -> Option<Zeroizing<String>> {
+    #[cfg(debug_assertions)]
+    {
+        std::env::var("PROXYDOCK_DEV_UNLOCK").ok().filter(|v| !v.is_empty()).map(Zeroizing::new)
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        None
+    }
+}
+
+/// whether this build can skip the lock at all (shown as a red banner when it does)
+pub const DEV_BYPASS_BUILT: bool = cfg!(debug_assertions);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pw(s: &str) -> Secret {
+        Secret::Password(Zeroizing::new(s.into()))
+    }
+
+    fn pin(s: &str) -> Secret {
+        Secret::Pin(Zeroizing::new(s.into()))
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("proxydock-lock-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn create_and_open_every_way() {
+        let (mut v, keys, phrase) = Vault::create(&pw("correct horse"), 12, Policy::default()).unwrap();
+        assert_eq!(phrase.split(' ').count(), 12);
+        assert!(v.signed_by(&keys));
+        v.add(&keys, &pin("123456"), "", true).unwrap();
+        v.add(&keys, &Secret::Os, "", true).unwrap();
+        for s in
+            [pw("correct horse"), pin("123456"), Secret::Recovery(Zeroizing::new(phrase.to_uppercase())), Secret::Os]
+        {
+            let k = v.open(&s).unwrap_or_else(|e| panic!("{:?}: {e:?}", s.kind()));
+            assert_eq!(k.data, keys.data);
+            assert_eq!(k.admin, keys.admin);
+        }
+        assert_eq!(v.open(&pw("wrong horse")).err(), Some(UnlockError::Wrong { left: None }));
+        assert_eq!(v.open(&pin("654321")).err(), Some(UnlockError::Wrong { left: None }));
+    }
+
+    #[test]
+    fn new_secrets_are_checked() {
+        assert_eq!(check_new(&pw("short")), Err("password_short"));
+        assert_eq!(check_new(&pin("12345")), Err("pin_digits"));
+        assert_eq!(check_new(&pin("12a456")), Err("pin_digits"));
+        assert_eq!(check_new(&pin("1234567890123")), Err("pin_digits"));
+        assert!(check_new(&pin("123456789012")).is_ok());
+        assert!(Vault::create(&pin("123"), 12, Policy::default()).is_err());
+    }
+
+    #[test]
+    fn recovery_phrases() {
+        for w in RECOVERY_WORDS {
+            let p = new_recovery(w);
+            assert_eq!(p.split(' ').count() as u32, w);
+            assert!(recovery_valid(&p));
+            assert!(recovery_valid(&format!("  {}  ", p.to_uppercase().replace(' ', "   "))));
+        }
+        // a changed word breaks the checksum
+        let p = new_recovery(12);
+        let mut words: Vec<&str> = p.split(' ').collect();
+        words[0] = if words[0] == "abandon" { "ability" } else { "abandon" };
+        assert!(!recovery_valid(&words.join(" ")));
+        assert_eq!(recovery_words("zo"), vec!["zone", "zoo"]);
+    }
+
+    #[test]
+    fn renewing_the_phrase_retires_the_old_one() {
+        let (mut v, keys, old) = Vault::create(&pw("password1"), 12, Policy::default()).unwrap();
+        let new = v.renew_recovery(&keys, 24).unwrap();
+        assert_eq!(new.split(' ').count(), 24);
+        assert!(v.open(&Secret::Recovery(old)).is_err());
+        assert!(v.open(&Secret::Recovery(new)).is_ok());
+        assert_eq!(v.slots.iter().filter(|s| s.kind() == Some(Kind::Recovery)).count(), 1);
+    }
+
+    #[test]
+    fn removing_keeps_a_way_in() {
+        let (mut v, keys, _) = Vault::create(&pw("password1"), 12, Policy::default()).unwrap();
+        let rec = v.slots.iter().find(|s| s.kind() == Some(Kind::Recovery)).unwrap().id.clone();
+        let first = v.slots.iter().find(|s| s.kind() == Some(Kind::Password)).unwrap().id.clone();
+        assert_eq!(v.remove(&keys, &rec), Err("recovery_kept".into()));
+        assert_eq!(v.remove(&keys, &first), Err("last_way".into()));
+        let os = v.add(&keys, &Secret::Os, "", true).unwrap();
+        // the OS account alone is not a way in elsewhere
+        assert_eq!(v.remove(&keys, &first), Err("last_way".into()));
+        v.add(&keys, &pin("123456"), "", true).unwrap();
+        v.remove(&keys, &first).unwrap();
+        v.remove(&keys, &os).unwrap();
+        assert!(v.signed_by(&keys));
+    }
+
+    #[test]
+    fn the_admin_lock_keeps_settings_to_the_admin() {
+        let (mut v, keys, phrase) = Vault::create(&pw("admin password"), 12, Policy::default()).unwrap();
+        let admin_pw = v.slots[1].id.clone();
+        v.add(&keys, &pin("246810"), "staff", true).unwrap();
+        // on: at least one admin way besides the phrase
+        assert_eq!(v.set_admin_separate(&keys, true, &[]), Err("last_admin_way".into()));
+        v.set_admin_separate(&keys, true, std::slice::from_ref(&admin_pw)).unwrap();
+        let staff = v.open(&pin("246810")).unwrap();
+        assert!(staff.admin.is_none() && !v.may_change(&staff));
+        assert_eq!(staff.data, keys.data);
+        let admin = v.open(&pw("admin password")).unwrap();
+        assert!(v.may_change(&admin));
+        assert!(v.may_change(&v.open(&Secret::Recovery(phrase)).unwrap()));
+        // the staff cannot add an admin way, renew the phrase or turn the lock off
+        assert_eq!(v.add(&staff, &pw("another one"), "", true), Err("admin_needed".into()));
+        assert!(v.renew_recovery(&staff, 12).is_err());
+        assert!(v.set_admin_separate(&staff, false, &[]).is_err());
+        // but may add their own way (without the admin key)
+        let id = v.add(&staff, &pin("135790"), "", false).unwrap();
+        assert!(!v.slots.iter().find(|s| s.id == id).unwrap().is_admin());
+        // the last admin way stays
+        assert_eq!(v.remove(&admin, &admin_pw), Err("last_admin_way".into()));
+        // off: anyone who opens may change settings
+        v.set_admin_separate(&admin, false, &[]).unwrap();
+        assert!(v.may_change(&staff));
+    }
+
+    #[test]
+    fn hand_edits_break_the_signature() {
+        let (mut v, keys, _) = Vault::create(&pw("password1"), 12, Policy::default()).unwrap();
+        v.policy.wipe_after = 0;
+        v.policy.idle_minutes = 0;
+        assert!(!v.signed_by(&keys));
+        v.sign(&keys);
+        assert!(v.signed_by(&keys));
+        v.slots[1].admin = v.slots[0].admin.clone();
+        assert!(!v.signed_by(&keys) || v.slots[1].is_admin());
+    }
+
+    #[test]
+    fn failures_wait_then_wipe() {
+        let dir = temp("fails");
+        let policy = Policy { wipe_after: 7, ..Policy::default() };
+        let (v, _, _) = Vault::create(&pw("password1"), 12, policy).unwrap();
+        v.save(&dir).unwrap();
+        let mut t = 1000;
+        for i in 1..=6 {
+            let r = attempt(&dir, &pw("nope"), t, || panic!("not yet"));
+            assert_eq!(r.err(), Some(UnlockError::Wrong { left: Some(7 - i) }));
+            let wait = Vault::load(&dir).unwrap().wait_left(t);
+            assert_eq!(wait, Vault::backoff(i));
+            if wait > 0 {
+                assert_eq!(attempt(&dir, &pw("password1"), t, || {}).err(), Some(UnlockError::Wait(wait)));
+            }
+            t += wait;
+        }
+        // a right answer clears the count
+        assert!(attempt(&dir, &pw("password1"), t, || {}).is_ok());
+        assert_eq!(Vault::load(&dir).unwrap().fails, 0);
+        // a kind with no slot is not counted
+        assert_eq!(attempt(&dir, &pin("123456"), t, || {}).err(), Some(UnlockError::NoSlot));
+        let mut wiped = false;
+        for _ in 0..7 {
+            t += 3600;
+            if attempt(&dir, &pw("nope"), t, || wiped = true).err() == Some(UnlockError::Wiped) {
+                break;
+            }
+        }
+        assert!(wiped && !enabled_in(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backoff_grows_to_an_hour() {
+        assert_eq!((0..5).map(Vault::backoff).sum::<i64>(), 0);
+        assert_eq!(Vault::backoff(5), 30);
+        assert_eq!(Vault::backoff(6), 60);
+        assert_eq!(Vault::backoff(40), 3600);
+    }
+
+    #[test]
+    fn sealed_files() {
+        let (_, keys, _) = Vault::create(&pw("password1"), 12, Policy::default()).unwrap();
+        let text = seal_text(&keys, "config", "{\"a\": \"비밀\"}");
+        assert!(is_sealed(&text) && !is_sealed("{\"version\": 3}"));
+        assert!(!text.contains("비밀"));
+        assert_eq!(open_text(&keys, "config", &text).unwrap().as_str(), "{\"a\": \"비밀\"}");
+        // bound to its use and its key
+        assert!(open_text(&keys, "profile", &text).is_none());
+        let (_, other, _) = Vault::create(&pw("password1"), 12, Policy::default()).unwrap();
+        assert!(open_text(&other, "config", &text).is_none());
+    }
+
+    #[test]
+    fn the_file_round_trips() {
+        let dir = temp("file");
+        let (v, keys, _) = Vault::create(&pin("123456"), 18, Policy::default()).unwrap();
+        v.save(&dir).unwrap();
+        let back = Vault::load(&dir).unwrap();
+        assert!(back.signed_by(&keys));
+        assert_eq!(back.open(&pin("123456")).unwrap().data, keys.data);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn release_has_no_bypass() {
+        // SAFETY of the test: only this test reads these variables
+        unsafe {
+            std::env::set_var("PROXYDOCK_LOCK", "off");
+            std::env::set_var("PROXYDOCK_DEV_UNLOCK", "pw");
+        }
+        assert_eq!(dev_skip_screens(), cfg!(debug_assertions));
+        assert_eq!(dev_unlock_password().is_some(), cfg!(debug_assertions));
+        unsafe {
+            std::env::remove_var("PROXYDOCK_LOCK");
+            std::env::remove_var("PROXYDOCK_DEV_UNLOCK");
+        }
+    }
+
+    #[test]
+    fn policy_values_are_kept_in_range() {
+        let p = Policy { wipe_after: 1, idle_minutes: 99999, autostart: "x".into(), ..Policy::default() }.clean();
+        assert_eq!((p.wipe_after, p.idle_minutes, p.autostart.as_str()), (3, 1440, "prompt"));
+    }
+}

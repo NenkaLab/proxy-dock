@@ -2215,3 +2215,100 @@ fn routines_save_keeps_the_routines() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn app_lock_locks_confirms_and_opens() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-lock-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({
+        "version": 3,
+        "global": {"language": "en", "singbox_path": home.join("missing.exe").display().to_string()},
+        "graph": {
+            "inbounds": [{"id": "c1", "name": "secretcard", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port(), "auth_enabled": true, "username": "u", "password": "hunter22"}, "target": "d"}],
+            "outbounds": [{"id": "d", "name": "Direct", "outbound": {"type": "direct"}}],
+        },
+    });
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    proxydock_core::profiles::save(&proxydock_core::profiles::dir_of(&path), "Work", &json!({"x": "profilesecret"}))
+        .unwrap();
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    assert_eq!(hello["lock"]["enabled"], false);
+
+    // on: a short password is refused, then the recovery phrase is shown once
+    let policy = json!({"lock_on_open": false, "idle_minutes": 0, "lock_on_os_lock": false, "grace_minutes": 0,
+        "wipe_after": 0, "autostart": "prompt"});
+    ipc::send(
+        &mut w,
+        &json!({"cmd": "lock_setup", "kind": "password", "text": "short", "words": 12, "policy": policy}),
+    )
+    .unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_error" && v["code"] == "password_short").is_some());
+    ipc::send(
+        &mut w,
+        &json!({"cmd": "lock_setup", "kind": "password", "text": "correct horse", "words": 12, "policy": policy}),
+    )
+    .unwrap();
+    let phrase = expect(&rx, 5, |v| v["ev"] == "lock_phrase").expect("phrase")["phrase"].as_str().unwrap().to_string();
+    assert_eq!(phrase.split(' ').count(), 12);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(proxydock_core::lock::is_sealed(&text) && !text.contains("secretcard") && !text.contains("hunter22"));
+    let profile = std::fs::read_dir(proxydock_core::profiles::dir_of(&path)).unwrap().next().unwrap().unwrap().path();
+    assert!(!std::fs::read_to_string(profile).unwrap().contains("profilesecret"));
+
+    // locked: the window's commands wait, a wrong password is counted
+    ipc::send(&mut w, &json!({"cmd": "lock_now"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == true).is_some());
+    ipc::send(&mut w, &json!({"cmd": "rename", "key": "c1", "name": "renamed"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == true).is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "password", "text": "wrong horse"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_error" && v["code"] == "wrong").is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "password", "text": "correct horse"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == false).is_some());
+
+    // a change asks for a confirmation (no grace here), then runs
+    ipc::send(&mut w, &json!({"cmd": "rename", "key": "c1", "name": "renamed"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm" && v["admin"] == false).is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "password", "text": "correct horse"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "graph").is_some());
+
+    // ctl only reads while locked
+    ipc::send(&mut w, &json!({"cmd": "lock_now"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == true).is_some());
+    ipc::send(&mut w, &json!({"cmd": "ctl", "args": ["stop", "renamed"]})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "ctl" && v["ok"] == false).is_some());
+    ipc::send(&mut w, &json!({"cmd": "ctl", "args": ["status"]})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "ctl" && v["ok"] == true).is_some());
+
+    // a restart: nothing is read until it opens (here with the recovery phrase); then the window starts over
+    h.quit(Duration::from_secs(10));
+    drop(w);
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    assert_eq!(hello["lock"]["locked"], true);
+    assert_eq!(hello["lock"]["data_open"], false);
+    assert!(hello["cards"].as_array().unwrap().is_empty());
+    assert_eq!(hello["lock"]["kinds"], json!(["password", "recovery"]));
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "recovery", "text": phrase.to_uppercase()})).unwrap();
+    let again = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello again");
+    assert_eq!(again["cards"][0]["name"], "renamed");
+
+    // off: an admin's way again; the files are plain again
+    ipc::send(&mut w, &json!({"cmd": "lock_disable", "kind": "password", "text": "correct horse"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["enabled"] == false).is_some());
+    assert!(std::fs::read_to_string(&path).unwrap().contains("renamed"));
+    assert!(!proxydock_core::lock::enabled_in(&home));
+    assert_eq!(
+        proxydock_core::profiles::load(&proxydock_core::profiles::dir_of(&path), "Work").unwrap()["x"],
+        "profilesecret"
+    );
+    h.quit(Duration::from_secs(10));
+    proxydock_core::lock::set_open(None);
+    let _ = std::fs::remove_dir_all(&home);
+}
