@@ -1322,7 +1322,8 @@ impl Controller {
             // (sealed: the settings file's own form, whose passwords only this user on this PC can open)
             let mut glob = self.glob.clone();
             glob.insert("settings_backup_last".into(), json!(0));
-            let text = if g["settings_backup_plain"] == json!(true) {
+            // (never plain while the app lock is on: sealed with its data key, like the settings file)
+            let text = if g["settings_backup_plain"] == json!(true) && !self.lock.enabled {
                 Ok(config::backup_text(&glob, &graph))
             } else {
                 config::save_text(&glob, &graph).map_err(|e| format!("{e:?}"))
@@ -3539,7 +3540,12 @@ impl Controller {
     /// the first-run guide: not answered yet and nothing on the board
     fn welcome_due(&self) -> bool {
         let empty = |k: &str| self.graph.get(k).and_then(Value::as_array).is_none_or(|a| a.is_empty());
-        self.glob["welcome_done"] != json!(true) && empty("inbounds") && empty("outbounds") && empty("routers")
+        // (not while the settings are still sealed: nothing is known of them yet)
+        (!self.lock.enabled || self.lock.data_open)
+            && self.glob["welcome_done"] != json!(true)
+            && empty("inbounds")
+            && empty("outbounds")
+            && empty("routers")
     }
 
     /// A canvas note: {op: "move" (x, y) | "text" (text) | "delete", id}. Saved; only a deletion redraws the canvas

@@ -479,6 +479,9 @@ impl Controller {
                                     n,
                                     &json!({"ev": "lock_confirm", "admin": true, "lock": self.lock_json()}),
                                 );
+                                // (why it is asked again)
+                                let msg = json!({"ev": "lock_error", "code": "admin_needed", "wait": 0, "left": null, "lock": self.lock_json()});
+                                self.send_to(n, &msg);
                                 self.lock.pending.insert(n, p);
                             }
                         }
@@ -643,9 +646,25 @@ impl Controller {
                 Err(e) => Err(e.to_string()),
             },
             _ => {
-                let admins: Vec<String> =
+                let on = v["on"] == json!(true);
+                let mut admins: Vec<String> =
                     v["admins"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
-                vault.set_admin_separate(&keys, v["on"] == json!(true), &admins).map(|_| None)
+                // on with the admin's new password: that way is the admin's, the ones there were are the users'
+                let text = v["text"].as_str().unwrap_or("");
+                let added = if on && !text.is_empty() && keys.admin.is_some() {
+                    match Secret::of(v["kind"].as_str().unwrap_or("password"), text) {
+                        Some(sec) => vault.add(&keys, &sec, "", true).map(Some),
+                        None => Err("no such kind".into()),
+                    }
+                } else if on && keys.admin.is_none() {
+                    Err("admin_needed".into())
+                } else {
+                    Ok(None)
+                };
+                added.and_then(|id| {
+                    admins.extend(id);
+                    vault.set_admin_separate(&keys, on, &admins).map(|_| None)
+                })
             }
         };
         match r {

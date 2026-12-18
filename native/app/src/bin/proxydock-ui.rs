@@ -20,6 +20,10 @@ use std::net::TcpStream;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
+// the app lock's screens (src/ui_lock.rs: not part of the library)
+#[path = "../ui_lock.rs"]
+mod ui_lock;
+
 slint::include_modules!();
 
 const LOG_CAP: usize = 5000;
@@ -4050,6 +4054,7 @@ fn labels(app: &App) {
     hk.set_t_clear(t("Clear"));
     hk.set_t_no_switch(t("No IF block is in switch mode"));
     hk.set_t_no_group(t("No group picks its member by hand"));
+    ui_lock::labels(app);
     app.set_t_opacity(tr("Opacity").into());
     app.set_t_pin(tr("Keep on top").into());
     app.set_t_unpin(tr("Stop keeping on top").into());
@@ -4318,6 +4323,7 @@ thread_local! {
 
 /// the panel's state from the core (ev "panel", and the hello's)
 fn panel_show(p: &Panel, v: &Value) {
+    p.set_locked(v["locked"] == json!(true));
     let n = |k: &str| v[k].as_u64().unwrap_or(0);
     let on = v["app_on"] != json!(false);
     p.set_on(on);
@@ -4399,6 +4405,8 @@ fn panel_points() -> usize {
 fn panel_labels(p: &Panel) {
     let t = |s: &str| SharedString::from(tr(s));
     p.set_t_on(t("ProxyDock is on"));
+    p.set_t_locked(t("ProxyDock is locked"));
+    p.set_t_unlock(t("Unlock"));
     p.set_t_off(t("ProxyDock is off"));
     p.set_t_open(t("Open ProxyDock"));
     p.set_t_settings(t("Settings"));
@@ -6005,6 +6013,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let send_k = send.clone();
         hk.on_pick(move |which, i| send_k(json!({"cmd": "hotkey_set", "which": which.as_str(), "index": i})));
         bypass_callbacks(&app, send.clone());
+        ui_lock::callbacks(&app, send.clone());
         // the theme colour: shown at once (the apply bar saves it, Cancel puts the saved one back)
         let presets = proxydock_core::theme::PRESETS;
         st.set_presets(ModelRc::new(VecModel::from(presets.iter().map(|c| hex(c)).collect::<Vec<_>>())));
@@ -6698,11 +6707,12 @@ fn main() -> Result<(), slint::PlatformError> {
                         let Some(m) = m.borrow().clone() else { return };
                         match v["ev"].as_str().unwrap_or("") {
                             "profiles" => show_profiles(&app, &v["profiles"]),
+                            "lock" | "lock_confirm" | "lock_error" | "lock_phrase" => ui_lock::event(&app, &v),
                             "hello" => {
                                 show_profiles(&app, &v["profiles"]);
-                                if v["welcome"] == json!(true) {
-                                    app.global::<Welcome>().set_open(true);
-                                }
+                                ui_lock::show(&app, &v["lock"]);
+                                // (a hello again after an unlock can take it away: it was asked before the settings opened)
+                                app.global::<Welcome>().set_open(v["welcome"] == json!(true));
                                 if v["add_menu"].is_object() {
                                     let t = app.global::<CanvasText>();
                                     t.set_inbounds(type_leaves(&v["add_menu"]["inbounds"]));

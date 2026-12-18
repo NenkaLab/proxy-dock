@@ -176,6 +176,136 @@ export struct PickItem {
 
 // the first-run guide (an empty board): ways to start, each a callback key
 export struct WelcomeChoice { key: string, icon: image, title: string, desc: string }
+// The app lock (Settings > App lock and security; proxydock-ui.rs fills it from the core's "lock")
+export struct LockSlot { id: string, kind: string, title: string, desc: string, admin: bool, removable: bool }
+export struct PhraseRow { a: string, b: string, c: string }
+export global AppLock {
+    in property <bool> enabled;
+    // the window and panel are locked (the lock screen covers the window)
+    in property <bool> locked;
+    in property <bool> data-open;
+    in property <bool> may-change;
+    in property <bool> admin-separate;
+    // debug builds: PROXYDOCK_LOCK=off skips the screens (a red banner says so)
+    in property <bool> dev-bypass;
+    // the ways the lock screen offers (kinds and their names)
+    in property <[string]> kinds;
+    in property <[string]> kind-titles;
+    in property <[LockSlot]> slots;
+    in property <bool> has-os;
+    in property <bool> os-available;
+    in property <bool> idle-known;
+    in property <bool> os-lock-known;
+    // the last refusal, and the seconds to wait before the next try
+    in-out property <string> error;
+    in property <int> wait;
+    // a settings change waits for a confirmation; with the admin lock on, the admin's
+    in-out property <bool> confirm-open;
+    in property <bool> confirm-admin;
+    // the recovery phrase shown once: its words in rows of three, then two of them asked back
+    in-out property <bool> phrase-open;
+    in-out property <int> phrase-step;
+    in property <[PhraseRow]> phrase-rows;
+    in property <string> phrase-ask-a;
+    in property <string> phrase-ask-b;
+    // turning the admin lock on: the admin's new password
+    in-out property <bool> admin-open;
+    // the admin lock's switch (follows admin-separate; on only after the admin's password)
+    in-out property <bool> admin-switch;
+    // what the fields hold (here, not in the components: a field in an `if` keeps its value in the global)
+    in-out property <int> setup-kind;
+    in-out property <string> setup-secret;
+    in-out property <string> setup-repeat;
+    in-out property <int> setup-words;
+    in-out property <int> add-kind;
+    in-out property <string> add-secret;
+    in-out property <int> renew-words;
+    in-out property <string> phrase-a;
+    in-out property <string> phrase-b;
+    in-out property <string> admin-pw;
+    in-out property <string> admin-pw2;
+    // the policy
+    in-out property <bool> lock-on-open;
+    in-out property <int> idle-index;
+    in-out property <bool> os-lock;
+    in-out property <int> grace-index;
+    in-out property <int> wipe-index;
+    in-out property <int> autostart-index;
+    in property <[string]> idle-choices;
+    in property <[string]> grace-choices;
+    in property <[string]> wipe-choices;
+    in property <[string]> autostart-choices;
+    in property <[string]> word-choices;
+    in property <[string]> setup-kinds;
+    in property <[string]> add-kinds;
+    // texts
+    in property <string> t-cat: "App lock and security";
+    in property <string> t-locked: "ProxyDock is locked";
+    in property <string> t-locked-desc;
+    in property <string> t-unlock: "Unlock";
+    in property <string> t-confirm: "Confirm the change";
+    in property <string> t-confirm-desc;
+    in property <string> t-confirm-admin;
+    in property <string> t-cancel: "Cancel";
+    in property <string> t-dev-banner;
+    in property <string> t-setup-title: "App lock";
+    in property <string> t-setup-desc;
+    in property <string> t-first: "Way to unlock";
+    in property <string> t-secret: "Password or PIN";
+    in property <string> t-repeat: "Type it again";
+    in property <string> t-words: "Recovery phrase";
+    in property <string> t-words-desc;
+    in property <string> t-turn-on: "Turn on the lock";
+    in property <string> t-strength;
+    in property <string> t-lock-now: "Lock now";
+    in property <string> t-lock-now-desc;
+    in property <string> t-ways: "Ways to unlock";
+    in property <string> t-remove: "Remove";
+    in property <string> t-add: "Add";
+    in property <string> t-add-desc;
+    in property <string> t-renew: "Make a new phrase";
+    in property <string> t-policy: "When to lock";
+    in property <string> t-on-open: "Lock when the window opens";
+    in property <string> t-on-open-desc;
+    in property <string> t-idle: "Lock when idle";
+    in property <string> t-idle-desc;
+    in property <string> t-os-lock: "Lock with the computer";
+    in property <string> t-os-lock-desc;
+    in property <string> t-grace: "Confirm changes again after";
+    in property <string> t-grace-desc;
+    in property <string> t-wipe: "Wipe after failed attempts";
+    in property <string> t-wipe-desc;
+    in property <string> t-autostart: "At sign-in";
+    in property <string> t-autostart-desc;
+    in property <string> t-admin: "Admin lock";
+    in property <string> t-admin-desc;
+    in property <string> t-admin-new: "The admin's password";
+    in property <string> t-admin-new-desc;
+    in property <string> t-off: "Turn off the lock";
+    in property <string> t-off-desc;
+    in property <string> t-off-button: "Turn off";
+    in property <string> t-phrase-title: "Your recovery phrase";
+    in property <string> t-phrase-desc;
+    in property <string> t-phrase-next: "I wrote it down";
+    in property <string> t-phrase-check;
+    in property <string> t-phrase-done: "Done";
+    in property <string> t-admin-badge: "Admin";
+    callback unlock(string, string);
+    callback confirm-cancel();
+    callback setup(int, string, string, int);
+    callback lock-now();
+    callback add(int, string);
+    callback remove(string);
+    callback renew(int);
+    callback set-policy();
+    callback set-admin(bool, string);
+    callback disable(string, string);
+    callback phrase-check(string, string);
+    callback phrase-close();
+    // a password's rough strength for its hint ("" = nothing typed)
+    pure callback strength(string) -> string;
+}
+
 export global Welcome {
     in-out property <bool> open;
     in property <string> title: "Welcome to ProxyDock";
@@ -8553,6 +8683,437 @@ component QrDialog inherits Rectangle {
     }
 }
 
+// A way to unlock: the kind (when there is more than one), its field and the button; the error under it
+component LockForm inherits VerticalLayout {
+    in property <[string]> kinds;
+    in property <[string]> titles;
+    in property <string> button;
+    in property <bool> danger;
+    callback submit(string, string);
+    property <int> pick: 0;
+    property <string> kind: root.kinds.length > 0 ? root.kinds[Math.min(root.pick, root.kinds.length - 1)] : "password";
+    property <string> secret;
+    spacing: 12px;
+    if root.kinds.length > 1: Segmented {
+        items: root.titles;
+        current <=> root.pick;
+        picked => { root.secret = ""; AppLock.error = ""; }
+    }
+    field := AppLineEdit {
+        label: root.titles.length > 0 ? root.titles[Math.min(root.pick, root.titles.length - 1)] : "";
+        placeholder-text: self.label;
+        input-type: root.kind == "recovery" ? InputType.text : InputType.password;
+        text <=> root.secret;
+        enabled: AppLock.wait == 0;
+        edited => { AppLock.error = ""; }
+        accepted => {
+            if root.secret != "" && AppLock.wait == 0 {
+                root.submit(root.kind, root.secret);
+                root.secret = "";
+            }
+        }
+    }
+    if AppLock.error != "": Text {
+        text: AppLock.error;
+        font-size: Type.body-medium;
+        color: M3.error;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        @children
+        AppButton {
+            text: root.button;
+            primary: !root.danger;
+            danger: root.danger;
+            enabled: root.secret != "" && AppLock.wait == 0;
+            clicked => {
+                root.submit(root.kind, root.secret);
+                root.secret = "";
+            }
+        }
+    }
+}
+
+// Over the whole window while it is locked: nothing under it can be reached
+component LockScreen inherits Rectangle {
+    background: M3.surface;
+    TouchArea { }
+    FocusScope {
+        // (keys stop here too)
+        key-pressed(e) => { accept }
+    }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                width: min(root.width - 48px, 420px);
+                spacing: 16px;
+                Image {
+                    height: 56px;
+                    source: @image-url("icons/shield.svg");
+                    colorize: M3.primary;
+                    image-fit: contain;
+                }
+                Text {
+                    text: AppLock.t-locked;
+                    font-size: Type.headline-small;
+                    font-weight: 600;
+                    color: M3.on-surface;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: AppLock.t-locked-desc;
+                    font-size: Type.body-medium;
+                    color: M3.on-surface-variant;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                LockForm {
+                    kinds: AppLock.kinds;
+                    titles: AppLock.kind-titles;
+                    button: AppLock.t-unlock;
+                    submit(k, t) => { AppLock.unlock(k, t); }
+                }
+            }
+        }
+    }
+}
+
+// The lock's dialogs: confirming a change, the recovery phrase, the admin's new password
+component LockDialogs inherits Rectangle {
+    if AppLock.confirm-open: Dialog {
+        card-width: 480px;
+        Text { text: AppLock.t-confirm; font-size: Type.headline-small; font-weight: 700; color: M3.on-surface; wrap: word-wrap; }
+        Text {
+            text: AppLock.confirm-admin ? AppLock.t-confirm-admin : AppLock.t-confirm-desc;
+            font-size: Type.body-medium;
+            color: M3.on-surface-variant;
+            wrap: word-wrap;
+        }
+        LockForm {
+            kinds: AppLock.kinds;
+            titles: AppLock.kind-titles;
+            button: AppLock.t-unlock;
+            submit(k, t) => { AppLock.unlock(k, t); }
+            AppButton {
+                text: AppLock.t-cancel;
+                clicked => {
+                    AppLock.confirm-open = false;
+                    AppLock.confirm-cancel();
+                }
+            }
+        }
+    }
+    if AppLock.phrase-open: Dialog {
+        card-width: 560px;
+        Text { text: AppLock.t-phrase-title; font-size: Type.headline-small; font-weight: 700; color: M3.on-surface; wrap: word-wrap; }
+        Text {
+            text: AppLock.phrase-step == 0 ? AppLock.t-phrase-desc : AppLock.t-phrase-check;
+            font-size: Type.body-medium;
+            color: M3.on-surface-variant;
+            wrap: word-wrap;
+        }
+        if AppLock.phrase-step == 0: Rectangle {
+            border-radius: Shape.large;
+            background: M3.surface-container-low;
+            height: words-lay.preferred-height;
+            words-lay := VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                for r in AppLock.phrase-rows: HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; min-width: 0; text: r.a; font-family: Type.mono; font-size: Type.body-large; color: M3.on-surface; }
+                    Text { horizontal-stretch: 1; min-width: 0; text: r.b; font-family: Type.mono; font-size: Type.body-large; color: M3.on-surface; }
+                    Text { horizontal-stretch: 1; min-width: 0; text: r.c; font-family: Type.mono; font-size: Type.body-large; color: M3.on-surface; }
+                }
+            }
+        }
+        if AppLock.phrase-step == 1: VerticalLayout {
+            spacing: 12px;
+            AppLineEdit { label: AppLock.phrase-ask-a; placeholder-text: self.label; text <=> AppLock.phrase-a; edited => { AppLock.error = ""; } }
+            AppLineEdit { label: AppLock.phrase-ask-b; placeholder-text: self.label; text <=> AppLock.phrase-b; edited => { AppLock.error = ""; } }
+            if AppLock.error != "": Text { text: AppLock.error; font-size: Type.body-medium; color: M3.error; wrap: word-wrap; }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            if AppLock.phrase-step == 0: AppButton {
+                text: AppLock.t-phrase-next;
+                primary: true;
+                clicked => { AppLock.phrase-step = 1; }
+            }
+            if AppLock.phrase-step == 1: AppButton {
+                text: AppLock.t-cancel;
+                clicked => { AppLock.phrase-step = 0; AppLock.error = ""; }
+            }
+            if AppLock.phrase-step == 1: AppButton {
+                text: AppLock.t-phrase-done;
+                primary: true;
+                enabled: AppLock.phrase-a != "" && AppLock.phrase-b != "";
+                clicked => { AppLock.phrase-check(AppLock.phrase-a, AppLock.phrase-b); }
+            }
+        }
+    }
+    if AppLock.admin-open: Dialog {
+        card-width: 480px;
+        Text { text: AppLock.t-admin-new; font-size: Type.headline-small; font-weight: 700; color: M3.on-surface; wrap: word-wrap; }
+        Text { text: AppLock.t-admin-new-desc; font-size: Type.body-medium; color: M3.on-surface-variant; wrap: word-wrap; }
+        AppLineEdit { label: AppLock.t-admin-new; placeholder-text: self.label; input-type: InputType.password; text <=> AppLock.admin-pw; edited => { AppLock.error = ""; } }
+        AppLineEdit { label: AppLock.t-repeat; placeholder-text: self.label; input-type: InputType.password; text <=> AppLock.admin-pw2; edited => { AppLock.error = ""; } }
+        if AppLock.admin-pw != "": Text { text: AppLock.strength(AppLock.admin-pw); font-size: Type.body-small; color: M3.on-surface-variant; }
+        if AppLock.error != "": Text { text: AppLock.error; font-size: Type.body-medium; color: M3.error; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            AppButton { text: AppLock.t-cancel; clicked => { AppLock.admin-open = false; AppLock.error = ""; } }
+            AppButton {
+                text: AppLock.t-turn-on;
+                primary: true;
+                enabled: AppLock.admin-pw != "" && AppLock.admin-pw2 != "";
+                clicked => { AppLock.set-admin(true, AppLock.admin-pw == AppLock.admin-pw2 ? AppLock.admin-pw : ""); }
+            }
+        }
+    }
+}
+
+// Settings > App lock and security
+component SettingsLock inherits VerticalLayout {
+    spacing: 24px;
+    if !AppLock.enabled: SettingsSection {
+        title: AppLock.t-setup-title;
+        SettingField {
+            label: AppLock.t-setup-title;
+            desc: AppLock.t-setup-desc;
+            HorizontalLayout {
+                spacing: 8px;
+                AppComboBox {
+                    label: AppLock.t-first;
+                    width: 160px;
+                    model: AppLock.setup-kinds;
+                    current-index <=> AppLock.setup-kind;
+                }
+                AppLineEdit {
+                    label: AppLock.t-secret;
+                    placeholder-text: self.label;
+                    input-type: InputType.password;
+                    text <=> AppLock.setup-secret;
+                    edited => { AppLock.error = ""; }
+                }
+                AppLineEdit {
+                    label: AppLock.t-repeat;
+                    placeholder-text: self.label;
+                    input-type: InputType.password;
+                    text <=> AppLock.setup-repeat;
+                    edited => { AppLock.error = ""; }
+                }
+            }
+            if AppLock.setup-secret != "" && AppLock.setup-kind == 0: Text {
+                text: AppLock.strength(AppLock.setup-secret);
+                font-size: Type.body-small;
+                color: M3.on-surface-variant;
+            }
+        }
+        SettingRow {
+            label: AppLock.t-words;
+            desc: AppLock.t-words-desc;
+            AppComboBox {
+                label: AppLock.t-words;
+                width: 140px;
+                model: AppLock.word-choices;
+                current-index <=> AppLock.setup-words;
+            }
+        }
+        SettingTile {
+            if AppLock.error != "": Text { text: AppLock.error; font-size: Type.body-medium; color: M3.error; wrap: word-wrap; }
+            HorizontalLayout {
+                alignment: end;
+                AppButton {
+                    text: AppLock.t-turn-on;
+                    icon: @image-url("icons/shield.svg");
+                    primary: true;
+                    enabled: AppLock.setup-secret != "" && AppLock.setup-repeat != "";
+                    clicked => {
+                        AppLock.setup(AppLock.setup-kind, AppLock.setup-secret, AppLock.setup-repeat, AppLock.setup-words);
+                    }
+                }
+            }
+        }
+    }
+    if AppLock.enabled: SettingsSection {
+        title: AppLock.t-cat;
+        SettingRow {
+            label: AppLock.t-lock-now;
+            desc: AppLock.t-lock-now-desc;
+            AppButton {
+                text: AppLock.t-lock-now;
+                icon: @image-url("icons/shield.svg");
+                clicked => { AppLock.lock-now(); }
+            }
+        }
+    }
+    if AppLock.enabled: SettingsSection {
+        title: AppLock.t-ways;
+        for w in AppLock.slots: SettingRow {
+            label: w.title;
+            desc: w.desc;
+            badge: AppLock.admin-separate && w.admin ? AppLock.t-admin-badge : "";
+            find-key: "lock-slot-" + w.id;
+            if w.kind == "recovery": AppComboBox {
+                label: AppLock.t-words;
+                width: 120px;
+                model: AppLock.word-choices;
+                current-index <=> AppLock.renew-words;
+            }
+            if w.kind == "recovery": AppButton {
+                text: AppLock.t-renew;
+                outlined: true;
+                clicked => { AppLock.renew(AppLock.renew-words); }
+            }
+            if w.removable: AppButton {
+                text: AppLock.t-remove;
+                icon: @image-url("icons/delete.svg");
+                icon-only: true;
+                tip: AppLock.t-remove;
+                flat: true;
+                clicked => { AppLock.remove(w.id); }
+            }
+        }
+        SettingField {
+            label: AppLock.t-add;
+            desc: AppLock.t-add-desc;
+            HorizontalLayout {
+                spacing: 8px;
+                AppComboBox {
+                    label: AppLock.t-add;
+                    width: 200px;
+                    model: AppLock.add-kinds;
+                    current-index <=> AppLock.add-kind;
+                    selected => { AppLock.add-secret = ""; AppLock.error = ""; }
+                }
+                // (the OS account needs nothing typed)
+                if AppLock.add-kind < 2: AppLineEdit {
+                    label: AppLock.t-secret;
+                    placeholder-text: self.label;
+                    input-type: InputType.password;
+                    text <=> AppLock.add-secret;
+                    edited => { AppLock.error = ""; }
+                }
+                AppButton {
+                    text: AppLock.t-add;
+                    icon: @image-url("icons/add.svg");
+                    enabled: AppLock.add-kind >= 2 || AppLock.add-secret != "";
+                    clicked => {
+                        AppLock.add(AppLock.add-kind, AppLock.add-secret);
+                        AppLock.add-secret = "";
+                    }
+                }
+            }
+            if AppLock.error != "" && !AppLock.confirm-open && !AppLock.phrase-open && !AppLock.admin-open: Text {
+                text: AppLock.error;
+                font-size: Type.body-medium;
+                color: M3.error;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if AppLock.enabled: SettingsSection {
+        title: AppLock.t-policy;
+        SettingRow {
+            label: AppLock.t-on-open;
+            desc: AppLock.t-on-open-desc;
+            AppSwitch { label: AppLock.t-on-open; checked <=> AppLock.lock-on-open; toggled => { AppLock.set-policy(); } }
+        }
+        SettingRow {
+            label: AppLock.t-idle;
+            desc: AppLock.t-idle-desc;
+            AppComboBox {
+                label: AppLock.t-idle;
+                width: 140px;
+                model: AppLock.idle-choices;
+                current-index <=> AppLock.idle-index;
+                selected => { AppLock.set-policy(); }
+            }
+        }
+        if AppLock.os-lock-known: SettingRow {
+            label: AppLock.t-os-lock;
+            desc: AppLock.t-os-lock-desc;
+            AppSwitch { label: AppLock.t-os-lock; checked <=> AppLock.os-lock; toggled => { AppLock.set-policy(); } }
+        }
+        SettingRow {
+            label: AppLock.t-grace;
+            desc: AppLock.t-grace-desc;
+            AppComboBox {
+                label: AppLock.t-grace;
+                width: 140px;
+                model: AppLock.grace-choices;
+                current-index <=> AppLock.grace-index;
+                selected => { AppLock.set-policy(); }
+            }
+        }
+        SettingRow {
+            label: AppLock.t-wipe;
+            desc: AppLock.t-wipe-desc;
+            AppComboBox {
+                label: AppLock.t-wipe;
+                width: 140px;
+                model: AppLock.wipe-choices;
+                current-index <=> AppLock.wipe-index;
+                selected => { AppLock.set-policy(); }
+            }
+        }
+        SettingRow {
+            label: AppLock.t-autostart;
+            desc: AppLock.t-autostart-desc;
+            AppComboBox {
+                label: AppLock.t-autostart;
+                width: 220px;
+                model: AppLock.autostart-choices;
+                current-index <=> AppLock.autostart-index;
+                selected => { AppLock.set-policy(); }
+            }
+        }
+    }
+    if AppLock.enabled: SettingsSection {
+        title: AppLock.t-admin;
+        SettingRow {
+            label: AppLock.t-admin;
+            desc: AppLock.t-admin-desc;
+            AppSwitch {
+                label: AppLock.t-admin;
+                checked <=> AppLock.admin-switch;
+                toggled => {
+                    // (the switch follows the core: on asks for the admin's password first)
+                    AppLock.admin-switch = AppLock.admin-separate;
+                    if !AppLock.admin-separate {
+                        AppLock.error = "";
+                        AppLock.admin-open = true;
+                    } else {
+                        AppLock.set-admin(false, "");
+                    }
+                }
+            }
+        }
+    }
+    if AppLock.enabled: SettingsSection {
+        title: AppLock.t-off;
+        SettingField {
+            label: AppLock.t-off;
+            desc: AppLock.t-off-desc;
+            LockForm {
+                kinds: AppLock.kinds;
+                titles: AppLock.kind-titles;
+                button: AppLock.t-off-button;
+                danger: true;
+                submit(k, t) => { AppLock.disable(k, t); }
+            }
+        }
+    }
+}
+
 component UpdateDialogs inherits Rectangle {
     if Welcome.open: Dialog {
         card-width: 600px;
@@ -9095,6 +9656,7 @@ export component App inherits Window {
         { label: Settings.text.cat-logbackup, icon: @image-url("icons/receipt_long.svg"), page: 4, cat: 5, show: true },
         { label: Settings.text.updates, icon: @image-url("icons/sync.svg"), page: 4, cat: 6, show: true },
         { label: Bypass.text.title, icon: @image-url("icons/alt_route.svg"), page: 4, cat: 7, show: true },
+        { label: AppLock.t-cat, icon: @image-url("icons/shield.svg"), page: 4, cat: 8, show: true },
         { label: "ProxyDock", header: true, show: true },
         { label: root.t-help, icon: @image-url("icons/help.svg"), page: 7, show: true },
         { label: root.t-about, icon: @image-url("icons/info.svg"), page: 8, show: true },
@@ -10443,6 +11005,7 @@ export component App inherits Window {
                                         if root.settings-cat == 5: SettingsLogsBackup {}
                                         if root.settings-cat == 6: SettingsUpdates {}
                                         if root.settings-cat == 7: SettingsBypass {}
+                                        if root.settings-cat == 8: SettingsLock {}
                                     }
                                 }
                                 EdgeFade {
@@ -10988,6 +11551,25 @@ export component App inherits Window {
     QrDialog { }
     SpeedServerDialog { }
     ColorPickerDialog { }
+    LockDialogs { }
+    // the app lock: over everything while the window is locked
+    // (under the window's own title bar: it can still be moved, minimised and closed)
+    if AppLock.locked && !AppLock.dev-bypass: LockScreen {
+        y: root.caption-h;
+        height: root.height - root.caption-h;
+    }
+    if AppLock.dev-bypass: Rectangle {
+        x: 0;
+        y: 0;
+        height: 24px;
+        background: M3.error;
+        Text {
+            text: AppLock.t-dev-banner;
+            font-size: Type.label-small;
+            font-weight: 700;
+            color: M3.on-error;
+        }
+    }
     if root.toast != "": Rectangle {
         // above the canvas toolbar on the canvas, at the bottom elsewhere
         x: root.rail-w + (root.width - root.rail-w - self.width) / 2;
@@ -11735,6 +12317,10 @@ export component Panel inherits Window {
     in property <[PanelSwitch]> switches;
     in property <[PanelPick]> picks;
     in-out property <int> tab;
+    // the app lock: the switches are hidden behind a button that opens the window to unlock
+    in property <bool> locked;
+    in property <string> t-locked: "ProxyDock is locked";
+    in property <string> t-unlock: "Unlock";
 
     in property <string> t-on: "ProxyDock is on";
     in property <string> t-off: "ProxyDock is off";
@@ -11832,7 +12418,7 @@ export component Panel inherits Window {
                             }
                         }
                     }
-                    AppSwitch {
+                    if !root.locked: AppSwitch {
                         y: (parent.height - self.height) / 2;
                         checked: root.on;
                         label: root.t-power;
@@ -11950,11 +12536,42 @@ export component Panel inherits Window {
             }
 
             // the switch blocks and the groups picked by hand
-            Segmented {
+            if !root.locked: Segmented {
                 items: root.t-tabs;
                 current <=> root.tab;
             }
-            Rectangle {
+            if root.locked: Rectangle {
+                vertical-stretch: 1;
+                border-radius: Shape.large-increased;
+                background: M3.surface-container;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 16px;
+                    padding: 24px;
+                    Image {
+                        height: 40px;
+                        source: @image-url("icons/shield.svg");
+                        colorize: M3.primary;
+                        image-fit: contain;
+                    }
+                    Text {
+                        text: root.t-locked;
+                        font-size: Type.body-large;
+                        color: M3.on-surface;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        AppButton {
+                            text: root.t-unlock;
+                            primary: true;
+                            clicked => { root.open(0); }
+                        }
+                    }
+                }
+            }
+            if !root.locked: Rectangle {
                 vertical-stretch: 1;
                 border-radius: Shape.large-increased;
                 background: M3.surface-container;
