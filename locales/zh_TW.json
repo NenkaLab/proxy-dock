@@ -2285,5 +2285,16 @@
  "Phone passkey (this PC)": "手機通行金鑰（此電腦）",
  "This key or phone cannot give the secret the lock needs (hmac-secret / PRF). A phone can be added as \"Phone passkey (this PC)\" instead": "此金鑰或手機無法提供鎖定所需的秘密（hmac-secret / PRF）。手機可以改為新增為「手機通行金鑰（此電腦）」",
  "Approve on the phone (choose \"iPhone, iPad or Android device\" in the Windows window)": "請在手機上核准（在 Windows 視窗中選擇「iPhone、iPad 或 Android 裝置」）",
- "Approve on the phone": "請在手機上核准"
+ "Approve on the phone": "請在手機上核准",
+ "Company key server (Tang)": "公司金鑰伺服器（Tang）",
+ "The key server did not answer": "金鑰伺服器沒有回應",
+ "That is not a Tang key server, or its answer is damaged": "這不是 Tang 金鑰伺服器，或者它的回應已損毀",
+ "The server's signing key does not have that thumbprint": "伺服器簽章金鑰的指紋與此不符",
+ "Type the server's address, like http://tang.corp.example:7500": "請輸入伺服器位址，例如 http://tang.corp.example:7500",
+ "That key server is already a way to unlock": "該金鑰伺服器已經是一種解鎖方式",
+ "Asking the key server...": "正在詢問金鑰伺服器...",
+ "A company's Tang server (as Clevis uses for disks) opens the data by itself while this PC can reach it; the window still asks. Ask the administrator for the server's address and its signing key's thumbprint, and check that Look up shows the same one": "公司的 Tang 伺服器（Clevis 用於磁碟的那種）在此電腦能連上時會自行開啟資料；視窗仍會詢問。向管理員索取伺服器位址和簽章金鑰指紋，並確認查詢顯示的是同一個",
+ "Signing key thumbprint": "簽章金鑰指紋",
+ "Look up": "查詢",
+ "Opened by the company key server ({url}): the proxies start, the window stays locked": "已由公司金鑰伺服器（{url}）開啟：代理啟動，視窗保持鎖定"
 }

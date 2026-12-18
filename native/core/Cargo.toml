@@ -44,6 +44,7 @@ quinn = { version = "0.11", default-features = false, features = ["runtime-tokio
 argon2 = "0.5"
 zeroize = "1"
 bip39 = { version = "2", default-features = false, features = ["std"] }
+p521 = { version = "0.14.1", features = ["arithmetic", "ecdsa"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

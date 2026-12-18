@@ -2441,5 +2441,16 @@
  "Phone passkey (this PC)": "Handy-Passkey (dieser PC)",
  "This key or phone cannot give the secret the lock needs (hmac-secret / PRF). A phone can be added as \"Phone passkey (this PC)\" instead": "Dieser Schlüssel oder dieses Handy kann das Geheimnis für die Sperre nicht liefern (hmac-secret / PRF). Ein Handy lässt sich stattdessen als „Handy-Passkey (dieser PC)“ hinzufügen",
  "Approve on the phone (choose \"iPhone, iPad or Android device\" in the Windows window)": "Auf dem Handy bestätigen (im Windows-Fenster „iPhone, iPad oder Android-Gerät“ wählen)",
- "Approve on the phone": "Auf dem Handy bestätigen"
+ "Approve on the phone": "Auf dem Handy bestätigen",
+ "Company key server (Tang)": "Firmen-Schlüsselserver (Tang)",
+ "The key server did not answer": "Der Schlüsselserver hat nicht geantwortet",
+ "That is not a Tang key server, or its answer is damaged": "Das ist kein Tang-Schlüsselserver, oder seine Antwort ist beschädigt",
+ "The server's signing key does not have that thumbprint": "Der Signaturschlüssel des Servers hat nicht diesen Fingerabdruck",
+ "Type the server's address, like http://tang.corp.example:7500": "Adresse des Servers eingeben, z. B. http://tang.corp.example:7500",
+ "That key server is already a way to unlock": "Dieser Schlüsselserver ist bereits eine Entsperrmethode",
+ "Asking the key server...": "Schlüsselserver wird gefragt...",
+ "A company's Tang server (as Clevis uses for disks) opens the data by itself while this PC can reach it; the window still asks. Ask the administrator for the server's address and its signing key's thumbprint, and check that Look up shows the same one": "Ein Tang-Server der Firma (wie ihn Clevis für Datenträger nutzt) öffnet die Daten selbst, solange dieser PC ihn erreicht; das Fenster fragt weiterhin. Adresse und Fingerabdruck des Signaturschlüssels vom Administrator erfragen und prüfen, dass Nachschlagen denselben zeigt",
+ "Signing key thumbprint": "Fingerabdruck des Signaturschlüssels",
+ "Look up": "Nachschlagen",
+ "Opened by the company key server ({url}): the proxies start, the window stays locked": "Vom Firmen-Schlüsselserver ({url}) geöffnet: die Proxys starten, das Fenster bleibt gesperrt"
 }

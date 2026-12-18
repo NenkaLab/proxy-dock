@@ -238,7 +238,8 @@ impl Controller {
             v.policy.otp = "unlock".into();
         }
         // (a slot without the admin key means the admin lock was on; a trusted network never has it)
-        v.admin_separate = v.admin_separate || v.slots.iter().any(|s| !s.is_admin() && s.kind() != Some(Kind::Network));
+        v.admin_separate =
+            v.admin_separate || v.slots.iter().any(|s| !s.is_admin() && !s.kind().is_some_and(Kind::data_only));
         v.sign(keys);
         let _ = v.save(&dir);
         self.lock.policy = v.policy.clone();
@@ -255,7 +256,7 @@ impl Controller {
             .iter()
             .flat_map(|v| v.slots.iter())
             .map(|s| {
-                let net = s.rules().map(|r| r.label()).unwrap_or_default();
+                let net = s.rules().map(|r| r.label()).or_else(|| s.binding().map(|b| b.url)).unwrap_or_default();
                 json!({"id": s.id, "kind": s.kind, "label": s.label, "admin": s.is_admin(), "created": s.created, "net": net})
             })
             .collect();
@@ -498,23 +499,44 @@ impl Controller {
             return;
         }
         self.lock.next_net = Some(now + Duration::from_secs(15));
-        if !Vault::load(&self.lock_dir()).is_ok_and(|v| v.has(Kind::Network)) {
+        let Ok(vault) = Vault::load(&self.lock_dir()) else { return };
+        let bindings = vault.tang_bindings();
+        if !vault.has(Kind::Network) && bindings.is_empty() {
             return;
         }
         self.lock.net_busy = true;
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let facts = proxydock_core::trustnet::current();
-            let _ = tx.send(super::Msg::Work(Box::new(move |c: &mut Controller| c.lock_network_seen(facts))));
+            // (each company key server asked in turn; one that answers is enough)
+            let tang = bindings
+                .into_iter()
+                .find_map(|(id, b)| proxydock_core::tang::recover(&b).ok().map(|key| (id, b.url, key)));
+            let _ = tx.send(super::Msg::Work(Box::new(move |c: &mut Controller| c.lock_network_seen(facts, tang))));
         });
     }
 
-    fn lock_network_seen(&mut self, facts: proxydock_core::trustnet::Facts) {
+    fn lock_network_seen(
+        &mut self,
+        facts: proxydock_core::trustnet::Facts,
+        tang: Option<(String, String, proxydock_core::seckey::Zeroizing<Vec<u8>>)>,
+    ) {
         self.lock.net_busy = false;
         if !self.lock.enabled || self.lock.data_open {
             return;
         }
         let Ok(vault) = Vault::load(&self.lock_dir()) else { return };
+        if let Some((id, url, key)) = tang
+            && let Ok(keys) = vault.open_tang(&id, key)
+        {
+            self.app_log(
+                Level::Info,
+                &tr("Opened by the company key server ({url}): the proxies start, the window stays locked")
+                    .replace("{url}", &url),
+            );
+            self.lock_opened_alone(keys, &vault);
+            return;
+        }
         if let Ok(keys) = vault.open_network(&facts) {
             let label = vault.slots.iter().find(|s| s.id == keys.slot).and_then(|s| s.rules()).map(|r| r.label());
             self.app_log(

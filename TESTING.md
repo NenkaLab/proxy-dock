@@ -199,6 +199,11 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
     추가·해제가 되고, 지원하지 않으면(2026-12 삼성 패스키에서 확인) 첫 승인 뒤 "이 키나 휴대폰은 … 비밀값을 주지 못해요".
     그런 휴대폰은 "휴대폰 패스키 (이 PC)"로 한 번 승인해 추가되고, 잠금 화면에서 휴대폰 승인으로 열려야 합니다(mock: 같은
     `PROXYDOCK_MOCK_KEYS=1`). 릴리스 빌드는 이 변수를 무시합니다(`tools/check_release_bypass.py`).
+15. 회사 키 서버(Tang): `cargo test -p proxydock-core --lib tang::tests::serve -- --ignored --nocapture`가 127.0.0.1:47500에
+    시험 서버를 10분 띄우고 주소와 지문을 찍습니다(키는 임시 폴더의 `proxydock-tang-test.keys`에 두어 다시 띄워도 같음).
+    추가 폼에서 [조회]가 같은 지문을 채우고, 다른 지문이면 "서명 키 지문이 … 달라요"가 나와야 합니다. 추가한 뒤 앱을 다시
+    켜면 몇 초 안에 로그에 "회사 키 서버(…)로 열림"이 남고 창은 잠긴 채여야 하며, 서버를 끄고 켜면 열리지 않다가 다시 켠 뒤
+    15초 안에 열려야 합니다. 시험 서버도 `target\` 아래 실행 파일이니 앱만 끌 때는 이름(proxydock, proxydock-ui)으로 고릅니다.
 
 ### 14. 전역 단축키
 

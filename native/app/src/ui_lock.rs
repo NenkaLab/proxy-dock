@@ -33,6 +33,7 @@ pub fn kind_title(kind: &str) -> String {
         "yubikey" => "YubiKey (challenge-response)",
         "passkey" => "Phone passkey (this PC)",
         "network" => "Trusted network",
+        "tang" => "Company key server (Tang)",
         _ => "This OS account",
     })
 }
@@ -51,6 +52,7 @@ fn add_kinds(app: &App) {
         names.push("yubikey");
     }
     names.push("network");
+    names.push("tang");
     let titles: Vec<String> =
         names.iter().map(|k| if *k == "pin" { tr("PIN (6-12 digits)") } else { kind_title(k) }).collect();
     let l = app.global::<AppLock>();
@@ -148,6 +150,11 @@ pub fn error_text(code: &str, wait: i64, left: Option<u64>) -> String {
         "key_timeout" => tr("The key was not touched in time"),
         "key_failed" => tr("The security key did not work"),
         "key_added" => tr("That key is already a way to unlock"),
+        "tang_unreachable" => tr("The key server did not answer"),
+        "tang_bad" => tr("That is not a Tang key server, or its answer is damaged"),
+        "tang_untrusted" => tr("The server's signing key does not have that thumbprint"),
+        "tang_url" => tr("Type the server's address, like http://tang.corp.example:7500"),
+        "already unlocks with that key server" => tr("That key server is already a way to unlock"),
         "key_no_secret" => tr(
             "This key or phone cannot give the secret the lock needs (hmac-secret / PRF). A phone can be added as \"Phone passkey (this PC)\" instead",
         ),
@@ -197,6 +204,12 @@ pub fn labels(app: &App) {
     l.set_t_hello_use(t("Use Windows Hello"));
     l.set_t_hello_wait(t("Waiting for Windows Hello..."));
     l.set_t_key_use(t("Use the key"));
+    l.set_t_tang_desc(t(
+        "A company's Tang server (as Clevis uses for disks) opens the data by itself while this PC can reach it; the window still asks. Ask the administrator for the server's address and its signing key's thumbprint, and check that Look up shows the same one",
+    ));
+    l.set_t_tang_url(t("Server address"));
+    l.set_t_tang_thp(t("Signing key thumbprint"));
+    l.set_t_tang_look(t("Look up"));
     l.set_t_net_mac(t("Gateway MAC"));
     l.set_t_net_range(t("IP range"));
     l.set_t_net_ssid(t("Wi-Fi name"));
@@ -695,6 +708,56 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     });
     let s = send.clone();
     l.on_net_look(move || s(json!({"cmd": "lock_net_look"})));
+    // a key server: its signing keys' thumbprints (to compare with the administrator's), then a binding to it
+    let weak = app.as_weak();
+    l.on_tang_look(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let l = app.global::<AppLock>();
+        let Some(url) = proxydock_core::tang::clean_url(l.get_tang_url().as_str()) else {
+            l.set_error(error_text("tang_url", 0, None).into());
+            return;
+        };
+        l.set_busy(true);
+        l.set_busy_text(tr("Asking the key server...").into());
+        l.set_error(SharedString::new());
+        let weak = app.as_weak();
+        std::thread::spawn(move || {
+            let got = proxydock_core::tang::advertise(&url);
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                let l = app.global::<AppLock>();
+                l.set_busy(false);
+                match got {
+                    Ok(adv) => {
+                        l.set_tang_url(url.into());
+                        l.set_tang_thp(adv.signers.join(" ").into());
+                    }
+                    Err(e) => l.set_error(error_text(e.code(), 0, None).into()),
+                }
+            });
+        });
+    });
+    let s = send.clone();
+    let weak = app.as_weak();
+    l.on_tang_add(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let l = app.global::<AppLock>();
+        let Some(url) = proxydock_core::tang::clean_url(l.get_tang_url().as_str()) else {
+            l.set_error(error_text("tang_url", 0, None).into());
+            return;
+        };
+        let thp = l.get_tang_thp().trim().to_string();
+        with_device(
+            &app,
+            s.clone(),
+            tr("Asking the key server..."),
+            move || {
+                proxydock_core::tang::provision(&url, &thp)
+                    .map(|(b, k)| proxydock_core::tang::text(&b, &k))
+                    .map_err(|e| e.code())
+            },
+            |text| json!({"cmd": "lock_add", "kind": "tang", "text": text}),
+        );
+    });
     let s = send.clone();
     let weak = app.as_weak();
     l.on_net_add(move || {

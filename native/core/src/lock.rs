@@ -143,10 +143,12 @@ pub enum Kind {
     /// a passkey that gives no secret (a phone's): its signature is checked, the key is in the OS store
     /// (seckey/passkey.rs); this PC only
     Passkey,
+    /// no input: opens the data alone while the company's Tang key server answers (tang.rs); this PC only
+    Tang,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 10] = [
+    pub const ALL: [Kind; 11] = [
         Kind::Password,
         Kind::Pin,
         Kind::Recovery,
@@ -157,6 +159,7 @@ impl Kind {
         Kind::Fido2,
         Kind::Yubikey,
         Kind::Passkey,
+        Kind::Tang,
     ];
 
     pub fn name(self) -> &'static str {
@@ -171,12 +174,19 @@ impl Kind {
             Kind::Fido2 => "fido2",
             Kind::Yubikey => "yubikey",
             Kind::Passkey => "passkey",
+            Kind::Tang => "tang",
         }
     }
 
     /// opens by itself, with nobody there (only the data: the window and the panel stay locked)
     pub fn automatic(self) -> bool {
-        matches!(self, Kind::Os | Kind::Network)
+        matches!(self, Kind::Os | Kind::Network | Kind::Tang)
+    }
+
+    /// opens only the data, never holds the admin key (it opens with nobody there, away from the OS account's
+    /// own sign-in)
+    pub fn data_only(self) -> bool {
+        matches!(self, Kind::Network | Kind::Tang)
     }
 
     pub fn from_name(s: &str) -> Option<Kind> {
@@ -215,6 +225,11 @@ pub enum Secret {
     },
     /// a passkey's signature; `challenge` is the core's own (set by the controller, never taken from the window)
     Passkey(PasskeyProof),
+    /// the company key server's binding and the key it gives
+    Tang {
+        binding: crate::tang::Binding,
+        key: Zeroizing<Vec<u8>>,
+    },
 }
 
 /// what a passkey signed
@@ -239,6 +254,7 @@ impl Secret {
             Secret::Fido2 { .. } => Kind::Fido2,
             Secret::Yubikey(_) => Kind::Yubikey,
             Secret::PasskeyNew { .. } | Secret::Passkey(_) => Kind::Passkey,
+            Secret::Tang { .. } => Kind::Tang,
         }
     }
 
@@ -280,6 +296,12 @@ impl Secret {
                     }),
                     _ => return None,
                 }
+            }
+            // {"binding": ..., "key": base64}
+            Kind::Tang => {
+                let v: serde_json::Value = serde_json::from_str(text).ok()?;
+                let binding = serde_json::from_value(v["binding"].clone()).ok()?;
+                Secret::Tang { binding, key: Zeroizing::new(unb64(v["key"].as_str()?)?) }
             }
         })
     }
@@ -326,6 +348,9 @@ pub fn check_new(secret: &Secret) -> Result<(), &'static str> {
         }
         // (a signature is not a way to add)
         Secret::Passkey(_) => Err("bad_input"),
+        Secret::Tang { binding, key } if key.len() < 32 || crate::tang::clean_url(&binding.url).is_none() => {
+            Err("bad_input")
+        }
         Secret::Network(r) => r.clean().map(|_| ()),
         _ => Ok(()),
     }
@@ -396,6 +421,9 @@ pub struct Slot {
     /// a passkey slot's public key (base64 SEC1), bound into its encryption too
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub key: String,
+    /// a Tang slot's binding (JSON of [`crate::tang::Binding`]), bound into its encryption too
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tang: String,
     #[serde(default)]
     pub created: i64,
 }
@@ -411,7 +439,7 @@ impl Slot {
 
     fn aad(&self, what: &str) -> Vec<u8> {
         let mut a = format!("{}|{}|{what}", self.id, self.kind);
-        for extra in [&self.net, &self.cred, &self.key] {
+        for extra in [&self.net, &self.cred, &self.key, &self.tang] {
             if !extra.is_empty() {
                 a.push('|');
                 a.push_str(extra);
@@ -423,6 +451,11 @@ impl Slot {
     /// a trusted network slot's conditions
     pub fn rules(&self) -> Option<crate::trustnet::Rules> {
         serde_json::from_str(&self.net).ok()
+    }
+
+    /// a Tang slot's key server binding
+    pub fn binding(&self) -> Option<crate::tang::Binding> {
+        serde_json::from_str(&self.tang).ok()
     }
 }
 
@@ -605,8 +638,8 @@ impl Vault {
         }
         // (with the admin lock off every slot may change settings: it gets the admin key when it is open here;
         // a trusted network never does: it only opens the data)
-        let admin = admin && secret.kind() != Kind::Network;
-        let admin_key = match (admin || (!self.admin_separate && secret.kind() != Kind::Network), &keys.admin) {
+        let admin = admin && !secret.kind().data_only();
+        let admin_key = match (admin || (!self.admin_separate && !secret.kind().data_only()), &keys.admin) {
             (true, Some(k)) => Some(k),
             (true, None) if self.admin_separate || secret.kind() == Kind::Recovery => {
                 return Err("admin_needed".into());
@@ -626,6 +659,7 @@ impl Vault {
             net: String::new(),
             cred: String::new(),
             key: String::new(),
+            tang: String::new(),
             created: now(),
         };
         if let Secret::Fido2 { cred, .. } = secret {
@@ -635,10 +669,16 @@ impl Vault {
             slot.cred = b64(cred);
             slot.key = b64(key);
         }
+        if let Secret::Tang { binding, .. } = secret {
+            if self.slots.iter().any(|s| s.binding().is_some_and(|b| b.url == binding.url)) {
+                return Err("already unlocks with that key server".into());
+            }
+            slot.tang = serde_json::to_string(binding).map_err(|e| e.to_string())?;
+        }
         if let Secret::Network(r) = secret {
             slot.net = serde_json::to_string(&r.clean().map_err(String::from)?).map_err(|e| e.to_string())?;
         }
-        if matches!(secret.kind(), Kind::Pin | Kind::Os | Kind::Network | Kind::Passkey) {
+        if matches!(secret.kind(), Kind::Pin | Kind::Os | Kind::Network | Kind::Passkey | Kind::Tang) {
             let part: Zeroizing<[u8; 32]> = Zeroizing::new(random());
             slot.os = crate::secret::protect(&b64(&part[..])).map_err(|e| e.0)?;
         }
@@ -791,8 +831,8 @@ impl Vault {
                 let id = b64(cred);
                 self.open_slots(secret, |s| s.cred == id)
             }
-            // (a new passkey has signed nothing)
-            Secret::PasskeyNew { .. } => Err(UnlockError::NoSlot),
+            // (a new passkey has signed nothing; a key server's key comes through [`Vault::open_tang`])
+            Secret::PasskeyNew { .. } | Secret::Tang { .. } => Err(UnlockError::NoSlot),
             _ => self.open_slots(secret, |_| true),
         }
     }
@@ -808,6 +848,19 @@ impl Vault {
     }
 
     /// Open the data with a trusted network slot whose conditions the networks now meet (never the admin key).
+    /// the key server bindings of the Tang slots, by slot ID (asked by the controller off its thread)
+    pub fn tang_bindings(&self) -> Vec<(String, crate::tang::Binding)> {
+        self.slots.iter().filter_map(|s| Some((s.id.clone(), s.binding()?))).collect()
+    }
+
+    /// Open the data with the key a key server gave for slot `id` (only the data: no admin key).
+    pub fn open_tang(&self, id: &str, key: Zeroizing<Vec<u8>>) -> Result<Keys, UnlockError> {
+        let Some(binding) = self.slots.iter().find(|s| s.id == id).and_then(|s| s.binding()) else {
+            return Err(UnlockError::NoSlot);
+        };
+        self.open_slots(&Secret::Tang { binding, key }, |s| s.id == id)
+    }
+
     pub fn open_network(&self, now: &crate::trustnet::Facts) -> Result<Keys, UnlockError> {
         let secret = Secret::Network(Default::default());
         self.open_slots(&secret, |s| s.rules().is_some_and(|r| r.matches(now)))
@@ -867,6 +920,11 @@ fn derive(slot: &Slot, secret: &Secret) -> Option<Key> {
         Secret::Fido2 { answer, .. } => Some(hkdf(answer, &salt, "fido2")),
         Secret::Yubikey(r) => Some(hkdf(r, &salt, "yubikey")),
         Secret::PasskeyNew { .. } => Some(hkdf(&os_part()?, &salt, "passkey")),
+        Secret::Tang { key, .. } => {
+            let mut ikm = Zeroizing::new(key.to_vec());
+            ikm.extend_from_slice(&os_part()?);
+            Some(hkdf(&ikm, &salt, "tang"))
+        }
         Secret::Passkey(p) => {
             let key = unb64(&slot.key)?;
             if !crate::seckey::passkey::verify(&key, &p.auth, &p.client, &p.sig, &p.challenge) {
@@ -1142,6 +1200,33 @@ mod tests {
     }
 
     #[test]
+    fn company_key_server() {
+        use crate::tang;
+        let server = tang::testserver::start(tang::testserver::Keys::new());
+        let (mut v, keys, _) = Vault::create(&pw("correct horse"), 12, Policy::default()).unwrap();
+        let (binding, key) = tang::provision(&server.url, &server.thp).unwrap();
+        let text = tang::text(&binding, &key);
+        let secret = Secret::of("tang", &text).unwrap();
+        let id = v.add(&keys, &secret, "", true).unwrap();
+        assert!(Kind::Tang.automatic() && Kind::Tang.data_only() && !Kind::Tang.portable());
+        assert_eq!(v.add(&keys, &secret, "", true).err().as_deref(), Some("already unlocks with that key server"));
+        // typed in a window it opens nothing
+        assert_eq!(v.open(&secret).err(), Some(UnlockError::NoSlot));
+        // the server's answer opens the data only
+        let (sid, b) = v.tang_bindings().pop().unwrap();
+        assert_eq!((sid.as_str(), &b), (id.as_str(), &binding));
+        let opened = v.open_tang(&id, tang::recover(&b).unwrap()).unwrap();
+        assert_eq!(opened.data, keys.data);
+        assert!(opened.admin.is_none(), "a key server never gives the admin key");
+        // another key (the binding changed in the file, or a wrong answer): not opened
+        assert!(v.open_tang(&id, Zeroizing::new(vec![7u8; 66])).is_err());
+        let mut forged = v.clone();
+        forged.slots.iter_mut().find(|s| s.kind() == Some(Kind::Tang)).unwrap().tang =
+            serde_json::to_string(&tang::Binding { url: "http://elsewhere".into(), ..binding.clone() }).unwrap();
+        assert!(forged.open_tang(&id, tang::recover(&binding).unwrap()).is_err());
+    }
+
+    #[test]
     fn the_second_step() {
         use crate::totp;
         let dir = temp("otp");
@@ -1290,11 +1375,11 @@ mod tests {
             assert!(recovery_valid(&p));
             assert!(recovery_valid(&format!("  {}  ", p.to_uppercase().replace(' ', "   "))));
         }
-        // a changed word breaks the checksum
-        let p = new_recovery(12);
-        let mut words: Vec<&str> = p.split(' ').collect();
-        words[0] = if words[0] == "abandon" { "ability" } else { "abandon" };
-        assert!(!recovery_valid(&words.join(" ")));
+        // a changed word breaks the checksum (fixed phrases: 12 words have a 4-bit checksum, so a random change
+        // still passes 1 time in 16)
+        let ok = format!("{} about", ["abandon"; 11].join(" "));
+        assert!(recovery_valid(&ok));
+        assert!(!recovery_valid(&["abandon"; 12].join(" ")));
         assert_eq!(recovery_words("zo"), vec!["zone", "zoo"]);
     }
 

@@ -249,6 +249,9 @@ export global AppLock {
     in-out property <string> net-range;
     in-out property <string> net-ssid;
     in-out property <string> net-dns;
+    // a company key server: its address and its signing key's thumbprint
+    in-out property <string> tang-url;
+    in-out property <string> tang-thp;
     in property <string> net-now;
     // the second step: the code asked after a way (on the lock screen, or a dialog over the window)
     in-out property <bool> otp-open;
@@ -330,6 +333,10 @@ export global AppLock {
     in property <string> t-net-dns: "DNS suffix";
     in property <string> t-net-look: "Use this network";
     in property <string> t-net-desc;
+    in property <string> t-tang-desc;
+    in property <string> t-tang-url: "Server address";
+    in property <string> t-tang-thp: "Signing key thumbprint";
+    in property <string> t-tang-look: "Look up";
     in property <string> t-otp: "Two-step code";
     in property <string> t-otp-desc;
     in property <string> t-otp-setup: "Set up";
@@ -359,6 +366,8 @@ export global AppLock {
     callback keyfile-choose();
     // the trusted network form: fill it from the networks now, add it
     callback net-look();
+    callback tang-look();
+    callback tang-add();
     callback net-add();
     callback remove(string);
     callback renew(int);
@@ -8759,10 +8768,27 @@ component LockForm inherits VerticalLayout {
     property <string> kind: root.kinds.length > 0 ? root.kinds[Math.min(root.pick, root.kinds.length - 1)] : "password";
     property <string> secret;
     spacing: 12px;
-    if root.kinds.length > 1: Segmented {
-        items: root.titles;
-        current <=> root.pick;
-        picked => { root.secret = ""; AppLock.error = ""; }
+    // (the segmented row while it fits; a list when the ways are too many for the window)
+    if root.kinds.length > 1: Rectangle {
+        height: 40px;
+        probe := Segmented {
+            visible: false;
+            items: root.titles;
+        }
+        if probe.width <= parent.width: Segmented {
+            x: (parent.width - self.width) / 2;
+            items: root.titles;
+            current <=> root.pick;
+            picked => { root.secret = ""; AppLock.error = ""; }
+        }
+        if probe.width > parent.width: AppComboBox {
+            x: (parent.width - self.width) / 2;
+            width: Math.min(parent.width, 280px);
+            label: AppLock.t-ways;
+            model: root.titles;
+            current-index <=> root.pick;
+            selected => { root.secret = ""; AppLock.error = ""; }
+        }
     }
     // (Windows Hello asks for itself; a key file is picked)
     // (Windows Hello and the security keys ask for themselves)
@@ -9248,7 +9274,7 @@ component SettingsLock inherits VerticalLayout {
                     icon: @image-url("icons/folder_open.svg");
                     clicked => { AppLock.keyfile-add(false); }
                 }
-                if root.add-name != "keyfile" && root.add-name != "network": AppButton {
+                if root.add-name != "keyfile" && root.add-name != "network" && root.add-name != "tang": AppButton {
                     text: root.add-name == "hello" ? AppLock.t-hello-use : root.add-key ? AppLock.t-key-use : AppLock.t-add;
                     icon: @image-url("icons/add.svg");
                     enabled: !AppLock.busy && (root.add-name == "os" || root.add-name == "hello" || root.add-key || AppLock.add-secret != "");
@@ -9319,6 +9345,43 @@ component SettingsLock inherits VerticalLayout {
                         primary: true;
                         enabled: AppLock.net-mac != "" || AppLock.net-range != "" || AppLock.net-ssid != "" || AppLock.net-dns != "";
                         clicked => { AppLock.net-add(); }
+                    }
+                }
+            }
+            // a company key server: its address, and the thumbprint the administrator gave (Look up shows the server's)
+            if root.add-name == "tang": VerticalLayout {
+                spacing: 12px;
+                Text {
+                    text: AppLock.t-tang-desc;
+                    font-size: Type.body-medium;
+                    color: M3.on-surface-variant;
+                    wrap: word-wrap;
+                }
+                VerticalLayout {
+                    spacing: 4px;
+                    Text { text: AppLock.t-tang-url; font-size: Type.label-medium; color: M3.on-surface-variant; }
+                    AppLineEdit { label: AppLock.t-tang-url; placeholder-text: "http://tang.corp.example:7500"; text <=> AppLock.tang-url; edited => { AppLock.error = ""; } }
+                }
+                VerticalLayout {
+                    spacing: 4px;
+                    Text { text: AppLock.t-tang-thp; font-size: Type.label-medium; color: M3.on-surface-variant; }
+                    AppLineEdit { label: AppLock.t-tang-thp; placeholder-text: AppLock.t-tang-thp; text <=> AppLock.tang-thp; edited => { AppLock.error = ""; } }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    AppButton {
+                        text: AppLock.t-tang-look;
+                        icon: @image-url("icons/network_check.svg");
+                        enabled: !AppLock.busy && AppLock.tang-url != "";
+                        clicked => { AppLock.tang-look(); }
+                    }
+                    AppButton {
+                        text: AppLock.t-add;
+                        icon: @image-url("icons/add.svg");
+                        primary: true;
+                        enabled: !AppLock.busy && AppLock.tang-url != "" && AppLock.tang-thp != "";
+                        clicked => { AppLock.tang-add(); }
                     }
                 }
             }

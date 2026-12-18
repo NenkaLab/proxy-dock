@@ -2258,5 +2258,16 @@
  "Phone passkey (this PC)": "スマートフォンのパスキー (この PC)",
  "This key or phone cannot give the secret the lock needs (hmac-secret / PRF). A phone can be added as \"Phone passkey (this PC)\" instead": "このキーまたはスマートフォンは、ロックに必要な秘密を出せません (hmac-secret / PRF)。スマートフォンなら「スマートフォンのパスキー (この PC)」として追加できます",
  "Approve on the phone (choose \"iPhone, iPad or Android device\" in the Windows window)": "スマートフォンで承認してください (Windows のウィンドウで「iPhone、iPad、または Android デバイス」を選択)",
- "Approve on the phone": "スマートフォンで承認してください"
+ "Approve on the phone": "スマートフォンで承認してください",
+ "Company key server (Tang)": "会社の鍵サーバー (Tang)",
+ "The key server did not answer": "鍵サーバーが応答しません",
+ "That is not a Tang key server, or its answer is damaged": "Tang の鍵サーバーではないか、応答が壊れています",
+ "The server's signing key does not have that thumbprint": "サーバーの署名鍵の拇印が一致しません",
+ "Type the server's address, like http://tang.corp.example:7500": "サーバーのアドレスを入力してください (例: http://tang.corp.example:7500)",
+ "That key server is already a way to unlock": "その鍵サーバーはすでにロック解除の方法です",
+ "Asking the key server...": "鍵サーバーに問い合わせています...",
+ "A company's Tang server (as Clevis uses for disks) opens the data by itself while this PC can reach it; the window still asks. Ask the administrator for the server's address and its signing key's thumbprint, and check that Look up shows the same one": "会社の Tang サーバー (Clevis がディスクに使うもの) は、この PC から届く間はデータを自動で開きます。ウィンドウは引き続き尋ねます。管理者からサーバーのアドレスと署名鍵の拇印を受け取り、照会で同じ拇印が表示されることを確認してください",
+ "Signing key thumbprint": "署名鍵の拇印",
+ "Look up": "照会",
+ "Opened by the company key server ({url}): the proxies start, the window stays locked": "会社の鍵サーバー ({url}) で開きました: プロキシが起動し、ウィンドウはロックされたままです"
 }

@@ -46,6 +46,7 @@ pub mod speedtest;
 pub mod subscription;
 pub mod subserve;
 pub mod sync;
+pub mod tang;
 pub mod theme;
 pub mod tls;
 pub mod totp;
