@@ -67,12 +67,12 @@ fn load(dir: &Path) -> Result<Vec<Key>, String> {
     let portable = std::env::var_os("PROXYDOCK_HOME").is_some_and(|p| !p.is_empty());
     let mut keys = vec![];
     if !portable {
-        match store::get() {
+        match store::get(ACCOUNT) {
             Ok(Some(k)) => keys.push(k),
             // the first time: a new key in the store (not when a file key already sealed the secrets)
-            Ok(None) if from_file.is_none() && store::set(&encode(&random()?)).is_ok() => {
+            Ok(None) if from_file.is_none() && store::set(ACCOUNT, &encode(&random()?)).is_ok() => {
                 // (what is there now: another process may have stored its own at the same moment)
-                keys.extend(store::get().ok().flatten());
+                keys.extend(store::get(ACCOUNT).ok().flatten());
             }
             // locked, not running, not installed: the key file
             _ => {}
@@ -117,6 +117,22 @@ fn make_file(dir: &Path, file: &Path) -> Result<Key, String> {
     }
 }
 
+/// A 32-byte secret the system's store keeps for the user under `name` (made the first time); for the app lock's
+/// fingerprint / Touch ID way, given out only after the system checked the finger. No file fallback: None when there
+/// is no store.
+pub fn named(name: &str) -> Result<zeroize::Zeroizing<Key>, String> {
+    if let Some(k) = store::get(name)? {
+        return Ok(zeroize::Zeroizing::new(k));
+    }
+    store::set(name, &encode(&random()?))?;
+    store::get(name)?.map(zeroize::Zeroizing::new).ok_or_else(|| "the system's store did not keep the key".into())
+}
+
+/// Forget a [`named`] secret (one that is not there is fine).
+pub fn forget_named(name: &str) {
+    store::remove(name);
+}
+
 fn cipher(k: &Key) -> LessSafeKey {
     LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, k).expect("a 32-byte key"))
 }
@@ -150,29 +166,33 @@ pub fn open(sealed: &str) -> Option<Vec<u8>> {
 
 #[cfg(target_os = "macos")]
 mod store {
-    use super::{ACCOUNT, Key, SERVICE, decode};
-    use security_framework::passwords::{get_generic_password, set_generic_password};
+    use super::{Key, SERVICE, decode};
+    use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
 
     /// errSecItemNotFound
     const NOT_FOUND: i32 = -25300;
 
-    pub fn get() -> Result<Option<Key>, String> {
-        match get_generic_password(SERVICE, ACCOUNT) {
+    pub fn get(account: &str) -> Result<Option<Key>, String> {
+        match get_generic_password(SERVICE, account) {
             Ok(v) => Ok(std::str::from_utf8(&v).ok().and_then(decode)),
             Err(e) if e.code() == NOT_FOUND => Ok(None),
             Err(e) => Err(e.to_string()),
         }
     }
 
-    pub fn set(key: &str) -> Result<(), String> {
-        set_generic_password(SERVICE, ACCOUNT, key.as_bytes()).map_err(|e| e.to_string())
+    pub fn set(account: &str, key: &str) -> Result<(), String> {
+        set_generic_password(SERVICE, account, key.as_bytes()).map_err(|e| e.to_string())
+    }
+
+    pub fn remove(account: &str) {
+        let _ = delete_generic_password(SERVICE, account);
     }
 }
 
 #[cfg(not(target_os = "macos"))]
 mod store {
     //! `secret-tool` (libsecret): the key goes in on stdin, never on the command line
-    use super::{ACCOUNT, Key, SERVICE, decode};
+    use super::{Key, SERVICE, decode};
     use std::io::{Read, Write};
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
@@ -214,10 +234,12 @@ mod store {
         Ok((status.code().unwrap_or(-1), out, err))
     }
 
-    const WHERE: [&str; 4] = ["application", SERVICE, "name", ACCOUNT];
+    fn place(account: &str) -> [&str; 4] {
+        ["application", SERVICE, "name", account]
+    }
 
-    pub fn get() -> Result<Option<Key>, String> {
-        let (code, out, err) = run(&[&["lookup"][..], &WHERE].concat(), None)?;
+    pub fn get(account: &str) -> Result<Option<Key>, String> {
+        let (code, out, err) = run(&[&["lookup"][..], &place(account)].concat(), None)?;
         match code {
             0 => Ok(decode(&out)),
             // (not found: no output at all; anything else said why it failed)
@@ -226,9 +248,14 @@ mod store {
         }
     }
 
-    pub fn set(key: &str) -> Result<(), String> {
-        let (code, _, err) = run(&[&["store", "--label=ProxyDock settings key"][..], &WHERE].concat(), Some(key))?;
+    pub fn set(account: &str, key: &str) -> Result<(), String> {
+        let label = format!("--label=ProxyDock {}", account.replace('-', " "));
+        let (code, _, err) = run(&[&["store", &label][..], &place(account)].concat(), Some(key))?;
         if code == 0 { Ok(()) } else { Err(err.trim().to_string()) }
+    }
+
+    pub fn remove(account: &str) {
+        let _ = run(&[&["clear"][..], &place(account)].concat(), None);
     }
 }
 

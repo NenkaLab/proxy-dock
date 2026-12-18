@@ -9,6 +9,10 @@ use serde_json::{Map, Value};
 #[cfg_attr(windows, allow(dead_code))]
 mod key;
 
+/// the system store's secrets for the app lock's fingerprint / Touch ID way (hello.rs)
+#[cfg(not(windows))]
+pub use key::{forget_named, named as named_secret};
+
 /// Fields saved encrypted (subscription URLs carry tokens, the server list has passwords).
 pub const SECRET_FIELDS: [&str; 12] = [
     "password",

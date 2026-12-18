@@ -16,7 +16,7 @@ thread_local! {
     static WAIT_TIMER: slint::Timer = slint::Timer::default();
     /// the lock as the core last told it
     static STATE: std::cell::RefCell<Value> = const { std::cell::RefCell::new(Value::Null) };
-    /// Windows Hello is set up here (asked once, off the UI thread)
+    /// Windows Hello, Touch ID or a fingerprint is set up here (asked once, off the UI thread)
     static HELLO_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// FIDO2 security keys can be asked here (Windows' WebAuthn is new enough)
     static FIDO_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -28,7 +28,7 @@ pub fn kind_title(kind: &str) -> String {
         "pin" => "PIN",
         "recovery" => "Recovery phrase",
         "keyfile" => "Key file",
-        "hello" => "Windows Hello",
+        "hello" => proxydock_core::hello::name(),
         "fido2" => "Security key (FIDO2)",
         "yubikey" => "YubiKey (challenge-response)",
         "passkey" => "Phone passkey (this PC)",
@@ -117,6 +117,11 @@ pub fn strength(pw: &str) -> String {
 }
 
 /// a refusal's words
+/// a text with the system's own approval in it: Windows Hello, Touch ID or the fingerprint
+fn with_hello(text: &str) -> String {
+    tr(text).replace("{name}", &tr(proxydock_core::hello::name()))
+}
+
 pub fn error_text(code: &str, wait: i64, left: Option<u64>) -> String {
     match code {
         "wrong" => match left {
@@ -140,10 +145,10 @@ pub fn error_text(code: &str, wait: i64, left: Option<u64>) -> String {
         "keyfile_read" => tr("The key file could not be read"),
         "keyfile_write" => tr("The key file could not be saved there"),
         "keyfile_small" => tr("That file is too small to be a key file (16 bytes at least)"),
-        "hello_unavailable" => tr("Windows Hello is not set up on this PC"),
-        "hello_cancelled" => tr("Windows Hello was cancelled"),
-        "hello_failed" => tr("Windows Hello did not work"),
-        "already unlocks with Windows Hello" => tr("Windows Hello is already a way to unlock"),
+        "hello_unavailable" => with_hello("{name} is not set up on this PC"),
+        "hello_cancelled" => with_hello("{name} was cancelled"),
+        "hello_failed" => with_hello("{name} did not work"),
+        "already unlocks with Windows Hello" => with_hello("{name} is already a way to unlock"),
         "key_unavailable" => tr("Security keys cannot be used on this system yet"),
         "key_missing" => tr("No key answered: plug it in (a YubiKey needs slot 2 set to HMAC-SHA1 challenge-response)"),
         "key_cancelled" => tr("The security key was cancelled"),
@@ -195,14 +200,14 @@ pub fn labels(app: &App) {
     l.set_t_remove(t("Remove"));
     l.set_t_add(t("Add a way"));
     l.set_t_add_desc(t(
-        "A password, PIN, key file or Windows Hello opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks",
-    ));
+        "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks",
+    ).replace("{name}", &tr(proxydock_core::hello::name())).into());
     l.set_t_keyfile(t("Key file"));
     l.set_t_choose(t("Choose..."));
     l.set_t_keyfile_make(t("Make a key file..."));
     l.set_t_keyfile_use(t("Use a file..."));
-    l.set_t_hello_use(t("Use Windows Hello"));
-    l.set_t_hello_wait(t("Waiting for Windows Hello..."));
+    l.set_t_hello_use(with_hello("Use {name}").into());
+    l.set_t_hello_wait(with_hello("Waiting for {name}...").into());
     l.set_t_key_use(t("Use the key"));
     l.set_t_tang_desc(t(
         "A company's Tang server (as Clevis uses for disks) opens the data by itself while this PC can reach it; the window still asks. Ask the administrator for the server's address and its signing key's thumbprint, and check that Look up shows the same one",
@@ -573,7 +578,7 @@ fn submit(app: &App, send: &(impl Fn(Value) + Clone + Send + 'static), cmd: &'st
         "hello" => with_device(
             app,
             send.clone(),
-            tr("Waiting for Windows Hello..."),
+            with_hello("Waiting for {name}..."),
             || proxydock_core::hello::sign_text().map_err(|e| e.code()),
             make("hello"),
         ),

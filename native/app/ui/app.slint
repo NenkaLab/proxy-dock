@@ -11957,16 +11957,22 @@ export component App inherits Window {
         y: root.caption-h;
         height: root.height - root.caption-h;
     }
+    // (a pill in the middle of the title bar: the title and the window buttons stay visible)
     if AppLock.dev-bypass: Rectangle {
-        x: 0;
-        y: 0;
+        width: min(dev-text.preferred-width + 24px, root.width - 320px);
         height: 24px;
+        x: (root.width - self.width) / 2;
+        y: (root.caption-h - self.height) / 2;
+        border-radius: self.height / 2;
         background: M3.error;
-        Text {
+        dev-text := Text {
+            width: parent.width - 24px;
             text: AppLock.t-dev-banner;
             font-size: Type.label-small;
             font-weight: 700;
             color: M3.on-error;
+            horizontal-alignment: center;
+            overflow: elide;
         }
     }
     if root.toast != "": Rectangle {

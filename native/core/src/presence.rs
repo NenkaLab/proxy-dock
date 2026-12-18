@@ -1,7 +1,7 @@
 //! Whether the user is at the computer, for the app lock: how long since the last key or mouse input anywhere
 //! (Windows `GetLastInputInfo`, macOS `CGEventSourceSecondsSinceLastEventType`; not known on Linux, where the lock
 //! counts the time since the window was last used) and whether the OS session is locked (Windows: the input desktop
-//! is the sign-in one; Linux: logind's `LockedHint`; not known on macOS yet).
+//! is the sign-in one; Linux: logind's `LockedHint`; macOS: the session's `CGSSessionScreenIsLocked`).
 
 /// seconds since the last keyboard or mouse input in this session (None = not known here)
 pub fn idle_seconds() -> Option<u64> {
@@ -62,7 +62,37 @@ pub fn screen_locked() -> Option<bool> {
     }
     #[cfg(target_os = "macos")]
     {
-        None
+        use std::ffi::{c_char, c_void};
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGSessionCopyCurrentDictionary() -> *const c_void;
+        }
+        #[link(name = "CoreFoundation", kind = "framework")]
+        unsafe extern "C" {
+            fn CFStringCreateWithCString(alloc: *const c_void, text: *const c_char, encoding: u32) -> *const c_void;
+            fn CFDictionaryGetValue(dict: *const c_void, key: *const c_void) -> *const c_void;
+            fn CFGetTypeID(obj: *const c_void) -> usize;
+            fn CFBooleanGetTypeID() -> usize;
+            fn CFBooleanGetValue(b: *const c_void) -> u8;
+            fn CFRelease(obj: *const c_void);
+        }
+        const UTF8: u32 = 0x0800_0100;
+        // (the key is there, true, only while the screen is locked; no dictionary = not in a GUI session)
+        unsafe {
+            let dict = CGSessionCopyCurrentDictionary();
+            if dict.is_null() {
+                return None;
+            }
+            let key = CFStringCreateWithCString(std::ptr::null(), c"CGSSessionScreenIsLocked".as_ptr(), UTF8);
+            let value = if key.is_null() { std::ptr::null() } else { CFDictionaryGetValue(dict, key) };
+            let locked =
+                !value.is_null() && CFGetTypeID(value) == CFBooleanGetTypeID() && CFBooleanGetValue(value) != 0;
+            if !key.is_null() {
+                CFRelease(key);
+            }
+            CFRelease(dict);
+            Some(locked)
+        }
     }
 }
 

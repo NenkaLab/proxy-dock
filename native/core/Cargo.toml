@@ -68,6 +68,7 @@ block2 = "0.6"
 dispatch2 = "0.3"
 # the key of the secret fields in the login Keychain
 security-framework = "3"
+objc2-local-authentication = { version = "0.3.2", default-features = false, features = ["std", "LAContext", "block2"] }
 
 [target."cfg(not(windows))".dependencies]
 flate2 = "1.1.11"
