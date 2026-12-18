@@ -92,6 +92,9 @@ pub(super) struct LockState {
     os_locked: bool,
     /// the global settings the lock file keeps for the lock screen (written when they change)
     ui_saved: Map<String, Value>,
+    /// a trusted network slot is looked for (off this thread) and when to look again while the data is locked
+    net_busy: bool,
+    next_net: Option<Instant>,
 }
 
 impl LockState {
@@ -230,11 +233,14 @@ impl Controller {
         let slots: Vec<Value> = vault
             .iter()
             .flat_map(|v| v.slots.iter())
-            .map(|s| json!({"id": s.id, "kind": s.kind, "label": s.label, "admin": s.is_admin(), "created": s.created}))
+            .map(|s| {
+                let net = s.rules().map(|r| r.label()).unwrap_or_default();
+                json!({"id": s.id, "kind": s.kind, "label": s.label, "admin": s.is_admin(), "created": s.created, "net": net})
+            })
             .collect();
         let kinds: Vec<&str> = Kind::ALL
             .into_iter()
-            .filter(|k| *k != Kind::Os && vault.as_ref().is_some_and(|v| v.has(*k)))
+            .filter(|k| !k.automatic() && vault.as_ref().is_some_and(|v| v.has(*k)))
             .map(Kind::name)
             .collect();
         let wait = vault.as_ref().map(|v| v.wait_left(lock::now())).unwrap_or(0);
@@ -342,6 +348,9 @@ impl Controller {
             self.lock.grace_until = None;
             self.lock.admin_keys = None;
         }
+        if !self.lock.data_open {
+            self.lock_look_for_network();
+        }
         if !self.lock.ui_open {
             return;
         }
@@ -423,6 +432,66 @@ impl Controller {
         );
     }
 
+    /// what the window sent as a way to unlock; None (and the window told why) when it cannot be used
+    fn lock_secret(&mut self, n: u64, kind: &str, text: &str) -> Option<Secret> {
+        let s = Secret::of(kind, text);
+        if s.is_none() {
+            let code = if kind == "keyfile" { "keyfile_read" } else { "bad_input" };
+            self.send_to(
+                n,
+                &json!({"ev": "lock_error", "code": code, "wait": 0, "left": null, "lock": self.lock_json()}),
+            );
+        }
+        s
+    }
+
+    /// The data opened by itself (a trusted network): the settings read and the cards started; the window and the
+    /// panel stay locked.
+    fn lock_opened_alone(&mut self, keys: Keys, vault: &Vault) {
+        self.lock_opened(keys, vault, false);
+        self.load();
+        self.apply_subserve();
+        self.apply_webui();
+        self.resend_hello();
+        self.lock_broadcast();
+    }
+
+    /// While the data is locked and a trusted network slot is there: the networks looked at every 15 s (sooner
+    /// after a change), off this thread
+    fn lock_look_for_network(&mut self) {
+        let now = Instant::now();
+        if self.lock.net_busy || self.lock.next_net.is_some_and(|t| now < t) {
+            return;
+        }
+        self.lock.next_net = Some(now + Duration::from_secs(15));
+        if !Vault::load(&self.lock_dir()).is_ok_and(|v| v.has(Kind::Network)) {
+            return;
+        }
+        self.lock.net_busy = true;
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let facts = proxydock_core::trustnet::current();
+            let _ = tx.send(super::Msg::Work(Box::new(move |c: &mut Controller| c.lock_network_seen(facts))));
+        });
+    }
+
+    fn lock_network_seen(&mut self, facts: proxydock_core::trustnet::Facts) {
+        self.lock.net_busy = false;
+        if !self.lock.enabled || self.lock.data_open {
+            return;
+        }
+        let Ok(vault) = Vault::load(&self.lock_dir()) else { return };
+        if let Ok(keys) = vault.open_network(&facts) {
+            let label = vault.slots.iter().find(|s| s.id == keys.slot).and_then(|s| s.rules()).map(|r| r.label());
+            self.app_log(
+                Level::Info,
+                &tr("Opened on a trusted network ({net}): the proxies start, the window stays locked")
+                    .replace("{net}", &label.unwrap_or_default()),
+            );
+            self.lock_opened_alone(keys, &vault);
+        }
+    }
+
     /// the files the wipe removes (the settings and the profiles; the lock file is removed by the lock)
     fn wipe_paths(&self) -> Vec<PathBuf> {
         let c = &self.config_path;
@@ -441,6 +510,17 @@ impl Controller {
         let kind = v["kind"].as_str().unwrap_or("");
         let text = v["text"].as_str().unwrap_or("");
         match cmd {
+            // the networks now, for the trusted network form (the conditions it starts from)
+            "lock_net_look" => {
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    let facts = proxydock_core::trustnet::current();
+                    let suggest = proxydock_core::trustnet::Rules::suggest(&facts);
+                    let _ = tx.send(super::Msg::Work(Box::new(move |c: &mut Controller| {
+                        c.send_to(n, &json!({"ev": "lock_net", "facts": facts, "suggest": suggest}));
+                    })));
+                });
+            }
             "lock_state" => self.send_to(n, &json!({"ev": "lock", "lock": self.lock_json()})),
             "lock_now" => self.lock_now(&tr("by the user")),
             "lock_cancel" => {
@@ -451,7 +531,7 @@ impl Controller {
                 if !self.lock.enabled {
                     return;
                 }
-                let Some(secret) = Secret::of(kind, text) else { return };
+                let Some(secret) = self.lock_secret(n, kind, text) else { return };
                 let paths = self.wipe_paths();
                 let r = lock::attempt(&dir, &secret, lock::now(), || {
                     for p in &paths {
@@ -507,7 +587,7 @@ impl Controller {
                 if self.lock.enabled {
                     return;
                 }
-                let Some(secret) = Secret::of(kind, text) else { return };
+                let Some(secret) = self.lock_secret(n, kind, text) else { return };
                 let words = v["words"].as_u64().unwrap_or(12) as u32;
                 let policy: Policy = serde_json::from_value(v["policy"].clone()).unwrap_or_default();
                 let (mut vault, keys, phrase) = match Vault::create(&secret, words, policy) {
@@ -561,7 +641,7 @@ impl Controller {
                 if !self.lock.enabled {
                     return;
                 }
-                let Some(secret) = Secret::of(kind, text) else { return };
+                let Some(secret) = self.lock_secret(n, kind, text) else { return };
                 let vault = match Vault::load(&dir) {
                     Ok(v) => v,
                     Err(e) => return self.lock_error(n, UnlockError::File(e)),
@@ -589,6 +669,9 @@ impl Controller {
                     return;
                 }
                 let _ = std::fs::remove_file(lock::path_in(&dir));
+                if vault.has(Kind::Hello) {
+                    proxydock_core::hello::forget();
+                }
                 if failed > 0 {
                     self.app_log(
                         Level::Warn,
@@ -628,15 +711,31 @@ impl Controller {
         let r: Result<Option<String>, String> = match cmd {
             "lock_add" => {
                 let kind = v["kind"].as_str().unwrap_or("");
-                Secret::of(kind, v["text"].as_str().unwrap_or("")).ok_or_else(|| "no such kind".to_string()).and_then(
-                    |s| {
-                        vault
-                            .add(&keys, &s, v["label"].as_str().unwrap_or(""), v["admin"] != json!(false))
-                            .map(|_| None)
-                    },
-                )
+                let text = v["text"].as_str().unwrap_or("");
+                // a new key file is made first (at the path the window's save dialog gave)
+                let made = if kind == "keyfile" && v["make"] == json!(true) {
+                    lock::new_keyfile(Path::new(text)).map_err(|_| "keyfile_write".to_string())
+                } else {
+                    Ok(())
+                };
+                made.and_then(|_| {
+                    Secret::of(kind, text)
+                        .ok_or_else(|| (if kind == "keyfile" { "keyfile_read" } else { "bad_input" }).to_string())
+                })
+                .and_then(|s| {
+                    vault.add(&keys, &s, v["label"].as_str().unwrap_or(""), v["admin"] != json!(false)).map(|_| None)
+                })
             }
-            "lock_remove" => vault.remove(&keys, v["id"].as_str().unwrap_or("")).map(|_| None),
+            "lock_remove" => {
+                let had_hello = vault.has(Kind::Hello);
+                vault.remove(&keys, v["id"].as_str().unwrap_or("")).map(|_| {
+                    // (the Hello way gone: its Hello key too)
+                    if had_hello && !vault.has(Kind::Hello) {
+                        proxydock_core::hello::forget();
+                    }
+                    None
+                })
+            }
             "lock_renew" => {
                 vault.renew_recovery(&keys, v["words"].as_u64().unwrap_or(12) as u32).map(|p| Some(p.to_string()))
             }

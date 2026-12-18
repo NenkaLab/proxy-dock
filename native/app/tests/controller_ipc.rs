@@ -2299,6 +2299,72 @@ fn app_lock_locks_confirms_and_opens() {
     let again = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello again");
     assert_eq!(again["cards"][0]["name"], "renamed");
 
+    // a key file made here, and a trusted network that is not this one: confirmed like any change
+    let keyfile = home.join("ProxyDock.key");
+    let add = json!({"cmd": "lock_add", "kind": "keyfile", "text": keyfile.display().to_string(), "make": true});
+    ipc::send(&mut w, &add).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "password", "text": "correct horse"})).unwrap();
+    let added =
+        expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["kinds"].as_array().unwrap().contains(&json!("keyfile")));
+    assert!(added.is_some() && keyfile.is_file());
+    let rules = json!({"gateway_mac": "02:00:5e:10:00:01", "ip_range": "", "ssid": "", "dns_suffix": ""}).to_string();
+    ipc::send(&mut w, &json!({"cmd": "lock_add", "kind": "network", "text": rules})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "password", "text": "correct horse"})).unwrap();
+    let with_net = expect(&rx, 5, |v| {
+        v["ev"] == "lock" && v["lock"]["slots"].as_array().unwrap().iter().any(|s| s["kind"] == "network")
+    })
+    .expect("network slot");
+    let net = with_net["lock"]["slots"].as_array().unwrap().iter().find(|s| s["kind"] == "network").unwrap().clone();
+    assert_eq!((net["admin"].clone(), net["net"].clone()), (json!(false), json!("02:00:5e:10:00:01")));
+    assert!(!with_net["lock"]["kinds"].as_array().unwrap().contains(&json!("network")), "not typed in");
+    // a bad condition is refused
+    let bad = json!({"gateway_mac": "nope"}).to_string();
+    ipc::send(&mut w, &json!({"cmd": "lock_add", "kind": "network", "text": bad})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "password", "text": "correct horse"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_error" && v["code"] == "net_mac").is_some());
+    // the key file opens it; a file that is not there says so
+    ipc::send(&mut w, &json!({"cmd": "lock_now"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == true).is_some());
+    let missing = home.join("nothing.key").display().to_string();
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "keyfile", "text": missing})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_error" && v["code"] == "keyfile_read").is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "keyfile", "text": keyfile.display().to_string()}))
+        .unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == false).is_some());
+    // the networks now, for the form
+    ipc::send(&mut w, &json!({"cmd": "lock_net_look"})).unwrap();
+    let look = expect(&rx, 30, |v| v["ev"] == "lock_net" && v["suggest"].is_object()).expect("networks");
+    let (h, w, rx) = match look["facts"]["ips"][0].as_str() {
+        // this PC's own address as the trusted network: after a restart the data opens by itself, the window
+        // stays locked (no address, as in some sandboxes: not tried)
+        Some(ip) => {
+            let rules = json!({"ip_range": ip}).to_string();
+            ipc::send(&mut w, &json!({"cmd": "lock_add", "kind": "network", "text": rules})).unwrap();
+            assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
+            ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "password", "text": "correct horse"})).unwrap();
+            assert!(
+                expect(&rx, 5, |v| v["ev"] == "lock"
+                    && v["lock"]["slots"].as_array().unwrap().iter().filter(|s| s["kind"] == "network").count() == 2)
+                .is_some()
+            );
+            h.quit(Duration::from_secs(10));
+            drop(w);
+            proxydock_core::lock::set_open(None);
+            let h = controller::spawn(path.clone()).unwrap();
+            let (w, rx) = connect(&h, &h.token);
+            let opened =
+                expect(&rx, 30, |v| v["ev"] == "hello" && v["lock"]["data_open"] == true).expect("opened alone");
+            assert_eq!(opened["lock"]["locked"], true, "the window still asks");
+            assert_eq!(opened["cards"][0]["name"], "renamed");
+            (h, w, rx)
+        }
+        None => (h, w, rx),
+    };
+    let mut w = w;
+
     // off: an admin's way again; the files are plain again
     ipc::send(&mut w, &json!({"cmd": "lock_disable", "kind": "password", "text": "correct horse"})).unwrap();
     assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["enabled"] == false).is_some());

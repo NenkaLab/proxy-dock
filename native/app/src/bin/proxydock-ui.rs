@@ -6707,7 +6707,9 @@ fn main() -> Result<(), slint::PlatformError> {
                         let Some(m) = m.borrow().clone() else { return };
                         match v["ev"].as_str().unwrap_or("") {
                             "profiles" => show_profiles(&app, &v["profiles"]),
-                            "lock" | "lock_confirm" | "lock_error" | "lock_phrase" => ui_lock::event(&app, &v),
+                            "lock" | "lock_confirm" | "lock_error" | "lock_phrase" | "lock_net" => {
+                                ui_lock::event(&app, &v)
+                            }
                             "hello" => {
                                 show_profiles(&app, &v["profiles"]);
                                 ui_lock::show(&app, &v["lock"]);

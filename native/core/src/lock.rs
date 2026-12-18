@@ -130,10 +130,17 @@ pub enum Kind {
     Recovery,
     /// no input: opens on this OS account alone (unlock at sign-in)
     Os,
+    /// a file's contents (made here, or any file the user picks): carried on a USB stick, say
+    KeyFile,
+    /// Windows Hello's signature (face, fingerprint or Hello PIN; hello.rs)
+    Hello,
+    /// no input: opens the data alone while this PC is on a network that meets the slot's conditions (trustnet.rs)
+    Network,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 4] = [Kind::Password, Kind::Pin, Kind::Recovery, Kind::Os];
+    pub const ALL: [Kind; 7] =
+        [Kind::Password, Kind::Pin, Kind::Recovery, Kind::Os, Kind::KeyFile, Kind::Hello, Kind::Network];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -141,7 +148,15 @@ impl Kind {
             Kind::Pin => "pin",
             Kind::Recovery => "recovery",
             Kind::Os => "os",
+            Kind::KeyFile => "keyfile",
+            Kind::Hello => "hello",
+            Kind::Network => "network",
         }
+    }
+
+    /// opens by itself, with nobody there (only the data: the window and the panel stay locked)
+    pub fn automatic(self) -> bool {
+        matches!(self, Kind::Os | Kind::Network)
     }
 
     pub fn from_name(s: &str) -> Option<Kind> {
@@ -150,7 +165,7 @@ impl Kind {
 
     /// opens the settings on another computer or account too
     pub fn portable(self) -> bool {
-        matches!(self, Kind::Password | Kind::Recovery)
+        matches!(self, Kind::Password | Kind::Recovery | Kind::KeyFile)
     }
 }
 
@@ -160,6 +175,12 @@ pub enum Secret {
     Pin(Zeroizing<String>),
     Recovery(Zeroizing<String>),
     Os,
+    /// the key file's contents
+    KeyFile(Zeroizing<Vec<u8>>),
+    /// Hello's signature
+    Hello(Zeroizing<Vec<u8>>),
+    /// a new trusted network slot's conditions (opening one goes through [`Vault::open_network`])
+    Network(crate::trustnet::Rules),
 }
 
 impl Secret {
@@ -169,10 +190,14 @@ impl Secret {
             Secret::Pin(_) => Kind::Pin,
             Secret::Recovery(_) => Kind::Recovery,
             Secret::Os => Kind::Os,
+            Secret::KeyFile(_) => Kind::KeyFile,
+            Secret::Hello(_) => Kind::Hello,
+            Secret::Network(_) => Kind::Network,
         }
     }
 
-    /// from a kind's name and the text typed ("" for os)
+    /// From a kind's name and what the window sent: the text typed ("" for os), a key file's path, Hello's
+    /// signature in base64, a network's conditions as JSON. None when the kind is unknown or that cannot be read.
     pub fn of(kind: &str, text: &str) -> Option<Secret> {
         let t = Zeroizing::new(text.to_string());
         Some(match Kind::from_name(kind)? {
@@ -180,8 +205,34 @@ impl Secret {
             Kind::Pin => Secret::Pin(t),
             Kind::Recovery => Secret::Recovery(t),
             Kind::Os => Secret::Os,
+            Kind::KeyFile => Secret::KeyFile(read_keyfile(Path::new(text)).ok()?),
+            Kind::Hello => Secret::Hello(Zeroizing::new(unb64(text)?)),
+            Kind::Network => Secret::Network(serde_json::from_str(text).ok()?),
         })
     }
+}
+
+/// the largest key file read (a photo is fine; a film is not)
+pub const KEYFILE_MAX: u64 = 16 * 1024 * 1024;
+/// the smallest (fewer bytes would be guessable)
+pub const KEYFILE_MIN: usize = 16;
+
+/// a key file's contents
+pub fn read_keyfile(path: &Path) -> std::io::Result<Zeroizing<Vec<u8>>> {
+    if std::fs::metadata(path)?.len() > KEYFILE_MAX {
+        return Err(std::io::Error::other("the key file is larger than 16 MiB"));
+    }
+    Ok(Zeroizing::new(std::fs::read(path)?))
+}
+
+/// Make a new key file at `path`: 64 random bytes as text (opens the settings; anyone who has it can).
+pub fn new_keyfile(path: &Path) -> std::io::Result<()> {
+    let bytes: Zeroizing<[u8; 64]> = Zeroizing::new(random());
+    let text = Zeroizing::new(format!(
+        "ProxyDock key file: it opens the app lock. Keep it safe and do not edit it.\n{}\n",
+        b64(&bytes[..])
+    ));
+    write_private(path, text.as_bytes())
 }
 
 /// shortest password allowed (the window also rates its strength)
@@ -192,6 +243,8 @@ pub fn check_new(secret: &Secret) -> Result<(), &'static str> {
     match secret {
         Secret::Password(p) if p.chars().count() < MIN_PASSWORD => Err("password_short"),
         Secret::Pin(p) if !(6..=12).contains(&p.len()) || !p.bytes().all(|b| b.is_ascii_digit()) => Err("pin_digits"),
+        Secret::KeyFile(b) if b.len() < KEYFILE_MIN => Err("keyfile_small"),
+        Secret::Network(r) => r.clean().map(|_| ()),
         _ => Ok(()),
     }
 }
@@ -251,6 +304,10 @@ pub struct Slot {
     /// the admin key (slots that may change settings)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub admin: String,
+    /// a trusted network slot's conditions (trustnet::Rules as JSON); bound into its encryption, so changing them
+    /// in the file breaks the slot
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub net: String,
     #[serde(default)]
     pub created: i64,
 }
@@ -265,7 +322,16 @@ impl Slot {
     }
 
     fn aad(&self, what: &str) -> Vec<u8> {
-        format!("{}|{}|{what}", self.id, self.kind).into_bytes()
+        if self.net.is_empty() {
+            format!("{}|{}|{what}", self.id, self.kind).into_bytes()
+        } else {
+            format!("{}|{}|{what}|{}", self.id, self.kind, self.net).into_bytes()
+        }
+    }
+
+    /// a trusted network slot's conditions
+    pub fn rules(&self) -> Option<crate::trustnet::Rules> {
+        serde_json::from_str(&self.net).ok()
     }
 }
 
@@ -419,8 +485,13 @@ impl Vault {
         if secret.kind() == Kind::Os && self.has(Kind::Os) {
             return Err("already unlocks with the OS account".into());
         }
-        // (with the admin lock off every slot may change settings: it gets the admin key when it is open here)
-        let admin_key = match (admin || !self.admin_separate, &keys.admin) {
+        if secret.kind() == Kind::Hello && self.has(Kind::Hello) {
+            return Err("already unlocks with Windows Hello".into());
+        }
+        // (with the admin lock off every slot may change settings: it gets the admin key when it is open here;
+        // a trusted network never does: it only opens the data)
+        let admin = admin && secret.kind() != Kind::Network;
+        let admin_key = match (admin || (!self.admin_separate && secret.kind() != Kind::Network), &keys.admin) {
             (true, Some(k)) => Some(k),
             (true, None) if self.admin_separate || secret.kind() == Kind::Recovery => {
                 return Err("admin_needed".into());
@@ -437,9 +508,13 @@ impl Vault {
             os: String::new(),
             wrapped: String::new(),
             admin: String::new(),
+            net: String::new(),
             created: now(),
         };
-        if matches!(secret.kind(), Kind::Pin | Kind::Os) {
+        if let Secret::Network(r) = secret {
+            slot.net = serde_json::to_string(&r.clean().map_err(String::from)?).map_err(|e| e.to_string())?;
+        }
+        if matches!(secret.kind(), Kind::Pin | Kind::Os | Kind::Network) {
             let part: Zeroizing<[u8; 32]> = Zeroizing::new(random());
             slot.os = crate::secret::protect(&b64(&part[..])).map_err(|e| e.0)?;
         }
@@ -462,7 +537,7 @@ impl Vault {
             return Err("recovery_kept".into());
         }
         let others: Vec<&Slot> = self.slots.iter().filter(|s| s.id != id && s.kind() != Some(Kind::Recovery)).collect();
-        if !others.iter().any(|s| s.kind() != Some(Kind::Os)) {
+        if !others.iter().any(|s| s.kind().is_some_and(|k| !k.automatic())) {
             return Err("last_way".into());
         }
         if self.admin_separate && !others.iter().any(|s| s.is_admin()) {
@@ -547,8 +622,21 @@ impl Vault {
 
     /// Try to open the keys with `secret` (no file is touched; see [`attempt`]).
     pub fn open(&self, secret: &Secret) -> Result<Keys, UnlockError> {
+        if secret.kind() == Kind::Network {
+            return Err(UnlockError::NoSlot);
+        }
+        self.open_slots(secret, |_| true)
+    }
+
+    /// Open the data with a trusted network slot whose conditions the networks now meet (never the admin key).
+    pub fn open_network(&self, now: &crate::trustnet::Facts) -> Result<Keys, UnlockError> {
+        let secret = Secret::Network(Default::default());
+        self.open_slots(&secret, |s| s.rules().is_some_and(|r| r.matches(now)))
+    }
+
+    fn open_slots(&self, secret: &Secret, take: impl Fn(&Slot) -> bool) -> Result<Keys, UnlockError> {
         let mut any = false;
-        for s in self.slots.iter().filter(|s| s.kind() == Some(secret.kind())) {
+        for s in self.slots.iter().filter(|s| s.kind() == Some(secret.kind()) && take(s)) {
             any = true;
             let Some(kek) = derive(s, secret) else { continue };
             let Some(data) = open_bytes(&kek, &s.wrapped, &s.aad("data")) else { continue };
@@ -591,6 +679,12 @@ fn derive(slot: &Slot, secret: &Secret) -> Option<Key> {
         }
         Secret::Recovery(phrase) => Some(hkdf(&recovery_entropy(phrase)?, &salt, "recovery")),
         Secret::Os => Some(hkdf(&os_part()?, &salt, "os")),
+        Secret::KeyFile(bytes) => {
+            let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
+            Some(hkdf(digest.as_ref(), &salt, "keyfile"))
+        }
+        Secret::Hello(sig) => Some(hkdf(sig, &salt, "hello")),
+        Secret::Network(_) => Some(hkdf(&os_part()?, &salt, "network")),
     }
 }
 
@@ -769,6 +863,77 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn key_file_hello_and_trusted_network() {
+        use crate::trustnet::{Facts, Rules};
+        let dir = temp("ways2");
+        let (mut v, keys, _) = Vault::create(&pw("correct horse"), 12, Policy::default()).unwrap();
+        // a key file made here, and any other file
+        let made = dir.join("proxydock.key");
+        new_keyfile(&made).unwrap();
+        let file = Secret::of("keyfile", &made.display().to_string()).expect("readable");
+        v.add(&keys, &file, "", true).unwrap();
+        assert_eq!(v.open(&Secret::of("keyfile", &made.display().to_string()).unwrap()).unwrap().data, keys.data);
+        std::fs::write(dir.join("other.bin"), b"0123456789abcdef-something else").unwrap();
+        let other = Secret::of("keyfile", &dir.join("other.bin").display().to_string()).unwrap();
+        assert_eq!(v.open(&other).err(), Some(UnlockError::Wrong { left: None }), "another file");
+        std::fs::write(dir.join("tiny"), b"short").unwrap();
+        let tiny = Secret::of("keyfile", &dir.join("tiny").display().to_string()).unwrap();
+        assert_eq!(v.add(&keys, &tiny, "", true).err().as_deref(), Some("keyfile_small"));
+        assert!(Secret::of("keyfile", &dir.join("missing").display().to_string()).is_none());
+        assert!(Kind::KeyFile.portable());
+
+        // Hello: the signature (the same every time) is the key
+        let sig = b64(&[7u8; 256]);
+        v.add(&keys, &Secret::of("hello", &sig).unwrap(), "", true).unwrap();
+        assert!(v.open(&Secret::of("hello", &sig).unwrap()).unwrap().admin.is_some());
+        assert!(v.open(&Secret::of("hello", &b64(&[8u8; 256])).unwrap()).is_err());
+        assert_eq!(
+            v.add(&keys, &Secret::of("hello", &sig).unwrap(), "", true).err().as_deref(),
+            Some("already unlocks with Windows Hello")
+        );
+
+        // a trusted network: opens the data (never the admin key) only on a network that meets every condition
+        let office = Facts {
+            ips: vec!["10.1.20.33".parse().unwrap()],
+            gateways: vec![("10.1.0.1".into(), "00:0a:c8:ff:da:90".into())],
+            ssids: vec![],
+            suffixes: vec!["corp.example".into()],
+        };
+        let rules =
+            Rules { gateway_mac: "00-0A-C8-FF-DA-90".into(), dns_suffix: "corp.example".into(), ..Default::default() };
+        let id = v.add(&keys, &Secret::Network(rules), "", true).unwrap();
+        let slot = v.slots.iter().find(|s| s.id == id).unwrap();
+        assert!(!slot.is_admin() && slot.rules().unwrap().gateway_mac == "00:0a:c8:ff:da:90");
+        let opened = v.open_network(&office).unwrap();
+        assert_eq!(opened.data, keys.data);
+        assert!(opened.admin.is_none());
+        let mut home = office.clone();
+        home.gateways[0].1 = "11:22:33:44:55:66".into();
+        assert_eq!(v.open_network(&home).err(), Some(UnlockError::NoSlot));
+        assert_eq!(v.open(&Secret::Network(Default::default())).err(), Some(UnlockError::NoSlot), "never by hand");
+        assert_eq!(v.add(&keys, &Secret::Network(Rules::default()), "", true).err().as_deref(), Some("net_empty"));
+        // conditions changed in the file: the slot no longer opens even on a network that meets them
+        let mut forged = v.clone();
+        forged.slots.iter_mut().find(|s| s.id == id).unwrap().net =
+            serde_json::to_string(&Rules { ip_range: "0.0.0.0/0".into(), ..Default::default() }).unwrap();
+        assert!(forged.open_network(&home).is_err());
+        // automatic ways are not ways a person can use: the password cannot go while only they would be left
+        let mut few = v.clone();
+        let removable: Vec<String> = few
+            .slots
+            .iter()
+            .filter(|s| matches!(s.kind(), Some(Kind::KeyFile | Kind::Hello)))
+            .map(|s| s.id.clone())
+            .collect();
+        for r in removable {
+            few.remove(&keys, &r).unwrap();
+        }
+        let password = few.slots.iter().find(|s| s.kind() == Some(Kind::Password)).unwrap().id.clone();
+        assert_eq!(few.remove(&keys, &password).err().as_deref(), Some("last_way"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

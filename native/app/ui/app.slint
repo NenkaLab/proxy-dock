@@ -238,6 +238,18 @@ export global AppLock {
     in property <[string]> word-choices;
     in property <[string]> setup-kinds;
     in property <[string]> add-kinds;
+    // the kinds' names in the order of add-kinds (password, pin, os, keyfile, hello where Hello is set up, network)
+    in property <[string]> add-kind-names;
+    // the key file a lock form opens with (picked with Choose...)
+    in-out property <string> keyfile-path;
+    // waiting for Windows Hello
+    in property <bool> busy;
+    // a trusted network's conditions, and the networks now ("" = not looked yet)
+    in-out property <string> net-mac;
+    in-out property <string> net-range;
+    in-out property <string> net-ssid;
+    in-out property <string> net-dns;
+    in property <string> net-now;
     // texts
     in property <string> t-cat: "App lock and security";
     in property <string> t-locked: "ProxyDock is locked";
@@ -290,11 +302,30 @@ export global AppLock {
     in property <string> t-phrase-check;
     in property <string> t-phrase-done: "Done";
     in property <string> t-admin-badge: "Admin";
+    in property <string> t-keyfile: "Key file";
+    in property <string> t-choose: "Choose...";
+    in property <string> t-keyfile-make: "Make a key file...";
+    in property <string> t-keyfile-use: "Use a file...";
+    in property <string> t-hello-use: "Use Windows Hello";
+    in property <string> t-hello-wait;
+    in property <string> t-net-mac: "Gateway MAC";
+    in property <string> t-net-range: "IP range";
+    in property <string> t-net-ssid: "Wi-Fi name";
+    in property <string> t-net-dns: "DNS suffix";
+    in property <string> t-net-look: "Use this network";
+    in property <string> t-net-desc;
     callback unlock(string, string);
     callback confirm-cancel();
     callback setup(int, string, string, int);
     callback lock-now();
-    callback add(int, string);
+    // (the kind's name, what was typed)
+    callback add(string, string);
+    // a key file way: made new (true) or any file picked (false); the lock form's Choose...
+    callback keyfile-add(bool);
+    callback keyfile-choose();
+    // the trusted network form: fill it from the networks now, add it
+    callback net-look();
+    callback net-add();
     callback remove(string);
     callback renew(int);
     callback set-policy();
@@ -8699,7 +8730,8 @@ component LockForm inherits VerticalLayout {
         current <=> root.pick;
         picked => { root.secret = ""; AppLock.error = ""; }
     }
-    field := AppLineEdit {
+    // (Windows Hello asks for itself; a key file is picked)
+    if root.kind != "hello" && root.kind != "keyfile": AppLineEdit {
         label: root.titles.length > 0 ? root.titles[Math.min(root.pick, root.titles.length - 1)] : "";
         placeholder-text: self.label;
         input-type: root.kind == "recovery" ? InputType.text : InputType.password;
@@ -8713,6 +8745,28 @@ component LockForm inherits VerticalLayout {
             }
         }
     }
+    if root.kind == "keyfile": HorizontalLayout {
+        spacing: 8px;
+        AppLineEdit {
+            label: AppLock.t-keyfile;
+            placeholder-text: self.label;
+            text <=> AppLock.keyfile-path;
+            enabled: AppLock.wait == 0;
+            edited => { AppLock.error = ""; }
+        }
+        AppButton {
+            text: AppLock.t-choose;
+            icon: @image-url("icons/folder_open.svg");
+            enabled: AppLock.wait == 0;
+            clicked => { AppLock.keyfile-choose(); }
+        }
+    }
+    if root.kind == "hello" && AppLock.busy: Text {
+        text: AppLock.t-hello-wait;
+        font-size: Type.body-medium;
+        color: M3.on-surface-variant;
+        wrap: word-wrap;
+    }
     if AppLock.error != "": Text {
         text: AppLock.error;
         font-size: Type.body-medium;
@@ -8724,12 +8778,13 @@ component LockForm inherits VerticalLayout {
         spacing: 8px;
         @children
         AppButton {
-            text: root.button;
+            text: root.kind == "hello" ? AppLock.t-hello-use : root.button;
             primary: !root.danger;
             danger: root.danger;
-            enabled: root.secret != "" && AppLock.wait == 0;
+            enabled: AppLock.wait == 0 && !AppLock.busy
+                && (root.kind == "hello" || (root.kind == "keyfile" ? AppLock.keyfile-path != "" : root.secret != ""));
             clicked => {
-                root.submit(root.kind, root.secret);
+                root.submit(root.kind, root.kind == "keyfile" ? AppLock.keyfile-path : root.secret);
                 root.secret = "";
             }
         }
@@ -8883,6 +8938,7 @@ component LockDialogs inherits Rectangle {
 // Settings > App lock and security
 component SettingsLock inherits VerticalLayout {
     spacing: 24px;
+    property <string> add-name: AppLock.add-kind-names.length > AppLock.add-kind ? AppLock.add-kind-names[AppLock.add-kind] : "password";
     if !AppLock.enabled: SettingsSection {
         title: AppLock.t-setup-title;
         SettingField {
@@ -8992,23 +9048,103 @@ component SettingsLock inherits VerticalLayout {
                     width: 200px;
                     model: AppLock.add-kinds;
                     current-index <=> AppLock.add-kind;
-                    selected => { AppLock.add-secret = ""; AppLock.error = ""; }
+                    selected => {
+                        AppLock.add-secret = "";
+                        AppLock.error = "";
+                        if AppLock.add-kind-names[AppLock.add-kind] == "network" && AppLock.net-now == "" {
+                            AppLock.net-look();
+                        }
+                    }
                 }
-                // (the OS account needs nothing typed)
-                if AppLock.add-kind < 2: AppLineEdit {
+                // (a password or PIN is typed; the OS account and Windows Hello need nothing; a key file is a file)
+                if root.add-name == "password" || root.add-name == "pin": AppLineEdit {
                     label: AppLock.t-secret;
                     placeholder-text: self.label;
                     input-type: InputType.password;
                     text <=> AppLock.add-secret;
                     edited => { AppLock.error = ""; }
                 }
-                AppButton {
-                    text: AppLock.t-add;
+                if root.add-name == "keyfile": AppButton {
+                    text: AppLock.t-keyfile-make;
                     icon: @image-url("icons/add.svg");
-                    enabled: AppLock.add-kind >= 2 || AppLock.add-secret != "";
+                    clicked => { AppLock.keyfile-add(true); }
+                }
+                if root.add-name == "keyfile": AppButton {
+                    text: AppLock.t-keyfile-use;
+                    icon: @image-url("icons/folder_open.svg");
+                    clicked => { AppLock.keyfile-add(false); }
+                }
+                if root.add-name != "keyfile" && root.add-name != "network": AppButton {
+                    text: root.add-name == "hello" ? AppLock.t-hello-use : AppLock.t-add;
+                    icon: @image-url("icons/add.svg");
+                    enabled: !AppLock.busy && (root.add-name == "os" || root.add-name == "hello" || AppLock.add-secret != "");
                     clicked => {
-                        AppLock.add(AppLock.add-kind, AppLock.add-secret);
+                        AppLock.add(root.add-name, AppLock.add-secret);
                         AppLock.add-secret = "";
+                    }
+                }
+            }
+            if root.add-name == "hello" && AppLock.busy: Text {
+                text: AppLock.t-hello-wait;
+                font-size: Type.body-medium;
+                color: M3.on-surface-variant;
+                wrap: word-wrap;
+            }
+            // a trusted network: the conditions (every one given must hold), filled from the network now
+            if root.add-name == "network": VerticalLayout {
+                spacing: 12px;
+                Text {
+                    text: AppLock.t-net-desc;
+                    font-size: Type.body-medium;
+                    color: M3.on-surface-variant;
+                    wrap: word-wrap;
+                }
+                if AppLock.net-now != "": Text {
+                    text: AppLock.net-now;
+                    font-size: Type.body-medium;
+                    color: M3.on-surface;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: AppLock.t-net-mac; font-size: Type.label-medium; color: M3.on-surface-variant; }
+                        AppLineEdit { label: AppLock.t-net-mac; placeholder-text: "00:11:22:33:44:55"; text <=> AppLock.net-mac; edited => { AppLock.error = ""; } }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: AppLock.t-net-range; font-size: Type.label-medium; color: M3.on-surface-variant; }
+                        AppLineEdit { label: AppLock.t-net-range; placeholder-text: "192.168.0.0/24"; text <=> AppLock.net-range; edited => { AppLock.error = ""; } }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: AppLock.t-net-ssid; font-size: Type.label-medium; color: M3.on-surface-variant; }
+                        AppLineEdit { label: AppLock.t-net-ssid; placeholder-text: AppLock.t-net-ssid; text <=> AppLock.net-ssid; edited => { AppLock.error = ""; } }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: AppLock.t-net-dns; font-size: Type.label-medium; color: M3.on-surface-variant; }
+                        AppLineEdit { label: AppLock.t-net-dns; placeholder-text: "corp.example.com"; text <=> AppLock.net-dns; edited => { AppLock.error = ""; } }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    AppButton {
+                        text: AppLock.t-net-look;
+                        icon: @image-url("icons/network_check.svg");
+                        clicked => { AppLock.net-look(); }
+                    }
+                    AppButton {
+                        text: AppLock.t-add;
+                        icon: @image-url("icons/add.svg");
+                        primary: true;
+                        enabled: AppLock.net-mac != "" || AppLock.net-range != "" || AppLock.net-ssid != "" || AppLock.net-dns != "";
+                        clicked => { AppLock.net-add(); }
                     }
                 }
             }

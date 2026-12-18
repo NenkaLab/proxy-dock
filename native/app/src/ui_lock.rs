@@ -16,6 +16,8 @@ thread_local! {
     static WAIT_TIMER: slint::Timer = slint::Timer::default();
     /// the lock as the core last told it
     static STATE: std::cell::RefCell<Value> = const { std::cell::RefCell::new(Value::Null) };
+    /// Windows Hello is set up here (asked once, off the UI thread)
+    static HELLO_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub fn kind_title(kind: &str) -> String {
@@ -23,8 +25,25 @@ pub fn kind_title(kind: &str) -> String {
         "password" => "Password",
         "pin" => "PIN",
         "recovery" => "Recovery phrase",
+        "keyfile" => "Key file",
+        "hello" => "Windows Hello",
+        "network" => "Trusted network",
         _ => "This OS account",
     })
+}
+
+/// the kinds the Add a way list offers (Windows Hello where it is set up), by name and as shown
+fn add_kinds(app: &App) {
+    let mut names = vec!["password", "pin", "os", "keyfile"];
+    if HELLO_OK.with(|h| h.get()) {
+        names.push("hello");
+    }
+    names.push("network");
+    let titles: Vec<String> =
+        names.iter().map(|k| if *k == "pin" { tr("PIN (6-12 digits)") } else { kind_title(k) }).collect();
+    let l = app.global::<AppLock>();
+    l.set_add_kinds(strings(&titles));
+    l.set_add_kind_names(strings(&names.iter().map(|s| s.to_string()).collect::<Vec<_>>()));
 }
 
 fn strings(v: &[String]) -> ModelRc<SharedString> {
@@ -111,6 +130,17 @@ pub fn error_text(code: &str, wait: i64, left: Option<u64>) -> String {
         "mismatch" => tr("The two entries are not the same"),
         "phrase_wrong" => tr("Those words do not match the phrase"),
         "file" => tr("The lock file could not be read"),
+        "keyfile_read" => tr("The key file could not be read"),
+        "keyfile_write" => tr("The key file could not be saved there"),
+        "keyfile_small" => tr("That file is too small to be a key file (16 bytes at least)"),
+        "hello_unavailable" => tr("Windows Hello is not set up on this PC"),
+        "hello_cancelled" => tr("Windows Hello was cancelled"),
+        "hello_failed" => tr("Windows Hello did not work"),
+        "already unlocks with Windows Hello" => tr("Windows Hello is already a way to unlock"),
+        "net_empty" => tr("Give at least one condition"),
+        "net_mac" => tr("That is not a MAC address (like 00:11:22:33:44:55)"),
+        "net_range" => tr("That is not an IP range (like 192.168.0.0/24)"),
+        "bad_input" => tr("That cannot be used"),
         other => other.to_string(),
     }
 }
@@ -142,8 +172,20 @@ pub fn labels(app: &App) {
     l.set_t_remove(t("Remove"));
     l.set_t_add(t("Add a way"));
     l.set_t_add_desc(t(
-        "A password or PIN opens it on this PC; \"This OS account\" opens it without typing (for unlocking at sign-in)",
+        "A password, PIN, key file or Windows Hello opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks",
     ));
+    l.set_t_keyfile(t("Key file"));
+    l.set_t_choose(t("Choose..."));
+    l.set_t_keyfile_make(t("Make a key file..."));
+    l.set_t_keyfile_use(t("Use a file..."));
+    l.set_t_hello_use(t("Use Windows Hello"));
+    l.set_t_hello_wait(t("Waiting for Windows Hello..."));
+    l.set_t_net_mac(t("Gateway MAC"));
+    l.set_t_net_range(t("IP range"));
+    l.set_t_net_ssid(t("Wi-Fi name"));
+    l.set_t_net_dns(t("DNS suffix"));
+    l.set_t_net_look(t("Use this network"));
+    l.set_t_net_desc(t("Opens the data by itself while this PC is on a network that meets every condition given (an office, say). Anyone on that network can fake these, so use it where a locked window is enough"));
     l.set_t_renew(t("Make a new phrase"));
     l.set_t_policy(t("When to lock"));
     l.set_t_on_open(t("Lock when the window opens"));
@@ -198,7 +240,7 @@ pub fn labels(app: &App) {
         &WORDS.iter().map(|&n| tr("{n} words").replace("{n}", &n.to_string())).collect::<Vec<_>>(),
     ));
     l.set_setup_kinds(strings(&[tr("Password"), tr("PIN (6-12 digits)")]));
-    l.set_add_kinds(strings(&[tr("Password"), tr("PIN (6-12 digits)"), kind_title("os")]));
+    add_kinds(app);
     // (the names of the kinds follow the language)
     STATE.with(|s| {
         let v = s.borrow().clone();
@@ -237,8 +279,12 @@ pub fn show(app: &App, v: &Value) {
             let title = if label.is_empty() { kind_title(kind) } else { format!("{} · {label}", kind_title(kind)) };
             let when = date_of(s["created"].as_i64().unwrap_or(0));
             let mut desc = tr("Added {when}").replace("{when}", &when);
-            if matches!(kind, "pin" | "os") {
+            if matches!(kind, "pin" | "os" | "hello") {
                 desc = format!("{desc} · {}", tr("this PC and account only"));
+            }
+            let net = s["net"].as_str().unwrap_or("");
+            if !net.is_empty() {
+                desc = format!("{desc} · {net}");
             }
             LockSlot {
                 id: s["id"].as_str().unwrap_or("").into(),
@@ -322,6 +368,28 @@ pub fn event(app: &App, v: &Value) {
             let code = v["code"].as_str().unwrap_or("");
             l.set_error(error_text(code, v["wait"].as_i64().unwrap_or(0), v["left"].as_u64()).into());
         }
+        // the networks now: the trusted network form starts from them
+        "lock_net" => {
+            let g = &v["suggest"];
+            let t = |k: &str| SharedString::from(g[k].as_str().unwrap_or(""));
+            l.set_net_mac(t("gateway_mac"));
+            l.set_net_range(t("ip_range"));
+            l.set_net_ssid(t("ssid"));
+            l.set_net_dns(t("dns_suffix"));
+            let f = &v["facts"];
+            let list = |k: &str| -> Vec<String> {
+                f[k].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect()
+            };
+            let mut parts = list("ips");
+            for g in f["gateways"].as_array().into_iter().flatten() {
+                let (ip, mac) = (g[0].as_str().unwrap_or(""), g[1].as_str().unwrap_or(""));
+                parts.push(if mac.is_empty() { ip.to_string() } else { format!("{ip} ({mac})") });
+            }
+            parts.extend(list("ssids"));
+            parts.extend(list("suffixes"));
+            let now = if parts.is_empty() { tr("no network") } else { parts.join(" · ") };
+            l.set_net_now(tr("Now: {net}").replace("{net}", &now).into());
+        }
         "lock_phrase" => {
             let words: Vec<String> = v["phrase"].as_str().unwrap_or("").split(' ').map(String::from).collect();
             if words.len() < 2 {
@@ -356,16 +424,58 @@ pub fn event(app: &App, v: &Value) {
 }
 
 /// what the buttons send
-pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + 'static) {
+/// Windows Hello's approval, then `make(signature in base64)` sent to the core (on a thread: the Hello prompt
+/// blocks); a refusal is shown in the window
+fn with_hello(app: &App, send: impl Fn(Value) + Send + 'static, make: impl FnOnce(String) -> Value + Send + 'static) {
     let l = app.global::<AppLock>();
+    l.set_busy(true);
+    l.set_error(SharedString::new());
+    let weak = app.as_weak();
+    std::thread::spawn(move || {
+        let code = match proxydock_core::hello::sign_text() {
+            Ok(sig) => {
+                send(make(sig.to_string()));
+                None
+            }
+            Err(e) => Some(e.code()),
+        };
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            let l = app.global::<AppLock>();
+            l.set_busy(false);
+            if let Some(c) = code {
+                l.set_error(error_text(c, 0, None).into());
+            }
+        });
+    });
+}
+
+/// what a lock form sends: Windows Hello asks first
+fn submit(app: &App, send: &(impl Fn(Value) + Clone + Send + 'static), cmd: &'static str, kind: &str, text: &str) {
+    if kind == "hello" {
+        with_hello(app, send.clone(), move |sig| json!({"cmd": cmd, "kind": "hello", "text": sig}));
+    } else {
+        send(json!({"cmd": cmd, "kind": kind, "text": text}));
+    }
+}
+
+pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
+    let l = app.global::<AppLock>();
+    // (whether Windows Hello is set up: asked once, it takes a moment)
+    let weak = app.as_weak();
+    std::thread::spawn(move || {
+        let ok = proxydock_core::hello::available();
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            HELLO_OK.with(|h| h.set(ok));
+            add_kinds(&app);
+        });
+    });
     let s = send.clone();
     let weak = app.as_weak();
     l.on_unlock(move |kind, text| {
-        if let Some(app) = weak.upgrade() {
-            // (a confirmation closes when the core answers with the lock open; a refusal reopens it)
-            app.global::<AppLock>().set_confirm_open(false);
-        }
-        s(json!({"cmd": "lock_unlock", "kind": kind.as_str(), "text": text.as_str()}));
+        let Some(app) = weak.upgrade() else { return };
+        // (a confirmation closes when the core answers with the lock open; a refusal reopens it)
+        app.global::<AppLock>().set_confirm_open(false);
+        submit(&app, &s, "lock_unlock", &kind, &text);
     });
     let s = send.clone();
     l.on_confirm_cancel(move || s(json!({"cmd": "lock_cancel"})));
@@ -384,9 +494,58 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + 'static) {
         s(json!({"cmd": "lock_setup", "kind": kind, "text": text.as_str(), "words": words}));
     });
     let s = send.clone();
+    let weak = app.as_weak();
     l.on_add(move |kind, text| {
-        let kind = ["password", "pin", "os"].get(kind as usize).copied().unwrap_or("password");
-        s(json!({"cmd": "lock_add", "kind": kind, "text": text.as_str()}));
+        let Some(app) = weak.upgrade() else { return };
+        submit(&app, &s, "lock_add", &kind, &text);
+    });
+    let s = send.clone();
+    let weak = app.as_weak();
+    l.on_keyfile_add(move |make| {
+        let Some(app) = weak.upgrade() else { return };
+        let owner = owner_hwnd(&app);
+        let s = s.clone();
+        let filter = tr("Key files (*.key);;All files (*)");
+        std::thread::spawn(move || {
+            let path = if make {
+                proxydock::filedlg::save(owner, &tr("Make a key file..."), &filter, "ProxyDock.key")
+            } else {
+                proxydock::filedlg::open(owner, &tr("Use a file..."), &filter)
+            };
+            if let Some(p) = path {
+                s(json!({"cmd": "lock_add", "kind": "keyfile", "text": p.display().to_string(), "make": make}));
+            }
+        });
+    });
+    let weak = app.as_weak();
+    l.on_keyfile_choose(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let owner = owner_hwnd(&app);
+        let weak = app.as_weak();
+        let filter = tr("Key files (*.key);;All files (*)");
+        std::thread::spawn(move || {
+            let Some(p) = proxydock::filedlg::open(owner, &tr("Key file"), &filter) else { return };
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                let l = app.global::<AppLock>();
+                l.set_keyfile_path(p.display().to_string().into());
+                l.set_error(SharedString::new());
+            });
+        });
+    });
+    let s = send.clone();
+    l.on_net_look(move || s(json!({"cmd": "lock_net_look"})));
+    let s = send.clone();
+    let weak = app.as_weak();
+    l.on_net_add(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let l = app.global::<AppLock>();
+        let rules = json!({
+            "gateway_mac": l.get_net_mac().as_str(),
+            "ip_range": l.get_net_range().as_str(),
+            "ssid": l.get_net_ssid().as_str(),
+            "dns_suffix": l.get_net_dns().as_str(),
+        });
+        s(json!({"cmd": "lock_add", "kind": "network", "text": rules.to_string()}));
     });
     let s = send.clone();
     l.on_remove(move |id| s(json!({"cmd": "lock_remove", "id": id.as_str()})));
@@ -429,7 +588,11 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + 'static) {
         s(json!({"cmd": "lock_admin", "on": on, "kind": "password", "text": text.as_str()}));
     });
     let s = send.clone();
-    l.on_disable(move |kind, text| s(json!({"cmd": "lock_disable", "kind": kind.as_str(), "text": text.as_str()})));
+    let weak = app.as_weak();
+    l.on_disable(move |kind, text| {
+        let Some(app) = weak.upgrade() else { return };
+        submit(&app, &s, "lock_disable", &kind, &text);
+    });
     let weak = app.as_weak();
     l.on_phrase_check(move |a, b| {
         let Some(app) = weak.upgrade() else { return };

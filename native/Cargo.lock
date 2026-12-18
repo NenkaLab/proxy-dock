@@ -4577,6 +4577,7 @@ dependencies = [
  "tokio-rustls",
  "ureq",
  "webpki-roots",
+ "windows 0.62.2",
  "windows-sys 0.61.2",
  "x25519-dalek",
  "x509-parser",
