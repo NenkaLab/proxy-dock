@@ -2226,5 +2226,22 @@
  "Windows Hello did not work": "Windows Hello n'a pas fonctionné",
  "Windows Hello is already a way to unlock": "Windows Hello est déjà un moyen de déverrouiller",
  "Windows Hello is not set up on this PC": "Windows Hello n'est pas configuré sur ce PC",
- "Windows Hello was cancelled": "Windows Hello a été annulé"
+ "Windows Hello was cancelled": "Windows Hello a été annulé",
+ "After the password, PIN or another way, a 6-digit code from an authenticator app on your phone is asked too. The recovery phrase opens without it": "Après le mot de passe, le code PIN ou un autre moyen, un code à 6 chiffres d'une application d'authentification sur votre téléphone est aussi demandé. La phrase de récupération ouvre sans lui",
+ "Ask for it": "Quand le demander",
+ "At every unlock": "À chaque déverrouillage",
+ "Check": "Vérifier",
+ "Code": "Code",
+ "Copied to the clipboard": "Copié dans le presse-papiers",
+ "Only to confirm changes": "Seulement pour confirmer les changements",
+ "Or type this key into the app by hand": "Ou saisissez cette clé dans l'application à la main",
+ "Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...), then type the code it shows": "Scannez ceci avec une application d'authentification (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...), puis saisissez le code affiché",
+ "Set up": "Configurer",
+ "That code is not right: check the phone's clock and try the next one": "Ce code n'est pas bon : vérifiez l'horloge du téléphone et essayez le suivant",
+ "The two-step code cannot be checked: open with the recovery phrase": "Le code en deux étapes ne peut pas être vérifié : ouvrez avec la phrase de récupération",
+ "Turn on": "Activer",
+ "Two-step code": "Code en deux étapes",
+ "Two-step code turned off": "Code en deux étapes désactivé",
+ "Two-step code turned on": "Code en deux étapes activé",
+ "Type the 6-digit code from your authenticator app": "Saisissez le code à 6 chiffres de votre application d'authentification"
 }

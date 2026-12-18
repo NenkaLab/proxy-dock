@@ -2226,5 +2226,22 @@
  "Windows Hello did not work": "Windows Hello が動作しませんでした",
  "Windows Hello is already a way to unlock": "Windows Hello はすでにロック解除の方法にあります",
  "Windows Hello is not set up on this PC": "この PC では Windows Hello が設定されていません",
- "Windows Hello was cancelled": "Windows Hello がキャンセルされました"
+ "Windows Hello was cancelled": "Windows Hello がキャンセルされました",
+ "After the password, PIN or another way, a 6-digit code from an authenticator app on your phone is asked too. The recovery phrase opens without it": "パスワードや PIN などで開いた後、スマートフォンの認証アプリの 6 桁のコードも求めます。回復フレーズではコードなしで開きます",
+ "Ask for it": "求めるタイミング",
+ "At every unlock": "ロック解除のたびに",
+ "Check": "確認",
+ "Code": "コード",
+ "Copied to the clipboard": "クリップボードにコピーしました",
+ "Only to confirm changes": "変更を確認するときだけ",
+ "Or type this key into the app by hand": "またはこのキーをアプリに手入力してください",
+ "Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...), then type the code it shows": "認証アプリ (Google Authenticator、Microsoft Authenticator、1Password、Aegis など) でスキャンし、表示されたコードを入力してください",
+ "Set up": "設定",
+ "That code is not right: check the phone's clock and try the next one": "コードが正しくありません: スマートフォンの時計を確認し、次のコードでお試しください",
+ "The two-step code cannot be checked: open with the recovery phrase": "2 段階コードを確認できません: 回復フレーズで開いてください",
+ "Turn on": "オンにする",
+ "Two-step code": "2 段階コード",
+ "Two-step code turned off": "2 段階コードをオフにしました",
+ "Two-step code turned on": "2 段階コードをオンにしました",
+ "Type the 6-digit code from your authenticator app": "認証アプリの 6 桁のコードを入力してください"
 }

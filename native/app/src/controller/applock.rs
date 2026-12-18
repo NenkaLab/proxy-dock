@@ -95,12 +95,27 @@ pub(super) struct LockState {
     /// a trusted network slot is looked for (off this thread) and when to look again while the data is locked
     net_busy: bool,
     next_net: Option<Instant>,
+    /// a way was right and the second step's code is asked: whose, the keys it opened, what then
+    otp_wait: Option<OtpWait>,
+    /// a TOTP secret shown as a QR code, until its first code turns the second step on
+    otp_draft: Option<proxydock_core::totp::SecretBytes>,
+}
+
+/// what waits for the second step's code
+pub(super) struct OtpWait {
+    n: u64,
+    keys: Keys,
+    /// the lock is being turned off (not opened)
+    disable: bool,
 }
 
 impl LockState {
     /// a window went away: its waiting command with it
     pub fn forget(&mut self, n: u64) {
         self.pending.remove(&n);
+        if self.otp_wait.as_ref().is_some_and(|w| w.n == n) {
+            self.otp_wait = None;
+        }
     }
 
     fn grace(&self) -> bool {
@@ -216,8 +231,12 @@ impl Controller {
         let dir = self.lock_dir();
         let Ok(mut v) = Vault::load(&dir) else { return };
         v.policy = Policy::default();
-        // (a slot without the admin key means the admin lock was on)
-        v.admin_separate = v.admin_separate || v.slots.iter().any(|s| !s.is_admin());
+        // (a second step's secret there: asked at every unlock)
+        if !v.otp.is_empty() {
+            v.policy.otp = "unlock".into();
+        }
+        // (a slot without the admin key means the admin lock was on; a trusted network never has it)
+        v.admin_separate = v.admin_separate || v.slots.iter().any(|s| !s.is_admin() && s.kind() != Some(Kind::Network));
         v.sign(keys);
         let _ = v.save(&dir);
         self.lock.policy = v.policy.clone();
@@ -281,6 +300,8 @@ impl Controller {
         self.lock.grace_until = None;
         self.lock.admin_keys = None;
         self.lock.pending.clear();
+        self.lock.otp_wait = None;
+        self.lock.otp_draft = None;
         self.app_log(Level::Info, &tr("ProxyDock locked ({why})").replace("{why}", why));
         self.lock_broadcast();
     }
@@ -525,6 +546,47 @@ impl Controller {
             "lock_now" => self.lock_now(&tr("by the user")),
             "lock_cancel" => {
                 self.lock.pending.remove(&n);
+                if self.lock.otp_wait.as_ref().is_some_and(|w| w.n == n) {
+                    self.lock.otp_wait = None;
+                }
+            }
+            // the second step's code
+            "lock_otp" => {
+                let Some(wait) = self.lock.otp_wait.take_if(|w| w.n == n) else { return };
+                let paths = self.wipe_paths();
+                let r = lock::otp_attempt(&dir, &wait.keys, text, lock::now(), || {
+                    for p in &paths {
+                        let _ = if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
+                    }
+                });
+                match r {
+                    Ok(()) if wait.disable => self.lock_turn_off(n, wait.keys),
+                    Ok(()) => self.lock_unlocked(n, wait.keys),
+                    Err(UnlockError::Wiped) => self.lock_wiped(n),
+                    Err(UnlockError::NoSlot) => {
+                        let msg = json!({"ev": "lock_error", "code": "otp_missing", "wait": 0, "left": null, "lock": self.lock_json()});
+                        self.send_to(n, &msg);
+                    }
+                    Err(e) => {
+                        self.lock.otp_wait = Some(wait);
+                        self.lock_error(n, e);
+                        self.send_to(n, &json!({"ev": "lock_otp", "lock": self.lock_json()}));
+                    }
+                }
+            }
+            // a new TOTP secret for the authenticator app (on once its first code is right)
+            "lock_otp_new" => {
+                if !self.lock.enabled || self.ui_locked() || !self.lock.may_change {
+                    return;
+                }
+                let secret = proxydock_core::totp::new_secret();
+                let account = std::env::var("COMPUTERNAME")
+                    .or_else(|_| std::env::var("HOSTNAME"))
+                    .unwrap_or_else(|_| "ProxyDock".into());
+                let uri = proxydock_core::totp::uri(&secret, &account);
+                let text = proxydock_core::totp::base32(&secret);
+                self.lock.otp_draft = Some(secret);
+                self.send_to(n, &json!({"ev": "lock_otp_new", "uri": uri, "secret": text}));
             }
             // a way given on the lock screen or to confirm a change
             "lock_unlock" => {
@@ -540,44 +602,16 @@ impl Controller {
                 });
                 match r {
                     Ok(keys) => {
-                        let Ok(vault) = Vault::load(&dir) else { return };
-                        let was_open = self.lock.data_open;
-                        self.lock_opened(keys, &vault, true);
-                        self.app_log(Level::Info, &tr("ProxyDock unlocked"));
-                        if !was_open {
-                            // the settings for the first time: read, the cards start, the windows start over
-                            self.load();
-                            self.apply_subserve();
-                            self.apply_webui();
-                            self.resend_hello();
-                        }
-                        self.lock_broadcast();
-                        if let Some(p) = self.lock.pending.remove(&n) {
-                            if self.lock.may_change {
-                                self.lock.pass_once = true;
-                                self.on_command(n, &p);
-                                self.lock.pass_once = false;
-                            } else {
-                                self.send_to(
-                                    n,
-                                    &json!({"ev": "lock_confirm", "admin": true, "lock": self.lock_json()}),
-                                );
-                                // (why it is asked again)
-                                let msg = json!({"ev": "lock_error", "code": "admin_needed", "wait": 0, "left": null, "lock": self.lock_json()});
-                                self.send_to(n, &msg);
-                                self.lock.pending.insert(n, p);
-                            }
+                        // (unlocked with the window open: a change being confirmed)
+                        let change = !self.ui_locked();
+                        if Vault::load(&dir).is_ok_and(|v| v.otp_needed(&keys, change)) {
+                            self.lock.otp_wait = Some(OtpWait { n, keys, disable: false });
+                            self.send_to(n, &json!({"ev": "lock_otp", "lock": self.lock_json()}));
+                        } else {
+                            self.lock_unlocked(n, keys);
                         }
                     }
-                    Err(UnlockError::Wiped) => {
-                        self.app_log(Level::Warn, &tr("Too many wrong attempts: the settings were wiped"));
-                        lock::set_open(None);
-                        self.lock = LockState::default();
-                        self.load();
-                        self.resend_hello();
-                        self.lock_broadcast();
-                        self.send_to(n, &json!({"ev": "lock_error", "code": "wiped", "wait": 0, "left": null, "lock": self.lock_json()}));
-                    }
+                    Err(UnlockError::Wiped) => self.lock_wiped(n),
                     Err(e) => self.lock_error(n, e),
                 }
             }
@@ -654,37 +688,93 @@ impl Controller {
                     }
                     Err(e) => return self.lock_error(n, e),
                 };
-                let failed = proxydock_core::profiles::rewrite_all(
-                    &proxydock_core::profiles::dir_of(&self.config_path),
-                    Some(&keys),
-                    None,
-                ) + proxydock_core::tls::rewrite_keys(&self.data_dir().join("certs"), Some(&keys), None);
-                lock::set_open(None);
-                // (plain over the locked file: on purpose here)
-                let written = config::save_text(&self.glob, &self.graph)
-                    .and_then(|text| config::write_text(&self.config_path, &text));
-                if let Err(e) = written {
-                    lock::set_open(Some(keys));
-                    self.send_to(n, &json!({"ev": "error", "message": format!("{e:?}")}));
+                if vault.otp_needed(&keys, true) {
+                    self.lock.otp_wait = Some(OtpWait { n, keys, disable: true });
+                    self.send_to(n, &json!({"ev": "lock_otp", "lock": self.lock_json()}));
                     return;
                 }
-                let _ = std::fs::remove_file(lock::path_in(&dir));
-                if vault.has(Kind::Hello) {
-                    proxydock_core::hello::forget();
-                }
-                if failed > 0 {
-                    self.app_log(
-                        Level::Warn,
-                        &tr("{n} profiles or key files could not be decrypted").replace("{n}", &failed.to_string()),
-                    );
-                }
-                self.lock = LockState { enabled: false, data_open: true, ui_open: true, ..Default::default() };
-                self.app_log(Level::Setting, &tr("App lock turned off"));
-                self.lock_broadcast();
+                self.lock_turn_off(n, keys);
             }
-            "lock_add" | "lock_remove" | "lock_renew" | "lock_policy" | "lock_admin" => self.lock_change(n, cmd, v),
+            "lock_add" | "lock_remove" | "lock_renew" | "lock_policy" | "lock_admin" | "lock_otp_on"
+            | "lock_otp_off" => self.lock_change(n, cmd, v),
             _ => {}
         }
+    }
+
+    /// The way (and code) given was right: open, then run what waited for it.
+    fn lock_unlocked(&mut self, n: u64, keys: Keys) {
+        let Ok(vault) = Vault::load(&self.lock_dir()) else { return };
+        let was_open = self.lock.data_open;
+        self.lock_opened(keys, &vault, true);
+        self.app_log(Level::Info, &tr("ProxyDock unlocked"));
+        if !was_open {
+            // the settings for the first time: read, the cards start, the windows start over
+            self.load();
+            self.apply_subserve();
+            self.apply_webui();
+            self.resend_hello();
+        }
+        self.lock_broadcast();
+        if let Some(p) = self.lock.pending.remove(&n) {
+            if self.lock.may_change {
+                self.lock.pass_once = true;
+                self.on_command(n, &p);
+                self.lock.pass_once = false;
+            } else {
+                self.send_to(n, &json!({"ev": "lock_confirm", "admin": true, "lock": self.lock_json()}));
+                // (why it is asked again)
+                let msg = json!({"ev": "lock_error", "code": "admin_needed", "wait": 0, "left": null, "lock": self.lock_json()});
+                self.send_to(n, &msg);
+                self.lock.pending.insert(n, p);
+            }
+        }
+    }
+
+    /// too many wrong tries: the settings are gone, ProxyDock starts over without a lock
+    fn lock_wiped(&mut self, n: u64) {
+        self.app_log(Level::Warn, &tr("Too many wrong attempts: the settings were wiped"));
+        lock::set_open(None);
+        self.lock = LockState::default();
+        self.load();
+        self.resend_hello();
+        self.lock_broadcast();
+        self.send_to(
+            n,
+            &json!({"ev": "lock_error", "code": "wiped", "wait": 0, "left": null, "lock": self.lock_json()}),
+        );
+    }
+
+    /// The lock off (the admin's way given): every file plain again, the lock file gone.
+    fn lock_turn_off(&mut self, n: u64, keys: Keys) {
+        let dir = self.lock_dir();
+        let Ok(vault) = Vault::load(&dir) else { return };
+        let failed = proxydock_core::profiles::rewrite_all(
+            &proxydock_core::profiles::dir_of(&self.config_path),
+            Some(&keys),
+            None,
+        ) + proxydock_core::tls::rewrite_keys(&self.data_dir().join("certs"), Some(&keys), None);
+        lock::set_open(None);
+        // (plain over the locked file: on purpose here)
+        let written =
+            config::save_text(&self.glob, &self.graph).and_then(|text| config::write_text(&self.config_path, &text));
+        if let Err(e) = written {
+            lock::set_open(Some(keys));
+            self.send_to(n, &json!({"ev": "error", "message": format!("{e:?}")}));
+            return;
+        }
+        let _ = std::fs::remove_file(lock::path_in(&dir));
+        if vault.has(Kind::Hello) {
+            proxydock_core::hello::forget();
+        }
+        if failed > 0 {
+            self.app_log(
+                Level::Warn,
+                &tr("{n} profiles or key files could not be decrypted").replace("{n}", &failed.to_string()),
+            );
+        }
+        self.lock = LockState { enabled: false, data_open: true, ui_open: true, ..Default::default() };
+        self.app_log(Level::Setting, &tr("App lock turned off"));
+        self.lock_broadcast();
     }
 
     /// Changes to the lock itself: they need a confirmation like any other setting (the admin's, with the admin
@@ -742,12 +832,40 @@ impl Controller {
             "lock_policy" => match serde_json::from_value::<Policy>(v["policy"].clone()) {
                 Ok(p) if p.autostart == "os" && !vault.has(Kind::Os) => Err("os_slot_needed".into()),
                 Ok(p) => {
-                    vault.policy = p.clean();
+                    let mut p = p.clean();
+                    // (the second step goes on and off with its own commands; here only when it is asked)
+                    if vault.otp.is_empty() {
+                        p.otp.clear();
+                    } else if p.otp.is_empty() {
+                        p.otp = vault.policy.otp.clone();
+                    }
+                    vault.policy = p;
                     vault.sign(&keys);
                     Ok(None)
                 }
                 Err(e) => Err(e.to_string()),
             },
+            "lock_otp_on" => {
+                let at = lock::now();
+                let code = v["code"].as_str().unwrap_or("");
+                match self.lock.otp_draft.clone() {
+                    Some(sec) => match proxydock_core::totp::verify(&sec, code, at, 0) {
+                        Some(step) => {
+                            vault.set_otp(&keys, Some(&sec), v["when"].as_str().unwrap_or("unlock"));
+                            // (the code just typed is used)
+                            vault.otp_last = step;
+                            self.lock.otp_draft = None;
+                            Ok(None)
+                        }
+                        None => Err("otp_wrong".into()),
+                    },
+                    None => Err("otp_missing".into()),
+                }
+            }
+            "lock_otp_off" => {
+                vault.set_otp(&keys, None, "");
+                Ok(None)
+            }
             _ => {
                 let on = v["on"] == json!(true);
                 let mut admins: Vec<String> =
@@ -777,6 +895,11 @@ impl Controller {
                     return;
                 }
                 self.lock.policy = vault.policy.clone();
+                // (a shorter grace counts at once)
+                let grace_end = Instant::now() + Duration::from_secs(u64::from(vault.policy.grace_minutes) * 60);
+                if self.lock.grace_until.is_some_and(|t| grace_end < t) {
+                    self.lock.grace_until = Some(grace_end);
+                }
                 self.lock.admin_separate = vault.admin_separate;
                 self.lock.may_change = vault.may_change(&keys);
                 self.lock.tampered = false;
@@ -785,6 +908,8 @@ impl Controller {
                     "lock_remove" => tr("A way to unlock was removed"),
                     "lock_renew" => tr("A new recovery phrase was made (the old one no longer works)"),
                     "lock_policy" => tr("App lock settings saved"),
+                    "lock_otp_on" => tr("Two-step code turned on"),
+                    "lock_otp_off" => tr("Two-step code turned off"),
                     _ => tr(if vault.admin_separate { "Admin lock turned on" } else { "Admin lock turned off" }),
                 };
                 self.app_log(Level::Setting, &what);

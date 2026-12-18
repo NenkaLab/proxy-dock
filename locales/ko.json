@@ -2286,5 +2286,22 @@
  "Windows Hello did not work": "Windows Hello가 동작하지 않았어요",
  "Windows Hello is already a way to unlock": "Windows Hello는 이미 잠금 해제 방법에 있어요",
  "Windows Hello is not set up on this PC": "이 PC에 Windows Hello가 설정되어 있지 않아요",
- "Windows Hello was cancelled": "Windows Hello를 취소했어요"
+ "Windows Hello was cancelled": "Windows Hello를 취소했어요",
+ "After the password, PIN or another way, a 6-digit code from an authenticator app on your phone is asked too. The recovery phrase opens without it": "비밀번호, PIN 등으로 연 뒤 휴대폰 인증 앱의 6자리 코드도 물어요. 복구 문구로는 코드 없이 열려요",
+ "Ask for it": "물어볼 때",
+ "At every unlock": "잠금 해제할 때마다",
+ "Check": "확인",
+ "Code": "코드",
+ "Copied to the clipboard": "클립보드에 복사했어요",
+ "Only to confirm changes": "설정 변경을 확인할 때만",
+ "Or type this key into the app by hand": "또는 이 키를 앱에 직접 입력하세요",
+ "Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...), then type the code it shows": "인증 앱(Google Authenticator, Microsoft Authenticator, 1Password, Aegis 등)으로 스캔한 뒤 앱에 나오는 코드를 입력하세요",
+ "Set up": "설정",
+ "That code is not right: check the phone's clock and try the next one": "코드가 맞지 않아요: 휴대폰 시계를 확인하고 다음 코드로 해 보세요",
+ "The two-step code cannot be checked: open with the recovery phrase": "2단계 코드를 확인할 수 없어요: 복구 문구로 여세요",
+ "Turn on": "켜기",
+ "Two-step code": "2단계 코드",
+ "Two-step code turned off": "2단계 코드를 껐어요",
+ "Two-step code turned on": "2단계 코드를 켰어요",
+ "Type the 6-digit code from your authenticator app": "인증 앱의 6자리 코드를 입력하세요"
 }

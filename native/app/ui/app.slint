@@ -250,6 +250,19 @@ export global AppLock {
     in-out property <string> net-ssid;
     in-out property <string> net-dns;
     in property <string> net-now;
+    // the second step: the code asked after a way (on the lock screen, or a dialog over the window)
+    in-out property <bool> otp-open;
+    in-out property <string> otp-code;
+    // the second step is on, and when it is asked (0 every unlock, 1 only for changes)
+    in property <bool> otp-on;
+    in-out property <int> otp-when;
+    in property <[string]> otp-when-choices;
+    // setting it up: the QR code and the secret to type by hand
+    in-out property <bool> otp-setup-open;
+    in property <image> otp-qr;
+    in property <string> otp-secret;
+    in-out property <string> otp-setup-code;
+    in-out property <int> otp-setup-when;
     // texts
     in property <string> t-cat: "App lock and security";
     in property <string> t-locked: "ProxyDock is locked";
@@ -314,7 +327,25 @@ export global AppLock {
     in property <string> t-net-dns: "DNS suffix";
     in property <string> t-net-look: "Use this network";
     in property <string> t-net-desc;
+    in property <string> t-otp: "Two-step code";
+    in property <string> t-otp-desc;
+    in property <string> t-otp-setup: "Set up";
+    in property <string> t-otp-scan;
+    in property <string> t-otp-manual;
+    in property <string> t-otp-code: "Code";
+    in property <string> t-otp-ask;
+    in property <string> t-otp-when: "Ask for it";
+    in property <string> t-otp-off: "Turn off";
+    in property <string> t-otp-on: "Turn on";
+    in property <string> t-otp-check: "Check";
+    in property <string> t-copy: "Copy";
     callback unlock(string, string);
+    // the second step: the code typed, a new secret to scan, on with its first code, off, the secret copied
+    callback otp-submit(string);
+    callback otp-new();
+    callback otp-turn-on(string, int);
+    callback otp-turn-off();
+    callback otp-copy();
     callback confirm-cancel();
     callback setup(int, string, string, int);
     callback lock-now();
@@ -8791,6 +8822,60 @@ component LockForm inherits VerticalLayout {
     }
 }
 
+// The second step: the code from the authenticator app (after a way was right)
+component OtpForm inherits VerticalLayout {
+    spacing: 12px;
+    Text {
+        text: AppLock.t-otp-ask;
+        font-size: Type.body-medium;
+        color: M3.on-surface-variant;
+        wrap: word-wrap;
+    }
+    AppLineEdit {
+        label: AppLock.t-otp-code;
+        placeholder-text: "000000";
+        font-family: Type.mono;
+        input-type: InputType.number;
+        text <=> AppLock.otp-code;
+        enabled: AppLock.wait == 0;
+        edited => { AppLock.error = ""; }
+        accepted => {
+            if AppLock.otp-code != "" && AppLock.wait == 0 {
+                AppLock.otp-submit(AppLock.otp-code);
+                AppLock.otp-code = "";
+            }
+        }
+    }
+    if AppLock.error != "": Text {
+        text: AppLock.error;
+        font-size: Type.body-medium;
+        color: M3.error;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        AppButton {
+            text: AppLock.t-cancel;
+            clicked => {
+                AppLock.otp-open = false;
+                AppLock.otp-code = "";
+                AppLock.error = "";
+                AppLock.confirm-cancel();
+            }
+        }
+        AppButton {
+            text: AppLock.t-otp-check;
+            primary: true;
+            enabled: AppLock.otp-code != "" && AppLock.wait == 0;
+            clicked => {
+                AppLock.otp-submit(AppLock.otp-code);
+                AppLock.otp-code = "";
+            }
+        }
+    }
+}
+
 // Over the whole window while it is locked: nothing under it can be reached
 component LockScreen inherits Rectangle {
     background: M3.surface;
@@ -8827,19 +8912,102 @@ component LockScreen inherits Rectangle {
                     horizontal-alignment: center;
                     wrap: word-wrap;
                 }
-                LockForm {
+                if !AppLock.otp-open: LockForm {
                     kinds: AppLock.kinds;
                     titles: AppLock.kind-titles;
                     button: AppLock.t-unlock;
                     submit(k, t) => { AppLock.unlock(k, t); }
                 }
+                if AppLock.otp-open: OtpForm { }
             }
         }
     }
 }
 
-// The lock's dialogs: confirming a change, the recovery phrase, the admin's new password
+// The lock's dialogs: confirming a change, the second step's code, the recovery phrase, the admin's new password
 component LockDialogs inherits Rectangle {
+    if AppLock.otp-open && !AppLock.locked: Dialog {
+        card-width: 420px;
+        Text { text: AppLock.t-otp; font-size: Type.headline-small; font-weight: 700; color: M3.on-surface; wrap: word-wrap; }
+        OtpForm { }
+    }
+    if AppLock.otp-setup-open: Dialog {
+        card-width: 480px;
+        Text { text: AppLock.t-otp; font-size: Type.headline-small; font-weight: 700; color: M3.on-surface; wrap: word-wrap; }
+        Text { text: AppLock.t-otp-scan; font-size: Type.body-medium; color: M3.on-surface-variant; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: center;
+            // (white under the code in both themes: scanners want dark modules on light)
+            Rectangle {
+                width: 232px;
+                height: 232px;
+                border-radius: Shape.large;
+                background: white;
+                Image {
+                    width: 208px;
+                    height: 208px;
+                    source: AppLock.otp-qr;
+                    image-rendering: pixelated;
+                    accessible-role: image;
+                    accessible-label: AppLock.t-otp;
+                }
+            }
+        }
+        Text { text: AppLock.t-otp-manual; font-size: Type.body-small; color: M3.on-surface-variant; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                min-width: 0;
+                text: AppLock.otp-secret;
+                font-family: Type.mono;
+                font-size: Type.body-medium;
+                color: M3.on-surface;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            AppButton {
+                text: AppLock.t-copy;
+                icon: @image-url("icons/content_copy.svg");
+                icon-only: true;
+                tip: AppLock.t-copy;
+                flat: true;
+                clicked => { AppLock.otp-copy(); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            AppLineEdit {
+                label: AppLock.t-otp-code;
+                placeholder-text: "000000";
+                font-family: Type.mono;
+                input-type: InputType.number;
+                text <=> AppLock.otp-setup-code;
+                edited => { AppLock.error = ""; }
+            }
+            AppComboBox {
+                label: AppLock.t-otp-when;
+                width: 200px;
+                model: AppLock.otp-when-choices;
+                current-index <=> AppLock.otp-setup-when;
+            }
+        }
+        if AppLock.error != "": Text { text: AppLock.error; font-size: Type.body-medium; color: M3.error; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            AppButton {
+                text: AppLock.t-cancel;
+                clicked => { AppLock.otp-setup-open = false; AppLock.otp-setup-code = ""; AppLock.error = ""; }
+            }
+            AppButton {
+                text: AppLock.t-otp-on;
+                primary: true;
+                enabled: AppLock.otp-setup-code != "";
+                clicked => { AppLock.otp-turn-on(AppLock.otp-setup-code, AppLock.otp-setup-when); }
+            }
+        }
+    }
     if AppLock.confirm-open: Dialog {
         card-width: 480px;
         Text { text: AppLock.t-confirm; font-size: Type.headline-small; font-weight: 700; color: M3.on-surface; wrap: word-wrap; }
@@ -9148,7 +9316,7 @@ component SettingsLock inherits VerticalLayout {
                     }
                 }
             }
-            if AppLock.error != "" && !AppLock.confirm-open && !AppLock.phrase-open && !AppLock.admin-open: Text {
+            if AppLock.error != "" && !AppLock.confirm-open && !AppLock.phrase-open && !AppLock.admin-open && !AppLock.otp-open && !AppLock.otp-setup-open: Text {
                 text: AppLock.error;
                 font-size: Type.body-medium;
                 color: M3.error;
@@ -9209,6 +9377,32 @@ component SettingsLock inherits VerticalLayout {
                 width: 220px;
                 model: AppLock.autostart-choices;
                 current-index <=> AppLock.autostart-index;
+                selected => { AppLock.set-policy(); }
+            }
+        }
+    }
+    if AppLock.enabled: SettingsSection {
+        title: AppLock.t-otp;
+        SettingRow {
+            label: AppLock.t-otp;
+            desc: AppLock.t-otp-desc;
+            if !AppLock.otp-on: AppButton {
+                text: AppLock.t-otp-setup;
+                icon: @image-url("icons/add.svg");
+                clicked => { AppLock.error = ""; AppLock.otp-new(); }
+            }
+            if AppLock.otp-on: AppButton {
+                text: AppLock.t-otp-off;
+                clicked => { AppLock.otp-turn-off(); }
+            }
+        }
+        if AppLock.otp-on: SettingRow {
+            label: AppLock.t-otp-when;
+            AppComboBox {
+                label: AppLock.t-otp-when;
+                width: 220px;
+                model: AppLock.otp-when-choices;
+                current-index <=> AppLock.otp-when;
                 selected => { AppLock.set-policy(); }
             }
         }

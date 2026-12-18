@@ -351,6 +351,10 @@ pub struct Policy {
     pub wipe_after: u32,
     /// at sign-in: "prompt" asks, "os" opens with the OS account (an os slot)
     pub autostart: String,
+    /// the second step (a TOTP code): "" off, "unlock" after every way, "change" only to confirm changes
+    // (left out while off: the signature of a lock file made before it still matches)
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub otp: String,
 }
 
 impl Default for Policy {
@@ -362,6 +366,7 @@ impl Default for Policy {
             grace_minutes: 5,
             wipe_after: 0,
             autostart: "prompt".into(),
+            otp: String::new(),
         }
     }
 }
@@ -379,6 +384,9 @@ impl Policy {
         }
         if self.autostart != "os" {
             self.autostart = "prompt".into();
+        }
+        if !matches!(self.otp.as_str(), "unlock" | "change") {
+            self.otp = String::new();
         }
         self
     }
@@ -404,7 +412,16 @@ pub struct Vault {
     /// what the lock screen needs before the settings open (language, theme, sizes: nothing secret)
     #[serde(default)]
     pub ui: serde_json::Map<String, Value>,
+    /// the second step's TOTP secret (base32), encrypted with the data key ("" = none)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub otp: String,
+    /// the last code's time step: a code is taken once
+    #[serde(default)]
+    pub otp_last: i64,
 }
+
+/// what a TOTP secret is sealed as
+const OTP_WHAT: &str = "lock-otp";
 
 /// the global settings kept readable in the lock file for the lock screen
 pub const UI_KEYS: [&str; 5] = ["language", "tech_terms", "theme", "ui_scale", "text_size"];
@@ -464,6 +481,8 @@ impl Vault {
             wait_until: 0,
             mac: String::new(),
             ui: Default::default(),
+            otp: String::new(),
+            otp_last: 0,
         };
         let phrase = new_recovery(words);
         v.add(&keys, &Secret::Recovery(phrase.clone()), "", true)?;
@@ -615,6 +634,44 @@ impl Vault {
         hmac::verify(&hmac::Key::new(hmac::HMAC_SHA256, &k[..]), self.signed_text().as_bytes(), &tag).is_ok()
     }
 
+    /// Whether a code is asked after a way opened `keys`: `change` for a confirmation of a change. Never after the
+    /// recovery phrase (the phone may be what was lost). A secret there, or a policy that does not match its
+    /// signature, asks for it whatever the policy says (the file edited to skip it).
+    pub fn otp_needed(&self, keys: &Keys, change: bool) -> bool {
+        if self.slots.iter().any(|s| s.id == keys.slot && s.kind() == Some(Kind::Recovery)) {
+            return false;
+        }
+        match self.policy.otp.as_str() {
+            "unlock" => true,
+            "change" => change,
+            _ => !self.otp.is_empty() || !self.signed_by(keys),
+        }
+    }
+
+    /// the second step's secret (None: none, or not this data key's)
+    pub fn otp_secret(&self, keys: &Keys) -> Option<Zeroizing<Vec<u8>>> {
+        if self.otp.is_empty() {
+            return None;
+        }
+        crate::totp::unbase32(&open_text(keys, OTP_WHAT, &self.otp)?)
+    }
+
+    /// Turn the second step on with `secret` (asked as `when`: "unlock" or "change"), or off with None.
+    pub fn set_otp(&mut self, keys: &Keys, secret: Option<&[u8]>, when: &str) {
+        match secret {
+            Some(sec) => {
+                self.otp = seal_text(keys, OTP_WHAT, &crate::totp::base32(sec));
+                self.policy.otp = if when == "change" { "change" } else { "unlock" }.into();
+            }
+            None => {
+                self.otp.clear();
+                self.policy.otp.clear();
+            }
+        }
+        self.otp_last = 0;
+        self.sign(keys);
+    }
+
     /// seconds to wait before the next try (0 = now)
     pub fn wait_left(&self, at: i64) -> i64 {
         (self.wait_until - at).max(0)
@@ -720,18 +777,43 @@ pub fn attempt(dir: &Path, secret: &Secret, at: i64, wipe: impl FnOnce()) -> Res
         }
         // (no slot of that kind is not a guess: not counted)
         Err(UnlockError::NoSlot) => Err(UnlockError::NoSlot),
-        Err(_) => {
-            v.fails += 1;
-            let limit = v.policy.wipe_after;
-            if limit > 0 && v.fails >= limit {
-                wipe();
-                let _ = std::fs::remove_file(path_in(dir));
-                return Err(UnlockError::Wiped);
-            }
-            v.wait_until = at + Vault::backoff(v.fails);
-            v.save(dir).map_err(UnlockError::File)?;
-            Err(UnlockError::Wrong { left: (limit > 0).then(|| limit - v.fails) })
+        Err(_) => Err(failed(v, dir, at, wipe)),
+    }
+}
+
+/// a wrong try counted: the wait, or the wipe at the policy's limit
+fn failed(mut v: Vault, dir: &Path, at: i64, wipe: impl FnOnce()) -> UnlockError {
+    v.fails += 1;
+    let limit = v.policy.wipe_after;
+    if limit > 0 && v.fails >= limit {
+        wipe();
+        let _ = std::fs::remove_file(path_in(dir));
+        return UnlockError::Wiped;
+    }
+    v.wait_until = at + Vault::backoff(v.fails);
+    if let Err(e) = v.save(dir) {
+        return UnlockError::File(e);
+    }
+    UnlockError::Wrong { left: (limit > 0).then(|| limit - v.fails) }
+}
+
+/// The second step after a way opened `keys`: the code typed, counted like a way (a wrong code waits and can wipe).
+/// No secret to check it with (the file edited) is [`UnlockError::NoSlot`]: only the recovery phrase opens then.
+pub fn otp_attempt(dir: &Path, keys: &Keys, code: &str, at: i64, wipe: impl FnOnce()) -> Result<(), UnlockError> {
+    let mut v = Vault::load(dir).map_err(UnlockError::File)?;
+    let wait = v.wait_left(at);
+    if wait > 0 {
+        return Err(UnlockError::Wait(wait));
+    }
+    let Some(secret) = v.otp_secret(keys) else { return Err(UnlockError::NoSlot) };
+    match crate::totp::verify(&secret, code, at, v.otp_last) {
+        Some(step) => {
+            v.otp_last = step;
+            v.fails = 0;
+            v.wait_until = 0;
+            v.save(dir).map_err(UnlockError::File)
         }
+        None => Err(failed(v, dir, at, wipe)),
     }
 }
 
@@ -863,6 +945,48 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn the_second_step() {
+        use crate::totp;
+        let dir = temp("otp");
+        let (mut v, keys, phrase) = Vault::create(&pw("correct horse"), 12, Policy::default()).unwrap();
+        v.save(&dir).unwrap();
+        assert!(!v.otp_needed(&keys, true), "off");
+        assert!(!v.signed_text().contains("otp"), "a lock file from before it is still signed right");
+        let secret = totp::new_secret();
+        v.set_otp(&keys, Some(&secret), "change");
+        v.save(&dir).unwrap();
+        assert!(v.signed_by(&keys) && v.policy.otp == "change");
+        assert!(!v.otp_needed(&keys, false) && v.otp_needed(&keys, true));
+        let by_phrase = v.open(&Secret::Recovery(phrase)).unwrap();
+        assert!(!v.otp_needed(&by_phrase, true), "the recovery phrase skips it");
+        v.set_otp(&keys, Some(&secret), "unlock");
+        v.save(&dir).unwrap();
+        assert!(v.otp_needed(&keys, false));
+
+        // a right code once; a wrong one is counted like a wrong password
+        let at = 1_800_000_000;
+        let code = format!("{:06}", totp::code_at(&secret, totp::step_of(at)));
+        assert_eq!(otp_attempt(&dir, &keys, &code, at, || {}), Ok(()));
+        assert_eq!(otp_attempt(&dir, &keys, &code, at, || {}), Err(UnlockError::Wrong { left: None }), "taken once");
+        assert_eq!(Vault::load(&dir).unwrap().fails, 1);
+
+        // the file edited to skip it: still asked (by the signature), and without the secret only the phrase opens
+        let mut forged = Vault::load(&dir).unwrap();
+        forged.policy.otp.clear();
+        assert!(forged.otp_needed(&keys, false), "secret still there");
+        forged.otp.clear();
+        assert!(forged.otp_needed(&keys, false), "policy no longer matches its signature");
+        forged.save(&dir).unwrap();
+        assert_eq!(otp_attempt(&dir, &keys, &code, at + 60, || {}), Err(UnlockError::NoSlot));
+
+        // off
+        let mut v = Vault::load(&dir).unwrap();
+        v.set_otp(&keys, None, "");
+        assert!(!v.otp_needed(&keys, true) && v.otp.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

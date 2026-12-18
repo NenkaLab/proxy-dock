@@ -2097,5 +2097,22 @@
  "Windows Hello did not work": "Windows Hello 未能完成",
  "Windows Hello is already a way to unlock": "Windows Hello 已经是解锁方式之一",
  "Windows Hello is not set up on this PC": "此电脑未设置 Windows Hello",
- "Windows Hello was cancelled": "Windows Hello 已取消"
+ "Windows Hello was cancelled": "Windows Hello 已取消",
+ "After the password, PIN or another way, a 6-digit code from an authenticator app on your phone is asked too. The recovery phrase opens without it": "用密码、PIN 或其他方式打开后，还要输入手机验证器应用中的 6 位代码。恢复短语无需代码即可打开",
+ "Ask for it": "何时询问",
+ "At every unlock": "每次解锁时",
+ "Check": "验证",
+ "Code": "代码",
+ "Copied to the clipboard": "已复制到剪贴板",
+ "Only to confirm changes": "仅在确认更改时",
+ "Or type this key into the app by hand": "或在应用中手动输入此密钥",
+ "Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...), then type the code it shows": "用验证器应用（Google Authenticator、Microsoft Authenticator、1Password、Aegis 等）扫描，然后输入它显示的代码",
+ "Set up": "设置",
+ "That code is not right: check the phone's clock and try the next one": "代码不正确：请检查手机时钟并尝试下一个代码",
+ "The two-step code cannot be checked: open with the recovery phrase": "无法验证两步代码：请用恢复短语打开",
+ "Turn on": "开启",
+ "Two-step code": "两步代码",
+ "Two-step code turned off": "已关闭两步代码",
+ "Two-step code turned on": "已开启两步代码",
+ "Type the 6-digit code from your authenticator app": "输入验证器应用中的 6 位代码"
 }

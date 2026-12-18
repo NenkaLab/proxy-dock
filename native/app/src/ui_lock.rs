@@ -141,6 +141,8 @@ pub fn error_text(code: &str, wait: i64, left: Option<u64>) -> String {
         "net_mac" => tr("That is not a MAC address (like 00:11:22:33:44:55)"),
         "net_range" => tr("That is not an IP range (like 192.168.0.0/24)"),
         "bad_input" => tr("That cannot be used"),
+        "otp_wrong" => tr("That code is not right: check the phone's clock and try the next one"),
+        "otp_missing" => tr("The two-step code cannot be checked: open with the recovery phrase"),
         other => other.to_string(),
     }
 }
@@ -185,6 +187,19 @@ pub fn labels(app: &App) {
     l.set_t_net_ssid(t("Wi-Fi name"));
     l.set_t_net_dns(t("DNS suffix"));
     l.set_t_net_look(t("Use this network"));
+    l.set_t_otp(t("Two-step code"));
+    l.set_t_otp_desc(t("After the password, PIN or another way, a 6-digit code from an authenticator app on your phone is asked too. The recovery phrase opens without it"));
+    l.set_t_otp_setup(t("Set up"));
+    l.set_t_otp_scan(t("Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...), then type the code it shows"));
+    l.set_t_otp_manual(t("Or type this key into the app by hand"));
+    l.set_t_otp_code(t("Code"));
+    l.set_t_otp_ask(t("Type the 6-digit code from your authenticator app"));
+    l.set_t_otp_when(t("Ask for it"));
+    l.set_t_otp_off(t("Turn off"));
+    l.set_t_otp_on(t("Turn on"));
+    l.set_t_otp_check(t("Check"));
+    l.set_t_copy(t("Copy"));
+    l.set_otp_when_choices(strings(&[tr("At every unlock"), tr("Only to confirm changes")]));
     l.set_t_net_desc(t("Opens the data by itself while this PC is on a network that meets every condition given (an office, say). Anyone on that network can fake these, so use it where a locked window is enough"));
     l.set_t_renew(t("Make a new phrase"));
     l.set_t_policy(t("When to lock"));
@@ -308,6 +323,15 @@ pub fn show(app: &App, v: &Value) {
     l.set_grace_index(pos(&GRACE, &p["grace_minutes"], 2));
     l.set_wipe_index(pos(&WIPE, &p["wipe_after"], 0));
     l.set_autostart_index(if p["autostart"] == json!("os") { 1 } else { 0 });
+    let otp = p["otp"].as_str().unwrap_or("");
+    l.set_otp_on(!otp.is_empty());
+    if !otp.is_empty() {
+        l.set_otp_setup_open(false);
+    }
+    l.set_otp_when(if otp == "change" { 1 } else { 0 });
+    if !b("enabled") {
+        l.set_otp_open(false);
+    }
     if !b("locked") && !l.get_confirm_open() {
         // (open again: no refusal left on the screens)
         if l.get_wait() == 0 && !l.get_phrase_open() && !l.get_admin_open() {
@@ -356,7 +380,37 @@ fn set_wait(app: &App, secs: i64) {
 pub fn event(app: &App, v: &Value) {
     let l = app.global::<AppLock>();
     match v["ev"].as_str().unwrap_or("") {
-        "lock" => show(app, &v["lock"]),
+        "lock" => {
+            // (the code step is over once it opened, or the lock changed under it)
+            let was_locked = l.get_locked();
+            show(app, &v["lock"]);
+            if !l.get_locked() || was_locked != l.get_locked() {
+                l.set_otp_open(false);
+            }
+        }
+        // a way was right: the second step's code now
+        "lock_otp" => {
+            show(app, &v["lock"]);
+            l.set_confirm_open(false);
+            l.set_otp_code(SharedString::new());
+            l.set_otp_open(true);
+        }
+        // a new secret to scan
+        "lock_otp_new" => {
+            let uri = v["uri"].as_str().unwrap_or("");
+            let secret = v["secret"].as_str().unwrap_or("");
+            // (in groups of four, easier to type)
+            let grouped: Vec<String> =
+                secret.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect();
+            if let Some(img) = qr_image(uri) {
+                l.set_otp_qr(img);
+            }
+            l.set_otp_secret(grouped.join(" ").into());
+            l.set_otp_setup_code(SharedString::new());
+            l.set_otp_setup_when(0);
+            l.set_error(SharedString::new());
+            l.set_otp_setup_open(true);
+        }
         "lock_confirm" => {
             show(app, &v["lock"]);
             l.set_error(SharedString::new());
@@ -366,6 +420,9 @@ pub fn event(app: &App, v: &Value) {
         "lock_error" => {
             show(app, &v["lock"]);
             let code = v["code"].as_str().unwrap_or("");
+            if matches!(code, "wiped" | "otp_missing") {
+                l.set_otp_open(false);
+            }
             l.set_error(error_text(code, v["wait"].as_i64().unwrap_or(0), v["left"].as_u64()).into());
         }
         // the networks now: the trusted network form starts from them
@@ -567,6 +624,8 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
             "grace_minutes": at(&GRACE, l.get_grace_index()),
             "wipe_after": at(&WIPE, l.get_wipe_index()),
             "autostart": if l.get_autostart_index() == 1 { "os" } else { "prompt" },
+            // (only when it is asked: on and off have their own commands)
+            "otp": if !l.get_otp_on() { "" } else if l.get_otp_when() == 1 { "change" } else { "unlock" },
         });
         // (shown as the core has it until it is saved: a refusal or a confirmation puts it back)
         STATE.with(|st| {
@@ -614,6 +673,25 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
         }
     });
     l.on_phrase_close(move || {});
+    let s = send.clone();
+    l.on_otp_submit(move |code| s(json!({"cmd": "lock_otp", "text": code.as_str()})));
+    let s = send.clone();
+    l.on_otp_new(move || s(json!({"cmd": "lock_otp_new"})));
+    let s = send.clone();
+    l.on_otp_turn_on(move |code, when| {
+        let when = if when == 1 { "change" } else { "unlock" };
+        s(json!({"cmd": "lock_otp_on", "code": code.as_str(), "when": when}));
+    });
+    let s = send.clone();
+    l.on_otp_turn_off(move || s(json!({"cmd": "lock_otp_off"})));
+    let weak = app.as_weak();
+    l.on_otp_copy(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let key: String = app.global::<AppLock>().get_otp_secret().chars().filter(|c| *c != ' ').collect();
+        if set_clipboard_text(&key) {
+            show_toast(&app, &tr("Copied to the clipboard"), false, 3.0);
+        }
+    });
     l.on_strength(|pw| strength(&pw).into());
 }
 

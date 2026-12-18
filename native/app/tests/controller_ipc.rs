@@ -2217,6 +2217,76 @@ fn routines_save_keeps_the_routines() {
 }
 
 #[test]
+fn app_lock_second_step() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-otp-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({
+        "version": 3,
+        "global": {"language": "en", "singbox_path": home.join("missing.exe").display().to_string()},
+        "graph": {"inbounds": [], "outbounds": [{"id": "d", "name": "Direct", "outbound": {"type": "direct"}}]},
+    });
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
+    let policy = json!({"lock_on_open": false, "idle_minutes": 0, "lock_on_os_lock": false, "grace_minutes": 0,
+        "wipe_after": 0, "autostart": "prompt"});
+    let setup =
+        json!({"cmd": "lock_setup", "kind": "password", "text": "correct horse", "words": 12, "policy": policy});
+    ipc::send(&mut w, &setup).unwrap();
+    let phrase = expect(&rx, 5, |v| v["ev"] == "lock_phrase").expect("phrase")["phrase"].as_str().unwrap().to_string();
+    let pw = json!({"cmd": "lock_unlock", "kind": "password", "text": "correct horse"});
+
+    // the QR code's secret, then its first code turns it on (confirmed like any change)
+    ipc::send(&mut w, &json!({"cmd": "lock_otp_new"})).unwrap();
+    let new = expect(&rx, 5, |v| v["ev"] == "lock_otp_new").expect("secret");
+    assert!(new["uri"].as_str().unwrap().starts_with("otpauth://totp/ProxyDock:"));
+    let secret = proxydock_core::totp::unbase32(new["secret"].as_str().unwrap()).unwrap();
+    let code = |step_ahead: i64| {
+        let step = proxydock_core::totp::step_of(proxydock_core::lock::now()) + step_ahead;
+        format!("{:06}", proxydock_core::totp::code_at(&secret, step))
+    };
+    ipc::send(&mut w, &json!({"cmd": "lock_otp_on", "code": "000000x", "when": "unlock"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
+    ipc::send(&mut w, &pw).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_error" && v["code"] == "otp_wrong").is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_otp_on", "code": code(0), "when": "unlock"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
+    ipc::send(&mut w, &pw).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["policy"]["otp"] == "unlock").is_some());
+
+    // locked: the password, then the code (a wrong one is counted and asked again)
+    ipc::send(&mut w, &json!({"cmd": "lock_now"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == true).is_some());
+    ipc::send(&mut w, &pw).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_otp").is_some());
+    let wrong = if code(1) == "123456" { "654321" } else { "123456" };
+    ipc::send(&mut w, &json!({"cmd": "lock_otp", "text": wrong})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_error" && v["code"] == "wrong").is_some());
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_otp" && v["lock"]["locked"] == true).is_some());
+    // (the code used to turn it on is taken: the next one)
+    ipc::send(&mut w, &json!({"cmd": "lock_otp", "text": code(1)})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == false).is_some());
+
+    // the recovery phrase skips the code; off with it confirmed by the phrase
+    ipc::send(&mut w, &json!({"cmd": "lock_now"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == true).is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "recovery", "text": phrase})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == false).is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_otp_off"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "recovery", "text": phrase})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["policy"].get("otp").is_none()).is_some());
+    h.quit(Duration::from_secs(10));
+    proxydock_core::lock::set_open(None);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
 fn app_lock_locks_confirms_and_opens() {
     let _serial = serial();
     let home = std::env::temp_dir().join(format!("proxydock-lock-{}", std::process::id()));

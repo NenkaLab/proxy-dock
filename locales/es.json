@@ -2259,5 +2259,22 @@
  "Windows Hello did not work": "Windows Hello no funcionó",
  "Windows Hello is already a way to unlock": "Windows Hello ya es una forma de desbloquear",
  "Windows Hello is not set up on this PC": "Windows Hello no está configurado en este PC",
- "Windows Hello was cancelled": "Se canceló Windows Hello"
+ "Windows Hello was cancelled": "Se canceló Windows Hello",
+ "After the password, PIN or another way, a 6-digit code from an authenticator app on your phone is asked too. The recovery phrase opens without it": "Después de la contraseña, el PIN u otro método, también se pide un código de 6 dígitos de una app de autenticación del teléfono. La frase de recuperación abre sin él",
+ "Ask for it": "Cuándo pedirlo",
+ "At every unlock": "En cada desbloqueo",
+ "Check": "Comprobar",
+ "Code": "Código",
+ "Copied to the clipboard": "Copiado al portapapeles",
+ "Only to confirm changes": "Solo para confirmar cambios",
+ "Or type this key into the app by hand": "O escribe esta clave en la app a mano",
+ "Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...), then type the code it shows": "Escanéalo con una app de autenticación (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...) y escribe el código que muestra",
+ "Set up": "Configurar",
+ "That code is not right: check the phone's clock and try the next one": "Ese código no es correcto: revisa la hora del teléfono y prueba el siguiente",
+ "The two-step code cannot be checked: open with the recovery phrase": "No se puede comprobar el código en dos pasos: abre con la frase de recuperación",
+ "Turn on": "Activar",
+ "Two-step code": "Código en dos pasos",
+ "Two-step code turned off": "Código en dos pasos desactivado",
+ "Two-step code turned on": "Código en dos pasos activado",
+ "Type the 6-digit code from your authenticator app": "Escribe el código de 6 dígitos de tu app de autenticación"
 }

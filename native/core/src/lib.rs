@@ -47,6 +47,7 @@ pub mod subserve;
 pub mod sync;
 pub mod theme;
 pub mod tls;
+pub mod totp;
 pub mod transport;
 pub mod trustnet;
 pub mod update;
