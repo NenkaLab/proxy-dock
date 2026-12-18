@@ -126,6 +126,7 @@ pub fn labels(app: &App) {
     l.set_t_confirm_desc(t("Settings are changed only after the lock is confirmed"));
     l.set_t_confirm_admin(t("Only the admin can change settings: confirm with the admin's way"));
     l.set_t_cancel(t("Cancel"));
+    #[cfg(debug_assertions)]
     l.set_t_dev_banner(t("Debug build: the app lock is skipped (PROXYDOCK_LOCK=off)"));
     l.set_t_setup_title(t("App lock"));
     l.set_t_setup_desc(t("Encrypts the settings and asks for a password or PIN to open ProxyDock and to change its settings. A recovery phrase is made too: keep it somewhere safe"));

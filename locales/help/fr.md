@@ -345,6 +345,17 @@ Windows 11 utilise une barre de titre personnalisée d'une ligne (Windows 10 gar
 - Les connexions TCP sans données pendant le délai d'inactivité sont fermées.
 - Les mots de passe, clés et adresses d'abonnement sont stockés chiffrés (DPAPI de Windows, trousseau macOS, Secret Service de Linux, ou un fichier de clé dans le dossier des réglages s'il n'y a pas d'autre endroit). Le fichier de configuration du moteur n'existe que pendant son exécution.
 
+## Verrouillage de l'application
+
+Paramètres > **Verrouillage et sécurité** chiffre tous les paramètres (proxys, profils, sauvegardes automatiques, clés des certificats) et demande une méthode de déverrouillage à l'ouverture de ProxyDock et avant toute modification. Les proxys continuent de fonctionner pendant le verrouillage ; le panneau de la barre d'état cache ses interrupteurs derrière **Déverrouiller**, et la ligne de commande et le tableau de bord web ne peuvent que lire.
+
+- **Méthodes de déverrouillage** : un mot de passe (au moins 8 caractères), un code PIN (6 à 12 chiffres, sur ce PC et ce compte uniquement) ou **Ce compte système** (sans saisie ; pour ouvrir à la connexion). N'importe laquelle ouvre.
+- **Phrase de récupération** : 12, 18 ou 24 mots anglais créés à l'activation. Notez-les : ils ouvrent les paramètres quand toutes les autres méthodes sont perdues, et deux d'entre eux sont redemandés pour vérifier. **Créer une nouvelle phrase** rend l'ancienne inutilisable.
+- **Quand verrouiller** : à l'ouverture de la fenêtre, après un temps sans saisie (10 minutes par défaut), avec l'ordinateur (verrouillage de session ou veille), ou tout de suite avec **Verrouiller maintenant**. Après une confirmation, les modifications suivantes passent pendant 5 minutes.
+- **Verrou administrateur** (PC partagés ou d'entreprise) : seules les méthodes de l'administrateur modifient les paramètres ; les autres ouvrent seulement ProxyDock.
+- Les essais erronés allongent l'attente. **Effacer après des échecs** peut supprimer les paramètres après un certain nombre d'échecs d'affilée.
+- **Désactiver le verrou** redemande la méthode de l'administrateur et déchiffre tout.
+
 # Ligne directe
 
 ## À quoi elle sert

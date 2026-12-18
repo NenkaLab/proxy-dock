@@ -134,6 +134,8 @@ pub struct HyEngine {
     child: Arc<Mutex<Option<Child>>>,
     auth_addr: SocketAddr,
     config_path: PathBuf,
+    /// a key the app lock keeps sealed, written out for the core until it has read it
+    key_path: PathBuf,
     threads: Vec<std::thread::JoinHandle<()>>,
 }
 
@@ -316,6 +318,10 @@ impl HyEngine {
         }
 
         let config_path = env.run_dir.join(format!("{id}-hysteria.yaml"));
+        let key_path = env.run_dir.join(format!("{id}-hysteria.key"));
+        let mut cert = cert;
+        let key_text =
+            cert.1.starts_with("-----BEGIN").then(|| std::mem::replace(&mut cert.1, key_path.display().to_string()));
         let conf = hysteria_config(&proxy["inbound"], &cert, auth_addr.port(), &login, &cfg["timeout"]);
         let mut hy = HyEngine {
             shared: shared.clone(),
@@ -325,11 +331,13 @@ impl HyEngine {
             child: Arc::new(Mutex::new(None)),
             auth_addr,
             config_path: config_path.clone(),
+            key_path,
             threads,
         };
-        if let Err(e) =
+        let written = key_text.map_or(Ok(()), |k| super::process::write_private(&hy.key_path, &k)).and_then(|_| {
             super::process::write_private(&config_path, &serde_json::to_string_pretty(&conf).unwrap_or_default())
-        {
+        });
+        if let Err(e) = written {
             hy.stop();
             return Err(StartError::Other(e.to_string()));
         }
@@ -366,6 +374,9 @@ impl HyEngine {
         let result = started_rx
             .recv_timeout(START_TIMEOUT)
             .unwrap_or_else(|_| Err(StartError::Other(tr("The Hysteria2 core did not start in time"))));
+        // (it read its settings at start: the file with the login goes now, not when it stops)
+        let _ = std::fs::remove_file(&hy.config_path);
+        let _ = std::fs::remove_file(&hy.key_path);
         if let Err(e) = result {
             hy.stop();
             return Err(e);
@@ -440,6 +451,7 @@ impl HyEngine {
         }
         self.inner.stop();
         let _ = std::fs::remove_file(&self.config_path);
+        let _ = std::fs::remove_file(&self.key_path);
     }
 }
 

@@ -345,6 +345,17 @@ Windows 11 uses a custom one-line title bar (Windows 10 keeps the normal title b
 - TCP connections with no data for the idle time are closed.
 - Passwords, keys and subscription addresses are stored encrypted (Windows DPAPI, macOS keychain, Linux Secret Service, or a key file in the settings folder if there is nowhere else). The engine's config file exists only while it runs.
 
+## App lock
+
+Settings > **App lock and security** encrypts all the settings (proxies, profiles, automatic backups, certificate keys) and asks for a way to unlock when ProxyDock opens and before a setting changes. The proxies keep running while it is locked; the tray panel hides its switches behind an **Unlock** button, and the command line and web dashboard can only read.
+
+- **Ways to unlock**: a password (at least 8 characters), a PIN (6 to 12 digits, only on this PC and account) or **This OS account** (no typing; for opening at sign-in). Any one of them opens it.
+- **Recovery phrase**: 12, 18 or 24 English words made when the lock is turned on. Write them down: they open the settings when every other way is lost, and you are asked to type two of them back. **Make a new phrase** makes the old one stop working.
+- **When to lock**: when the window opens, after a time without input (10 minutes by default), with the computer (session lock or sleep), or now with **Lock now**. After a confirmation, further changes go through for 5 minutes.
+- **Admin lock** (shared or company PCs): only the admin's ways can change settings; the other ways only open ProxyDock.
+- Wrong attempts make you wait longer and longer. **Wipe after failed attempts** can delete the settings after a number of them in a row.
+- **Turn off the lock** asks for the admin's way again and decrypts everything.
+
 # Direct line
 
 ## What it is for

@@ -132,6 +132,7 @@ impl Controller {
             self.lock.ui_open = true;
             return true;
         }
+        lock::harden_memory();
         let vault = match Vault::load(&dir) {
             Ok(v) => v,
             Err(e) => {
@@ -146,6 +147,8 @@ impl Controller {
             self.lock.data_open = true;
             return true;
         }
+        // (not in a release build at all: tools/check_release_bypass.py looks for these names)
+        #[cfg(debug_assertions)]
         if let Some(pw) = lock::dev_unlock_password()
             && let Ok(keys) = vault.open(&Secret::of("password", &pw).expect("a kind"))
         {
@@ -500,6 +503,7 @@ impl Controller {
             }
             // turn the lock on: the first way, the recovery phrase's length, the policy
             "lock_setup" => {
+                lock::harden_memory();
                 if self.lock.enabled {
                     return;
                 }
@@ -536,11 +540,11 @@ impl Controller {
                     &proxydock_core::profiles::dir_of(&self.config_path),
                     None,
                     Some(&keys),
-                );
+                ) + proxydock_core::tls::rewrite_keys(&self.data_dir().join("certs"), None, Some(&keys));
                 if failed > 0 {
                     self.app_log(
                         Level::Warn,
-                        &tr("{n} profiles could not be encrypted").replace("{n}", &failed.to_string()),
+                        &tr("{n} profiles or key files could not be encrypted").replace("{n}", &failed.to_string()),
                     );
                 }
                 self.lock.enabled = true;
@@ -574,7 +578,7 @@ impl Controller {
                     &proxydock_core::profiles::dir_of(&self.config_path),
                     Some(&keys),
                     None,
-                );
+                ) + proxydock_core::tls::rewrite_keys(&self.data_dir().join("certs"), Some(&keys), None);
                 lock::set_open(None);
                 // (plain over the locked file: on purpose here)
                 let written = config::save_text(&self.glob, &self.graph)
@@ -588,7 +592,7 @@ impl Controller {
                 if failed > 0 {
                     self.app_log(
                         Level::Warn,
-                        &tr("{n} profiles could not be decrypted").replace("{n}", &failed.to_string()),
+                        &tr("{n} profiles or key files could not be decrypted").replace("{n}", &failed.to_string()),
                     );
                 }
                 self.lock = LockState { enabled: false, data_open: true, ui_open: true, ..Default::default() };

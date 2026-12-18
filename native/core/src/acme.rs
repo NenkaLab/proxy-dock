@@ -60,7 +60,7 @@ pub fn issue(order: &Order, dir: &Path, progress: &(dyn Fn(String) + Sync)) -> R
     let pem = rt.block_on(run(order, dir, progress))?;
     let (c, k) = dashcert::own_paths(dir, "acme");
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    crate::tls::write_private(&k, pem.key.as_bytes()).map_err(|e| e.to_string())?;
+    crate::tls::write_key(&k, &pem.key).map_err(|e| e.to_string())?;
     std::fs::write(&c, &pem.cert).map_err(|e| e.to_string())?;
     Ok(pem)
 }
@@ -73,7 +73,7 @@ async fn account(order: &Order, dir: &Path) -> Result<Account, String> {
     let which = if order.staging { "staging" } else { "production" };
     let path = dir.join(format!("dashboard-acme-account-{which}.json"));
     if let Some(creds) =
-        std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<AccountCredentials>(&t).ok())
+        crate::tls::read_key(&path).ok().and_then(|t| serde_json::from_str::<AccountCredentials>(&t).ok())
         && let Ok(a) = Account::builder().map_err(err)?.from_credentials(creds).await
     {
         return Ok(a);
@@ -92,7 +92,7 @@ async fn account(order: &Order, dir: &Path) -> Result<Account, String> {
         .await
         .map_err(err)?;
     std::fs::create_dir_all(dir).map_err(err)?;
-    crate::tls::write_private(&path, serde_json::to_string(&creds).map_err(err)?.as_bytes()).map_err(err)?;
+    crate::tls::write_key(&path, &serde_json::to_string(&creds).map_err(err)?).map_err(err)?;
     Ok(a)
 }
 

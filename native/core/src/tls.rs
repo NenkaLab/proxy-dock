@@ -15,7 +15,7 @@ pub fn ensure_self_signed(directory: &Path, name: &str) -> std::io::Result<(Path
     }
     std::fs::create_dir_all(directory)?;
     let (cert_pem, key_pem) = generate(name).map_err(std::io::Error::other)?;
-    write_private(&key_path, key_pem.as_bytes())?;
+    write_key(&key_path, &key_pem)?;
     std::fs::write(&cert_path, cert_pem)?;
     Ok((cert_path, key_path))
 }
@@ -47,8 +47,67 @@ pub fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
     o.open(path)?.write_all(data)
 }
 
+/// how the app lock binds a private key file (`write_key`)
+pub const KEY_WHAT: &str = "key";
+
+fn is_key_file(path: &Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    name.ends_with(".key") || (name.starts_with("dashboard-acme-account-") && name.ends_with(".json"))
+}
+
+/// A private key (or ACME account) file of ProxyDock's own: sealed with the app lock's data key while the lock is
+/// open, else plain (only this user can read it either way).
+pub fn write_key(path: &Path, text: &str) -> std::io::Result<()> {
+    write_key_with(path, text, crate::lock::open_keys().as_ref())
+}
+
+fn write_key_with(path: &Path, text: &str, keys: Option<&crate::lock::Keys>) -> std::io::Result<()> {
+    match keys {
+        Some(k) => write_private(path, crate::lock::seal_text(k, KEY_WHAT, text).as_bytes()),
+        None => write_private(path, text.as_bytes()),
+    }
+}
+
+/// The text of a key file `write_key` made (or a plain one); a sealed one needs the lock open.
+pub fn read_key(path: &Path) -> std::io::Result<String> {
+    read_key_with(path, crate::lock::open_keys().as_ref())
+}
+
+fn read_key_with(path: &Path, keys: Option<&crate::lock::Keys>) -> std::io::Result<String> {
+    let text = std::fs::read_to_string(path)?;
+    if !crate::lock::is_sealed(&text) {
+        return Ok(text);
+    }
+    let keys = keys.ok_or_else(|| std::io::Error::other(crate::i18n::tr("ProxyDock is locked")))?;
+    crate::lock::open_text(keys, KEY_WHAT, &text)
+        .map(|t| t.to_string())
+        .ok_or_else(|| std::io::Error::other(format!("{}: cannot be decrypted", path.display())))
+}
+
+/// The app lock turned on or off: every key file in `dir` sealed again with `to` (None: plain). Returns how many
+/// could not be.
+pub fn rewrite_keys(dir: &Path, from: Option<&crate::lock::Keys>, to: Option<&crate::lock::Keys>) -> usize {
+    let mut failed = 0;
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = e.path();
+        if !is_key_file(&path) {
+            continue;
+        }
+        match read_key_with(&path, from) {
+            Ok(text) => {
+                if write_key_with(&path, &text, to).is_err() {
+                    failed += 1;
+                }
+            }
+            Err(_) => failed += 1,
+        }
+    }
+    failed
+}
+
 /// The certificate a card's HTTPS / Hysteria2 inbound serves: the configured tls_cert / tls_key, else a
-/// self-signed pair `proxy-<card id>` in the certificate folder (made on first use).
+/// self-signed pair `proxy-<card id>` in the certificate folder (made on first use). A key the app lock sealed
+/// comes back as its PEM text in place of the path (the engine gets it inline, never as a plain file).
 pub fn server_cert_paths(proxy: &Value, cert_dir: &Path) -> std::io::Result<(String, String)> {
     let empty = Map::new();
     let ib = proxy["inbound"].as_object().unwrap_or(&empty);
@@ -59,7 +118,9 @@ pub fn server_cert_paths(proxy: &Value, cert_dir: &Path) -> std::io::Result<(Str
     }
     let id = proxy["id"].as_str().unwrap_or("");
     let (c, k) = ensure_self_signed(cert_dir, &format!("proxy-{id}"))?;
-    Ok((c.display().to_string(), k.display().to_string()))
+    let sealed = std::fs::read_to_string(&k).is_ok_and(|t| crate::lock::is_sealed(&t));
+    let key = if sealed { read_key(&k)? } else { k.display().to_string() };
+    Ok((c.display().to_string(), key))
 }
 
 #[cfg(test)]
@@ -80,6 +141,30 @@ mod tests {
         assert!(server_cert_paths(&p, &dir).unwrap().0.ends_with("proxy-abc.crt"));
         let p = serde_json::json!({"id": "abc", "inbound": {"tls_cert": "a.crt", "tls_key": "a.key"}});
         assert_eq!(server_cert_paths(&p, &dir).unwrap(), ("a.crt".into(), "a.key".into()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_lock_seals_and_restores_keys() {
+        let dir = std::env::temp_dir().join(format!("proxydock-tls-lock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pw = crate::lock::Secret::Password(zeroize::Zeroizing::new("password1".into()));
+        let (_, keys, _) = crate::lock::Vault::create(&pw, 12, Default::default()).unwrap();
+        let key = dir.join("proxy-a.key");
+        let account = dir.join("dashboard-acme-account-production.json");
+        write_key_with(&key, "-----BEGIN PRIVATE KEY-----\nabc", None).unwrap();
+        write_key_with(&account, "{\"id\":\"x\"}", None).unwrap();
+        std::fs::write(dir.join("proxy-a.crt"), "cert").unwrap();
+        assert_eq!(rewrite_keys(&dir, None, Some(&keys)), 0);
+        let text = std::fs::read_to_string(&key).unwrap();
+        assert!(crate::lock::is_sealed(&text) && !text.contains("abc"));
+        assert!(crate::lock::is_sealed(&std::fs::read_to_string(&account).unwrap()));
+        assert_eq!(std::fs::read_to_string(dir.join("proxy-a.crt")).unwrap(), "cert", "certificates stay");
+        assert!(read_key_with(&key, None).is_err(), "locked: no key");
+        assert_eq!(read_key_with(&key, Some(&keys)).unwrap(), "-----BEGIN PRIVATE KEY-----\nabc");
+        assert_eq!(rewrite_keys(&dir, Some(&keys), None), 0);
+        assert_eq!(std::fs::read_to_string(&key).unwrap(), "-----BEGIN PRIVATE KEY-----\nabc");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

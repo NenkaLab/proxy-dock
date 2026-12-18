@@ -1,0 +1,43 @@
+"""Check that release builds carry no trace of the app lock's debug bypass.
+
+    python tools/check_release_bypass.py                    # native/target/release
+    python tools/check_release_bypass.py path/to/folder     # another folder with the binaries
+
+Debug builds can skip the app lock (PROXYDOCK_LOCK=off) or open the settings with a password from the environment
+(PROXYDOCK_DEV_UNLOCK). That code sits behind #[cfg(debug_assertions)], so a release build should not even hold
+the variables' names. This looks for them in proxydock, proxydock-ui and proxydock-ctl and fails if one is found.
+"""
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NAMES = [b"PROXYDOCK_LOCK", b"PROXYDOCK_DEV_UNLOCK"]
+BINARIES = ["proxydock", "proxydock-ui", "proxydock-ctl"]
+
+
+def main():
+    folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "native", "target", "release")
+    ext = ".exe" if os.name == "nt" else ""
+    found, checked = [], 0
+    for name in BINARIES:
+        path = os.path.join(folder, name + ext)
+        if not os.path.exists(path):
+            continue
+        checked += 1
+        with open(path, "rb") as f:
+            data = f.read()
+        found += [f"{name}{ext}: {n.decode()}" for n in NAMES if n in data]
+    if checked == 0:
+        print(f"no ProxyDock binaries in {folder}", file=sys.stderr)
+        return 2
+    if found:
+        print("The debug bypass of the app lock is in a release build:", file=sys.stderr)
+        for f in found:
+            print("  " + f, file=sys.stderr)
+        return 1
+    print(f"{checked} binaries checked: no debug bypass")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

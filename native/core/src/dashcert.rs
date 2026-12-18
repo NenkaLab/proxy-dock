@@ -151,7 +151,9 @@ pub struct Pem {
 
 fn read_pair(cert: &Path, key: &Path) -> Result<Pem, String> {
     let r = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
-    Ok(Pem { cert: r(cert)?, key: r(key)? })
+    // (the key: sealed by the app lock when it is ProxyDock's own)
+    let k = crate::tls::read_key(key).map_err(|e| format!("{}: {e}", key.display()))?;
+    Ok(Pem { cert: r(cert)?, key: k })
 }
 
 /// The certificate the settings ask for: None when HTTPS is off. A self-signed one is made (again) when it is
@@ -172,7 +174,7 @@ pub fn load(glob: &Map<String, Value>, dir: &Path) -> Result<Option<Pem>, String
             }
             let (cert, key) = make_self_signed(&names, days)?;
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-            crate::tls::write_private(&k, key.as_bytes()).map_err(|e| e.to_string())?;
+            crate::tls::write_key(&k, &key).map_err(|e| e.to_string())?;
             std::fs::write(&c, &cert).map_err(|e| e.to_string())?;
             Ok(Some(Pem { cert, key }))
         }

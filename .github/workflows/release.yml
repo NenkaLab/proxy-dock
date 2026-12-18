@@ -88,6 +88,9 @@ jobs:
       - name: Build, archive and installer (.exe / .AppImage / .dmg)
         run: python tools/build_rust.py
 
+      - name: No app lock bypass in the release build
+        run: python tools/check_release_bypass.py
+
       - uses: actions/upload-artifact@v7
         with:
           name: proxydock-${{ matrix.name }}

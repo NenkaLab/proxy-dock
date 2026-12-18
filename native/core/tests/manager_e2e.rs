@@ -39,6 +39,20 @@ fn card(id: &str, port: u16) -> Value {
 struct Seen {
     states: Arc<Mutex<Vec<(String, State)>>>,
     logs: Arc<Mutex<Vec<Entry>>>,
+    /// the run folder: on every sing-box's command line (the settings go over stdin, not by a file)
+    run_dir: String,
+}
+
+/// The tests that end a sing-box from outside find it by the run folder, which every card here shares: they run
+/// `alone`, the others `shared` (side by side with each other)
+static TURN: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
+fn shared() -> std::sync::RwLockReadGuard<'static, ()> {
+    TURN.read().unwrap_or_else(|e| e.into_inner())
+}
+
+fn alone() -> std::sync::RwLockWriteGuard<'static, ()> {
+    TURN.write().unwrap_or_else(|e| e.into_inner())
 }
 
 impl Seen {
@@ -77,7 +91,8 @@ fn manager_with(
         force_hysteria,
         force_helper,
     };
-    (Manager::with_folders(events, folders), Seen { states, logs })
+    let run_dir = dir.join("run").display().to_string();
+    (Manager::with_folders(events, folders), Seen { states, logs, run_dir })
 }
 
 fn wait(cond: impl Fn() -> bool, secs: u64) -> bool {
@@ -97,6 +112,7 @@ fn listening(port: u16) -> bool {
 
 #[test]
 fn start_apply_restart_stop() {
+    let _turn = shared();
     if exe().is_none() {
         return;
     }
@@ -104,7 +120,12 @@ fn start_apply_restart_stop() {
     let port = free_port();
     let p = card("m1", port);
     let g = glob(json!({}));
-    assert!(m.start(&p, &g).recv().unwrap());
+    assert!(
+        m.start(&p, &g).recv().unwrap(),
+        "{:?} {:?}",
+        m.state("m1"),
+        seen.logs.lock().unwrap().iter().map(|e| e.message.clone()).collect::<Vec<_>>()
+    );
     assert_eq!(m.state("m1"), State::Running);
     assert_eq!(seen.states_of("m1"), [State::Starting, State::Running]);
     assert!(listening(port));
@@ -133,6 +154,7 @@ fn start_apply_restart_stop() {
 
 #[test]
 fn busy_port_and_death() {
+    let _turn = alone();
     if exe().is_none() {
         return;
     }
@@ -150,7 +172,7 @@ fn busy_port_and_death() {
     // killed from outside: the card goes to error
     let port = free_port();
     assert!(m.start(&card("m3", port), &glob(json!({}))).recv().unwrap());
-    kill_by_command_line("m3.json");
+    kill_by_command_line(&seen.run_dir);
     assert!(wait(|| matches!(m.state("m3"), State::Error(_)), 5), "{:?}", m.state("m3"));
     assert!(!m.is_running("m3"));
     // it can be started again
@@ -161,6 +183,7 @@ fn busy_port_and_death() {
 
 #[test]
 fn pinned_card_on_old_sing_box_cannot_run() {
+    let _turn = shared();
     let Some(exe) = exe() else { return };
     if singbox::version::of(&exe).unwrap().has_certificate_pin() {
         return;
@@ -232,6 +255,7 @@ fn through_socks(proxy: u16, dest: u16) -> Result<(), String> {
 
 #[test]
 fn card_through_the_administrator_helper() {
+    let _turn = alone();
     if exe().is_none() || !helper_exe().is_file() {
         eprintln!("sing-box or the tun_helper example missing: skipped");
         return;
@@ -253,7 +277,7 @@ fn card_through_the_administrator_helper() {
 
     // sing-box ends under the helper: the card hears it through the helper
     assert!(m.start(&p, &glob(json!({}))).recv().unwrap());
-    kill_by_command_line("h1.json");
+    kill_by_command_line(&seen.run_dir);
     assert!(wait(|| matches!(m.state("h1"), State::Error(_)), 8), "{:?}", m.state("h1"));
     // no helper left behind
     assert!(wait(|| running("tun_helper") == 0, 5), "{} tun_helper left", running("tun_helper"));
@@ -261,6 +285,7 @@ fn card_through_the_administrator_helper() {
 
 #[test]
 fn hysteria2_server_card_on_the_official_core() {
+    let _turn = shared();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
     if exe().is_none() || singbox::find(singbox::HY_EXE, "", std::slice::from_ref(&root)).is_none() {
         eprintln!("sing-box or hysteria missing: skipped");
@@ -306,6 +331,7 @@ fn hysteria2_server_card_on_the_official_core() {
 /// records the CONNECT it gets), and a failure comes back with what sing-box logged
 #[test]
 fn connection_check_uses_the_chain() {
+    let _turn = shared();
     if exe().is_none() {
         eprintln!("sing-box not found: skipped");
         return;
@@ -420,6 +446,7 @@ fn running(name: &str) -> usize {
 
 #[test]
 fn app_switch_refuses_everything_and_lets_through_again() {
+    let _turn = shared();
     if exe().is_none() {
         return;
     }

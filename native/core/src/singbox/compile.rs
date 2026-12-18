@@ -316,6 +316,10 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
     let t = st(get(ib, "type")?);
     let cert_tls = || -> R<Value> {
         let (c, k) = cert.ok_or_else(|| BuildError::Missing("certificate".into()))?;
+        // (a key the app lock keeps sealed comes as its PEM text: inline, as the settings go over stdin)
+        if k.starts_with("-----BEGIN") {
+            return Ok(json!({"enabled": true, "certificate_path": c, "key": k.lines().collect::<Vec<_>>()}));
+        }
         Ok(json!({"enabled": true, "certificate_path": c, "key_path": k}))
     };
     if t == "wireguard" {
@@ -1846,6 +1850,17 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
 #[cfg(test)]
 mod shadowtls_and_hysteria1_tests {
     use super::*;
+
+    #[test]
+    fn a_sealed_key_goes_inline() {
+        let ib = json!({"type": "https", "host": "127.0.0.1", "port": 1, "auth_enabled": false});
+        let by_path = inbound(&ib, Some(("c.crt", "c.key"))).unwrap();
+        assert_eq!(by_path["tls"]["key_path"], json!("c.key"));
+        let pem = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n";
+        let inline = inbound(&ib, Some(("c.crt", pem))).unwrap();
+        assert!(inline["tls"].get("key_path").is_none());
+        assert_eq!(inline["tls"]["key"], json!(["-----BEGIN PRIVATE KEY-----", "abc", "-----END PRIVATE KEY-----"]));
+    }
 
     #[test]
     fn shadowsocks_over_shadowtls_and_hysteria1() {

@@ -350,6 +350,8 @@ pub struct Engine {
     shared: Arc<Shared>,
     child: Arc<Mutex<Option<Proc>>>,
     config_path: PathBuf,
+    /// the settings sing-box was started with (it read them from stdin: there is no file to look at)
+    config: zeroize::Zeroizing<String>,
     api: (u16, String),
     threads: Vec<std::thread::JoinHandle<()>>,
 }
@@ -547,10 +549,18 @@ impl Engine {
                 return Err(StartError::Other(e.to_string()));
             }
         };
+        // the settings hold the card's passwords: handed to sing-box on its stdin, never written down. Only the
+        // elevated helper gets a file, which it reads and deletes before it starts sing-box
         let config_path = env.run_dir.join(format!("{id}.json"));
-        if let Err(e) = write_private(&config_path, &serde_json::to_string_pretty(&conf).unwrap()) {
-            release_tun();
-            return Err(StartError::Other(e.to_string()));
+        let config_text = serde_json::to_string_pretty(&conf).unwrap();
+        if env.helper.is_some() {
+            if let Err(e) = write_private(&config_path, &config_text) {
+                release_tun();
+                return Err(StartError::Other(e.to_string()));
+            }
+        } else {
+            // (one left behind by an older version or a crash)
+            let _ = std::fs::remove_file(&config_path);
         }
         // both pipes (or the helper's one stream) feed one line handler, in the order lines arrive on each
         let (line_tx, line_rx) = mpsc::channel::<Option<String>>();
@@ -576,8 +586,8 @@ impl Engine {
             (Proc::Helper(conn), 1)
         } else {
             let mut cmd = Command::new(&env.exe);
-            cmd.arg("run").arg("--disable-color").arg("-c").arg(&config_path).arg("-D").arg(&env.run_dir);
-            cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+            cmd.arg("run").arg("--disable-color").arg("-c").arg("stdin").arg("-D").arg(&env.run_dir);
+            cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
             #[cfg(windows)]
             {
                 use std::os::windows::process::CommandExt;
@@ -593,6 +603,15 @@ impl Engine {
             };
             #[cfg(windows)]
             attach_to_job(&child);
+            // (sing-box reads to the end: the pipe is closed when the text is in)
+            if let Some(mut stdin) = child.stdin.take()
+                && let Err(e) = stdin.write_all(config_text.as_bytes())
+            {
+                let _ = child.kill();
+                let _ = child.wait();
+                release_tun();
+                return Err(StartError::Other(e.to_string()));
+            }
             let readers = read_pipes(&mut child, &line_tx);
             let n = readers.len();
             threads.extend(readers);
@@ -637,7 +656,8 @@ impl Engine {
         let result = started_rx
             .recv_timeout(START_TIMEOUT)
             .unwrap_or_else(|_| Err(StartError::Other(tr("sing-box did not start in time"))));
-        let mut engine = Engine { shared, child, config_path, api: (port, secret), threads };
+        let config = zeroize::Zeroizing::new(config_text);
+        let mut engine = Engine { shared, child, config_path, config, api: (port, secret), threads };
         if let Err(e) = result {
             engine.stop();
             return Err(e);
@@ -649,6 +669,11 @@ impl Engine {
             engine.threads.push(std::thread::spawn(move || poll(&shared, port, &secret)));
         }
         Ok(engine)
+    }
+
+    /// the settings sing-box was started with, as JSON text
+    pub fn config_text(&self) -> &str {
+        &self.config
     }
 
     pub fn id(&self) -> &str {

@@ -243,9 +243,22 @@ pub fn main(args: &[String]) -> i32 {
         let _ = sock.write_all(&msg);
         return 1;
     };
+    // the settings hold passwords: read, deleted, then handed to sing-box on its stdin
+    let config = std::fs::read(config_path);
+    let _ = std::fs::remove_file(config_path);
+    let config = match config {
+        Ok(c) => c,
+        Err(e) => {
+            let mut msg = format!("FATAL[0000] {e}\n").into_bytes();
+            msg.extend_from_slice(EXIT_MARK);
+            msg.extend_from_slice(b"1\n");
+            let _ = sock.write_all(&msg);
+            return 1;
+        }
+    };
     let mut cmd = Command::new(&exe);
-    cmd.args(["run", "--disable-color", "-c", config_path, "-D", workdir]);
-    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.args(["run", "--disable-color", "-c", "stdin", "-D", workdir]);
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -263,6 +276,9 @@ pub fn main(args: &[String]) -> i32 {
     };
     #[cfg(windows)]
     super::process::attach_to_job(&child); // sing-box also ends if this helper is killed
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(&config);
+    }
     let out = Arc::new(Mutex::new(sock.try_clone().expect("socket")));
     let mut forwarders = vec![];
     for pipe in [

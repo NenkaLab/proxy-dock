@@ -647,6 +647,27 @@ pub fn attempt(dir: &Path, secret: &Secret, at: i64, wipe: impl FnOnce()) -> Res
 /// the keys while the settings are open (None while locked or when there is no lock)
 static OPEN: Mutex<Option<Keys>> = Mutex::new(None);
 
+/// Once the lock is in use: the open keys' memory is kept out of the page file / swap (VirtualLock, mlock), and on
+/// Linux and macOS the process leaves no core dump that could hold them. Best effort: a refusal only means less
+/// protection, not a failure.
+pub fn harden_memory() {
+    static DONE: std::sync::Once = std::sync::Once::new();
+    DONE.call_once(|| {
+        let at = std::ptr::addr_of!(OPEN) as *const u8;
+        let len = std::mem::size_of_val(&OPEN);
+        #[cfg(windows)]
+        unsafe {
+            windows_sys::Win32::System::Memory::VirtualLock(at as *const _, len);
+        }
+        #[cfg(unix)]
+        unsafe {
+            libc::mlock(at as *const libc::c_void, len);
+            let none = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+            libc::setrlimit(libc::RLIMIT_CORE, &none);
+        }
+    });
+}
+
 pub fn set_open(keys: Option<Keys>) {
     *OPEN.locked() = keys;
 }

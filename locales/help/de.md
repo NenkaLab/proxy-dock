@@ -345,6 +345,17 @@ Windows 11 nutzt eine eigene einzeilige Titelleiste (Windows 10 behält die norm
 - TCP-Verbindungen ohne Daten während der Leerlaufzeit werden geschlossen.
 - Passwörter, Schlüssel und Abo-Adressen werden verschlüsselt gespeichert (Windows DPAPI, macOS-Schlüsselbund, Linux Secret Service oder eine Schlüsseldatei im Einstellungsordner, falls es sonst keinen Ort gibt). Die Konfigurationsdatei der Engine existiert nur, solange sie läuft.
 
+## App-Sperre
+
+Einstellungen > **App-Sperre und Sicherheit** verschlüsselt alle Einstellungen (Proxys, Profile, automatische Sicherungen, Zertifikatsschlüssel) und fragt beim Öffnen von ProxyDock und vor jeder Änderung nach einer Entsperrmethode. Die Proxys laufen während der Sperre weiter; das Tray-Panel verbirgt seine Schalter hinter **Entsperren**, Befehlszeile und Web-Dashboard können nur lesen.
+
+- **Entsperrmethoden**: ein Passwort (mindestens 8 Zeichen), eine PIN (6 bis 12 Ziffern, nur auf diesem PC und Konto) oder **Dieses Betriebssystemkonto** (ohne Eingabe; zum Öffnen bei der Anmeldung). Jede davon öffnet.
+- **Wiederherstellungsphrase**: 12, 18 oder 24 englische Wörter, beim Einschalten erstellt. Aufschreiben: Sie öffnet die Einstellungen, wenn alle anderen Methoden verloren sind; zwei der Wörter werden zur Kontrolle abgefragt. **Neue Phrase erstellen** macht die alte ungültig.
+- **Wann sperren**: beim Öffnen des Fensters, nach einer Zeit ohne Eingabe (standardmäßig 10 Minuten), mit dem Computer (Sitzungssperre oder Ruhezustand) oder sofort mit **Jetzt sperren**. Nach einer Bestätigung gehen weitere Änderungen 5 Minuten lang durch.
+- **Admin-Sperre** (gemeinsam genutzte oder Firmen-PCs): Nur die Methoden des Admins können Einstellungen ändern; die anderen öffnen ProxyDock nur.
+- Fehlversuche verlängern die Wartezeit immer weiter. **Nach Fehlversuchen löschen** kann die Einstellungen nach so vielen Fehlversuchen in Folge löschen.
+- **Sperre ausschalten** fragt erneut nach der Methode des Admins und entschlüsselt alles.
+
 # Direktleitung
 
 ## Wofür sie gedacht ist

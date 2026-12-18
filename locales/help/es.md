@@ -345,6 +345,17 @@ Windows 11 usa una barra de título propia de una línea (Windows 10 conserva la
 - Se cierran las conexiones TCP sin datos durante el tiempo de inactividad.
 - Las contraseñas, claves y direcciones de suscripción se guardan cifradas (DPAPI de Windows, llavero de macOS, Secret Service de Linux o un archivo de clave en la carpeta de ajustes si no hay otro sitio). El archivo de configuración del motor existe solo mientras se ejecuta.
 
+## Bloqueo de la aplicación
+
+Configuración > **Bloqueo y seguridad** cifra toda la configuración (proxys, perfiles, copias automáticas, claves de certificados) y pide un método de desbloqueo al abrir ProxyDock y antes de cambiar algo. Los proxys siguen funcionando mientras está bloqueado; el panel de la bandeja oculta sus interruptores tras **Desbloquear**, y la línea de comandos y el panel web solo pueden leer.
+
+- **Métodos de desbloqueo**: una contraseña (al menos 8 caracteres), un PIN (de 6 a 12 dígitos, solo en este PC y cuenta) o **Esta cuenta del sistema** (sin escribir; para abrir al iniciar sesión). Cualquiera de ellos abre.
+- **Frase de recuperación**: 12, 18 o 24 palabras en inglés creadas al activar el bloqueo. Anótalas: abren la configuración cuando se pierden todos los demás métodos, y se piden dos de ellas para comprobar. **Crear una frase nueva** hace que la anterior deje de servir.
+- **Cuándo bloquear**: al abrir la ventana, tras un tiempo sin actividad (10 minutos por defecto), con el equipo (bloqueo de sesión o suspensión) o ya con **Bloquear ahora**. Tras una confirmación, los cambios siguientes se aplican durante 5 minutos.
+- **Bloqueo de administrador** (PC compartidos o de empresa): solo los métodos del administrador cambian la configuración; los demás solo abren ProxyDock.
+- Los intentos fallidos alargan cada vez más la espera. **Borrar tras intentos fallidos** puede eliminar la configuración tras varios fallos seguidos.
+- **Desactivar el bloqueo** vuelve a pedir el método del administrador y lo descifra todo.
+
 # Línea directa
 
 ## Para qué sirve

@@ -156,7 +156,9 @@ fn socks5_card_relays_counts_and_logs() {
     let glob = config::validate_global(&json!({"log_close": true}));
     let (hooks, log, died) = Log::hooks();
     let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
-    assert!(dir.join("card1.json").is_file());
+    // (the settings went over stdin: no file holds the password)
+    assert!(!dir.join("card1.json").exists());
+    assert!(engine.config_text().contains("\"pw\""));
 
     // a relayed connection: data both ways, a TCP log line
     let mut s = socks5(port, "u", "pw", echo).expect("socks5 connect");
@@ -597,9 +599,8 @@ fn port_in_use_and_death_are_reported() {
     let p = card(json!({"type": "http", "host": "127.0.0.1", "port": port}), json!({"type": "direct"}));
     let (hooks, log, died) = Log::hooks();
     let engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
-    let cfg = dir.join("card1.json");
-    let pid_filter = format!("{}", cfg.display());
-    // find this card's sing-box by its config path on the command line and end it
+    // find this card's sing-box by its working folder on the command line and end it
+    let pid_filter = format!("{}", dir.display());
     kill_by_command_line(&pid_filter);
     let until = Instant::now() + Duration::from_secs(5);
     while died.lock().unwrap().is_empty() && Instant::now() < until {
@@ -707,7 +708,7 @@ fn router_geoip_rule_downloads_its_rule_set() {
     let (hooks, log, _) = Log::hooks();
     let mut engine =
         Engine::start(&p, &glob, &e, hooks).unwrap_or_else(|err| panic!("{err:?} {:?}", log.0.lock().unwrap()));
-    let conf = std::fs::read_to_string(dir.join("card1.json")).unwrap();
+    let conf = engine.config_text().to_string();
     assert!(conf.contains("geoip-cn"), "{conf}");
     engine.stop();
 }
@@ -755,7 +756,7 @@ fn pinned_hy2(exe: &std::path::Path, pin: &str, verify: bool) -> Result<(), Stri
     e2.exe = exe.to_path_buf();
     let (h2, l2, _) = Log::hooks();
     let mut c = Engine::start(&client, &glob, &e2, h2).map_err(|x| format!("client {x:?}"))?;
-    let conf = std::fs::read_to_string(dir.join("card2.json")).unwrap();
+    let conf = c.config_text().to_string();
     assert!(conf.contains("certificate_sha256"), "{conf}");
     let r = (|| -> Result<(), String> {
         let mut st = socks5_noauth(cport, echo).map_err(|x| x.to_string())?;
@@ -1336,7 +1337,7 @@ fn direct_auto_ip_version_measures_through_its_exit() {
     let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
     let set = dir.join("card1-ip6_0.json");
     assert!(set.is_file(), "the rule-set is written before sing-box starts");
-    let conf: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("card1.json")).unwrap()).unwrap();
+    let conf: Value = serde_json::from_str(engine.config_text()).unwrap();
     let probe = conf["inbounds"].as_array().unwrap().iter().find(|i| i["tag"] == json!("ipprobe")).cloned().unwrap();
     assert_eq!(probe["listen"], json!("127.0.0.1"));
     assert_eq!(probe["users"][0]["username"], json!("p0"));
