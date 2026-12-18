@@ -18,6 +18,8 @@ thread_local! {
     static STATE: std::cell::RefCell<Value> = const { std::cell::RefCell::new(Value::Null) };
     /// Windows Hello is set up here (asked once, off the UI thread)
     static HELLO_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// FIDO2 security keys can be asked here (Windows' WebAuthn is new enough)
+    static FIDO_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub fn kind_title(kind: &str) -> String {
@@ -27,6 +29,8 @@ pub fn kind_title(kind: &str) -> String {
         "recovery" => "Recovery phrase",
         "keyfile" => "Key file",
         "hello" => "Windows Hello",
+        "fido2" => "Security key (FIDO2)",
+        "yubikey" => "YubiKey (challenge-response)",
         "network" => "Trusted network",
         _ => "This OS account",
     })
@@ -37,6 +41,12 @@ fn add_kinds(app: &App) {
     let mut names = vec!["password", "pin", "os", "keyfile"];
     if HELLO_OK.with(|h| h.get()) {
         names.push("hello");
+    }
+    if FIDO_OK.with(|h| h.get()) {
+        names.push("fido2");
+    }
+    if proxydock_core::seckey::yubikey::available() {
+        names.push("yubikey");
     }
     names.push("network");
     let titles: Vec<String> =
@@ -50,19 +60,12 @@ fn strings(v: &[String]) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(v.iter().map(|s| SharedString::from(s.as_str())).collect::<Vec<_>>()))
 }
 
-/// "YYYY-MM-DD" of a unix time (the day it was added: UTC is close enough)
+/// "YYYY-MM-DD" of a unix time, on this PC's clock (the day a way was added)
 fn date_of(ts: i64) -> String {
-    // (days since 1970 -> civil date, Howard Hinnant's algorithm)
-    let z = ts.div_euclid(86_400) + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}")
+    // (the local date: "YYYY-MM-DD HH:MM" without the time)
+    let mut d = proxydock_core::log::local_minute(ts);
+    d.truncate(10);
+    d
 }
 
 fn minutes(n: u32) -> String {
@@ -137,6 +140,12 @@ pub fn error_text(code: &str, wait: i64, left: Option<u64>) -> String {
         "hello_cancelled" => tr("Windows Hello was cancelled"),
         "hello_failed" => tr("Windows Hello did not work"),
         "already unlocks with Windows Hello" => tr("Windows Hello is already a way to unlock"),
+        "key_unavailable" => tr("Security keys cannot be used on this system yet"),
+        "key_missing" => tr("No key answered: plug it in (a YubiKey needs slot 2 set to HMAC-SHA1 challenge-response)"),
+        "key_cancelled" => tr("The security key was cancelled"),
+        "key_timeout" => tr("The key was not touched in time"),
+        "key_failed" => tr("The security key did not work"),
+        "key_added" => tr("That key is already a way to unlock"),
         "net_empty" => tr("Give at least one condition"),
         "net_mac" => tr("That is not a MAC address (like 00:11:22:33:44:55)"),
         "net_range" => tr("That is not an IP range (like 192.168.0.0/24)"),
@@ -182,6 +191,7 @@ pub fn labels(app: &App) {
     l.set_t_keyfile_use(t("Use a file..."));
     l.set_t_hello_use(t("Use Windows Hello"));
     l.set_t_hello_wait(t("Waiting for Windows Hello..."));
+    l.set_t_key_use(t("Use the key"));
     l.set_t_net_mac(t("Gateway MAC"));
     l.set_t_net_range(t("IP range"));
     l.set_t_net_ssid(t("Wi-Fi name"));
@@ -481,20 +491,30 @@ pub fn event(app: &App, v: &Value) {
 }
 
 /// what the buttons send
-/// Windows Hello's approval, then `make(signature in base64)` sent to the core (on a thread: the Hello prompt
-/// blocks); a refusal is shown in the window
-fn with_hello(app: &App, send: impl Fn(Value) + Send + 'static, make: impl FnOnce(String) -> Value + Send + 'static) {
+/// what Windows Hello or a security key gives (its text for the core), or the refusal's code
+type Asked = Result<proxydock_core::seckey::Zeroizing<String>, &'static str>;
+
+/// Ask Windows Hello or a key (on a thread: they block while waiting for the user), then send `make(its text)` to
+/// the core; a refusal is shown in the window
+fn with_device(
+    app: &App,
+    send: impl Fn(Value) + Send + 'static,
+    waiting: String,
+    ask: impl FnOnce() -> Asked + Send + 'static,
+    make: impl FnOnce(String) -> Value + Send + 'static,
+) {
     let l = app.global::<AppLock>();
     l.set_busy(true);
+    l.set_busy_text(waiting.into());
     l.set_error(SharedString::new());
     let weak = app.as_weak();
     std::thread::spawn(move || {
-        let code = match proxydock_core::hello::sign_text() {
-            Ok(sig) => {
-                send(make(sig.to_string()));
+        let code = match ask() {
+            Ok(text) => {
+                send(make(text.to_string()));
                 None
             }
-            Err(e) => Some(e.code()),
+            Err(c) => Some(c),
         };
         let _ = weak.upgrade_in_event_loop(move |app| {
             let l = app.global::<AppLock>();
@@ -506,12 +526,56 @@ fn with_hello(app: &App, send: impl Fn(Value) + Send + 'static, make: impl FnOnc
     });
 }
 
-/// what a lock form sends: Windows Hello asks first
+/// the FIDO2 credentials the lock knows, from its last state
+fn fido_creds() -> Vec<Vec<u8>> {
+    STATE.with(|s| {
+        let state = s.borrow();
+        proxydock_core::seckey::fido::creds_of(
+            state["fido_creds"].as_array().into_iter().flatten().filter_map(Value::as_str),
+        )
+    })
+}
+
+/// what a lock form sends: Windows Hello and the security keys are asked first (a new FIDO2 key is registered)
 fn submit(app: &App, send: &(impl Fn(Value) + Clone + Send + 'static), cmd: &'static str, kind: &str, text: &str) {
-    if kind == "hello" {
-        with_hello(app, send.clone(), move |sig| json!({"cmd": cmd, "kind": "hello", "text": sig}));
-    } else {
-        send(json!({"cmd": cmd, "kind": kind, "text": text}));
+    let hwnd = crate::owner_hwnd(app) as isize;
+    let make = move |kind: &'static str| move |t: String| json!({"cmd": cmd, "kind": kind, "text": t});
+    match kind {
+        "hello" => with_device(
+            app,
+            send.clone(),
+            tr("Waiting for Windows Hello..."),
+            || proxydock_core::hello::sign_text().map_err(|e| e.code()),
+            make("hello"),
+        ),
+        "fido2" if cmd == "lock_add" => {
+            let known = fido_creds();
+            with_device(
+                app,
+                send.clone(),
+                tr("Touch the key twice: once to register it, once to check it"),
+                move || proxydock_core::seckey::fido::add_text(hwnd, &known).map_err(|e| e.code()),
+                make("fido2"),
+            )
+        }
+        "fido2" => {
+            let creds = fido_creds();
+            with_device(
+                app,
+                send.clone(),
+                tr("Touch the key when it blinks"),
+                move || proxydock_core::seckey::fido::unlock_text(hwnd, &creds).map_err(|e| e.code()),
+                make("fido2"),
+            )
+        }
+        "yubikey" => with_device(
+            app,
+            send.clone(),
+            tr("Touch the key when it blinks"),
+            || proxydock_core::seckey::yubikey::respond_text().map_err(|e| e.code()),
+            make("yubikey"),
+        ),
+        _ => send(json!({"cmd": cmd, "kind": kind, "text": text})),
     }
 }
 
@@ -521,8 +585,10 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     let weak = app.as_weak();
     std::thread::spawn(move || {
         let ok = proxydock_core::hello::available();
+        let fido = proxydock_core::seckey::fido::available();
         let _ = weak.upgrade_in_event_loop(move |app| {
             HELLO_OK.with(|h| h.set(ok));
+            FIDO_OK.with(|h| h.set(fido));
             add_kinds(&app);
         });
     });
@@ -701,8 +767,8 @@ mod tests {
 
     #[test]
     fn dates() {
-        assert_eq!(date_of(0), "1970-01-01");
-        assert_eq!(date_of(1_766_102_400), "2025-12-19");
+        // (noon UTC: the same day in every time zone within 11 hours)
+        assert_eq!(date_of(1_766_145_600), "2025-12-19");
     }
 
     #[test]

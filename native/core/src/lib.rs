@@ -38,6 +38,7 @@ pub mod py;
 pub mod routines;
 pub mod ruletest;
 pub mod schedule;
+pub mod seckey;
 pub mod secret;
 pub mod singbox;
 pub mod snippets;

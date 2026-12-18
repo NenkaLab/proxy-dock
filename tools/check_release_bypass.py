@@ -3,15 +3,16 @@
     python tools/check_release_bypass.py                    # native/target/release
     python tools/check_release_bypass.py path/to/folder     # another folder with the binaries
 
-Debug builds can skip the app lock (PROXYDOCK_LOCK=off) or open the settings with a password from the environment
-(PROXYDOCK_DEV_UNLOCK). That code sits behind #[cfg(debug_assertions)], so a release build should not even hold
-the variables' names. This looks for them in proxydock, proxydock-ui and proxydock-ctl and fails if one is found.
+Debug builds can skip the app lock (PROXYDOCK_LOCK=off), open the settings with a password from the environment
+(PROXYDOCK_DEV_UNLOCK) and use software security keys (PROXYDOCK_MOCK_KEYS). That code sits behind
+#[cfg(debug_assertions)], so a release build should not even hold the variables' names. This looks for
+them in proxydock, proxydock-ui and proxydock-ctl and fails if one is found.
 """
 import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NAMES = [b"PROXYDOCK_LOCK", b"PROXYDOCK_DEV_UNLOCK"]
+NAMES = [b"PROXYDOCK_LOCK", b"PROXYDOCK_DEV_UNLOCK", b"PROXYDOCK_MOCK_KEYS"]
 BINARIES = ["proxydock", "proxydock-ui", "proxydock-ctl"]
 
 

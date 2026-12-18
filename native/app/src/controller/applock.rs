@@ -272,6 +272,8 @@ impl Controller {
             "admin_separate": self.lock.admin_separate,
             "kinds": kinds,
             "slots": slots,
+            // (the FIDO2 credentials a security key is asked for: their IDs are not secret)
+            "fido_creds": vault.as_ref().map(|v| v.fido_creds()).unwrap_or_default(),
             "policy": self.lock.policy,
             "wait": wait,
             "fails": vault.as_ref().map(|v| v.fails).unwrap_or(0),

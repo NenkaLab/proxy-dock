@@ -2114,5 +2114,16 @@
  "Two-step code": "两步代码",
  "Two-step code turned off": "已关闭两步代码",
  "Two-step code turned on": "已开启两步代码",
- "Type the 6-digit code from your authenticator app": "输入验证器应用中的 6 位代码"
+ "Type the 6-digit code from your authenticator app": "输入验证器应用中的 6 位代码",
+ "Security key (FIDO2)": "安全密钥 (FIDO2)",
+ "YubiKey (challenge-response)": "YubiKey（质询-响应）",
+ "Use the key": "使用密钥",
+ "Touch the key twice: once to register it, once to check it": "请触摸密钥两次：一次注册，一次验证",
+ "Touch the key when it blinks": "密钥闪烁时请触摸",
+ "Security keys cannot be used on this system yet": "此系统暂不能使用安全密钥",
+ "No key answered: plug it in (a YubiKey needs slot 2 set to HMAC-SHA1 challenge-response)": "没有密钥响应：请插入密钥（YubiKey 需要将槽位 2 设为 HMAC-SHA1 质询-响应）",
+ "The security key was cancelled": "已取消安全密钥",
+ "The key was not touched in time": "未及时触摸密钥",
+ "The security key did not work": "安全密钥未能工作",
+ "That key is already a way to unlock": "该密钥已是一种解锁方式"
 }

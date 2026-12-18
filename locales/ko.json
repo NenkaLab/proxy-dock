@@ -2303,5 +2303,16 @@
  "Two-step code": "2단계 코드",
  "Two-step code turned off": "2단계 코드를 껐어요",
  "Two-step code turned on": "2단계 코드를 켰어요",
- "Type the 6-digit code from your authenticator app": "인증 앱의 6자리 코드를 입력하세요"
+ "Type the 6-digit code from your authenticator app": "인증 앱의 6자리 코드를 입력하세요",
+ "Security key (FIDO2)": "보안 키 (FIDO2)",
+ "YubiKey (challenge-response)": "YubiKey (챌린지-응답)",
+ "Use the key": "키 사용",
+ "Touch the key twice: once to register it, once to check it": "키를 두 번 터치하세요: 한 번은 등록, 한 번은 확인이에요",
+ "Touch the key when it blinks": "키가 깜빡이면 터치하세요",
+ "Security keys cannot be used on this system yet": "이 시스템에서는 아직 보안 키를 쓸 수 없어요",
+ "No key answered: plug it in (a YubiKey needs slot 2 set to HMAC-SHA1 challenge-response)": "응답한 키가 없어요. 키를 꽂아 주세요 (YubiKey는 슬롯 2가 HMAC-SHA1 챌린지-응답으로 설정돼 있어야 해요)",
+ "The security key was cancelled": "보안 키 사용을 취소했어요",
+ "The key was not touched in time": "시간 안에 키를 터치하지 않았어요",
+ "The security key did not work": "보안 키가 동작하지 않았어요",
+ "That key is already a way to unlock": "이미 잠금 해제 방법으로 등록된 키예요"
 }

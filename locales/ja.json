@@ -2243,5 +2243,16 @@
  "Two-step code": "2 段階コード",
  "Two-step code turned off": "2 段階コードをオフにしました",
  "Two-step code turned on": "2 段階コードをオンにしました",
- "Type the 6-digit code from your authenticator app": "認証アプリの 6 桁のコードを入力してください"
+ "Type the 6-digit code from your authenticator app": "認証アプリの 6 桁のコードを入力してください",
+ "Security key (FIDO2)": "セキュリティキー (FIDO2)",
+ "YubiKey (challenge-response)": "YubiKey (チャレンジレスポンス)",
+ "Use the key": "キーを使う",
+ "Touch the key twice: once to register it, once to check it": "キーに 2 回タッチしてください。1 回目で登録、2 回目で確認します",
+ "Touch the key when it blinks": "キーが点滅したらタッチしてください",
+ "Security keys cannot be used on this system yet": "このシステムではまだセキュリティキーを使えません",
+ "No key answered: plug it in (a YubiKey needs slot 2 set to HMAC-SHA1 challenge-response)": "応答したキーがありません。キーを差し込んでください (YubiKey はスロット 2 を HMAC-SHA1 チャレンジレスポンスに設定する必要があります)",
+ "The security key was cancelled": "セキュリティキーがキャンセルされました",
+ "The key was not touched in time": "時間内にキーがタッチされませんでした",
+ "The security key did not work": "セキュリティキーが動作しませんでした",
+ "That key is already a way to unlock": "そのキーはすでにロック解除の方法です"
 }

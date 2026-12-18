@@ -2243,5 +2243,16 @@
  "Two-step code": "Code en deux étapes",
  "Two-step code turned off": "Code en deux étapes désactivé",
  "Two-step code turned on": "Code en deux étapes activé",
- "Type the 6-digit code from your authenticator app": "Saisissez le code à 6 chiffres de votre application d'authentification"
+ "Type the 6-digit code from your authenticator app": "Saisissez le code à 6 chiffres de votre application d'authentification",
+ "Security key (FIDO2)": "Clé de sécurité (FIDO2)",
+ "YubiKey (challenge-response)": "YubiKey (défi-réponse)",
+ "Use the key": "Utiliser la clé",
+ "Touch the key twice: once to register it, once to check it": "Touchez la clé deux fois : une pour l'enregistrer, une pour la vérifier",
+ "Touch the key when it blinks": "Touchez la clé quand elle clignote",
+ "Security keys cannot be used on this system yet": "Les clés de sécurité ne sont pas encore utilisables sur ce système",
+ "No key answered: plug it in (a YubiKey needs slot 2 set to HMAC-SHA1 challenge-response)": "Aucune clé n'a répondu : branchez-la (une YubiKey doit avoir l'emplacement 2 en défi-réponse HMAC-SHA1)",
+ "The security key was cancelled": "La clé de sécurité a été annulée",
+ "The key was not touched in time": "La clé n'a pas été touchée à temps",
+ "The security key did not work": "La clé de sécurité n'a pas fonctionné",
+ "That key is already a way to unlock": "Cette clé est déjà un moyen de déverrouiller"
 }

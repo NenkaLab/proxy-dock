@@ -321,6 +321,9 @@ export global AppLock {
     in property <string> t-keyfile-use: "Use a file...";
     in property <string> t-hello-use: "Use Windows Hello";
     in property <string> t-hello-wait;
+    in property <string> t-key-use: "Use the key";
+    // what is waited for while busy (Windows Hello, a touch of the key)
+    in property <string> busy-text;
     in property <string> t-net-mac: "Gateway MAC";
     in property <string> t-net-range: "IP range";
     in property <string> t-net-ssid: "Wi-Fi name";
@@ -8762,7 +8765,9 @@ component LockForm inherits VerticalLayout {
         picked => { root.secret = ""; AppLock.error = ""; }
     }
     // (Windows Hello asks for itself; a key file is picked)
-    if root.kind != "hello" && root.kind != "keyfile": AppLineEdit {
+    // (Windows Hello and the security keys ask for themselves)
+    property <bool> asks-itself: root.kind == "hello" || root.kind == "fido2" || root.kind == "yubikey";
+    if !root.asks-itself && root.kind != "keyfile": AppLineEdit {
         label: root.titles.length > 0 ? root.titles[Math.min(root.pick, root.titles.length - 1)] : "";
         placeholder-text: self.label;
         input-type: root.kind == "recovery" ? InputType.text : InputType.password;
@@ -8792,8 +8797,8 @@ component LockForm inherits VerticalLayout {
             clicked => { AppLock.keyfile-choose(); }
         }
     }
-    if root.kind == "hello" && AppLock.busy: Text {
-        text: AppLock.t-hello-wait;
+    if root.asks-itself && AppLock.busy: Text {
+        text: AppLock.busy-text;
         font-size: Type.body-medium;
         color: M3.on-surface-variant;
         wrap: word-wrap;
@@ -8809,11 +8814,11 @@ component LockForm inherits VerticalLayout {
         spacing: 8px;
         @children
         AppButton {
-            text: root.kind == "hello" ? AppLock.t-hello-use : root.button;
+            text: root.kind == "hello" ? AppLock.t-hello-use : root.asks-itself ? AppLock.t-key-use : root.button;
             primary: !root.danger;
             danger: root.danger;
             enabled: AppLock.wait == 0 && !AppLock.busy
-                && (root.kind == "hello" || (root.kind == "keyfile" ? AppLock.keyfile-path != "" : root.secret != ""));
+                && (root.asks-itself || (root.kind == "keyfile" ? AppLock.keyfile-path != "" : root.secret != ""));
             clicked => {
                 root.submit(root.kind, root.kind == "keyfile" ? AppLock.keyfile-path : root.secret);
                 root.secret = "";
@@ -9107,6 +9112,7 @@ component LockDialogs inherits Rectangle {
 component SettingsLock inherits VerticalLayout {
     spacing: 24px;
     property <string> add-name: AppLock.add-kind-names.length > AppLock.add-kind ? AppLock.add-kind-names[AppLock.add-kind] : "password";
+    property <bool> add-key: root.add-name == "fido2" || root.add-name == "yubikey";
     if !AppLock.enabled: SettingsSection {
         title: AppLock.t-setup-title;
         SettingField {
@@ -9243,17 +9249,17 @@ component SettingsLock inherits VerticalLayout {
                     clicked => { AppLock.keyfile-add(false); }
                 }
                 if root.add-name != "keyfile" && root.add-name != "network": AppButton {
-                    text: root.add-name == "hello" ? AppLock.t-hello-use : AppLock.t-add;
+                    text: root.add-name == "hello" ? AppLock.t-hello-use : root.add-key ? AppLock.t-key-use : AppLock.t-add;
                     icon: @image-url("icons/add.svg");
-                    enabled: !AppLock.busy && (root.add-name == "os" || root.add-name == "hello" || AppLock.add-secret != "");
+                    enabled: !AppLock.busy && (root.add-name == "os" || root.add-name == "hello" || root.add-key || AppLock.add-secret != "");
                     clicked => {
                         AppLock.add(root.add-name, AppLock.add-secret);
                         AppLock.add-secret = "";
                     }
                 }
             }
-            if root.add-name == "hello" && AppLock.busy: Text {
-                text: AppLock.t-hello-wait;
+            if AppLock.busy: Text {
+                text: AppLock.busy-text;
                 font-size: Type.body-medium;
                 color: M3.on-surface-variant;
                 wrap: word-wrap;

@@ -136,11 +136,24 @@ pub enum Kind {
     Hello,
     /// no input: opens the data alone while this PC is on a network that meets the slot's conditions (trustnet.rs)
     Network,
+    /// a FIDO2 security key's hmac-secret (seckey/fido.rs); the credential's ID is in the slot
+    Fido2,
+    /// a YubiKey's HMAC-SHA1 challenge-response, slot 2 (seckey/yubikey.rs)
+    Yubikey,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] =
-        [Kind::Password, Kind::Pin, Kind::Recovery, Kind::Os, Kind::KeyFile, Kind::Hello, Kind::Network];
+    pub const ALL: [Kind; 9] = [
+        Kind::Password,
+        Kind::Pin,
+        Kind::Recovery,
+        Kind::Os,
+        Kind::KeyFile,
+        Kind::Hello,
+        Kind::Network,
+        Kind::Fido2,
+        Kind::Yubikey,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -151,6 +164,8 @@ impl Kind {
             Kind::KeyFile => "keyfile",
             Kind::Hello => "hello",
             Kind::Network => "network",
+            Kind::Fido2 => "fido2",
+            Kind::Yubikey => "yubikey",
         }
     }
 
@@ -165,7 +180,7 @@ impl Kind {
 
     /// opens the settings on another computer or account too
     pub fn portable(self) -> bool {
-        matches!(self, Kind::Password | Kind::Recovery | Kind::KeyFile)
+        matches!(self, Kind::Password | Kind::Recovery | Kind::KeyFile | Kind::Fido2 | Kind::Yubikey)
     }
 }
 
@@ -181,6 +196,13 @@ pub enum Secret {
     Hello(Zeroizing<Vec<u8>>),
     /// a new trusted network slot's conditions (opening one goes through [`Vault::open_network`])
     Network(crate::trustnet::Rules),
+    /// a FIDO2 key's answer and the credential that made it
+    Fido2 {
+        cred: Vec<u8>,
+        answer: Zeroizing<Vec<u8>>,
+    },
+    /// a YubiKey's answer
+    Yubikey(Zeroizing<Vec<u8>>),
 }
 
 impl Secret {
@@ -193,6 +215,8 @@ impl Secret {
             Secret::KeyFile(_) => Kind::KeyFile,
             Secret::Hello(_) => Kind::Hello,
             Secret::Network(_) => Kind::Network,
+            Secret::Fido2 { .. } => Kind::Fido2,
+            Secret::Yubikey(_) => Kind::Yubikey,
         }
     }
 
@@ -208,6 +232,11 @@ impl Secret {
             Kind::KeyFile => Secret::KeyFile(read_keyfile(Path::new(text)).ok()?),
             Kind::Hello => Secret::Hello(Zeroizing::new(unb64(text)?)),
             Kind::Network => Secret::Network(serde_json::from_str(text).ok()?),
+            Kind::Fido2 => {
+                let (cred, answer) = text.split_once(':')?;
+                Secret::Fido2 { cred: unb64(cred)?, answer: Zeroizing::new(unb64(answer)?) }
+            }
+            Kind::Yubikey => Secret::Yubikey(Zeroizing::new(unb64(text)?)),
         })
     }
 }
@@ -244,6 +273,8 @@ pub fn check_new(secret: &Secret) -> Result<(), &'static str> {
         Secret::Password(p) if p.chars().count() < MIN_PASSWORD => Err("password_short"),
         Secret::Pin(p) if !(6..=12).contains(&p.len()) || !p.bytes().all(|b| b.is_ascii_digit()) => Err("pin_digits"),
         Secret::KeyFile(b) if b.len() < KEYFILE_MIN => Err("keyfile_small"),
+        Secret::Fido2 { cred, answer } if cred.is_empty() || answer.len() < 16 => Err("bad_input"),
+        Secret::Yubikey(r) if r.len() < 16 => Err("bad_input"),
         Secret::Network(r) => r.clean().map(|_| ()),
         _ => Ok(()),
     }
@@ -308,6 +339,9 @@ pub struct Slot {
     /// in the file breaks the slot
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub net: String,
+    /// a FIDO2 slot's credential ID (base64; not secret), bound into its encryption too
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cred: String,
     #[serde(default)]
     pub created: i64,
 }
@@ -322,11 +356,14 @@ impl Slot {
     }
 
     fn aad(&self, what: &str) -> Vec<u8> {
-        if self.net.is_empty() {
-            format!("{}|{}|{what}", self.id, self.kind).into_bytes()
-        } else {
-            format!("{}|{}|{what}|{}", self.id, self.kind, self.net).into_bytes()
+        let mut a = format!("{}|{}|{what}", self.id, self.kind);
+        for extra in [&self.net, &self.cred] {
+            if !extra.is_empty() {
+                a.push('|');
+                a.push_str(extra);
+            }
         }
+        a.into_bytes()
     }
 
     /// a trusted network slot's conditions
@@ -507,6 +544,11 @@ impl Vault {
         if secret.kind() == Kind::Hello && self.has(Kind::Hello) {
             return Err("already unlocks with Windows Hello".into());
         }
+        if let Secret::Fido2 { cred, .. } = secret
+            && self.slots.iter().any(|s| s.cred == b64(cred))
+        {
+            return Err("key_added".into());
+        }
         // (with the admin lock off every slot may change settings: it gets the admin key when it is open here;
         // a trusted network never does: it only opens the data)
         let admin = admin && secret.kind() != Kind::Network;
@@ -528,8 +570,12 @@ impl Vault {
             wrapped: String::new(),
             admin: String::new(),
             net: String::new(),
+            cred: String::new(),
             created: now(),
         };
+        if let Secret::Fido2 { cred, .. } = secret {
+            slot.cred = b64(cred);
+        }
         if let Secret::Network(r) = secret {
             slot.net = serde_json::to_string(&r.clean().map_err(String::from)?).map_err(|e| e.to_string())?;
         }
@@ -679,10 +725,20 @@ impl Vault {
 
     /// Try to open the keys with `secret` (no file is touched; see [`attempt`]).
     pub fn open(&self, secret: &Secret) -> Result<Keys, UnlockError> {
-        if secret.kind() == Kind::Network {
-            return Err(UnlockError::NoSlot);
+        match secret {
+            Secret::Network(_) => Err(UnlockError::NoSlot),
+            // (only the slot of the credential that answered)
+            Secret::Fido2 { cred, .. } => {
+                let id = b64(cred);
+                self.open_slots(secret, |s| s.cred == id)
+            }
+            _ => self.open_slots(secret, |_| true),
         }
-        self.open_slots(secret, |_| true)
+    }
+
+    /// the FIDO2 credentials the lock knows (asked for at unlock)
+    pub fn fido_creds(&self) -> Vec<String> {
+        self.slots.iter().filter(|s| s.kind() == Some(Kind::Fido2)).map(|s| s.cred.clone()).collect()
     }
 
     /// Open the data with a trusted network slot whose conditions the networks now meet (never the admin key).
@@ -742,6 +798,8 @@ fn derive(slot: &Slot, secret: &Secret) -> Option<Key> {
         }
         Secret::Hello(sig) => Some(hkdf(sig, &salt, "hello")),
         Secret::Network(_) => Some(hkdf(&os_part()?, &salt, "network")),
+        Secret::Fido2 { answer, .. } => Some(hkdf(answer, &salt, "fido2")),
+        Secret::Yubikey(r) => Some(hkdf(r, &salt, "yubikey")),
     }
 }
 
@@ -945,6 +1003,39 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn security_keys() {
+        use crate::seckey::yubikey::{self, SoftKey};
+        let (mut v, keys, _) = Vault::create(&pw("correct horse"), 12, Policy::default()).unwrap();
+        // two FIDO2 keys: each opens only through its own credential's slot
+        let fido =
+            |cred: &[u8], answer: &[u8]| Secret::Fido2 { cred: cred.to_vec(), answer: Zeroizing::new(answer.to_vec()) };
+        v.add(&keys, &fido(b"cred-one", &[1u8; 32]), "", true).unwrap();
+        v.add(&keys, &fido(b"cred-two", &[2u8; 32]), "", true).unwrap();
+        assert_eq!(v.fido_creds(), vec![b64(b"cred-one"), b64(b"cred-two")]);
+        assert_eq!(v.open(&fido(b"cred-two", &[2u8; 32])).unwrap().data, keys.data);
+        assert_eq!(v.open(&fido(b"cred-one", &[2u8; 32])).err(), Some(UnlockError::Wrong { left: None }));
+        assert_eq!(v.open(&fido(b"cred-three", &[1u8; 32])).err(), Some(UnlockError::NoSlot), "not this lock's");
+        assert_eq!(v.add(&keys, &fido(b"cred-one", &[9u8; 32]), "", true).err().as_deref(), Some("key_added"));
+        let text = format!("{}:{}", b64(b"cred-one"), b64(&[1u8; 32]));
+        assert!(Secret::of("fido2", &text).is_some() && Secret::of("fido2", "nope").is_none());
+        // the credential ID changed in the file: the slot no longer opens
+        let mut forged = v.clone();
+        forged.slots.iter_mut().find(|s| s.kind() == Some(Kind::Fido2)).unwrap().cred = b64(b"cred-xxx");
+        assert!(forged.open(&fido(b"cred-xxx", &[1u8; 32])).is_err());
+
+        // a YubiKey: its answer to the fixed challenge
+        let answer = |secret: &[u8]| {
+            let r =
+                yubikey::exchange(&mut SoftKey::new(secret), yubikey::CMD_HMAC_SLOT2, yubikey::CHALLENGE, 20).unwrap();
+            Secret::Yubikey(Zeroizing::new(r))
+        };
+        v.add(&keys, &answer(b"my yubikey"), "", true).unwrap();
+        assert!(v.open(&answer(b"my yubikey")).unwrap().admin.is_some());
+        assert!(v.open(&answer(b"someone else's")).is_err());
+        assert!(Kind::Fido2.portable() && Kind::Yubikey.portable() && !Kind::Yubikey.automatic());
     }
 
     #[test]
