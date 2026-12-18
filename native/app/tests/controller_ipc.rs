@@ -2217,6 +2217,67 @@ fn routines_save_keeps_the_routines() {
 }
 
 #[test]
+fn app_lock_phone_passkey() {
+    use proxydock_core::seckey::passkey::mock;
+    let b64 = |b: &[u8]| {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode(b)
+    };
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-passkey-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({
+        "version": 3,
+        "global": {"language": "en", "singbox_path": home.join("missing.exe").display().to_string()},
+        "graph": {"inbounds": [], "outbounds": [{"id": "d", "name": "Direct", "outbound": {"type": "direct"}}]},
+    });
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
+    let policy = json!({"lock_on_open": false, "idle_minutes": 0, "lock_on_os_lock": false, "grace_minutes": 0,
+        "wipe_after": 0, "autostart": "prompt"});
+    let setup =
+        json!({"cmd": "lock_setup", "kind": "password", "text": "correct horse", "words": 12, "policy": policy});
+    ipc::send(&mut w, &setup).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_phrase").is_some());
+    let pw = json!({"cmd": "lock_unlock", "kind": "password", "text": "correct horse"});
+
+    // the phone's credential and public key added (confirmed like any change)
+    let new = format!("new:{}:{}", b64(b"phone"), b64(&mock::key().unwrap()));
+    ipc::send(&mut w, &json!({"cmd": "lock_add", "kind": "passkey", "text": new})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
+    ipc::send(&mut w, &pw).unwrap();
+    let state = expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["passkey_creds"][0] == b64(b"phone")).expect("added");
+
+    // locked: a signature over the core's challenge opens it; that challenge is then used up
+    ipc::send(&mut w, &json!({"cmd": "lock_now"})).unwrap();
+    let locked = expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == true).expect("locked");
+    let challenge = locked["lock"]["challenge"].as_str().unwrap().to_string();
+    assert_eq!(challenge, state["lock"]["challenge"].as_str().unwrap(), "the same until it is tried");
+    let raw = {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.decode(&challenge).unwrap()
+    };
+    let (auth, client, sig) = mock::sign(&raw).unwrap();
+    let proof = format!("{}:{}:{}:{}", b64(b"phone"), b64(&auth), b64(&client), b64(&sig));
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "passkey", "text": proof})).unwrap();
+    let open = expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == false).expect("opened");
+    assert_ne!(open["lock"]["challenge"].as_str().unwrap(), challenge);
+
+    // the same signature again (a replay) is refused
+    ipc::send(&mut w, &json!({"cmd": "lock_now"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == true).is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "passkey", "text": proof})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_error" && v["code"] == "wrong").is_some());
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
 fn app_lock_second_step() {
     let _serial = serial();
     let home = std::env::temp_dir().join(format!("proxydock-otp-{}", std::process::id()));

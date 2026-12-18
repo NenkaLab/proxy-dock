@@ -99,6 +99,8 @@ pub(super) struct LockState {
     otp_wait: Option<OtpWait>,
     /// a TOTP secret shown as a QR code, until its first code turns the second step on
     otp_draft: Option<proxydock_core::totp::SecretBytes>,
+    /// what a passkey signs to unlock (the window gets it with the state; new after each try)
+    challenge: proxydock_core::seckey::passkey::Challenge,
 }
 
 /// what waits for the second step's code
@@ -272,8 +274,10 @@ impl Controller {
             "admin_separate": self.lock.admin_separate,
             "kinds": kinds,
             "slots": slots,
-            // (the FIDO2 credentials a security key is asked for: their IDs are not secret)
+            // (the FIDO2 and passkey credentials a key or phone is asked for: their IDs are not secret)
             "fido_creds": vault.as_ref().map(|v| v.fido_creds()).unwrap_or_default(),
+            "passkey_creds": vault.as_ref().map(|v| v.creds_of(Kind::Passkey)).unwrap_or_default(),
+            "challenge": self.lock.challenge.text(),
             "policy": self.lock.policy,
             "wait": wait,
             "fails": vault.as_ref().map(|v| v.fails).unwrap_or(0),
@@ -457,7 +461,14 @@ impl Controller {
 
     /// what the window sent as a way to unlock; None (and the window told why) when it cannot be used
     fn lock_secret(&mut self, n: u64, kind: &str, text: &str) -> Option<Secret> {
-        let s = Secret::of(kind, text);
+        let mut s = Secret::of(kind, text);
+        // (a passkey's signature is checked against the core's own challenge, which is then used up)
+        if let Some(sec) = s.as_mut() {
+            sec.set_challenge(self.lock.challenge.bytes());
+        }
+        if kind == "passkey" {
+            self.lock.challenge.renew();
+        }
         if s.is_none() {
             let code = if kind == "keyfile" { "keyfile_read" } else { "bad_input" };
             self.send_to(

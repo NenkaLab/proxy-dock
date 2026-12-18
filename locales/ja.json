@@ -2255,5 +2255,8 @@
  "The key was not touched in time": "時間内にキーがタッチされませんでした",
  "The security key did not work": "セキュリティキーが動作しませんでした",
  "That key is already a way to unlock": "そのキーはすでにロック解除の方法です",
- "This key or phone cannot give the secret the lock needs (hmac-secret / PRF)": "このキーまたはスマートフォンは、ロックに必要な秘密を出せません (hmac-secret / PRF)"
+ "Phone passkey (this PC)": "スマートフォンのパスキー (この PC)",
+ "This key or phone cannot give the secret the lock needs (hmac-secret / PRF). A phone can be added as \"Phone passkey (this PC)\" instead": "このキーまたはスマートフォンは、ロックに必要な秘密を出せません (hmac-secret / PRF)。スマートフォンなら「スマートフォンのパスキー (この PC)」として追加できます",
+ "Approve on the phone (choose \"iPhone, iPad or Android device\" in the Windows window)": "スマートフォンで承認してください (Windows のウィンドウで「iPhone、iPad、または Android デバイス」を選択)",
+ "Approve on the phone": "スマートフォンで承認してください"
 }

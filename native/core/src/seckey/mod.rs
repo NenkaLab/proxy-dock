@@ -7,6 +7,7 @@
 //! software key instead (`PROXYDOCK_MOCK_KEYS=1`); release builds do not hold that code.
 
 pub mod fido;
+pub mod passkey;
 pub mod yubikey;
 
 pub use zeroize::Zeroizing;

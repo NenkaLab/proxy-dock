@@ -31,6 +31,7 @@ pub fn kind_title(kind: &str) -> String {
         "hello" => "Windows Hello",
         "fido2" => "Security key (FIDO2)",
         "yubikey" => "YubiKey (challenge-response)",
+        "passkey" => "Phone passkey (this PC)",
         "network" => "Trusted network",
         _ => "This OS account",
     })
@@ -44,6 +45,7 @@ fn add_kinds(app: &App) {
     }
     if FIDO_OK.with(|h| h.get()) {
         names.push("fido2");
+        names.push("passkey");
     }
     if proxydock_core::seckey::yubikey::available() {
         names.push("yubikey");
@@ -146,7 +148,9 @@ pub fn error_text(code: &str, wait: i64, left: Option<u64>) -> String {
         "key_timeout" => tr("The key was not touched in time"),
         "key_failed" => tr("The security key did not work"),
         "key_added" => tr("That key is already a way to unlock"),
-        "key_no_secret" => tr("This key or phone cannot give the secret the lock needs (hmac-secret / PRF)"),
+        "key_no_secret" => tr(
+            "This key or phone cannot give the secret the lock needs (hmac-secret / PRF). A phone can be added as \"Phone passkey (this PC)\" instead",
+        ),
         "net_empty" => tr("Give at least one condition"),
         "net_mac" => tr("That is not a MAC address (like 00:11:22:33:44:55)"),
         "net_range" => tr("That is not an IP range (like 192.168.0.0/24)"),
@@ -527,14 +531,25 @@ fn with_device(
     });
 }
 
-/// the FIDO2 credentials the lock knows, from its last state
-fn fido_creds() -> Vec<Vec<u8>> {
+/// the credentials the lock knows under `field` ("fido_creds", "passkey_creds"), from its last state
+fn creds(field: &str) -> Vec<Vec<u8>> {
     STATE.with(|s| {
         let state = s.borrow();
-        proxydock_core::seckey::fido::creds_of(
-            state["fido_creds"].as_array().into_iter().flatten().filter_map(Value::as_str),
-        )
+        proxydock_core::seckey::fido::creds_of(state[field].as_array().into_iter().flatten().filter_map(Value::as_str))
     })
+}
+
+/// every credential of the lock's (a new key or phone that holds one is refused)
+fn known_creds() -> Vec<Vec<u8>> {
+    let mut all = creds("fido_creds");
+    all.extend(creds("passkey_creds"));
+    all
+}
+
+/// the core's challenge for a passkey, from its last state
+fn challenge() -> Vec<u8> {
+    let text = STATE.with(|s| s.borrow()["challenge"].as_str().unwrap_or("").to_string());
+    proxydock_core::seckey::fido::creds_of([text.as_str()]).pop().unwrap_or_default()
 }
 
 /// what a lock form sends: Windows Hello and the security keys are asked first (a new FIDO2 key is registered)
@@ -550,7 +565,7 @@ fn submit(app: &App, send: &(impl Fn(Value) + Clone + Send + 'static), cmd: &'st
             make("hello"),
         ),
         "fido2" if cmd == "lock_add" => {
-            let known = fido_creds();
+            let known = known_creds();
             with_device(
                 app,
                 send.clone(),
@@ -560,13 +575,35 @@ fn submit(app: &App, send: &(impl Fn(Value) + Clone + Send + 'static), cmd: &'st
             )
         }
         "fido2" => {
-            let creds = fido_creds();
+            let creds = creds("fido_creds");
             with_device(
                 app,
                 send.clone(),
                 tr("Touch the key when it blinks"),
                 move || proxydock_core::seckey::fido::unlock_text(hwnd, &creds).map_err(|e| e.code()),
                 make("fido2"),
+            )
+        }
+        "passkey" if cmd == "lock_add" => {
+            let known = known_creds();
+            with_device(
+                app,
+                send.clone(),
+                tr("Approve on the phone (choose \"iPhone, iPad or Android device\" in the Windows window)"),
+                move || proxydock_core::seckey::fido::passkey_add_text(hwnd, &known).map_err(|e| e.code()),
+                make("passkey"),
+            )
+        }
+        "passkey" => {
+            let (creds, challenge) = (creds("passkey_creds"), challenge());
+            with_device(
+                app,
+                send.clone(),
+                tr("Approve on the phone"),
+                move || {
+                    proxydock_core::seckey::fido::passkey_unlock_text(hwnd, &creds, &challenge).map_err(|e| e.code())
+                },
+                make("passkey"),
             )
         }
         "yubikey" => with_device(

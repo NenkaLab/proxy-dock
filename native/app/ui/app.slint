@@ -8766,7 +8766,7 @@ component LockForm inherits VerticalLayout {
     }
     // (Windows Hello asks for itself; a key file is picked)
     // (Windows Hello and the security keys ask for themselves)
-    property <bool> asks-itself: root.kind == "hello" || root.kind == "fido2" || root.kind == "yubikey";
+    property <bool> asks-itself: root.kind == "hello" || root.kind == "fido2" || root.kind == "yubikey" || root.kind == "passkey";
     if !root.asks-itself && root.kind != "keyfile": AppLineEdit {
         label: root.titles.length > 0 ? root.titles[Math.min(root.pick, root.titles.length - 1)] : "";
         placeholder-text: self.label;
@@ -9112,7 +9112,7 @@ component LockDialogs inherits Rectangle {
 component SettingsLock inherits VerticalLayout {
     spacing: 24px;
     property <string> add-name: AppLock.add-kind-names.length > AppLock.add-kind ? AppLock.add-kind-names[AppLock.add-kind] : "password";
-    property <bool> add-key: root.add-name == "fido2" || root.add-name == "yubikey";
+    property <bool> add-key: root.add-name == "fido2" || root.add-name == "yubikey" || root.add-name == "passkey";
     if !AppLock.enabled: SettingsSection {
         title: AppLock.t-setup-title;
         SettingField {

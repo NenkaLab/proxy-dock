@@ -140,10 +140,13 @@ pub enum Kind {
     Fido2,
     /// a YubiKey's HMAC-SHA1 challenge-response, slot 2 (seckey/yubikey.rs)
     Yubikey,
+    /// a passkey that gives no secret (a phone's): its signature is checked, the key is in the OS store
+    /// (seckey/passkey.rs); this PC only
+    Passkey,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 9] = [
+    pub const ALL: [Kind; 10] = [
         Kind::Password,
         Kind::Pin,
         Kind::Recovery,
@@ -153,6 +156,7 @@ impl Kind {
         Kind::Network,
         Kind::Fido2,
         Kind::Yubikey,
+        Kind::Passkey,
     ];
 
     pub fn name(self) -> &'static str {
@@ -166,6 +170,7 @@ impl Kind {
             Kind::Network => "network",
             Kind::Fido2 => "fido2",
             Kind::Yubikey => "yubikey",
+            Kind::Passkey => "passkey",
         }
     }
 
@@ -203,6 +208,22 @@ pub enum Secret {
     },
     /// a YubiKey's answer
     Yubikey(Zeroizing<Vec<u8>>),
+    /// a new passkey: its credential and public key
+    PasskeyNew {
+        cred: Vec<u8>,
+        key: Vec<u8>,
+    },
+    /// a passkey's signature; `challenge` is the core's own (set by the controller, never taken from the window)
+    Passkey(PasskeyProof),
+}
+
+/// what a passkey signed
+pub struct PasskeyProof {
+    pub cred: Vec<u8>,
+    pub auth: Vec<u8>,
+    pub client: Vec<u8>,
+    pub sig: Vec<u8>,
+    pub challenge: Vec<u8>,
 }
 
 impl Secret {
@@ -217,6 +238,14 @@ impl Secret {
             Secret::Network(_) => Kind::Network,
             Secret::Fido2 { .. } => Kind::Fido2,
             Secret::Yubikey(_) => Kind::Yubikey,
+            Secret::PasskeyNew { .. } | Secret::Passkey(_) => Kind::Passkey,
+        }
+    }
+
+    /// a passkey's signature is checked against this challenge
+    pub fn set_challenge(&mut self, challenge: &[u8]) {
+        if let Secret::Passkey(p) = self {
+            p.challenge = challenge.to_vec();
         }
     }
 
@@ -237,6 +266,21 @@ impl Secret {
                 Secret::Fido2 { cred: unb64(cred)?, answer: Zeroizing::new(unb64(answer)?) }
             }
             Kind::Yubikey => Secret::Yubikey(Zeroizing::new(unb64(text)?)),
+            // "new:cred:key" when adding, "cred:auth:client:sig" when unlocking (base64 each)
+            Kind::Passkey => {
+                let parts: Vec<&str> = text.split(':').collect();
+                match parts[..] {
+                    ["new", cred, key] => Secret::PasskeyNew { cred: unb64(cred)?, key: unb64(key)? },
+                    [cred, auth, client, sig] => Secret::Passkey(PasskeyProof {
+                        cred: unb64(cred)?,
+                        auth: unb64(auth)?,
+                        client: unb64(client)?,
+                        sig: unb64(sig)?,
+                        challenge: Vec::new(),
+                    }),
+                    _ => return None,
+                }
+            }
         })
     }
 }
@@ -275,6 +319,13 @@ pub fn check_new(secret: &Secret) -> Result<(), &'static str> {
         Secret::KeyFile(b) if b.len() < KEYFILE_MIN => Err("keyfile_small"),
         Secret::Fido2 { cred, answer } if cred.is_empty() || answer.len() < 16 => Err("bad_input"),
         Secret::Yubikey(r) if r.len() < 16 => Err("bad_input"),
+        Secret::PasskeyNew { cred, key }
+            if cred.is_empty() || key.len() != crate::seckey::passkey::KEY_LEN || key[0] != 4 =>
+        {
+            Err("bad_input")
+        }
+        // (a signature is not a way to add)
+        Secret::Passkey(_) => Err("bad_input"),
         Secret::Network(r) => r.clean().map(|_| ()),
         _ => Ok(()),
     }
@@ -339,9 +390,12 @@ pub struct Slot {
     /// in the file breaks the slot
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub net: String,
-    /// a FIDO2 slot's credential ID (base64; not secret), bound into its encryption too
+    /// a FIDO2 or passkey slot's credential ID (base64; not secret), bound into its encryption too
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub cred: String,
+    /// a passkey slot's public key (base64 SEC1), bound into its encryption too
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub key: String,
     #[serde(default)]
     pub created: i64,
 }
@@ -357,7 +411,7 @@ impl Slot {
 
     fn aad(&self, what: &str) -> Vec<u8> {
         let mut a = format!("{}|{}|{what}", self.id, self.kind);
-        for extra in [&self.net, &self.cred] {
+        for extra in [&self.net, &self.cred, &self.key] {
             if !extra.is_empty() {
                 a.push('|');
                 a.push_str(extra);
@@ -544,7 +598,7 @@ impl Vault {
         if secret.kind() == Kind::Hello && self.has(Kind::Hello) {
             return Err("already unlocks with Windows Hello".into());
         }
-        if let Secret::Fido2 { cred, .. } = secret
+        if let Secret::Fido2 { cred, .. } | Secret::PasskeyNew { cred, .. } = secret
             && self.slots.iter().any(|s| s.cred == b64(cred))
         {
             return Err("key_added".into());
@@ -571,15 +625,20 @@ impl Vault {
             admin: String::new(),
             net: String::new(),
             cred: String::new(),
+            key: String::new(),
             created: now(),
         };
         if let Secret::Fido2 { cred, .. } = secret {
             slot.cred = b64(cred);
         }
+        if let Secret::PasskeyNew { cred, key } = secret {
+            slot.cred = b64(cred);
+            slot.key = b64(key);
+        }
         if let Secret::Network(r) = secret {
             slot.net = serde_json::to_string(&r.clean().map_err(String::from)?).map_err(|e| e.to_string())?;
         }
-        if matches!(secret.kind(), Kind::Pin | Kind::Os | Kind::Network) {
+        if matches!(secret.kind(), Kind::Pin | Kind::Os | Kind::Network | Kind::Passkey) {
             let part: Zeroizing<[u8; 32]> = Zeroizing::new(random());
             slot.os = crate::secret::protect(&b64(&part[..])).map_err(|e| e.0)?;
         }
@@ -728,17 +787,24 @@ impl Vault {
         match secret {
             Secret::Network(_) => Err(UnlockError::NoSlot),
             // (only the slot of the credential that answered)
-            Secret::Fido2 { cred, .. } => {
+            Secret::Fido2 { cred, .. } | Secret::Passkey(PasskeyProof { cred, .. }) => {
                 let id = b64(cred);
                 self.open_slots(secret, |s| s.cred == id)
             }
+            // (a new passkey has signed nothing)
+            Secret::PasskeyNew { .. } => Err(UnlockError::NoSlot),
             _ => self.open_slots(secret, |_| true),
         }
     }
 
-    /// the FIDO2 credentials the lock knows (asked for at unlock)
+    /// the credentials of one kind of key slot (asked for at unlock)
+    pub fn creds_of(&self, kind: Kind) -> Vec<String> {
+        self.slots.iter().filter(|s| s.kind() == Some(kind)).map(|s| s.cred.clone()).collect()
+    }
+
+    /// the FIDO2 credentials the lock knows
     pub fn fido_creds(&self) -> Vec<String> {
-        self.slots.iter().filter(|s| s.kind() == Some(Kind::Fido2)).map(|s| s.cred.clone()).collect()
+        self.creds_of(Kind::Fido2)
     }
 
     /// Open the data with a trusted network slot whose conditions the networks now meet (never the admin key).
@@ -800,6 +866,14 @@ fn derive(slot: &Slot, secret: &Secret) -> Option<Key> {
         Secret::Network(_) => Some(hkdf(&os_part()?, &salt, "network")),
         Secret::Fido2 { answer, .. } => Some(hkdf(answer, &salt, "fido2")),
         Secret::Yubikey(r) => Some(hkdf(r, &salt, "yubikey")),
+        Secret::PasskeyNew { .. } => Some(hkdf(&os_part()?, &salt, "passkey")),
+        Secret::Passkey(p) => {
+            let key = unb64(&slot.key)?;
+            if !crate::seckey::passkey::verify(&key, &p.auth, &p.client, &p.sig, &p.challenge) {
+                return None;
+            }
+            Some(hkdf(&os_part()?, &salt, "passkey"))
+        }
     }
 }
 
@@ -1036,6 +1110,35 @@ mod tests {
         assert!(v.open(&answer(b"my yubikey")).unwrap().admin.is_some());
         assert!(v.open(&answer(b"someone else's")).is_err());
         assert!(Kind::Fido2.portable() && Kind::Yubikey.portable() && !Kind::Yubikey.automatic());
+    }
+
+    #[test]
+    fn passkey_signatures() {
+        use crate::seckey::passkey::mock;
+        let (mut v, keys, _) = Vault::create(&pw("correct horse"), 12, Policy::default()).unwrap();
+        let key = mock::key().unwrap();
+        let new = Secret::of("passkey", &format!("new:{}:{}", b64(b"phone-cred"), b64(&key))).unwrap();
+        v.add(&keys, &new, "", true).unwrap();
+        assert!(!Kind::Passkey.portable() && !Kind::Passkey.automatic());
+        assert_eq!(v.creds_of(Kind::Passkey), vec![b64(b"phone-cred")]);
+        assert_eq!(v.open(&new).err(), Some(UnlockError::NoSlot), "a new passkey has signed nothing");
+        assert_eq!(v.add(&keys, &new, "", true).err().as_deref(), Some("key_added"));
+        let proof = |challenge: &[u8], signed_for: &[u8]| {
+            let (auth, client, sig) = mock::sign(signed_for).unwrap();
+            let text = format!("{}:{}:{}:{}", b64(b"phone-cred"), b64(&auth), b64(&client), b64(&sig));
+            let mut s = Secret::of("passkey", &text).unwrap();
+            s.set_challenge(challenge);
+            s
+        };
+        // a signature over the core's challenge opens it; one over another challenge (a replay) does not
+        assert_eq!(v.open(&proof(&[1; 32], &[1; 32])).unwrap().data, keys.data);
+        assert!(v.open(&proof(&[2; 32], &[1; 32])).is_err());
+        // no challenge set by the core: refused
+        assert!(v.open(&proof(&[], &[1; 32])).is_err());
+        // the public key swapped in the file: the slot no longer opens
+        let mut forged = v.clone();
+        forged.slots.iter_mut().find(|s| s.kind() == Some(Kind::Passkey)).unwrap().key = b64(&[4u8; 65]);
+        assert!(forged.open(&proof(&[1; 32], &[1; 32])).is_err());
     }
 
     #[test]

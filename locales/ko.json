@@ -2315,5 +2315,8 @@
  "The key was not touched in time": "시간 안에 키를 터치하지 않았어요",
  "The security key did not work": "보안 키가 동작하지 않았어요",
  "That key is already a way to unlock": "이미 잠금 해제 방법으로 등록된 키예요",
- "This key or phone cannot give the secret the lock needs (hmac-secret / PRF)": "이 키나 휴대폰은 잠금에 필요한 비밀값을 주지 못해요 (hmac-secret / PRF)"
+ "Phone passkey (this PC)": "휴대폰 패스키 (이 PC)",
+ "This key or phone cannot give the secret the lock needs (hmac-secret / PRF). A phone can be added as \"Phone passkey (this PC)\" instead": "이 키나 휴대폰은 잠금에 필요한 비밀값을 주지 못해요 (hmac-secret / PRF). 휴대폰이라면 \"휴대폰 패스키 (이 PC)\"로 추가할 수 있어요",
+ "Approve on the phone (choose \"iPhone, iPad or Android device\" in the Windows window)": "휴대폰에서 승인하세요 (Windows 창에서 \"iPhone, iPad 또는 Android 디바이스\" 선택)",
+ "Approve on the phone": "휴대폰에서 승인하세요"
 }
