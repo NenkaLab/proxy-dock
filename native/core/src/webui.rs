@@ -671,9 +671,10 @@ fn login(sh: &mut Shared, r: &Req, base: &str) -> Resp {
         return json_resp(429, json!({"wait": (*until - now).as_secs() + 1}));
     }
     let v: Value = serde_json::from_slice(&r.body).unwrap_or_default();
-    let password = v["password"].as_str().unwrap_or("");
+    // (an empty password is never checked)
+    let password = v["password"].as_str().filter(|p| !p.is_empty());
     let key = v["key"].as_str().unwrap_or("");
-    let ok = (!sh.auth.pass_hash.is_empty() && password_ok(&sh.auth.pass_hash, password))
+    let ok = (!sh.auth.pass_hash.is_empty() && password.is_some_and(|p| password_ok(&sh.auth.pass_hash, p)))
         || (!sh.auth.key_hash.is_empty() && !key.is_empty() && key_hash(key) == sh.auth.key_hash);
     if !ok {
         let fails = sh.fails.get(&r.peer).map_or(0, |f| f.0) + 1;

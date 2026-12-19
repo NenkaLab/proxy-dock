@@ -738,14 +738,15 @@ impl Controller {
             return Err(tr("Choose the certificate file and its key file"));
         }
         let challenge = if vals["web_ui_acme_challenge"].as_u64() == Some(1) { "dns" } else { "http" };
-        let password = vals["web_ui_password"].as_str().unwrap_or("");
+        // (empty = keep the password there is)
+        let password = vals["web_ui_password"].as_str().filter(|p| !p.is_empty());
         let login = vals["web_ui_login"] == json!(true);
-        let has_pass = !password.is_empty() || !self.glob["web_ui_pass_hash"].as_str().unwrap_or("").is_empty();
+        let has_pass = password.is_some() || !self.glob["web_ui_pass_hash"].as_str().unwrap_or("").is_empty();
         let has_key = !self.glob["web_ui_key_hash"].as_str().unwrap_or("").is_empty();
         if login && !has_pass && !has_key {
             return Err(tr("Sign-in needs a password or a key file"));
         }
-        if !password.is_empty() && password.chars().count() < 8 {
+        if password.is_some_and(|p| p.chars().count() < 8) {
             return Err(tr("The dashboard password needs at least 8 characters"));
         }
         g.insert("web_ui_tls".into(), json!(tls));
@@ -768,7 +769,7 @@ impl Controller {
             let sealed = proxydock_core::secret::protect(&token).map_err(|e| format!("{e:?}"))?;
             g.insert("web_ui_acme_cf_token".into(), json!(sealed));
         }
-        if !password.is_empty() {
+        if let Some(password) = password {
             g.insert("web_ui_pass_hash".into(), json!(webui::hash_password(password)));
             // (a new password: everyone signs in with it)
             if let Some(s) = &self.webui {
