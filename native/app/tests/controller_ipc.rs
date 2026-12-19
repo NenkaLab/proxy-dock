@@ -961,8 +961,15 @@ fn tray_switches_and_group_members() {
     // from the tray: the switch on, the other member
     h.tray(json!({"cmd": "set_switch", "id": "k", "on": true}));
     h.tray(json!({"cmd": "select_member", "group": "g", "member": "d2"}));
+    // the window's state can come back before the file is written: wait for both
+    let on_disk = || {
+        std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).is_some_and(|v| {
+            v["graph"]["routers"][0]["switch_on"] == json!(true)
+                && v["graph"]["outbounds"][2]["outbound"]["group_selected"] == json!("d2")
+        })
+    };
     let until = Instant::now() + Duration::from_secs(5);
-    while (h.quick().switches.first().map(|s| s.2) != Some(true) || h.quick().groups[0].3 != "d2")
+    while (h.quick().switches.first().map(|s| s.2) != Some(true) || h.quick().groups[0].3 != "d2" || !on_disk())
         && Instant::now() < until
     {
         std::thread::sleep(Duration::from_millis(50));
