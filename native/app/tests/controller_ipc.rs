@@ -2348,6 +2348,80 @@ fn app_lock_second_step() {
 }
 
 #[test]
+fn app_lock_pause() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-pause-ipc-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({
+        "version": 3,
+        "global": {"language": "en", "singbox_path": home.join("missing.exe").display().to_string()},
+        "graph": {"inbounds": [], "outbounds": [{"id": "d", "name": "Direct", "outbound": {"type": "direct"}}]},
+    });
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
+    // (locks when a window opens: what the pause stops)
+    let policy = json!({"lock_on_open": true, "idle_minutes": 0, "lock_on_os_lock": false, "grace_minutes": 0,
+        "wipe_after": 0, "autostart": "prompt"});
+    let setup =
+        json!({"cmd": "lock_setup", "kind": "password", "text": "correct horse", "words": 12, "policy": policy});
+    ipc::send(&mut w, &setup).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_phrase").is_some());
+    let pw = json!({"cmd": "lock_unlock", "kind": "password", "text": "correct horse"});
+
+    // until turned back on: confirmed like a settings change; then back on
+    ipc::send(&mut w, &json!({"cmd": "lock_pause", "minutes": 0})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
+    ipc::send(&mut w, &pw).unwrap();
+    assert!(
+        expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["paused"] == true && v["lock"]["pause_until"] == 0).is_some()
+    );
+    assert!(home.join(proxydock_core::lock::PAUSE_FILE).exists() || proxydock_core::secret::protect("x").is_err());
+    ipc::send(&mut w, &json!({"cmd": "lock_resume"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["paused"] == false).is_some());
+    assert!(!home.join(proxydock_core::lock::PAUSE_FILE).exists());
+
+    // an hour (more than 30 days is cut to 30)
+    ipc::send(&mut w, &json!({"cmd": "lock_pause", "minutes": 60})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
+    ipc::send(&mut w, &pw).unwrap();
+    let paused = expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["paused"] == true).expect("paused");
+    let until = paused["lock"]["pause_until"].as_i64().unwrap();
+    assert!((until - proxydock_core::lock::now() - 3600).abs() < 30, "{until}");
+
+    // the app restarts (the computer does not): open, still paused, the window not locked
+    if proxydock_core::secret::protect("x").is_ok() {
+        h.quit(Duration::from_secs(10));
+        drop(w);
+        proxydock_core::lock::set_open(None);
+        let h2 = controller::spawn(path.clone()).unwrap();
+        let (w2, rx2) = connect(&h2, &h2.token);
+        let hello = expect(&rx2, 5, |v| v["ev"] == "hello").expect("hello");
+        assert_eq!(hello["lock"]["locked"], false);
+        assert_eq!(hello["lock"]["data_open"], true);
+        assert_eq!(hello["lock"]["paused"], true);
+        assert_eq!(hello["lock"]["pause_until"], until);
+        // locking by hand ends the pause
+        let mut w2 = w2;
+        ipc::send(&mut w2, &json!({"cmd": "lock_now"})).unwrap();
+        assert!(
+            expect(&rx2, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == true && v["lock"]["paused"] == false)
+                .is_some()
+        );
+        assert!(!home.join(proxydock_core::lock::PAUSE_FILE).exists());
+        h2.quit(Duration::from_secs(10));
+    } else {
+        h.quit(Duration::from_secs(10));
+    }
+    proxydock_core::lock::set_open(None);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
 fn app_lock_locks_confirms_and_opens() {
     let _serial = serial();
     let home = std::env::temp_dir().join(format!("proxydock-lock-{}", std::process::id()));

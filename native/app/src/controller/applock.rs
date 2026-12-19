@@ -101,6 +101,8 @@ pub(super) struct LockState {
     otp_draft: Option<proxydock_core::totp::SecretBytes>,
     /// what a passkey signs to unlock (the window gets it with the state; new after each try)
     challenge: proxydock_core::seckey::passkey::Challenge,
+    /// the automatic locks are paused until then (Unix seconds; 0 = until turned back on)
+    pause: Option<i64>,
 }
 
 /// what waits for the second step's code
@@ -122,6 +124,11 @@ impl LockState {
 
     fn grace(&self) -> bool {
         self.grace_until.is_some_and(|t| Instant::now() < t)
+    }
+
+    /// the automatic locks (start, window, idle, the OS session) are paused now
+    fn paused(&self) -> bool {
+        self.pause.is_some_and(|until| until == 0 || lock::now() < until)
     }
 }
 
@@ -163,6 +170,15 @@ impl Controller {
         self.lock.policy = vault.policy.clone();
         self.lock.admin_separate = vault.admin_separate;
         self.lock.ui_saved = vault.ui.clone();
+        // a pause from before the app restarted (on this boot): open, as it was
+        if let Some((keys, until)) = lock::load_pause(&dir, &vault) {
+            self.lock.pause = Some(until);
+            self.lock_opened(keys, &vault, false);
+            self.lock.ui_open = true;
+            self.lock.last_use = Some(Instant::now());
+            self.app_log(Level::Info, &tr("Automatic locks are paused: ProxyDock opened without asking"));
+            return true;
+        }
         if lock::is_open() {
             self.lock.data_open = true;
             return true;
@@ -272,6 +288,8 @@ impl Controller {
             "data_open": self.lock.data_open,
             "may_change": !self.lock.enabled || self.lock.may_change,
             "grace": self.lock.grace(),
+            "paused": self.lock.paused(),
+            "pause_until": self.lock.pause.unwrap_or(0),
             "admin_separate": self.lock.admin_separate,
             "kinds": kinds,
             "slots": slots,
@@ -310,6 +328,35 @@ impl Controller {
         self.lock.otp_wait = None;
         self.lock.otp_draft = None;
         self.app_log(Level::Info, &tr("ProxyDock locked ({why})").replace("{why}", why));
+        self.lock_broadcast();
+    }
+
+    /// Pause the automatic locks for `minutes` (0: until turned back on), kept for a restart of the app on this boot.
+    fn lock_pause_start(&mut self, v: &Value) {
+        let Some(keys) = lock::open_keys() else { return };
+        let minutes = v["minutes"].as_i64().unwrap_or(0).clamp(0, lock::PAUSE_MAX_SECS / 60);
+        let until = if minutes == 0 { 0 } else { lock::now() + minutes * 60 };
+        let kept = lock::save_pause(&self.lock_dir(), &keys, until);
+        self.lock.pause = Some(until);
+        let what = if until == 0 {
+            tr("Automatic locks paused until they are turned back on")
+        } else {
+            tr("Automatic locks paused until {time}").replace("{time}", &proxydock_core::log::local_minute(until))
+        };
+        self.app_log(Level::Setting, &what);
+        if let Err(e) = kept {
+            self.app_log(Level::Warn, &tr("The pause ends if ProxyDock restarts: {e}").replace("{e}", &e));
+        }
+        self.lock_broadcast();
+    }
+
+    /// The automatic locks back on (by the user, or the pause's time is over).
+    fn lock_pause_end(&mut self, why: &str) {
+        if self.lock.pause.take().is_none() {
+            return;
+        }
+        lock::clear_pause(&self.lock_dir());
+        self.app_log(Level::Info, &tr("Automatic locks back on ({why})").replace("{why}", why));
         self.lock_broadcast();
     }
 
@@ -379,7 +426,10 @@ impl Controller {
         if !self.lock.data_open {
             self.lock_look_for_network();
         }
-        if !self.lock.ui_open {
+        if self.lock.pause.is_some() && !self.lock.paused() {
+            self.lock_pause_end(&tr("the pause is over"));
+        }
+        if !self.lock.ui_open || self.lock.paused() {
             return;
         }
         let p = self.lock.policy.clone();
@@ -408,14 +458,14 @@ impl Controller {
 
     /// a window opens: locked first when the policy says so (the first window after none)
     pub(super) fn lock_window_opens(&mut self) {
-        if self.lock.policy.lock_on_open && !self.has_window() {
+        if self.lock.policy.lock_on_open && !self.has_window() && !self.lock.paused() {
             self.lock_now(&tr("the window opened"));
         }
     }
 
     /// the last window closed: locked when the policy locks on opening (so the panel is locked too)
     pub(super) fn lock_window_closed(&mut self) {
-        if self.lock.enabled && self.lock.policy.lock_on_open && !self.has_window() {
+        if self.lock.enabled && self.lock.policy.lock_on_open && !self.has_window() && !self.lock.paused() {
             self.lock_now(&tr("the window closed"));
         }
     }
@@ -578,7 +628,12 @@ impl Controller {
                 });
             }
             "lock_state" => self.send_to(n, &json!({"ev": "lock", "lock": self.lock_json()})),
-            "lock_now" => self.lock_now(&tr("by the user")),
+            "lock_now" => {
+                // (locking by hand ends a pause)
+                self.lock_pause_end(&tr("locked by the user"));
+                self.lock_now(&tr("by the user"));
+            }
+            "lock_resume" => self.lock_pause_end(&tr("turned back on by the user")),
             "lock_cancel" => {
                 self.lock.pending.remove(&n);
                 if self.lock.otp_wait.as_ref().is_some_and(|w| w.n == n) {
@@ -731,7 +786,7 @@ impl Controller {
                 self.lock_turn_off(n, keys);
             }
             "lock_add" | "lock_remove" | "lock_rename" | "lock_renew" | "lock_policy" | "lock_admin"
-            | "lock_otp_on" | "lock_otp_off" => self.lock_change(n, cmd, v),
+            | "lock_otp_on" | "lock_otp_off" | "lock_pause" => self.lock_change(n, cmd, v),
             _ => {}
         }
     }
@@ -769,6 +824,7 @@ impl Controller {
     fn lock_wiped(&mut self, n: u64) {
         self.app_log(Level::Warn, &tr("Too many wrong attempts: the settings were wiped"));
         lock::set_open(None);
+        lock::clear_pause(&self.lock_dir());
         self.lock = LockState::default();
         self.load();
         self.resend_hello();
@@ -798,6 +854,7 @@ impl Controller {
             return;
         }
         let _ = std::fs::remove_file(lock::path_in(&dir));
+        lock::clear_pause(&dir);
         if vault.has(Kind::Hello) {
             proxydock_core::hello::forget();
         }
@@ -823,6 +880,11 @@ impl Controller {
             self.lock.pending.insert(n, v.clone());
             let admin = self.lock.admin_separate && !self.lock.may_change;
             self.send_to(n, &json!({"ev": "lock_confirm", "admin": admin, "lock": self.lock_json()}));
+            return;
+        }
+        // (a pause asks like a settings change, but changes nothing in the lock file)
+        if cmd == "lock_pause" {
+            self.lock_pause_start(v);
             return;
         }
         let dir = self.lock_dir();

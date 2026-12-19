@@ -45,9 +45,39 @@ pub fn free_port_tcp_udp(ip: std::net::IpAddr) -> std::io::Result<u16> {
     Err(last)
 }
 
+/// a length of time as the user reads it: "45 s", "12 min", "3 h 5 min", "2 d 4 h"
+pub fn duration_text(s: u64) -> String {
+    use crate::i18n::tr;
+    if s < 60 {
+        tr("{n} s").replace("{n}", &s.to_string())
+    } else if s < 3600 {
+        tr("{n} min").replace("{n}", &(s / 60).to_string())
+    } else if s < 86400 {
+        // (whole hours and days without the zero: "3 h", not "3 h 0 min")
+        if s % 3600 < 60 {
+            return tr("{n} h").replace("{n}", &(s / 3600).to_string());
+        }
+        tr("{n} h {m} min").replace("{n}", &(s / 3600).to_string()).replace("{m}", &(s % 3600 / 60).to_string())
+    } else if s % 86400 < 3600 {
+        tr("{n} d").replace("{n}", &(s / 86400).to_string())
+    } else {
+        tr("{n} d {m} h").replace("{n}", &(s / 86400).to_string()).replace("{m}", &(s % 86400 / 3600).to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn durations_read_short() {
+        assert_eq!(duration_text(45), "45 s");
+        assert_eq!(duration_text(12 * 60), "12 min");
+        assert_eq!(duration_text(3600), "1 h");
+        assert_eq!(duration_text(3 * 3600 + 5 * 60), "3 h 5 min");
+        assert_eq!(duration_text(86400 + 3600), "1 d 1 h");
+        assert_eq!(duration_text(14 * 86400), "14 d");
+    }
 
     #[test]
     fn a_port_for_tcp_and_udp() {

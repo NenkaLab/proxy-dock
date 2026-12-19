@@ -8,6 +8,8 @@ const IDLE: [u32; 5] = [0, 5, 10, 15, 30];
 const GRACE: [u32; 5] = [0, 1, 5, 15, 30];
 const WIPE: [u32; 4] = [0, 5, 10, 20];
 const WORDS: [u32; 3] = [12, 18, 24];
+/// the pause's chips (minutes): the chosen ones add up (all of them: under the 30 days the core allows)
+const PAUSE_MINUTES: [i64; 11] = [5, 15, 30, 60, 180, 360, 720, 1440, 2880, 10080, 20160];
 
 thread_local! {
     /// the recovery phrase being shown (its words) and the two asked back (indexes)
@@ -20,6 +22,45 @@ thread_local! {
     static HELLO_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// FIDO2 security keys can be asked here (Windows' WebAuthn is new enough)
     static FIDO_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// the pause's chips that are on (1 hour at first)
+    static PAUSE_ON: std::cell::RefCell<[bool; 11]> =
+        const { std::cell::RefCell::new([false, false, false, true, false, false, false, false, false, false, false]) };
+}
+
+/// a chip's words: "15 min", "3 h", "2 d", "1 wk"
+fn chip_text(min: i64) -> String {
+    let (n, unit) = match min {
+        m if m < 60 => (m, "{n} min"),
+        m if m < 1440 => (m / 60, "{n} h"),
+        m if m < 10080 => (m / 1440, "{n} d"),
+        m => (m / 10080, "{n} wk"),
+    };
+    tr(unit).replace("{n}", &n.to_string())
+}
+
+/// the minutes the chosen chips add up to (at most the 30 days the core allows)
+fn pause_minutes() -> i64 {
+    let on = PAUSE_ON.with(|p| *p.borrow());
+    let sum: i64 = PAUSE_MINUTES.iter().zip(on).filter(|(_, on)| *on).map(|(m, _)| m).sum();
+    sum.min(proxydock_core::lock::PAUSE_MAX_SECS / 60)
+}
+
+/// the chips and the total under them (its end from now)
+fn pause_show(app: &App) {
+    let l = app.global::<AppLock>();
+    let on = PAUSE_ON.with(|p| *p.borrow());
+    l.set_pause_checks(ModelRc::new(VecModel::from(on.to_vec())));
+    let min = pause_minutes();
+    l.set_pause_any(min > 0);
+    l.set_pause_total(if min == 0 {
+        tr("Choose one or more lengths of time: they add up").into()
+    } else {
+        let end = proxydock_core::lock::now() + min * 60;
+        tr("{time} in all · until {end}")
+            .replace("{time}", &proxydock_core::util::duration_text(min as u64 * 60))
+            .replace("{end}", &proxydock_core::log::local_minute(end))
+            .into()
+    });
 }
 
 pub fn kind_title(kind: &str) -> String {
@@ -213,6 +254,14 @@ pub fn labels(app: &App) {
     l.set_t_rename(t("Rename"));
     l.set_t_choose_way(t("Choose a way to unlock"));
     l.set_t_lock_title(t("Lock"));
+    l.set_t_pause(t("Pause the lock"));
+    l.set_t_pause_desc(t("While paused, ProxyDock does not lock by itself: not when idle, when the screen locks or the computer sleeps, or when the window opens. Changing settings still asks. Restarting the computer ends the pause; restarting ProxyDock does not"));
+    l.set_pause_modes(strings(&[tr("Until I turn it back on"), tr("For a time")]));
+    l.set_t_pause_start(t("Pause"));
+    l.set_t_resume(t("Turn the automatic locks back on"));
+    l.set_t_close(t("Close"));
+    l.set_pause_labels(strings(&PAUSE_MINUTES.iter().map(|m| chip_text(*m)).collect::<Vec<_>>()));
+    pause_show(app);
     l.set_t_tang_desc(t(
         "A company's Tang server (as Clevis uses for disks) opens the data by itself while this PC can reach it; the window still asks. Ask the administrator for the server's address and its signing key's thumbprint, and check that Look up shows the same one",
     ));
@@ -314,6 +363,17 @@ pub fn show(app: &App, v: &Value) {
     l.set_admin_separate(b("admin_separate"));
     l.set_admin_switch(b("admin_separate"));
     l.set_dev_bypass(b("dev_bypass"));
+    l.set_paused(b("paused"));
+    let until = v["pause_until"].as_i64().unwrap_or(0);
+    l.set_pause_text(if !b("paused") {
+        SharedString::default()
+    } else if until == 0 {
+        tr("Automatic locks are paused until you turn them back on").into()
+    } else {
+        tr("Automatic locks are paused until {time}")
+            .replace("{time}", &proxydock_core::log::local_minute(until))
+            .into()
+    });
     l.set_idle_known(b("idle_known"));
     l.set_os_lock_known(b("os_lock_known"));
     l.set_os_available(b("os_secret"));
@@ -701,6 +761,31 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     l.on_confirm_cancel(move || s(json!({"cmd": "lock_cancel"})));
     let s = send.clone();
     l.on_lock_now(move || s(json!({"cmd": "lock_now"})));
+    let weak = app.as_weak();
+    l.on_pause_toggle(move |i| {
+        let Some(app) = weak.upgrade() else { return };
+        PAUSE_ON.with(|p| {
+            if let Some(on) = p.borrow_mut().get_mut(i as usize) {
+                *on = !*on;
+            }
+        });
+        pause_show(&app);
+    });
+    let weak = app.as_weak();
+    l.on_pause_refresh(move || {
+        if let Some(app) = weak.upgrade() {
+            pause_show(&app);
+        }
+    });
+    let s = send.clone();
+    let weak = app.as_weak();
+    l.on_pause_start(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let minutes = if app.global::<AppLock>().get_pause_mode() == 0 { 0 } else { pause_minutes() };
+        s(json!({"cmd": "lock_pause", "minutes": minutes}));
+    });
+    let s = send.clone();
+    l.on_resume(move || s(json!({"cmd": "lock_resume"})));
     let s = send.clone();
     let weak = app.as_weak();
     l.on_setup(move |kind, text, repeat, words| {

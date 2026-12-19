@@ -397,7 +397,7 @@ pub fn to_json(name: &str) -> Value {
     }
     if let Some(up) = a["uptime_s"].as_u64() {
         let (total, avail) = (a["mem_total_kb"].as_u64().unwrap_or(0), a["mem_available_kb"].as_u64().unwrap_or(0));
-        let mut l = tr("Up {time}").replace("{time}", &duration_text(up));
+        let mut l = tr("Up {time}").replace("{time}", &crate::util::duration_text(up));
         if total > 0 {
             l += &format!(" · {} {} / {} MB", tr("Memory"), (total - avail.min(total)) / 1024, total / 1024);
         }
@@ -405,7 +405,7 @@ pub fn to_json(name: &str) -> Value {
     }
     if let Some(t) = h.checked {
         let ago = unix_now().saturating_sub(t);
-        let mut l = tr("Checked {time} ago").replace("{time}", &duration_text(ago));
+        let mut l = tr("Checked {time} ago").replace("{time}", &crate::util::duration_text(ago));
         if let Some(ms) = h.latency_ms {
             l += &format!(" · {ms} ms");
         }
@@ -420,7 +420,7 @@ pub fn to_json(name: &str) -> Value {
         lines.push(
             tr("Recovered {n} times, last {time} ago")
                 .replace("{n}", &h.recoveries.to_string())
-                .replace("{time}", &duration_text(ago)),
+                .replace("{time}", &crate::util::duration_text(ago)),
         );
     }
     json!({
@@ -430,18 +430,6 @@ pub fn to_json(name: &str) -> Value {
         "step": h.step,
         "details": lines.join("\n"),
     })
-}
-
-fn duration_text(s: u64) -> String {
-    if s < 60 {
-        tr("{n} s").replace("{n}", &s.to_string())
-    } else if s < 3600 {
-        tr("{n} min").replace("{n}", &(s / 60).to_string())
-    } else if s < 86400 {
-        tr("{n} h {m} min").replace("{n}", &(s / 3600).to_string()).replace("{m}", &(s % 3600 / 60).to_string())
-    } else {
-        tr("{n} d {m} h").replace("{n}", &(s / 86400).to_string()).replace("{m}", &(s % 86400 / 3600).to_string())
-    }
 }
 
 // ---- the probe ----
@@ -677,7 +665,7 @@ fn check(name: &str, ep: &Endpoint) {
             } else if h.restarts.len() < RESTARTS_PER_HOUR {
                 // (restarted a moment ago: the next one waits its turn)
                 let wait = h.restarts.back().map_or(Duration::ZERO, |t| RESTART_GAP.saturating_sub(t.elapsed()));
-                h.step = tr("Next restart in {time}").replace("{time}", &duration_text(wait.as_secs()));
+                h.step = tr("Next restart in {time}").replace("{time}", &crate::util::duration_text(wait.as_secs()));
                 false
             } else {
                 h.phase = Phase::GaveUp;

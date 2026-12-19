@@ -1126,6 +1126,102 @@ pub fn dev_unlock_password() -> Option<Zeroizing<String>> {
 /// whether this build can skip the lock at all (shown as a red banner when it does)
 pub const DEV_BYPASS_BUILT: bool = cfg!(debug_assertions);
 
+/// The pause of the automatic locks, kept across a restart of the app but not of the computer: the data key under
+/// the OS account's store, bound to this boot (Windows: also sealed for this logon session, which a restart or a
+/// sign-out ends). The end time is inside, so it cannot be moved by editing the file.
+pub const PAUSE_FILE: &str = "lock-pause.json";
+
+/// the longest pause: 30 days (a pause "until turned back on" has no end: `until` 0)
+pub const PAUSE_MAX_SECS: i64 = 30 * 86400;
+
+/// this boot of the computer (None where it cannot be told: the pause then does not outlive the app)
+fn boot_session() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        std::fs::read_to_string("/proc/sys/kernel/random/boot_id").ok().map(|s| s.trim().to_string())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("sysctl").args(["-n", "kern.bootsessionuuid"]).output().ok()?;
+        let id = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (!id.is_empty()).then_some(id)
+    }
+    #[cfg(windows)]
+    {
+        // (the logon session's own key: CryptProtectMemory below)
+        Some("logon".into())
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    {
+        None
+    }
+}
+
+/// Windows: the key sealed with the logon session's key (gone after a sign-out or a restart); elsewhere as it is
+fn session_seal(key: &[u8; 32], seal: bool) -> Option<Key> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Security::Cryptography::{
+            CRYPTPROTECTMEMORY_SAME_LOGON, CryptProtectMemory, CryptUnprotectMemory,
+        };
+        let mut out = Zeroizing::new(*key);
+        // (32 bytes: a whole number of the 16-byte blocks it needs)
+        let ok = unsafe {
+            if seal {
+                CryptProtectMemory(out.as_mut_ptr().cast(), 32, CRYPTPROTECTMEMORY_SAME_LOGON)
+            } else {
+                CryptUnprotectMemory(out.as_mut_ptr().cast(), 32, CRYPTPROTECTMEMORY_SAME_LOGON)
+            }
+        };
+        (ok != 0).then_some(out)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = seal;
+        Some(Zeroizing::new(*key))
+    }
+}
+
+/// Keep the pause (until `until`, Unix seconds; 0 = until turned back on) for a restart of the app.
+pub fn save_pause(dir: &Path, keys: &Keys, until: i64) -> Result<(), String> {
+    let boot = boot_session().ok_or("this system cannot tell its boots apart")?;
+    let sealed = session_seal(&keys.data, true).ok_or("the logon session could not seal the key")?;
+    let inner = Zeroizing::new(
+        json!({"v": 1, "key": b64(&sealed[..]), "slot": keys.slot, "until": until, "boot": boot}).to_string(),
+    );
+    let blob = crate::secret::protect(&inner).map_err(|e| e.0)?;
+    write_private(&dir.join(PAUSE_FILE), json!({"pause": blob}).to_string().as_bytes()).map_err(|e| e.to_string())
+}
+
+/// The pause kept by `save_pause`, if it is for this boot, has not ended and its key opens this vault: the keys
+/// (the data key alone) and its end. Anything else removes the file.
+pub fn load_pause(dir: &Path, vault: &Vault) -> Option<(Keys, i64)> {
+    let path = dir.join(PAUSE_FILE);
+    let text = std::fs::read_to_string(&path).ok()?;
+    let found = (|| {
+        let outer: Value = serde_json::from_str(&text).ok()?;
+        let inner = Zeroizing::new(crate::secret::unprotect(outer["pause"].as_str()?)?);
+        let v: Value = serde_json::from_str(&inner).ok()?;
+        let until = v["until"].as_i64()?;
+        if v["boot"].as_str()? != boot_session()? || (until != 0 && until <= now()) || until > now() + PAUSE_MAX_SECS {
+            return None;
+        }
+        let raw = Zeroizing::new(unb64(v["key"].as_str()?)?);
+        let sealed: [u8; 32] = raw.as_slice().try_into().ok()?;
+        let keys = Keys { data: session_seal(&sealed, false)?, admin: None, slot: v["slot"].as_str()?.to_string() };
+        // (the policy's signature is made with the data key: a wrong key, or a changed lock file, does not pass)
+        vault.signed_by(&keys).then_some((keys, until))
+    })();
+    if found.is_none() {
+        clear_pause(dir);
+    }
+    found
+}
+
+pub fn clear_pause(dir: &Path) {
+    let _ = std::fs::remove_file(dir.join(PAUSE_FILE));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1219,6 +1315,38 @@ mod tests {
         assert!(v.open(&pw("second password")).is_ok());
         assert!(v.signed_by(&keys));
         assert!(v.rename(&keys, "nope", "x").is_err());
+    }
+
+    #[test]
+    fn pause_outlives_the_app_not_its_end() {
+        // (the OS account's store: not on every CI machine)
+        if crate::secret::protect("x").is_err() || boot_session().is_none() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("proxydock-pause-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (v, keys, _) = Vault::create(&pw("correct horse"), 12, Policy::default()).unwrap();
+        // until turned back on, then a time ahead: the data key comes back, without the admin key
+        for until in [0, now() + 3600] {
+            save_pause(&dir, &keys, until).unwrap();
+            let (back, end) = load_pause(&dir, &v).expect("the pause");
+            assert_eq!((&back.data[..], end, back.admin.is_none()), (&keys.data[..], until, true));
+        }
+        // the file says nothing readable (no key, no end time)
+        let text = std::fs::read_to_string(dir.join(PAUSE_FILE)).unwrap();
+        assert!(!text.contains(&b64(&keys.data[..])) && !text.contains("until"));
+        // over: removed
+        save_pause(&dir, &keys, now() - 1).unwrap();
+        assert!(load_pause(&dir, &v).is_none() && !dir.join(PAUSE_FILE).exists());
+        // another vault (its key does not sign this one's policy): removed
+        let (other, _, _) = Vault::create(&pw("other horse"), 12, Policy::default()).unwrap();
+        save_pause(&dir, &keys, 0).unwrap();
+        assert!(load_pause(&dir, &other).is_none() && !dir.join(PAUSE_FILE).exists());
+        // a changed file: removed
+        save_pause(&dir, &keys, 0).unwrap();
+        std::fs::write(dir.join(PAUSE_FILE), r#"{"pause":"AAAA"}"#).unwrap();
+        assert!(load_pause(&dir, &v).is_none() && !dir.join(PAUSE_FILE).exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

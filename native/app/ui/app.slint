@@ -300,6 +300,22 @@ export global AppLock {
     in property <string> t-strength;
     in property <string> t-lock-now: "Lock now";
     in property <string> t-lock-now-desc;
+    // the automatic locks are paused (the title bar's button shows it); the pause's words and its dialog
+    in property <bool> paused;
+    in property <string> pause-text;
+    in-out property <bool> pause-open;
+    // 0 until turned back on, 1 for the time the chosen chips add up to
+    in-out property <int> pause-mode: 1;
+    in property <[string]> pause-modes;
+    in property <[string]> pause-labels;
+    in property <[bool]> pause-checks;
+    in property <string> pause-total;
+    in property <bool> pause-any;
+    in property <string> t-pause: "Pause the lock";
+    in property <string> t-pause-desc;
+    in property <string> t-pause-start: "Pause";
+    in property <string> t-resume: "Turn the automatic locks back on";
+    in property <string> t-close: "Close";
     in property <string> t-ways: "Ways to unlock";
     in property <string> t-remove: "Remove";
     in property <string> t-add: "Add";
@@ -372,6 +388,11 @@ export global AppLock {
     callback confirm-cancel();
     callback setup(int, string, string, int);
     callback lock-now();
+    // the pause: a chip of time on or off, the dialog opened (its end time again), start, end
+    callback pause-toggle(int);
+    callback pause-refresh();
+    callback pause-start();
+    callback resume();
     // (the kind's name, what was typed)
     callback add(string, string);
     // a key file way: made new (true) or any file picked (false); the lock form's Choose...
@@ -2397,6 +2418,14 @@ component AppSlider inherits Rectangle {
 component WinTools inherits HorizontalLayout {
     in property <bool> pinned;
     in property <bool> show-opacity;
+    // the app lock is on and open: "lock now" and the pause
+    in property <bool> show-lock;
+    in property <bool> paused;
+    in property <string> t-lock-now: "Lock now";
+    in property <string> t-pause: "Pause the lock";
+    in property <string> t-paused;
+    callback lock-now();
+    callback pause-clicked();
     in property <string> t-opacity: "Opacity";
     in property <string> t-pin: "Keep on top";
     in property <string> t-unpin: "Stop keeping on top";
@@ -2405,6 +2434,24 @@ component WinTools inherits HorizontalLayout {
     callback set-pinned(bool);
     spacing: 4px;
     alignment: end;
+    IconButton {
+        visible: root.show-lock;
+        width: root.show-lock ? 40px : 0px;
+        y: (parent.height - self.height) / 2;
+        icon: @image-url("icons/lock.svg");
+        tip: root.t-lock-now;
+        clicked => { root.lock-now(); }
+    }
+    IconButton {
+        visible: root.show-lock;
+        width: root.show-lock ? 40px : 0px;
+        y: (parent.height - self.height) / 2;
+        icon: root.paused ? @image-url("icons/lock_clock.svg") : @image-url("icons/pause.svg");
+        toggle: true;
+        checked: root.paused;
+        tip: root.paused ? root.t-paused : root.t-pause;
+        clicked => { root.pause-clicked(); }
+    }
     op-btn := IconButton {
         visible: root.show-opacity;
         width: root.show-opacity ? 40px : 0px;
@@ -9051,7 +9098,123 @@ component LockScreen inherits Rectangle {
 }
 
 // The lock's dialogs: confirming a change, the second step's code, the recovery phrase, the admin's new password
+// a filter chip of the pause's dialog: a length of time, added to the others chosen
+component PauseChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    callback toggled();
+    height: 32px;
+    border-radius: 8px;
+    background: root.checked ? M3.secondary-container : transparent;
+    border-width: root.checked ? 0px : 1px;
+    border-color: M3.outline-variant;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(); }
+    chip-layer := StateLayer {
+        border-radius: parent.border-radius;
+        tint: root.checked ? M3.on-secondary-container : M3.on-surface-variant;
+        hover: chip-ta.has-hover;
+        pressed: chip-ta.pressed;
+        press-x: chip-ta.pressed-x;
+        press-y: chip-ta.pressed-y;
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        if root.checked: Image {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            source: @image-url("icons/check.svg");
+            colorize: M3.on-secondary-container;
+        }
+        Text {
+            text: root.text;
+            font-size: Type.label-large;
+            color: root.checked ? M3.on-secondary-container : M3.on-surface-variant;
+            vertical-alignment: center;
+        }
+    }
+    chip-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+    KeyFocus {
+        radius: 8px;
+        activate => {
+            chip-layer.flash();
+            root.toggled();
+        }
+    }
+}
+
 component LockDialogs inherits Rectangle {
+    // the pause of the automatic locks: how long (until turned back on, or the chips added up), or its end
+    if AppLock.pause-open && !AppLock.locked: Dialog {
+        card-width: 520px;
+        Text { text: AppLock.t-pause; font-size: Type.headline-small; font-weight: 700; color: M3.on-surface; wrap: word-wrap; }
+        Text {
+            text: AppLock.paused ? AppLock.pause-text : AppLock.t-pause-desc;
+            font-size: Type.body-medium;
+            color: M3.on-surface-variant;
+            wrap: word-wrap;
+        }
+        if !AppLock.paused: HorizontalLayout {
+            alignment: start;
+            Segmented {
+                items: AppLock.pause-modes;
+                current <=> AppLock.pause-mode;
+                picked => { AppLock.pause-refresh(); }
+            }
+        }
+        if !AppLock.paused && AppLock.pause-mode == 1: Rectangle {
+            property <int> cols: 4;
+            height: Math.ceil(AppLock.pause-labels.length / self.cols) * 40px - 8px;
+            for label[i] in AppLock.pause-labels: PauseChip {
+                width: (parent.width - (parent.cols - 1) * 8px) / parent.cols;
+                x: Math.mod(i, parent.cols) * (self.width + 8px);
+                y: Math.floor(i / parent.cols) * 40px;
+                text: label;
+                checked: AppLock.pause-checks[i];
+                toggled => { AppLock.pause-toggle(i); }
+            }
+        }
+        if !AppLock.paused && AppLock.pause-mode == 1: Text {
+            text: AppLock.pause-total;
+            font-size: Type.body-medium;
+            color: M3.on-surface;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            AppButton {
+                text: AppLock.paused ? AppLock.t-close : AppLock.t-cancel;
+                clicked => { AppLock.pause-open = false; }
+            }
+            if AppLock.paused: AppButton {
+                text: AppLock.t-resume;
+                icon: @image-url("icons/lock.svg");
+                primary: true;
+                clicked => {
+                    AppLock.resume();
+                    AppLock.pause-open = false;
+                }
+            }
+            if !AppLock.paused: AppButton {
+                text: AppLock.t-pause-start;
+                icon: @image-url("icons/pause.svg");
+                primary: true;
+                enabled: AppLock.pause-mode == 0 || AppLock.pause-any;
+                clicked => {
+                    AppLock.pause-start();
+                    AppLock.pause-open = false;
+                }
+            }
+        }
+    }
     if AppLock.otp-open && !AppLock.locked: Dialog {
         card-width: 420px;
         Text { text: AppLock.t-otp; font-size: Type.headline-small; font-weight: 700; color: M3.on-surface; wrap: word-wrap; }
@@ -10311,7 +10474,8 @@ export component App inherits Window {
     in property <string> t-unpin: "Stop keeping on top";
     callback set-pinned(bool);
     callback set-opacity(float);
-    property <length> tools-w: (root.show-opacity ? 44px : 0px) + 40px + 8px;
+    property <bool> show-lock: AppLock.enabled && !AppLock.locked;
+    property <length> tools-w: (root.show-lock ? 88px : 0px) + (root.show-opacity ? 44px : 0px) + 40px + 8px;
     // the opacity slider's popup: while its icon or the popup is hovered, the slider held, and a moment after
     property <bool> op-hover: win-tools.op-hover || op-pop-ta.has-hover;
     property <bool> op-open: root.op-hover || op-slider.dragging || op-linger.running;
@@ -11980,6 +12144,16 @@ export component App inherits Window {
             t-opacity: root.t-opacity;
             t-pin: root.t-pin;
             t-unpin: root.t-unpin;
+            show-lock: root.show-lock;
+            paused: AppLock.paused;
+            t-lock-now: AppLock.t-lock-now;
+            t-pause: AppLock.t-pause;
+            t-paused: AppLock.pause-text;
+            lock-now => { AppLock.lock-now(); }
+            pause-clicked => {
+                AppLock.pause-refresh();
+                AppLock.pause-open = true;
+            }
             opacity-clicked => {
                 // (a click: fully opaque, or back to 80%)
                 root.win-opacity = root.win-opacity >= 1 ? 0.8 : 1;
