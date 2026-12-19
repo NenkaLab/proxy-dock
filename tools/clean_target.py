@@ -3,6 +3,8 @@
     python tools/clean_target.py              # delete
     python tools/clean_target.py --dry-run    # only say what would go
     python tools/clean_target.py --days 3     # keep this workspace's builds of the last 3 days
+    python tools/clean_target.py --if-over 30 # only when target is bigger than 30 GB (tools/build_rust.py does this
+                                              # after a release build)
 
 What goes, in every profile folder (target/debug, target/release, target/<triple>/<profile>):
 
@@ -76,19 +78,21 @@ def gb(n):
     return f"{n / 1024 ** 3:.1f} GB"
 
 
-def main():
-    ap = argparse.ArgumentParser(description="Delete old builds from native/target, keeping the latest.")
-    ap.add_argument("--dry-run", action="store_true", help="only list what would be deleted")
-    ap.add_argument("--days", type=float, default=1, help="keep this workspace's builds this many days old (1)")
-    ap.add_argument("--target", default=os.path.join(NATIVE, "target"), help="the target folder")
-    args = ap.parse_args()
-
-    target = os.path.abspath(args.target)
+def clean(target=os.path.join(NATIVE, "target"), days=1.0, dry_run=False, if_over=None):
+    """Delete what the module's docstring says from `target`; with `if_over` (GB), only when it is bigger than
+    that. Returns the exit code (1 = some folders were in use)."""
+    target = os.path.abspath(target)
     if not os.path.isdir(target):
         print(f"no target folder: {target}")
         return 0
+    if if_over is not None:
+        total = size_of(target)
+        if total <= if_over * 1024 ** 3:
+            print(f"target is {gb(total)} (limit {if_over:g} GB): nothing to clean")
+            return 0
+        print(f"target is {gb(total)}, over {if_over:g} GB: cleaning")
     crates = workspace_crates(NATIVE)
-    cutoff = time.time() - args.days * 86400
+    cutoff = time.time() - days * 86400
 
     doomed = []  # (path, why)
     for prof in profile_dirs(target):
@@ -115,7 +119,7 @@ def main():
         key = (os.path.relpath(os.path.dirname(path) if why != "incremental cache" else path, target), why)
         cnt, sz = summary.get(key, (0, 0))
         summary[key] = (cnt + 1, sz + n)
-        if args.dry_run:
+        if dry_run:
             freed += n
             continue
         errors = []
@@ -128,12 +132,24 @@ def main():
     for (where, why), (cnt, sz) in sorted(summary.items(), key=lambda kv: -kv[1][1]):
         count = f" x{cnt}" if cnt > 1 else ""
         print(f"  {gb(sz):>9}  {where}{count}  ({why})")
-    verb = "would free" if args.dry_run else "freed"
+    verb = "would free" if dry_run else "freed"
     print(f"{verb} {gb(freed)}")
+    if if_over is not None and not dry_run:
+        print(f"target is now {gb(size_of(target))}")
     if failed:
         print(f"{failed} folders were in use and kept in part: stop cargo and run it again", file=sys.stderr)
         return 1
     return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Delete old builds from native/target, keeping the latest.")
+    ap.add_argument("--dry-run", action="store_true", help="only list what would be deleted")
+    ap.add_argument("--days", type=float, default=1, help="keep this workspace's builds this many days old (1)")
+    ap.add_argument("--if-over", type=float, default=None, metavar="GB", help="only when target is bigger than this")
+    ap.add_argument("--target", default=os.path.join(NATIVE, "target"), help="the target folder")
+    args = ap.parse_args()
+    return clean(args.target, args.days, args.dry_run, args.if_over)
 
 
 if __name__ == "__main__":

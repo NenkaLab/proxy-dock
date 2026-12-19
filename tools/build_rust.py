@@ -1,6 +1,6 @@
 """Build the Rust app (native/) for this computer's system: the program, an archive and the installer.
 
-    python tools/build_rust.py [--version X.Y.Z] [--no-installer]
+    python tools/build_rust.py [--version X.Y.Z] [--no-installer] [--clean-over GB]
     python tools/build_rust.py --current           # print the version (native/Cargo.toml)
 
 Steps: cargo build --release (the version is built in through PROXYDOCK_VERSION), then the program with the
@@ -15,6 +15,10 @@ with tools/fetch_singbox.py first) and licenses/, then into dist/release-rust, e
 
 The same names as the Python app's packages. Without --version the version in native/Cargo.toml
 ([workspace.package]) is used.
+
+Afterwards, on a developer's computer (not in CI), native/target is cleaned with tools/clean_target.py when it is
+bigger than --clean-over GB (30; 0 = never): old builds of the workspace's own crates and the incremental caches
+pile up to 100 GB and more.
 """
 import argparse
 import hashlib
@@ -314,6 +318,8 @@ def main():
     ap.add_argument("--version", default=None, help="the version to build in (default: native/Cargo.toml's)")
     ap.add_argument("--no-installer", action="store_true", help="no installer / .dmg / .AppImage")
     ap.add_argument("--current", action="store_true", help="print the version in native/Cargo.toml and stop")
+    ap.add_argument("--clean-over", type=float, default=30, metavar="GB",
+                    help="afterwards clean native/target when it is bigger than this (30; 0 = never)")
     args = ap.parse_args()
     if args.current:
         print(cargo_version())
@@ -327,6 +333,17 @@ def main():
     if not args.no_installer:
         {"windows": windows_installer, "macos": dmg, "linux": appimage}[SYSTEM](version, app)
     print("done")
+    clean_after(args.clean_over)
+
+
+def clean_after(limit):
+    """tools/clean_target.py when native/target got big (not in CI: its folder is thrown away)"""
+    if limit <= 0 or os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
+        return
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import clean_target
+    # (a folder still in use is only reported: the release is already made)
+    clean_target.clean(if_over=limit)
 
 
 if __name__ == "__main__":
