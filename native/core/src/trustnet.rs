@@ -164,7 +164,7 @@ pub fn current() -> Facts {
 }
 
 /// the search domains of a resolv.conf
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn resolv_suffixes(text: &str) -> Vec<String> {
     let mut out = vec![];
     for line in text.lines() {
