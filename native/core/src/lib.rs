@@ -41,6 +41,7 @@ pub mod ruletest;
 pub mod schedule;
 pub mod seckey;
 pub mod secret;
+pub mod selfupdate;
 pub mod singbox;
 pub mod snippets;
 pub mod speedtest;

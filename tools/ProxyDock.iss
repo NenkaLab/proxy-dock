@@ -149,6 +149,13 @@ Filename: "{app}\ProxyDock.exe"; Description: "{cm:LaunchProgram,ProxyDock}"; Fl
 ; as the user who started setup (not the administrator of an /ALLUSERS install)
 Filename: "{app}\ProxyDock.exe"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
 
+[UninstallDelete]
+; left by in-place updates (proxydock-update.exe renames a running program to <name>.old before replacing it)
+Type: files; Name: "{app}\*.old"
+Type: files; Name: "{app}\*.old-new"
+Type: files; Name: "{app}\bin\windows-amd64\*.old"
+Type: files; Name: "{app}\bin\windows-amd64\*.old-new"
+
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM ProxyDock.exe"; Flags: runhidden; RunOnceId: "StopProxyDock"
 

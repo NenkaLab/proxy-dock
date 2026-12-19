@@ -364,6 +364,8 @@ pub struct Engine {
     readers: Vec<std::thread::JoinHandle<()>>,
     /// copies of those pipes' handles, kept for a handover (Windows, sing-box started by this copy)
     keep_pipes: Vec<std::fs::File>,
+    /// the program it runs
+    exe: PathBuf,
 }
 
 /// A thread per output pipe of `child` (stdout, stderr) sending its lines, then None when the pipe closes
@@ -761,8 +763,17 @@ impl Engine {
             .recv_timeout(START_TIMEOUT)
             .unwrap_or_else(|_| Err(StartError::Other(tr("sing-box did not start in time"))));
         let config = zeroize::Zeroizing::new(config_text);
-        let mut engine =
-            Engine { shared, child, config_path, config, api: (port, secret), threads, readers, keep_pipes };
+        let mut engine = Engine {
+            shared,
+            child,
+            config_path,
+            config,
+            api: (port, secret),
+            threads,
+            readers,
+            keep_pipes,
+            exe: env.exe.clone(),
+        };
         if let Err(e) = result {
             engine.stop();
             return Err(e);
@@ -965,6 +976,8 @@ impl Engine {
                 api_secret: self.api.1.clone(),
                 config_sha: crate::handoff::sha(&self.config),
                 probe,
+                exe: self.exe.display().to_string(),
+                backlog: None,
             })
         }
         #[cfg(not(windows))]

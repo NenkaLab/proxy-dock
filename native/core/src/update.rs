@@ -200,6 +200,18 @@ pub fn pick_asset(rel: &Release, os: &str, arch: &str, kind: &str) -> Option<Str
     rel.assets.keys().find(|n| n.starts_with("ProxyDock-") && n.ends_with(&tail)).cloned()
 }
 
+/// The release file an update downloads: for a Windows install the program archive (its changed files are put in
+/// place by `proxydock-update.exe`, the cards running on: `crate::selfupdate`), else (or without one) `pick_asset`.
+pub fn pick_update_asset(rel: &Release, os: &str, arch: &str, kind: &str) -> Option<String> {
+    if kind == "installer" {
+        let want = format!("ProxyDock-{}-{os}-{arch}.zip", rel.version);
+        if rel.assets.contains_key(&want) {
+            return Some(want);
+        }
+    }
+    pick_asset(rel, os, arch, kind)
+}
+
 /// SHA256SUMS.txt -> {name: hex} (Python `parse_sums`)
 pub fn parse_sums(text: &str) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
@@ -395,6 +407,11 @@ mod tests {
             Some("ProxyDock-3.1.0-windows-x64-setup.exe")
         );
         assert_eq!(pick_asset(&rel, "windows", "arm64", "installer"), None);
+        // (no archive in this release: the installer)
+        assert_eq!(
+            pick_update_asset(&rel, "windows", "x64", "installer").as_deref(),
+            Some("ProxyDock-3.1.0-windows-x64-setup.exe")
+        );
         assert_eq!(parse_release(&json!({"tag_name": "v3.1.0", "prerelease": true})).unwrap(), None);
         let h = "a".repeat(64);
         let sums = parse_sums(&format!("{h}  ProxyDock-3.1.0-windows-x64-setup.exe\n{h} *other.zip\nbad line\n"));

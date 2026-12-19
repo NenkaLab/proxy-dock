@@ -2169,5 +2169,11 @@
  "Kept running through the restart": "重启期间保持运行",
  "Restarting: {n} proxies keep running": "正在重启：{n} 个代理保持运行",
  "The new copy did not take over the running proxies": "新启动的程序未能接管正在运行的代理",
- "Could not take over the running proxies: {e}": "无法接管正在运行的代理：{e}"
+ "Could not take over the running proxies: {e}": "无法接管正在运行的代理：{e}",
+ "Installing the update {version}…": "正在安装更新 {version}…",
+ "The release has no updater": "此版本没有更新程序",
+ "The updater ended with code {code}": "更新程序以代码 {code} 结束",
+ "Could not start the updater ({e}); restart ProxyDock to finish the update": "无法启动更新程序（{e}）；重新启动 ProxyDock 以完成更新",
+ "Updated to {version} ({n} files replaced)": "已更新到 {version}（替换了 {n} 个文件）",
+ "The update to {version} did not start; the previous version was put back": "更新到 {version} 后无法启动，已恢复为之前的版本"
 }

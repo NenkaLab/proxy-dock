@@ -2331,5 +2331,11 @@
  "Kept running through the restart": "Siguió funcionando durante el reinicio",
  "Restarting: {n} proxies keep running": "Reiniciando: {n} proxies siguen funcionando",
  "The new copy did not take over the running proxies": "La nueva instancia no tomó el control de los proxies activos",
- "Could not take over the running proxies: {e}": "No se pudieron tomar los proxies activos: {e}"
+ "Could not take over the running proxies: {e}": "No se pudieron tomar los proxies activos: {e}",
+ "Installing the update {version}…": "Instalando la actualización {version}…",
+ "The release has no updater": "Esta versión no incluye el actualizador",
+ "The updater ended with code {code}": "El actualizador terminó con el código {code}",
+ "Could not start the updater ({e}); restart ProxyDock to finish the update": "No se pudo iniciar el actualizador ({e}); reinicie ProxyDock para terminar la actualización",
+ "Updated to {version} ({n} files replaced)": "Actualizado a {version} ({n} archivos reemplazados)",
+ "The update to {version} did not start; the previous version was put back": "La actualización a {version} no arrancó; se restauró la versión anterior"
 }

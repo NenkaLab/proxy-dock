@@ -313,19 +313,9 @@ fn restart(ui_only: bool) {
     }
 }
 
-/// The arguments of the new copy: this one's, without what only this start was told (`--restart`, `--adopt <file>`)
+/// The arguments of the new copy: this one's, without what only this start was told, then `--restart`
 fn restart_args(args: Vec<String>) -> Vec<String> {
-    let mut out = vec![];
-    let mut it = args.into_iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--restart" => {}
-            "--adopt" => {
-                it.next();
-            }
-            _ => out.push(a),
-        }
-    }
+    let mut out = controller::app_args(args);
     out.push("--restart".into());
     out
 }

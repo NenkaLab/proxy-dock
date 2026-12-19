@@ -35,6 +35,10 @@ pub struct Detached {
     pub config_sha: String,
     /// the automatic IP version's probe inbound (port, secret), when the card has one
     pub probe: Option<(u16, String)>,
+    /// the program it runs (an update that replaces it ends the engine instead of passing it on)
+    pub exe: String,
+    /// a file of output lines read but not handled yet (an updater that held the engine for a while)
+    pub backlog: Option<String>,
 }
 
 /// What else the new copy needs to carry on as the old one was.
@@ -59,7 +63,8 @@ fn to_json(p: &Package, pid: u32, job: usize) -> Value {
         .map(|c| {
             json!({"id": c.id, "pid": c.pid, "process": c.process, "pipes": c.pipes, "api_port": c.api_port,
                 "api_secret": c.api_secret, "config_sha": c.config_sha,
-                "probe_port": c.probe.as_ref().map(|p| p.0), "probe_secret": c.probe.as_ref().map(|p| p.1.clone())})
+                "probe_port": c.probe.as_ref().map(|p| p.0), "probe_secret": c.probe.as_ref().map(|p| p.1.clone()),
+                "exe": c.exe, "backlog": c.backlog})
         })
         .collect();
     json!({"version": VERSION, "pid": pid, "job": job, "cards": cards, "running": p.running, "pc_kept": p.pc_kept})
@@ -87,6 +92,8 @@ fn from_json(v: &Value) -> Option<(Package, u32, usize)> {
                     .as_u64()
                     .zip(c["probe_secret"].as_str())
                     .map(|(port, secret)| (port as u16, secret.to_string())),
+                exe: c["exe"].as_str().unwrap_or("").to_string(),
+                backlog: c["backlog"].as_str().map(String::from),
             })
         })
         .collect();
@@ -129,6 +136,7 @@ pub struct Adopted {
     pub api_secret: String,
     pub config_sha: String,
     pub probe: Option<(u16, String)>,
+    pub exe: String,
     /// copies of the pipes' handles and the threads reading them (for the next handover)
     pub keep_pipes: Vec<std::fs::File>,
     pub readers: Vec<std::thread::JoinHandle<()>>,
@@ -186,6 +194,71 @@ pub fn discard_except(keep: &HashSet<String>) {
     for mut a in gone {
         a.process.kill();
     }
+}
+
+/// End the engines held for cards that run one of `exes` (an update replaces those programs).
+pub fn discard_using(exes: &[PathBuf]) {
+    let norm = |p: &Path| std::path::absolute(p).unwrap_or(p.to_path_buf()).display().to_string().to_lowercase();
+    let exes: Vec<String> = exes.iter().map(|p| norm(p)).collect();
+    let gone: Vec<Adopted> = {
+        let mut r = received();
+        let Some(r) = r.as_mut() else { return };
+        let ids: Vec<String> =
+            r.cards.iter().filter(|(_, a)| exes.contains(&norm(Path::new(&a.exe)))).map(|(id, _)| id.clone()).collect();
+        ids.iter().filter_map(|id| r.cards.remove(id)).collect()
+    };
+    for mut a in gone {
+        a.process.kill();
+    }
+}
+
+/// Pass every engine this copy holds on to the next one (an updater, once the files are in place): their pipes
+/// stop being read here, what was read and not handled goes into a backlog file next to the package, and the
+/// package is written. The handles stay open until this process ends.
+#[cfg(windows)]
+pub fn export(path: &Path) -> std::io::Result<Package> {
+    use std::os::windows::io::{AsRawHandle, IntoRawHandle};
+    let (cards, running, pc_kept) = {
+        let mut r = received();
+        let r = r.get_or_insert_with(Received::default);
+        (std::mem::take(&mut r.cards), r.running.clone(), r.pc_kept)
+    };
+    let mut out = vec![];
+    for (id, a) in cards {
+        let until = Instant::now() + Duration::from_secs(3);
+        while a.readers.iter().any(|t| !t.is_finished()) && Instant::now() < until {
+            for t in a.readers.iter().filter(|t| !t.is_finished()) {
+                unsafe { windows_sys::Win32::System::IO::CancelSynchronousIo(t.as_raw_handle() as _) };
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let lines: Vec<String> = a.lines.try_iter().flatten().collect();
+        let backlog = (!lines.is_empty()).then(|| {
+            let b = path.with_file_name(format!("handoff-{id}.backlog"));
+            let _ = crate::singbox::process::write_private(&b, &(lines.join("\n") + "\n"));
+            b.display().to_string()
+        });
+        out.push(Detached {
+            id,
+            pid: a.process.pid,
+            process: a.process.into_raw(),
+            pipes: a.keep_pipes.into_iter().map(|f| f.into_raw_handle() as usize).collect(),
+            api_port: a.api_port,
+            api_secret: a.api_secret,
+            config_sha: a.config_sha,
+            probe: a.probe,
+            exe: a.exe,
+            backlog,
+        });
+    }
+    let package = Package { cards: out, running, pc_kept };
+    write(path, &package)?;
+    Ok(package)
+}
+
+/// The packages' cards' raw handles, written again for another try (an updater putting the old version back).
+pub fn write_again(path: &Path, package: &Package) -> std::io::Result<()> {
+    write(path, package)
 }
 
 /// A process taken over (its handle in this process).
@@ -286,6 +359,13 @@ pub fn receive(path: &Path) -> Result<usize, String> {
             continue;
         }
         let (tx, rx) = mpsc::sync_channel::<Option<String>>(LINES_KEPT);
+        // (the lines an updater read meanwhile come first)
+        if let Some(b) = &c.backlog {
+            for line in std::fs::read_to_string(b).unwrap_or_default().lines() {
+                let _ = tx.try_send(Some(line.to_string()));
+            }
+            let _ = std::fs::remove_file(b);
+        }
         let n = pipes.len();
         let mut keep_pipes = vec![];
         let mut readers = vec![];
@@ -318,6 +398,7 @@ pub fn receive(path: &Path) -> Result<usize, String> {
                 api_secret: c.api_secret,
                 config_sha: c.config_sha,
                 probe: c.probe,
+                exe: c.exe,
                 keep_pipes,
                 readers,
             },
@@ -357,6 +438,8 @@ mod tests {
                 api_secret: "s".into(),
                 config_sha: sha("{}"),
                 probe: Some((5555, "p".into())),
+                exe: r"C:\p\bin\sing-box.exe".into(),
+                backlog: None,
             }],
             running: vec!["c1".into(), "c2".into()],
             pc_kept: true,

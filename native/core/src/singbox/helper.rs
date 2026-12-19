@@ -192,6 +192,44 @@ pub fn runas(program: &Path, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// `runas`, waiting for the program to end: its exit code
+#[cfg(windows)]
+pub fn runas_wait(program: &Path, args: &[String]) -> Result<u32, String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
+    use windows_sys::Win32::UI::Shell::{
+        SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+    };
+    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let verb = wide("runas");
+    let file = wide(&program.display().to_string());
+    let params = wide(&args.iter().map(|a| quote_arg(a)).collect::<Vec<_>>().join(" "));
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = verb.as_ptr();
+    info.lpFile = file.as_ptr();
+    info.lpParameters = params.as_ptr();
+    info.nShow = 0; // SW_HIDE
+    if unsafe { ShellExecuteExW(&mut info) } == 0 {
+        let err = unsafe { GetLastError() };
+        if err == 1223 {
+            return Err(tr("Administrator permission was not given (the UAC prompt was cancelled)"));
+        }
+        return Err(tr("Could not start the administrator helper (error {code})").replace("{code}", &err.to_string()));
+    }
+    if info.hProcess.is_null() {
+        return Err(tr("Could not start the administrator helper (error {code})").replace("{code}", "0"));
+    }
+    let mut code = 1u32;
+    unsafe {
+        WaitForSingleObject(info.hProcess, INFINITE);
+        GetExitCodeProcess(info.hProcess, &mut code);
+        CloseHandle(info.hProcess);
+    }
+    Ok(code)
+}
+
 /// macOS / Linux: the helper started as root, asking for the password the system's way (macOS: AppleScript's
 /// administrator prompt; Linux: pkexec through polkit). Err when the user said no or there is no way to ask.
 #[cfg(not(windows))]

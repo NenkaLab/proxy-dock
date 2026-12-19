@@ -254,6 +254,23 @@ impl Handle {
     }
 }
 
+/// This copy's arguments for the next one (a restart, an update): without what only this start was told
+/// (`--restart`, `--adopt <file>`)
+pub fn app_args(args: Vec<String>) -> Vec<String> {
+    let mut out = vec![];
+    let mut it = args.into_iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--restart" => {}
+            "--adopt" => {
+                it.next();
+            }
+            _ => out.push(a),
+        }
+    }
+    out
+}
+
 pub fn state_name(s: &State) -> &'static str {
     match s {
         State::Stopped => "stopped",
@@ -346,6 +363,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         firewall: None,
         hotkey_error: String::new(),
         handing_off: false,
+        update_watch: None,
         hotkey_targets: vec![],
         bypass_reason: Some(String::new()),
         bypass_checked: false,
@@ -483,6 +501,8 @@ struct Controller {
     hotkey_error: String,
     /// the running engines were handed over to the next copy (a restart): quitting leaves the system proxy set
     handing_off: bool,
+    /// until when to look for the updater's report (it writes it once this copy is up)
+    update_watch: Option<std::time::Instant>,
     /// the IF switch and group names Settings > Hotkeys was last sent
     hotkey_targets: Vec<String>,
     /// VPN bypass (Settings > VPN bypass): why it cannot run here (None = it can), the physical network cards,
@@ -2309,7 +2329,7 @@ impl Controller {
         let release = u.release.as_ref().map(|r| {
             let exe = std::env::current_exe().unwrap_or_default();
             let (os, arch) = update::platform_key();
-            let asset = update::install_kind(&exe).and_then(|k| update::pick_asset(r, os, arch, k));
+            let asset = update::install_kind(&exe).and_then(|k| update::pick_update_asset(r, os, arch, k));
             let size = asset.as_ref().and_then(|a| r.assets.get(a)).map_or(0, |a| a.1);
             json!({"version": r.version, "notes": r.notes, "url": r.url, "asset": asset, "size": size})
         });
@@ -2384,7 +2404,7 @@ impl Controller {
         let exe = std::env::current_exe().unwrap_or_default();
         let (os, arch) = update::platform_key();
         let Some(kind) = update::install_kind(&exe) else { return };
-        let Some(name) = update::pick_asset(&rel, os, arch, kind) else { return };
+        let Some(name) = update::pick_update_asset(&rel, os, arch, kind) else { return };
         if self.update.downloading {
             return;
         }
@@ -2450,6 +2470,10 @@ impl Controller {
             c.app_log(Level::Error, &tr("Update failed: {e}").replace("{e}", &e));
             c.broadcast(&json!({"ev": "error", "message": format!("{}: {e}", tr("Update failed"))}));
         };
+        if kind == Some("installer") && path.ends_with(".zip") {
+            self.install_in_place(setup.to_path_buf(), app_dir);
+            return;
+        }
         match kind {
             Some("dmg") => {
                 if let Err(e) = std::process::Command::new("open").arg(setup).spawn() {
@@ -2479,6 +2503,179 @@ impl Controller {
         match c.spawn() {
             Ok(_) => (self.hooks.quit)(),
             Err(e) => fail(self, e.to_string()),
+        }
+    }
+
+    /// The in-place update of a Windows install (`proxydock_core::selfupdate`): the release unpacked, its changed
+    /// files put in place by its own updater while this copy still runs (elevated for Program Files: the prompt comes
+    /// now, and a no changes nothing), then the cards handed over and the new updater restarts the app with them.
+    fn install_in_place(&mut self, zip: PathBuf, app_dir: PathBuf) {
+        use proxydock_core::{selfupdate, update};
+        // (the release checked, or the version in the archive's name: "ProxyDock-<version>-windows-x64.zip")
+        let named = zip
+            .file_name()
+            .and_then(|n| n.to_str()?.split('-').nth(1).map(String::from))
+            .filter(|v| update::parse_version(v).is_some());
+        let Some(version) = self.update.release.as_ref().map(|r| r.version.clone()).or(named) else { return };
+        let config = self.config_path.clone();
+        let tx = self.tx.clone();
+        self.app_log(Level::Info, &tr("Installing the update {version}…").replace("{version}", &version));
+        std::thread::spawn(move || {
+            let record = config.with_file_name("update-swap.json");
+            let swapped = (|| -> Result<bool, String> {
+                let staging = selfupdate::staging_dir(&config);
+                selfupdate::stage(&zip, &staging)?;
+                let updater = staging.join(selfupdate::UPDATER);
+                if !updater.is_file() {
+                    return Err(tr("The release has no updater"));
+                }
+                let _ = std::fs::remove_file(&record);
+                let args: Vec<String> = [
+                    "--swap",
+                    "--staging",
+                    &staging.display().to_string(),
+                    "--app",
+                    &app_dir.display().to_string(),
+                    "--record",
+                    &record.display().to_string(),
+                    "--version",
+                    &version,
+                ]
+                .map(String::from)
+                .to_vec();
+                let admin = update::under_program_files(&app_dir) && !proxydock_core::manager::is_admin();
+                #[cfg(windows)]
+                let code = if admin {
+                    proxydock_core::singbox::helper::runas_wait(&updater, &args)?
+                } else {
+                    let mut c = std::process::Command::new(&updater);
+                    use std::os::windows::process::CommandExt;
+                    c.args(&args).creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+                    c.status().map_err(|e| e.to_string())?.code().unwrap_or(1) as u32
+                };
+                #[cfg(not(windows))]
+                let code = 1u32;
+                let rec = selfupdate::Record::load(&record);
+                match rec.and_then(|r| r.error) {
+                    Some(e) => Err(e),
+                    None if code != 0 => {
+                        Err(tr("The updater ended with code {code}").replace("{code}", &code.to_string()))
+                    }
+                    None => Ok(admin),
+                }
+            })();
+            let work = move |c: &mut Controller| c.after_swap(swapped, app_dir, record);
+            let _ = tx.send(Msg::Work(Box::new(work)));
+        });
+    }
+
+    /// the files are in place: hand the cards over and let the new version's updater restart the app
+    fn after_swap(&mut self, swapped: Result<bool, String>, app_dir: PathBuf, record: PathBuf) {
+        use proxydock_core::{handoff, selfupdate};
+        let admin = match swapped {
+            Ok(a) => a,
+            Err(e) => {
+                self.app_log(Level::Error, &tr("Update failed: {e}").replace("{e}", &e));
+                self.broadcast(&json!({"ev": "error", "message": format!("{}: {e}", tr("Update failed"))}));
+                return;
+            }
+        };
+        let package = self.hand_over();
+        let mut args: Vec<String> = vec![
+            "--restart-app".into(),
+            "--protocol".into(),
+            selfupdate::PROTOCOL.to_string(),
+            "--app".into(),
+            app_dir.display().to_string(),
+            "--config".into(),
+            self.config_path.display().to_string(),
+            "--record".into(),
+            record.display().to_string(),
+            "--pid".into(),
+            std::process::id().to_string(),
+        ];
+        if let Some(p) = &package {
+            args.push("--package".into());
+            args.push(p.display().to_string());
+        }
+        if admin {
+            args.push("--admin".into());
+        }
+        args.push("--".into());
+        args.extend(app_args(std::env::args().skip(1).collect()));
+        let mut cmd = std::process::Command::new(app_dir.join(selfupdate::UPDATER));
+        cmd.args(&args);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0000_0008 | 0x0000_0200); // detached, its own group
+        }
+        match cmd.spawn() {
+            Ok(_) => {
+                let quit = self.hooks.quit.clone();
+                std::thread::spawn(move || {
+                    // (the updater deletes the package once it holds the engines; it waits for this copy to end)
+                    if let Some(p) = &package {
+                        handoff::wait_taken(p, Duration::from_secs(20));
+                    }
+                    quit();
+                });
+            }
+            Err(e) => {
+                // the engines back (this copy still runs): the new files are used at the next start
+                if let Some(p) = &package {
+                    self.take_back(p);
+                }
+                let m = tr("Could not start the updater ({e}); restart ProxyDock to finish the update")
+                    .replace("{e}", &e.to_string());
+                self.app_log(Level::Error, &m);
+                self.broadcast(&json!({"ev": "error", "message": m}));
+            }
+        }
+    }
+
+    /// A handover that did not happen: the package taken back by this copy and its cards started (they take their
+    /// engines over again).
+    fn take_back(&mut self, package: &std::path::Path) {
+        self.handing_off = false;
+        let _ = proxydock_core::handoff::receive(package);
+        for id in proxydock_core::handoff::take_running() {
+            if let Some(p) = self.proxy(&id).cloned() {
+                let _ = self.manager.start(&p, &self.glob);
+            }
+        }
+    }
+
+    /// What the updater reported (it writes it once this copy is up, so it is looked for every tick for a while),
+    /// and its leftovers cleaned up once it has finished.
+    fn report_update(&mut self) {
+        use proxydock_core::selfupdate;
+        let path = selfupdate::result_path(&self.config_path);
+        let found = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+        if let Some(v) = &found {
+            let _ = std::fs::remove_file(&path);
+            let version = v["version"].as_str().unwrap_or("").to_string();
+            if v["ok"] == json!(true) {
+                let m = tr("Updated to {version} ({n} files replaced)")
+                    .replace("{version}", &version)
+                    .replace("{n}", &v["files"].as_u64().unwrap_or(0).to_string());
+                self.app_log(Level::Info, &m);
+            } else {
+                let m = tr("The update to {version} did not start; the previous version was put back")
+                    .replace("{version}", &version);
+                self.app_log(Level::Error, &m);
+            }
+        }
+        let watching = self.update_watch.is_some_and(|t| std::time::Instant::now() < t);
+        if found.is_some() || !watching {
+            self.update_watch = None;
+            // (the updater's record is gone once it is done: until then it may still put the old files back)
+            if !self.config_path.with_file_name("update-swap.json").exists() {
+                let _ = std::fs::remove_dir_all(selfupdate::staging_dir(&self.config_path));
+                if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) {
+                    std::thread::spawn(move || selfupdate::clean_old(&dir));
+                }
+            }
         }
     }
 
@@ -2600,6 +2797,8 @@ impl Controller {
                 let _ = self.manager.start(&p, &self.glob);
             }
         }
+        self.update_watch = Some(std::time::Instant::now() + Duration::from_secs(120));
+        self.report_update();
     }
 
     /// cards and canvas from the graph
@@ -5433,6 +5632,9 @@ impl Controller {
 
     fn on_tick(&mut self) {
         self.lock_tick();
+        if self.update_watch.is_some() {
+            self.report_update();
+        }
         if !self.lock.data_open {
             // (locked: no settings to act on)
             return;

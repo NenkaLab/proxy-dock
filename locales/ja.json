@@ -2298,5 +2298,11 @@
  "Kept running through the restart": "再起動中も動作を継続",
  "Restarting: {n} proxies keep running": "再起動: {n} 個のプロキシは動作を継続します",
  "The new copy did not take over the running proxies": "新しく起動したアプリが実行中のプロキシを引き継げませんでした",
- "Could not take over the running proxies: {e}": "実行中のプロキシを引き継げませんでした: {e}"
+ "Could not take over the running proxies: {e}": "実行中のプロキシを引き継げませんでした: {e}",
+ "Installing the update {version}…": "アップデート {version} をインストール中…",
+ "The release has no updater": "このリリースにはアップデーターがありません",
+ "The updater ended with code {code}": "アップデーターがコード {code} で終了しました",
+ "Could not start the updater ({e}); restart ProxyDock to finish the update": "アップデーターを起動できませんでした ({e})。ProxyDock を再起動すると更新が完了します",
+ "Updated to {version} ({n} files replaced)": "{version} に更新しました（{n} 個のファイルを置き換え）",
+ "The update to {version} did not start; the previous version was put back": "{version} への更新が起動しなかったため、以前のバージョンに戻しました"
 }

@@ -2358,5 +2358,11 @@
  "Kept running through the restart": "재시작 중에도 계속 실행됨",
  "Restarting: {n} proxies keep running": "재시작: 프록시 {n}개는 계속 실행돼요",
  "The new copy did not take over the running proxies": "새로 시작한 앱이 실행 중인 프록시를 넘겨받지 못했어요",
- "Could not take over the running proxies: {e}": "실행 중인 프록시를 넘겨받지 못했어요: {e}"
+ "Could not take over the running proxies: {e}": "실행 중인 프록시를 넘겨받지 못했어요: {e}",
+ "Installing the update {version}…": "업데이트 {version} 설치 중…",
+ "The release has no updater": "이 릴리스에는 업데이터가 없어요",
+ "The updater ended with code {code}": "업데이터가 코드 {code}로 끝났어요",
+ "Could not start the updater ({e}); restart ProxyDock to finish the update": "업데이터를 시작하지 못했어요({e}). ProxyDock을 다시 시작하면 업데이트가 끝나요",
+ "Updated to {version} ({n} files replaced)": "{version}(으)로 업데이트했어요 (파일 {n}개 교체)",
+ "The update to {version} did not start; the previous version was put back": "{version} 업데이트가 시작되지 않아 이전 버전으로 되돌렸어요"
 }
