@@ -2327,5 +2327,9 @@
  "Choose one or more lengths of time: they add up": "Elige uno o más periodos: se suman",
  "{time} in all · until {end}": "{time} en total · hasta {end}",
  "Automatic locks are paused until you turn them back on": "Los bloqueos automáticos están en pausa hasta que los vuelvas a activar",
- "Automatic locks are paused until {time}": "Los bloqueos automáticos están en pausa hasta {time}"
+ "Automatic locks are paused until {time}": "Los bloqueos automáticos están en pausa hasta {time}",
+ "Kept running through the restart": "Siguió funcionando durante el reinicio",
+ "Restarting: {n} proxies keep running": "Reiniciando: {n} proxies siguen funcionando",
+ "The new copy did not take over the running proxies": "La nueva instancia no tomó el control de los proxies activos",
+ "Could not take over the running proxies: {e}": "No se pudieron tomar los proxies activos: {e}"
 }

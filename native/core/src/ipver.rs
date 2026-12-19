@@ -195,6 +195,22 @@ static TURN: Mutex<()> = Mutex::new(());
 impl Card {
     /// The card's automatic exits, its probe and the folder of its rule-sets (written empty now).
     pub fn start(card_id: &str, exits: Vec<AutoExit>, probe_port: u16, secret: &str, dir: &Path) -> Arc<Card> {
+        Self::start_with(card_id, exits, probe_port, secret, dir, false)
+    }
+
+    /// `start` for a sing-box taken over across a restart (`crate::handoff`): its rule-sets stay as they are
+    pub fn resume(card_id: &str, exits: Vec<AutoExit>, probe_port: u16, secret: &str, dir: &Path) -> Arc<Card> {
+        Self::start_with(card_id, exits, probe_port, secret, dir, true)
+    }
+
+    fn start_with(
+        card_id: &str,
+        exits: Vec<AutoExit>,
+        probe_port: u16,
+        secret: &str,
+        dir: &Path,
+        keep: bool,
+    ) -> Arc<Card> {
         {
             let mut p = DB_PATH.locked();
             if p.is_none() {
@@ -209,8 +225,11 @@ impl Card {
                     card_id,
                     &e.set_tag,
                 ));
-                write_set(&set_path, &BTreeSet::new());
-                Exit { e, set_path, v6: Mutex::new(BTreeSet::new()) }
+                let v6 = if keep { read_set(&set_path) } else { BTreeSet::new() };
+                if !keep || !set_path.exists() {
+                    write_set(&set_path, &v6);
+                }
+                Exit { e, set_path, v6: Mutex::new(v6) }
             })
             .collect();
         let card = Arc::new(Card {
@@ -365,6 +384,19 @@ impl Card {
         self.apply(job.exit, &job.name, pick);
     }
 
+    /// the probe inbound's port and secret
+    pub fn probe(&self) -> (u16, String) {
+        (self.probe_port, self.secret.clone())
+    }
+
+    /// Handed over to the next copy of ProxyDock: no more measuring here, the results saved, the rule-sets left for
+    /// the sing-box that goes on running (the next copy measures on).
+    pub fn pause(&self) {
+        self.stop.store(true, Ordering::SeqCst);
+        self.wake.notify_all();
+        flush(true);
+    }
+
     /// The card stopped: no more measuring, its rule-sets removed, the results saved.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
@@ -387,6 +419,12 @@ fn flush(now: bool) {
 }
 
 /// a sing-box source rule-set of these names (written whole, then moved over: sing-box never reads half of it)
+/// the names in a rule-set file `write_set` wrote (none when it cannot be read)
+fn read_set(path: &Path) -> BTreeSet<String> {
+    let v: Value = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    v["rules"][0]["domain"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect()
+}
+
 fn write_set(path: &Path, names: &BTreeSet<String>) {
     let rules = if names.is_empty() { json!([]) } else { json!([{"domain": names}]) };
     let text = json!({"version": 3, "rules": rules}).to_string();

@@ -16,6 +16,7 @@ pub mod edit;
 pub mod form;
 pub mod fullimport;
 pub mod graph;
+pub mod handoff;
 pub mod hello;
 pub mod http;
 pub mod i18n;

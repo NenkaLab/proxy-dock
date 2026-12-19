@@ -1516,3 +1516,81 @@ fn server_cards_through_their_links() {
     site_engine.stop();
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
 }
+
+/// A restart that keeps the card running (`handoff`): the engine is handed over and taken back (here within one
+/// process: the handles are copied out of itself), a connection open before it goes on after, the log lines come
+/// to the new engine, and its death is reported again. Settings that changed meanwhile: a new sing-box instead.
+#[cfg(windows)]
+#[test]
+fn a_handed_over_engine_keeps_its_connections() {
+    use proxydock_core::handoff;
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let dir = temp_dir("handoff");
+    let port = free_port();
+    let echo = echo_server();
+    let p = card(
+        json!({"type": "socks5", "host": "127.0.0.1", "port": port, "auth_enabled": true, "username": "u", "password": "pw"}),
+        json!({"type": "direct"}),
+    );
+    let glob = config::validate_global(&json!({}));
+    let (hooks, _log, died) = Log::hooks();
+    let mut old = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+    let mut s = socks5(port, "u", "pw", echo).expect("socks5 connect");
+    s.write_all(b"before").unwrap();
+    let mut got = [0u8; 12];
+    s.read_exact(&mut got).unwrap();
+
+    let d = old.detach().expect("detach");
+    drop(old);
+    let path = dir.join("handoff.json");
+    handoff::write(&path, &handoff::Package { cards: vec![d], running: vec!["card1".into()], pc_kept: false }).unwrap();
+    // (sing-box logs while nobody reads: it waits in the pipe)
+    let mut s2 = socks5(port, "u", "pw", echo).expect("a connection between the two copies");
+    assert_eq!(handoff::receive(&path), Ok(1));
+    assert!(!path.exists(), "the package is the old copy's sign: deleted once taken");
+    assert_eq!(handoff::take_running(), vec!["card1".to_string()]);
+
+    let (hooks, log, died2) = Log::hooks();
+    let mut new = Engine::start(&p, &glob, &env(&dir), hooks).expect("take over");
+    assert!(log.wait_for(|(_, m)| m == "Kept running through the restart", 1), "{:?}", log.0.lock().unwrap());
+    // the connection opened before the restart still relays
+    s.write_all(b"after!").unwrap();
+    s.read_exact(&mut got).unwrap();
+    assert_eq!(&got, b"echo: after!");
+    s2.write_all(b"middle").unwrap();
+    s2.read_exact(&mut got).unwrap();
+    assert_eq!(&got, b"echo: middle");
+    // the new engine reads the log (a new connection's line) and polls the Clash API
+    let _s3 = socks5(port, "u", "pw", echo).unwrap();
+    assert!(
+        log.wait_for(|(lv, m)| *lv == Level::Tcp && m.contains(&format!("-> 127.0.0.1:{echo}")), 5),
+        "{:?}",
+        log.0.lock().unwrap()
+    );
+    let until = Instant::now() + Duration::from_secs(5);
+    while new.stats().tcp_active < 2 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(new.stats().tcp_active >= 2, "{:?}", new.stats());
+
+    // handed over again, and this time the settings changed: the running sing-box ends, a new one starts
+    let d = new.detach().expect("detach again");
+    drop(new);
+    handoff::write(&path, &handoff::Package { cards: vec![d], running: vec![], pc_kept: false }).unwrap();
+    assert_eq!(handoff::receive(&path), Ok(1));
+    let changed = config::validate_global(&json!({"timeout": 77}));
+    let (hooks, log, _) = Log::hooks();
+    let mut fresh = Engine::start(&p, &changed, &env(&dir), hooks).expect("start anew");
+    assert!(!log.0.lock().unwrap().iter().any(|(_, m)| m == "Kept running through the restart"));
+    let mut buf = [0u8; 1];
+    assert!(matches!(s.read(&mut buf), Ok(0) | Err(_)), "the old sing-box ended with its connections");
+    let mut s4 = socks5(port, "u", "pw", echo).expect("the new sing-box answers");
+    s4.write_all(b"fresh!").unwrap();
+    s4.read_exact(&mut got).unwrap();
+    fresh.stop();
+    assert!(died.lock().unwrap().is_empty() && died2.lock().unwrap().is_empty(), "a handover is not a death");
+}

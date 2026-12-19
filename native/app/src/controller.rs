@@ -229,6 +229,17 @@ impl Handle {
         let _ = self.tx.send(Msg::Work(Box::new(|c: &mut Controller| c.broadcast(&json!({"ev": "close_window"})))));
     }
 
+    /// A restart that keeps the cards running (`proxydock_core::handoff`): the engines that can be are handed over
+    /// and the package for the next copy written. Its path, or None (then the restart stops and starts the cards).
+    pub fn handoff(&self, timeout: Duration) -> Option<PathBuf> {
+        let (t, r) = channel();
+        let work = move |c: &mut Controller| {
+            let _ = t.send(c.hand_over());
+        };
+        self.tx.send(Msg::Work(Box::new(work))).ok()?;
+        r.recv_timeout(timeout).ok().flatten()
+    }
+
     /// stop every card and the controller (waits at most `timeout`)
     pub fn quit(&self, timeout: Duration) {
         let (t, r) = channel();
@@ -334,6 +345,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         quick: quick.clone(),
         firewall: None,
         hotkey_error: String::new(),
+        handing_off: false,
         hotkey_targets: vec![],
         bypass_reason: Some(String::new()),
         bypass_checked: false,
@@ -469,6 +481,8 @@ struct Controller {
     firewall: Option<bool>,
     /// the hotkeys the tray could not register (one per line)
     hotkey_error: String,
+    /// the running engines were handed over to the next copy (a restart): quitting leaves the system proxy set
+    handing_off: bool,
     /// the IF switch and group names Settings > Hotkeys was last sent
     hotkey_targets: Vec<String>,
     /// VPN bypass (Settings > VPN bypass): why it cannot run here (None = it can), the physical network cards,
@@ -2539,7 +2553,7 @@ impl Controller {
                 self.can_save = true;
             }
         }
-        if self.graph["pc"]["applied"] == json!(true) {
+        if self.graph["pc"]["applied"] == json!(true) && !proxydock_core::handoff::pc_kept() {
             // left applied by a crash: the PC's own settings come back first (Python `_pc_restore_backup`)
             self.pc_restore_backup();
         }
@@ -2574,8 +2588,17 @@ impl Controller {
                     .replace("{names}", &names.join(", ")),
             );
         }
-        for p in auto.into_iter().chain(again) {
-            let _ = self.manager.start(&p, &self.glob);
+        // (a restart that kept the cards running: every card that ran starts again, taking its engine over)
+        let handed: HashSet<String> = proxydock_core::handoff::take_running().into_iter().collect();
+        let known: HashSet<String> = self.proxies.iter().filter_map(|p| p["id"].as_str().map(String::from)).collect();
+        proxydock_core::handoff::discard_except(&known);
+        let mut starting: HashSet<String> = HashSet::new();
+        let carried: Vec<Value> =
+            self.proxies.iter().filter(|p| p["id"].as_str().is_some_and(|id| handed.contains(id))).cloned().collect();
+        for p in auto.into_iter().chain(again).chain(carried) {
+            if starting.insert(p["id"].as_str().unwrap_or("").to_string()) {
+                let _ = self.manager.start(&p, &self.glob);
+            }
         }
     }
 
@@ -4042,7 +4065,8 @@ impl Controller {
                 Msg::Quit(done) => {
                     self.restart_at.clear();
                     self.manager.stop_all(Duration::from_secs(10), &tr("ProxyDock is quitting"));
-                    if self.graph["pc"]["applied"] == json!(true) {
+                    // (handed over: the next copy carries on with the system proxy as it is)
+                    if self.graph["pc"]["applied"] == json!(true) && !self.handing_off {
                         self.pc_restore_backup();
                         self.app_log(Level::Setting, &tr("System proxy restored to the previous settings"));
                         self.save();
@@ -4367,6 +4391,32 @@ impl Controller {
     /// `running.json` (next to the settings): the cards meant to run
     fn wanted_path(&self) -> PathBuf {
         self.config_path.with_file_name("running.json")
+    }
+
+    /// The running engines handed over to the next copy and the package written (`Handle::handoff`).
+    fn hand_over(&mut self) -> Option<PathBuf> {
+        if !cfg!(windows) || !self.can_save {
+            return None;
+        }
+        let running = self.manager.running_ids();
+        let cards = self.manager.detach_all(Duration::from_secs(10));
+        let package =
+            proxydock_core::handoff::Package { cards, running, pc_kept: self.graph["pc"]["applied"] == json!(true) };
+        let path = proxydock_core::handoff::package_path(&self.config_path);
+        match proxydock_core::handoff::write(&path, &package) {
+            Ok(()) => {
+                self.handing_off = true;
+                self.app_log(
+                    Level::Info,
+                    &tr("Restarting: {n} proxies keep running").replace("{n}", &package.cards.len().to_string()),
+                );
+                Some(path)
+            }
+            Err(e) => {
+                self.app_log(Level::Warn, &tr("Restart failed: {e}").replace("{e}", &e.to_string()));
+                None
+            }
+        }
     }
 
     fn save_wanted(&self) {

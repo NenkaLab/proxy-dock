@@ -54,6 +54,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Input_KeyboardAndMouse", "Win32_System_StationsAndDesktops", "Win32_System_Memory",
     # the app lock's YubiKey (HID feature reports)
     "Win32_Devices_HumanInterfaceDevice", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Storage_FileSystem",
+    # a handover of the engines across a restart (their output pipes, cancelling a read)
+    "Win32_System_Pipes", "Win32_System_IO",
 ] }
 # Windows Hello for the app lock (KeyCredentialManager, WinRT); the same version Slint already brings in
 # and FIDO2 security keys (webauthn.dll)

@@ -2294,5 +2294,9 @@
  "Choose one or more lengths of time: they add up": "1 つ以上の時間を選んでください。選んだ時間は合計されます",
  "{time} in all · until {end}": "合計 {time} · {end} まで",
  "Automatic locks are paused until you turn them back on": "再びオンにするまで自動ロックは一時停止中です",
- "Automatic locks are paused until {time}": "{time} まで自動ロックは一時停止中です"
+ "Automatic locks are paused until {time}": "{time} まで自動ロックは一時停止中です",
+ "Kept running through the restart": "再起動中も動作を継続",
+ "Restarting: {n} proxies keep running": "再起動: {n} 個のプロキシは動作を継続します",
+ "The new copy did not take over the running proxies": "新しく起動したアプリが実行中のプロキシを引き継げませんでした",
+ "Could not take over the running proxies: {e}": "実行中のプロキシを引き継げませんでした: {e}"
 }

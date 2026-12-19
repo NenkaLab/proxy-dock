@@ -1,0 +1,371 @@
+//! The cards' sing-box processes kept running across a restart of ProxyDock (a restart from Settings, an update).
+//!
+//! The old copy stops reading its engines' output and writes a package: its pid, the raw values of the job's
+//! handle and of each engine's process and output pipes, the engine's Clash API and a hash of the settings it runs.
+//! It starts the new copy with `--adopt <package>` and waits. The new copy copies those handles into itself
+//! (DuplicateHandle out of the old process: this also works when one of the two is elevated), starts reading the
+//! pipes at once (sing-box must never block on a full pipe), then deletes the package: the old copy's sign that it
+//! may quit. Later, when the manager starts a card, the engine takes over the running sing-box if the settings it
+//! would start are exactly the ones running (`Engine::start`); otherwise the old process ends and a new one starts.
+//!
+//! The job's handle is the safety net: whoever holds it last takes the engines with it when it ends, so nothing is
+//! left behind if either copy dies on the way. Windows only; elsewhere a restart stops and starts the cards.
+
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+/// the package's format (a newer copy still reads an older one's)
+pub const VERSION: u64 = 1;
+
+/// One engine as the old copy hands it over (raw handle values in the old process).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Detached {
+    pub id: String,
+    pub pid: u32,
+    pub process: usize,
+    /// stdout, stderr (the read ends)
+    pub pipes: Vec<usize>,
+    pub api_port: u16,
+    pub api_secret: String,
+    /// SHA-256 of the settings sing-box runs (hex)
+    pub config_sha: String,
+    /// the automatic IP version's probe inbound (port, secret), when the card has one
+    pub probe: Option<(u16, String)>,
+}
+
+/// What else the new copy needs to carry on as the old one was.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Package {
+    pub cards: Vec<Detached>,
+    /// every card that ran (the detached ones and those that will start again)
+    pub running: Vec<String>,
+    /// the system proxy was left set for the PC block's card
+    pub pc_kept: bool,
+}
+
+/// where the package is written (next to the settings, in the user's own folder)
+pub fn package_path(config_path: &Path) -> PathBuf {
+    config_path.with_file_name("handoff.json")
+}
+
+fn to_json(p: &Package, pid: u32, job: usize) -> Value {
+    let cards: Vec<Value> = p
+        .cards
+        .iter()
+        .map(|c| {
+            json!({"id": c.id, "pid": c.pid, "process": c.process, "pipes": c.pipes, "api_port": c.api_port,
+                "api_secret": c.api_secret, "config_sha": c.config_sha,
+                "probe_port": c.probe.as_ref().map(|p| p.0), "probe_secret": c.probe.as_ref().map(|p| p.1.clone())})
+        })
+        .collect();
+    json!({"version": VERSION, "pid": pid, "job": job, "cards": cards, "running": p.running, "pc_kept": p.pc_kept})
+}
+
+fn from_json(v: &Value) -> Option<(Package, u32, usize)> {
+    if v["version"].as_u64()? > VERSION {
+        return None;
+    }
+    let pid = v["pid"].as_u64()? as u32;
+    let job = v["job"].as_u64().unwrap_or(0) as usize;
+    let cards = v["cards"]
+        .as_array()?
+        .iter()
+        .filter_map(|c| {
+            Some(Detached {
+                id: c["id"].as_str()?.to_string(),
+                pid: c["pid"].as_u64()? as u32,
+                process: c["process"].as_u64()? as usize,
+                pipes: c["pipes"].as_array()?.iter().filter_map(|h| h.as_u64().map(|h| h as usize)).collect(),
+                api_port: c["api_port"].as_u64()? as u16,
+                api_secret: c["api_secret"].as_str()?.to_string(),
+                config_sha: c["config_sha"].as_str()?.to_string(),
+                probe: c["probe_port"]
+                    .as_u64()
+                    .zip(c["probe_secret"].as_str())
+                    .map(|(port, secret)| (port as u16, secret.to_string())),
+            })
+        })
+        .collect();
+    let running = v["running"].as_array()?.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+    Some((Package { cards, running, pc_kept: v["pc_kept"] == json!(true) }, pid, job))
+}
+
+/// The old copy: write the package (the Clash API secrets in it: the file is the user's own, and short-lived).
+pub fn write(path: &Path, package: &Package) -> std::io::Result<()> {
+    let job = crate::singbox::process::job_handle();
+    let text = to_json(package, std::process::id(), job).to_string();
+    crate::singbox::process::write_private(path, &text)
+}
+
+/// The old copy: wait until the new one took the package (it deletes it). False after `timeout`: the package is
+/// removed so no later start reads it, and the engines end with this copy.
+pub fn wait_taken(path: &Path, timeout: Duration) -> bool {
+    let until = Instant::now() + timeout;
+    while Instant::now() < until {
+        if !path.exists() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _ = std::fs::remove_file(path);
+    false
+}
+
+/// lines read from an adopted engine's pipes until its card takes them (then None once per pipe that closed)
+const LINES_KEPT: usize = 20_000;
+
+/// An engine this copy took over, waiting for its card to start.
+pub struct Adopted {
+    pub id: String,
+    pub process: Process,
+    pub lines: mpsc::Receiver<Option<String>>,
+    /// how many pipes feed `lines`
+    pub pipes: usize,
+    pub api_port: u16,
+    pub api_secret: String,
+    pub config_sha: String,
+    pub probe: Option<(u16, String)>,
+    /// copies of the pipes' handles and the threads reading them (for the next handover)
+    pub keep_pipes: Vec<std::fs::File>,
+    pub readers: Vec<std::thread::JoinHandle<()>>,
+}
+
+#[derive(Default)]
+struct Received {
+    cards: HashMap<String, Adopted>,
+    running: Vec<String>,
+    pc_kept: bool,
+    taken: bool,
+}
+
+static RECEIVED: Mutex<Option<Received>> = Mutex::new(None);
+
+fn received() -> std::sync::MutexGuard<'static, Option<Received>> {
+    RECEIVED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// the engine of card `id`, if this copy took one over for it
+pub fn take(id: &str) -> Option<Adopted> {
+    received().as_mut().and_then(|r| r.cards.remove(id))
+}
+
+/// whether this copy was started with a package it read
+pub fn was_received() -> bool {
+    received().is_some()
+}
+
+/// The cards that ran in the old copy, once (the controller starts them again).
+pub fn take_running() -> Vec<String> {
+    let mut r = received();
+    match r.as_mut() {
+        Some(r) if !r.taken => {
+            r.taken = true;
+            r.running.clone()
+        }
+        _ => vec![],
+    }
+}
+
+/// the old copy left the system proxy set
+pub fn pc_kept() -> bool {
+    received().as_ref().is_some_and(|r| r.pc_kept)
+}
+
+/// End the adopted engines of cards not in `keep` (cards that are gone from the settings).
+pub fn discard_except(keep: &HashSet<String>) {
+    let gone: Vec<Adopted> = {
+        let mut r = received();
+        let Some(r) = r.as_mut() else { return };
+        let ids: Vec<String> = r.cards.keys().filter(|id| !keep.contains(*id)).cloned().collect();
+        ids.iter().filter_map(|id| r.cards.remove(id)).collect()
+    };
+    for mut a in gone {
+        a.process.kill();
+    }
+}
+
+/// A process taken over (its handle in this process).
+pub struct Process {
+    #[cfg(windows)]
+    handle: std::os::windows::io::OwnedHandle,
+    pub pid: u32,
+}
+
+impl Process {
+    /// end it and wait (at most 5 s) until it has
+    pub fn kill(&mut self) {
+        #[cfg(windows)]
+        unsafe {
+            use std::os::windows::io::AsRawHandle;
+            use windows_sys::Win32::System::Threading::{TerminateProcess, WaitForSingleObject};
+            let h = self.handle.as_raw_handle() as _;
+            TerminateProcess(h, 1);
+            WaitForSingleObject(h, 5000);
+        }
+    }
+
+    /// its exit code, once it ended (waits for it)
+    pub fn exit_code(&mut self) -> Option<i32> {
+        #[cfg(windows)]
+        unsafe {
+            use std::os::windows::io::AsRawHandle;
+            use windows_sys::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
+            let h = self.handle.as_raw_handle() as _;
+            WaitForSingleObject(h, INFINITE);
+            let mut code = 0u32;
+            (GetExitCodeProcess(h, &mut code) != 0).then_some(code as i32)
+        }
+        #[cfg(not(windows))]
+        None
+    }
+
+    /// its handle's raw value, left open (handed over again: the next copy copies it)
+    #[cfg(windows)]
+    pub fn into_raw(self) -> usize {
+        use std::os::windows::io::IntoRawHandle;
+        self.handle.into_raw_handle() as usize
+    }
+
+    /// still running
+    pub fn alive(&self) -> bool {
+        #[cfg(windows)]
+        unsafe {
+            use std::os::windows::io::AsRawHandle;
+            use windows_sys::Win32::System::Threading::WaitForSingleObject;
+            WaitForSingleObject(self.handle.as_raw_handle() as _, 0) == 0x102 // WAIT_TIMEOUT
+        }
+        #[cfg(not(windows))]
+        false
+    }
+}
+
+/// The new copy: take the package at `path` (its handles copied into this process, the pipes read from now on),
+/// then delete it. Returns how many engines were taken over.
+#[cfg(windows)]
+pub fn receive(path: &Path) -> Result<usize, String> {
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::Foundation::{CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcess, PROCESS_DUP_HANDLE};
+
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(path);
+    let v: Value = serde_json::from_str(&text?).map_err(|e| e.to_string())?;
+    let (package, pid, job) = from_json(&v).ok_or("unreadable handoff package")?;
+    let mut got = Received { running: package.running, pc_kept: package.pc_kept, ..Default::default() };
+    let old = unsafe { OpenProcess(PROCESS_DUP_HANDLE, 0, pid) };
+    if old.is_null() {
+        *received() = Some(got);
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    let copy = |h: usize| -> Option<OwnedHandle> {
+        let mut out: HANDLE = std::ptr::null_mut();
+        let ok =
+            unsafe { DuplicateHandle(old, h as HANDLE, GetCurrentProcess(), &mut out, 0, 0, DUPLICATE_SAME_ACCESS) };
+        (ok != 0).then(|| unsafe { OwnedHandle::from_raw_handle(out as _) })
+    };
+    // the job first: the engines live on once this copy holds it, and the next ones join it
+    let job = (job != 0).then(|| copy(job)).flatten();
+    let has_job = job.is_some();
+    if let Some(j) = job {
+        use std::os::windows::io::IntoRawHandle;
+        crate::singbox::process::set_job(j.into_raw_handle() as usize);
+    }
+    for c in package.cards {
+        let Some(process) = copy(c.process) else { continue };
+        let mut process = Process { handle: process, pid: c.pid };
+        let pipes: Vec<OwnedHandle> = c.pipes.iter().filter_map(|h| copy(*h)).collect();
+        // (without the job the engine ends with the old copy; with a pipe missing its lines cannot be read)
+        if !has_job || pipes.len() != c.pipes.len() || !process.alive() {
+            if has_job {
+                process.kill();
+            }
+            continue;
+        }
+        let (tx, rx) = mpsc::sync_channel::<Option<String>>(LINES_KEPT);
+        let n = pipes.len();
+        let mut keep_pipes = vec![];
+        let mut readers = vec![];
+        for p in pipes {
+            let tx = tx.clone();
+            let file = std::fs::File::from(p);
+            let Ok(copy) = file.try_clone() else { continue };
+            keep_pipes.push(copy);
+            readers.push(std::thread::spawn(move || {
+                use std::io::BufRead;
+                for line in std::io::BufReader::new(file).split(b'\n').map_while(Result::ok) {
+                    // (a card that never takes its lines must not fill the memory: the oldest stay)
+                    if let Err(mpsc::TrySendError::Disconnected(_)) =
+                        tx.try_send(Some(String::from_utf8_lossy(&line).into_owned()))
+                    {
+                        break;
+                    }
+                }
+                let _ = tx.send(None);
+            }));
+        }
+        got.cards.insert(
+            c.id.clone(),
+            Adopted {
+                id: c.id,
+                process,
+                lines: rx,
+                pipes: n,
+                api_port: c.api_port,
+                api_secret: c.api_secret,
+                config_sha: c.config_sha,
+                probe: c.probe,
+                keep_pipes,
+                readers,
+            },
+        );
+    }
+    unsafe { CloseHandle(old) };
+    let n = got.cards.len();
+    *received() = Some(got);
+    Ok(n)
+}
+
+#[cfg(not(windows))]
+pub fn receive(path: &Path) -> Result<usize, String> {
+    let _ = std::fs::remove_file(path);
+    Err("not supported on this system".into())
+}
+
+/// SHA-256 of a text, hex
+pub fn sha(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    crate::util::hex(&Sha256::digest(text.as_bytes()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn package_round_trip() {
+        let p = Package {
+            cards: vec![Detached {
+                id: "c1".into(),
+                pid: 42,
+                process: 0x1a4,
+                pipes: vec![0x1b0, 0x1b4],
+                api_port: 38013,
+                api_secret: "s".into(),
+                config_sha: sha("{}"),
+                probe: Some((5555, "p".into())),
+            }],
+            running: vec!["c1".into(), "c2".into()],
+            pc_kept: true,
+        };
+        let v = to_json(&p, 7, 0x88);
+        assert_eq!(from_json(&v), Some((p, 7, 0x88)));
+        // a newer package than this copy knows is not read
+        let mut newer = v.clone();
+        newer["version"] = json!(VERSION + 1);
+        assert_eq!(from_json(&newer), None);
+    }
+}

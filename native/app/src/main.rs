@@ -277,8 +277,13 @@ fn restart(ui_only: bool) {
         return;
     }
     let Ok(exe) = std::env::current_exe() else { return };
-    let mut args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--restart").collect();
-    args.push("--restart".into());
+    let mut args = restart_args(std::env::args().skip(1).collect());
+    // the running cards' engines handed over to the new copy (they keep running through the restart)
+    let package = if cfg!(windows) { CORE.get().and_then(|c| c.handoff(Duration::from_secs(15))) } else { None };
+    if let Some(p) = &package {
+        args.push("--adopt".into());
+        args.push(p.display().to_string());
+    }
     let mut cmd = std::process::Command::new(exe);
     cmd.args(&args);
     #[cfg(windows)]
@@ -287,13 +292,42 @@ fn restart(ui_only: bool) {
         cmd.creation_flags(0x0000_0008 | 0x0000_0200); // detached, its own group
     }
     match cmd.spawn() {
-        Ok(_) => quit(),
+        Ok(_) => {
+            // (the new copy deletes the package once it holds the engines; if it does not, they end with this one)
+            if let Some(p) = &package
+                && !proxydock_core::handoff::wait_taken(p, Duration::from_secs(15))
+                && let Some(core) = CORE.get()
+            {
+                core.warn(&tr("The new copy did not take over the running proxies"));
+            }
+            quit()
+        }
         Err(e) => {
+            if let Some(p) = &package {
+                let _ = std::fs::remove_file(p);
+            }
             if let Some(core) = CORE.get() {
                 core.warn(&tr("Restart failed: {e}").replace("{e}", &e.to_string()));
             }
         }
     }
+}
+
+/// The arguments of the new copy: this one's, without what only this start was told (`--restart`, `--adopt <file>`)
+fn restart_args(args: Vec<String>) -> Vec<String> {
+    let mut out = vec![];
+    let mut it = args.into_iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--restart" => {}
+            "--adopt" => {
+                it.next();
+            }
+            _ => out.push(a),
+        }
+    }
+    out.push("--restart".into());
+    out
 }
 
 fn quit() {
@@ -738,6 +772,13 @@ fn main() {
     }
     #[cfg(not(windows))]
     use tray_unix::{first_instance, run_tray, wake_first_instance};
+    // a restart that keeps the cards running: their engines are taken over before the old copy quits (it waits for
+    // this, holding the single-instance mutex)
+    let adopt_note = args.iter().position(|a| a == "--adopt").and_then(|i| args.get(i + 1)).and_then(|p| {
+        proxydock_core::handoff::receive(std::path::Path::new(p))
+            .err()
+            .map(|e| tr("Could not take over the running proxies: {e}").replace("{e}", &e))
+    });
     // a restart: the old copy is still quitting (Python `become_primary(wait=True)`): wait up to 15 s
     let mut mutex = first_instance();
     if mutex.is_none() && args.iter().any(|a| a == "--restart") {
@@ -776,6 +817,7 @@ fn main() {
     let has = |f: &str| args.iter().any(|a| a == f);
     let note = match (note, migrated) {
         (Some(n), _) => Some(n),
+        (None, _) if adopt_note.is_some() => adopt_note,
         (None, true) => Some(tr("Moved the previous version's startup entry to ProxyDock")),
         (None, false) => None,
     };

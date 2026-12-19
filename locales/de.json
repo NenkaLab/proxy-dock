@@ -2477,5 +2477,9 @@
  "Choose one or more lengths of time: they add up": "Eine oder mehrere Zeitspannen wählen: sie werden addiert",
  "{time} in all · until {end}": "Insgesamt {time} · bis {end}",
  "Automatic locks are paused until you turn them back on": "Automatische Sperren sind pausiert, bis du sie wieder einschaltest",
- "Automatic locks are paused until {time}": "Automatische Sperren sind pausiert bis {time}"
+ "Automatic locks are paused until {time}": "Automatische Sperren sind pausiert bis {time}",
+ "Kept running through the restart": "Lief während des Neustarts weiter",
+ "Restarting: {n} proxies keep running": "Neustart: {n} Proxys laufen weiter",
+ "The new copy did not take over the running proxies": "Die neue Instanz hat die laufenden Proxys nicht übernommen",
+ "Could not take over the running proxies: {e}": "Die laufenden Proxys konnten nicht übernommen werden: {e}"
 }

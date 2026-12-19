@@ -2321,5 +2321,9 @@
  "Choose one or more lengths of time: they add up": "選擇一個或多個時長：將會相加",
  "{time} in all · until {end}": "共 {time} · 直到 {end}",
  "Automatic locks are paused until you turn them back on": "自動鎖定已暫停，直到你重新開啟",
- "Automatic locks are paused until {time}": "自動鎖定已暫停，直到 {time}"
+ "Automatic locks are paused until {time}": "自動鎖定已暫停，直到 {time}",
+ "Kept running through the restart": "重新啟動期間持續執行",
+ "Restarting: {n} proxies keep running": "正在重新啟動：{n} 個代理持續執行",
+ "The new copy did not take over the running proxies": "新啟動的程式未能接管執行中的代理",
+ "Could not take over the running proxies: {e}": "無法接管執行中的代理：{e}"
 }

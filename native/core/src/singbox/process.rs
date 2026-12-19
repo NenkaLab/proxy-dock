@@ -258,6 +258,8 @@ struct Shared {
     hooks: Hooks,
     state: Mutex<State>,
     stopping: AtomicBool,
+    /// handed over to the next copy of ProxyDock: the process lives on, its end is not this copy's to report
+    detached: AtomicBool,
     /// the automatic IP version's measuring (a card with such Direct exits)
     ipver: Mutex<Option<Arc<crate::ipver::Card>>>,
 }
@@ -314,6 +316,8 @@ pub struct EngineEnv {
 enum Proc {
     Local(Child),
     Helper(super::helper::Conn),
+    /// taken over from the copy of ProxyDock that ran before a restart (`crate::handoff`)
+    Adopted(crate::handoff::Process),
 }
 
 impl Proc {
@@ -331,6 +335,7 @@ impl Proc {
                 }
                 h.close(); // ends the reader if the helper did not answer
             }
+            Proc::Adopted(p) => p.kill(),
         }
     }
 
@@ -339,6 +344,7 @@ impl Proc {
         match self {
             Proc::Local(c) => c.wait().ok().and_then(|s| s.code()),
             Proc::Helper(h) => h.code(),
+            Proc::Adopted(p) => p.exit_code(),
         }
     }
 }
@@ -354,26 +360,51 @@ pub struct Engine {
     config: zeroize::Zeroizing<String>,
     api: (u16, String),
     threads: Vec<std::thread::JoinHandle<()>>,
+    /// the threads reading sing-box's pipes (stopped when the engine is handed over)
+    readers: Vec<std::thread::JoinHandle<()>>,
+    /// copies of those pipes' handles, kept for a handover (Windows, sing-box started by this copy)
+    keep_pipes: Vec<std::fs::File>,
 }
 
 /// A thread per output pipe of `child` (stdout, stderr) sending its lines, then None when the pipe closes
 pub(crate) fn read_pipes(child: &mut Child, tx: &mpsc::Sender<Option<String>>) -> Vec<std::thread::JoinHandle<()>> {
-    [
+    let pipes = [
         child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
         child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
-    ]
-    .into_iter()
-    .flatten()
-    .map(|pipe| {
-        let tx = tx.clone();
-        std::thread::spawn(move || {
-            for line in BufReader::new(pipe).split(b'\n').map_while(Result::ok) {
-                let _ = tx.send(Some(String::from_utf8_lossy(&line).into_owned()));
-            }
-            let _ = tx.send(None);
+    ];
+    read_streams(pipes.into_iter().flatten().collect(), tx)
+}
+
+/// A thread per stream sending its lines, then None when it closes
+fn read_streams(
+    streams: Vec<Box<dyn Read + Send>>,
+    tx: &mpsc::Sender<Option<String>>,
+) -> Vec<std::thread::JoinHandle<()>> {
+    streams
+        .into_iter()
+        .map(|pipe| {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                for line in BufReader::new(pipe).split(b'\n').map_while(Result::ok) {
+                    let _ = tx.send(Some(String::from_utf8_lossy(&line).into_owned()));
+                }
+                let _ = tx.send(None);
+            })
         })
-    })
-    .collect()
+        .collect()
+}
+
+/// the job object the engines run in (0 until one starts): a handover passes it on (`crate::handoff`)
+static JOB: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+
+/// this copy's job handle (0 when no engine has started)
+pub fn job_handle() -> usize {
+    JOB.get().copied().unwrap_or(0)
+}
+
+/// the job taken over from the copy that ran before a restart (before any engine starts here)
+pub(crate) fn set_job(handle: usize) {
+    let _ = JOB.set(handle);
 }
 
 #[cfg(windows)]
@@ -381,7 +412,7 @@ pub(crate) fn attach_to_job(child: &Child) {
     // a job object that kills its processes when ProxyDock's handle closes (even if ProxyDock crashes)
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::System::JobObjects::*;
-    static JOB: LazyLock<usize> = LazyLock::new(|| unsafe {
+    let job = *JOB.get_or_init(|| unsafe {
         let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -394,8 +425,23 @@ pub(crate) fn attach_to_job(child: &Child) {
         job as usize
     });
     unsafe {
-        AssignProcessToJobObject(*JOB as _, child.as_raw_handle() as _);
+        AssignProcessToJobObject(job as _, child.as_raw_handle() as _);
     }
+}
+
+/// An anonymous pipe for sing-box's output: (this side's read end, sing-box's write end). Made here rather than by
+/// `Stdio::piped()` so the read end is a plain handle another process can copy and read (a handover); 1 MiB
+/// buffer, so sing-box does not wait on its log while the handover is under way.
+#[cfg(windows)]
+fn output_pipe() -> std::io::Result<(std::fs::File, std::os::windows::io::OwnedHandle)> {
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::System::Pipes::CreatePipe;
+    let (mut r, mut w) = (std::ptr::null_mut(), std::ptr::null_mut());
+    if unsafe { CreatePipe(&mut r, &mut w, std::ptr::null(), 1 << 20) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // (neither end inheritable: Command makes the child's copy itself)
+    Ok(unsafe { (std::fs::File::from_raw_handle(r as _), OwnedHandle::from_raw_handle(w as _)) })
 }
 
 /// the Clash API: one request, the JSON body (None when empty)
@@ -515,20 +561,36 @@ impl Engine {
             }
         };
         let cfg = Value::Object(config::resolve(proxy, glob));
-        let port = free_port().map_err(|e| StartError::Other(e.to_string()))?;
-        let secret = random_hex(16);
+        // the engine the copy before a restart left running for this card: taken over below if it runs exactly
+        // the settings this start would give it (on the same Clash API and probe); not through the helper
+        let mut adopted = crate::handoff::take(&id);
+        if env.helper.is_some()
+            && let Some(mut a) = adopted.take()
+        {
+            a.process.kill();
+        }
+        let (port, secret) = match &adopted {
+            Some(a) => (a.api_port, a.api_secret.clone()),
+            None => (free_port().map_err(|e| StartError::Other(e.to_string()))?, random_hex(16)),
+        };
         let bans = env.bans_path.display().to_string();
         // Direct exits with the automatic IP version: a probe inbound, and their rule-sets (written before sing-box
         // reads them)
         let auto_exits = sbc::auto_ip_exits(proxy);
-        let probe_secret = random_hex(12);
+        let adopted_probe = adopted.as_ref().and_then(|a| a.probe.clone());
+        let probe_secret = adopted_probe.as_ref().map(|p| p.1.clone()).unwrap_or_else(|| random_hex(12));
         let run_dir = env.run_dir.display().to_string();
         let mut ip_guard = IpGuard(None);
         let ip_auto = if auto_exits.is_empty() {
             None
         } else {
-            let probe_port = free_port().map_err(|e| StartError::Other(e.to_string()))?;
-            ip_guard.0 = Some(crate::ipver::Card::start(&id, auto_exits, probe_port, &probe_secret, &env.run_dir));
+            let probe_port = match &adopted_probe {
+                Some(p) => p.0,
+                None => free_port().map_err(|e| StartError::Other(e.to_string()))?,
+            };
+            // (a sing-box taken over keeps the rule-sets it reads)
+            let start = if adopted.is_some() { crate::ipver::Card::resume } else { crate::ipver::Card::start };
+            ip_guard.0 = Some(start(&id, auto_exits, probe_port, &probe_secret, &env.run_dir));
             Some(sbc::IpAutoEnv { probe_port, secret: &probe_secret, dir: &run_dir })
         };
         let build_env = BuildEnv {
@@ -553,6 +615,15 @@ impl Engine {
         // elevated helper gets a file, which it reads and deletes before it starts sing-box
         let config_path = env.run_dir.join(format!("{id}.json"));
         let config_text = serde_json::to_string_pretty(&conf).unwrap();
+        let adopted = adopted.and_then(|mut a| {
+            let same = crate::handoff::sha(&config_text) == a.config_sha
+                && a.process.alive()
+                && api(port, &secret, "GET", "/version").is_ok();
+            if !same {
+                a.process.kill();
+            }
+            same.then_some(a)
+        });
         if env.helper.is_some() {
             if let Err(e) = write_private(&config_path, &config_text) {
                 release_tun();
@@ -563,9 +634,17 @@ impl Engine {
             let _ = std::fs::remove_file(&config_path);
         }
         // both pipes (or the helper's one stream) feed one line handler, in the order lines arrive on each
-        let (line_tx, line_rx) = mpsc::channel::<Option<String>>();
+        let (line_tx, mut line_rx) = mpsc::channel::<Option<String>>();
         let mut threads = vec![];
-        let (proc_, pipes) = if let Some(how) = &env.helper {
+        let mut readers = vec![];
+        let mut keep_pipes = vec![];
+        let (proc_, pipes) = if let Some(a) = adopted {
+            line_rx = a.lines;
+            keep_pipes = a.keep_pipes;
+            readers = a.readers;
+            (hooks.log)(Level::Info, &tr("Kept running through the restart"));
+            (Proc::Adopted(a.process), a.pipes)
+        } else if let Some(how) = &env.helper {
             (hooks.log)(Level::Info, &tr("Asking for administrator permission to start the TUN…"));
             let conn = match super::helper::launch(how, &config_path, &env.run_dir) {
                 Ok(c) => c,
@@ -588,12 +667,22 @@ impl Engine {
             let mut cmd = Command::new(&env.exe);
             cmd.arg("run").arg("--disable-color").arg("-c").arg("stdin").arg("-D").arg(&env.run_dir);
             cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+            #[allow(unused_mut)]
+            let mut own_pipes: Vec<std::fs::File> = vec![];
             #[cfg(windows)]
             {
                 use std::os::windows::process::CommandExt;
                 cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+                // (pipes of our own, which a handover can pass on; std's if they cannot be made)
+                if let (Ok((ro, wo)), Ok((re, we))) = (output_pipe(), output_pipe()) {
+                    cmd.stdout(Stdio::from(wo)).stderr(Stdio::from(we));
+                    own_pipes = vec![ro, re];
+                }
             }
-            let mut child = match cmd.spawn() {
+            let spawned = cmd.spawn();
+            // (sing-box's ends of our pipes are closed here: the pipes end with sing-box)
+            drop(cmd);
+            let mut child = match spawned {
                 Ok(c) => c,
                 Err(e) => {
                     release_tun();
@@ -612,11 +701,23 @@ impl Engine {
                 release_tun();
                 return Err(StartError::Other(e.to_string()));
             }
-            let readers = read_pipes(&mut child, &line_tx);
+            let streams: Vec<Box<dyn Read + Send>> = if own_pipes.is_empty() {
+                [
+                    child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
+                    child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
+                ]
+                .into_iter()
+                .flatten()
+                .collect()
+            } else {
+                keep_pipes = own_pipes.iter().filter_map(|f| f.try_clone().ok()).collect();
+                own_pipes.into_iter().map(|f| Box::new(f) as Box<dyn Read + Send>).collect()
+            };
+            readers = read_streams(streams, &line_tx);
             let n = readers.len();
-            threads.extend(readers);
             (Proc::Local(child), n)
         };
+        let started_already = matches!(proc_, Proc::Adopted(_));
         drop(line_tx);
         let dns_reasons = sbc::dns_reasons(proxy, &cfg);
         let shared = Arc::new(Shared {
@@ -644,6 +745,7 @@ impl Engine {
                 probes: HashSet::new(),
             }),
             stopping: AtomicBool::new(false),
+            detached: AtomicBool::new(false),
             ipver: Mutex::new(None),
         });
         let child = Arc::new(Mutex::new(Some(proc_)));
@@ -651,13 +753,16 @@ impl Engine {
         {
             let shared = shared.clone();
             let child = child.clone();
-            threads.push(std::thread::spawn(move || read_output(&shared, &child, line_rx, pipes, started_tx)));
+            threads.push(std::thread::spawn(move || {
+                read_output(&shared, &child, line_rx, pipes, started_tx, started_already)
+            }));
         }
         let result = started_rx
             .recv_timeout(START_TIMEOUT)
             .unwrap_or_else(|_| Err(StartError::Other(tr("sing-box did not start in time"))));
         let config = zeroize::Zeroizing::new(config_text);
-        let mut engine = Engine { shared, child, config_path, config, api: (port, secret), threads };
+        let mut engine =
+            Engine { shared, child, config_path, config, api: (port, secret), threads, readers, keep_pipes };
         if let Err(e) = result {
             engine.stop();
             return Err(e);
@@ -804,6 +909,68 @@ impl Engine {
         out
     }
 
+    /// Hand this engine over to the next copy of ProxyDock (`crate::handoff`): its output stops being read here and
+    /// sing-box keeps running, its handles left open for the next copy to copy. None (and nothing changed) when it
+    /// cannot be: sing-box run by the helper or by std's pipes.
+    pub fn detach(&mut self) -> Option<crate::handoff::Detached> {
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::{AsRawHandle, IntoRawHandle};
+            if self.keep_pipes.len() != 2 {
+                return None;
+            }
+            let pid = match self.child.locked().as_ref() {
+                Some(Proc::Local(c)) => c.id(),
+                Some(Proc::Adopted(p)) => p.pid,
+                _ => return None,
+            };
+            self.shared.detached.store(true, Ordering::SeqCst);
+            self.shared.stopping.store(true, Ordering::SeqCst);
+            let probe = self.shared.ipver.locked().take().map(|c| {
+                c.pause();
+                c.probe()
+            });
+            // stop the readers: a read waiting on a pipe is cancelled (again until each thread has ended, since
+            // one may be between two reads); what sing-box writes from now on waits in the pipe for the next copy
+            let until = Instant::now() + Duration::from_secs(3);
+            while self.readers.iter().any(|t| !t.is_finished()) && Instant::now() < until {
+                for t in self.readers.iter().filter(|t| !t.is_finished()) {
+                    unsafe { windows_sys::Win32::System::IO::CancelSynchronousIo(t.as_raw_handle() as _) };
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            for t in self.threads.drain(..).chain(self.readers.drain(..)) {
+                if t.is_finished() {
+                    let _ = t.join();
+                }
+            }
+            // (the process handle and the pipes' copies stay open until this copy ends)
+            let process = match self.child.locked().take() {
+                Some(Proc::Local(c)) => {
+                    let h = c.as_raw_handle() as usize;
+                    std::mem::forget(c);
+                    h
+                }
+                Some(Proc::Adopted(p)) => p.into_raw(),
+                _ => unreachable!(),
+            };
+            let pipes =
+                std::mem::take(&mut self.keep_pipes).into_iter().map(|f| f.into_raw_handle() as usize).collect();
+            Some(crate::handoff::Detached {
+                id: self.shared.id.clone(),
+                pid,
+                process,
+                pipes,
+                api_port: self.api.0,
+                api_secret: self.api.1.clone(),
+                config_sha: crate::handoff::sha(&self.config),
+                probe,
+            })
+        }
+        #[cfg(not(windows))]
+        None
+    }
+
     pub fn stop(&mut self) {
         self.shared.stopping.store(true, Ordering::SeqCst);
         guard::forget(&self.shared.id);
@@ -820,7 +987,7 @@ impl Engine {
         if let Some(c) = self.shared.ipver.locked().take() {
             c.stop();
         }
-        for t in self.threads.drain(..) {
+        for t in self.threads.drain(..).chain(self.readers.drain(..)) {
             let _ = t.join();
         }
         let _ = std::fs::remove_file(&self.config_path);
@@ -829,7 +996,7 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        if !self.threads.is_empty() || self.child.locked().is_some() {
+        if !self.threads.is_empty() || !self.readers.is_empty() || self.child.locked().is_some() {
             self.stop();
         }
     }
@@ -857,10 +1024,15 @@ fn read_output(
     lines: mpsc::Receiver<Option<String>>,
     pipes: usize,
     started: mpsc::Sender<Result<(), StartError>>,
+    started_already: bool,
 ) {
     let mut errors: Vec<String> = vec![];
     let mut fatal: Option<String> = None;
-    let mut is_started = false;
+    // (an engine taken over from the copy before a restart has started long ago)
+    let mut is_started = started_already;
+    if started_already {
+        let _ = started.send(Ok(()));
+    }
     let mut open_pipes = pipes;
     while open_pipes > 0 {
         let Ok(item) = lines.recv() else { break };
@@ -894,6 +1066,10 @@ fn read_output(
             fatal = Some(msg.clone());
         }
         handle(shared, &level, cid, &msg);
+    }
+    if shared.detached.load(Ordering::SeqCst) {
+        // (handed over: the pipes stopped being read here, sing-box runs on)
+        return;
     }
     // the pipes closed: sing-box ended
     let code = child.locked().as_mut().and_then(|c| c.exit_code());

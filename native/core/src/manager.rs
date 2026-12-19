@@ -46,6 +46,8 @@ enum Cmd {
     /// the card, why it stops ("" = said by the caller elsewhere)
     Stop(String, String, Option<Sender<()>>),
     StopAll(String, Sender<()>),
+    /// hand the running engines that can be over to the next copy of ProxyDock (`crate::handoff`)
+    Detach(Sender<Vec<crate::handoff::Detached>>),
     Apply(Value, Glob, Option<Sender<()>>),
     ApplyGlobal(Glob, Vec<Value>),
     Died(String, u64, String),
@@ -338,6 +340,23 @@ impl Manager {
         self.shared.locked().status.get(id).cloned().unwrap_or(State::Stopped)
     }
 
+    /// the cards running now (or starting)
+    pub fn running_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.shared.locked().running.keys().cloned().collect();
+        ids.sort();
+        ids
+    }
+
+    /// Hand the running engines that can be over to the next copy of ProxyDock (a restart): they leave the running
+    /// set without stopping (no "Stopped" in the log, their state left as it is). Waits at most `timeout`.
+    pub fn detach_all(&self, timeout: Duration) -> Vec<crate::handoff::Detached> {
+        let (t, r) = channel();
+        if self.tx.send(Cmd::Detach(t)).is_err() {
+            return vec![];
+        }
+        r.recv_timeout(timeout).unwrap_or_default()
+    }
+
     pub fn is_running(&self, id: &str) -> bool {
         self.shared.locked().running.contains_key(id)
     }
@@ -513,6 +532,9 @@ impl Worker {
                     if let Some(d) = done {
                         let _ = d.send(());
                     }
+                }
+                Cmd::Detach(done) => {
+                    let _ = done.send(self.detach_all());
                 }
                 Cmd::StopAll(why, done) => {
                     let ids: Vec<String> = self.shared.locked().running.keys().cloned().collect();
@@ -806,6 +828,29 @@ impl Worker {
                 None
             }
         }
+    }
+
+    /// (a card through a VPN bypass VM is not handed over: the VM ends with this copy)
+    fn detach_all(&mut self) -> Vec<crate::handoff::Detached> {
+        let ids: Vec<String> = self.shared.locked().running.keys().cloned().collect();
+        let mut out = vec![];
+        for id in ids {
+            let detached = {
+                let mut sh = self.shared.locked();
+                let Some(r) = sh.running.get_mut(&id) else { continue };
+                match &mut r.engine {
+                    Card::SingBox(e) if r.bypass.is_empty() => e.detach(),
+                    _ => None,
+                }
+            };
+            if let Some(d) = detached {
+                // (its engine stops nothing when dropped now; the PAC server ends)
+                let r = self.shared.locked().running.remove(&id);
+                drop(r);
+                out.push(d);
+            }
+        }
+        out
     }
 
     fn take_and_stop(&self, id: &str) -> Option<Value> {
