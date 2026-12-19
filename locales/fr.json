@@ -2270,5 +2270,8 @@
  "{name} is already a way to unlock": "{name} est déjà un moyen de déverrouiller",
  "Use {name}": "Utiliser {name}",
  "Waiting for {name}...": "En attente de {name}...",
- "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "Un mot de passe, un code PIN, un fichier clé ou {name} l'ouvre. « Ce compte système » et un réseau de confiance n'ouvrent que les données, sans personne : les proxys démarrent, la fenêtre reste verrouillée"
+ "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "Un mot de passe, un code PIN, un fichier clé ou {name} l'ouvre. « Ce compte système » et un réseau de confiance n'ouvrent que les données, sans personne : les proxys démarrent, la fenêtre reste verrouillée",
+ "Lock": "Verrouillage",
+ "Choose a way to unlock": "Choisir un moyen de déverrouiller",
+ "A way to unlock was renamed": "Un moyen de déverrouiller a été renommé"
 }

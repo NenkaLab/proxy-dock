@@ -2141,5 +2141,8 @@
  "{name} is already a way to unlock": "{name} 已经是解锁方式之一",
  "Use {name}": "使用 {name}",
  "Waiting for {name}...": "正在等待 {name}...",
- "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "密码、PIN、密钥文件或 {name} 可以打开它。“此系统账户”和受信任的网络只在无人时打开数据：代理会启动，窗口仍然要求解锁"
+ "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "密码、PIN、密钥文件或 {name} 可以打开它。“此系统账户”和受信任的网络只在无人时打开数据：代理会启动，窗口仍然要求解锁",
+ "Lock": "锁定",
+ "Choose a way to unlock": "选择解锁方式",
+ "A way to unlock was renamed": "已重命名解锁方式"
 }

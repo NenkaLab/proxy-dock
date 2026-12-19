@@ -2270,5 +2270,8 @@
  "{name} is already a way to unlock": "{name} はすでにロック解除の方法にあります",
  "Use {name}": "{name} を使用",
  "Waiting for {name}...": "{name} を待っています...",
- "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "パスワード、PIN、キーファイル、{name} で開けます。「この OS アカウント」と信頼できるネットワークは無人でもデータだけを開きます: プロキシは起動し、ウィンドウは引き続きロック解除を求めます"
+ "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "パスワード、PIN、キーファイル、{name} で開けます。「この OS アカウント」と信頼できるネットワークは無人でもデータだけを開きます: プロキシは起動し、ウィンドウは引き続きロック解除を求めます",
+ "Lock": "ロック",
+ "Choose a way to unlock": "ロック解除の方法を選択",
+ "A way to unlock was renamed": "ロック解除の方法の名前を変更しました"
 }

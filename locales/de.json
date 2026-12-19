@@ -2453,5 +2453,8 @@
  "{name} is already a way to unlock": "{name} ist schon eine Art zu entsperren",
  "Use {name}": "{name} verwenden",
  "Waiting for {name}...": "Warten auf {name}...",
- "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "Ein Passwort, eine PIN, eine Schlüsseldatei oder {name} öffnet es. „Dieses Betriebssystemkonto“ und ein vertrauenswürdiges Netzwerk öffnen nur die Daten, ohne dass jemand da ist: Die Proxys starten, das Fenster fragt trotzdem"
+ "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "Ein Passwort, eine PIN, eine Schlüsseldatei oder {name} öffnet es. „Dieses Betriebssystemkonto“ und ein vertrauenswürdiges Netzwerk öffnen nur die Daten, ohne dass jemand da ist: Die Proxys starten, das Fenster fragt trotzdem",
+ "Lock": "Sperre",
+ "Choose a way to unlock": "Art zu entsperren wählen",
+ "A way to unlock was renamed": "Eine Art zu entsperren wurde umbenannt"
 }

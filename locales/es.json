@@ -2303,5 +2303,8 @@
  "{name} is already a way to unlock": "{name} ya es una forma de desbloquear",
  "Use {name}": "Usar {name}",
  "Waiting for {name}...": "Esperando a {name}...",
- "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "Una contraseña, un PIN, un archivo de clave o {name} lo abren. «Esta cuenta del sistema» y una red de confianza solo abren los datos, sin nadie delante: los proxies arrancan y la ventana sigue pidiendo desbloqueo"
+ "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "Una contraseña, un PIN, un archivo de clave o {name} lo abren. «Esta cuenta del sistema» y una red de confianza solo abren los datos, sin nadie delante: los proxies arrancan y la ventana sigue pidiendo desbloqueo",
+ "Lock": "Bloqueo",
+ "Choose a way to unlock": "Elige una forma de desbloquear",
+ "A way to unlock was renamed": "Se renombró una forma de desbloquear"
 }

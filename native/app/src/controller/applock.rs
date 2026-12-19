@@ -730,8 +730,8 @@ impl Controller {
                 }
                 self.lock_turn_off(n, keys);
             }
-            "lock_add" | "lock_remove" | "lock_renew" | "lock_policy" | "lock_admin" | "lock_otp_on"
-            | "lock_otp_off" => self.lock_change(n, cmd, v),
+            "lock_add" | "lock_remove" | "lock_rename" | "lock_renew" | "lock_policy" | "lock_admin"
+            | "lock_otp_on" | "lock_otp_off" => self.lock_change(n, cmd, v),
             _ => {}
         }
     }
@@ -861,6 +861,9 @@ impl Controller {
                     None
                 })
             }
+            "lock_rename" => {
+                vault.rename(&keys, v["id"].as_str().unwrap_or(""), v["label"].as_str().unwrap_or("")).map(|_| None)
+            }
             "lock_renew" => {
                 vault.renew_recovery(&keys, v["words"].as_u64().unwrap_or(12) as u32).map(|p| Some(p.to_string()))
             }
@@ -941,6 +944,7 @@ impl Controller {
                 let what = match cmd {
                     "lock_add" => tr("A way to unlock was added"),
                     "lock_remove" => tr("A way to unlock was removed"),
+                    "lock_rename" => tr("A way to unlock was renamed"),
                     "lock_renew" => tr("A new recovery phrase was made (the old one no longer works)"),
                     "lock_policy" => tr("App lock settings saved"),
                     "lock_otp_on" => tr("Two-step code turned on"),

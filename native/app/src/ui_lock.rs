@@ -209,6 +209,10 @@ pub fn labels(app: &App) {
     l.set_t_hello_use(with_hello("Use {name}").into());
     l.set_t_hello_wait(with_hello("Waiting for {name}...").into());
     l.set_t_key_use(t("Use the key"));
+    l.set_t_name(t("Name (optional)"));
+    l.set_t_rename(t("Rename"));
+    l.set_t_choose_way(t("Choose a way to unlock"));
+    l.set_t_lock_title(t("Lock"));
     l.set_t_tang_desc(t(
         "A company's Tang server (as Clevis uses for disks) opens the data by itself while this PC can reach it; the window still asks. Ask the administrator for the server's address and its signing key's thumbprint, and check that Look up shows the same one",
     ));
@@ -337,6 +341,7 @@ pub fn show(app: &App, v: &Value) {
             LockSlot {
                 id: s["id"].as_str().unwrap_or("").into(),
                 kind: kind.into(),
+                label: label.into(),
                 title: title.into(),
                 desc: desc.into(),
                 admin: s["admin"] == json!(true),
@@ -344,6 +349,23 @@ pub fn show(app: &App, v: &Value) {
             }
         })
         .collect();
+    // the ways a form offers: each one that is typed or touched, named as the user named it
+    // (by kind, the recovery phrase last: it is the way out when the others are lost; the first is shown first)
+    let order = ["password", "pin", "keyfile", "hello", "fido2", "yubikey", "passkey", "recovery"];
+    let mut offered: Vec<&LockSlot> = slots.iter().filter(|s| order.contains(&s.kind.as_str())).collect();
+    offered.sort_by_key(|s| order.iter().position(|k| *k == s.kind.as_str()));
+    let ways: Vec<LockWay> = offered
+        .into_iter()
+        .map(|s| {
+            let kind = kind_title(&s.kind);
+            if s.label.is_empty() {
+                LockWay { kind: s.kind.clone(), title: kind.into(), sub: SharedString::new() }
+            } else {
+                LockWay { kind: s.kind.clone(), title: s.label.clone(), sub: kind.into() }
+            }
+        })
+        .collect();
+    l.set_ways(ModelRc::new(VecModel::from(ways)));
     l.set_has_os(slots.iter().any(|s| s.kind == "os"));
     l.set_slots(ModelRc::new(VecModel::from(slots)));
     let p = &v["policy"];
@@ -635,7 +657,26 @@ fn submit(app: &App, send: &(impl Fn(Value) + Clone + Send + 'static), cmd: &'st
     }
 }
 
+/// the name typed for the way being added, taken when it is sent (the add may finish on another thread)
+static ADD_LABEL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// keep the name typed for a new way for the `lock_add` that follows, and empty the field
+fn take_label(app: &App) {
+    let l = app.global::<AppLock>();
+    if let Ok(mut label) = ADD_LABEL.lock() {
+        *label = l.get_add_label().trim().to_string();
+    }
+    l.set_add_label(SharedString::new());
+}
+
 pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
+    // (a new way goes with the name typed for it)
+    let send = move |mut v: Value| {
+        if v["cmd"] == "lock_add" {
+            v["label"] = json!(ADD_LABEL.lock().map(|mut l| std::mem::take(&mut *l)).unwrap_or_default());
+        }
+        send(v)
+    };
     let l = app.global::<AppLock>();
     // (whether Windows Hello is set up: asked once, it takes a moment)
     let weak = app.as_weak();
@@ -676,12 +717,14 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     let weak = app.as_weak();
     l.on_add(move |kind, text| {
         let Some(app) = weak.upgrade() else { return };
+        take_label(&app);
         submit(&app, &s, "lock_add", &kind, &text);
     });
     let s = send.clone();
     let weak = app.as_weak();
     l.on_keyfile_add(move |make| {
         let Some(app) = weak.upgrade() else { return };
+        take_label(&app);
         let owner = owner_hwnd(&app);
         let s = s.clone();
         let filter = tr("Key files (*.key);;All files (*)");
@@ -745,6 +788,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     let weak = app.as_weak();
     l.on_tang_add(move || {
         let Some(app) = weak.upgrade() else { return };
+        take_label(&app);
         let l = app.global::<AppLock>();
         let Some(url) = proxydock_core::tang::clean_url(l.get_tang_url().as_str()) else {
             l.set_error(error_text("tang_url", 0, None).into());
@@ -767,6 +811,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     let weak = app.as_weak();
     l.on_net_add(move || {
         let Some(app) = weak.upgrade() else { return };
+        take_label(&app);
         let l = app.global::<AppLock>();
         let rules = json!({
             "gateway_mac": l.get_net_mac().as_str(),
@@ -778,6 +823,8 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     });
     let s = send.clone();
     l.on_remove(move |id| s(json!({"cmd": "lock_remove", "id": id.as_str()})));
+    let s = send.clone();
+    l.on_rename(move |id, label| s(json!({"cmd": "lock_rename", "id": id.as_str(), "label": label.trim()})));
     let s = send.clone();
     l.on_renew(move |words| {
         let words = WORDS.get(words as usize).copied().unwrap_or(12);

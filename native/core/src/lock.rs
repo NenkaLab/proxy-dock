@@ -712,6 +712,14 @@ impl Vault {
         Ok(())
     }
 
+    /// Give a way another name ("" = the kind's name). The name is not part of the slot's encryption.
+    pub fn rename(&mut self, keys: &Keys, id: &str, label: &str) -> Result<(), String> {
+        let Some(slot) = self.slots.iter_mut().find(|s| s.id == id) else { return Err("no such slot".into()) };
+        slot.label = label.trim().chars().take(40).collect();
+        self.sign(keys);
+        Ok(())
+    }
+
     /// A new recovery phrase in place of the old one (which stops working). Needs the admin key.
     pub fn renew_recovery(&mut self, keys: &Keys, words: u32) -> Result<Zeroizing<String>, String> {
         if keys.admin.is_none() {
@@ -1197,6 +1205,20 @@ mod tests {
         let mut forged = v.clone();
         forged.slots.iter_mut().find(|s| s.kind() == Some(Kind::Passkey)).unwrap().key = b64(&[4u8; 65]);
         assert!(forged.open(&proof(&[1; 32], &[1; 32])).is_err());
+    }
+
+    #[test]
+    fn ways_can_be_renamed() {
+        let (mut v, keys, _) = Vault::create(&pw("correct horse"), 12, Policy::default()).unwrap();
+        let id = v.add(&keys, &pw("second password"), "  work laptop  ", true).unwrap();
+        assert_eq!(v.slots.iter().find(|s| s.id == id).unwrap().label, "work laptop");
+        v.rename(&keys, &id, &"x".repeat(60)).unwrap();
+        assert_eq!(v.slots.iter().find(|s| s.id == id).unwrap().label.len(), 40);
+        v.rename(&keys, &id, "home").unwrap();
+        // (a new name still opens with the same password, and the file stays signed)
+        assert!(v.open(&pw("second password")).is_ok());
+        assert!(v.signed_by(&keys));
+        assert!(v.rename(&keys, "nope", "x").is_err());
     }
 
     #[test]

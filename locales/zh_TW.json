@@ -2297,5 +2297,8 @@
  "{name} is already a way to unlock": "{name} 已經是解鎖方式之一",
  "Use {name}": "使用 {name}",
  "Waiting for {name}...": "正在等待 {name}...",
- "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "密碼、PIN、金鑰檔案或 {name} 可以開啟它。「此系統帳戶」和受信任的網路只在無人時開啟資料：代理會啟動，視窗仍然要求解鎖"
+ "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "密碼、PIN、金鑰檔案或 {name} 可以開啟它。「此系統帳戶」和受信任的網路只在無人時開啟資料：代理會啟動，視窗仍然要求解鎖",
+ "Lock": "鎖定",
+ "Choose a way to unlock": "選擇解鎖方式",
+ "A way to unlock was renamed": "已重新命名解鎖方式"
 }

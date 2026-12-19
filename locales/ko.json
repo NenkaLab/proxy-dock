@@ -2330,5 +2330,8 @@
  "{name} is already a way to unlock": "{name}: 이미 잠금 해제 방법에 있어요",
  "Use {name}": "{name} 사용",
  "Waiting for {name}...": "{name} 확인을 기다리는 중...",
- "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "비밀번호, PIN, 키 파일이나 {name} 같은 방법으로 열 수 있어요. \"이 OS 계정\"과 신뢰하는 네트워크는 아무도 없을 때 데이터만 열어요: 프록시는 시작되고 창은 여전히 잠금을 물어요"
+ "A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks": "비밀번호, PIN, 키 파일이나 {name} 같은 방법으로 열 수 있어요. \"이 OS 계정\"과 신뢰하는 네트워크는 아무도 없을 때 데이터만 열어요: 프록시는 시작되고 창은 여전히 잠금을 물어요",
+ "Lock": "잠금",
+ "Choose a way to unlock": "잠금 해제 방법 선택",
+ "A way to unlock was renamed": "잠금 해제 방법의 이름을 바꿨어요"
 }

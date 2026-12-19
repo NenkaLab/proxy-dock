@@ -177,7 +177,9 @@ export struct PickItem {
 // the first-run guide (an empty board): ways to start, each a callback key
 export struct WelcomeChoice { key: string, icon: image, title: string, desc: string }
 // The app lock (Settings > App lock and security; proxydock-ui.rs fills it from the core's "lock")
-export struct LockSlot { id: string, kind: string, title: string, desc: string, admin: bool, removable: bool }
+export struct LockSlot { id: string, kind: string, label: string, title: string, desc: string, admin: bool, removable: bool }
+// a way the lock screen offers: its name (the user's, or the kind's) and, under it, the kind when it has a name
+export struct LockWay { kind: string, title: string, sub: string }
 export struct PhraseRow { a: string, b: string, c: string }
 export global AppLock {
     in property <bool> enabled;
@@ -192,6 +194,17 @@ export global AppLock {
     in property <[string]> kinds;
     in property <[string]> kind-titles;
     in property <[LockSlot]> slots;
+    // one per way that is typed or touched (not the automatic ones), and which one the forms show
+    in property <[LockWay]> ways;
+    in-out property <int> way-pick;
+    // the name a new way gets, and the way being renamed in the list
+    in-out property <string> add-label;
+    in-out property <string> rename-id;
+    in-out property <string> rename-text;
+    in property <string> t-name: "Name (optional)";
+    in property <string> t-rename: "Rename";
+    in property <string> t-choose-way: "Choose a way to unlock";
+    in property <string> t-lock-title: "Lock";
     in property <bool> has-os;
     in property <bool> os-available;
     in property <bool> idle-known;
@@ -370,6 +383,7 @@ export global AppLock {
     callback tang-add();
     callback net-add();
     callback remove(string);
+    callback rename(string, string);
     callback renew(int);
     callback set-policy();
     callback set-admin(bool, string);
@@ -8757,44 +8771,126 @@ component QrDialog inherits Rectangle {
     }
 }
 
-// A way to unlock: the kind (when there is more than one), its field and the button; the error under it
+// A way to unlock as a row, like an account in a profile chooser: the kind's icon, the name and (under it) the kind
+component WayRow inherits Rectangle {
+    in property <LockWay> way;
+    // the one the form shows (a check), and whether a click opens the list (a chevron)
+    in property <bool> selected;
+    in property <bool> opens;
+    callback clicked();
+    height: 56px;
+    border-radius: Shape.large;
+    background: root.selected ? M3.secondary-container : M3.surface-container-high;
+    accessible-role: button;
+    accessible-label: root.way.sub != "" ? root.way.title + ", " + root.way.sub : root.way.title;
+    accessible-action-default => { root.clicked(); }
+    row-layer := StateLayer {
+        border-radius: root.border-radius;
+        tint: root.selected ? M3.on-secondary-container : M3.on-surface;
+        hover: row-ta.has-hover;
+        pressed: row-ta.pressed;
+        press-x: row-ta.pressed-x;
+        press-y: row-ta.pressed-y;
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 16px;
+        Image {
+            y: (parent.height - self.height) / 2;
+            width: 24px;
+            height: 24px;
+            source: WayIcon.of(root.way.kind);
+            colorize: root.selected ? M3.on-secondary-container : M3.on-surface-variant;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.way.title;
+                font-size: Type.body-large;
+                color: root.selected ? M3.on-secondary-container : M3.on-surface;
+                overflow: elide;
+            }
+            if root.way.sub != "": Text {
+                text: root.way.sub;
+                font-size: Type.body-medium;
+                color: root.selected ? M3.on-secondary-container : M3.on-surface-variant;
+                overflow: elide;
+            }
+        }
+        if root.opens || root.selected: Image {
+            y: (parent.height - self.height) / 2;
+            width: 24px;
+            height: 24px;
+            source: root.opens ? @image-url("icons/expand_more.svg") : @image-url("icons/check.svg");
+            colorize: root.selected ? M3.on-secondary-container : M3.on-surface-variant;
+        }
+    }
+    row-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// the icon of a kind of way
+global WayIcon {
+    public pure function of(kind: string) -> image {
+        if kind == "password" { return @image-url("icons/password.svg"); }
+        if kind == "pin" { return @image-url("icons/pin.svg"); }
+        if kind == "recovery" { return @image-url("icons/history.svg"); }
+        if kind == "keyfile" { return @image-url("icons/description.svg"); }
+        if kind == "hello" { return @image-url("icons/fingerprint.svg"); }
+        if kind == "fido2" { return @image-url("icons/passkey.svg"); }
+        if kind == "yubikey" { return @image-url("icons/key.svg"); }
+        if kind == "passkey" { return @image-url("icons/smartphone.svg"); }
+        if kind == "network" { return @image-url("icons/network_check.svg"); }
+        if kind == "tang" { return @image-url("icons/dns.svg"); }
+        return @image-url("icons/login.svg");
+    }
+}
+
+// A way to unlock: the way (a row that opens the list of them, when there is more than one), its field and the
+// button; the error under it
 component LockForm inherits VerticalLayout {
-    in property <[string]> kinds;
-    in property <[string]> titles;
+    in property <[LockWay]> ways;
     in property <string> button;
     in property <bool> danger;
     callback submit(string, string);
-    property <int> pick: 0;
-    property <string> kind: root.kinds.length > 0 ? root.kinds[Math.min(root.pick, root.kinds.length - 1)] : "password";
+    // (the same choice in every form, kept while the window runs)
+    property <int> at: Math.max(0, Math.min(AppLock.way-pick, root.ways.length - 1));
+    property <string> kind: root.ways.length > 0 ? root.ways[root.at].kind : "password";
+    property <string> title: root.ways.length > 0 ? root.ways[root.at].title : "";
+    property <bool> choosing;
     property <string> secret;
     spacing: 12px;
-    // (the segmented row while it fits; a list when the ways are too many for the window)
-    if root.kinds.length > 1: Rectangle {
-        height: 40px;
-        probe := Segmented {
-            visible: false;
-            items: root.titles;
+    if root.ways.length > 1 && !root.choosing: WayRow {
+        way: root.ways[root.at];
+        opens: true;
+        clicked => { root.choosing = true; }
+    }
+    if root.choosing: VerticalLayout {
+        spacing: 4px;
+        Text {
+            text: AppLock.t-choose-way;
+            font-size: Type.label-large;
+            color: M3.on-surface-variant;
         }
-        if probe.width <= parent.width: Segmented {
-            x: (parent.width - self.width) / 2;
-            items: root.titles;
-            current <=> root.pick;
-            picked => { root.secret = ""; AppLock.error = ""; }
-        }
-        if probe.width > parent.width: AppComboBox {
-            x: (parent.width - self.width) / 2;
-            width: Math.min(parent.width, 280px);
-            label: AppLock.t-ways;
-            model: root.titles;
-            current-index <=> root.pick;
-            selected => { root.secret = ""; AppLock.error = ""; }
+        for w[i] in root.ways: WayRow {
+            way: w;
+            selected: i == root.at;
+            clicked => {
+                AppLock.way-pick = i;
+                root.choosing = false;
+                root.secret = "";
+                AppLock.error = "";
+            }
         }
     }
-    // (Windows Hello asks for itself; a key file is picked)
-    // (Windows Hello and the security keys ask for themselves)
+    // (Windows Hello and the security keys ask for themselves; a key file is picked)
     property <bool> asks-itself: root.kind == "hello" || root.kind == "fido2" || root.kind == "yubikey" || root.kind == "passkey";
-    if !root.asks-itself && root.kind != "keyfile": AppLineEdit {
-        label: root.titles.length > 0 ? root.titles[Math.min(root.pick, root.titles.length - 1)] : "";
+    if !root.choosing && !root.asks-itself && root.kind != "keyfile": AppLineEdit {
+        label: root.title;
         placeholder-text: self.label;
         input-type: root.kind == "recovery" ? InputType.text : InputType.password;
         text <=> root.secret;
@@ -8807,7 +8903,7 @@ component LockForm inherits VerticalLayout {
             }
         }
     }
-    if root.kind == "keyfile": HorizontalLayout {
+    if !root.choosing && root.kind == "keyfile": HorizontalLayout {
         spacing: 8px;
         AppLineEdit {
             label: AppLock.t-keyfile;
@@ -8839,7 +8935,7 @@ component LockForm inherits VerticalLayout {
         alignment: end;
         spacing: 8px;
         @children
-        AppButton {
+        if !root.choosing: AppButton {
             text: root.kind == "hello" ? AppLock.t-hello-use : root.asks-itself ? AppLock.t-key-use : root.button;
             primary: !root.danger;
             danger: root.danger;
@@ -8944,8 +9040,7 @@ component LockScreen inherits Rectangle {
                     wrap: word-wrap;
                 }
                 if !AppLock.otp-open: LockForm {
-                    kinds: AppLock.kinds;
-                    titles: AppLock.kind-titles;
+                    ways: AppLock.ways;
                     button: AppLock.t-unlock;
                     submit(k, t) => { AppLock.unlock(k, t); }
                 }
@@ -9049,8 +9144,7 @@ component LockDialogs inherits Rectangle {
             wrap: word-wrap;
         }
         LockForm {
-            kinds: AppLock.kinds;
-            titles: AppLock.kind-titles;
+            ways: AppLock.ways;
             button: AppLock.t-unlock;
             submit(k, t) => { AppLock.unlock(k, t); }
             AppButton {
@@ -9229,6 +9323,38 @@ component SettingsLock inherits VerticalLayout {
                 outlined: true;
                 clicked => { AppLock.renew(AppLock.renew-words); }
             }
+            if AppLock.rename-id == w.id: AppLineEdit {
+                label: AppLock.t-name;
+                placeholder-text: self.label;
+                width: 200px;
+                text <=> AppLock.rename-text;
+                accepted => {
+                    AppLock.rename(w.id, AppLock.rename-text);
+                    AppLock.rename-id = "";
+                }
+            }
+            if AppLock.rename-id == w.id: AppButton {
+                text: AppLock.t-rename;
+                icon: @image-url("icons/check.svg");
+                icon-only: true;
+                tip: AppLock.t-rename;
+                flat: true;
+                clicked => {
+                    AppLock.rename(w.id, AppLock.rename-text);
+                    AppLock.rename-id = "";
+                }
+            }
+            if AppLock.rename-id != w.id: AppButton {
+                text: AppLock.t-rename;
+                icon: @image-url("icons/edit.svg");
+                icon-only: true;
+                tip: AppLock.t-rename;
+                flat: true;
+                clicked => {
+                    AppLock.rename-text = w.label;
+                    AppLock.rename-id = w.id;
+                }
+            }
             if w.removable: AppButton {
                 text: AppLock.t-remove;
                 icon: @image-url("icons/delete.svg");
@@ -9255,6 +9381,12 @@ component SettingsLock inherits VerticalLayout {
                             AppLock.net-look();
                         }
                     }
+                }
+                AppLineEdit {
+                    label: AppLock.t-name;
+                    placeholder-text: self.label;
+                    width: 160px;
+                    text <=> AppLock.add-label;
                 }
                 // (a password or PIN is typed; the OS account and Windows Hello need nothing; a key file is a file)
                 if root.add-name == "password" || root.add-name == "pin": AppLineEdit {
@@ -9503,8 +9635,7 @@ component SettingsLock inherits VerticalLayout {
             label: AppLock.t-off;
             desc: AppLock.t-off-desc;
             LockForm {
-                kinds: AppLock.kinds;
-                titles: AppLock.kind-titles;
+                ways: AppLock.ways;
                 button: AppLock.t-off-button;
                 danger: true;
                 submit(k, t) => { AppLock.disable(k, t); }
@@ -10159,7 +10290,8 @@ export component App inherits Window {
         Settings.hit = h.anchor;
         root.set-shut = true;
     }
-    property <string> page-title: root.page == 0 ? (root.profile != "" ? root.t-canvas + " · " + root.profile : root.t-canvas) : root.page == 1 ? root.t-proxy : root.page == 2 ? root.t-logs
+    // (while the lock screen covers the window it is the title, not the page under it)
+    property <string> page-title: AppLock.locked && !AppLock.dev-bypass ? AppLock.t-lock-title : root.page == 0 ? (root.profile != "" ? root.t-canvas + " · " + root.profile : root.t-canvas) : root.page == 1 ? root.t-proxy : root.page == 2 ? root.t-logs
         : root.page == 3 ? root.form-title : root.page == 4 ? root.cats[root.settings-cat + 1].label
         : root.page == 5 ? Stats.title : root.page == 6 ? Conn.title : root.page == 11 ? Conns.title : root.page == 12 ? Routines.title : root.page == 10 ? root.t-home
         : root.page == 7 ? root.cats[10].label : root.page == 8 ? root.cats[11].label : root.page == 9 ? root.cats[12].label : "";
