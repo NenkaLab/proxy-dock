@@ -13510,10 +13510,10 @@ export component Panel inherits Window {
                 clip: true;
                 // (scrolls when the list of ways is longer than the panel)
                 lock-flick := Flickable {
-                    viewport-height: max(self.height, lock-col.preferred-height);
+                    content-height: max(self.height, lock-col.preferred-height);
                 lock-col := VerticalLayout {
                     width: lock-flick.width;
-                    height: lock-flick.viewport-height;
+                    height: lock-flick.content-height;
                     alignment: center;
                     spacing: 12px;
                     padding: 20px;
