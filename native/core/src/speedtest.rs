@@ -186,7 +186,7 @@ impl Conn {
         let _ = s.set_write_timeout(Some(timeout));
         socks_connect(&mut s, &t.host, t.port, &mut || ph.proxy = ms(t0))?;
         ph.connect = ms(t0);
-        let sock = s.try_clone().map_err(|e| describe_error(&e))?;
+        let sock = crate::net::clone_stream(&s).map_err(|e| describe_error(&e))?;
         let stream: Box<dyn Io> = if t.https {
             let name = rustls::pki_types::ServerName::try_from(t.host.clone()).map_err(|e| e.to_string())?;
             let conn = rustls::ClientConnection::new(roots(), name).map_err(|e| e.to_string())?;
@@ -1210,7 +1210,8 @@ mod tests {
                         return;
                     };
                     let _ = c.write_all(b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00");
-                    let (mut a, mut b2) = (c.try_clone().unwrap(), up.try_clone().unwrap());
+                    let (mut a, mut b2) =
+                        (crate::net::clone_stream(&c).unwrap(), crate::net::clone_stream(&up).unwrap());
                     let (mut c2, mut up2) = (c, up);
                     std::thread::spawn(move || {
                         let _ = std::io::copy(&mut a, &mut up2);

@@ -38,7 +38,7 @@ fn connect(h: &controller::Handle, token: &str) -> (TcpStream, Receiver<Value>) 
     let mut s = TcpStream::connect(("127.0.0.1", h.port)).unwrap();
     ipc::send(&mut s, &json!({"cmd": "hello", "token": token})).unwrap();
     let (tx, rx) = channel();
-    let r = s.try_clone().unwrap();
+    let r = proxydock_core::net::clone_stream(&s).unwrap();
     std::thread::spawn(move || {
         for v in ipc::messages(r) {
             if tx.send(v).is_err() {
@@ -1050,7 +1050,7 @@ fn tray_switches_and_group_members() {
     let mut s = TcpStream::connect(("127.0.0.1", h.port)).unwrap();
     ipc::send(&mut s, &json!({"cmd": "hello", "token": h.token, "panel": true})).unwrap();
     let (tx, rx) = channel();
-    let r = s.try_clone().unwrap();
+    let r = proxydock_core::net::clone_stream(&s).unwrap();
     std::thread::spawn(move || {
         for v in ipc::messages(r) {
             if tx.send(v).is_err() {
@@ -2547,7 +2547,7 @@ fn app_lock_tray_opens_alone() {
     let mut s = TcpStream::connect(("127.0.0.1", h.port)).unwrap();
     ipc::send(&mut s, &json!({"cmd": "hello", "token": h.token, "panel": true})).unwrap();
     let (tx, prx) = channel();
-    let r = s.try_clone().unwrap();
+    let r = proxydock_core::net::clone_stream(&s).unwrap();
     std::thread::spawn(move || {
         for v in ipc::messages(r) {
             if tx.send(v).is_err() {

@@ -102,7 +102,7 @@ impl Hub {
                     if line.trim_ascii() == token.as_bytes() {
                         // (a VM start waits for DHCP and the agent: give requests time)
                         let _ = s.set_read_timeout(Some(Duration::from_secs(300)));
-                        let writer = s.try_clone().map_err(|e| e.to_string())?;
+                        let writer = crate::net::clone_stream(&s).map_err(|e| e.to_string())?;
                         self.conn = Some(Conn { reader: BufReader::new(s), writer });
                         return Ok(());
                     }

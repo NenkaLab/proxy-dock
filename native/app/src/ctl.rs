@@ -80,7 +80,7 @@ pub fn send(config_path: &Path, args: &[String]) -> (i32, String) {
         return not_running();
     };
     let _ = s.set_read_timeout(Some(Duration::from_secs(30)));
-    let Ok(reader) = s.try_clone() else { return not_running() };
+    let Ok(reader) = proxydock_core::net::clone_stream(&s) else { return not_running() };
     if ipc::send(&mut s, &json!({"cmd": "hello", "token": token, "ctl": true})).is_err()
         || ipc::send(&mut s, &json!({"cmd": "ctl", "args": args})).is_err()
     {

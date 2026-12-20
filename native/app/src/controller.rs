@@ -4382,7 +4382,7 @@ impl Controller {
             let _ = s.shutdown(std::net::Shutdown::Both);
             return;
         }
-        let Ok(reader) = s.try_clone() else { return };
+        let Ok(reader) = proxydock_core::net::clone_stream(&s) else { return };
         let tx = self.tx.clone();
         let token = self.token.clone();
         std::thread::spawn(move || {

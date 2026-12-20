@@ -523,7 +523,7 @@ fn vsock_connect(vm: &Retained<VZVirtualMachine>, queue: &DispatchQueue, port: u
 
 fn pipe(a: TcpStream, b: UnixStream) {
     let _ = a.set_nodelay(true);
-    let (Ok(mut a2), Ok(mut b2)) = (a.try_clone(), b.try_clone()) else { return };
+    let (Ok(mut a2), Ok(mut b2)) = (crate::net::clone_stream(&a), crate::net::clone_stream(&b)) else { return };
     let t = std::thread::spawn(move || {
         let _ = std::io::copy(&mut a2, &mut b2);
         let _ = b2.shutdown(Shutdown::Write);

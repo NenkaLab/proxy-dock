@@ -4588,7 +4588,9 @@ fn main() -> Result<(), slint::PlatformError> {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).map_err(|e| slint::PlatformError::Other(e.to_string()))?;
     ipc::send(&mut stream, &json!({"cmd": "hello", "token": token, "panel": panel.is_some()}))
         .map_err(|e| slint::PlatformError::Other(e.to_string()))?;
-    let writer = Arc::new(Mutex::new(stream.try_clone().map_err(|e| slint::PlatformError::Other(e.to_string()))?));
+    let writer = Arc::new(Mutex::new(
+        proxydock_core::net::clone_stream(&stream).map_err(|e| slint::PlatformError::Other(e.to_string()))?,
+    ));
     if panel.is_some() {
         return run_panel(writer, stream);
     }

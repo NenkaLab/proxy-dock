@@ -285,7 +285,7 @@ fn probe_once(host: &str, port: u16, method: &str, timeout: Duration) -> Map<Str
         let name = rustls::pki_types::ServerName::try_from(host.to_string())
             .map_err(|e| Fail::Io(std::io::Error::other(e.to_string())))?;
         let conn = rustls::ClientConnection::new(roots(), name).map_err(|e| Fail::Io(std::io::Error::other(e)))?;
-        let mut tls = rustls::StreamOwned::new(conn, s.try_clone().map_err(Fail::Io)?);
+        let mut tls = rustls::StreamOwned::new(conn, crate::net::clone_stream(&s).map_err(Fail::Io)?);
         // the handshake on its own (its time is a phase of the waterfall)
         while tls.conn.is_handshaking() {
             tls.conn.complete_io(&mut tls.sock).map_err(Fail::Io)?;

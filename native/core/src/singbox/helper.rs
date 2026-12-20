@@ -101,7 +101,7 @@ pub fn launch(how: &Launch, config_path: &Path, workdir: &Path) -> Result<Conn, 
 impl Conn {
     /// a thread that sends the helper's output lines to `tx` (None at the end) and records the exit code
     pub fn spawn_reader(&self, tx: Sender<Option<String>>) -> std::io::Result<std::thread::JoinHandle<()>> {
-        let s = self.stream.try_clone()?;
+        let s = crate::net::clone_stream(&self.stream)?;
         let code = self.code.clone();
         Ok(std::thread::spawn(move || {
             for line in BufReader::new(s).split(b'\n') {
@@ -317,7 +317,7 @@ pub fn main(args: &[String]) -> i32 {
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(&config);
     }
-    let out = Arc::new(Mutex::new(sock.try_clone().expect("socket")));
+    let out = Arc::new(Mutex::new(crate::net::clone_stream(&sock).expect("socket")));
     let mut forwarders = vec![];
     for pipe in [
         child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
@@ -341,7 +341,7 @@ pub fn main(args: &[String]) -> i32 {
     {
         // STOP or a closed connection ends sing-box
         let child = child.clone();
-        let mut ctl = sock.try_clone().expect("socket");
+        let mut ctl = crate::net::clone_stream(&sock).expect("socket");
         std::thread::spawn(move || {
             let mut buf = Vec::new();
             let mut chunk = [0u8; 4096];

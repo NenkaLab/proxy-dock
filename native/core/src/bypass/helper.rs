@@ -112,7 +112,7 @@ fn serve(mut sock: TcpStream, _dir: PathBuf) {
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn serve(sock: TcpStream, dir: PathBuf) {
-    let mut w = match sock.try_clone() {
+    let mut w = match crate::net::clone_stream(&sock) {
         Ok(w) => w,
         Err(_) => return,
     };
@@ -128,7 +128,7 @@ fn serve(sock: TcpStream, dir: PathBuf) {
         if req["op"] == json!("quit") {
             break;
         }
-        *PROGRESS.locked() = w.try_clone().ok();
+        *PROGRESS.locked() = crate::net::clone_stream(&w).ok();
         let result = h.handle(&req);
         *PROGRESS.locked() = None;
         let reply = match result {
@@ -529,7 +529,7 @@ if ($switch -and $switch.StartsWith('ProxyDock (')) {{
         let _ = c.set_nonblocking(false);
         let _ = c.set_nodelay(true);
         let Ok(v) = hvsock::connect_vm(vm_id, DATA_PORT, Duration::from_secs(5)) else { return };
-        let (Ok(mut c2), Ok(mut v2)) = (c.try_clone(), v.try_clone()) else { return };
+        let (Ok(mut c2), Ok(mut v2)) = (crate::net::clone_stream(&c), crate::net::clone_stream(&v)) else { return };
         let t = std::thread::spawn(move || {
             let _ = std::io::copy(&mut c2, &mut v2);
             let _ = v2.shutdown(Shutdown::Write);

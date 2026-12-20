@@ -203,7 +203,7 @@ static AUTHING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize:
 
 fn auth_client(shared: &Shared, mut s: TcpStream) {
     let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
-    let mut r = BufReader::new(match s.try_clone() {
+    let mut r = BufReader::new(match crate::net::clone_stream(&s) {
         Ok(c) => c,
         Err(_) => return,
     });

@@ -49,6 +49,23 @@ pub fn split_host_port(s: &str, default_port: Option<u16>) -> Result<(String, u1
     Ok((host.to_string(), p as u16))
 }
 
+/// `TcpStream::try_clone`, the copy kept from the programs this one starts. On Windows std's copy is inheritable
+/// (WSADuplicateSocket): every process started afterwards (sing-box, the updater, the next copy of ProxyDock) would
+/// hold the connection open after this one ended, and the other side would never see it close.
+pub fn clone_stream(s: &std::net::TcpStream) -> std::io::Result<std::net::TcpStream> {
+    #[allow(clippy::disallowed_methods)]
+    let copy = s.try_clone()?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawSocket;
+        use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+        if unsafe { SetHandleInformation(copy.as_raw_socket() as _, HANDLE_FLAG_INHERIT, 0) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    Ok(copy)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,5 +80,18 @@ mod tests {
         assert_eq!(split_host_port("a:0", None), Err(BadAddress));
         assert_eq!(split_host_port("a:x", None), Err(BadAddress));
         assert_eq!(split_host_port("a", None), Err(BadAddress));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_cloned_stream_is_not_inherited() {
+        use std::os::windows::io::AsRawSocket;
+        use windows_sys::Win32::Foundation::{GetHandleInformation, HANDLE_FLAG_INHERIT};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let c = std::net::TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        let copy = clone_stream(&c).unwrap();
+        let mut flags = 0u32;
+        assert_ne!(unsafe { GetHandleInformation(copy.as_raw_socket() as _, &mut flags) }, 0);
+        assert_eq!(flags & HANDLE_FLAG_INHERIT, 0);
     }
 }
