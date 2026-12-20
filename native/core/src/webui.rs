@@ -260,7 +260,7 @@ impl Server {
             Some(p) if port == 0 => {
                 let _g = rt.enter();
                 let mut found = None;
-                for _ in 0..20 {
+                for _ in 0..100 {
                     let u = std::net::UdpSocket::bind(SocketAddr::new(ip, 0))?;
                     if let Ok(l) = std::net::TcpListener::bind(u.local_addr()?) {
                         quic = quic_endpoint(p, u);
@@ -270,7 +270,10 @@ impl Server {
                 }
                 match found {
                     Some(l) => l,
-                    None => std::net::TcpListener::bind(SocketAddr::new(ip, 0))?,
+                    None => {
+                        quic = Err("no port free for both TCP and UDP".to_string());
+                        std::net::TcpListener::bind(SocketAddr::new(ip, 0))?
+                    }
                 }
             }
             _ => {
