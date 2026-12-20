@@ -4226,8 +4226,8 @@ impl Controller {
         json!({"app_on": self.app_on, "running": running, "errors": errors, "total": self.proxies.len(),
             "up": rate[0].as_f64().unwrap_or(0.0), "down": rate[1].as_f64().unwrap_or(0.0),
             "tcp": all["tcp"], "udp": all["udp"], "switches": switches, "groups": groups,
-            // (the app lock: the switches hidden behind an unlock button)
-            "locked": self.ui_locked()})
+            // (the app lock: the switches hidden behind the tray's own unlock)
+            "locked": self.tray_locked()})
     }
 
     /// the state to every status panel that is open
@@ -4248,8 +4248,8 @@ impl Controller {
     }
 
     fn broadcast(&mut self, v: &Value) {
-        // (a status panel only follows the settings and the language, and closes with the windows)
-        let panel_too = matches!(v["ev"].as_str(), Some("settings" | "language" | "close_window"));
+        // (a status panel only follows the settings, the language and the lock, and closes with the windows)
+        let panel_too = matches!(v["ev"].as_str(), Some("settings" | "language" | "close_window" | "lock"));
         let mut gone = vec![];
         for (id, c) in self.clients.iter_mut().filter(|(_, c)| c.ready && (panel_too || !c.panel)) {
             if ipc::send(&mut c.stream, v).is_err() {

@@ -70,8 +70,10 @@ pub(super) struct LockState {
     pub enabled: bool,
     /// the settings are open (always, without a lock)
     pub data_open: bool,
-    /// the window and panel may be worked
+    /// the window (and with it the tray) may be worked
     pub ui_open: bool,
+    /// the tray alone may be worked (unlocked from its panel: the window still asks)
+    pub tray_open: bool,
     /// a settings change is allowed until then (and the admin key is kept until then)
     grace_until: Option<Instant>,
     admin_keys: Option<Keys>,
@@ -111,6 +113,8 @@ pub(super) struct OtpWait {
     keys: Keys,
     /// the lock is being turned off (not opened)
     disable: bool,
+    /// asked in the tray's panel: the tray opens, not the window
+    tray: bool,
 }
 
 impl LockState {
@@ -142,9 +146,19 @@ impl Controller {
         self.lock.enabled && !lock::dev_skip_screens()
     }
 
-    /// the window and panel are locked now
+    /// the window is locked now
     pub(super) fn ui_locked(&self) -> bool {
         self.lock_screens() && !(self.lock.data_open && self.lock.ui_open)
+    }
+
+    /// the tray (its panel, menu and hotkeys) is locked now: open with the window, or by itself
+    pub(super) fn tray_locked(&self) -> bool {
+        self.lock_screens() && !(self.lock.data_open && (self.lock.ui_open || self.lock.tray_open))
+    }
+
+    /// the client is the tray's status panel (or proxydock-ctl, which sends no lock commands)
+    fn is_panel(&self, n: u64) -> bool {
+        self.clients.get(&n).is_some_and(|c| c.panel)
     }
 
     /// At start, before the settings are read: whether they are locked, and the ways that open them without the
@@ -285,6 +299,7 @@ impl Controller {
         json!({
             "enabled": self.lock.enabled,
             "locked": self.ui_locked(),
+            "tray_locked": self.tray_locked(),
             "data_open": self.lock.data_open,
             "may_change": !self.lock.enabled || self.lock.may_change,
             "grace": self.lock.grace(),
@@ -316,12 +331,13 @@ impl Controller {
         self.send_panels();
     }
 
-    /// Lock the window and panel now (the cards keep running).
+    /// Lock the window and the tray now (the cards keep running).
     pub(super) fn lock_now(&mut self, why: &str) {
-        if !self.lock.enabled || !self.lock.ui_open {
+        if !self.lock.enabled || !(self.lock.ui_open || self.lock.tray_open) {
             return;
         }
         self.lock.ui_open = false;
+        self.lock.tray_open = false;
         self.lock.grace_until = None;
         self.lock.admin_keys = None;
         self.lock.pending.clear();
@@ -375,6 +391,14 @@ impl Controller {
         if std::mem::take(&mut self.lock.pass_once) && !self.ui_locked() {
             return true;
         }
+        // (the tray's panel: its switches and picks once the tray is open)
+        if self.is_panel(n) {
+            if !self.tray_locked() || LOCKED_CMDS.contains(&cmd) || lock::dev_skip_screens() {
+                return true;
+            }
+            self.send_to(n, &json!({"ev": "lock", "lock": self.lock_json()}));
+            return false;
+        }
         if self.ui_locked() {
             if LOCKED_CMDS.contains(&cmd) || lock::dev_skip_screens() {
                 return true;
@@ -396,10 +420,10 @@ impl Controller {
 
     /// whether the tray's own actions (its menu, hotkeys) may run: not while locked
     pub(super) fn lock_allows_tray(&mut self) -> bool {
-        if !self.ui_locked() {
+        if !self.tray_locked() {
             return true;
         }
-        self.notify_user(&tr("ProxyDock is locked: open it to unlock"));
+        self.notify_user(&tr("ProxyDock is locked: unlock it in the tray panel or the window"));
         false
     }
 
@@ -429,7 +453,7 @@ impl Controller {
         if self.lock.pause.is_some() && !self.lock.paused() {
             self.lock_pause_end(&tr("the pause is over"));
         }
-        if !self.lock.ui_open || self.lock.paused() {
+        if !(self.lock.ui_open || self.lock.tray_open) || self.lock.paused() {
             return;
         }
         let p = self.lock.policy.clone();
@@ -456,16 +480,22 @@ impl Controller {
         }
     }
 
-    /// a window opens: locked first when the policy says so (the first window after none)
+    /// a window opens: locked first when the policy says so (the first window after none; a tray opened by itself
+    /// stays open, the window asks anyway)
     pub(super) fn lock_window_opens(&mut self) {
-        if self.lock.policy.lock_on_open && !self.has_window() && !self.lock.paused() {
+        if self.lock.policy.lock_on_open && self.lock.ui_open && !self.has_window() && !self.lock.paused() {
             self.lock_now(&tr("the window opened"));
         }
     }
 
     /// the last window closed: locked when the policy locks on opening (so the panel is locked too)
     pub(super) fn lock_window_closed(&mut self) {
-        if self.lock.enabled && self.lock.policy.lock_on_open && !self.has_window() && !self.lock.paused() {
+        if self.lock.enabled
+            && self.lock.policy.lock_on_open
+            && self.lock.ui_open
+            && !self.has_window()
+            && !self.lock.paused()
+        {
             self.lock_now(&tr("the window closed"));
         }
     }
@@ -615,6 +645,11 @@ impl Controller {
         let dir = self.lock_dir();
         let kind = v["kind"].as_str().unwrap_or("");
         let text = v["text"].as_str().unwrap_or("");
+        let panel = self.is_panel(n);
+        // (the tray's panel only unlocks the tray, or locks)
+        if panel && !matches!(cmd, "lock_state" | "lock_unlock" | "lock_otp" | "lock_cancel" | "lock_now") {
+            return;
+        }
         match cmd {
             // the networks now, for the trusted network form (the conditions it starts from)
             "lock_net_look" => {
@@ -651,6 +686,7 @@ impl Controller {
                 });
                 match r {
                     Ok(()) if wait.disable => self.lock_turn_off(n, wait.keys),
+                    Ok(()) if wait.tray => self.lock_tray_unlocked(wait.keys),
                     Ok(()) => self.lock_unlocked(n, wait.keys),
                     Err(UnlockError::Wiped) => self.lock_wiped(n),
                     Err(UnlockError::NoSlot) => {
@@ -692,11 +728,13 @@ impl Controller {
                 });
                 match r {
                     Ok(keys) => {
-                        // (unlocked with the window open: a change being confirmed)
-                        let change = !self.ui_locked();
+                        // (unlocked with the window open: a change being confirmed; the panel only opens)
+                        let change = !panel && !self.ui_locked();
                         if Vault::load(&dir).is_ok_and(|v| v.otp_needed(&keys, change)) {
-                            self.lock.otp_wait = Some(OtpWait { n, keys, disable: false });
+                            self.lock.otp_wait = Some(OtpWait { n, keys, disable: false, tray: panel });
                             self.send_to(n, &json!({"ev": "lock_otp", "lock": self.lock_json()}));
+                        } else if panel {
+                            self.lock_tray_unlocked(keys);
                         } else {
                             self.lock_unlocked(n, keys);
                         }
@@ -779,14 +817,14 @@ impl Controller {
                     Err(e) => return self.lock_error(n, e),
                 };
                 if vault.otp_needed(&keys, true) {
-                    self.lock.otp_wait = Some(OtpWait { n, keys, disable: true });
+                    self.lock.otp_wait = Some(OtpWait { n, keys, disable: true, tray: false });
                     self.send_to(n, &json!({"ev": "lock_otp", "lock": self.lock_json()}));
                     return;
                 }
                 self.lock_turn_off(n, keys);
             }
             "lock_add" | "lock_remove" | "lock_rename" | "lock_renew" | "lock_policy" | "lock_admin"
-            | "lock_otp_on" | "lock_otp_off" | "lock_pause" => self.lock_change(n, cmd, v),
+            | "lock_otp_on" | "lock_otp_off" | "lock_pause" | "lock_order" => self.lock_change(n, cmd, v),
             _ => {}
         }
     }
@@ -818,6 +856,24 @@ impl Controller {
                 self.lock.pending.insert(n, p);
             }
         }
+    }
+
+    /// The way (and code) given in the tray's panel was right: the tray opens (no grace, no admin key: the panel
+    /// changes no settings), the window still asks.
+    fn lock_tray_unlocked(&mut self, keys: Keys) {
+        let Ok(vault) = Vault::load(&self.lock_dir()) else { return };
+        let was_open = self.lock.data_open;
+        self.lock_opened(keys, &vault, false);
+        self.lock.tray_open = true;
+        self.lock.last_use = Some(Instant::now());
+        self.app_log(Level::Info, &tr("The tray was unlocked (the window stays locked)"));
+        if !was_open {
+            self.load();
+            self.apply_subserve();
+            self.apply_webui();
+            self.resend_hello();
+        }
+        self.lock_broadcast();
     }
 
     /// too many wrong tries: the settings are gone, ProxyDock starts over without a lock
@@ -926,6 +982,12 @@ impl Controller {
             "lock_rename" => {
                 vault.rename(&keys, v["id"].as_str().unwrap_or(""), v["label"].as_str().unwrap_or("")).map(|_| None)
             }
+            "lock_order" => {
+                let ids: Vec<String> =
+                    v["ids"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
+                vault.reorder(&keys, &ids);
+                Ok(None)
+            }
             "lock_renew" => {
                 vault.renew_recovery(&keys, v["words"].as_u64().unwrap_or(12) as u32).map(|p| Some(p.to_string()))
             }
@@ -1007,6 +1069,7 @@ impl Controller {
                     "lock_add" => tr("A way to unlock was added"),
                     "lock_remove" => tr("A way to unlock was removed"),
                     "lock_rename" => tr("A way to unlock was renamed"),
+                    "lock_order" => tr("The order of the ways to unlock was changed"),
                     "lock_renew" => tr("A new recovery phrase was made (the old one no longer works)"),
                     "lock_policy" => tr("App lock settings saved"),
                     "lock_otp_on" => tr("Two-step code turned on"),

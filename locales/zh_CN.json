@@ -2050,7 +2050,6 @@
  "ProxyDock is locked: unlock it to start the cards": "ProxyDock 已锁定：解锁后才能启动卡片",
  "The app lock's settings were changed outside ProxyDock: they were set back": "应用锁定的设置在 ProxyDock 之外被更改，已恢复",
  "ProxyDock locked ({why})": "ProxyDock 已锁定（{why}）",
- "ProxyDock is locked: open it to unlock": "ProxyDock 已锁定：请打开它以解锁",
  "ProxyDock is locked: unlock it in the window first": "ProxyDock 已锁定：请先在窗口中解锁",
  "the computer slept": "电脑进入睡眠",
  "the session was locked": "会话已锁定",
@@ -2179,5 +2178,15 @@
  "The update did not go through": "更新未完成",
  "Install the usual way": "用常规方式安装",
  "ProxyDock restarts with the new version. Running proxies keep running.": "ProxyDock 将以新版本重新启动。正在运行的代理会继续运行。",
- "The new files could not be put in place ({e}). Nothing was changed.": "无法替换为新文件({e})。没有任何更改。"
+ "The new files could not be put in place ({e}). Nothing was changed.": "无法替换为新文件({e})。没有任何更改。",
+ "The tray was unlocked (the window stays locked)": "托盘已解锁（窗口仍处于锁定状态）",
+ "The order of the ways to unlock was changed": "已更改解锁方式的顺序",
+ "ProxyDock is locked: unlock it in the tray panel or the window": "ProxyDock 已锁定：请在托盘面板或窗口中解锁",
+ "The first in the list": "列表中的第一个",
+ "Drag to change the order": "拖动以更改顺序",
+ "The first way is the one the lock screen shows first": "第一个方式会最先显示在锁定界面上",
+ "Tray unlock": "托盘解锁",
+ "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "托盘面板最先提供的方式。在那里解锁只会打开托盘（开关和分组），窗口仍需解锁。在窗口中解锁也会同时打开托盘。",
+ "Unlocks the tray only: the window still asks": "只解锁托盘：窗口仍需解锁",
+ "Change order": "更改顺序"
 }

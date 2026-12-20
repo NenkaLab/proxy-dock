@@ -479,6 +479,9 @@ pub struct Policy {
     // (left out while off: the signature of a lock file made before it still matches)
     #[serde(skip_serializing_if = "String::is_empty")]
     pub otp: String,
+    /// the way the tray's panel offers first (a slot's id; "" or a slot gone: the first in the list)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tray_slot: String,
 }
 
 impl Default for Policy {
@@ -491,6 +494,7 @@ impl Default for Policy {
             wipe_after: 0,
             autostart: "prompt".into(),
             otp: String::new(),
+            tray_slot: String::new(),
         }
     }
 }
@@ -511,6 +515,9 @@ impl Policy {
         }
         if !matches!(self.otp.as_str(), "unlock" | "change") {
             self.otp = String::new();
+        }
+        if self.tray_slot.len() > 64 {
+            self.tray_slot.clear();
         }
         self
     }
@@ -718,6 +725,14 @@ impl Vault {
         slot.label = label.trim().chars().take(40).collect();
         self.sign(keys);
         Ok(())
+    }
+
+    /// The ways in the order of `ids` (the first is offered first); any not named keep their order after them.
+    pub fn reorder(&mut self, keys: &Keys, ids: &[String]) {
+        let at = |s: &Slot| ids.iter().position(|i| *i == s.id).unwrap_or(usize::MAX);
+        // (a stable sort: the ones not named stay as they were)
+        self.slots.sort_by_key(at);
+        self.sign(keys);
     }
 
     /// A new recovery phrase in place of the old one (which stops working). Needs the admin key.
@@ -1487,6 +1502,26 @@ mod tests {
         let password = few.slots.iter().find(|s| s.kind() == Some(Kind::Password)).unwrap().id.clone();
         assert_eq!(few.remove(&keys, &password).err().as_deref(), Some("last_way"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ways_reorder_and_the_tray_way() {
+        let (mut v, keys, _) = Vault::create(&pw("correct horse"), 12, Policy::default()).unwrap();
+        // (a lock file without a tray way: nothing new in what is signed)
+        assert!(!serde_json::to_string(&v.policy).unwrap().contains("tray_slot"));
+        v.add(&keys, &pin("123456"), "", true).unwrap();
+        let ids: Vec<String> = v.slots.iter().map(|s| s.id.clone()).collect();
+        let pin_id = v.slots.iter().find(|s| s.kind() == Some(Kind::Pin)).unwrap().id.clone();
+        v.reorder(&keys, std::slice::from_ref(&pin_id));
+        assert_eq!(v.slots[0].id, pin_id);
+        assert_eq!(v.slots.len(), ids.len());
+        assert!(v.signed_by(&keys));
+        // (moved by hand in the file: the signature no longer matches)
+        v.slots.swap(0, 1);
+        assert!(!v.signed_by(&keys));
+        v.policy.tray_slot = pin_id;
+        v.sign(&keys);
+        assert!(v.signed_by(&keys));
     }
 
     #[test]

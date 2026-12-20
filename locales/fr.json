@@ -2179,7 +2179,6 @@
  "ProxyDock is locked: unlock it to start the cards": "ProxyDock est verrouillé : déverrouillez-le pour démarrer les cartes",
  "The app lock's settings were changed outside ProxyDock: they were set back": "Les paramètres du verrouillage ont été modifiés hors de ProxyDock : ils ont été rétablis",
  "ProxyDock locked ({why})": "ProxyDock verrouillé ({why})",
- "ProxyDock is locked: open it to unlock": "ProxyDock est verrouillé : ouvrez-le pour le déverrouiller",
  "ProxyDock is locked: unlock it in the window first": "ProxyDock est verrouillé : déverrouillez-le d'abord dans la fenêtre",
  "the computer slept": "l'ordinateur s'est mis en veille",
  "the session was locked": "la session a été verrouillée",
@@ -2308,5 +2307,15 @@
  "The update did not go through": "La mise à jour n'a pas abouti",
  "Install the usual way": "Installer de la manière habituelle",
  "ProxyDock restarts with the new version. Running proxies keep running.": "ProxyDock redémarre avec la nouvelle version. Les proxys en cours continuent de fonctionner.",
- "The new files could not be put in place ({e}). Nothing was changed.": "Les nouveaux fichiers n'ont pas pu être mis en place ({e}). Rien n'a été modifié."
+ "The new files could not be put in place ({e}). Nothing was changed.": "Les nouveaux fichiers n'ont pas pu être mis en place ({e}). Rien n'a été modifié.",
+ "The tray was unlocked (the window stays locked)": "La zone de notification est déverrouillée (la fenêtre reste verrouillée)",
+ "The order of the ways to unlock was changed": "L'ordre des méthodes de déverrouillage a été modifié",
+ "ProxyDock is locked: unlock it in the tray panel or the window": "ProxyDock est verrouillé : déverrouillez-le dans le panneau de la zone de notification ou dans la fenêtre",
+ "The first in the list": "La première de la liste",
+ "Drag to change the order": "Faire glisser pour changer l'ordre",
+ "The first way is the one the lock screen shows first": "La première méthode est celle que l'écran de verrouillage affiche en premier",
+ "Tray unlock": "Déverrouillage dans la zone de notification",
+ "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "La méthode que le panneau de la zone de notification propose en premier. Y déverrouiller n'ouvre que la zone de notification (ses interrupteurs et groupes) : la fenêtre demande toujours. Déverrouiller la fenêtre ouvre aussi la zone de notification.",
+ "Unlocks the tray only: the window still asks": "Déverrouille seulement la zone de notification : la fenêtre demande toujours",
+ "Change order": "Modifier l'ordre"
 }

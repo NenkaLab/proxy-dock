@@ -1542,7 +1542,7 @@ mod nav_hook {
 }
 
 /// the window's HWND as a number (0 = none yet), the owner of the file dialogs
-fn owner_hwnd(w: &App) -> usize {
+fn owner_hwnd(w: &impl slint::ComponentHandle) -> usize {
     #[cfg(windows)]
     {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -4409,6 +4409,13 @@ fn panel_labels(p: &Panel) {
     p.set_t_tabs(ModelRc::new(VecModel::from(vec![t("Switches"), t("Groups")])));
     p.set_t_no_switch(t("No switch yet: an IF block set as a switch shows up here"));
     p.set_t_no_group(t("No group yet: a group that picks its member by hand shows up here"));
+    ui_lock::labels(p);
+}
+
+/// the panel takes the focus back (after Windows Hello, a key or a dialog had it: it closes when it loses it)
+fn panel_refocus(p: &Panel) {
+    use slint::winit_030::WinitWindowAccessor;
+    p.window().with_winit_window(|w| w.focus_window());
 }
 
 /// the theme, the colours, the text size and the font from the settings
@@ -4439,6 +4446,7 @@ fn run_panel(writer: Arc<Mutex<TcpStream>>, stream: TcpStream) -> Result<(), sli
     p.on_set_switch(move |id, on| s(json!({"cmd": "set_switch", "id": id.as_str(), "on": on})));
     let s = send.clone();
     p.on_pick(move |g, m| s(json!({"cmd": "select_member", "group": g.as_str(), "member": m.as_str()})));
+    ui_lock::panel_callbacks(&p, send.clone());
     p.on_open(move |page| {
         // (the panel has the foreground: the window it opens may take it)
         proxydock::front::allow_any();
@@ -4465,12 +4473,15 @@ fn run_panel(writer: Arc<Mutex<TcpStream>>, stream: TcpStream) -> Result<(), sli
     {
         // away once another window takes the focus (it had it first: the tray let it take it)
         use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+        // (not while it waits for Windows Hello, a key, the phone or a file dialog: they take the focus)
         let had = std::cell::Cell::new(false);
+        let weak = p.as_weak();
         p.window().on_winit_window_event(move |_, e| {
             if let WindowEvent::Focused(f) = e {
+                let busy = weak.upgrade().is_some_and(|p| p.global::<AppLock>().get_busy());
                 if *f {
                     had.set(true);
-                } else if had.get() {
+                } else if had.get() && !busy {
                     let _ = slint::quit_event_loop();
                 }
             }
@@ -4498,8 +4509,14 @@ fn run_panel(writer: Arc<Mutex<TcpStream>>, stream: TcpStream) -> Result<(), sli
                                 .map(|x| (x[0].as_f64().unwrap_or(0.0), x[1].as_f64().unwrap_or(0.0)))
                                 .collect();
                         });
+                        ui_lock::show(&p, &v["lock"]);
                         panel_show(&p, &v["state"]);
                         panel_chart(&p);
+                    }
+                    // the tray's unlock: the ways, the second step, a refusal
+                    "lock" | "lock_otp" | "lock_error" => {
+                        ui_lock::event(&p, &v);
+                        panel_refocus(&p);
                     }
                     "panel" => {
                         let st = &v["state"];

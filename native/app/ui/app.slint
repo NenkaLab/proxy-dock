@@ -177,9 +177,9 @@ export struct PickItem {
 // the first-run guide (an empty board): ways to start, each a callback key
 export struct WelcomeChoice { key: string, icon: image, title: string, desc: string }
 // The app lock (Settings > App lock and security; proxydock-ui.rs fills it from the core's "lock")
-export struct LockSlot { id: string, kind: string, label: string, title: string, desc: string, admin: bool, removable: bool }
+export struct LockSlot { id: string, kind: string, label: string, title: string, desc: string, admin: bool, removable: bool, movable: bool }
 // a way the lock screen offers: its name (the user's, or the kind's) and, under it, the kind when it has a name
-export struct LockWay { kind: string, title: string, sub: string }
+export struct LockWay { id: string, kind: string, title: string, sub: string }
 export struct PhraseRow { a: string, b: string, c: string }
 export global AppLock {
     in property <bool> enabled;
@@ -197,6 +197,25 @@ export global AppLock {
     // one per way that is typed or touched (not the automatic ones), and which one the forms show
     in property <[LockWay]> ways;
     in-out property <int> way-pick;
+    // the ways in the settings' list that move (the recovery phrase stays last); one being dragged and where to
+    in property <int> movable-count;
+    in-out property <int> drag-from: -1;
+    in-out property <int> drag-to: -1;
+    callback move-way(int, int);
+    in property <string> t-move-up: "Move up";
+    in property <string> t-move-down: "Move down";
+    in property <string> t-drag: "Drag to change the order";
+    // the list of ways is being put in order (handles, up and down in place of the other buttons)
+    in-out property <bool> order-mode;
+    in property <string> t-reorder: "Change order";
+    in property <string> t-done: "Done";
+    in property <string> t-order-desc: "The first way is the one the lock screen shows first";
+    // the way the tray's panel offers first: "the first in the list", then each way
+    in property <[string]> tray-way-names;
+    in-out property <int> tray-way-index;
+    in property <string> t-tray-way: "Tray unlock";
+    in property <string> t-tray-way-desc;
+    in property <string> t-tray-desc: "Unlocks the tray only: the window still asks";
     // the name a new way gets, and the way being renamed in the list
     in-out property <string> add-label;
     in-out property <string> rename-id;
@@ -3965,16 +3984,29 @@ component SettingsSection inherits VerticalLayout {
     in property <string> title;
     // (kept for the callers; the group title stands without an icon)
     in property <image> icon;
+    // a button at the end of the title (none while its text is empty)
+    in property <string> action-text;
+    in property <image> action-icon;
+    callback action-clicked();
     spacing: 8px;
     // in line with the cards' text
     HorizontalLayout {
         padding-left: 20px;
+        spacing: 8px;
         Text {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
             text: root.title;
             font-size: Type.body-medium;
             font-weight: 600;
             color: M3.primary;
             wrap: word-wrap;
+        }
+        if root.action-text != "": AppButton {
+            text: root.action-text;
+            icon: root.action-icon;
+            flat: true;
+            clicked => { root.action-clicked(); }
         }
     }
     Rectangle {
@@ -4037,6 +4069,126 @@ component SettingTile inherits Rectangle {
     }
 }
 
+// where a dragged way lands in the list
+component DropLine inherits Rectangle {
+    height: 3px;
+    border-radius: 1.5px;
+    background: M3.primary;
+}
+
+// The handle a way in the list is dragged by (up or down, a row at a time; the arrows beside it do the same)
+component DragHandle inherits Rectangle {
+    in property <int> index;
+    // a row's height with the gap: how far the pointer goes for one place
+    in property <length> step;
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    accessible-role: button;
+    accessible-label: AppLock.t-drag;
+    StateLayer {
+        border-radius: root.border-radius;
+        tint: M3.on-surface;
+        hover: handle-ta.has-hover;
+        pressed: handle-ta.pressed;
+        press-x: handle-ta.pressed-x;
+        press-y: handle-ta.pressed-y;
+    }
+    Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 24px;
+        height: 24px;
+        source: @image-url("icons/drag_indicator.svg");
+        colorize: M3.on-surface-variant;
+    }
+    handle-ta := TouchArea {
+        mouse-cursor: AppLock.drag-from == root.index ? MouseCursor.grabbing : MouseCursor.grab;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                AppLock.drag-from = root.index;
+                AppLock.drag-to = root.index;
+            } else if e.kind == PointerEventKind.cancel {
+                AppLock.drag-from = -1;
+                AppLock.drag-to = -1;
+            } else if e.button == PointerEventButton.left && e.kind == PointerEventKind.up && AppLock.drag-from == root.index {
+                if AppLock.drag-to != root.index {
+                    AppLock.move-way(root.index, AppLock.drag-to);
+                }
+                AppLock.drag-from = -1;
+                AppLock.drag-to = -1;
+            }
+        }
+        moved => {
+            if AppLock.drag-from == root.index && root.step > 0 {
+                AppLock.drag-to = Math.max(0, Math.min(AppLock.movable-count - 1,
+                    root.index + Math.round((self.mouse-y - self.pressed-y) / root.step)));
+            }
+        }
+    }
+}
+
+// Up and down for a row in order: two buttons joined (an M3 connected button group), the outer corners round
+component MoveHalf inherits Rectangle {
+    in property <bool> first;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    in property <string> label;
+    callback clicked();
+    width: 48px;
+    height: 40px;
+    property <length> outer: 20px;
+    property <length> inner: 6px;
+    border-top-left-radius: root.first ? root.outer : root.inner;
+    border-bottom-left-radius: root.first ? root.outer : root.inner;
+    border-top-right-radius: root.first ? root.inner : root.outer;
+    border-bottom-right-radius: root.first ? root.inner : root.outer;
+    background: root.enabled ? M3.secondary-container : M3.on-surface.with-alpha(0.12);
+    clip: true;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    Rectangle {
+        background: M3.on-secondary-container.with-alpha(!root.enabled ? 0 : half-ta.pressed ? 0.10 : half-ta.has-hover ? 0.08 : 0);
+        animate background { duration: Motion.fast-effects; }
+    }
+    Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 20px;
+        height: 20px;
+        source: root.icon;
+        colorize: root.enabled ? M3.on-secondary-container : M3.on-surface.with-alpha(0.38);
+    }
+    half-ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component MovePair inherits HorizontalLayout {
+    in property <bool> up-enabled;
+    in property <bool> down-enabled;
+    callback up();
+    callback down();
+    spacing: 2px;
+    MoveHalf {
+        first: true;
+        icon: @image-url("icons/arrow_upward.svg");
+        label: AppLock.t-move-up;
+        enabled: root.up-enabled;
+        clicked => { root.up(); }
+    }
+    MoveHalf {
+        first: false;
+        icon: @image-url("icons/arrow_downward.svg");
+        label: AppLock.t-move-down;
+        enabled: root.down-enabled;
+        clicked => { root.down(); }
+    }
+}
+
 // One setting on its card: its name and what it does on the left, its control on the right
 component SettingRow inherits Rectangle {
     in property <string> label;
@@ -4046,6 +4198,8 @@ component SettingRow inherits Rectangle {
     in property <bool> desc-path;
     // what the settings search finds it by (its name, unless two rows share one)
     in property <string> find-key: self.label;
+    // a row of a list being put in order: its drag handle at the start (-1: none)
+    in property <int> drag-index: -1;
     background: M3.surface-container-low;
     border-radius: Shape.extra-small;
     HitGlow {
@@ -4053,11 +4207,16 @@ component SettingRow inherits Rectangle {
         border-radius: root.border-radius;
     }
     HorizontalLayout {
-        padding-left: 20px;
+        padding-left: root.drag-index >= 0 ? 8px : 20px;
         padding-right: 20px;
         padding-top: 16px;
         padding-bottom: 16px;
         spacing: 16px;
+        if root.drag-index >= 0: DragHandle {
+            y: (parent.height - self.height) / 2;
+            index: root.drag-index;
+            step: root.height + 2px;
+        }
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 4px;
@@ -9402,6 +9561,8 @@ component LockDialogs inherits Rectangle {
 // Settings > App lock and security
 component SettingsLock inherits VerticalLayout {
     spacing: 24px;
+    // (the order mode ends when the page is left)
+    init => { AppLock.order-mode = false; }
     property <string> add-name: AppLock.add-kind-names.length > AppLock.add-kind ? AppLock.add-kind-names[AppLock.add-kind] : "password";
     property <bool> add-key: root.add-name == "fido2" || root.add-name == "yubikey" || root.add-name == "passkey";
     if !AppLock.enabled: SettingsSection {
@@ -9478,62 +9639,105 @@ component SettingsLock inherits VerticalLayout {
     }
     if AppLock.enabled: SettingsSection {
         title: AppLock.t-ways;
-        for w in AppLock.slots: SettingRow {
+        // the order is the lock screen's: in the order mode each way is dragged by its handle or moved with the
+        // arrows that take the place of its other buttons
+        action-text: AppLock.movable-count < 2 ? "" : AppLock.order-mode ? AppLock.t-done : AppLock.t-reorder;
+        action-icon: AppLock.order-mode ? @image-url("icons/check.svg") : @image-url("icons/swap_vert.svg");
+        action-clicked => {
+            AppLock.order-mode = !AppLock.order-mode;
+            AppLock.rename-id = "";
+            AppLock.drag-from = -1;
+            AppLock.drag-to = -1;
+        }
+        for w[i] in AppLock.slots: VerticalLayout {
+          // where a dragged way lands: a line on that side of the row
+          if AppLock.drag-from >= 0 && AppLock.drag-to == i && i < AppLock.drag-from: DropLine { }
+          SettingRow {
             label: w.title;
-            desc: w.desc;
+            desc: i == 0 && w.movable ? w.desc + " · " + AppLock.t-order-desc : w.desc;
             badge: AppLock.admin-separate && w.admin ? AppLock.t-admin-badge : "";
             find-key: "lock-slot-" + w.id;
-            if w.kind == "recovery": AppComboBox {
-                label: AppLock.t-words;
-                width: 120px;
-                model: AppLock.word-choices;
-                current-index <=> AppLock.renew-words;
-            }
-            if w.kind == "recovery": AppButton {
-                text: AppLock.t-renew;
-                outlined: true;
-                clicked => { AppLock.renew(AppLock.renew-words); }
-            }
-            if AppLock.rename-id == w.id: AppLineEdit {
-                label: AppLock.t-name;
-                placeholder-text: self.label;
-                width: 200px;
-                text <=> AppLock.rename-text;
-                accepted => {
-                    AppLock.rename(w.id, AppLock.rename-text);
-                    AppLock.rename-id = "";
+            opacity: AppLock.drag-from == i ? 0.5 : 1;
+            drag-index: AppLock.order-mode && w.movable ? i : -1;
+            // the row's buttons and the arrows in one place, one fading into the other
+            Rectangle {
+                width: max(row-tools.preferred-width, order-tools.preferred-width);
+                height: max(row-tools.preferred-height, order-tools.preferred-height);
+                row-tools := HorizontalLayout {
+                    x: parent.width - self.width;
+                    width: self.preferred-width;
+                    spacing: 16px;
+                    opacity: AppLock.order-mode ? 0 : 1;
+                    visible: self.opacity > 0;
+                    animate opacity { duration: Motion.default-effects; }
+                    if w.kind == "recovery": AppComboBox {
+                        label: AppLock.t-words;
+                        width: 120px;
+                        model: AppLock.word-choices;
+                        current-index <=> AppLock.renew-words;
+                    }
+                    if w.kind == "recovery": AppButton {
+                        text: AppLock.t-renew;
+                        outlined: true;
+                        clicked => { AppLock.renew(AppLock.renew-words); }
+                    }
+                    if AppLock.rename-id == w.id: AppLineEdit {
+                        label: AppLock.t-name;
+                        placeholder-text: self.label;
+                        width: 200px;
+                        text <=> AppLock.rename-text;
+                        accepted => {
+                            AppLock.rename(w.id, AppLock.rename-text);
+                            AppLock.rename-id = "";
+                        }
+                    }
+                    if AppLock.rename-id == w.id: AppButton {
+                        text: AppLock.t-rename;
+                        icon: @image-url("icons/check.svg");
+                        icon-only: true;
+                        tip: AppLock.t-rename;
+                        flat: true;
+                        clicked => {
+                            AppLock.rename(w.id, AppLock.rename-text);
+                            AppLock.rename-id = "";
+                        }
+                    }
+                    if AppLock.rename-id != w.id: AppButton {
+                        text: AppLock.t-rename;
+                        icon: @image-url("icons/edit.svg");
+                        icon-only: true;
+                        tip: AppLock.t-rename;
+                        flat: true;
+                        clicked => {
+                            AppLock.rename-text = w.label;
+                            AppLock.rename-id = w.id;
+                        }
+                    }
+                    if w.removable: AppButton {
+                        text: AppLock.t-remove;
+                        icon: @image-url("icons/delete.svg");
+                        icon-only: true;
+                        tip: AppLock.t-remove;
+                        flat: true;
+                        clicked => { AppLock.remove(w.id); }
+                    }
+                }
+                order-tools := MovePair {
+                    x: parent.width - self.width;
+                    y: (parent.height - self.height) / 2;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                    opacity: AppLock.order-mode && w.movable ? 1 : 0;
+                    visible: w.movable && self.opacity > 0;
+                    animate opacity { duration: Motion.default-effects; }
+                    up-enabled: i > 0;
+                    down-enabled: i < AppLock.movable-count - 1;
+                    up => { AppLock.move-way(i, i - 1); }
+                    down => { AppLock.move-way(i, i + 1); }
                 }
             }
-            if AppLock.rename-id == w.id: AppButton {
-                text: AppLock.t-rename;
-                icon: @image-url("icons/check.svg");
-                icon-only: true;
-                tip: AppLock.t-rename;
-                flat: true;
-                clicked => {
-                    AppLock.rename(w.id, AppLock.rename-text);
-                    AppLock.rename-id = "";
-                }
-            }
-            if AppLock.rename-id != w.id: AppButton {
-                text: AppLock.t-rename;
-                icon: @image-url("icons/edit.svg");
-                icon-only: true;
-                tip: AppLock.t-rename;
-                flat: true;
-                clicked => {
-                    AppLock.rename-text = w.label;
-                    AppLock.rename-id = w.id;
-                }
-            }
-            if w.removable: AppButton {
-                text: AppLock.t-remove;
-                icon: @image-url("icons/delete.svg");
-                icon-only: true;
-                tip: AppLock.t-remove;
-                flat: true;
-                clicked => { AppLock.remove(w.id); }
-            }
+          }
+          if AppLock.drag-from >= 0 && AppLock.drag-to == i && i > AppLock.drag-from: DropLine { }
         }
         SettingField {
             label: AppLock.t-add;
@@ -9556,9 +9760,13 @@ component SettingsLock inherits VerticalLayout {
                 AppLineEdit {
                     label: AppLock.t-name;
                     placeholder-text: self.label;
-                    width: 160px;
+                    horizontal-stretch: 1;
                     text <=> AppLock.add-label;
                 }
+            }
+            // (on a line of its own: the kind and the name above take the width of a narrow window)
+            HorizontalLayout {
+                spacing: 8px;
                 // (a password or PIN is typed; the OS account and Windows Hello need nothing; a key file is a file)
                 if root.add-name == "password" || root.add-name == "pin": AppLineEdit {
                     label: AppLock.t-secret;
@@ -9749,6 +9957,17 @@ component SettingsLock inherits VerticalLayout {
                 width: 220px;
                 model: AppLock.autostart-choices;
                 current-index <=> AppLock.autostart-index;
+                selected => { AppLock.set-policy(); }
+            }
+        }
+        SettingRow {
+            label: AppLock.t-tray-way;
+            desc: AppLock.t-tray-way-desc;
+            AppComboBox {
+                label: AppLock.t-tray-way;
+                width: 220px;
+                model: AppLock.tray-way-names;
+                current-index <=> AppLock.tray-way-index;
                 selected => { AppLock.set-policy(); }
             }
         }
@@ -13060,7 +13279,7 @@ export component Panel inherits Window {
     in property <[PanelSwitch]> switches;
     in property <[PanelPick]> picks;
     in-out property <int> tab;
-    // the app lock: the switches are hidden behind a button that opens the window to unlock
+    // the app lock: the switches are hidden behind the tray's own unlock
     in property <bool> locked;
     in property <string> t-locked: "ProxyDock is locked";
     in property <string> t-unlock: "Unlock";
@@ -13170,8 +13389,8 @@ export component Panel inherits Window {
                 }
             }
 
-            // the rates now, the connections, and the last minute
-            Rectangle {
+            // the rates now, the connections, and the last minute (not while locked: the unlock takes the room)
+            if !root.locked: Rectangle {
                 border-radius: Shape.large-increased;
                 background: M3.surface-container;
                 height: 140px;
@@ -13283,14 +13502,21 @@ export component Panel inherits Window {
                 items: root.t-tabs;
                 current <=> root.tab;
             }
+            // the tray's own unlock: its way first (the window still asks)
             if root.locked: Rectangle {
                 vertical-stretch: 1;
                 border-radius: Shape.large-increased;
                 background: M3.surface-container;
-                VerticalLayout {
+                clip: true;
+                // (scrolls when the list of ways is longer than the panel)
+                lock-flick := Flickable {
+                    viewport-height: max(self.height, lock-col.preferred-height);
+                lock-col := VerticalLayout {
+                    width: lock-flick.width;
+                    height: lock-flick.viewport-height;
                     alignment: center;
-                    spacing: 16px;
-                    padding: 24px;
+                    spacing: 12px;
+                    padding: 20px;
                     Image {
                         height: 40px;
                         source: @image-url("icons/lock.svg");
@@ -13304,14 +13530,20 @@ export component Panel inherits Window {
                         horizontal-alignment: center;
                         wrap: word-wrap;
                     }
-                    HorizontalLayout {
-                        alignment: center;
-                        AppButton {
-                            text: root.t-unlock;
-                            primary: true;
-                            clicked => { root.open(0); }
-                        }
+                    Text {
+                        text: AppLock.t-tray-desc;
+                        font-size: Type.body-dense;
+                        color: M3.on-surface-variant;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
                     }
+                    if !AppLock.otp-open: LockForm {
+                        ways: AppLock.ways;
+                        button: AppLock.t-unlock;
+                        submit(k, t) => { AppLock.unlock(k, t); }
+                    }
+                    if AppLock.otp-open: OtpForm { }
+                }
                 }
             }
             if !root.locked: Rectangle {

@@ -3,6 +3,26 @@
 
 use super::*;
 
+/// a window with the lock's screens: the main window, or the tray's panel (which opens only the tray)
+pub trait LockHost: slint::ComponentHandle + 'static {
+    /// the tray's panel: the tray's own state, its way offered first
+    const TRAY: bool = false;
+    fn lock(&self) -> AppLock<'_>;
+}
+
+impl LockHost for App {
+    fn lock(&self) -> AppLock<'_> {
+        self.global::<AppLock>()
+    }
+}
+
+impl LockHost for Panel {
+    const TRAY: bool = true;
+    fn lock(&self) -> AppLock<'_> {
+        self.global::<AppLock>()
+    }
+}
+
 /// idle minutes, grace minutes and failures offered (the core keeps any value in range)
 const IDLE: [u32; 5] = [0, 5, 10, 15, 30];
 const GRACE: [u32; 5] = [0, 1, 5, 15, 30];
@@ -16,6 +36,8 @@ thread_local! {
     static PHRASE: std::cell::RefCell<(Vec<String>, usize, usize)> = const { std::cell::RefCell::new((Vec::new(), 0, 0)) };
     /// counts the wait before the next try down on the lock screen
     static WAIT_TIMER: slint::Timer = slint::Timer::default();
+    /// the ways the tray may offer first, as the settings list them (after "the first in the list")
+    static TRAY_IDS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     /// the lock as the core last told it
     static STATE: std::cell::RefCell<Value> = const { std::cell::RefCell::new(Value::Null) };
     /// Windows Hello, Touch ID or a fingerprint is set up here (asked once, off the UI thread)
@@ -46,8 +68,8 @@ fn pause_minutes() -> i64 {
 }
 
 /// the chips and the total under them (its end from now)
-fn pause_show(app: &App) {
-    let l = app.global::<AppLock>();
+fn pause_show<H: LockHost>(app: &H) {
+    let l = app.lock();
     let on = PAUSE_ON.with(|p| *p.borrow());
     l.set_pause_checks(ModelRc::new(VecModel::from(on.to_vec())));
     let min = pause_minutes();
@@ -80,7 +102,7 @@ pub fn kind_title(kind: &str) -> String {
 }
 
 /// the kinds the Add a way list offers (Windows Hello where it is set up), by name and as shown
-fn add_kinds(app: &App) {
+fn add_kinds<H: LockHost>(app: &H) {
     let mut names = vec!["password", "pin", "os", "keyfile"];
     if HELLO_OK.with(|h| h.get()) {
         names.push("hello");
@@ -96,7 +118,7 @@ fn add_kinds(app: &App) {
     names.push("tang");
     let titles: Vec<String> =
         names.iter().map(|k| if *k == "pin" { tr("PIN (6-12 digits)") } else { kind_title(k) }).collect();
-    let l = app.global::<AppLock>();
+    let l = app.lock();
     l.set_add_kinds(strings(&titles));
     l.set_add_kind_names(strings(&names.iter().map(|s| s.to_string()).collect::<Vec<_>>()));
 }
@@ -214,8 +236,8 @@ pub fn error_text(code: &str, wait: i64, left: Option<u64>) -> String {
     }
 }
 
-pub fn labels(app: &App) {
-    let l = app.global::<AppLock>();
+pub fn labels<H: LockHost>(app: &H) {
+    let l = app.lock();
     let t = |s: &str| SharedString::from(tr(s));
     l.set_t_cat(t("App lock and security"));
     l.set_t_locked(t("ProxyDock is locked"));
@@ -253,6 +275,15 @@ pub fn labels(app: &App) {
     l.set_t_name(t("Name (optional)"));
     l.set_t_rename(t("Rename"));
     l.set_t_choose_way(t("Choose a way to unlock"));
+    l.set_t_move_up(t("Move up"));
+    l.set_t_move_down(t("Move down"));
+    l.set_t_drag(t("Drag to change the order"));
+    l.set_t_reorder(t("Change order"));
+    l.set_t_done(t("Done"));
+    l.set_t_order_desc(t("The first way is the one the lock screen shows first"));
+    l.set_t_tray_way(t("Tray unlock"));
+    l.set_t_tray_way_desc(t("The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too"));
+    l.set_t_tray_desc(t("Unlocks the tray only: the window still asks"));
     l.set_t_lock_title(t("Lock"));
     l.set_t_pause(t("Pause the lock"));
     l.set_t_pause_desc(t("While paused, ProxyDock does not lock by itself: not when idle, when the screen locks or the computer sleeps, or when the window opens. Changing settings still asks. Restarting the computer ends the pause; restarting ProxyDock does not"));
@@ -352,12 +383,14 @@ pub fn labels(app: &App) {
 }
 
 /// the core's "lock": the screens, the ways, the policy
-pub fn show(app: &App, v: &Value) {
+pub fn show<H: LockHost>(app: &H, v: &Value) {
     STATE.with(|s| *s.borrow_mut() = v.clone());
-    let l = app.global::<AppLock>();
+    let l = app.lock();
     let b = |k: &str| v[k] == json!(true);
     l.set_enabled(b("enabled"));
-    l.set_locked(b("locked"));
+    // (the panel: the tray's own lock, open with the window or by itself)
+    let locked_key = if H::TRAY { "tray_locked" } else { "locked" };
+    l.set_locked(b(locked_key));
     l.set_data_open(b("data_open"));
     l.set_may_change(b("may_change"));
     l.set_admin_separate(b("admin_separate"));
@@ -381,10 +414,11 @@ pub fn show(app: &App, v: &Value) {
         v["kinds"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
     l.set_kind_titles(strings(&kinds.iter().map(|k| kind_title(k)).collect::<Vec<_>>()));
     l.set_kinds(strings(&kinds));
-    let slots: Vec<LockSlot> = v["slots"]
-        .as_array()
+    // (in the core's order, the recovery phrase last: it is the way out when the others are lost)
+    let mut listed: Vec<&Value> = v["slots"].as_array().into_iter().flatten().collect();
+    listed.sort_by_key(|s| s["kind"] == json!("recovery"));
+    let slots: Vec<LockSlot> = listed
         .into_iter()
-        .flatten()
         .map(|s| {
             let kind = s["kind"].as_str().unwrap_or("");
             let label = s["label"].as_str().unwrap_or("");
@@ -406,27 +440,45 @@ pub fn show(app: &App, v: &Value) {
                 desc: desc.into(),
                 admin: s["admin"] == json!(true),
                 removable: kind != "recovery",
+                movable: kind != "recovery",
             }
         })
         .collect();
-    // the ways a form offers: each one that is typed or touched, named as the user named it
-    // (by kind, the recovery phrase last: it is the way out when the others are lost; the first is shown first)
-    let order = ["password", "pin", "keyfile", "hello", "fido2", "yubikey", "passkey", "recovery"];
-    let mut offered: Vec<&LockSlot> = slots.iter().filter(|s| order.contains(&s.kind.as_str())).collect();
-    offered.sort_by_key(|s| order.iter().position(|k| *k == s.kind.as_str()));
-    let ways: Vec<LockWay> = offered
-        .into_iter()
+    // the ways a form offers: each one that is typed or touched, named as the user named it, in the list's order
+    // (the first is shown first)
+    let asked = ["password", "pin", "keyfile", "hello", "fido2", "yubikey", "passkey", "recovery"];
+    let mut ways: Vec<LockWay> = slots
+        .iter()
+        .filter(|s| asked.contains(&s.kind.as_str()))
         .map(|s| {
             let kind = kind_title(&s.kind);
-            if s.label.is_empty() {
-                LockWay { kind: s.kind.clone(), title: kind.into(), sub: SharedString::new() }
-            } else {
-                LockWay { kind: s.kind.clone(), title: s.label.clone(), sub: kind.into() }
-            }
+            let (title, sub) =
+                if s.label.is_empty() { (kind.into(), SharedString::new()) } else { (s.label.clone(), kind.into()) };
+            LockWay { id: s.id.clone(), kind: s.kind.clone(), title, sub }
         })
         .collect();
+    // the tray's way: chosen in the settings (else the first)
+    let tray_slot = v["policy"]["tray_slot"].as_str().unwrap_or("");
+    let tray_at = ways.iter().position(|w| w.id == tray_slot);
+    let mut tray_names = vec![tr("The first in the list")];
+    tray_names.extend(ways.iter().filter(|w| w.kind != "recovery").map(|w| w.title.to_string()));
+    l.set_tray_way_names(strings(&tray_names));
+    let tray_ids: Vec<String> = ways.iter().filter(|w| w.kind != "recovery").map(|w| w.id.to_string()).collect();
+    l.set_tray_way_index(tray_ids.iter().position(|i| i == tray_slot).map_or(0, |i| i as i32 + 1));
+    TRAY_IDS.with(|t| *t.borrow_mut() = tray_ids);
+    if H::TRAY
+        && let Some(i) = tray_at
+    {
+        let w = ways.remove(i);
+        ways.insert(0, w);
+    }
     l.set_ways(ModelRc::new(VecModel::from(ways)));
     l.set_has_os(slots.iter().any(|s| s.kind == "os"));
+    l.set_movable_count(slots.iter().filter(|s| s.movable).count() as i32);
+    // (locked, or a way too few to order: the order mode ends)
+    if b(locked_key) || slots.iter().filter(|s| s.movable).count() < 2 {
+        l.set_order_mode(false);
+    }
     l.set_slots(ModelRc::new(VecModel::from(slots)));
     let p = &v["policy"];
     let pos = |list: &[u32], x: &Value, d: usize| {
@@ -447,7 +499,7 @@ pub fn show(app: &App, v: &Value) {
     if !b("enabled") {
         l.set_otp_open(false);
     }
-    if !b("locked") && !l.get_confirm_open() {
+    if !b(locked_key) && !l.get_confirm_open() {
         // (open again: no refusal left on the screens)
         if l.get_wait() == 0 && !l.get_phrase_open() && !l.get_admin_open() {
             l.set_error(SharedString::new());
@@ -467,8 +519,8 @@ pub fn show(app: &App, v: &Value) {
 }
 
 /// the seconds before the next try, counted down on the screen
-fn set_wait(app: &App, secs: i64) {
-    let l = app.global::<AppLock>();
+fn set_wait<H: LockHost>(app: &H, secs: i64) {
+    let l = app.lock();
     l.set_wait(secs.max(0) as i32);
     if secs <= 0 {
         WAIT_TIMER.with(|t| t.stop());
@@ -478,7 +530,7 @@ fn set_wait(app: &App, secs: i64) {
     WAIT_TIMER.with(|t| {
         t.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(1), move || {
             let Some(app) = weak.upgrade() else { return };
-            let l = app.global::<AppLock>();
+            let l = app.lock();
             let left = l.get_wait() - 1;
             l.set_wait(left.max(0));
             if left <= 0 {
@@ -492,8 +544,8 @@ fn set_wait(app: &App, secs: i64) {
 }
 
 /// the other lock events: a confirmation asked, a refusal, the phrase to show
-pub fn event(app: &App, v: &Value) {
-    let l = app.global::<AppLock>();
+pub fn event<H: LockHost>(app: &H, v: &Value) {
+    let l = app.lock();
     match v["ev"].as_str().unwrap_or("") {
         "lock" => {
             // (the code step is over once it opened, or the lock changed under it)
@@ -601,14 +653,14 @@ type Asked = Result<proxydock_core::seckey::Zeroizing<String>, &'static str>;
 
 /// Ask Windows Hello or a key (on a thread: they block while waiting for the user), then send `make(its text)` to
 /// the core; a refusal is shown in the window
-fn with_device(
-    app: &App,
+fn with_device<H: LockHost>(
+    app: &H,
     send: impl Fn(Value) + Send + 'static,
     waiting: String,
     ask: impl FnOnce() -> Asked + Send + 'static,
     make: impl FnOnce(String) -> Value + Send + 'static,
 ) {
-    let l = app.global::<AppLock>();
+    let l = app.lock();
     l.set_busy(true);
     l.set_busy_text(waiting.into());
     l.set_error(SharedString::new());
@@ -622,7 +674,7 @@ fn with_device(
             Err(c) => Some(c),
         };
         let _ = weak.upgrade_in_event_loop(move |app| {
-            let l = app.global::<AppLock>();
+            let l = app.lock();
             l.set_busy(false);
             if let Some(c) = code {
                 l.set_error(error_text(c, 0, None).into());
@@ -653,7 +705,13 @@ fn challenge() -> Vec<u8> {
 }
 
 /// what a lock form sends: Windows Hello and the security keys are asked first (a new FIDO2 key is registered)
-fn submit(app: &App, send: &(impl Fn(Value) + Clone + Send + 'static), cmd: &'static str, kind: &str, text: &str) {
+fn submit<H: LockHost>(
+    app: &H,
+    send: &(impl Fn(Value) + Clone + Send + 'static),
+    cmd: &'static str,
+    kind: &str,
+    text: &str,
+) {
     let hwnd = crate::owner_hwnd(app) as isize;
     let make = move |kind: &'static str| move |t: String| json!({"cmd": cmd, "kind": kind, "text": t});
     match kind {
@@ -717,12 +775,53 @@ fn submit(app: &App, send: &(impl Fn(Value) + Clone + Send + 'static), cmd: &'st
     }
 }
 
+/// A key file to unlock with, picked in a dialog (busy meanwhile: the tray's panel stays open)
+fn keyfile_choose<H: LockHost>(app: &H) {
+    let owner = owner_hwnd(app);
+    let weak = app.as_weak();
+    let filter = tr("Key files (*.key);;All files (*)");
+    app.lock().set_busy(true);
+    app.lock().set_busy_text(SharedString::new());
+    std::thread::spawn(move || {
+        let p = proxydock::filedlg::open(owner, &tr("Key file"), &filter);
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            let l = app.lock();
+            l.set_busy(false);
+            if let Some(p) = p {
+                l.set_keyfile_path(p.display().to_string().into());
+                l.set_error(SharedString::new());
+            }
+        });
+    });
+}
+
+/// The tray's panel: its own unlock (a way, then the second step's code when it is asked)
+pub fn panel_callbacks(p: &Panel, send: impl Fn(Value) + Clone + Send + 'static) {
+    let l = p.lock();
+    let s = send.clone();
+    let weak = p.as_weak();
+    l.on_unlock(move |kind, text| {
+        if let Some(p) = weak.upgrade() {
+            submit(&p, &s, "lock_unlock", &kind, &text);
+        }
+    });
+    let weak = p.as_weak();
+    l.on_keyfile_choose(move || {
+        if let Some(p) = weak.upgrade() {
+            keyfile_choose(&p);
+        }
+    });
+    let s = send.clone();
+    l.on_otp_submit(move |code| s(json!({"cmd": "lock_otp", "text": code.as_str()})));
+    l.on_confirm_cancel(move || send(json!({"cmd": "lock_cancel"})));
+}
+
 /// the name typed for the way being added, taken when it is sent (the add may finish on another thread)
 static ADD_LABEL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 /// keep the name typed for a new way for the `lock_add` that follows, and empty the field
 fn take_label(app: &App) {
-    let l = app.global::<AppLock>();
+    let l = app.lock();
     if let Ok(mut label) = ADD_LABEL.lock() {
         *label = l.get_add_label().trim().to_string();
     }
@@ -737,7 +836,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
         }
         send(v)
     };
-    let l = app.global::<AppLock>();
+    let l = app.lock();
     // (whether Windows Hello is set up: asked once, it takes a moment)
     let weak = app.as_weak();
     std::thread::spawn(move || {
@@ -754,7 +853,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     l.on_unlock(move |kind, text| {
         let Some(app) = weak.upgrade() else { return };
         // (a confirmation closes when the core answers with the lock open; a refusal reopens it)
-        app.global::<AppLock>().set_confirm_open(false);
+        app.lock().set_confirm_open(false);
         submit(&app, &s, "lock_unlock", &kind, &text);
     });
     let s = send.clone();
@@ -781,7 +880,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     let weak = app.as_weak();
     l.on_pause_start(move || {
         let Some(app) = weak.upgrade() else { return };
-        let minutes = if app.global::<AppLock>().get_pause_mode() == 0 { 0 } else { pause_minutes() };
+        let minutes = if app.lock().get_pause_mode() == 0 { 0 } else { pause_minutes() };
         s(json!({"cmd": "lock_pause", "minutes": minutes}));
     });
     let s = send.clone();
@@ -791,7 +890,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     l.on_setup(move |kind, text, repeat, words| {
         let Some(app) = weak.upgrade() else { return };
         if text != repeat {
-            app.global::<AppLock>().set_error(error_text("mismatch", 0, None).into());
+            app.lock().set_error(error_text("mismatch", 0, None).into());
             return;
         }
         let kind = if kind == 1 { "pin" } else { "password" };
@@ -826,18 +925,9 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     });
     let weak = app.as_weak();
     l.on_keyfile_choose(move || {
-        let Some(app) = weak.upgrade() else { return };
-        let owner = owner_hwnd(&app);
-        let weak = app.as_weak();
-        let filter = tr("Key files (*.key);;All files (*)");
-        std::thread::spawn(move || {
-            let Some(p) = proxydock::filedlg::open(owner, &tr("Key file"), &filter) else { return };
-            let _ = weak.upgrade_in_event_loop(move |app| {
-                let l = app.global::<AppLock>();
-                l.set_keyfile_path(p.display().to_string().into());
-                l.set_error(SharedString::new());
-            });
-        });
+        if let Some(app) = weak.upgrade() {
+            keyfile_choose(&app);
+        }
     });
     let s = send.clone();
     l.on_net_look(move || s(json!({"cmd": "lock_net_look"})));
@@ -845,7 +935,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     let weak = app.as_weak();
     l.on_tang_look(move || {
         let Some(app) = weak.upgrade() else { return };
-        let l = app.global::<AppLock>();
+        let l = app.lock();
         let Some(url) = proxydock_core::tang::clean_url(l.get_tang_url().as_str()) else {
             l.set_error(error_text("tang_url", 0, None).into());
             return;
@@ -857,7 +947,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
         std::thread::spawn(move || {
             let got = proxydock_core::tang::advertise(&url);
             let _ = weak.upgrade_in_event_loop(move |app| {
-                let l = app.global::<AppLock>();
+                let l = app.lock();
                 l.set_busy(false);
                 match got {
                     Ok(adv) => {
@@ -874,7 +964,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     l.on_tang_add(move || {
         let Some(app) = weak.upgrade() else { return };
         take_label(&app);
-        let l = app.global::<AppLock>();
+        let l = app.lock();
         let Some(url) = proxydock_core::tang::clean_url(l.get_tang_url().as_str()) else {
             l.set_error(error_text("tang_url", 0, None).into());
             return;
@@ -897,7 +987,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     l.on_net_add(move || {
         let Some(app) = weak.upgrade() else { return };
         take_label(&app);
-        let l = app.global::<AppLock>();
+        let l = app.lock();
         let rules = json!({
             "gateway_mac": l.get_net_mac().as_str(),
             "ip_range": l.get_net_range().as_str(),
@@ -908,6 +998,23 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     });
     let s = send.clone();
     l.on_remove(move |id| s(json!({"cmd": "lock_remove", "id": id.as_str()})));
+    // a way moved in the list (dragged, or the arrows): the new order of every way
+    let s = send.clone();
+    let weak = app.as_weak();
+    l.on_move_way(move |from, to| {
+        let Some(app) = weak.upgrade() else { return };
+        let l = app.lock();
+        let mut ids: Vec<(SharedString, bool)> = l.get_slots().iter().map(|s| (s.id, s.movable)).collect();
+        let movable = ids.iter().filter(|s| s.1).count() as i32;
+        let (from, to) = (from, to.clamp(0, (movable - 1).max(0)));
+        if from == to || from < 0 || from >= movable {
+            return;
+        }
+        let w = ids.remove(from as usize);
+        ids.insert(to as usize, w);
+        let ids: Vec<&str> = ids.iter().map(|s| s.0.as_str()).collect();
+        s(json!({"cmd": "lock_order", "ids": ids}));
+    });
     let s = send.clone();
     l.on_rename(move |id, label| s(json!({"cmd": "lock_rename", "id": id.as_str(), "label": label.trim()})));
     let s = send.clone();
@@ -919,7 +1026,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     let weak = app.as_weak();
     l.on_set_policy(move || {
         let Some(app) = weak.upgrade() else { return };
-        let l = app.global::<AppLock>();
+        let l = app.lock();
         let at = |list: &[u32], i: i32| list.get(i.max(0) as usize).copied().unwrap_or(0);
         let policy = json!({
             "lock_on_open": l.get_lock_on_open(),
@@ -930,6 +1037,10 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
             "autostart": if l.get_autostart_index() == 1 { "os" } else { "prompt" },
             // (only when it is asked: on and off have their own commands)
             "otp": if !l.get_otp_on() { "" } else if l.get_otp_when() == 1 { "change" } else { "unlock" },
+            "tray_slot": TRAY_IDS.with(|t| {
+                let i = l.get_tray_way_index();
+                if i <= 0 { String::new() } else { t.borrow().get(i as usize - 1).cloned().unwrap_or_default() }
+            }),
         });
         // (shown as the core has it until it is saved: a refusal or a confirmation puts it back)
         STATE.with(|st| {
@@ -945,7 +1056,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     l.on_set_admin(move |on, text| {
         let Some(app) = weak.upgrade() else { return };
         if on && text.is_empty() {
-            app.global::<AppLock>().set_error(error_text("mismatch", 0, None).into());
+            app.lock().set_error(error_text("mismatch", 0, None).into());
             return;
         }
         s(json!({"cmd": "lock_admin", "on": on, "kind": "password", "text": text.as_str()}));
@@ -959,7 +1070,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     let weak = app.as_weak();
     l.on_phrase_check(move |a, b| {
         let Some(app) = weak.upgrade() else { return };
-        let l = app.global::<AppLock>();
+        let l = app.lock();
         let ok = PHRASE.with(|p| {
             let p = p.borrow();
             let same = |typed: &str, i: usize| p.0.get(i).is_some_and(|w| w.eq_ignore_ascii_case(typed.trim()));
@@ -991,7 +1102,7 @@ pub fn callbacks(app: &App, send: impl Fn(Value) + Clone + Send + 'static) {
     let weak = app.as_weak();
     l.on_otp_copy(move || {
         let Some(app) = weak.upgrade() else { return };
-        let key: String = app.global::<AppLock>().get_otp_secret().chars().filter(|c| *c != ' ').collect();
+        let key: String = app.lock().get_otp_secret().chars().filter(|c| *c != ' ').collect();
         if set_clipboard_text(&key) {
             show_toast(&app, &tr("Copied to the clipboard"), false, 3.0);
         }

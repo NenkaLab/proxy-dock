@@ -2429,6 +2429,98 @@ fn app_lock_pause() {
 }
 
 #[test]
+fn app_lock_tray_opens_alone() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-tray-lock-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({
+        "version": 3,
+        "global": {"language": "en", "singbox_path": home.join("missing.exe").display().to_string()},
+        "graph": {"inbounds": [], "outbounds": [{"id": "d", "name": "Direct", "outbound": {"type": "direct"}}]},
+    });
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
+    let policy = json!({"lock_on_open": false, "idle_minutes": 0, "lock_on_os_lock": false, "grace_minutes": 0,
+        "wipe_after": 0, "autostart": "prompt"});
+    let setup =
+        json!({"cmd": "lock_setup", "kind": "password", "text": "correct horse", "words": 12, "policy": policy});
+    ipc::send(&mut w, &setup).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_phrase").is_some());
+    let pw = json!({"cmd": "lock_unlock", "kind": "password", "text": "correct horse"});
+    // every change confirmed (no grace)
+    let mut change = |cmd: Value, done: &dyn Fn(&Value) -> bool| {
+        ipc::send(&mut w, &cmd).unwrap();
+        assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some(), "{cmd}");
+        ipc::send(&mut w, &pw).unwrap();
+        expect(&rx, 5, |v| v["ev"] == "lock" && done(&v["lock"])).unwrap_or_else(|| panic!("{cmd}"))
+    };
+
+    // a PIN, moved to the top; the tray offers the password first
+    let added = change(json!({"cmd": "lock_add", "kind": "pin", "text": "123456", "label": "Tray"}), &|l| {
+        l["slots"].as_array().unwrap().iter().any(|s| s["kind"] == "pin")
+    });
+    let slots = added["lock"]["slots"].as_array().unwrap().clone();
+    let pin = slots.iter().find(|s| s["kind"] == "pin").unwrap()["id"].clone();
+    let password = slots.iter().find(|s| s["kind"] == "password").unwrap()["id"].clone();
+    let moved = change(json!({"cmd": "lock_order", "ids": [pin]}), &|l| l["slots"][0]["kind"] == "pin");
+    assert_eq!(moved["lock"]["slots"].as_array().unwrap().len(), slots.len());
+    let mut p2 = policy.clone();
+    p2["tray_slot"] = password.clone();
+    let set = change(json!({"cmd": "lock_policy", "policy": p2}), &|l| l["policy"]["tray_slot"] != json!(null));
+    assert_eq!(set["lock"]["policy"]["tray_slot"], password);
+
+    // locked: the window and the tray
+    ipc::send(&mut w, &json!({"cmd": "lock_now"})).unwrap();
+    assert!(
+        expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == true && v["lock"]["tray_locked"] == true)
+            .is_some()
+    );
+    // the tray's panel: locked, and only its unlock gets through
+    let mut s = TcpStream::connect(("127.0.0.1", h.port)).unwrap();
+    ipc::send(&mut s, &json!({"cmd": "hello", "token": h.token, "panel": true})).unwrap();
+    let (tx, prx) = channel();
+    let r = s.try_clone().unwrap();
+    std::thread::spawn(move || {
+        for v in ipc::messages(r) {
+            if tx.send(v).is_err() {
+                break;
+            }
+        }
+    });
+    let hello = expect(&prx, 5, |v| v["ev"] == "hello").expect("panel hello");
+    assert_eq!(hello["state"]["locked"], true);
+    assert_eq!(hello["lock"]["tray_locked"], true);
+    ipc::send(&mut s, &json!({"cmd": "lock_pause", "minutes": 0})).unwrap();
+    assert!(expect(&prx, 1, |v| v["ev"] == "lock_confirm").is_none(), "the panel may not pause");
+    ipc::send(&mut s, &json!({"cmd": "lock_unlock", "kind": "pin", "text": "000000"})).unwrap();
+    assert!(expect(&prx, 5, |v| v["ev"] == "lock_error" && v["code"] == "wrong").is_some());
+    ipc::send(&mut s, &json!({"cmd": "lock_unlock", "kind": "pin", "text": "123456"})).unwrap();
+    assert!(expect(&prx, 5, |v| v["ev"] == "panel" && v["state"]["locked"] == false).is_some());
+    // the window still asks
+    let l = expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["tray_locked"] == false).expect("tray open");
+    assert_eq!(l["lock"]["locked"], true);
+    ipc::send(&mut w, &json!({"cmd": "rename", "id": "d", "name": "No"})).unwrap();
+    assert!(expect(&rx, 2, |v| v["ev"] == "graph").is_none(), "the window worked while locked");
+
+    // locked again: both; the window's unlock opens the tray too
+    ipc::send(&mut w, &json!({"cmd": "lock_now"})).unwrap();
+    assert!(expect(&prx, 5, |v| v["ev"] == "panel" && v["state"]["locked"] == true).is_some());
+    ipc::send(&mut w, &pw).unwrap();
+    assert!(
+        expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == false && v["lock"]["tray_locked"] == false)
+            .is_some()
+    );
+    h.quit(Duration::from_secs(10));
+    proxydock_core::lock::set_open(None);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
 fn app_lock_locks_confirms_and_opens() {
     let _serial = serial();
     let home = std::env::temp_dir().join(format!("proxydock-lock-{}", std::process::id()));

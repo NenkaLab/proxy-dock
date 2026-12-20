@@ -2212,7 +2212,6 @@
  "ProxyDock is locked: unlock it to start the cards": "ProxyDock está bloqueado: desbloquéalo para iniciar las tarjetas",
  "The app lock's settings were changed outside ProxyDock: they were set back": "La configuración del bloqueo se cambió fuera de ProxyDock: se restableció",
  "ProxyDock locked ({why})": "ProxyDock bloqueado ({why})",
- "ProxyDock is locked: open it to unlock": "ProxyDock está bloqueado: ábrelo para desbloquearlo",
  "ProxyDock is locked: unlock it in the window first": "ProxyDock está bloqueado: primero desbloquéalo en la ventana",
  "the computer slept": "el equipo entró en suspensión",
  "the session was locked": "se bloqueó la sesión",
@@ -2341,5 +2340,15 @@
  "The update did not go through": "La actualización no se completó",
  "Install the usual way": "Instalar de la forma habitual",
  "ProxyDock restarts with the new version. Running proxies keep running.": "ProxyDock se reinicia con la nueva versión. Los proxies en marcha siguen funcionando.",
- "The new files could not be put in place ({e}). Nothing was changed.": "No se pudieron colocar los archivos nuevos ({e}). No se cambió nada."
+ "The new files could not be put in place ({e}). Nothing was changed.": "No se pudieron colocar los archivos nuevos ({e}). No se cambió nada.",
+ "The tray was unlocked (the window stays locked)": "La bandeja se desbloqueó (la ventana sigue bloqueada)",
+ "The order of the ways to unlock was changed": "Se cambió el orden de los métodos de desbloqueo",
+ "ProxyDock is locked: unlock it in the tray panel or the window": "ProxyDock está bloqueado: desbloquéalo en el panel de la bandeja o en la ventana",
+ "The first in the list": "La primera de la lista",
+ "Drag to change the order": "Arrastra para cambiar el orden",
+ "The first way is the one the lock screen shows first": "El primer método es el que muestra primero la pantalla de bloqueo",
+ "Tray unlock": "Desbloqueo en la bandeja",
+ "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "El método que el panel de la bandeja ofrece primero. Desbloquear ahí abre solo la bandeja (sus interruptores y grupos): la ventana sigue pidiéndolo. Desbloquear la ventana abre también la bandeja.",
+ "Unlocks the tray only: the window still asks": "Desbloquea solo la bandeja: la ventana sigue pidiéndolo",
+ "Change order": "Cambiar orden"
 }
