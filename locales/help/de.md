@@ -29,7 +29,7 @@ ProxyDock ist eine Desktop-App, die mehrere Proxys und Tunnel nebeneinander lauf
 
 ## Für den ganzen PC verwenden
 
-Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er läuft, ist er der Windows-Systemproxy. Die ursprüngliche Einstellung wird gesichert und beim Ausschalten, Beenden oder nach einem Absturz wiederhergestellt. Du kannst auch in der PC-Leiste der Listenseite **Vorheriges wiederherstellen** drücken. macOS (networksetup) und Linux (GNOME, KDE) funktionieren ebenfalls.
+Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er läuft, ist er der Windows-Systemproxy. Die ursprüngliche Einstellung wird gesichert und beim Ausschalten, Beenden oder nach einem Absturz wiederhergestellt. Wird ProxyDock zwangsweise beendet oder stürzt es ab, stellt ein kleiner Wächter sie sofort wieder her, ohne auf den nächsten Start zu warten; eine Proxy-Einstellung, die du inzwischen geändert hast, bleibt, wie sie ist. Du kannst auch in der PC-Leiste der Listenseite **Vorheriges wiederherstellen** drücken. macOS (networksetup) und Linux (GNOME, KDE) funktionieren ebenfalls.
 
 ## Auf Handys und anderen PCs verwenden
 

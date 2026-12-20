@@ -1628,3 +1628,147 @@ fn an_engine_a_crash_left_running_is_ended_at_the_next_start() {
     }
     assert!(TcpStream::connect(("127.0.0.1", port)).is_err(), "sing-box {} ended", d.pid);
 }
+
+/// an echo server that also counts the connections that reached it (a leak shows as a count above zero)
+fn counting_echo() -> (u16, Arc<std::sync::atomic::AtomicUsize>) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let h = hits.clone();
+    std::thread::spawn(move || {
+        for s in l.incoming().flatten() {
+            h.fetch_add(1, Ordering::SeqCst);
+            std::thread::spawn(move || {
+                let mut s = s;
+                let mut buf = [0u8; 4096];
+                while let Ok(n) = s.read(&mut buf) {
+                    if n == 0 || s.write_all(&[b"echo: ", &buf[..n]].concat()).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    (port, hits)
+}
+
+/// whether "hi" comes back as "echo: hi" over this connection
+fn echoes(s: &mut TcpStream) -> bool {
+    s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    let mut got = [0u8; 8];
+    s.write_all(b"hi").is_ok() && s.read_exact(&mut got).is_ok() && &got == b"echo: hi"
+}
+
+/// whether a new connection through the card reaches the echo server and comes back
+fn reaches(card: u16, dest: u16) -> bool {
+    socks5_noauth(card, dest).is_ok_and(|mut s| echoes(&mut s))
+}
+
+/// The kill switches refuse the traffic itself, not only show a state, and a dead exit never falls back to a way
+/// out that skips it: the destination counts every connection that reached it.
+#[test]
+fn kill_switches_refuse_connections_and_never_leak() {
+    use std::sync::atomic::Ordering;
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let glob = config::validate_global(&json!({}));
+
+    // 1. an IF switch used as a kill switch: off, everything goes to its Block exit; on, out directly
+    for on in [false, true] {
+        let (echo, hits) = counting_echo();
+        let dir = temp_dir(&format!("killif{on}"));
+        let port = free_port();
+        let p = card_graph(json!({
+            "inbounds": [{"id": "card1", "name": "s", "target": "k",
+                "inbound": {"type": "socks5", "host": "127.0.0.1", "port": port}}],
+            "routers": [{"id": "k", "name": "Kill", "style": "if", "switch": true, "switch_on": on,
+                "rules": [{"name": "then", "match": {}, "target": "out1"}], "default": "blk"}],
+            "outbounds": [{"id": "out1", "outbound": {"type": "direct"}}, {"id": "blk", "outbound": {"type": "block"}}],
+        }));
+        let (hooks, _log, _) = Log::hooks();
+        let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+        assert_eq!(reaches(port, echo), on, "switch on = {on}");
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(hits.load(Ordering::SeqCst) > 0, on, "switch on = {on}: connections that reached the site");
+        engine.stop();
+    }
+
+    // 2. ProxyDock's own switch at run time: off closes the open connections and refuses new ones; on again lets
+    //    them through; a card started while it is off refuses from the first connection
+    let (echo, hits) = counting_echo();
+    let dir = temp_dir("killapp");
+    let port = free_port();
+    let p = card(json!({"type": "socks5", "host": "127.0.0.1", "port": port}), json!({"type": "direct"}));
+    let (hooks, _log, _) = Log::hooks();
+    let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+    let mut open = socks5_noauth(port, echo).expect("connect while on");
+    assert!(echoes(&mut open));
+    engine.set_app_on(false).expect("switch off");
+    // (the close reaches the client a moment later)
+    let until = Instant::now() + Duration::from_secs(5);
+    let mut closed = false;
+    while !closed && Instant::now() < until {
+        closed = !echoes(&mut open);
+    }
+    assert!(closed, "a connection open before the switch went off still carries data");
+    let before = hits.load(Ordering::SeqCst);
+    for _ in 0..3 {
+        assert!(!reaches(port, echo), "a new connection got through while off");
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(hits.load(Ordering::SeqCst), before, "the site was reached while off");
+    engine.set_app_on(true).expect("switch on");
+    assert!(reaches(port, echo), "on again: connections go through");
+    engine.stop();
+
+    let (echo, hits) = counting_echo();
+    let dir = temp_dir("killappstart");
+    let port = free_port();
+    let p = card(json!({"type": "socks5", "host": "127.0.0.1", "port": port}), json!({"type": "direct"}));
+    let (hooks, _log, _) = Log::hooks();
+    let mut e = env(&dir);
+    e.app_on = false;
+    let mut engine = Engine::start(&p, &glob, &e, hooks).expect("start while off");
+    assert!(!reaches(port, echo), "a card started while off let a connection through");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+    engine.stop();
+
+    // 3. a dead exit (a proxy server that is not there): the connection fails, it does not go out directly; and
+    //    a failover group of dead exits does not either
+    let dead = [free_port(), free_port()];
+    let socks = |p: u16| json!({"type": "socks5", "host": "127.0.0.1", "port": p});
+    let graphs = [
+        ("single", json!({"outbounds": [{"id": "out1", "outbound": socks(dead[0])}]}), "out1"),
+        (
+            "failover",
+            json!({"outbounds": [
+                {"id": "a", "outbound": socks(dead[0])},
+                {"id": "b", "outbound": socks(dead[1])},
+                {"id": "g", "outbound": {"type": "group", "group_mode": "failover"}, "members": ["a", "b"]},
+            ]}),
+            "g",
+        ),
+    ];
+    for (name, outs, target) in graphs {
+        let (echo, hits) = counting_echo();
+        let dir = temp_dir(&format!("killdead{name}"));
+        let port = free_port();
+        let mut g = outs;
+        g["inbounds"] = json!([{"id": "card1", "name": "s", "target": target,
+            "inbound": {"type": "socks5", "host": "127.0.0.1", "port": port}}]);
+        let p = card_graph(g);
+        let (hooks, _log, _) = Log::hooks();
+        let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+        for _ in 0..3 {
+            assert!(!reaches(port, echo), "{name}: a dead exit let a connection through");
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(hits.load(Ordering::SeqCst), 0, "{name}: the site was reached past a dead exit");
+        engine.stop();
+    }
+}

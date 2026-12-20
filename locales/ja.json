@@ -2317,5 +2317,6 @@
  "Tray unlock": "トレイのロック解除",
  "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "トレイのパネルが最初に示す方法です。そこで解除するとトレイ（スイッチとグループ）だけが開き、ウィンドウは引き続きロックを求めます。ウィンドウで解除するとトレイも開きます。",
  "Unlocks the tray only: the window still asks": "トレイだけを開きます。ウィンドウは引き続きロックを求めます",
- "Change order": "順序を変更"
+ "Change order": "順序を変更",
+ "Could not watch the system proxy: {e}": "システムプロキシを見張れません: {e}"
 }

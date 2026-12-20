@@ -31,6 +31,7 @@ pub mod netinfo;
 pub mod netwatch;
 pub mod pac;
 pub mod paths;
+pub mod pcguard;
 pub mod platform;
 pub mod presence;
 pub mod probe;

@@ -2500,5 +2500,6 @@
  "Tray unlock": "Entsperren in der Taskleiste",
  "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "Die Methode, die das Taskleisten-Fenster zuerst anbietet. Dort entsperren öffnet nur die Taskleiste (Schalter und Gruppen): das Hauptfenster fragt weiterhin. Das Hauptfenster zu entsperren öffnet auch die Taskleiste.",
  "Unlocks the tray only: the window still asks": "Entsperrt nur die Taskleiste: das Fenster fragt weiterhin",
- "Change order": "Reihenfolge ändern"
+ "Change order": "Reihenfolge ändern",
+ "Could not watch the system proxy: {e}": "Der Systemproxy kann nicht überwacht werden: {e}"
 }

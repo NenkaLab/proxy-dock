@@ -2344,5 +2344,6 @@
  "Tray unlock": "系統匣解鎖",
  "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "系統匣面板最先提供的方式。在那裡解鎖只會開啟系統匣（開關與群組），視窗仍需解鎖。在視窗中解鎖也會同時開啟系統匣。",
  "Unlocks the tray only: the window still asks": "只解鎖系統匣：視窗仍需解鎖",
- "Change order": "變更順序"
+ "Change order": "變更順序",
+ "Could not watch the system proxy: {e}": "無法監視系統代理：{e}"
 }

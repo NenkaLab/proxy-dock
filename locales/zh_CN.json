@@ -2188,5 +2188,6 @@
  "Tray unlock": "托盘解锁",
  "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "托盘面板最先提供的方式。在那里解锁只会打开托盘（开关和分组），窗口仍需解锁。在窗口中解锁也会同时打开托盘。",
  "Unlocks the tray only: the window still asks": "只解锁托盘：窗口仍需解锁",
- "Change order": "更改顺序"
+ "Change order": "更改顺序",
+ "Could not watch the system proxy: {e}": "无法监视系统代理：{e}"
 }

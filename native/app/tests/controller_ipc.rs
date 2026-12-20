@@ -821,6 +821,61 @@ fn statistics_and_connection_test() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// The guard (the real app started with `--pc-guard`) puts the PC's own proxy back when the copy that set it ends
+/// without doing it: its pipe breaks. A copy that quit cleanly (the marker gone) is left alone.
+#[cfg(windows)]
+#[test]
+fn pc_guard_puts_the_proxy_back_when_its_copy_ends() {
+    use proxydock_core::{pcguard, platform};
+    let _serial = serial();
+    pcguard::set_exe(PathBuf::from(env!("CARGO_BIN_EXE_proxydock")));
+    let home = std::env::temp_dir().join(format!("proxydock-pcguard-ipc-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let marker = home.join(pcguard::FILE);
+    let values = |enable: u64, server: &str| {
+        let mut m = serde_json::Map::new();
+        m.insert("ProxyEnable".into(), json!(enable));
+        m.insert("ProxyServer".into(), json!(server));
+        m
+    };
+    let own = Value::Object(values(0, "old.example:3128"));
+    let wait_for = |server: &str| {
+        let until = Instant::now() + Duration::from_secs(10);
+        while platform::get_system_proxy().unwrap()["ProxyServer"] != json!(server) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        platform::get_system_proxy().unwrap()
+    };
+
+    // the copy ends without putting it back: the guard does
+    platform::set_system_proxy(&values(1, "127.0.0.1:18080")).unwrap();
+    pcguard::arm(&marker, std::process::id(), "127.0.0.1:18080", &own).unwrap();
+    let guard = pcguard::spawn(&marker).unwrap().expect("the guard starts");
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(platform::get_system_proxy().unwrap()["ProxyServer"], json!("127.0.0.1:18080"), "only once it ends");
+    drop(guard);
+    let now = wait_for("old.example:3128");
+    assert_eq!((now["ProxyEnable"].clone(), now["ProxyServer"].clone()), (json!(0), json!("old.example:3128")));
+    let until = Instant::now() + Duration::from_secs(5);
+    while marker.exists() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!marker.exists());
+
+    // a clean quit: put back by the copy itself (the marker gone), the guard ends and changes nothing
+    platform::set_system_proxy(&values(1, "127.0.0.1:18080")).unwrap();
+    pcguard::arm(&marker, std::process::id(), "127.0.0.1:18080", &own).unwrap();
+    let guard = pcguard::spawn(&marker).unwrap().expect("the guard starts");
+    pcguard::disarm(&marker);
+    platform::set_system_proxy(&values(1, "user.example:8080")).unwrap();
+    let started = Instant::now();
+    guard.finish(Duration::from_secs(5));
+    assert!(started.elapsed() < Duration::from_secs(4), "the guard ended when let go");
+    assert_eq!(platform::get_system_proxy().unwrap()["ProxyServer"], json!("user.example:8080"));
+
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 #[cfg(windows)]
 #[test]
 fn pc_block_and_start_at_login() {
@@ -854,6 +909,8 @@ fn pc_block_and_start_at_login() {
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
     proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    // (the guard runs as the real app)
+    proxydock_core::pcguard::set_exe(PathBuf::from(env!("CARGO_BIN_EXE_proxydock")));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -875,6 +932,11 @@ fn pc_block_and_start_at_login() {
     let pc = saved(&path)["graph"]["pc"].clone();
     assert_eq!((pc["applied"].clone(), pc["backup"]["ProxyServer"].clone()), (json!(true), json!("old.example:3128")));
     assert_eq!(h.pc_card().as_deref(), Some("web"));
+    // ... and watched: the marker names this process and the server set
+    let marker = home.join(proxydock_core::pcguard::FILE);
+    let m: Value = serde_json::from_str(&std::fs::read_to_string(&marker).expect("the guard's marker")).unwrap();
+    assert_eq!((m["pid"].as_u64(), m["server"].clone()), (Some(std::process::id() as u64), json!(server)));
+    assert_eq!(m["backup"]["ProxyServer"], json!("old.example:3128"));
 
     // the card stops: the PC's own settings come back
     ipc::send(&mut w, &json!({"cmd": "stop", "id": "h"})).unwrap();
@@ -888,6 +950,7 @@ fn pc_block_and_start_at_login() {
         std::thread::sleep(Duration::from_millis(50));
     }
     assert_eq!(saved(&path)["graph"]["pc"]["applied"], json!(false));
+    assert!(!marker.exists(), "put back: nothing left for the guard");
 
     // a SOCKS5 card cannot be the system proxy: said so
     ipc::send(&mut w, &json!({"cmd": "connect", "from": "pc", "out": 0, "to": "s", "in": 0})).unwrap();

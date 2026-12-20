@@ -2350,5 +2350,6 @@
  "Tray unlock": "Desbloqueo en la bandeja",
  "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "El método que el panel de la bandeja ofrece primero. Desbloquear ahí abre solo la bandeja (sus interruptores y grupos): la ventana sigue pidiéndolo. Desbloquear la ventana abre también la bandeja.",
  "Unlocks the tray only: the window still asks": "Desbloquea solo la bandeja: la ventana sigue pidiéndolo",
- "Change order": "Cambiar orden"
+ "Change order": "Cambiar orden",
+ "Could not watch the system proxy: {e}": "No se puede vigilar el proxy del sistema: {e}"
 }

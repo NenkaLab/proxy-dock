@@ -772,6 +772,10 @@ fn main() {
     if args.first().map(String::as_str) == Some(proxydock_core::bypass::helper::ARG) {
         std::process::exit(proxydock_core::bypass::helper::main(&args[1..]));
     }
+    // the guard that puts the system proxy back if the copy that set it ends without doing it
+    if args.first().map(String::as_str) == Some(proxydock_core::pcguard::ARG) {
+        std::process::exit(proxydock_core::pcguard::main(&args[1..]));
+    }
     if args.iter().any(|a| a == "--version") {
         // (a GUI program: the console it was started from, if any)
         #[cfg(windows)]
@@ -832,6 +836,9 @@ fn main() {
         (None, true) => Some(tr("Moved the previous version's startup entry to ProxyDock")),
         (None, false) => None,
     };
+    if let Ok(exe) = std::env::current_exe() {
+        proxydock_core::pcguard::set_exe(exe);
+    }
     // (a restart opens the window again unless it was started hidden)
     run_tray(
         if has("--hidden") {

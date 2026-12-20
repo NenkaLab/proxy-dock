@@ -2317,5 +2317,6 @@
  "Tray unlock": "Déverrouillage dans la zone de notification",
  "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "La méthode que le panneau de la zone de notification propose en premier. Y déverrouiller n'ouvre que la zone de notification (ses interrupteurs et groupes) : la fenêtre demande toujours. Déverrouiller la fenêtre ouvre aussi la zone de notification.",
  "Unlocks the tray only: the window still asks": "Déverrouille seulement la zone de notification : la fenêtre demande toujours",
- "Change order": "Modifier l'ordre"
+ "Change order": "Modifier l'ordre",
+ "Could not watch the system proxy: {e}": "Impossible de surveiller le proxy système : {e}"
 }

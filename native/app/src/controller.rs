@@ -369,6 +369,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         firewall: None,
         hotkey_error: String::new(),
         handing_off: false,
+        pc_guard: None,
         update_watch: None,
         hotkey_targets: vec![],
         bypass_reason: Some(String::new()),
@@ -507,6 +508,8 @@ struct Controller {
     hotkey_error: String,
     /// the running engines were handed over to the next copy (a restart): quitting leaves the system proxy set
     handing_off: bool,
+    /// the guard that puts the system proxy back if this copy ends without doing it (`proxydock_core::pcguard`)
+    pc_guard: Option<proxydock_core::pcguard::Guard>,
     /// until when to look for the updater's report (it writes it once this copy is up)
     update_watch: Option<std::time::Instant>,
     /// the IF switch and group names Settings > Hotkeys was last sent
@@ -2097,6 +2100,7 @@ impl Controller {
         match result {
             Ok(msg) => {
                 self.app_log(Level::Setting, &msg);
+                self.pc_guard_arm();
                 true
             }
             Err(e) => {
@@ -2106,8 +2110,37 @@ impl Controller {
         }
     }
 
+    /// where the PC block's guard marker lives (next to the settings)
+    fn pc_marker(&self) -> PathBuf {
+        self.config_path.with_file_name(proxydock_core::pcguard::FILE)
+    }
+
+    /// While the system proxy is ours: the marker says so (with the PC's own values) and a guard watches this copy,
+    /// to put them back if it ends without doing it (killed, a crash).
+    fn pc_guard_arm(&mut self) {
+        use proxydock_core::pcguard;
+        let pc = &self.graph["pc"];
+        if pc["applied"] != json!(true) {
+            return;
+        }
+        let server = pc["server"].as_str().unwrap_or("").to_string();
+        if let Err(e) = pcguard::arm(&self.pc_marker(), std::process::id(), &server, &pc["backup"]) {
+            self.app_log(Level::Warn, &tr("Could not watch the system proxy: {e}").replace("{e}", &e.to_string()));
+            return;
+        }
+        if self.pc_guard.is_none() {
+            match pcguard::spawn(&self.pc_marker()) {
+                Some(Ok(g)) => self.pc_guard = Some(g),
+                Some(Err(e)) => self
+                    .app_log(Level::Warn, &tr("Could not watch the system proxy: {e}").replace("{e}", &e.to_string())),
+                None => {}
+            }
+        }
+    }
+
     /// the PC's settings from before ProxyDock changed them (Python `_pc_restore_backup`)
     fn pc_restore_backup(&mut self) {
+        proxydock_core::pcguard::disarm(&self.pc_marker());
         let backup = self.graph["pc"]["backup"].clone();
         if let Value::Object(b) = &backup
             && let Err(e) = proxydock_core::platform::set_system_proxy(b)
@@ -2791,9 +2824,21 @@ impl Controller {
                 self.can_save = true;
             }
         }
-        if self.graph["pc"]["applied"] == json!(true) && !proxydock_core::handoff::pc_kept() {
-            // left applied by a crash: the PC's own settings come back first (Python `_pc_restore_backup`)
-            self.pc_restore_backup();
+        if self.graph["pc"]["applied"] == json!(true) {
+            use proxydock_core::pcguard;
+            let server = self.graph["pc"]["server"].as_str().unwrap_or("").to_string();
+            if proxydock_core::handoff::pc_kept() {
+                // a restart: the system proxy stays ours, watched by this copy now
+                self.pc_guard_arm();
+            } else if self.pc_marker().exists() || pcguard::still_ours(&server) {
+                // left applied by a crash: the PC's own settings come back first (Python `_pc_restore_backup`)
+                self.pc_restore_backup();
+            } else {
+                // put back by the guard already, or changed by someone since: left as it is
+                let pc = self.graph.get_mut("pc").unwrap();
+                pc["applied"] = json!(false);
+                pc["server"] = json!("");
+            }
         }
         self.rebuild();
         self.undo_base = self.snapshot();
@@ -4310,6 +4355,13 @@ impl Controller {
                         self.pc_restore_backup();
                         self.app_log(Level::Setting, &tr("System proxy restored to the previous settings"));
                         self.save();
+                    }
+                    // (handed over: the next copy writes the marker again and starts its own guard)
+                    if self.handing_off {
+                        proxydock_core::pcguard::disarm(&self.pc_marker());
+                    }
+                    if let Some(g) = self.pc_guard.take() {
+                        g.finish(Duration::from_secs(2));
                     }
                     crate::ctl::unpublish(&self.config_path, &self.token);
                     // (the app lock's keys go with it)

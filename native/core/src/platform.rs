@@ -35,6 +35,15 @@ pub fn set_test_keys(run: &str, inet: &str) {
     *KEYS.write().unwrap() = Some((run.into(), inet.into()));
 }
 
+/// the test keys in use, if any (a guard process is given the same ones: `crate::pcguard`)
+pub fn test_keys() -> Option<(String, String)> {
+    KEYS.read().unwrap().clone()
+}
+
+/// Tests of this crate that point the keys somewhere take turns (the keys are process-wide).
+#[cfg(test)]
+pub(crate) static TEST_KEYS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(windows)]
 fn run_key() -> String {
     KEYS.read().unwrap().as_ref().map_or(RUN_KEY.into(), |k| k.0.clone())
@@ -869,6 +878,7 @@ mod tests {
 
     #[test]
     fn startup_and_system_proxy_on_test_keys() {
+        let _turn = TEST_KEYS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let base = format!(r"Software\ProxyDockTest\{}", std::process::id());
         set_test_keys(&format!(r"{base}\Run"), &format!(r"{base}\Inet"));
         let exe = Path::new(r"C:\Apps\Proxy Dock\proxydock.exe");

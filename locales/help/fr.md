@@ -29,7 +29,7 @@ ProxyDock est une application de bureau qui fait tourner plusieurs proxys et tun
 
 ## L'utiliser pour tout le PC
 
-Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'elle tourne, elle devient le proxy système de Windows. Le réglage d'origine est sauvegardé puis rétabli quand vous l'éteignez, quittez ou après un plantage. Vous pouvez aussi appuyer sur **Rétablir le précédent** dans la barre PC de la page de liste. macOS (networksetup) et Linux (GNOME, KDE) fonctionnent aussi.
+Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'elle tourne, elle devient le proxy système de Windows. Le réglage d'origine est sauvegardé puis rétabli quand vous l'éteignez, quittez ou après un plantage. Si ProxyDock est tué ou plante, un petit gardien le rétablit aussitôt, sans attendre le prochain démarrage ; un réglage de proxy que vous avez changé entre-temps est laissé tel quel. Vous pouvez aussi appuyer sur **Rétablir le précédent** dans la barre PC de la page de liste. macOS (networksetup) et Linux (GNOME, KDE) fonctionnent aussi.
 
 ## L'utiliser sur téléphones et autres PC
 

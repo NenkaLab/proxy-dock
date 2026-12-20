@@ -2377,5 +2377,6 @@
  "Tray unlock": "트레이 잠금 해제",
  "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "트레이 팝업에서 먼저 보여줄 방식이에요. 거기서 해제하면 트레이(스위치와 그룹)만 열리고 창은 계속 잠겨 있어요. 창에서 해제하면 트레이도 같이 열려요.",
  "Unlocks the tray only: the window still asks": "트레이만 열려요. 창은 계속 잠겨 있어요",
- "Change order": "순서 변경"
+ "Change order": "순서 변경",
+ "Could not watch the system proxy: {e}": "시스템 프록시를 감시할 수 없어요: {e}"
 }
