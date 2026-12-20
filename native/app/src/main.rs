@@ -279,35 +279,45 @@ fn restart(ui_only: bool) {
     let Ok(exe) = std::env::current_exe() else { return };
     let mut args = restart_args(std::env::args().skip(1).collect());
     // the running cards' engines handed over to the new copy (they keep running through the restart)
-    let package = if cfg!(windows) { CORE.get().and_then(|c| c.handoff(Duration::from_secs(15))) } else { None };
+    let package = CORE.get().and_then(|c| c.handoff(Duration::from_secs(15)));
     if let Some(p) = &package {
         args.push("--adopt".into());
         args.push(p.display().to_string());
     }
-    let mut cmd = std::process::Command::new(exe);
-    cmd.args(&args);
-    #[cfg(windows)]
+    // Linux / macOS: this process becomes the new copy once it has shut down (`quit`): the engines stay its
+    // children, their pipes open (`proxydock_core::handoff`)
+    #[cfg(unix)]
     {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0000_0008 | 0x0000_0200); // detached, its own group
+        let _ = EXEC_AFTER_QUIT.set((exe, args));
+        quit();
     }
-    match cmd.spawn() {
-        Ok(_) => {
-            // (the new copy deletes the package once it holds the engines; if it does not, they end with this one)
-            if let Some(p) = &package
-                && !proxydock_core::handoff::wait_taken(p, Duration::from_secs(15))
-                && let Some(core) = CORE.get()
-            {
-                core.warn(&tr("The new copy did not take over the running proxies"));
-            }
-            quit()
+    #[cfg(not(unix))]
+    {
+        let mut cmd = std::process::Command::new(exe);
+        cmd.args(&args);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0000_0008 | 0x0000_0200); // detached, its own group
         }
-        Err(e) => {
-            if let Some(p) = &package {
-                let _ = std::fs::remove_file(p);
+        match cmd.spawn() {
+            Ok(_) => {
+                // (the new copy deletes the package once it holds the engines; if it does not, they end with this one)
+                if let Some(p) = &package
+                    && !proxydock_core::handoff::wait_taken(p, Duration::from_secs(15))
+                    && let Some(core) = CORE.get()
+                {
+                    core.warn(&tr("The new copy did not take over the running proxies"));
+                }
+                quit()
             }
-            if let Some(core) = CORE.get() {
-                core.warn(&tr("Restart failed: {e}").replace("{e}", &e.to_string()));
+            Err(e) => {
+                if let Some(p) = &package {
+                    let _ = std::fs::remove_file(p);
+                }
+                if let Some(core) = CORE.get() {
+                    core.warn(&tr("Restart failed: {e}").replace("{e}", &e.to_string()));
+                }
             }
         }
     }
@@ -320,6 +330,10 @@ fn restart_args(args: Vec<String>) -> Vec<String> {
     out
 }
 
+/// Linux / macOS: the program and arguments this process becomes once it has shut down (a restart)
+#[cfg(unix)]
+static EXEC_AFTER_QUIT: std::sync::OnceLock<(std::path::PathBuf, Vec<String>)> = std::sync::OnceLock::new();
+
 fn quit() {
     if let Some(mut c) = UI_CHILD.lock().unwrap().take() {
         let _ = c.kill();
@@ -331,6 +345,13 @@ fn quit() {
     }
     if let Some(core) = CORE.get() {
         core.quit(Duration::from_secs(10));
+    }
+    #[cfg(unix)]
+    if let Some((exe, args)) = EXEC_AFTER_QUIT.get() {
+        use std::os::unix::process::CommandExt;
+        // (only returns when it failed: the handed-over engines are then ended at the next start)
+        let e = std::process::Command::new(exe).args(args).exec();
+        eprintln!("ProxyDock: restart failed ({e})");
     }
     #[cfg(windows)]
     unsafe {

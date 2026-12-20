@@ -362,8 +362,10 @@ pub struct Engine {
     threads: Vec<std::thread::JoinHandle<()>>,
     /// the threads reading sing-box's pipes (stopped when the engine is handed over)
     readers: Vec<std::thread::JoinHandle<()>>,
-    /// copies of those pipes' handles, kept for a handover (Windows, sing-box started by this copy)
+    /// copies of those pipes' handles, kept for a handover (sing-box started by this copy or taken over)
     keep_pipes: Vec<std::fs::File>,
+    /// stops the readers (Linux / macOS; Windows cancels their reads)
+    reader_stop: Arc<AtomicBool>,
     /// the program it runs
     exe: PathBuf,
 }
@@ -405,6 +407,7 @@ pub fn job_handle() -> usize {
 }
 
 /// the job taken over from the copy that ran before a restart (before any engine starts here)
+#[cfg(windows)]
 pub(crate) fn set_job(handle: usize) {
     let _ = JOB.set(handle);
 }
@@ -640,10 +643,12 @@ impl Engine {
         let mut threads = vec![];
         let mut readers = vec![];
         let mut keep_pipes = vec![];
+        let mut reader_stop = Arc::new(AtomicBool::new(false));
         let (proc_, pipes) = if let Some(a) = adopted {
             line_rx = a.lines;
             keep_pipes = a.keep_pipes;
             readers = a.readers;
+            reader_stop = a.stop;
             (hooks.log)(Level::Info, &tr("Kept running through the restart"));
             (Proc::Adopted(a.process), a.pipes)
         } else if let Some(how) = &env.helper {
@@ -694,6 +699,22 @@ impl Engine {
             };
             #[cfg(windows)]
             attach_to_job(&child);
+            #[cfg(unix)]
+            {
+                // (std's pipes, read so that the reading can stop for a handover; and the pid written down, for
+                // the next start to end it should this copy crash)
+                use std::os::fd::OwnedFd;
+                let out: Vec<std::fs::File> = [
+                    child.stdout.take().map(|p| std::fs::File::from(OwnedFd::from(p))),
+                    child.stderr.take().map(|p| std::fs::File::from(OwnedFd::from(p))),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                own_pipes = out;
+                let exe = std::fs::canonicalize(&env.exe).unwrap_or(env.exe.clone());
+                let _ = write_private(&pid_path(&config_path), &format!("{}\n{}\n", child.id(), exe.display()));
+            }
             // (sing-box reads to the end: the pipe is closed when the text is in)
             if let Some(mut stdin) = child.stdin.take()
                 && let Err(e) = stdin.write_all(config_text.as_bytes())
@@ -703,19 +724,31 @@ impl Engine {
                 release_tun();
                 return Err(StartError::Other(e.to_string()));
             }
-            let streams: Vec<Box<dyn Read + Send>> = if own_pipes.is_empty() {
-                [
-                    child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
-                    child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
-                ]
-                .into_iter()
-                .flatten()
-                .collect()
-            } else {
+            #[cfg(unix)]
+            {
+                // (stoppable readers: a handover leaves what follows in the pipes for the next copy)
                 keep_pipes = own_pipes.iter().filter_map(|f| f.try_clone().ok()).collect();
-                own_pipes.into_iter().map(|f| Box::new(f) as Box<dyn Read + Send>).collect()
-            };
-            readers = read_streams(streams, &line_tx);
+                for f in own_pipes {
+                    let tx = line_tx.clone();
+                    readers.push(crate::handoff::pump(f, reader_stop.clone(), move |line| tx.send(line).is_ok()));
+                }
+            }
+            #[cfg(not(unix))]
+            {
+                let streams: Vec<Box<dyn Read + Send>> = if own_pipes.is_empty() {
+                    [
+                        child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
+                        child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .collect()
+                } else {
+                    keep_pipes = own_pipes.iter().filter_map(|f| f.try_clone().ok()).collect();
+                    own_pipes.into_iter().map(|f| Box::new(f) as Box<dyn Read + Send>).collect()
+                };
+                readers = read_streams(streams, &line_tx);
+            }
             let n = readers.len();
             (Proc::Local(child), n)
         };
@@ -772,6 +805,7 @@ impl Engine {
             threads,
             readers,
             keep_pipes,
+            reader_stop,
             exe: env.exe.clone(),
         };
         if let Err(e) = result {
@@ -924,9 +958,8 @@ impl Engine {
     /// sing-box keeps running, its handles left open for the next copy to copy. None (and nothing changed) when it
     /// cannot be: sing-box run by the helper or by std's pipes.
     pub fn detach(&mut self) -> Option<crate::handoff::Detached> {
-        #[cfg(windows)]
+        #[cfg(any(windows, unix))]
         {
-            use std::os::windows::io::{AsRawHandle, IntoRawHandle};
             if self.keep_pipes.len() != 2 {
                 return None;
             }
@@ -941,11 +974,15 @@ impl Engine {
                 c.pause();
                 c.probe()
             });
-            // stop the readers: a read waiting on a pipe is cancelled (again until each thread has ended, since
-            // one may be between two reads); what sing-box writes from now on waits in the pipe for the next copy
+            // stop the readers (Windows: a read waiting on a pipe is cancelled, again until each thread has ended,
+            // since one may be between two reads); what sing-box writes from now on waits in the pipe for the next
+            // copy
+            self.reader_stop.store(true, Ordering::SeqCst);
             let until = Instant::now() + Duration::from_secs(3);
             while self.readers.iter().any(|t| !t.is_finished()) && Instant::now() < until {
+                #[cfg(windows)]
                 for t in self.readers.iter().filter(|t| !t.is_finished()) {
+                    use std::os::windows::io::AsRawHandle;
                     unsafe { windows_sys::Win32::System::IO::CancelSynchronousIo(t.as_raw_handle() as _) };
                 }
                 std::thread::sleep(Duration::from_millis(5));
@@ -955,18 +992,21 @@ impl Engine {
                     let _ = t.join();
                 }
             }
-            // (the process handle and the pipes' copies stay open until this copy ends)
+            // (the process and the pipes' copies stay open until this copy ends; Linux / macOS: through the exec
+            // into the next copy, which is this process: sing-box stays its child)
             let process = match self.child.locked().take() {
                 Some(Proc::Local(c)) => {
-                    let h = c.as_raw_handle() as usize;
+                    #[cfg(windows)]
+                    let h = std::os::windows::io::AsRawHandle::as_raw_handle(&c) as usize;
+                    #[cfg(unix)]
+                    let h = c.id() as usize;
                     std::mem::forget(c);
                     h
                 }
                 Some(Proc::Adopted(p)) => p.into_raw(),
                 _ => unreachable!(),
             };
-            let pipes =
-                std::mem::take(&mut self.keep_pipes).into_iter().map(|f| f.into_raw_handle() as usize).collect();
+            let pipes = std::mem::take(&mut self.keep_pipes).into_iter().map(pass_on).collect();
             Some(crate::handoff::Detached {
                 id: self.shared.id.clone(),
                 pid,
@@ -980,7 +1020,7 @@ impl Engine {
                 backlog: None,
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, unix)))]
         None
     }
 
@@ -1004,6 +1044,95 @@ impl Engine {
             let _ = t.join();
         }
         let _ = std::fs::remove_file(&self.config_path);
+        #[cfg(unix)]
+        let _ = std::fs::remove_file(pid_path(&self.config_path));
+    }
+}
+
+/// a pipe's copy left open for the next copy: its raw value (Linux / macOS: kept open through exec)
+#[cfg(any(windows, unix))]
+fn pass_on(f: std::fs::File) -> usize {
+    #[cfg(windows)]
+    {
+        std::os::windows::io::IntoRawHandle::into_raw_handle(f) as usize
+    }
+    #[cfg(unix)]
+    {
+        let fd = std::os::fd::IntoRawFd::into_raw_fd(f);
+        unsafe { libc::fcntl(fd, libc::F_SETFD, 0) };
+        fd as usize
+    }
+}
+
+/// where a card's sing-box writes its pid (`<id>.pid` next to `<id>.json`; Linux / macOS)
+#[cfg(unix)]
+fn pid_path(config_path: &Path) -> PathBuf {
+    config_path.with_extension("pid")
+}
+
+/// Linux / macOS: end the engines a crash left running (nothing like Windows' job ends them with ProxyDock). Each
+/// started sing-box wrote `<id>.pid` (its pid and program); one still running that program and not taken over by
+/// this copy (`crate::handoff`) is ended. Returns how many were.
+#[cfg(unix)]
+pub fn end_leftovers(run_dir: &Path) -> usize {
+    let Ok(rd) = std::fs::read_dir(run_dir) else { return 0 };
+    let kept = crate::handoff::adopted_pids();
+    let mut n = 0;
+    for f in rd.flatten() {
+        let path = f.path();
+        if path.extension().is_none_or(|e| e != "pid") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let mut lines = text.lines();
+        let (Some(pid), Some(exe)) = (lines.next().and_then(|p| p.trim().parse::<i32>().ok()), lines.next()) else {
+            let _ = std::fs::remove_file(&path);
+            continue;
+        };
+        if kept.contains(&(pid as u32)) {
+            continue;
+        }
+        // (the pid may belong to another program by now: only our sing-box is ended)
+        if pid > 1 && runs(pid, Path::new(exe)) {
+            unsafe { libc::kill(pid, libc::SIGTERM) };
+            let until = Instant::now() + Duration::from_secs(3);
+            while Instant::now() < until && runs(pid, Path::new(exe)) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            if runs(pid, Path::new(exe)) {
+                unsafe { libc::kill(pid, libc::SIGKILL) };
+            }
+            n += 1;
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+    n
+}
+
+/// process `pid` runs the program `exe` (and is not a zombie)
+#[cfg(unix)]
+fn runs(pid: i32, exe: &Path) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let zombie = std::fs::read_to_string(format!("/proc/{pid}/stat"))
+            .ok()
+            .and_then(|s| s.rsplit_once(')').map(|(_, rest)| rest.trim_start().starts_with('Z')))
+            .unwrap_or(true);
+        let path = std::fs::read_link(format!("/proc/{pid}/exe")).unwrap_or_default();
+        // (a program replaced since shows as "<path> (deleted)")
+        let path = path.to_string_lossy();
+        !zombie && (path == exe.to_string_lossy() || path.strip_suffix(" (deleted)") == Some(&exe.to_string_lossy()))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let mut buf = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+        let n = unsafe { libc::proc_pidpath(pid, buf.as_mut_ptr() as *mut _, buf.len() as u32) };
+        n > 0 && Path::new(std::str::from_utf8(&buf[..n as usize]).unwrap_or("")) == exe
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = (pid, exe);
+        false
     }
 }
 

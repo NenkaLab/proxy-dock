@@ -1520,7 +1520,7 @@ fn server_cards_through_their_links() {
 /// A restart that keeps the card running (`handoff`): the engine is handed over and taken back (here within one
 /// process: the handles are copied out of itself), a connection open before it goes on after, the log lines come
 /// to the new engine, and its death is reported again. Settings that changed meanwhile: a new sing-box instead.
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 #[test]
 fn a_handed_over_engine_keeps_its_connections() {
     use proxydock_core::handoff;
@@ -1593,4 +1593,38 @@ fn a_handed_over_engine_keeps_its_connections() {
     s4.read_exact(&mut got).unwrap();
     fresh.stop();
     assert!(died.lock().unwrap().is_empty() && died2.lock().unwrap().is_empty(), "a handover is not a death");
+}
+
+/// Linux / macOS: a sing-box that a crashed copy left running (its pid file there, nobody holding it) is ended at the
+/// next start; a pid file of a process that is no longer sing-box goes without ending anything.
+#[cfg(unix)]
+#[test]
+fn an_engine_a_crash_left_running_is_ended_at_the_next_start() {
+    use proxydock_core::singbox::process::end_leftovers;
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let dir = temp_dir("leftover");
+    let port = free_port();
+    let p = card(json!({"type": "socks5", "host": "127.0.0.1", "port": port}), json!({"type": "direct"}));
+    let glob = config::validate_global(&json!({}));
+    let (hooks, _log, _) = Log::hooks();
+    let mut old = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+    // (as after a crash: the engine let go of, its process and pid file left)
+    let d = old.detach().expect("detach");
+    drop(old);
+    let pid_file = dir.join("card1.pid");
+    assert!(pid_file.exists(), "the pid is written when sing-box starts");
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_ok(), "still running");
+    // a pid file whose process runs another program
+    std::fs::write(dir.join("other.pid"), format!("{}\n/not/sing-box\n", std::process::id())).unwrap();
+    assert_eq!(end_leftovers(&dir), 1);
+    assert!(!pid_file.exists() && !dir.join("other.pid").exists());
+    let until = Instant::now() + Duration::from_secs(5);
+    while TcpStream::connect(("127.0.0.1", port)).is_ok() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_err(), "sing-box {} ended", d.pid);
 }

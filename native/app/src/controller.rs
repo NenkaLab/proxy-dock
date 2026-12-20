@@ -2578,8 +2578,12 @@ impl Controller {
                     c.args(&args).creation_flags(0x0800_0000); // CREATE_NO_WINDOW
                     c.status().map_err(|e| e.to_string())?.code().unwrap_or(1) as u32
                 };
+                // (Windows only: elsewhere an update installs the usual way)
                 #[cfg(not(windows))]
-                let code = 1u32;
+                let code = {
+                    let _ = &args;
+                    1u32
+                };
                 let rec = selfupdate::Record::load(&record);
                 match rec.and_then(|r| r.error) {
                     Some(e) => Err(e),
@@ -4650,7 +4654,7 @@ impl Controller {
 
     /// The running engines handed over to the next copy and the package written (`Handle::handoff`).
     fn hand_over(&mut self) -> Option<PathBuf> {
-        if !cfg!(windows) || !self.can_save {
+        if !cfg!(any(windows, unix)) || !self.can_save {
             return None;
         }
         let running = self.manager.running_ids();

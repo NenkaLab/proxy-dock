@@ -9,7 +9,13 @@
 //! would start are exactly the ones running (`Engine::start`); otherwise the old process ends and a new one starts.
 //!
 //! The job's handle is the safety net: whoever holds it last takes the engines with it when it ends, so nothing is
-//! left behind if either copy dies on the way. Windows only; elsewhere a restart stops and starts the cards.
+//! left behind if either copy dies on the way.
+//!
+//! Linux and macOS: the copy does not start another one but becomes it (exec, once it has shut down): the same
+//! process, so sing-box stays its child, and the pipes stay open (their close-on-exec flag cleared). The package
+//! carries the pipes' numbers; the new image checks that it is that process. Only the restart works this way (an
+//! update there is installed as before). Engines a crash left running are ended at the next start
+//! (`crate::singbox::process::end_leftovers`).
 
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -140,6 +146,8 @@ pub struct Adopted {
     /// copies of the pipes' handles and the threads reading them (for the next handover)
     pub keep_pipes: Vec<std::fs::File>,
     pub readers: Vec<std::thread::JoinHandle<()>>,
+    /// stops those threads (Linux / macOS: a handover)
+    pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[derive(Default)]
@@ -176,6 +184,11 @@ pub fn take_running() -> Vec<String> {
         }
         _ => vec![],
     }
+}
+
+/// the engines this copy took over and still holds (their processes are not left over from a crash)
+pub fn adopted_pids() -> Vec<u32> {
+    received().as_ref().map(|r| r.cards.values().map(|a| a.process.pid).collect()).unwrap_or_default()
 }
 
 /// the old copy left the system proxy set
@@ -261,11 +274,14 @@ pub fn write_again(path: &Path, package: &Package) -> std::io::Result<()> {
     write(path, package)
 }
 
-/// A process taken over (its handle in this process).
+/// A process taken over (its handle in this process; Linux / macOS: a child of this process, by its pid).
 pub struct Process {
     #[cfg(windows)]
     handle: std::os::windows::io::OwnedHandle,
     pub pid: u32,
+    /// its exit code once waited for (Linux / macOS: a child is waited for only once)
+    #[cfg(unix)]
+    code: Option<i32>,
 }
 
 impl Process {
@@ -278,6 +294,37 @@ impl Process {
             let h = self.handle.as_raw_handle() as _;
             TerminateProcess(h, 1);
             WaitForSingleObject(h, 5000);
+        }
+        #[cfg(unix)]
+        if self.code.is_none() {
+            unsafe { libc::kill(self.pid as i32, libc::SIGKILL) };
+            self.code = self.wait(Some(Duration::from_secs(5)));
+        }
+    }
+
+    /// wait for the child (at most `limit`); its exit code (a signal: 128 + its number)
+    #[cfg(unix)]
+    fn wait(&mut self, limit: Option<Duration>) -> Option<i32> {
+        let until = limit.map(|l| Instant::now() + l);
+        loop {
+            let mut status = 0;
+            let flags = if until.is_some() { libc::WNOHANG } else { 0 };
+            match unsafe { libc::waitpid(self.pid as i32, &mut status, flags) } {
+                0 => {}
+                r if r > 0 => {
+                    return Some(if libc::WIFEXITED(status) {
+                        libc::WEXITSTATUS(status)
+                    } else {
+                        128 + libc::WTERMSIG(status)
+                    });
+                }
+                _ if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted => continue,
+                _ => return None,
+            }
+            if until.is_some_and(|u| Instant::now() >= u) {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
         }
     }
 
@@ -292,7 +339,14 @@ impl Process {
             let mut code = 0u32;
             (GetExitCodeProcess(h, &mut code) != 0).then_some(code as i32)
         }
-        #[cfg(not(windows))]
+        #[cfg(unix)]
+        {
+            if self.code.is_none() {
+                self.code = self.wait(None);
+            }
+            self.code
+        }
+        #[cfg(not(any(windows, unix)))]
         None
     }
 
@@ -303,6 +357,18 @@ impl Process {
         self.handle.into_raw_handle() as usize
     }
 
+    /// Linux / macOS: the child's pid stands for it (the process that becomes the next copy is its parent)
+    #[cfg(unix)]
+    pub fn into_raw(self) -> usize {
+        self.pid as usize
+    }
+
+    /// a child of this process, by its pid (Linux / macOS)
+    #[cfg(unix)]
+    pub(crate) fn child(pid: u32) -> Process {
+        Process { pid, code: None }
+    }
+
     /// still running
     pub fn alive(&self) -> bool {
         #[cfg(windows)]
@@ -311,7 +377,21 @@ impl Process {
             use windows_sys::Win32::System::Threading::WaitForSingleObject;
             WaitForSingleObject(self.handle.as_raw_handle() as _, 0) == 0x102 // WAIT_TIMEOUT
         }
-        #[cfg(not(windows))]
+        #[cfg(unix)]
+        {
+            // (looked at without being waited for: its exit code stays for `exit_code`)
+            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            let r = unsafe {
+                libc::waitid(
+                    libc::P_PID,
+                    self.pid as libc::id_t,
+                    &mut info,
+                    libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+                )
+            };
+            self.code.is_none() && r == 0 && unsafe { info.si_pid() } == 0
+        }
+        #[cfg(not(any(windows, unix)))]
         false
     }
 }
@@ -401,6 +481,7 @@ pub fn receive(path: &Path) -> Result<usize, String> {
                 exe: c.exe,
                 keep_pipes,
                 readers,
+                stop: Default::default(),
             },
         );
     }
@@ -410,10 +491,130 @@ pub fn receive(path: &Path) -> Result<usize, String> {
     Ok(n)
 }
 
-#[cfg(not(windows))]
+/// The new copy (Linux / macOS: the same process, after exec): take the package at `path`, its pipes read from
+/// now on, then delete it. Returns how many engines were taken over.
+#[cfg(unix)]
+pub fn receive(path: &Path) -> Result<usize, String> {
+    use std::os::fd::FromRawFd;
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(path);
+    let v: Value = serde_json::from_str(&text?).map_err(|e| e.to_string())?;
+    let (package, pid, _) = from_json(&v).ok_or("unreadable handoff package")?;
+    let mut got = Received { running: package.running, pc_kept: package.pc_kept, ..Default::default() };
+    // (the pipes' numbers mean something only in the process that wrote them)
+    if pid != std::process::id() {
+        *received() = Some(got);
+        return Err("the package is another process's".into());
+    }
+    for c in package.cards {
+        // the pipes: open here (inherited through exec), closed again on the next exec
+        let fds: Vec<i32> = c.pipes.iter().map(|&fd| fd as i32).collect();
+        let open = |fd: i32| unsafe { libc::fcntl(fd, libc::F_GETFD) } != -1;
+        let mut process = Process::child(c.pid);
+        if fds.len() != 2 || !fds.iter().all(|&fd| open(fd)) || !process.alive() {
+            process.kill();
+            for &fd in fds.iter().filter(|&&fd| open(fd)) {
+                unsafe { libc::close(fd) };
+            }
+            continue;
+        }
+        let pipes: Vec<std::fs::File> = fds
+            .iter()
+            .map(|&fd| {
+                unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+                unsafe { std::fs::File::from_raw_fd(fd) }
+            })
+            .collect();
+        let (tx, rx) = mpsc::sync_channel::<Option<String>>(LINES_KEPT);
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut keep_pipes = vec![];
+        let mut readers = vec![];
+        for file in pipes {
+            let Ok(copy) = file.try_clone() else { continue };
+            keep_pipes.push(copy);
+            let tx = tx.clone();
+            // (a card that never takes its lines must not fill the memory: the oldest stay)
+            readers.push(pump(file, stop.clone(), move |line| {
+                !matches!(tx.try_send(line), Err(mpsc::TrySendError::Disconnected(_)))
+            }));
+        }
+        got.cards.insert(
+            c.id.clone(),
+            Adopted {
+                id: c.id,
+                process,
+                lines: rx,
+                pipes: keep_pipes.len(),
+                api_port: c.api_port,
+                api_secret: c.api_secret,
+                config_sha: c.config_sha,
+                probe: c.probe,
+                exe: c.exe,
+                keep_pipes,
+                readers,
+                stop,
+            },
+        );
+    }
+    let n = got.cards.len();
+    *received() = Some(got);
+    Ok(n)
+}
+
+#[cfg(not(any(windows, unix)))]
 pub fn receive(path: &Path) -> Result<usize, String> {
     let _ = std::fs::remove_file(path);
     Err("not supported on this system".into())
+}
+
+/// Linux / macOS: a thread reading one of sing-box's pipes line by line into `send` (None when it closes; `send`
+/// false: stop). Unlike a plain read it can be stopped (`stop`), what sing-box writes then waiting in the pipe for
+/// the next copy: it looks at the pipe a tenth of a second at a time.
+#[cfg(unix)]
+pub(crate) fn pump(
+    file: std::fs::File,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    mut send: impl FnMut(Option<String>) -> bool + Send + 'static,
+) -> std::thread::JoinHandle<()> {
+    use std::io::{ErrorKind, Read};
+    use std::os::fd::AsRawFd;
+    std::thread::spawn(move || {
+        let mut file = file;
+        let fd = file.as_raw_fd();
+        let mut buf = vec![0u8; 64 * 1024];
+        let mut pending: Vec<u8> = vec![];
+        let line = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+            let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+            if unsafe { libc::poll(&mut p, 1, 100) } == 0 {
+                continue;
+            }
+            match file.read(&mut buf) {
+                Ok(n) if n > 0 => {
+                    pending.extend_from_slice(&buf[..n]);
+                    while let Some(i) = pending.iter().position(|&b| b == b'\n') {
+                        let l: Vec<u8> = pending.drain(..=i).collect();
+                        if !send(Some(line(&l[..l.len() - 1]))) {
+                            return;
+                        }
+                    }
+                }
+                Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::WouldBlock) => {}
+                // closed: sing-box ended
+                _ => {
+                    if !pending.is_empty() {
+                        send(Some(line(&pending)));
+                    }
+                    send(None);
+                    return;
+                }
+            }
+        }
+        // stopped: a line half read goes along (the rest of it comes to the next copy)
+        if !pending.is_empty() {
+            send(Some(line(&pending)));
+        }
+    })
 }
 
 /// SHA-256 of a text, hex

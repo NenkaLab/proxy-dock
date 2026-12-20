@@ -272,6 +272,9 @@ impl Manager {
     pub fn new(events: Events) -> Manager {
         let folders = Folders::default();
         remove_stale_engine_files(&folders.run_dir);
+        // (Linux / macOS: the engines a crash left running; Windows' job ended them with that copy)
+        #[cfg(unix)]
+        crate::singbox::process::end_leftovers(&folders.run_dir);
         Manager::with_folders(events, folders)
     }
 
