@@ -2331,5 +2331,7 @@
  "{n} files replaced": "{n} 個のファイルを置き換えました",
  "Putting the previous version back…": "以前のバージョンに戻しています…",
  "The previous version was put back": "以前のバージョンに戻しました",
- "{n} proxies stopped with an error": "{n} 個のプロキシがエラーで停止しました"
+ "{n} proxies stopped with an error": "{n} 個のプロキシがエラーで停止しました",
+ "Restart ProxyDock": "ProxyDock を再起動",
+ "Starts the whole app again. Running proxies keep running (TUN, Hysteria and direct line VM cards restart briefly).": "アプリ全体を再起動します。実行中のプロキシは動き続けます(TUN・Hysteria・回線直結 VM のカードは一時的に再起動します)。"
 }

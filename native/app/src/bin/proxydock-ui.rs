@@ -3872,6 +3872,11 @@ fn settings_text() -> SettingsText {
         admin_desc: t(
             "ProxyDock restarts itself with administrator rights (UAC prompt) when it starts, so TUN cards start without asking. Applies from the next start.",
         ),
+        restart: t("Restart ProxyDock"),
+        restart_desc: t(
+            "Starts the whole app again. Running proxies keep running (TUN, Hysteria and direct line VM cards restart briefly).",
+        ),
+        restart_now: t("Restart"),
         updates: t("Updates"),
         check_updates: t("Check for updates at startup"),
         check_updates_desc: t(
@@ -5997,6 +6002,8 @@ fn main() -> Result<(), slint::PlatformError> {
         st.on_set_login(move |on| send_l(json!({"cmd": "startup", "on": on})));
         let send_h = send.clone();
         st.on_set_hidden(move |on| send_h(json!({"cmd": "startup_hidden", "on": on})));
+        let send_r = send.clone();
+        st.on_restart_app(move || send_r(json!({"cmd": "restart", "app": true})));
         let send_f = send.clone();
         st.on_firewall(move |on| send_f(json!({"cmd": "firewall", "on": on})));
         let hk = app.global::<Hotkeys>();

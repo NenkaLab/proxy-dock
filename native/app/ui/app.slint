@@ -593,6 +593,7 @@ export struct SettingsText {
     text-size: string, text-size-desc: string, fonts: string, ui-font: string, ui-font-desc: string,
     mono-font: string, mono-font-desc: string,
     startup: string, login: string, login-desc: string, hidden: string, hidden-desc: string, admin: string, admin-desc: string,
+    restart: string, restart-desc: string, restart-now: string,
     updates: string, check-updates: string, check-updates-desc: string,
     firewall: string, fw-block: string, fw-block-desc: string, fw-on: string, fw-off: string,
     // the settings' categories (short names)
@@ -3679,6 +3680,7 @@ export global Settings {
     in-out property <bool> check-updates;
     in property <bool> saved-check-updates;
     callback set-hidden(bool);
+    callback restart-app();
     callback firewall(bool);
     in property <[string]> languages;
     in property <[string]> language-fonts;
@@ -4859,6 +4861,15 @@ component SettingsStartup inherits SettingsSection {
         label: Settings.text.admin;
         desc: Settings.text.admin-desc;
         AppSwitch { label: parent.label; checked <=> Settings.admin; }
+    }
+    // the whole app started again (the cards that can keep running do)
+    SettingRow {
+        label: Settings.text.restart;
+        desc: Settings.text.restart-desc;
+        AppButton {
+            text: Settings.text.restart-now;
+            clicked => { Settings.restart-app(); }
+        }
     }
 }
 
@@ -10624,6 +10635,7 @@ export component App inherits Window {
         { label: Settings.text.login, desc: Settings.text.login-desc, cat: 1, place: root.cats[2].label, anchor: Settings.text.login, fold: "" },
         { label: Settings.text.hidden, desc: Settings.text.hidden-desc, cat: 1, place: root.cats[2].label, anchor: Settings.text.hidden, fold: "" },
         { label: Settings.text.admin, desc: Settings.text.admin-desc, cat: 1, place: root.cats[2].label, anchor: Settings.text.admin, fold: "" },
+        { label: Settings.text.restart, desc: Settings.text.restart-desc, cat: 1, place: root.cats[2].label, anchor: Settings.text.restart, fold: "" },
         { label: Hotkeys.t-app, desc: "", cat: 1, place: root.cats[2].label, anchor: Hotkeys.t-app, fold: "" },
         { label: Hotkeys.t-switch, desc: "", cat: 1, place: root.cats[2].label, anchor: Hotkeys.t-switch, fold: "" },
         { label: Hotkeys.t-group, desc: "", cat: 1, place: root.cats[2].label, anchor: Hotkeys.t-group, fold: "" },

@@ -2331,5 +2331,7 @@
  "{n} files replaced": "{n} fichiers remplacés",
  "Putting the previous version back…": "Restauration de la version précédente…",
  "The previous version was put back": "La version précédente a été restaurée",
- "{n} proxies stopped with an error": "{n} proxys arrêtés sur une erreur"
+ "{n} proxies stopped with an error": "{n} proxys arrêtés sur une erreur",
+ "Restart ProxyDock": "Redémarrer ProxyDock",
+ "Starts the whole app again. Running proxies keep running (TUN, Hysteria and direct line VM cards restart briefly).": "Redémarre toute l'application. Les proxys en cours continuent de fonctionner (les cartes TUN, Hysteria et VM de ligne directe redémarrent brièvement)."
 }

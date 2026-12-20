@@ -2358,5 +2358,7 @@
  "{n} files replaced": "已替換 {n} 個檔案",
  "Putting the previous version back…": "正在還原舊版本…",
  "The previous version was put back": "已還原舊版本",
- "{n} proxies stopped with an error": "{n} 個代理因錯誤停止"
+ "{n} proxies stopped with an error": "{n} 個代理因錯誤停止",
+ "Restart ProxyDock": "重新啟動 ProxyDock",
+ "Starts the whole app again. Running proxies keep running (TUN, Hysteria and direct line VM cards restart briefly).": "重新啟動整個應用程式。執行中的代理會繼續運作(TUN、Hysteria 與線路直連 VM 卡片會短暫重新啟動)。"
 }

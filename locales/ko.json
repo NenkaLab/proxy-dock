@@ -2391,5 +2391,7 @@
  "{n} files replaced": "파일 {n}개를 교체했어요",
  "Putting the previous version back…": "이전 버전으로 되돌리는 중…",
  "The previous version was put back": "이전 버전으로 되돌렸어요",
- "{n} proxies stopped with an error": "프록시 {n}개가 오류로 멈췄어요"
+ "{n} proxies stopped with an error": "프록시 {n}개가 오류로 멈췄어요",
+ "Restart ProxyDock": "ProxyDock 다시 시작",
+ "Starts the whole app again. Running proxies keep running (TUN, Hysteria and direct line VM cards restart briefly).": "앱 전체를 다시 시작해요. 실행 중인 프록시는 계속 동작해요(TUN·Hysteria·회선 직결 VM 카드는 잠깐 다시 시작돼요)."
 }
