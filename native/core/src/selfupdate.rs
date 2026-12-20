@@ -100,6 +100,20 @@ fn old_of(p: &Path) -> PathBuf {
     PathBuf::from(s)
 }
 
+/// Have Windows delete `path` at the next start (only an elevated process may: a swap into Program Files, where
+/// the app itself cannot remove the `.old` files). Quiet when it cannot; a file put back before then is not there
+/// any more when it comes to it.
+fn delete_at_reboot(path: &Path) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
+        let wide: Vec<u16> = path.as_os_str().to_string_lossy().encode_utf16().chain(Some(0)).collect();
+        unsafe { MoveFileExW(wide.as_ptr(), std::ptr::null(), MOVEFILE_DELAY_UNTIL_REBOOT) };
+    }
+    #[cfg(not(windows))]
+    let _ = path;
+}
+
 /// Put the staged `files` in place in `app_dir`. On an error the files already replaced are put back.
 pub fn swap(staging: &Path, app_dir: &Path, files: &[PathBuf]) -> Result<(), String> {
     for (i, rel) in files.iter().enumerate() {
@@ -115,6 +129,7 @@ pub fn swap(staging: &Path, app_dir: &Path, files: &[PathBuf]) -> Result<(), Str
                     std::fs::remove_file(&old)?;
                 }
                 std::fs::rename(&target, &old)?;
+                delete_at_reboot(&old);
             }
             std::fs::copy(staging.join(rel), &target).map(|_| ())
         })();
