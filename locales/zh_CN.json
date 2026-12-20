@@ -2189,5 +2189,17 @@
  "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "托盘面板最先提供的方式。在那里解锁只会打开托盘（开关和分组），窗口仍需解锁。在窗口中解锁也会同时打开托盘。",
  "Unlocks the tray only: the window still asks": "只解锁托盘：窗口仍需解锁",
  "Change order": "更改顺序",
- "Could not watch the system proxy: {e}": "无法监视系统代理：{e}"
+ "Could not watch the system proxy: {e}": "无法监视系统代理：{e}",
+ "ProxyDock update": "ProxyDock 更新",
+ "Updating ProxyDock…": "正在更新 ProxyDock…",
+ "Updating ProxyDock to {version}…": "正在将 ProxyDock 更新到 {version}…",
+ "Waiting for the previous version to close…": "正在等待旧版本关闭…",
+ "{n} running proxies keep running": "正在运行的 {n} 个代理会继续运行",
+ "{k} of {n} running proxies keep running; the others restart briefly": "正在运行的 {n} 个代理中 {k} 个继续运行,其余的会短暂重启",
+ "Starting the new version…": "正在启动新版本…",
+ "Waiting for the new version to be ready…": "正在等待新版本就绪…",
+ "Updated ProxyDock to {version}": "已将 ProxyDock 更新到 {version}",
+ "{n} files replaced": "已替换 {n} 个文件",
+ "Putting the previous version back…": "正在恢复旧版本…",
+ "The previous version was put back": "已恢复旧版本"
 }

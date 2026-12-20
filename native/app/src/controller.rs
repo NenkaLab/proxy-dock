@@ -2733,6 +2733,8 @@ impl Controller {
                     .replace("{version}", &version)
                     .replace("{n}", &v["files"].as_u64().unwrap_or(0).to_string());
                 self.app_log(Level::Info, &m);
+                // (the updater's window has closed by now: this says it once more, where it stays to be seen)
+                self.notify_user(&tr("Updated ProxyDock to {version}").replace("{version}", &version));
             } else {
                 let m = tr("The update to {version} did not start; the previous version was put back")
                     .replace("{version}", &version);

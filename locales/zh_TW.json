@@ -2345,5 +2345,17 @@
  "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "系統匣面板最先提供的方式。在那裡解鎖只會開啟系統匣（開關與群組），視窗仍需解鎖。在視窗中解鎖也會同時開啟系統匣。",
  "Unlocks the tray only: the window still asks": "只解鎖系統匣：視窗仍需解鎖",
  "Change order": "變更順序",
- "Could not watch the system proxy: {e}": "無法監視系統代理：{e}"
+ "Could not watch the system proxy: {e}": "無法監視系統代理：{e}",
+ "ProxyDock update": "ProxyDock 更新",
+ "Updating ProxyDock…": "正在更新 ProxyDock…",
+ "Updating ProxyDock to {version}…": "正在將 ProxyDock 更新至 {version}…",
+ "Waiting for the previous version to close…": "正在等待舊版本關閉…",
+ "{n} running proxies keep running": "執行中的 {n} 個代理會繼續運作",
+ "{k} of {n} running proxies keep running; the others restart briefly": "執行中的 {n} 個代理中有 {k} 個繼續運作,其餘會短暫重新啟動",
+ "Starting the new version…": "正在啟動新版本…",
+ "Waiting for the new version to be ready…": "正在等待新版本就緒…",
+ "Updated ProxyDock to {version}": "已將 ProxyDock 更新至 {version}",
+ "{n} files replaced": "已替換 {n} 個檔案",
+ "Putting the previous version back…": "正在還原舊版本…",
+ "The previous version was put back": "已還原舊版本"
 }

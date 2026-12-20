@@ -186,6 +186,16 @@ pub fn take_running() -> Vec<String> {
     }
 }
 
+/// the cards that ran in the old copy (without taking them: `take_running` still gives them once)
+pub fn running() -> Vec<String> {
+    received().as_ref().map(|r| r.running.clone()).unwrap_or_default()
+}
+
+/// how many engines this copy holds (taken over and not ended)
+pub fn held() -> usize {
+    received().as_ref().map_or(0, |r| r.cards.len())
+}
+
 /// the engines this copy took over and still holds (their processes are not left over from a crash)
 pub fn adopted_pids() -> Vec<u32> {
     received().as_ref().map(|r| r.cards.values().map(|a| a.process.pid).collect()).unwrap_or_default()

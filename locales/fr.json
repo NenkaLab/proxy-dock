@@ -2318,5 +2318,17 @@
  "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "La méthode que le panneau de la zone de notification propose en premier. Y déverrouiller n'ouvre que la zone de notification (ses interrupteurs et groupes) : la fenêtre demande toujours. Déverrouiller la fenêtre ouvre aussi la zone de notification.",
  "Unlocks the tray only: the window still asks": "Déverrouille seulement la zone de notification : la fenêtre demande toujours",
  "Change order": "Modifier l'ordre",
- "Could not watch the system proxy: {e}": "Impossible de surveiller le proxy système : {e}"
+ "Could not watch the system proxy: {e}": "Impossible de surveiller le proxy système : {e}",
+ "ProxyDock update": "Mise à jour de ProxyDock",
+ "Updating ProxyDock…": "Mise à jour de ProxyDock…",
+ "Updating ProxyDock to {version}…": "Mise à jour de ProxyDock vers {version}…",
+ "Waiting for the previous version to close…": "Attente de la fermeture de la version précédente…",
+ "{n} running proxies keep running": "{n} proxys en cours continuent de fonctionner",
+ "{k} of {n} running proxies keep running; the others restart briefly": "{k} des {n} proxys en cours continuent, les autres redémarrent brièvement",
+ "Starting the new version…": "Démarrage de la nouvelle version…",
+ "Waiting for the new version to be ready…": "Attente que la nouvelle version soit prête…",
+ "Updated ProxyDock to {version}": "ProxyDock a été mis à jour vers {version}",
+ "{n} files replaced": "{n} fichiers remplacés",
+ "Putting the previous version back…": "Restauration de la version précédente…",
+ "The previous version was put back": "La version précédente a été restaurée"
 }

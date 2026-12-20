@@ -2501,5 +2501,17 @@
  "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "Die Methode, die das Taskleisten-Fenster zuerst anbietet. Dort entsperren öffnet nur die Taskleiste (Schalter und Gruppen): das Hauptfenster fragt weiterhin. Das Hauptfenster zu entsperren öffnet auch die Taskleiste.",
  "Unlocks the tray only: the window still asks": "Entsperrt nur die Taskleiste: das Fenster fragt weiterhin",
  "Change order": "Reihenfolge ändern",
- "Could not watch the system proxy: {e}": "Der Systemproxy kann nicht überwacht werden: {e}"
+ "Could not watch the system proxy: {e}": "Der Systemproxy kann nicht überwacht werden: {e}",
+ "ProxyDock update": "ProxyDock-Update",
+ "Updating ProxyDock…": "ProxyDock wird aktualisiert…",
+ "Updating ProxyDock to {version}…": "ProxyDock wird auf {version} aktualisiert…",
+ "Waiting for the previous version to close…": "Warten, bis die vorherige Version beendet ist…",
+ "{n} running proxies keep running": "{n} laufende Proxys laufen weiter",
+ "{k} of {n} running proxies keep running; the others restart briefly": "{k} von {n} laufenden Proxys laufen weiter, die anderen starten kurz neu",
+ "Starting the new version…": "Die neue Version wird gestartet…",
+ "Waiting for the new version to be ready…": "Warten, bis die neue Version bereit ist…",
+ "Updated ProxyDock to {version}": "ProxyDock wurde auf {version} aktualisiert",
+ "{n} files replaced": "{n} Dateien ersetzt",
+ "Putting the previous version back…": "Die vorherige Version wird wiederhergestellt…",
+ "The previous version was put back": "Die vorherige Version wurde wiederhergestellt"
 }

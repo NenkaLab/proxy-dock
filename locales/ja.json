@@ -2318,5 +2318,17 @@
  "The way the tray panel offers first. Unlocking there opens the tray only (its switches and groups): the window still asks. Unlocking the window opens the tray too": "トレイのパネルが最初に示す方法です。そこで解除するとトレイ（スイッチとグループ）だけが開き、ウィンドウは引き続きロックを求めます。ウィンドウで解除するとトレイも開きます。",
  "Unlocks the tray only: the window still asks": "トレイだけを開きます。ウィンドウは引き続きロックを求めます",
  "Change order": "順序を変更",
- "Could not watch the system proxy: {e}": "システムプロキシを見張れません: {e}"
+ "Could not watch the system proxy: {e}": "システムプロキシを見張れません: {e}",
+ "ProxyDock update": "ProxyDock のアップデート",
+ "Updating ProxyDock…": "ProxyDock をアップデートしています…",
+ "Updating ProxyDock to {version}…": "ProxyDock {version} にアップデートしています…",
+ "Waiting for the previous version to close…": "以前のバージョンの終了を待っています…",
+ "{n} running proxies keep running": "実行中のプロキシ {n} 個は動き続けます",
+ "{k} of {n} running proxies keep running; the others restart briefly": "実行中のプロキシ {n} 個のうち {k} 個は動き続け、残りは一時的に再起動します",
+ "Starting the new version…": "新しいバージョンを起動しています…",
+ "Waiting for the new version to be ready…": "新しいバージョンの準備を待っています…",
+ "Updated ProxyDock to {version}": "ProxyDock {version} にアップデートしました",
+ "{n} files replaced": "{n} 個のファイルを置き換えました",
+ "Putting the previous version back…": "以前のバージョンに戻しています…",
+ "The previous version was put back": "以前のバージョンに戻しました"
 }
