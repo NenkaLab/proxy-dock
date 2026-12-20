@@ -2337,5 +2337,9 @@
  "The updater ended with code {code}": "El actualizador terminó con el código {code}",
  "Could not start the updater ({e}); restart ProxyDock to finish the update": "No se pudo iniciar el actualizador ({e}); reinicie ProxyDock para terminar la actualización",
  "Updated to {version} ({n} files replaced)": "Actualizado a {version} ({n} archivos reemplazados)",
- "The update to {version} did not start; the previous version was put back": "La actualización a {version} no arrancó; se restauró la versión anterior"
+ "The update to {version} did not start; the previous version was put back": "La actualización a {version} no arrancó; se restauró la versión anterior",
+ "The update did not go through": "La actualización no se completó",
+ "Install the usual way": "Instalar de la forma habitual",
+ "ProxyDock restarts with the new version. Running proxies keep running.": "ProxyDock se reinicia con la nueva versión. Los proxies en marcha siguen funcionando.",
+ "The new files could not be put in place ({e}). Nothing was changed.": "No se pudieron colocar los archivos nuevos ({e}). No se cambió nada."
 }

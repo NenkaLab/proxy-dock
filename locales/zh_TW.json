@@ -2331,5 +2331,9 @@
  "The updater ended with code {code}": "更新程式以代碼 {code} 結束",
  "Could not start the updater ({e}); restart ProxyDock to finish the update": "無法啟動更新程式（{e}）；重新啟動 ProxyDock 以完成更新",
  "Updated to {version} ({n} files replaced)": "已更新至 {version}（取代了 {n} 個檔案）",
- "The update to {version} did not start; the previous version was put back": "更新至 {version} 後無法啟動，已還原為先前的版本"
+ "The update to {version} did not start; the previous version was put back": "更新至 {version} 後無法啟動，已還原為先前的版本",
+ "The update did not go through": "更新未完成",
+ "Install the usual way": "用一般方式安裝",
+ "ProxyDock restarts with the new version. Running proxies keep running.": "ProxyDock 會以新版本重新啟動。執行中的代理會繼續運作。",
+ "The new files could not be put in place ({e}). Nothing was changed.": "無法替換為新檔案({e})。沒有任何變更。"
 }

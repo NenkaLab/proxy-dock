@@ -115,6 +115,12 @@ struct UpdateState {
     cancel: Arc<std::sync::atomic::AtomicBool>,
     /// the startup check (once, when due)
     next_check: Option<Instant>,
+    /// an update that did not go through: (what happened, "setup" | "restart" | "": what its button does)
+    failure: Option<(String, String)>,
+    /// downloads take the installer (the usual way), not the program archive: an in-place update failed
+    no_in_place: bool,
+    /// "Install the usual way" waits on the release check, then downloads
+    setup_after_check: bool,
 }
 
 /// outbound blocks measured at the same time (Python: a pool of 4)
@@ -2329,11 +2335,13 @@ impl Controller {
         let release = u.release.as_ref().map(|r| {
             let exe = std::env::current_exe().unwrap_or_default();
             let (os, arch) = update::platform_key();
-            let asset = update::install_kind(&exe).and_then(|k| update::pick_update_asset(r, os, arch, k));
+            let asset = update::install_kind(&exe).and_then(|k| self.update_asset(r, os, arch, k));
             let size = asset.as_ref().and_then(|a| r.assets.get(a)).map_or(0, |a| a.1);
             json!({"version": r.version, "notes": r.notes, "url": r.url, "asset": asset, "size": size})
         });
-        json!({"status": u.status, "busy": u.checking || u.downloading, "release": release, "current": update::current_version()})
+        let failure = u.failure.as_ref().map(|(m, a)| json!({"message": m, "action": a}));
+        json!({"status": u.status, "busy": u.checking || u.downloading, "release": release, "current": update::current_version(),
+            "failure": failure})
     }
 
     fn send_update(&mut self) {
@@ -2365,11 +2373,13 @@ impl Controller {
             Err(e) => {
                 self.update.status = tr("Update check failed");
                 self.app_log(Level::Warn, &tr("Update check failed: {e}").replace("{e}", &e));
-                if manual {
+                // (the failed update's "Install the usual way" waits on this check: say so, and give up on it)
+                if manual || std::mem::take(&mut self.update.setup_after_check) {
                     self.broadcast(&json!({"ev": "error", "message": format!("{}: {e}", tr("Update check failed"))}));
                 }
             }
             Ok(None) => {
+                self.update.setup_after_check = false;
                 self.update.release = None;
                 self.update.status = tr("This is the latest version");
                 if manual {
@@ -2392,19 +2402,34 @@ impl Controller {
         }
         // (the release first, then the dialog that shows it)
         self.send_update();
+        if std::mem::take(&mut self.update.setup_after_check) && self.update.release.is_some() {
+            // ("Install the usual way" after a restart: the release had to be looked up first)
+            self.download_update();
+            return;
+        }
         if manual && self.update.release.is_some() {
             self.broadcast(&json!({"ev": "update_dialog"}));
         }
     }
 
     /// Download the release file, check it, then the window asks before installing (Python `start_download`)
+    /// the release file to download: the program archive (in place), or the installer after an in-place failure
+    fn update_asset(&self, rel: &proxydock_core::update::Release, os: &str, arch: &str, kind: &str) -> Option<String> {
+        use proxydock_core::update;
+        if self.update.no_in_place {
+            update::pick_asset(rel, os, arch, kind)
+        } else {
+            update::pick_update_asset(rel, os, arch, kind)
+        }
+    }
+
     fn download_update(&mut self) {
         use proxydock_core::update;
         let Some(rel) = self.update.release.clone() else { return };
         let exe = std::env::current_exe().unwrap_or_default();
         let (os, arch) = update::platform_key();
         let Some(kind) = update::install_kind(&exe) else { return };
-        let Some(name) = update::pick_update_asset(&rel, os, arch, kind) else { return };
+        let Some(name) = self.update_asset(&rel, os, arch, kind) else { return };
         if self.update.downloading {
             return;
         }
@@ -2576,7 +2601,8 @@ impl Controller {
             Ok(a) => a,
             Err(e) => {
                 self.app_log(Level::Error, &tr("Update failed: {e}").replace("{e}", &e));
-                self.broadcast(&json!({"ev": "error", "message": format!("{}: {e}", tr("Update failed"))}));
+                let m = tr("The new files could not be put in place ({e}). Nothing was changed.").replace("{e}", &e);
+                self.update_failed(m, "setup");
                 return;
             }
         };
@@ -2629,9 +2655,19 @@ impl Controller {
                 let m = tr("Could not start the updater ({e}); restart ProxyDock to finish the update")
                     .replace("{e}", &e.to_string());
                 self.app_log(Level::Error, &m);
-                self.broadcast(&json!({"ev": "error", "message": m}));
+                self.update_failed(m, "restart");
             }
         }
+    }
+
+    /// An update that did not go through: kept for the window (its dialog offers another way) and told by the tray
+    /// when no window is open.
+    fn update_failed(&mut self, message: String, action: &str) {
+        self.notify_user(&message);
+        // (the same way would likely fail again: this session's downloads take the installer)
+        self.update.no_in_place |= action == "setup";
+        self.update.failure = Some((message, action.to_string()));
+        self.send_update();
     }
 
     /// A handover that did not happen: the package taken back by this copy and its cards started (they take their
@@ -2664,6 +2700,7 @@ impl Controller {
                 let m = tr("The update to {version} did not start; the previous version was put back")
                     .replace("{version}", &version);
                 self.app_log(Level::Error, &m);
+                self.update_failed(m, "setup");
             }
         }
         let watching = self.update_watch.is_some_and(|t| std::time::Instant::now() < t);
@@ -4479,6 +4516,25 @@ impl Controller {
             "quit" => (self.hooks.quit)(),
             "update_check" => self.check_update(true),
             "update_download" => self.download_update(),
+            // the failed update's button: the installer (the usual way), or a restart that finishes it
+            "update_fallback" => match self.update.failure.take().map(|f| f.1).as_deref() {
+                Some("setup") => {
+                    self.update.no_in_place = true;
+                    self.send_update();
+                    if self.update.release.is_some() {
+                        self.download_update();
+                    } else {
+                        self.update.setup_after_check = true;
+                        self.check_update(false);
+                    }
+                }
+                Some("restart") => (self.hooks.restart)(true),
+                _ => self.send_update(),
+            },
+            "update_failure_seen" => {
+                self.update.failure = None;
+                self.send_update();
+            }
             "update_cancel" => self.update.cancel.store(true, std::sync::atomic::Ordering::SeqCst),
             "update_install" => {
                 let path = v["path"].as_str().unwrap_or("").to_string();

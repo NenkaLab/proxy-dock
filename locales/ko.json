@@ -2364,5 +2364,9 @@
  "The updater ended with code {code}": "업데이터가 코드 {code}로 끝났어요",
  "Could not start the updater ({e}); restart ProxyDock to finish the update": "업데이터를 시작하지 못했어요({e}). ProxyDock을 다시 시작하면 업데이트가 끝나요",
  "Updated to {version} ({n} files replaced)": "{version}(으)로 업데이트했어요 (파일 {n}개 교체)",
- "The update to {version} did not start; the previous version was put back": "{version} 업데이트가 시작되지 않아 이전 버전으로 되돌렸어요"
+ "The update to {version} did not start; the previous version was put back": "{version} 업데이트가 시작되지 않아 이전 버전으로 되돌렸어요",
+ "The update did not go through": "업데이트하지 못했어요",
+ "Install the usual way": "일반 방식으로 설치",
+ "ProxyDock restarts with the new version. Running proxies keep running.": "ProxyDock이 새 버전으로 다시 시작해요. 실행 중인 프록시는 계속 동작해요.",
+ "The new files could not be put in place ({e}). Nothing was changed.": "새 파일로 바꾸지 못했어요({e}). 바뀐 것은 없어요."
 }

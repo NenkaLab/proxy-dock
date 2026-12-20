@@ -4073,17 +4073,10 @@ fn labels(app: &App) {
     u.set_t_downloading(tr("Downloading the update").into());
     u.set_t_cancel(tr("Cancel").into());
     u.set_t_install_title(tr("Install the update?").into());
-    // (what installing does here: Windows' installer, macOS' disk image, Linux' AppImage)
-    u.set_t_install_text(
-        tr(if cfg!(target_os = "macos") {
-            "The disk image opens. Quit ProxyDock, then drag ProxyDock into Applications to replace the old version."
-        } else if cfg!(target_os = "linux") {
-            "The AppImage file is replaced with the new version and ProxyDock restarts. Running proxies stop until then."
-        } else {
-            "ProxyDock closes, the installer updates it and then starts it again. Running proxies stop until then."
-        })
-        .into(),
-    );
+    u.set_t_fail_title(tr("The update did not go through").into());
+    u.set_t_close(tr("Close").into());
+    install_text(&u);
+
     u.set_t_install(tr("Install").into());
     app.set_t_latency(tr("Test latency").into());
     app.set_t_close(tr("Close").into());
@@ -6674,6 +6667,10 @@ fn main() -> Result<(), slint::PlatformError> {
             let path = UPDATE_FILE.with(|f| f.borrow().clone());
             send_i(json!({"cmd": "update_install", "path": path}));
         });
+        let send_f = send.clone();
+        u.on_fallback(move || send_f(json!({"cmd": "update_fallback"})));
+        let send_d = send.clone();
+        u.on_dismiss_failure(move || send_d(json!({"cmd": "update_failure_seen"})));
     }
     {
         let w = writer.clone();
@@ -6999,6 +6996,15 @@ fn main() -> Result<(), slint::PlatformError> {
                                 u.set_downloading(false);
                                 let path = v["path"].as_str().unwrap_or("");
                                 UPDATE_FILE.with(|f| *f.borrow_mut() = path.to_string());
+                                // (Windows' program archive: only the changed files, the proxies keep running)
+                                if path.ends_with(".zip") && cfg!(windows) {
+                                    u.set_t_install_text(
+                                        tr("ProxyDock restarts with the new version. Running proxies keep running.")
+                                            .into(),
+                                    );
+                                } else {
+                                    install_text(&u);
+                                }
                                 u.set_ask_install(!path.is_empty());
                             }
                             "conn_start" | "conn_result" | "conn_done" => conn_event(&app, &v),
@@ -9726,6 +9732,36 @@ thread_local! {
     static UPDATE_PAGE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
+/// what installing the update does here: Windows' installer, macOS' disk image, Linux' AppImage
+fn install_text(u: &Upd) {
+    u.set_t_install_text(tr(if cfg!(target_os = "macos") {
+            "The disk image opens. Quit ProxyDock, then drag ProxyDock into Applications to replace the old version."
+        } else if cfg!(target_os = "linux") {
+            "The AppImage file is replaced with the new version and ProxyDock restarts. Running proxies stop until then."
+        } else {
+            "ProxyDock closes, the installer updates it and then starts it again. Running proxies stop until then."
+        })
+        .into(),
+    );
+}
+
+/// an update that did not go through (the core keeps it until it is closed or acted on)
+fn show_failure(u: &Upd, v: &Value) {
+    let f = &v["failure"];
+    if !f.is_object() {
+        u.set_failed(false);
+        return;
+    }
+    u.set_fail_text(f["message"].as_str().unwrap_or("").into());
+    let action = match f["action"].as_str() {
+        Some("setup") => tr("Install the usual way"),
+        Some("restart") => tr("Restart now"),
+        _ => String::new(),
+    };
+    u.set_fail_action(action.into());
+    u.set_failed(true);
+}
+
 /// the About page's update line and the release dialog from the core's "update"
 fn show_update(app: &App, v: &Value) {
     let u = app.global::<Upd>();
@@ -9734,6 +9770,7 @@ fn show_update(app: &App, v: &Value) {
     let rel = &v["release"];
     u.set_has_release(rel.is_object());
     if !rel.is_object() {
+        show_failure(&u, v);
         return;
     }
     let version = rel["version"].as_str().unwrap_or("");
@@ -9765,6 +9802,7 @@ fn show_update(app: &App, v: &Value) {
     };
     u.set_action(action.into());
     u.set_file(rel["asset"].as_str().unwrap_or("").into());
+    show_failure(&u, v);
     let page = rel["url"].as_str().filter(|x| !x.is_empty()).unwrap_or(proxydock_core::update::RELEASES_URL);
     UPDATE_PAGE.with(|p| *p.borrow_mut() = (!installs).then(|| page.to_string()));
 }

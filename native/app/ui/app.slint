@@ -8198,6 +8198,10 @@ export global Upd {
     in property <string> progress-text;
     in property <string> file;
     in-out property <bool> ask-install;
+    // an update that did not go through: what happened, and the button that does it another way ("" = none)
+    in-out property <bool> failed;
+    in property <string> fail-text;
+    in property <string> fail-action;
     // texts
     in property <string> t-check;
     in property <string> t-details;
@@ -8207,10 +8211,14 @@ export global Upd {
     in property <string> t-install-title;
     in property <string> t-install-text;
     in property <string> t-install;
+    in property <string> t-fail-title;
+    in property <string> t-close;
     callback check();
     callback act();
     callback cancel();
     callback install();
+    callback fallback();
+    callback dismiss-failure();
 }
 
 // a QR code for a phone to scan (a client link, a WireGuard device's config), with the text under it
@@ -9926,6 +9934,30 @@ component UpdateDialogs inherits Rectangle {
         HorizontalLayout {
             alignment: end;
             AppButton { text: Upd.t-cancel; clicked => { Upd.cancel(); } }
+        }
+    }
+    if Upd.failed: Dialog {
+        card-width: 480px;
+        Text { text: Upd.t-fail-title; font-size: 20px * Type.scale; font-weight: 700; color: M3.on-surface; }
+        Text { text: Upd.fail-text; font-size: Type.body-medium; color: M3.on-surface; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            AppButton {
+                text: Upd.t-close;
+                clicked => {
+                    Upd.failed = false;
+                    Upd.dismiss-failure();
+                }
+            }
+            if Upd.fail-action != "": AppButton {
+                text: Upd.fail-action;
+                primary: true;
+                clicked => {
+                    Upd.failed = false;
+                    Upd.fallback();
+                }
+            }
         }
     }
     if Upd.ask-install: Dialog {
