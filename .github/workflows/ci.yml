@@ -27,12 +27,41 @@ env:
   PYTHONIOENCODING: utf-8
 
 jobs:
-  rust:
-    # the app (native/) on every system it builds for: format, lints, tests, a release build
-    # (no `name:` with ${{ matrix.name }}: a skipped job shows that text unexpanded; the default name lists
-    # the matrix values when it runs and is plain "rust" when skipped)
-    # a version commit ("ProxyDock 3.10.0") is built and tested by the Release workflow of its tag already
+  # Format and lints once on Linux first (about 10 minutes): a mistake there stops the run before the long
+  # builds start. The other systems' own code (cfg(windows), cfg(target_os = "macos")) is linted in their test jobs.
+  # A version commit ("ProxyDock 3.10.0") is built and tested by the Release workflow of its tag already.
+  lint:
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'ProxyDock ')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # the window (fontconfig, xkbcommon, wayland); the tray needs none (ksni: D-Bus in Rust)
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libfontconfig1-dev libfreetype-dev \
+            libxkbcommon-dev libwayland-dev
+
+      # (rustup installs the toolchain and components native/rust-toolchain.toml names)
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+          cache-on-failure: true
+
+      - name: Format
+        working-directory: native
+        run: cargo fmt --check
+
+      - name: Clippy
+        working-directory: native
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  # the app's tests on every system it builds for, next to its release build (below), once the lints pass
+  # (no `name:` with ${{ matrix.name }}: a skipped job shows that text unexpanded; the default name lists
+  # the matrix values when it runs and is plain "test" when skipped)
+  test:
+    needs: lint
     strategy:
       fail-fast: false
       matrix:
@@ -50,8 +79,8 @@ jobs:
         with:
           python-version: "3.14"
 
-      # Linux: the hosted runner has less room than the others, and the clippy, test and release builds together
-      # filled it (the runner was shut down mid-build): drop the preinstalled toolchains nothing here uses
+      # Linux: the hosted runner has less room than the others, and the builds together filled it (the runner
+      # was shut down mid-build): drop the preinstalled toolchains nothing here uses
       - name: Free disk space
         if: runner.os == 'Linux'
         run: |
@@ -59,7 +88,6 @@ jobs:
             /usr/local/share/powershell /usr/local/share/chromium /opt/hostedtoolcache/CodeQL
           df -h /
 
-      # Linux: the window (fontconfig, xkbcommon, wayland); the tray needs none (ksni: D-Bus in Rust)
       - name: System packages
         if: runner.os == 'Linux'
         run: |
@@ -67,18 +95,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends pkg-config libfontconfig1-dev libfreetype-dev \
             libxkbcommon-dev libwayland-dev
 
-      # (rustup installs the toolchain and components native/rust-toolchain.toml names)
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native
           cache-on-failure: true
 
-      - name: Format
-        if: runner.os == 'Windows'
-        working-directory: native
-        run: cargo fmt --check
-
+      # this system's own code; Linux was linted in the lint job
       - name: Clippy
+        if: runner.os != 'Linux'
         working-directory: native
         run: cargo clippy --workspace --all-targets -- -D warnings
 
@@ -98,6 +122,37 @@ jobs:
       - name: Disk left
         if: always() && runner.os == 'Linux'
         run: df -h /
+
+  # the release build on its own runner, at the same time as the tests (on macOS the two together took over
+  # an hour and a half one after the other); it shares no build output with the tests anyway
+  release-build:
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest }
+          - { name: linux, os: ubuntu-latest }
+          - { name: macos, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: System packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libfontconfig1-dev libfreetype-dev \
+            libxkbcommon-dev libwayland-dev
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+          cache-on-failure: true
 
       - name: Release build
         working-directory: native

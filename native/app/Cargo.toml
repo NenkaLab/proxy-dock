@@ -14,6 +14,9 @@ path = "src/main.rs"
 [[bin]]
 name = "proxydock-ui"
 path = "src/bin/proxydock-ui.rs"
+# its build for tests was the slowest step of CI (the generated UI code, built a second time): its pure parts
+# and their tests are in the library (src/ui_math.rs)
+test = false
 
 [[bin]]
 name = "proxydock-ctl"

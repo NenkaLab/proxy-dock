@@ -14,3 +14,4 @@ pub mod gamut;
 pub mod icon;
 pub mod ipc;
 pub mod progicon;
+pub mod ui_math;
