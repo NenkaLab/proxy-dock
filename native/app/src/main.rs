@@ -377,6 +377,11 @@ const WM_TOOLTIP: u32 = 0x8000 + 4;
 /// a thread message: register the global hotkeys again
 const WM_HOTKEYS: u32 = 0x8000 + 5;
 #[cfg(windows)]
+/// a thread message: the tray icon's look changed (in TRAY_LOOK)
+const WM_TRAY_LOOK: u32 = 0x8000 + 6;
+#[cfg(windows)]
+static TRAY_LOOK: Mutex<String> = Mutex::new(String::new());
+#[cfg(windows)]
 static TOOLTIP: Mutex<String> = Mutex::new(String::new());
 #[cfg(windows)]
 /// named events a second start sets (the window / the log page)
@@ -687,6 +692,10 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
             *TOOLTIP.lock().unwrap() = text.to_string();
             unsafe { PostThreadMessageW(main_thread, WM_TOOLTIP, 0, 0) };
         }),
+        look: std::sync::Arc::new(move |look: &str| {
+            *TRAY_LOOK.lock().unwrap() = look.to_string();
+            unsafe { PostThreadMessageW(main_thread, WM_TRAY_LOOK, 0, 0) };
+        }),
         open: std::sync::Arc::new(move |page: u32| unsafe {
             PostThreadMessageW(main_thread, WM_SHOW_UI, page as usize, 0);
         }),
@@ -751,6 +760,11 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
             }
             if msg.hwnd.is_null() && msg.message == WM_HOTKEYS {
                 hotkeys::apply();
+                continue;
+            }
+            if msg.hwnd.is_null() && msg.message == WM_TRAY_LOOK {
+                let look = TRAY_LOOK.lock().unwrap().clone();
+                let _ = _tray.set_icon(Some(Icon::from_rgba(proxydock::icon::rgba_look(32, &look), 32, 32).unwrap()));
                 continue;
             }
             if msg.hwnd.is_null() && msg.message == WM_TOOLTIP {

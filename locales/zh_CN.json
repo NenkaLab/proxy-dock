@@ -2201,5 +2201,6 @@
  "Updated ProxyDock to {version}": "已将 ProxyDock 更新到 {version}",
  "{n} files replaced": "已替换 {n} 个文件",
  "Putting the previous version back…": "正在恢复旧版本…",
- "The previous version was put back": "已恢复旧版本"
+ "The previous version was put back": "已恢复旧版本",
+ "{n} proxies stopped with an error": "{n} 个代理因错误停止"
 }

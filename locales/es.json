@@ -2363,5 +2363,6 @@
  "Updated ProxyDock to {version}": "ProxyDock se actualizó a {version}",
  "{n} files replaced": "{n} archivos reemplazados",
  "Putting the previous version back…": "Restaurando la versión anterior…",
- "The previous version was put back": "Se restauró la versión anterior"
+ "The previous version was put back": "Se restauró la versión anterior",
+ "{n} proxies stopped with an error": "{n} proxies se detuvieron por un error"
 }

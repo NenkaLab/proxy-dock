@@ -3,6 +3,13 @@
 
 /// size x size RGBA (straight alpha, every pixel opaque), drawn with anti-aliasing
 pub fn rgba(size: u32) -> Vec<u8> {
+    rgba_look(size, "ok")
+}
+
+/// The tray icon for a state of the app: "ok" (blue), "updating" (orange, a down arrow in a white badge), "off"
+/// (grey: switched off on purpose), "error" (red, "!" in a white badge: a card stopped with an error). The badges
+/// tell the two apart without their colours.
+pub fn rgba_look(size: u32, look: &str) -> Vec<u8> {
     use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Rect, Transform};
     // icon.svg is 163 units wide
     let k = size as f32 / 163.0;
@@ -24,7 +31,13 @@ pub fn rgba(size: u32) -> Vec<u8> {
     };
     let mut pm = Pixmap::new(size, size).unwrap();
     let mut paint = Paint { anti_alias: true, ..Default::default() };
-    paint.set_color_rgba8(0x00, 0x78, 0xD4, 255);
+    let bg = match look {
+        "updating" => (0xE8, 0x71, 0x0A),
+        "off" => (0x6E, 0x6E, 0x6E),
+        "error" => (0xC4, 0x2B, 0x1C),
+        _ => (0x00, 0x78, 0xD4),
+    };
+    paint.set_color_rgba8(bg.0, bg.1, bg.2, 255);
     pm.fill_rect(Rect::from_xywh(0.0, 0.0, size as f32, size as f32).unwrap(), &paint, Transform::identity(), None);
     paint.set_color_rgba8(0xD9, 0xD9, 0xD9, 255);
     for (x, y, w, h) in
@@ -32,6 +45,32 @@ pub fn rgba(size: u32) -> Vec<u8> {
     {
         if let Some(path) = rounded(x * k, y * k, w * k, h * k, 6.0 * k) {
             pm.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+        }
+    }
+    // the badge: a white disc at the bottom right, the sign in the background's colour
+    if look == "updating" || look == "error" {
+        let s = size as f32;
+        let (cx, cy, r) = (s * 0.74, s * 0.74, s * 0.26);
+        paint.set_color_rgba8(0xFF, 0xFF, 0xFF, 255);
+        if let Some(disc) = PathBuilder::from_circle(cx, cy, r) {
+            pm.fill_path(&disc, &paint, FillRule::Winding, Transform::identity(), None);
+        }
+        paint.set_color_rgba8(bg.0, bg.1, bg.2, 255);
+        let mut pb = PathBuilder::new();
+        if look == "error" {
+            // "!": a bar and a dot
+            pb.push_rect(Rect::from_xywh(cx - r * 0.15, cy - r * 0.62, r * 0.3, r * 0.75).unwrap());
+            pb.push_circle(cx, cy + r * 0.45, r * 0.17);
+        } else {
+            // a down arrow: a shaft and a head
+            pb.push_rect(Rect::from_xywh(cx - r * 0.14, cy - r * 0.6, r * 0.28, r * 0.6).unwrap());
+            pb.move_to(cx - r * 0.5, cy - r * 0.05);
+            pb.line_to(cx + r * 0.5, cy - r * 0.05);
+            pb.line_to(cx, cy + r * 0.6);
+            pb.close();
+        }
+        if let Some(sign) = pb.finish() {
+            pm.fill_path(&sign, &paint, FillRule::Winding, Transform::identity(), None);
         }
     }
     // (every pixel is opaque: premultiplied and straight alpha are the same)

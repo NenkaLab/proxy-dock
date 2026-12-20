@@ -2357,5 +2357,6 @@
  "Updated ProxyDock to {version}": "已將 ProxyDock 更新至 {version}",
  "{n} files replaced": "已替換 {n} 個檔案",
  "Putting the previous version back…": "正在還原舊版本…",
- "The previous version was put back": "已還原舊版本"
+ "The previous version was put back": "已還原舊版本",
+ "{n} proxies stopped with an error": "{n} 個代理因錯誤停止"
 }

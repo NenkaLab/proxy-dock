@@ -29,6 +29,8 @@ pub enum Ask {
     Show(u32),
     Restart(bool),
     Tooltip(String),
+    /// the icon's look ("ok", "updating", "off", "error": `proxydock::icon::rgba_look`)
+    Look(String),
     Menu(u32),
     Hotkeys,
 }
@@ -133,6 +135,7 @@ fn hooks() -> controller::Hooks {
         quit: std::sync::Arc::new(|| ask(Ask::Quit)),
         restart: std::sync::Arc::new(|app: bool| ask(Ask::Restart(!app))),
         tooltip: std::sync::Arc::new(|text: &str| ask(Ask::Tooltip(text.to_string()))),
+        look: std::sync::Arc::new(|look: &str| ask(Ask::Look(look.to_string()))),
         open: std::sync::Arc::new(|page: u32| ask(Ask::Show(page))),
         hotkeys: std::sync::Arc::new(|| ask(Ask::Hotkeys)),
     }
@@ -213,6 +216,11 @@ pub fn run_tray(show_at_start_page: Option<u32>, note: Option<String>) {
                     let _ = t.set_tooltip(Some(text));
                 }
                 remake = true;
+            }
+            Event::UserEvent(Ask::Look(look)) => {
+                if let Some(t) = tray.as_ref() {
+                    let _ = t.set_icon(Icon::from_rgba(proxydock::icon::rgba_look(32, &look), 32, 32).ok());
+                }
             }
             Event::UserEvent(Ask::Menu(id)) => {
                 PICK.with(|p| {
@@ -299,8 +307,8 @@ impl ksni::Tray for SniTray {
 
 /// the app icon for the tray: ARGB32, big-endian (the icon is RGBA)
 #[cfg(target_os = "linux")]
-fn sni_icon(size: u32) -> ksni::Icon {
-    let rgba = proxydock::icon::rgba(size);
+fn sni_icon(size: u32, look: &str) -> ksni::Icon {
+    let rgba = proxydock::icon::rgba_look(size, look);
     let data = rgba.as_chunks::<4>().0.iter().flat_map(|&[r, g, b, a]| [a, r, g, b]).collect();
     ksni::Icon { width: size as i32, height: size as i32, data }
 }
@@ -317,7 +325,7 @@ pub fn run_tray(show_at_start_page: Option<u32>, note: Option<String>) {
     let (entries, pick) = menu_entries();
     PICK.with(|p| *p.borrow_mut() = Some(pick));
     SHOWN.with(|s| *s.borrow_mut() = entries.clone());
-    let tray = SniTray { entries, tooltip: "ProxyDock".into(), icon: vec![sni_icon(32), sni_icon(64)] };
+    let tray = SniTray { entries, tooltip: "ProxyDock".into(), icon: vec![sni_icon(32, "ok"), sni_icon(64, "ok")] };
     // (at login the panel may come up after ProxyDock: the icon then shows when it does)
     let handle = match tray.assume_sni_available(true).spawn() {
         Ok(h) => Some(h),
@@ -344,6 +352,11 @@ pub fn run_tray(show_at_start_page: Option<u32>, note: Option<String>) {
                     h.update(|t: &mut SniTray| t.tooltip = text);
                 }
                 remake = true;
+            }
+            Ok(Ask::Look(look)) => {
+                if let Some(h) = handle.as_ref() {
+                    h.update(|t: &mut SniTray| t.icon = vec![sni_icon(32, &look), sni_icon(64, &look)]);
+                }
             }
             Ok(Ask::Menu(id)) => {
                 PICK.with(|p| {

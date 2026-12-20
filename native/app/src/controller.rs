@@ -80,6 +80,8 @@ pub struct Hooks {
     pub restart: Arc<dyn Fn(bool) + Send + Sync>,
     /// the tray icon's tooltip (cards running, rates, connections), once a second when it changes
     pub tooltip: Notify,
+    /// the tray icon's look when it changes: "ok", "updating", "off" (switched off), "error" (a card failed)
+    pub look: Notify,
     /// open the window on page n (the tray's status panel: "Open ProxyDock", "Settings")
     pub open: Arc<dyn Fn(u32) + Send + Sync>,
     /// the global hotkeys changed: register them again (on the tray's thread)
@@ -93,6 +95,7 @@ impl Default for Hooks {
             quit: Arc::new(|| {}),
             restart: Arc::new(|_| {}),
             tooltip: Arc::new(|_| {}),
+            look: Arc::new(|_| {}),
             open: Arc::new(|_| {}),
             hotkeys: Arc::new(|| {}),
         }
@@ -117,6 +120,8 @@ struct UpdateState {
     next_check: Option<Instant>,
     /// an update that did not go through: (what happened, "setup" | "restart" | "": what its button does)
     failure: Option<(String, String)>,
+    /// the update is being put in place (until this copy quits, or it failed)
+    installing: bool,
     /// downloads take the installer (the usual way), not the program archive: an in-place update failed
     no_in_place: bool,
     /// "Install the usual way" waits on the release check, then downloads
@@ -351,6 +356,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         graph: graph::empty(),
         can_save: false,
         tooltip: String::new(),
+        tray_look: "ok",
         drafts: HashMap::new(),
         draft_base: HashMap::new(),
         flow_last: HashMap::new(),
@@ -475,6 +481,8 @@ struct Controller {
     can_save: bool,
     /// the tray tooltip last sent
     tooltip: String,
+    /// the tray icon's look last sent
+    tray_look: &'static str,
     /// the block each window is editing: (kind, draft)
     drafts: HashMap<u64, (&'static str, Value)>,
     /// each window's draft as it was opened: the editor has unsaved changes while the draft differs
@@ -2578,6 +2586,7 @@ impl Controller {
         let config = self.config_path.clone();
         let tx = self.tx.clone();
         self.app_log(Level::Info, &tr("Installing the update {version}…").replace("{version}", &version));
+        self.update.installing = true;
         std::thread::spawn(move || {
             let record = config.with_file_name("update-swap.json");
             let swapped = (|| -> Result<bool, String> {
@@ -2700,6 +2709,7 @@ impl Controller {
     /// An update that did not go through: kept for the window (its dialog offers another way) and told by the tray
     /// when no window is open.
     fn update_failed(&mut self, message: String, action: &str) {
+        self.update.installing = false;
         self.notify_user(&message);
         // (the same way would likely fail again: this session's downloads take the installer)
         self.update.no_in_place |= action == "setup";
@@ -5843,8 +5853,29 @@ impl Controller {
                 s.tcp_active + s.udp_active
             })
             .sum();
+        // the tray's look: updating, switched off, a card that failed, or all well
+        let failed = self
+            .proxies
+            .iter()
+            .filter(|p| matches!(self.manager.state(p["id"].as_str().unwrap_or("")), State::Error(_)))
+            .count();
+        let updating = self.update.downloading || self.update.installing;
+        let look = if updating {
+            "updating"
+        } else if !self.app_on {
+            "off"
+        } else if failed > 0 {
+            "error"
+        } else {
+            "ok"
+        };
+        if look != self.tray_look {
+            (self.hooks.look)(look);
+            self.tray_look = look;
+        }
+        let head = if updating { tr("Updating ProxyDock…") } else { "ProxyDock".to_string() };
         let tip = tr("{APP_NAME}\n{running} proxies running\n↓ {fmt_rate}  ↑ {fmt_rate2}  · connections {value}")
-            .replace("{APP_NAME}", "ProxyDock")
+            .replace("{APP_NAME}", &head)
             .replace("{running}", &running.to_string())
             .replace("{fmt_rate2}", &format!("{}/s", proxydock_core::log::fmt_size(up)))
             .replace("{fmt_rate}", &format!("{}/s", proxydock_core::log::fmt_size(down)))
@@ -5857,6 +5888,11 @@ impl Controller {
 {}",
                 tr("ProxyDock is off")
             )
+        };
+        let tip = if failed > 0 {
+            format!("{tip}\n{}", tr("{n} proxies stopped with an error").replace("{n}", &failed.to_string()))
+        } else {
+            tip
         };
         if tip != self.tooltip {
             (self.hooks.tooltip)(&tip);

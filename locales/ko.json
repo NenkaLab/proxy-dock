@@ -2390,5 +2390,6 @@
  "Updated ProxyDock to {version}": "ProxyDock {version}(으)로 업데이트했어요",
  "{n} files replaced": "파일 {n}개를 교체했어요",
  "Putting the previous version back…": "이전 버전으로 되돌리는 중…",
- "The previous version was put back": "이전 버전으로 되돌렸어요"
+ "The previous version was put back": "이전 버전으로 되돌렸어요",
+ "{n} proxies stopped with an error": "프록시 {n}개가 오류로 멈췄어요"
 }

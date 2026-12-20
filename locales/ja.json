@@ -2330,5 +2330,6 @@
  "Updated ProxyDock to {version}": "ProxyDock {version} にアップデートしました",
  "{n} files replaced": "{n} 個のファイルを置き換えました",
  "Putting the previous version back…": "以前のバージョンに戻しています…",
- "The previous version was put back": "以前のバージョンに戻しました"
+ "The previous version was put back": "以前のバージョンに戻しました",
+ "{n} proxies stopped with an error": "{n} 個のプロキシがエラーで停止しました"
 }

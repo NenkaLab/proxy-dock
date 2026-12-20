@@ -2745,3 +2745,35 @@ fn app_lock_locks_confirms_and_opens() {
     proxydock_core::lock::set_open(None);
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// The tray icon's look follows ProxyDock's switch: grey ("off") while it is off, back to "ok" when it is on.
+#[test]
+fn the_tray_look_follows_the_switch() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-look-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    std::fs::write(&path, json!({"version": 3, "graph": {"inbounds": [], "outbounds": []}}).to_string()).unwrap();
+    let (tx, rx) = channel();
+    let tx = std::sync::Mutex::new(tx);
+    let look = std::sync::Arc::new(move |l: &str| {
+        let _ = tx.lock().unwrap().send(l.to_string());
+    });
+    let h = controller::spawn_with(path.clone(), controller::Hooks { look, ..Default::default() }).unwrap();
+    let wait_for = |want: &str| {
+        let until = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < until {
+            if rx.recv_timeout(Duration::from_millis(200)).is_ok_and(|l| l == want) {
+                return true;
+            }
+        }
+        false
+    };
+    h.tray(json!({"cmd": "home_power", "on": false}));
+    assert!(wait_for("off"), "switched off: grey");
+    h.tray(json!({"cmd": "home_power", "on": true}));
+    assert!(wait_for("ok"), "switched on again");
+    h.quit(Duration::from_secs(5));
+    let _ = std::fs::remove_dir_all(&home);
+}
