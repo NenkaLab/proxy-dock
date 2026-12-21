@@ -41,7 +41,7 @@ pub fn test_keys() -> Option<(String, String)> {
 }
 
 /// Tests of this crate that point the keys somewhere take turns (the keys are process-wide).
-#[cfg(test)]
+#[cfg(all(test, windows))]
 pub(crate) static TEST_KEYS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(windows)]
