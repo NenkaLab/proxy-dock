@@ -4,7 +4,7 @@
 //!
 //! Gestures (as the Slint canvas): left on an output pin drags a new link (on an input pin with links, it picks
 //! the last one up again); left on a block selects it (Ctrl toggles) and drags the selection; left on a link
-//! selects it on release; left on empty space draws a selection box (Shift or Ctrl adds); the middle button
+//! selects it on release, and dragged lifts its nearer end to move it to another pin; left on empty space draws a selection box (Shift or Ctrl adds); the middle button
 //! pans; the wheel zooms at the cursor.
 
 use std::collections::BTreeSet;
@@ -328,11 +328,12 @@ impl Board {
                 }
             }
             Gesture::Select { now, .. } => *now = w,
-            Gesture::PressLink { at, .. } => {
-                // dragged off a link: a selection box from where it was pressed
+            Gesture::PressLink { link, at } => {
+                // a link dragged: its end nearer the press comes off and follows the pointer, the other end stays
                 if (s.0 - at.0).abs() + (s.1 - at.1).abs() > 4.0 {
-                    let start = view.to_world(*at);
-                    self.gesture = Gesture::Select { start, now: w, extend: false };
+                    let (link, pressed) = (*link, view.to_world(*at));
+                    self.pick_up(link, pressed, w);
+                    self.drag(s, view);
                 }
             }
             Gesture::Idle => {}
@@ -369,6 +370,30 @@ impl Board {
             }
             _ => {}
         }
+    }
+
+    /// Takes link `id` off for moving: the end nearer `pressed` (world) is lifted, so the link is drawn again
+    /// from its other end. Dropped on a pin it lands there; dropped on nothing it is gone (Esc puts it back).
+    fn pick_up(&mut self, id: u32, pressed: P, to: P) {
+        let Some(i) = self.links.iter().position(|l| l.id == id) else {
+            self.gesture = Gesture::Idle;
+            return;
+        };
+        let l = self.links[i].clone();
+        let (Some(a), Some(b)) = (self.node(l.from.0), self.node(l.to.0)) else { return };
+        let (a, b) = (a.pin(Side::Out, l.from.1), b.pin(Side::In, l.to.1));
+        let d = |p: P| (p.0 - pressed.0).powi(2) + (p.1 - pressed.1).powi(2);
+        let from = if d(b) <= d(a) {
+            // the input end lifted: drawn on from the output
+            Pin { node: l.from.0, side: Side::Out, lane: l.from.1 }
+        } else {
+            // the output end lifted: drawn back from the input
+            Pin { node: l.to.0, side: Side::In, lane: l.to.1 }
+        };
+        self.save();
+        self.links.remove(i);
+        self.selected_links.remove(&id);
+        self.gesture = Gesture::Wire { from, to, over: None, saved: true };
     }
 
     /// Stops what the pointer was doing (Esc, focus lost); a link picked up is left where it went.
@@ -623,6 +648,55 @@ mod tests {
         assert_eq!(b.selected_links, BTreeSet::from([id]));
         assert!(b.delete_selected());
         assert!(b.links.is_empty());
+    }
+
+    #[test]
+    fn dragging_a_link_moves_its_nearer_end() {
+        let (mut b, card, r, out) = board();
+        let id = b.connect((card, 0), (r, 0)).unwrap();
+        let mut v = V;
+        // pressed near the router's end, dragged to the outbound's input: the card now leads there
+        let near_in = b.link_curve(&b.links[0]).unwrap().at(0.8);
+        b.press(near_in, &v, Button::Left, NO);
+        b.drag((near_in.0, near_in.1 + 30.0), &mut v);
+        assert!(b.links.is_empty(), "lifted");
+        let to = pin(&b, out, Side::In, 0);
+        b.drag(to, &mut v);
+        b.release(to, &v, NO);
+        assert_eq!((b.links[0].from, b.links[0].to), ((card, 0), (out, 0)));
+        assert!(b.undo());
+        assert_eq!(b.links[0].id, id, "one undo puts the old link back");
+
+        // pressed near the card's end, dropped on the router's second output: the router's rule leads in
+        let near_out = b.link_curve(&b.links[0]).unwrap().at(0.2);
+        b.press(near_out, &v, Button::Left, NO);
+        b.drag((near_out.0, near_out.1 - 30.0), &mut v);
+        let to = pin(&b, r, Side::Out, 1);
+        // (a router output into the router itself is refused: nothing lands)
+        b.drag(to, &mut v);
+        assert!(matches!(b.gesture, Gesture::Wire { over: None, .. }));
+        b.cancel();
+        assert_eq!(b.links[0].id, id, "Esc puts it back");
+    }
+
+    #[test]
+    fn of_several_links_into_one_input_the_dragged_one_moves() {
+        let (mut b, card, r, out) = board();
+        let other = b.add(Kind::Inbound, "HTTP", "", (0.0, 300.0), &[], &["target"]);
+        b.connect((card, 0), (r, 0));
+        b.connect((other, 0), (r, 0));
+        let mut v = V;
+        // the first link (the card's), not the last
+        let p = b.link_curve(&b.links[0]).unwrap().at(0.85);
+        assert_eq!(b.hit(p, 1.0), Hit::Link(b.links[0].id));
+        b.press(p, &v, Button::Left, NO);
+        b.drag((p.0, p.1 + 20.0), &mut v);
+        let to = pin(&b, out, Side::In, 0);
+        b.drag(to, &mut v);
+        b.release(to, &v, NO);
+        let mut ends: Vec<_> = b.links.iter().map(|l| (l.from.0, l.to.0)).collect();
+        ends.sort();
+        assert_eq!(ends, vec![(card, out), (other, r)]);
     }
 
     #[test]

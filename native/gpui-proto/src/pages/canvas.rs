@@ -185,7 +185,7 @@ impl CanvasPage {
         match (&self.board.gesture, self.hover) {
             (Gesture::Pan { .. }, _) | (Gesture::Move { .. }, _) => CursorStyle::ClosedHand,
             (Gesture::Wire { .. }, _) | (_, Hit::Pin(_)) => CursorStyle::Crosshair,
-            (_, Hit::Link(_)) => CursorStyle::PointingHand,
+            (_, Hit::Link(_)) => CursorStyle::OpenHand,
             _ => CursorStyle::Arrow,
         }
     }
