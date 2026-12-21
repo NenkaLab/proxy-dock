@@ -92,6 +92,10 @@ pub struct CanvasPage {
     note: Option<String>,
     /// the user's board comes from the core (the window was started by ProxyDock), not from the file
     from_core: bool,
+    /// the way to the core: the user's board's edits go there, and it sends the board back
+    core: Option<crate::panel::link::Sender>,
+    /// a canvas from the core that came during a gesture (applied when it ends)
+    pending: Option<serde_json::Value>,
     fitted: bool,
     started: Instant,
     // measuring
@@ -119,6 +123,8 @@ impl CanvasPage {
             mine: None,
             note: None,
             from_core: false,
+            core: None,
+            pending: None,
             fitted: false,
             started: Instant::now(),
             render_ms: 0.0,
@@ -137,15 +143,94 @@ impl CanvasPage {
     /// The canvas the core sent (on start and after every change): it replaces the user's board; the view
     /// stays where it is unless this is the first.
     pub fn core_canvas(&mut self, canvas: &serde_json::Value) {
+        if self.board.gesture != Gesture::Idle {
+            self.pending = Some(canvas.clone());
+            return;
+        }
         let first = !self.from_core;
         self.from_core = true;
         self.note = None;
         self.mine = Some(canvas::real::from_json(canvas));
         if self.source == Source::Mine {
             let fitted = self.fitted && !first;
+            // (what was selected stays selected: blocks by key, links by their ends)
+            let keys = |b: &Board, ids: &std::collections::BTreeSet<u32>| -> Vec<String> {
+                b.nodes.iter().filter(|n| ids.contains(&n.id) && !n.key.is_empty()).map(|n| n.key.clone()).collect()
+            };
+            let picked = keys(&self.board, &self.board.selected);
+            let key_of = |b: &Board, id: u32| b.node(id).map(|n| n.key.clone()).unwrap_or_default();
+            let picked_links: Vec<_> = self
+                .board
+                .links
+                .iter()
+                .filter(|l| self.board.selected_links.contains(&l.id))
+                .map(|l| (key_of(&self.board, l.from.0), l.from.1, key_of(&self.board, l.to.0), l.to.1))
+                .collect();
             self.show(Source::Mine);
             self.fitted = fitted;
+            self.board.selected = self.board.nodes.iter().filter(|n| picked.contains(&n.key)).map(|n| n.id).collect();
+            self.board.selected_links = self
+                .board
+                .links
+                .iter()
+                .filter(|l| {
+                    picked_links.contains(&(
+                        key_of(&self.board, l.from.0),
+                        l.from.1,
+                        key_of(&self.board, l.to.0),
+                        l.to.1,
+                    ))
+                })
+                .map(|l| l.id)
+                .collect();
         }
+    }
+
+    pub fn attach_core(&mut self, core: crate::panel::link::Sender) {
+        self.core = Some(core);
+    }
+
+    /// the board shown is the user's, kept by the core: its edits are the core's to do (and to undo)
+    fn on_core(&self) -> bool {
+        self.core.is_some() && self.from_core && self.source == Source::Mine
+    }
+
+    /// Passes the board's new edits on to the core (the user's board from the core only; others stay here).
+    fn flush(&mut self) {
+        let edits = self.board.take_edits();
+        if !self.on_core() {
+            return;
+        }
+        if let Some(core) = &self.core {
+            for v in edits.iter().filter_map(canvas::real::command) {
+                core.send(&v);
+            }
+        }
+    }
+
+    /// Undo here, or the core's undo for its board (it sends the board back).
+    fn undo(&mut self) -> bool {
+        if self.on_core() {
+            self.core.as_ref().inspect(|c| c.send(&serde_json::json!({"cmd": "undo"})));
+            return true;
+        }
+        self.board.undo()
+    }
+
+    fn redo(&mut self) -> bool {
+        if self.on_core() {
+            self.core.as_ref().inspect(|c| c.send(&serde_json::json!({"cmd": "redo"})));
+            return true;
+        }
+        self.board.redo()
+    }
+
+    fn can_undo(&self) -> bool {
+        self.on_core() || self.board.can_undo()
+    }
+
+    fn can_redo(&self) -> bool {
+        self.on_core() || self.board.can_redo()
     }
 
     /// Reads the user's settings on the background pool and shows them when they come (if still asked for).
@@ -215,10 +300,7 @@ impl CanvasPage {
     fn add_block(&mut self) {
         let (w, h) = self.size();
         let at = self.view.to_world((w / 2.0 - 120.0 * self.view.zoom, h / 2.0 - 54.0 * self.view.zoom));
-        self.board.save();
-        let id = self.board.add(Kind::Outbound, "새 서버", "vless", at, &["들어옴"], &["경유"]);
-        self.board.selected.clear();
-        self.board.selected.insert(id);
+        self.board.add_at(Kind::Outbound, at);
     }
 
     // ---- the right-click menu ----
@@ -304,14 +386,14 @@ impl CanvasPage {
                     .shortcut("Ctrl+A")
                     .disabled(self.board.nodes.is_empty()),
                     MenuEntry::Separator,
-                    MenuEntry::item("되돌리기", act(page.clone(), |p| p.board.undo()))
+                    MenuEntry::item("되돌리기", act(page.clone(), |p| p.undo()))
                         .icon("undo")
                         .shortcut("Ctrl+Z")
-                        .disabled(!self.board.can_undo()),
-                    MenuEntry::item("다시 하기", act(page.clone(), |p| p.board.redo()))
+                        .disabled(!self.can_undo()),
+                    MenuEntry::item("다시 하기", act(page.clone(), |p| p.redo()))
                         .icon("redo")
                         .shortcut("Ctrl+Y")
-                        .disabled(!self.board.can_redo()),
+                        .disabled(!self.can_redo()),
                 ]
             }
         };
@@ -365,6 +447,10 @@ impl CanvasPage {
     fn mouse_up(&mut self, e: &MouseUpEvent, cx: &mut Context<Self>) {
         if self.board.gesture != Gesture::Idle {
             self.board.release(self.local(e.position), &self.view, mods(&e.modifiers));
+            self.flush();
+            if let Some(c) = self.pending.take() {
+                self.core_canvas(&c);
+            }
             cx.notify();
         }
     }
@@ -800,15 +886,15 @@ impl CanvasPage {
                             cx.notify();
                         })))
                         .child(div().w(px(1.)).h(px(24.)).bg(c.outline_variant))
-                        .child(b("c-undo", "undo", "되돌리기").disabled(!self.board.can_undo()).on_click(cx.listener(
+                        .child(b("c-undo", "undo", "되돌리기").disabled(!self.can_undo()).on_click(cx.listener(
                             |t, _, _, cx| {
-                                t.board.undo();
+                                t.undo();
                                 cx.notify();
                             },
                         )))
-                        .child(b("c-redo", "redo", "다시 하기").disabled(!self.board.can_redo()).on_click(cx.listener(
+                        .child(b("c-redo", "redo", "다시 하기").disabled(!self.can_redo()).on_click(cx.listener(
                             |t, _, _, cx| {
-                                t.board.redo();
+                                t.redo();
                                 cx.notify();
                             },
                         )))
@@ -866,6 +952,8 @@ impl Render for CanvasPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t0 = Instant::now();
         let c = *Theme::colors(cx);
+        // (edits made by keys, menus and the toolbar go out here, before drawing what they did)
+        self.flush();
         let tints = self.tints(cx);
         let scene = self.scene(&c, &tints);
         let (w, h) = self.size();
@@ -984,11 +1072,11 @@ impl Render for CanvasPage {
                 cx.notify();
             }))
             .on_action(cx.listener(|t, _: &Undo, _, cx| {
-                t.board.undo();
+                t.undo();
                 cx.notify();
             }))
             .on_action(cx.listener(|t, _: &Redo, _, cx| {
-                t.board.redo();
+                t.redo();
                 cx.notify();
             }))
             .on_action(cx.listener(|t, _: &SelectAll, _, cx| {

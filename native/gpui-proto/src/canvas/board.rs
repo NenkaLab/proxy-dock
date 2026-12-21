@@ -183,6 +183,34 @@ struct Snapshot {
     links: Vec<Link>,
 }
 
+/// A lane of a block in the settings: (block key, lane).
+pub type End = (String, usize);
+
+/// What changed in the settings' graph, by block key, for the core to do as well (the window's canvas commands).
+/// Blocks made here only (no key) are left out.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Edit {
+    /// blocks now at these places
+    Move(Vec<(String, f32, f32)>),
+    Connect {
+        from: End,
+        to: End,
+    },
+    Disconnect {
+        from: End,
+        to: End,
+    },
+    Delete {
+        keys: Vec<String>,
+        links: Vec<(End, End)>,
+    },
+    Duplicate(Vec<String>),
+    Add {
+        kind: Kind,
+        at: P,
+    },
+}
+
 #[derive(Clone, Debug)]
 pub struct Board {
     /// in drawing order: the last is on top
@@ -194,6 +222,10 @@ pub struct Board {
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
     next_id: u32,
+    /// edits not yet passed on (`take_edits`)
+    edits: Vec<Edit>,
+    /// the link picked up by the pointer, as it was (passed on as cut once it lands elsewhere or is dropped)
+    lifted: Option<(End, End)>,
 }
 
 impl Default for Board {
@@ -207,6 +239,8 @@ impl Default for Board {
             undo: Vec::new(),
             redo: Vec::new(),
             next_id: 1,
+            edits: Vec::new(),
+            lifted: None,
         }
     }
 }
@@ -319,6 +353,7 @@ impl Board {
                     if let Some(i) = self.links.iter().rposition(|l| l.to == (p.node, p.lane)) {
                         self.save();
                         let l = self.links.remove(i);
+                        self.lifted = self.ends(&l);
                         let from = Pin { node: l.from.0, side: Side::Out, lane: l.from.1 };
                         Gesture::Wire { from, to: w, over: Some(p), saved: true }
                     } else {
@@ -390,10 +425,29 @@ impl Board {
             Gesture::Wire { from, over: Some(to), saved, .. } => {
                 let (o, i) = if from.side == Side::Out { (from, to) } else { (to, from) };
                 let before = self.snapshot();
-                if self.connect((o.node, o.lane), (i.node, i.lane)).is_some() && !saved {
+                let made = self.connect((o.node, o.lane), (i.node, i.lane));
+                if made.is_some() && !saved {
                     self.push_undo(before);
                 }
+                let now = (self.end(o.node, o.lane), self.end(i.node, i.lane));
+                let lifted = self.lifted.take();
+                // (put back where it was: nothing changed)
+                if lifted != now.0.clone().zip(now.1.clone()) {
+                    if let Some((from, to)) = lifted {
+                        self.edits.push(Edit::Disconnect { from, to });
+                    }
+                    if let (Some(_), (Some(from), Some(to))) = (made, now) {
+                        self.edits.push(Edit::Connect { from, to });
+                    }
+                }
             }
+            Gesture::Wire { .. } => {
+                // a picked-up link dropped on nothing: cut
+                if let Some((from, to)) = self.lifted.take() {
+                    self.edits.push(Edit::Disconnect { from, to });
+                }
+            }
+            Gesture::Move { moved: true, .. } => self.moved(),
             Gesture::Select { start, extend, .. } => {
                 let r = Rect::span(start, w);
                 if !extend {
@@ -435,6 +489,7 @@ impl Board {
             Pin { node: l.to.0, side: Side::In, lane: l.to.1 }
         };
         self.save();
+        self.lifted = self.ends(&l);
         self.links.remove(i);
         self.selected_links.remove(&id);
         self.gesture = Gesture::Wire { from, to, over: None, saved: true };
@@ -445,6 +500,7 @@ impl Board {
         if let Gesture::Wire { saved: true, .. } = self.gesture {
             self.undo_once();
         }
+        self.lifted = None;
         self.gesture = Gesture::Idle;
     }
 
@@ -476,6 +532,7 @@ impl Board {
         if !self.selected.is_empty() {
             self.save();
             self.move_selected(dx, dy);
+            self.moved();
         }
     }
 
@@ -489,6 +546,12 @@ impl Board {
             return false;
         }
         self.save();
+        let keys: Vec<String> = self.selected.iter().filter_map(|&id| self.key(id)).collect();
+        let cut: Vec<(End, End)> =
+            self.links.iter().filter(|l| self.selected_links.contains(&l.id)).filter_map(|l| self.ends(l)).collect();
+        if !keys.is_empty() || !cut.is_empty() {
+            self.edits.push(Edit::Delete { keys, links: cut });
+        }
         let gone = std::mem::take(&mut self.selected);
         let links = std::mem::take(&mut self.selected_links);
         self.nodes.retain(|n| !gone.contains(&n.id));
@@ -502,12 +565,18 @@ impl Board {
             return false;
         }
         self.save();
+        let keys: Vec<String> = self.selected.iter().filter_map(|&id| self.key(id)).collect();
+        if !keys.is_empty() {
+            self.edits.push(Edit::Duplicate(keys));
+        }
         let mut map = std::collections::BTreeMap::new();
         let copies: Vec<Node> = self.nodes.iter().filter(|n| self.selected.contains(&n.id)).cloned().collect();
         for mut n in copies {
             let old = n.id;
             n.id = self.next_id;
             self.next_id += 1;
+            // (a copy made here: the core makes its own and sends it back)
+            n.key = String::new();
             n.x += 32.0;
             n.y += 32.0;
             map.insert(old, n.id);
@@ -535,6 +604,13 @@ impl Board {
         }
         self.save();
         let sel = self.selected.clone();
+        let cut: Vec<(End, End)> = self
+            .links
+            .iter()
+            .filter(|l| sel.contains(&l.from.0) || sel.contains(&l.to.0))
+            .filter_map(|l| self.ends(l))
+            .collect();
+        self.edits.extend(cut.into_iter().map(|(from, to)| Edit::Disconnect { from, to }));
         self.links.retain(|l| !sel.contains(&l.from.0) && !sel.contains(&l.to.0));
         true
     }
@@ -542,6 +618,7 @@ impl Board {
     /// Adds a block with its top-left at `at` (world), as one undo step, and selects it.
     pub fn add_at(&mut self, kind: Kind, at: P) -> u32 {
         self.save();
+        self.edits.push(Edit::Add { kind, at });
         let id = match kind {
             Kind::Inbound => self.add(kind, "새 카드", "mixed", at, &[], &["보낼 곳"]),
             Kind::Router => self.add(kind, "새 IF", "규칙 없음", at, &["들어옴"], &["그 밖"]),
@@ -579,6 +656,39 @@ impl Board {
         self.links = s.links;
         self.selected.retain(|id| self.nodes.iter().any(|n| n.id == *id));
         self.selected_links.retain(|id| self.links.iter().any(|l| l.id == *id));
+    }
+
+    // ---- what to pass on ----
+
+    /// The edits made since the last call, oldest first.
+    pub fn take_edits(&mut self) -> Vec<Edit> {
+        std::mem::take(&mut self.edits)
+    }
+
+    /// block `id`'s key in the settings (None: no such block, or one made here)
+    fn key(&self, id: u32) -> Option<String> {
+        self.node(id).map(|n| n.key.clone()).filter(|k| !k.is_empty())
+    }
+
+    fn end(&self, id: u32, lane: usize) -> Option<End> {
+        self.key(id).map(|k| (k, lane))
+    }
+
+    fn ends(&self, l: &Link) -> Option<(End, End)> {
+        Some((self.end(l.from.0, l.from.1)?, self.end(l.to.0, l.to.1)?))
+    }
+
+    /// the selection has been moved: where its blocks are now
+    fn moved(&mut self) {
+        let at: Vec<(String, f32, f32)> = self
+            .nodes
+            .iter()
+            .filter(|n| self.selected.contains(&n.id) && !n.key.is_empty())
+            .map(|n| (n.key.clone(), n.x, n.y))
+            .collect();
+        if !at.is_empty() {
+            self.edits.push(Edit::Move(at));
+        }
     }
 
     fn undo_once(&mut self) -> bool {
@@ -854,5 +964,81 @@ mod tests {
         b.drag((40.0, -10.0), &mut v);
         b.release((40.0, -10.0), &v, NO);
         assert_eq!(v.pan, (30.0, -20.0));
+    }
+
+    /// the board with keys, as one from the settings
+    fn keyed() -> (Board, u32, u32, u32) {
+        let (mut b, card, r, out) = board();
+        for (n, k) in b.nodes.iter_mut().zip(["card", "r", "out"]) {
+            n.key = k.into();
+        }
+        (b, card, r, out)
+    }
+
+    fn end(k: &str, lane: usize) -> End {
+        (k.into(), lane)
+    }
+
+    #[test]
+    fn edits_are_passed_on_by_key() {
+        let (mut b, card, r, out) = keyed();
+        // a wire drawn: connect
+        b.press(pin(&b, card, Side::Out, 0), &V, Button::Left, NO);
+        b.drag(pin(&b, r, Side::In, 0), &mut V.clone());
+        b.release(pin(&b, r, Side::In, 0), &V, NO);
+        assert_eq!(b.take_edits(), vec![Edit::Connect { from: end("card", 0), to: end("r", 0) }]);
+        assert!(b.take_edits().is_empty(), "taken once");
+        // a block dragged: where the selection is now
+        let at = (r_rect(&b, r).x + 100.0, r_rect(&b, r).y + 20.0);
+        b.press(at, &V, Button::Left, NO);
+        b.drag((at.0 + 30.0, at.1 + 10.0), &mut V.clone());
+        b.release((at.0 + 30.0, at.1 + 10.0), &V, NO);
+        assert_eq!(b.take_edits(), vec![Edit::Move(vec![("r".into(), 430.0, 10.0)])]);
+        // a click without a drag moves nothing
+        b.press(at, &V, Button::Left, NO);
+        b.release(at, &V, NO);
+        assert!(b.take_edits().is_empty());
+        // the link picked up at its input and dropped on nothing: cut
+        b.connect((r, 0), (out, 0));
+        b.take_edits();
+        b.press(pin(&b, out, Side::In, 0), &V, Button::Left, NO);
+        b.drag((2000.0, 2000.0), &mut V.clone());
+        b.release((2000.0, 2000.0), &V, NO);
+        assert_eq!(b.take_edits(), vec![Edit::Disconnect { from: end("r", 0), to: end("out", 0) }]);
+        // put back where it was: nothing
+        b.connect((r, 0), (out, 0));
+        b.press(pin(&b, out, Side::In, 0), &V, Button::Left, NO);
+        b.drag(pin(&b, out, Side::In, 0), &mut V.clone());
+        b.release(pin(&b, out, Side::In, 0), &V, NO);
+        assert!(b.take_edits().is_empty());
+        // deleted: the block, and a selected link apart
+        b.selected = BTreeSet::from([card]);
+        b.selected_links = BTreeSet::from([b.links.iter().find(|l| l.from.0 == r).unwrap().id]);
+        b.delete_selected();
+        assert_eq!(
+            b.take_edits(),
+            vec![Edit::Delete { keys: vec!["card".into()], links: vec![(end("r", 0), end("out", 0))] }]
+        );
+    }
+
+    #[test]
+    fn blocks_made_here_are_not_passed_on() {
+        let (mut b, _, r, _) = keyed();
+        let new = b.add_at(Kind::Outbound, (0.0, 600.0));
+        assert_eq!(b.take_edits(), vec![Edit::Add { kind: Kind::Outbound, at: (0.0, 600.0) }]);
+        b.connect((r, 0), (new, 0));
+        b.selected = BTreeSet::from([r]);
+        b.duplicate_selected();
+        let copy = *b.selected.iter().next().unwrap();
+        assert_eq!(b.node(copy).unwrap().key, "", "a copy has no key until the core makes it");
+        assert_eq!(b.take_edits(), vec![Edit::Duplicate(vec!["r".into()])]);
+        // its links to the new block: no key at one end, nothing to pass on
+        b.selected = BTreeSet::from([r]);
+        b.disconnect_selected();
+        assert!(b.take_edits().is_empty());
+    }
+
+    fn r_rect(b: &Board, id: u32) -> Rect {
+        b.node(id).unwrap().rect()
     }
 }

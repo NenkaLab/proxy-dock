@@ -233,6 +233,8 @@ fn connect_core(canvas: gpui::WeakEntity<CanvasPage>, cx: &mut Context<AppView>)
         }
     };
     let mut events = Some(link.take_events());
+    let sender = link.sender();
+    let _ = canvas.update(cx, |p, _| p.attach_core(sender));
     cx.spawn(async move |_, cx| {
         // (the link stays here: dropping it would close the connection)
         let _link = link;

@@ -4,9 +4,9 @@
 use std::collections::HashMap;
 
 use proxydock_core::canvas::View;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::board::{Board, Kind, Status, Tone};
+use super::board::{Board, Edit, End, Kind, Status, Tone};
 
 /// "#rrggbb" -> 0xRRGGBB ("" or anything else: None)
 pub fn hex(s: &str) -> Option<u32> {
@@ -138,6 +138,39 @@ pub fn from_json(c: &Value) -> Board {
     b
 }
 
+/// An edit as the window's command to the core (controller.rs `edit` / `add_block`); None: nothing to send.
+pub fn command(e: &Edit) -> Option<Value> {
+    let lane = |(from, to): (&End, &End)| json!({"from": from.0, "out": from.1, "to": to.0, "in": to.1});
+    Some(match e {
+        Edit::Move(at) => {
+            json!({"cmd": "move", "blocks": at.iter().map(|(k, x, y)| json!({"key": k, "x": x, "y": y})).collect::<Vec<_>>()})
+        }
+        Edit::Connect { from, to } => {
+            let mut v = lane((from, to));
+            v["cmd"] = json!("connect");
+            v
+        }
+        Edit::Disconnect { from, to } => {
+            let mut v = lane((from, to));
+            v["cmd"] = json!("disconnect");
+            v
+        }
+        Edit::Delete { keys, links } => json!({"cmd": "delete", "keys": keys,
+            "links": links.iter().map(|(f, t)| lane((f, t))).collect::<Vec<_>>()}),
+        Edit::Duplicate(keys) => json!({"cmd": "duplicate", "keys": keys}),
+        Edit::Add { kind, at } => {
+            let (what, ty) = match kind {
+                Kind::Inbound => ("inbound", "mixed"),
+                Kind::Router => ("if", ""),
+                Kind::Outbound => ("outbound", "direct"),
+                Kind::Pass => ("relay", ""),
+                Kind::Pc => return None,
+            };
+            json!({"cmd": "add", "what": what, "type": ty, "x": at.0, "y": at.1})
+        }
+    })
+}
+
 /// Reads the settings (PROXYDOCK_PROTO_GRAPH names another file) and builds its canvas, in the settings'
 /// language. Slow work (file, decryption, compile): call it off the UI thread.
 pub fn load() -> Result<Board, String> {
@@ -186,7 +219,6 @@ pub fn from_graph(g: &serde_json::Map<String, Value>) -> Board {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn view() -> View {
         let g = proxydock_core::graph::validate(&json!({
@@ -239,6 +271,25 @@ mod tests {
         // (only cards have a state)
         assert_eq!(by("r").status, Status::Unknown);
         assert!(from_json(&Value::Null).nodes.is_empty());
+    }
+
+    #[test]
+    fn edits_as_the_cores_commands() {
+        let e = |k: &str, l: usize| (k.to_string(), l);
+        assert_eq!(
+            command(&Edit::Connect { from: e("a", 1), to: e("b", 0) }).unwrap(),
+            json!({"cmd": "connect", "from": "a", "out": 1, "to": "b", "in": 0})
+        );
+        assert_eq!(
+            command(&Edit::Delete { keys: vec!["x".into()], links: vec![(e("a", 0), e("b", 2))] }).unwrap(),
+            json!({"cmd": "delete", "keys": ["x"], "links": [{"from": "a", "out": 0, "to": "b", "in": 2}]})
+        );
+        assert_eq!(
+            command(&Edit::Move(vec![("a".into(), 10.0, -4.5)])).unwrap(),
+            json!({"cmd": "move", "blocks": [{"key": "a", "x": 10.0, "y": -4.5}]})
+        );
+        assert_eq!(command(&Edit::Add { kind: Kind::Router, at: (1.0, 2.0) }).unwrap()["what"], "if");
+        assert_eq!(command(&Edit::Add { kind: Kind::Pc, at: (0.0, 0.0) }), None);
     }
 
     #[test]

@@ -6,8 +6,9 @@
 //!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--exe path\to\panel.exe]
 //!
 //! With --window it starts the window instead (as the tray's "Open"): answers its hello with the canvas of
-//! `sample-graph.json` built by the core as controller.rs does, then every 3 s starts or stops a card and sends
-//! the canvas again (ev "graph").
+//! `sample-graph.json` built by the core as controller.rs does, does the window's canvas edits (move, connect,
+//! disconnect, delete, duplicate, add, undo, redo) with the core's own edit functions and sends the canvas back,
+//! and every 3 s starts or stops a card (ev "graph" each time).
 
 use std::{
     io::{BufRead, BufReader, Write},
@@ -119,12 +120,74 @@ fn main() {
     let _ = child.wait();
 }
 
-/// The canvas message of the sample graph, `running` naming the cards that run (controller.rs `canvas_json`).
-fn canvas(running: &[&str]) -> Value {
-    let raw: Value = serde_json::from_str(include_str!("sample-graph.json")).unwrap();
-    let g = proxydock_core::graph::validate(&raw);
-    let v = proxydock_core::canvas::build(&g, &|_| String::new(), &|_| false);
+type Graph = serde_json::Map<String, Value>;
+
+/// The canvas message of `g`, `running` naming the cards that run (controller.rs `canvas_json`).
+fn canvas(g: &Graph, running: &[&str]) -> Value {
+    let v = proxydock_core::canvas::build(g, &|_| String::new(), &|_| false);
     proxydock_core::canvas::to_json(&v, &|id| if running.contains(&id) { "running" } else { "stopped" })
+}
+
+/// A canvas edit from the window, done as controller.rs `edit` / `add_block` does it.
+fn edit(g: &mut Graph, v: &Value) -> bool {
+    use proxydock_core::edit;
+    let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+    let n = |k: &str| v[k].as_u64().unwrap_or(0) as usize;
+    let f = |k: &str| v[k].as_f64().unwrap_or(0.0);
+    match v["cmd"].as_str().unwrap_or("") {
+        "move" => {
+            for m in v["blocks"].as_array().into_iter().flatten() {
+                edit::move_block(
+                    g,
+                    m["key"].as_str().unwrap_or(""),
+                    m["x"].as_f64().unwrap_or(0.0),
+                    m["y"].as_f64().unwrap_or(0.0),
+                );
+            }
+        }
+        "connect" => {
+            if let Err(e) = edit::connect(g, &s("from"), n("out"), &s("to"), n("in")) {
+                println!("  refused: {e}");
+            }
+        }
+        "disconnect" => {
+            let _ = edit::disconnect(g, &s("from"), n("out"), &s("to"), n("in"));
+        }
+        "delete" => {
+            for l in v["links"].as_array().into_iter().flatten() {
+                let s = |k: &str| l[k].as_str().unwrap_or("").to_string();
+                let n = |k: &str| l[k].as_u64().unwrap_or(0) as usize;
+                let _ = edit::disconnect(g, &s("from"), n("out"), &s("to"), n("in"));
+            }
+            for k in v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                edit::delete(g, k);
+            }
+        }
+        "duplicate" => {
+            let keys: Vec<&str> = v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            edit::duplicate(g, &keys);
+        }
+        "add" => {
+            let (x, y) = (f("x"), f("y"));
+            match s("what").as_str() {
+                "inbound" => {
+                    edit::add_inbound(g, &s("type"), x, y);
+                }
+                "outbound" => {
+                    edit::add_outbound(g, &s("type"), None, None, x, y);
+                }
+                "if" | "router" => {
+                    edit::add_router(g, &s("what"), x, y);
+                }
+                "relay" => {
+                    edit::add_relay(g, x, y);
+                }
+                _ => return false,
+            }
+        }
+        _ => return false,
+    }
+    true
 }
 
 fn serve_window(
@@ -134,25 +197,66 @@ fn serve_window(
     mut child: std::process::Child,
 ) {
     proxydock_core::i18n::apply(&json!({"language": lang}));
+    let raw: Value = serde_json::from_str(include_str!("sample-graph.json")).unwrap();
+    let graph = Arc::new(Mutex::new(proxydock_core::graph::validate(&raw)));
+    let (mut undo, mut redo): (Vec<Graph>, Vec<Graph>) = (vec![], vec![]);
+    let running = Arc::new(Mutex::new(vec!["mixed"]));
     for line in BufReader::new(stream).lines() {
         let Ok(line) = line else { break };
         let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
         println!("window → core: {v}");
-        if v["cmd"] == "hello" {
+        let cmd = v["cmd"].as_str().unwrap_or("");
+        if cmd == "hello" {
             assert_eq!(v["panel"], false);
-            send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": canvas(&["mixed"])}));
-            let send = send.clone();
+            let c = canvas(&graph.lock().unwrap(), &running.lock().unwrap());
+            send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c}));
+            // a card starts and stops: the canvas comes again
+            let (send, graph, running) = (send.clone(), graph.clone(), running.clone());
             thread::spawn(move || {
-                let mut on = true;
                 loop {
                     thread::sleep(Duration::from_secs(3));
-                    on = !on;
-                    let running: &[&str] = if on { &["mixed"] } else { &["mixed", "lan"] };
-                    if !send(json!({"ev": "graph", "canvas": canvas(running)})) {
+                    let c = {
+                        let mut r = running.lock().unwrap();
+                        if r.len() == 1 {
+                            r.push("lan")
+                        } else {
+                            r.truncate(1)
+                        }
+                        canvas(&graph.lock().unwrap(), &r)
+                    };
+                    if !send(json!({"ev": "graph", "canvas": c})) {
                         break;
                     }
                 }
             });
+            continue;
+        }
+        let mut g = graph.lock().unwrap();
+        let changed = match cmd {
+            "undo" | "redo" => {
+                let (from, to) = if cmd == "undo" { (&mut undo, &mut redo) } else { (&mut redo, &mut undo) };
+                match from.pop() {
+                    Some(prev) => {
+                        to.push(std::mem::replace(&mut *g, prev));
+                        true
+                    }
+                    None => false,
+                }
+            }
+            _ => {
+                let before = g.clone();
+                let done = edit(&mut g, &v);
+                if done && *g != before {
+                    undo.push(before);
+                    redo.clear();
+                }
+                // (a move is saved only: the window already shows it)
+                done && cmd != "move"
+            }
+        };
+        if changed {
+            let c = canvas(&g, &running.lock().unwrap());
+            send(json!({"ev": "graph", "canvas": c}));
         }
     }
     let _ = child.wait();

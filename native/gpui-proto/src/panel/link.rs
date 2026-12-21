@@ -69,6 +69,11 @@ impl Link {
         Ok(link)
     }
 
+    /// A handle to send with from elsewhere (the connection stays open while the link does).
+    pub fn sender(&self) -> Sender {
+        Sender(self.writer.clone())
+    }
+
     /// The events, to wait on elsewhere (this link keeps only the way to send).
     pub fn take_events(&mut self) -> Receiver<Value> {
         std::mem::replace(&mut self.events, channel().1)
@@ -78,6 +83,20 @@ impl Link {
         let mut line = serde_json::to_vec(&v).unwrap_or_default();
         line.push(b'\n');
         if let Ok(mut w) = self.writer.lock() {
+            let _ = w.write_all(&line);
+        }
+    }
+}
+
+/// Sends to the core; cheap to clone.
+#[derive(Clone)]
+pub struct Sender(Arc<Mutex<TcpStream>>);
+
+impl Sender {
+    pub fn send(&self, v: &Value) {
+        let mut line = serde_json::to_vec(v).unwrap_or_default();
+        line.push(b'\n');
+        if let Ok(mut w) = self.0.lock() {
             let _ = w.write_all(&line);
         }
     }
