@@ -1,0 +1,790 @@
+//! The node canvas page: GPUI drawing the board of `canvas::board`. The grid, the links, the link being drawn,
+//! the traffic dots and the selection box are painted in one `canvas` element (paths and quads); the blocks are
+//! ordinary elements placed and sized by the zoom (text stays sharp at any zoom); far out (under 30%) the
+//! blocks are painted as plain boxes instead. Only what is on screen is built. Pointer input goes to the board
+//! as screen points; the board decides what was hit.
+
+use std::time::Instant;
+
+use gpui::{
+    App, AppContext, BorderStyle, Bounds, BoxShadow, Context, CursorStyle, DispatchPhase, Entity, FocusHandle, Hitbox,
+    HitboxBehavior, Hsla, IntoElement, KeyBinding, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement, PathBuilder, Pixels, Render, Role, ScrollEvent, Styled, Window, actions, canvas, div,
+    point, prelude::*, px, size,
+};
+
+use crate::{
+    canvas::{
+        self,
+        board::{self, Board, Gesture, Hit, Kind, Mods, Node, Side, Status},
+        geom::{Bezier, P, Rect, View},
+    },
+    theme::{ColorRoles, Theme, TypeStyle, shape, typescale},
+    ui::{IconButton, StyledExt, elevation, icon::Icon, icon_button::IconButtonStyle},
+};
+
+actions!(
+    canvas,
+    [Delete, Undo, Redo, SelectAll, Fit, ZoomIn, ZoomOut, Cancel, NudgeLeft, NudgeRight, NudgeUp, NudgeDown]
+);
+
+pub fn bind_keys(cx: &mut App) {
+    let c = Some("Canvas");
+    cx.bind_keys([
+        KeyBinding::new("delete", Delete, c),
+        KeyBinding::new("backspace", Delete, c),
+        KeyBinding::new("ctrl-z", Undo, c),
+        KeyBinding::new("ctrl-y", Redo, c),
+        KeyBinding::new("ctrl-shift-z", Redo, c),
+        KeyBinding::new("ctrl-a", SelectAll, c),
+        KeyBinding::new("ctrl-0", Fit, c),
+        KeyBinding::new("ctrl-=", ZoomIn, c),
+        KeyBinding::new("ctrl--", ZoomOut, c),
+        KeyBinding::new("escape", Cancel, c),
+        KeyBinding::new("left", NudgeLeft, c),
+        KeyBinding::new("right", NudgeRight, c),
+        KeyBinding::new("up", NudgeUp, c),
+        KeyBinding::new("down", NudgeDown, c),
+    ]);
+}
+
+/// grid spacing in world units
+const GRID: f32 = 24.0;
+/// below this zoom the blocks lose their lanes' labels; below FAR they are plain painted boxes
+const NEAR: f32 = 0.5;
+const FAR: f32 = 0.3;
+
+pub struct CanvasPage {
+    board: Board,
+    view: View,
+    /// where the canvas is in the window (from the last paint)
+    bounds: Option<Bounds<Pixels>>,
+    hover: Hit,
+    focus: FocusHandle,
+    traffic: bool,
+    big: bool,
+    fitted: bool,
+    started: Instant,
+    // measuring
+    render_ms: f32,
+    paint_ms: f32,
+    frame_ms: f32,
+    last_frame: Instant,
+    frames: u32,
+    fps: u32,
+    fps_since: Instant,
+    shown: usize,
+}
+
+impl CanvasPage {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            board: canvas::demo(),
+            view: View::default(),
+            bounds: None,
+            hover: Hit::Empty,
+            focus: cx.focus_handle(),
+            traffic: true,
+            big: false,
+            fitted: false,
+            started: Instant::now(),
+            render_ms: 0.0,
+            paint_ms: 0.0,
+            frame_ms: 0.0,
+            last_frame: Instant::now(),
+            frames: 0,
+            fps: 0,
+            fps_since: Instant::now(),
+            shown: 0,
+        }
+    }
+
+    fn size(&self) -> P {
+        self.bounds.map_or((800.0, 600.0), |b| (f32::from(b.size.width), f32::from(b.size.height)))
+    }
+
+    fn local(&self, p: gpui::Point<Pixels>) -> P {
+        let o = self.bounds.map_or(point(px(0.), px(0.)), |b| b.origin);
+        (f32::from(p.x - o.x), f32::from(p.y - o.y))
+    }
+
+    fn fit(&mut self) {
+        if let Some(b) = self.board.bounds() {
+            self.view = View::fit(&b, self.size(), 48.0);
+        }
+    }
+
+    fn zoom_by(&mut self, factor: f32) {
+        let (w, h) = self.size();
+        self.view.zoom_at(factor, (w / 2.0, h / 2.0));
+    }
+
+    fn toggle_big(&mut self) {
+        self.big = !self.big;
+        self.board = if self.big { canvas::stress(160) } else { canvas::demo() };
+        self.fit();
+    }
+
+    fn add_block(&mut self) {
+        let (w, h) = self.size();
+        let at = self.view.to_world((w / 2.0 - 120.0 * self.view.zoom, h / 2.0 - 54.0 * self.view.zoom));
+        self.board.save();
+        let id = self.board.add(Kind::Outbound, "새 서버", "vless", at, &["들어옴"], &["경유"]);
+        self.board.selected.clear();
+        self.board.selected.insert(id);
+    }
+
+    // ---- pointer ----
+
+    fn mouse_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        let button = match e.button {
+            MouseButton::Left => board::Button::Left,
+            MouseButton::Middle => board::Button::Middle,
+            MouseButton::Right => board::Button::Right,
+            _ => return,
+        };
+        self.board.press(self.local(e.position), &self.view, button, mods(&e.modifiers));
+        cx.notify();
+    }
+
+    fn mouse_move(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let s = self.local(e.position);
+        if self.board.gesture != Gesture::Idle {
+            if e.pressed_button.is_none() {
+                // the button came up where we did not see it
+                self.board.release(s, &self.view, mods(&e.modifiers));
+            } else {
+                self.board.drag(s, &mut self.view);
+            }
+            cx.notify();
+        } else {
+            let hit = self.board.hit(self.view.to_world(s), self.view.zoom);
+            if hit != self.hover {
+                self.hover = hit;
+                cx.notify();
+            }
+        }
+    }
+
+    fn mouse_up(&mut self, e: &MouseUpEvent, cx: &mut Context<Self>) {
+        if self.board.gesture != Gesture::Idle {
+            self.board.release(self.local(e.position), &self.view, mods(&e.modifiers));
+            cx.notify();
+        }
+    }
+
+    fn scroll(&mut self, e: &ScrollEvent, cx: &mut Context<Self>) {
+        // the wheel zooms at the cursor (as the Slint canvas); a pixel of scroll = 0.25%
+        let dy = f32::from(e.delta.pixel_delta(px(20.)).y);
+        self.view.zoom_at((dy * 0.0025).exp(), self.local(e.position));
+        cx.notify();
+    }
+
+    fn cursor(&self) -> CursorStyle {
+        match (&self.board.gesture, self.hover) {
+            (Gesture::Pan { .. }, _) | (Gesture::Move { .. }, _) => CursorStyle::ClosedHand,
+            (Gesture::Wire { .. }, _) | (_, Hit::Pin(_)) => CursorStyle::Crosshair,
+            (_, Hit::Link(_)) => CursorStyle::PointingHand,
+            _ => CursorStyle::Arrow,
+        }
+    }
+}
+
+fn mods(m: &Modifiers) -> Mods {
+    Mods { shift: m.shift, ctrl: m.control }
+}
+
+fn scaled(t: TypeStyle, z: f32) -> TypeStyle {
+    TypeStyle { size: t.size * z, line_height: t.line_height * z, weight: t.weight }
+}
+
+/// a kind's icon and container / content colours
+fn kind_style(kind: Kind, c: &ColorRoles) -> (&'static str, Hsla, Hsla) {
+    match kind {
+        Kind::Inbound => ("login", c.primary_container, c.on_primary_container),
+        Kind::Router => ("alt_route", c.tertiary_container, c.on_tertiary_container),
+        Kind::Outbound => ("dns", c.secondary_container, c.on_secondary_container),
+    }
+}
+
+fn status_color(s: Status, c: &ColorRoles) -> Hsla {
+    match s {
+        Status::Running => c.primary,
+        Status::Stopped => c.outline,
+        Status::Error => c.error,
+    }
+}
+
+/// What the paint step draws, worked out in `render`.
+struct Scene {
+    grid: Option<(f32, P)>,
+    grid_color: Hsla,
+    /// (curve in canvas pixels, colour, width)
+    links: Vec<(Bezier, Hsla, f32)>,
+    dots: Vec<P>,
+    dot_r: f32,
+    dot_color: Hsla,
+    wire: Option<(Bezier, bool)>,
+    wire_color: Hsla,
+    boxes: Vec<(Rect, Hsla, bool)>,
+    selection: Option<Rect>,
+    sel_color: Hsla,
+    outline: Hsla,
+}
+
+fn paint_scene(b: Bounds<Pixels>, s: Scene, window: &mut Window) {
+    let o = b.origin;
+    let at = |p: P| point(o.x + px(p.0), o.y + px(p.1));
+    let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+    // the grid: a dot every GRID world units
+    if let Some((step, start)) = s.grid {
+        let d = 2.0;
+        let mut y = start.1;
+        while y < h {
+            let mut x = start.0;
+            while x < w {
+                window.paint_quad(gpui::fill(
+                    Bounds::new(at((x - d / 2.0, y - d / 2.0)), size(px(d), px(d))),
+                    s.grid_color,
+                ));
+                x += step;
+            }
+            y += step;
+        }
+    }
+    let stroke = |bz: &Bezier, width: f32, dash: bool, color: Hsla, window: &mut Window| {
+        let mut p = PathBuilder::stroke(px(width));
+        if dash {
+            p = p.dash_array(&[px(6.), px(5.)]);
+        }
+        p.move_to(at(bz.p0));
+        p.cubic_bezier_to(at(bz.p3), at(bz.p1), at(bz.p2));
+        if let Ok(path) = p.build() {
+            window.paint_path(path, color);
+        }
+    };
+    for (bz, color, width) in &s.links {
+        stroke(bz, *width, false, *color, window);
+    }
+    if let Some((bz, landed)) = &s.wire {
+        stroke(bz, 2.0, !landed, s.wire_color, window);
+    }
+    let r = s.dot_r;
+    for d in &s.dots {
+        window.paint_quad(gpui::quad(
+            Bounds::new(at((d.0 - r, d.1 - r)), size(px(2.0 * r), px(2.0 * r))),
+            px(r),
+            s.dot_color,
+            px(0.),
+            gpui::transparent_black(),
+            BorderStyle::default(),
+        ));
+    }
+    // far out: the blocks as boxes
+    for (rect, fill, sel) in &s.boxes {
+        window.paint_quad(gpui::quad(
+            Bounds::new(at((rect.x, rect.y)), size(px(rect.w), px(rect.h))),
+            px((16.0 * rect.w / board::NODE_W).max(1.0)),
+            *fill,
+            px(if *sel { 2.0 } else { 0.0 }),
+            s.sel_color,
+            BorderStyle::default(),
+        ));
+    }
+    if let Some(r) = s.selection {
+        window.paint_quad(gpui::quad(
+            Bounds::new(at((r.x, r.y)), size(px(r.w), px(r.h))),
+            px(4.),
+            s.sel_color.opacity(0.08),
+            px(1.),
+            s.sel_color,
+            BorderStyle::default(),
+        ));
+    }
+    let _ = s.outline;
+}
+
+impl CanvasPage {
+    fn scene(&mut self, c: &ColorRoles) -> Scene {
+        let v = self.view;
+        let z = v.zoom;
+        let (w, h) = self.size();
+        let screen = Rect::new(0.0, 0.0, w, h);
+        let mut step = GRID * z;
+        while step < 12.0 {
+            step *= 2.0;
+        }
+        let o = v.to_screen((0.0, 0.0));
+        let grid = Some((step, (o.0.rem_euclid(step), o.1.rem_euclid(step))));
+
+        let elapsed = self.started.elapsed().as_secs_f32();
+        let mut links = Vec::new();
+        let mut dots = Vec::new();
+        for l in &self.board.links {
+            let (Some(a), Some(b)) = (self.board.node(l.from.0), self.board.node(l.to.0)) else { continue };
+            let bz = Bezier::link(v.to_screen(a.pin(Side::Out, l.from.1)), v.to_screen(b.pin(Side::In, l.to.1)), z);
+            if !bz.bounds().inflate(8.0).intersects(&screen) {
+                continue;
+            }
+            let selected = self.board.selected_links.contains(&l.id);
+            let hovered = self.hover == Hit::Link(l.id);
+            let (color, width) = if selected {
+                (c.primary, (3.0 * z).max(2.0))
+            } else if hovered {
+                (c.on_surface_variant, (2.5 * z).max(1.5))
+            } else {
+                (c.outline, (2.0 * z).max(1.0))
+            };
+            if self.traffic && l.rate > 0.0 && z >= FAR {
+                // faster traffic, faster dots (a lap of one spacing in 1.2 s at 100 KB/s, 0.4 s at 10 MB/s)
+                let speed = (0.8 + (l.rate / 100_000.0).log10().max(0.0) * 0.6).min(2.5);
+                dots.extend(bz.dots(36.0 * z, elapsed * speed));
+            }
+            links.push((bz, color, width));
+        }
+        let wire = match &self.board.gesture {
+            Gesture::Wire { from, to, over, .. } => self.board.pin_pos(*from).map(|p| {
+                let (a, b) = if from.side == Side::Out { (p, *to) } else { (*to, p) };
+                let (a, b) = match over.and_then(|o| self.board.pin_pos(o)) {
+                    Some(q) if from.side == Side::Out => (p, q),
+                    Some(q) => (q, p),
+                    None => (a, b),
+                };
+                (Bezier::link(v.to_screen(a), v.to_screen(b), z), over.is_some())
+            }),
+            _ => None,
+        };
+        let boxes = if z < FAR {
+            self.board
+                .nodes
+                .iter()
+                .map(|n| (v.rect_to_screen(&n.rect()), n))
+                .filter(|(r, _)| r.intersects(&screen))
+                .map(|(r, n)| (r, kind_style(n.kind, c).1, self.board.selected.contains(&n.id)))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Scene {
+            grid,
+            grid_color: c.outline_variant,
+            links,
+            dots,
+            dot_r: (3.0 * z).clamp(1.5, 4.0),
+            dot_color: c.primary,
+            wire,
+            wire_color: c.primary,
+            boxes,
+            selection: self.board.selection_box().map(|r| v.rect_to_screen(&r)),
+            sel_color: c.primary,
+            outline: c.outline,
+        }
+    }
+
+    fn node(&self, n: &Node, c: &ColorRoles) -> impl IntoElement + use<> {
+        let z = self.view.zoom;
+        let r = self.view.rect_to_screen(&n.rect());
+        let selected = self.board.selected.contains(&n.id);
+        let (icon, container, on_container) = kind_style(n.kind, c);
+        let near = z >= NEAR;
+        let lanes = n.ins.len().max(n.outs.len());
+        let linked = |side: Side, lane: usize| {
+            self.board.links.iter().any(|l| match side {
+                Side::Out => l.from == (n.id, lane),
+                Side::In => l.to == (n.id, lane),
+            })
+        };
+        let target = match &self.board.gesture {
+            Gesture::Wire { over: Some(p), .. } if p.node == n.id => Some(*p),
+            _ => None,
+        };
+        let hovered_pin = match self.hover {
+            Hit::Pin(p) if p.node == n.id => Some(p),
+            _ => None,
+        };
+        let pin = |side: Side, lane: usize| {
+            let p = board::Pin { node: n.id, side, lane };
+            let hot = target == Some(p) || hovered_pin == Some(p);
+            let d = if hot { 16.0 } else { 12.0 } * z;
+            let y = (board::HEAD + board::LANE * lane as f32 + board::LANE / 2.0) * z - d / 2.0;
+            let on = linked(side, lane);
+            div()
+                .absolute()
+                .top(px(y))
+                .when(side == Side::In, |e| e.left(px(-d / 2.0)))
+                .when(side == Side::Out, |e| e.right(px(-d / 2.0)))
+                .size(px(d))
+                .rounded_full()
+                .bg(if hot || on { c.primary } else { c.surface_container_high })
+                .border(px((2.0 * z).max(1.0)))
+                .border_color(if hot || on { c.primary } else { c.outline })
+        };
+        let mut shadows: Vec<BoxShadow> = elevation(c, if selected { 3 } else { 1 });
+        if selected {
+            shadows.push(BoxShadow {
+                color: c.primary,
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px((2.0 * z).max(1.5)),
+                inset: false,
+            });
+        }
+        div()
+            .absolute()
+            .left(px(r.x))
+            .top(px(r.y))
+            .w(px(r.w))
+            .h(px(r.h))
+            .rounded(shape::LARGE * z)
+            .bg(if selected { c.surface_container_highest } else { c.surface_container_high })
+            .shadow(shadows)
+            .child(
+                // header: the kind's icon, the title and what it is, its state
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.0 * z))
+                    .h(px(board::HEAD * z))
+                    .px(px(12.0 * z))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(40.0 * z))
+                            .rounded(shape::MEDIUM * z)
+                            .bg(container)
+                            .child(Icon::new(icon).size(px(24.0 * z)).color(on_container)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .type_style(scaled(typescale::TITLE_SMALL.emphasized(), z))
+                                    .text_color(c.on_surface)
+                                    .whitespace_nowrap()
+                                    .child(n.title.clone()),
+                            )
+                            .when(near, |d| {
+                                d.child(
+                                    div()
+                                        .type_style(scaled(typescale::BODY_SMALL, z))
+                                        .text_color(c.on_surface_variant)
+                                        .whitespace_nowrap()
+                                        .child(n.detail.clone()),
+                                )
+                            }),
+                    )
+                    .child(div().flex_none().size(px(8.0 * z)).rounded_full().bg(status_color(n.status, c))),
+            )
+            .when(near, |d| {
+                d.children((0..lanes).map(|i| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .h(px(board::LANE * z))
+                        .px(px(16.0 * z))
+                        .type_style(scaled(typescale::LABEL_MEDIUM, z))
+                        .text_color(c.on_surface_variant)
+                        .child(n.ins.get(i).cloned().unwrap_or_default())
+                        .child(n.outs.get(i).cloned().unwrap_or_default())
+                }))
+            })
+            .children((0..n.ins.len()).map(|i| pin(Side::In, i)))
+            .children((0..n.outs.len()).map(|i| pin(Side::Out, i)))
+    }
+
+    fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = *Theme::colors(cx);
+        let b = |id: &'static str, icon: &'static str, label: &'static str| IconButton::new(id, icon, label);
+        // M3 Expressive floating toolbar with its FAB beside it
+        div().absolute().bottom(px(16.)).left_0().right_0().flex().justify_center().child(
+            div()
+                .id("canvas-toolbar")
+                .occlude()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .id("canvas-tools")
+                        .role(Role::Toolbar)
+                        .aria_label("캔버스 도구")
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .p(px(8.))
+                        .rounded_full()
+                        .bg(c.surface_container_high)
+                        .shadow(elevation(&c, 3))
+                        .child(b("c-fit", "unfold_more", "모두 보기").on_click(cx.listener(|t, _, _, cx| {
+                            t.fit();
+                            cx.notify();
+                        })))
+                        .child(b("c-out", "remove", "축소").on_click(cx.listener(|t, _, _, cx| {
+                            t.zoom_by(1.0 / 1.25);
+                            cx.notify();
+                        })))
+                        .child(
+                            div()
+                                .w(px(48.))
+                                .flex()
+                                .justify_center()
+                                .type_style(typescale::LABEL_LARGE)
+                                .text_color(c.on_surface)
+                                .child(format!("{:.0}%", self.view.zoom * 100.0)),
+                        )
+                        .child(b("c-in", "add", "확대").on_click(cx.listener(|t, _, _, cx| {
+                            t.zoom_by(1.25);
+                            cx.notify();
+                        })))
+                        .child(div().w(px(1.)).h(px(24.)).bg(c.outline_variant))
+                        .child(b("c-undo", "undo", "되돌리기").disabled(!self.board.can_undo()).on_click(cx.listener(
+                            |t, _, _, cx| {
+                                t.board.undo();
+                                cx.notify();
+                            },
+                        )))
+                        .child(b("c-redo", "redo", "다시 하기").disabled(!self.board.can_redo()).on_click(cx.listener(
+                            |t, _, _, cx| {
+                                t.board.redo();
+                                cx.notify();
+                            },
+                        )))
+                        .child(
+                            b("c-del", "delete", "삭제")
+                                .disabled(self.board.selected.is_empty() && self.board.selected_links.is_empty())
+                                .on_click(cx.listener(|t, _, _, cx| {
+                                    t.board.delete_selected();
+                                    cx.notify();
+                                })),
+                        )
+                        .child(div().w(px(1.)).h(px(24.)).bg(c.outline_variant))
+                        .child(b("c-traffic", "monitoring", "트래픽 흐름").selected(self.traffic).on_click(
+                            cx.listener(|t, _, _, cx| {
+                                t.traffic = !t.traffic;
+                                cx.notify();
+                            }),
+                        ))
+                        .child(b("c-big", "speed", "블록 960개로 시험").selected(self.big).on_click(cx.listener(
+                            |t, _, _, cx| {
+                                t.toggle_big();
+                                cx.notify();
+                            },
+                        ))),
+                )
+                .child(
+                    IconButton::new("c-add", "add", "블록 추가")
+                        .style(IconButtonStyle::Filled)
+                        .size(crate::ui::ButtonSize::Medium)
+                        .on_click(cx.listener(|t, _, _, cx| {
+                            t.add_block();
+                            cx.notify();
+                        })),
+                ),
+        )
+    }
+}
+
+impl Render for CanvasPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t0 = Instant::now();
+        let c = *Theme::colors(cx);
+        let scene = self.scene(&c);
+        let (w, h) = self.size();
+        let screen = Rect::new(0.0, 0.0, w, h);
+        let nodes: Vec<_> = if self.view.zoom >= FAR {
+            self.board
+                .nodes
+                .iter()
+                .filter(|n| self.view.rect_to_screen(&n.rect()).inflate(16.0).intersects(&screen))
+                .map(|n| self.node(n, &c).into_any_element())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        self.shown = if self.view.zoom >= FAR { nodes.len() } else { scene.boxes.len() };
+        // (the big board keeps drawing so its frame rate can be read)
+        let animate = (self.traffic && !scene.dots.is_empty()) || self.big;
+        let page = cx.entity();
+        let cursor = self.cursor();
+        let info = format!(
+            "블록 {} · 연결 {} · 화면에 {} · 만들기 {:.1} ms · 그리기 {:.1} ms · 프레임 {:.1} ms · {} fps",
+            self.board.nodes.len(),
+            self.board.links.len(),
+            self.shown,
+            self.render_ms,
+            self.paint_ms,
+            self.frame_ms,
+            self.fps
+        );
+        let surface = div().absolute().top_0().left_0().size_full().child(
+            canvas(
+                {
+                    let page = page.clone();
+                    move |bounds, window, cx| {
+                        let first = page.update(cx, |p, _| {
+                            let first = !p.fitted;
+                            p.bounds = Some(bounds);
+                            if first {
+                                p.fitted = true;
+                                p.fit();
+                            }
+                            first
+                        });
+                        if first {
+                            window.request_animation_frame();
+                        }
+                        window.insert_hitbox(bounds, HitboxBehavior::Normal)
+                    }
+                },
+                move |bounds, hitbox: Hitbox, window, cx| {
+                    window.set_cursor_style(cursor, &hitbox);
+                    let tp = Instant::now();
+                    paint_scene(bounds, scene, window);
+                    let paint_ms = tp.elapsed().as_secs_f32() * 1000.0;
+                    if animate {
+                        window.request_animation_frame();
+                    }
+                    page.update(cx, |p, _| {
+                        p.paint_ms = paint_ms;
+                        p.frame_ms = p.last_frame.elapsed().as_secs_f32() * 1000.0;
+                        p.last_frame = Instant::now();
+                        p.frames += 1;
+                        let secs = p.fps_since.elapsed().as_secs_f32();
+                        if secs >= 1.0 {
+                            p.fps = (p.frames as f32 / secs).round() as u32;
+                            p.frames = 0;
+                            p.fps_since = Instant::now();
+                        }
+                    });
+                    let (pd, pm, pu, ps) = (page.clone(), page.clone(), page.clone(), page.clone());
+                    let (hd, hs) = (hitbox.clone(), hitbox);
+                    window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
+                        if phase == DispatchPhase::Bubble && hd.is_hovered(window) {
+                            pd.update(cx, |p, cx| p.mouse_down(e, window, cx));
+                        }
+                    });
+                    window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                        if phase == DispatchPhase::Bubble {
+                            pm.update(cx, |p, cx| p.mouse_move(e, cx));
+                        }
+                    });
+                    window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
+                        if phase == DispatchPhase::Bubble {
+                            pu.update(cx, |p, cx| p.mouse_up(e, cx));
+                        }
+                    });
+                    window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
+                        if phase == DispatchPhase::Bubble && hs.should_handle_scroll(window) {
+                            ps.update(cx, |p, cx| p.scroll(e, cx));
+                        }
+                    });
+                },
+            )
+            .size_full(),
+        );
+
+        let el = div()
+            .id("canvas-page")
+            .role(Role::Group)
+            .aria_label(format!("노드 캔버스: 블록 {}개, 연결 {}개", self.board.nodes.len(), self.board.links.len()))
+            .key_context("Canvas")
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|t, _: &Delete, _, cx| {
+                t.board.delete_selected();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|t, _: &Undo, _, cx| {
+                t.board.undo();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|t, _: &Redo, _, cx| {
+                t.board.redo();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|t, _: &SelectAll, _, cx| {
+                t.board.select_all();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|t, _: &Fit, _, cx| {
+                t.fit();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|t, _: &ZoomIn, _, cx| {
+                t.zoom_by(1.25);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|t, _: &ZoomOut, _, cx| {
+                t.zoom_by(0.8);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|t, _: &Cancel, _, cx| {
+                if t.board.gesture == Gesture::Idle {
+                    t.board.selected.clear();
+                    t.board.selected_links.clear();
+                } else {
+                    t.board.cancel();
+                }
+                cx.notify();
+            }))
+            .on_action(cx.listener(|t, _: &NudgeLeft, _, cx| {
+                t.board.nudge(-GRID, 0.0);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|t, _: &NudgeRight, _, cx| {
+                t.board.nudge(GRID, 0.0);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|t, _: &NudgeUp, _, cx| {
+                t.board.nudge(0.0, -GRID);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|t, _: &NudgeDown, _, cx| {
+                t.board.nudge(0.0, GRID);
+                cx.notify();
+            }))
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .bg(c.surface_container_lowest)
+            .child(surface)
+            .children(nodes)
+            .child(
+                div()
+                    .absolute()
+                    .top(px(12.))
+                    .left(px(12.))
+                    .px(px(12.))
+                    .py(px(6.))
+                    .rounded_full()
+                    .bg(c.surface_container_high)
+                    .type_style(typescale::LABEL_MEDIUM)
+                    .text_color(c.on_surface_variant)
+                    .child(info),
+            )
+            .child(self.toolbar(cx));
+        let _ = window;
+        self.render_ms = t0.elapsed().as_secs_f32() * 1000.0;
+        el
+    }
+}
+
+impl CanvasPage {
+    pub fn focus_handle(&self) -> &FocusHandle {
+        &self.focus
+    }
+}
+
+/// The page entity as the app view holds it.
+pub fn new(cx: &mut App) -> Entity<CanvasPage> {
+    cx.new(CanvasPage::new)
+}

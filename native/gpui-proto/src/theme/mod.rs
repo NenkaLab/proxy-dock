@@ -8,7 +8,7 @@ pub mod tokens;
 use gpui::{App, Global, WindowAppearance};
 
 pub use color::{ColorRoles, SchemeVariant};
-pub use tokens::{motion, shape, space, state, typescale};
+pub use tokens::{TypeStyle, motion, shape, space, state, typescale};
 
 /// The colour ProxyDock used so far (Slint app seed).
 pub const BRAND_SEED: u32 = 0x0061a4;

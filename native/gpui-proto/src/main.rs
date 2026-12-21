@@ -6,6 +6,7 @@
 
 mod app_view;
 mod assets;
+mod canvas;
 mod layout;
 mod pages;
 mod panel;
@@ -34,6 +35,7 @@ fn main() {
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         ui::text_field::bind_keys(cx);
+        pages::canvas::bind_keys(cx);
 
         // started by the tray as its status panel (PROXYDOCK_PANEL="x y")
         if panel::place::anchor().is_some() {

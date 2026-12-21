@@ -1,0 +1,637 @@
+//! The canvas's model and its pointer gestures, pure: blocks with input and output lanes, links from an output
+//! lane to an input lane, the selection, undo / redo, and what a press, a drag and a release do. The view only
+//! draws this and feeds it screen points; everything here is tested without a window.
+//!
+//! Gestures (as the Slint canvas): left on an output pin drags a new link (on an input pin with links, it picks
+//! the last one up again); left on a block selects it (Ctrl toggles) and drags the selection; left on a link
+//! selects it on release; left on empty space draws a selection box (Shift or Ctrl adds); the middle button
+//! pans; the wheel zooms at the cursor.
+
+use std::collections::BTreeSet;
+
+use super::geom::{Bezier, P, Rect, View};
+
+pub const NODE_W: f32 = 240.0;
+pub const HEAD: f32 = 64.0;
+pub const LANE: f32 = 32.0;
+pub const FOOT: f32 = 12.0;
+/// how near (in screen pixels) the pointer must be to a pin or a link to take it
+pub const PIN_HIT: f32 = 12.0;
+pub const LINK_HIT: f32 = 6.0;
+const UNDO_DEPTH: usize = 100;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// a card: where traffic comes in (no input)
+    Inbound,
+    /// an IF / router: one output per rule
+    Router,
+    /// a way out (direct, block, a server)
+    Outbound,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Running,
+    Stopped,
+    Error,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Node {
+    pub id: u32,
+    pub kind: Kind,
+    pub title: String,
+    pub detail: String,
+    pub status: Status,
+    pub x: f32,
+    pub y: f32,
+    pub ins: Vec<String>,
+    pub outs: Vec<String>,
+}
+
+impl Node {
+    pub fn rect(&self) -> Rect {
+        Rect::new(self.x, self.y, NODE_W, HEAD + self.ins.len().max(self.outs.len()) as f32 * LANE + FOOT)
+    }
+
+    pub fn pin(&self, side: Side, lane: usize) -> P {
+        let y = self.y + HEAD + LANE * lane as f32 + LANE / 2.0;
+        match side {
+            Side::In => (self.x, y),
+            Side::Out => (self.x + NODE_W, y),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Side {
+    In,
+    Out,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Pin {
+    pub node: u32,
+    pub side: Side,
+    pub lane: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Link {
+    pub id: u32,
+    /// (node, output lane)
+    pub from: (u32, usize),
+    /// (node, input lane)
+    pub to: (u32, usize),
+    /// traffic through it, bytes per second (0 = none: no dots)
+    pub rate: f32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mods {
+    pub shift: bool,
+    pub ctrl: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Left,
+    Middle,
+    Right,
+}
+
+/// What is under the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hit {
+    Pin(Pin),
+    Node(u32),
+    Link(u32),
+    Empty,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Gesture {
+    Idle,
+    Pan {
+        last: P,
+    },
+    Move {
+        last: P,
+        moved: bool,
+    },
+    /// a link being drawn from `from` to the pointer (world); `over` = the pin it would land on
+    Wire {
+        from: Pin,
+        to: P,
+        over: Option<Pin>,
+        saved: bool,
+    },
+    /// a selection box, in world coordinates
+    Select {
+        start: P,
+        now: P,
+        extend: bool,
+    },
+    PressLink {
+        link: u32,
+        at: P,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Snapshot {
+    nodes: Vec<Node>,
+    links: Vec<Link>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Board {
+    /// in drawing order: the last is on top
+    pub nodes: Vec<Node>,
+    pub links: Vec<Link>,
+    pub selected: BTreeSet<u32>,
+    pub selected_links: BTreeSet<u32>,
+    pub gesture: Gesture,
+    undo: Vec<Snapshot>,
+    redo: Vec<Snapshot>,
+    next_id: u32,
+}
+
+impl Default for Board {
+    fn default() -> Self {
+        Self {
+            nodes: Vec::new(),
+            links: Vec::new(),
+            selected: BTreeSet::new(),
+            selected_links: BTreeSet::new(),
+            gesture: Gesture::Idle,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            next_id: 1,
+        }
+    }
+}
+
+impl Board {
+    // ---- building ----
+
+    pub fn add(&mut self, kind: Kind, title: &str, detail: &str, at: P, ins: &[&str], outs: &[&str]) -> u32 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.nodes.push(Node {
+            id,
+            kind,
+            title: title.into(),
+            detail: detail.into(),
+            status: Status::Running,
+            x: at.0,
+            y: at.1,
+            ins: ins.iter().map(|s| s.to_string()).collect(),
+            outs: outs.iter().map(|s| s.to_string()).collect(),
+        });
+        id
+    }
+
+    /// Links an output lane to an input lane. An output leads to one place: a link already leaving it is
+    /// replaced. Refused: a block to itself, a lane that does not exist, the same link twice.
+    pub fn connect(&mut self, from: (u32, usize), to: (u32, usize)) -> Option<u32> {
+        let ok = from.0 != to.0
+            && self.node(from.0).is_some_and(|n| from.1 < n.outs.len())
+            && self.node(to.0).is_some_and(|n| to.1 < n.ins.len());
+        if !ok || self.links.iter().any(|l| l.from == from && l.to == to) {
+            return None;
+        }
+        self.links.retain(|l| l.from != from);
+        let id = self.next_id;
+        self.next_id += 1;
+        self.links.push(Link { id, from, to, rate: 0.0 });
+        Some(id)
+    }
+
+    pub fn node(&self, id: u32) -> Option<&Node> {
+        self.nodes.iter().find(|n| n.id == id)
+    }
+
+    pub fn pin_pos(&self, p: Pin) -> Option<P> {
+        self.node(p.node).map(|n| n.pin(p.side, p.lane))
+    }
+
+    pub fn link_curve(&self, l: &Link) -> Option<Bezier> {
+        let a = self.node(l.from.0)?.pin(Side::Out, l.from.1);
+        let b = self.node(l.to.0)?.pin(Side::In, l.to.1);
+        Some(Bezier::link(a, b, 1.0))
+    }
+
+    /// The box around every block (None when empty).
+    pub fn bounds(&self) -> Option<Rect> {
+        self.nodes.iter().map(Node::rect).reduce(|a, b| a.union(&b))
+    }
+
+    // ---- hit testing (world coordinates; `zoom` turns the screen tolerances into world ones) ----
+
+    pub fn hit(&self, w: P, zoom: f32) -> Hit {
+        let r = PIN_HIT / zoom;
+        // pins first (they sit on the blocks' edges), the top block first
+        for n in self.nodes.iter().rev() {
+            if !n.rect().inflate(r).contains(w) {
+                continue;
+            }
+            let lanes = |side: Side, count: usize| {
+                (0..count).find(|&i| {
+                    let p = n.pin(side, i);
+                    (p.0 - w.0).powi(2) + (p.1 - w.1).powi(2) <= r * r
+                })
+            };
+            if let Some(lane) = lanes(Side::Out, n.outs.len()) {
+                return Hit::Pin(Pin { node: n.id, side: Side::Out, lane });
+            }
+            if let Some(lane) = lanes(Side::In, n.ins.len()) {
+                return Hit::Pin(Pin { node: n.id, side: Side::In, lane });
+            }
+            if n.rect().contains(w) {
+                return Hit::Node(n.id);
+            }
+        }
+        let lr = LINK_HIT / zoom;
+        self.links
+            .iter()
+            .rev()
+            .find(|l| self.link_curve(l).is_some_and(|b| b.bounds().inflate(lr).contains(w) && b.distance(w) <= lr))
+            .map_or(Hit::Empty, |l| Hit::Link(l.id))
+    }
+
+    // ---- gestures (screen points; the view turns them into world ones) ----
+
+    pub fn press(&mut self, s: P, view: &View, button: Button, mods: Mods) {
+        let w = view.to_world(s);
+        self.gesture = match button {
+            Button::Middle => Gesture::Pan { last: s },
+            Button::Right => Gesture::Idle,
+            Button::Left => match self.hit(w, view.zoom) {
+                Hit::Pin(p) if p.side == Side::Out => Gesture::Wire { from: p, to: w, over: None, saved: false },
+                Hit::Pin(p) => {
+                    // an input with links: pick the last one up from its output
+                    if let Some(i) = self.links.iter().rposition(|l| l.to == (p.node, p.lane)) {
+                        self.save();
+                        let l = self.links.remove(i);
+                        let from = Pin { node: l.from.0, side: Side::Out, lane: l.from.1 };
+                        Gesture::Wire { from, to: w, over: Some(p), saved: true }
+                    } else {
+                        Gesture::Wire { from: p, to: w, over: None, saved: false }
+                    }
+                }
+                Hit::Node(id) => {
+                    if mods.ctrl {
+                        if !self.selected.remove(&id) {
+                            self.selected.insert(id);
+                        }
+                    } else if !self.selected.contains(&id) {
+                        self.selected.clear();
+                        self.selected.insert(id);
+                    }
+                    self.selected_links.clear();
+                    self.raise_selected();
+                    Gesture::Move { last: w, moved: false }
+                }
+                Hit::Link(id) => Gesture::PressLink { link: id, at: s },
+                Hit::Empty => Gesture::Select { start: w, now: w, extend: mods.shift || mods.ctrl },
+            },
+        };
+    }
+
+    pub fn drag(&mut self, s: P, view: &mut View) {
+        let w = view.to_world(s);
+        match &mut self.gesture {
+            Gesture::Pan { last } => {
+                view.pan = (view.pan.0 + s.0 - last.0, view.pan.1 + s.1 - last.1);
+                *last = s;
+            }
+            Gesture::Move { last, moved } => {
+                let (dx, dy) = (w.0 - last.0, w.1 - last.1);
+                *last = w;
+                if !*moved {
+                    *moved = true;
+                    self.save();
+                }
+                self.move_selected(dx, dy);
+            }
+            Gesture::Wire { from, .. } => {
+                let from = *from;
+                let over = match self.hit(w, view.zoom) {
+                    Hit::Pin(p) if p.side != from.side && p.node != from.node => Some(p),
+                    _ => None,
+                };
+                if let Gesture::Wire { to, over: o, .. } = &mut self.gesture {
+                    *to = w;
+                    *o = over;
+                }
+            }
+            Gesture::Select { now, .. } => *now = w,
+            Gesture::PressLink { at, .. } => {
+                // dragged off a link: a selection box from where it was pressed
+                if (s.0 - at.0).abs() + (s.1 - at.1).abs() > 4.0 {
+                    let start = view.to_world(*at);
+                    self.gesture = Gesture::Select { start, now: w, extend: false };
+                }
+            }
+            Gesture::Idle => {}
+        }
+    }
+
+    pub fn release(&mut self, s: P, view: &View, mods: Mods) {
+        let w = view.to_world(s);
+        match std::mem::replace(&mut self.gesture, Gesture::Idle) {
+            Gesture::Wire { from, over: Some(to), saved, .. } => {
+                let (o, i) = if from.side == Side::Out { (from, to) } else { (to, from) };
+                let before = self.snapshot();
+                if self.connect((o.node, o.lane), (i.node, i.lane)).is_some() && !saved {
+                    self.push_undo(before);
+                }
+            }
+            Gesture::Select { start, extend, .. } => {
+                let r = Rect::span(start, w);
+                if !extend {
+                    self.selected.clear();
+                    self.selected_links.clear();
+                }
+                // (a click without a drag only clears)
+                if r.w * view.zoom > 3.0 || r.h * view.zoom > 3.0 {
+                    self.selected.extend(self.nodes.iter().filter(|n| n.rect().intersects(&r)).map(|n| n.id));
+                }
+            }
+            Gesture::PressLink { link, .. } => {
+                if !(mods.shift || mods.ctrl) {
+                    self.selected.clear();
+                    self.selected_links.clear();
+                }
+                self.selected_links.insert(link);
+            }
+            _ => {}
+        }
+    }
+
+    /// Stops what the pointer was doing (Esc, focus lost); a link picked up is left where it went.
+    pub fn cancel(&mut self) {
+        if let Gesture::Wire { saved: true, .. } = self.gesture {
+            self.undo_once();
+        }
+        self.gesture = Gesture::Idle;
+    }
+
+    /// The selection box in world coordinates, while one is drawn.
+    pub fn selection_box(&self) -> Option<Rect> {
+        match self.gesture {
+            Gesture::Select { start, now, .. } => Some(Rect::span(start, now)),
+            _ => None,
+        }
+    }
+
+    // ---- edits ----
+
+    fn raise_selected(&mut self) {
+        let (mut top, rest): (Vec<Node>, Vec<Node>) = self.nodes.drain(..).partition(|n| self.selected.contains(&n.id));
+        self.nodes = rest;
+        self.nodes.append(&mut top);
+    }
+
+    fn move_selected(&mut self, dx: f32, dy: f32) {
+        for n in self.nodes.iter_mut().filter(|n| self.selected.contains(&n.id)) {
+            n.x += dx;
+            n.y += dy;
+        }
+    }
+
+    /// Moves the selection by a step (the arrow keys).
+    pub fn nudge(&mut self, dx: f32, dy: f32) {
+        if !self.selected.is_empty() {
+            self.save();
+            self.move_selected(dx, dy);
+        }
+    }
+
+    pub fn select_all(&mut self) {
+        self.selected = self.nodes.iter().map(|n| n.id).collect();
+    }
+
+    /// Deletes the selected blocks (with their links) and links.
+    pub fn delete_selected(&mut self) -> bool {
+        if self.selected.is_empty() && self.selected_links.is_empty() {
+            return false;
+        }
+        self.save();
+        let gone = std::mem::take(&mut self.selected);
+        let links = std::mem::take(&mut self.selected_links);
+        self.nodes.retain(|n| !gone.contains(&n.id));
+        self.links.retain(|l| !links.contains(&l.id) && !gone.contains(&l.from.0) && !gone.contains(&l.to.0));
+        true
+    }
+
+    // ---- undo ----
+
+    fn snapshot(&self) -> Snapshot {
+        Snapshot { nodes: self.nodes.clone(), links: self.links.clone() }
+    }
+
+    fn push_undo(&mut self, s: Snapshot) {
+        self.undo.push(s);
+        if self.undo.len() > UNDO_DEPTH {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
+    /// Keeps the current state to come back to.
+    pub fn save(&mut self) {
+        let s = self.snapshot();
+        self.push_undo(s);
+    }
+
+    fn restore(&mut self, s: Snapshot) {
+        self.nodes = s.nodes;
+        self.links = s.links;
+        self.selected.retain(|id| self.nodes.iter().any(|n| n.id == *id));
+        self.selected_links.retain(|id| self.links.iter().any(|l| l.id == *id));
+    }
+
+    fn undo_once(&mut self) -> bool {
+        let Some(s) = self.undo.pop() else { return false };
+        self.restore(s);
+        true
+    }
+
+    pub fn undo(&mut self) -> bool {
+        let now = self.snapshot();
+        if self.undo_once() {
+            self.redo.push(now);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn redo(&mut self) -> bool {
+        let Some(s) = self.redo.pop() else { return false };
+        self.undo.push(self.snapshot());
+        self.restore(s);
+        true
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const V: View = View { pan: (0.0, 0.0), zoom: 1.0 };
+    const NO: Mods = Mods { shift: false, ctrl: false };
+
+    /// card (0,0) → router (400,0) with two rule outputs; outbound at (800,0)
+    fn board() -> (Board, u32, u32, u32) {
+        let mut b = Board::default();
+        let card = b.add(Kind::Inbound, "Mixed", "7890", (0.0, 0.0), &[], &["target"]);
+        let r = b.add(Kind::Router, "IF", "", (400.0, 0.0), &["in"], &["kr", "default"]);
+        let out = b.add(Kind::Outbound, "Direct", "", (800.0, 0.0), &["in"], &[]);
+        (b, card, r, out)
+    }
+
+    fn pin(b: &Board, node: u32, side: Side, lane: usize) -> P {
+        b.pin_pos(Pin { node, side, lane }).unwrap()
+    }
+
+    #[test]
+    fn one_link_per_output_and_no_loops() {
+        let (mut b, card, r, out) = board();
+        assert!(b.connect((card, 0), (r, 0)).is_some());
+        assert!(b.connect((card, 0), (r, 0)).is_none(), "the same link twice");
+        assert!(b.connect((r, 0), (r, 0)).is_none(), "to itself");
+        assert!(b.connect((r, 5), (out, 0)).is_none(), "no such lane");
+        b.connect((card, 0), (out, 0));
+        assert_eq!(b.links.len(), 1, "the card's output now leads to the outbound only");
+        assert_eq!(b.links[0].to, (out, 0));
+    }
+
+    #[test]
+    fn hits_pins_then_blocks_then_links() {
+        let (mut b, card, r, _) = board();
+        b.connect((card, 0), (r, 0));
+        assert_eq!(b.hit(pin(&b, card, Side::Out, 0), 1.0), Hit::Pin(Pin { node: card, side: Side::Out, lane: 0 }));
+        assert_eq!(b.hit((120.0, 30.0), 1.0), Hit::Node(card));
+        let mid = b.link_curve(&b.links[0]).unwrap().at(0.5);
+        assert_eq!(b.hit(mid, 1.0), Hit::Link(b.links[0].id));
+        assert_eq!(b.hit((300.0, 400.0), 1.0), Hit::Empty);
+        // far out the pin's reach is wider in world units
+        let p = pin(&b, card, Side::Out, 0);
+        assert_eq!(b.hit((p.0 + 30.0, p.1 + 30.0), 1.0), Hit::Empty);
+        assert!(matches!(b.hit((p.0 + 30.0, p.1 + 30.0), 0.25), Hit::Pin(_)));
+    }
+
+    #[test]
+    fn dragging_from_an_output_to_an_input_links_them_and_undoes() {
+        let (mut b, card, r, _) = board();
+        let mut v = V;
+        b.press(pin(&b, card, Side::Out, 0), &v, Button::Left, NO);
+        b.drag((300.0, 50.0), &mut v);
+        assert!(matches!(b.gesture, Gesture::Wire { over: None, .. }));
+        let target = pin(&b, r, Side::In, 0);
+        b.drag(target, &mut v);
+        assert!(matches!(b.gesture, Gesture::Wire { over: Some(_), .. }));
+        b.release(target, &v, NO);
+        assert_eq!(b.links.len(), 1);
+        assert!(b.undo());
+        assert!(b.links.is_empty());
+        assert!(b.redo());
+        assert_eq!(b.links.len(), 1);
+    }
+
+    #[test]
+    fn an_input_gives_its_link_back_to_move_it() {
+        let (mut b, card, r, out) = board();
+        b.connect((card, 0), (r, 0));
+        let mut v = V;
+        b.press(pin(&b, r, Side::In, 0), &v, Button::Left, NO);
+        assert!(b.links.is_empty(), "picked up");
+        let to = pin(&b, out, Side::In, 0);
+        b.drag(to, &mut v);
+        b.release(to, &v, NO);
+        assert_eq!(b.links[0].to, (out, 0));
+        // one undo brings the old link back
+        assert!(b.undo());
+        assert_eq!(b.links[0].to, (r, 0));
+        // picked up and dropped on nothing: removed (Esc would put it back)
+        b.press(pin(&b, r, Side::In, 0), &v, Button::Left, NO);
+        b.cancel();
+        assert_eq!(b.links.len(), 1);
+    }
+
+    #[test]
+    fn selecting_moving_and_the_box() {
+        let (mut b, card, r, out) = board();
+        let mut v = V;
+        b.press((100.0, 30.0), &v, Button::Left, NO);
+        assert_eq!(b.selected, BTreeSet::from([card]));
+        assert_eq!(b.nodes.last().unwrap().id, card, "raised");
+        b.drag((150.0, 60.0), &mut v);
+        b.release((150.0, 60.0), &v, NO);
+        assert_eq!((b.node(card).unwrap().x, b.node(card).unwrap().y), (50.0, 30.0));
+        assert!(b.undo());
+        assert_eq!(b.node(card).unwrap().x, 0.0);
+        // ctrl adds
+        b.press((500.0, 30.0), &v, Button::Left, Mods { ctrl: true, shift: false });
+        b.release((500.0, 30.0), &v, NO);
+        assert_eq!(b.selected, BTreeSet::from([card, r]));
+        // a box over the right two
+        b.press((380.0, -50.0), &v, Button::Left, NO);
+        b.drag((1200.0, 30.0), &mut v);
+        assert!(b.selection_box().is_some());
+        b.release((1200.0, 30.0), &v, NO);
+        assert_eq!(b.selected, BTreeSet::from([r, out]));
+        // a click on nothing clears
+        b.press((300.0, 600.0), &v, Button::Left, NO);
+        b.release((300.0, 600.0), &v, NO);
+        assert!(b.selected.is_empty());
+    }
+
+    #[test]
+    fn deleting_takes_the_links_along() {
+        let (mut b, card, r, out) = board();
+        b.connect((card, 0), (r, 0));
+        b.connect((r, 1), (out, 0));
+        b.selected.insert(r);
+        assert!(b.delete_selected());
+        assert_eq!(b.nodes.len(), 2);
+        assert!(b.links.is_empty());
+        assert!(b.undo());
+        assert_eq!((b.nodes.len(), b.links.len()), (3, 2));
+    }
+
+    #[test]
+    fn a_link_is_selected_by_clicking_it() {
+        let (mut b, card, r, _) = board();
+        let id = b.connect((card, 0), (r, 0)).unwrap();
+        let mid = b.link_curve(&b.links[0]).unwrap().at(0.5);
+        let v = V;
+        b.press(mid, &v, Button::Left, NO);
+        b.release(mid, &v, NO);
+        assert_eq!(b.selected_links, BTreeSet::from([id]));
+        assert!(b.delete_selected());
+        assert!(b.links.is_empty());
+    }
+
+    #[test]
+    fn the_middle_button_pans() {
+        let (mut b, ..) = board();
+        let mut v = V;
+        b.press((10.0, 10.0), &v, Button::Middle, NO);
+        b.drag((40.0, -10.0), &mut v);
+        b.release((40.0, -10.0), &v, NO);
+        assert_eq!(v.pan, (30.0, -20.0));
+    }
+}

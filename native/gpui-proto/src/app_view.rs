@@ -8,7 +8,7 @@ use gpui::{
 
 use crate::{
     layout::{NavKind, SizeClass},
-    pages::{MAX_CONTENT, gallery::GalleryPage, home::HomePage, live::LivePage, theme::ThemePage},
+    pages::{MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, theme::ThemePage},
     theme::{Theme, motion, typescale},
     ui::{Icon, StyledExt, nav::NavItem, nav::Navigation},
     work::metrics,
@@ -19,6 +19,7 @@ pub struct AppView {
     home: Entity<HomePage>,
     gallery: Entity<GalleryPage>,
     live: Entity<LivePage>,
+    canvas: Entity<CanvasPage>,
     theme: Entity<ThemePage>,
     focus: FocusHandle,
     first_frame: bool,
@@ -35,6 +36,7 @@ impl AppView {
             home: cx.new(HomePage::new),
             gallery: cx.new(GalleryPage::new),
             live: cx.new(|cx| LivePage::new(None, cx)),
+            canvas: cx.new(CanvasPage::new),
             theme: cx.new(|_| ThemePage),
             focus,
             first_frame: true,
@@ -42,10 +44,16 @@ impl AppView {
     }
 
     fn items() -> Vec<NavItem> {
-        [("홈", "home"), ("구성 요소", "tune"), ("실시간", "monitoring"), ("테마", "palette")]
-            .into_iter()
-            .map(|(l, i)| NavItem { label: l.into(), icon: i })
-            .collect()
+        [
+            ("홈", "home"),
+            ("구성 요소", "tune"),
+            ("실시간", "monitoring"),
+            ("캔버스", "account_tree"),
+            ("테마", "palette"),
+        ]
+        .into_iter()
+        .map(|(l, i)| NavItem { label: l.into(), icon: i })
+        .collect()
     }
 
     fn page_view(&self) -> AnyView {
@@ -53,6 +61,7 @@ impl AppView {
             0 => self.home.clone().into(),
             1 => self.gallery.clone().into(),
             2 => self.live.clone().into(),
+            3 => self.canvas.clone().into(),
             _ => self.theme.clone().into(),
         }
     }
@@ -149,14 +158,26 @@ impl Render for AppView {
             SpringAnimation::new(motion::EFFECTS_DEFAULT).to(AnimationPhase(1.0)).from(AnimationPhase(0.0)),
             |d, p| d.opacity(p.0.clamp(0.0, 1.0)),
         );
+        // the canvas fills the space (it pans itself); the other pages scroll in a centred column
+        let full = self.page == 3;
         let content = div()
             .id("content")
             .role(Role::Main)
             .aria_label("내용")
             .flex_1()
             .h_full()
-            .overflow_y_scroll()
-            .child(div().flex().justify_center().p(px(margin)).pb(px(margin + 24.)).child(page));
+            .min_w(px(0.))
+            .when(full, |d| {
+                d.overflow_hidden().child(div().size_full().child(self.page_view()).with_spring(
+                    SharedString::from("page-fade-3"),
+                    SpringAnimation::new(motion::EFFECTS_DEFAULT).to(AnimationPhase(1.0)).from(AnimationPhase(0.0)),
+                    |d, p| d.opacity(p.0.clamp(0.0, 1.0)),
+                ))
+            })
+            .when(!full, |d| {
+                d.overflow_y_scroll()
+                    .child(div().flex().justify_center().p(px(margin)).pb(px(margin + 24.)).child(page))
+            });
 
         let body = match nav_kind {
             NavKind::Bar => div().flex().flex_col().flex_1().min_h(px(0.)).child(content).child(nav),
