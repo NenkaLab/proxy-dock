@@ -19,6 +19,8 @@ pub const FOOT: f32 = 12.0;
 pub const LINE: f32 = 18.0;
 /// at most this many info lines are shown (the rest is cut)
 pub const MAX_LINES: usize = 3;
+/// a pass-through's inner dots: this far in from its sides
+pub const INSET: f32 = 64.0;
 /// how near (in screen pixels) the pointer must be to a pin or a link to take it
 pub const PIN_HIT: f32 = 12.0;
 pub const LINK_HIT: f32 = 6.0;
@@ -77,6 +79,34 @@ pub struct Node {
     pub lines: Vec<(String, Tone)>,
     /// its outputs may lead to many blocks (a group's members); otherwise one link per output
     pub fan_out: bool,
+    /// a pass-through wired inside: which input lane goes on through which output lane
+    pub inner: bool,
+    pub wires: Vec<(usize, usize)>,
+    /// its inputs and outputs are added apart (otherwise a lane is an input and an output together)
+    pub routed: bool,
+    /// the block's own fill colour, 0xRRGGBB ("Block colour"; None = by its kind)
+    pub fill: Option<u32>,
+    /// its right-click menu as the core sends it (None: the window's own menu)
+    pub menu: Option<CoreMenu>,
+}
+
+/// One entry of a block's menu from the core: what it does (sent back as `node_action`) and what it reads.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MenuItem {
+    pub action: String,
+    pub title: String,
+    pub checked: bool,
+}
+
+/// A block's right-click menu as the core builds it (`edit::block_menu`): the block's own entries, one submenu,
+/// then "Disconnect all links" (`cut`) and Duplicate / Delete (`tail`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CoreMenu {
+    pub head: Vec<MenuItem>,
+    pub sub_title: String,
+    pub sub: Vec<MenuItem>,
+    pub cut: bool,
+    pub tail: bool,
 }
 
 impl Node {
@@ -87,6 +117,15 @@ impl Node {
 
     pub fn rect(&self) -> Rect {
         Rect::new(self.x, self.y, NODE_W, self.head() + self.ins.len().max(self.outs.len()) as f32 * LANE + FOOT)
+    }
+
+    /// a pass-through's inner dot for a lane (where its inside wires start and end)
+    pub fn dot(&self, side: Side, lane: usize) -> P {
+        let (_, y) = self.pin(side, lane);
+        match side {
+            Side::In => (self.x + INSET, y),
+            Side::Out => (self.x + NODE_W - INSET, y),
+        }
     }
 
     pub fn pin(&self, side: Side, lane: usize) -> P {
@@ -143,6 +182,8 @@ pub enum Button {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hit {
     Pin(Pin),
+    /// a pass-through's inner dot
+    Dot(Pin),
     Node(u32),
     Link(u32),
     Empty,
@@ -174,6 +215,15 @@ pub enum Gesture {
     PressLink {
         link: u32,
         at: P,
+    },
+    /// a pass-through's inside wire drawn from input lane `input` to the pointer (world); `over` = the output
+    /// lane it would land on
+    Lane {
+        node: u32,
+        input: usize,
+        to: P,
+        over: Option<usize>,
+        moved: bool,
     },
 }
 
@@ -208,6 +258,22 @@ pub enum Edit {
     Add {
         kind: Kind,
         at: P,
+    },
+    /// a pass-through's input lane wired on to an output lane (None: to none)
+    LaneMap {
+        key: String,
+        input: usize,
+        out: Option<usize>,
+    },
+    /// a block's own action, from its menu ("lane.add.inputs", "toggle", "cut", ...)
+    Action {
+        key: String,
+        action: String,
+    },
+    /// blocks' fill colour, 0xRRGGBB (None: back to their kind's)
+    Fill {
+        keys: Vec<String>,
+        color: Option<u32>,
     },
 }
 
@@ -265,6 +331,11 @@ impl Board {
             color: None,
             lines: Vec::new(),
             fan_out: false,
+            inner: kind == Kind::Pass,
+            wires: Vec::new(),
+            routed: false,
+            fill: None,
+            menu: None,
         });
         id
     }
@@ -327,6 +398,20 @@ impl Board {
             if let Some(lane) = lanes(Side::In, n.ins.len()) {
                 return Hit::Pin(Pin { node: n.id, side: Side::In, lane });
             }
+            if n.inner {
+                let dots = |side: Side, count: usize| {
+                    (0..count).find(|&i| {
+                        let p = n.dot(side, i);
+                        (p.0 - w.0).powi(2) + (p.1 - w.1).powi(2) <= r * r
+                    })
+                };
+                if let Some(lane) = dots(Side::In, n.ins.len()) {
+                    return Hit::Dot(Pin { node: n.id, side: Side::In, lane });
+                }
+                if let Some(lane) = dots(Side::Out, n.outs.len()) {
+                    return Hit::Dot(Pin { node: n.id, side: Side::Out, lane });
+                }
+            }
             if n.rect().contains(w) {
                 return Hit::Node(n.id);
             }
@@ -374,6 +459,15 @@ impl Board {
                     Gesture::Move { last: w, moved: false }
                 }
                 Hit::Link(id) => Gesture::PressLink { link: id, at: s },
+                // (an inside wire is drawn from its input; an output dot is part of the block)
+                Hit::Dot(p) if p.side == Side::In => {
+                    Gesture::Lane { node: p.node, input: p.lane, to: w, over: None, moved: false }
+                }
+                Hit::Dot(p) => {
+                    self.selected = BTreeSet::from([p.node]);
+                    self.selected_links.clear();
+                    Gesture::Move { last: w, moved: false }
+                }
                 Hit::Empty => Gesture::Select { start: w, now: w, extend: mods.shift || mods.ctrl },
             },
         };
@@ -407,6 +501,19 @@ impl Board {
                 }
             }
             Gesture::Select { now, .. } => *now = w,
+            Gesture::Lane { node, input, .. } => {
+                let (node, input) = (*node, *input);
+                let start = self.node(node).map(|n| view.to_screen(n.dot(Side::In, input)));
+                let over = match self.hit(w, view.zoom) {
+                    Hit::Dot(p) if p.node == node && p.side == Side::Out => Some(p.lane),
+                    _ => None,
+                };
+                if let Gesture::Lane { to, over: o, moved, .. } = &mut self.gesture {
+                    *to = w;
+                    *o = over;
+                    *moved |= start.is_some_and(|a| (s.0 - a.0).abs() + (s.1 - a.1).abs() > 4.0);
+                }
+            }
             Gesture::PressLink { link, at } => {
                 // a link dragged: its end nearer the press comes off and follows the pointer, the other end stays
                 if (s.0 - at.0).abs() + (s.1 - at.1).abs() > 4.0 {
@@ -448,6 +555,10 @@ impl Board {
                 }
             }
             Gesture::Move { moved: true, .. } => self.moved(),
+            // (a press on the dot without a drag changes nothing)
+            Gesture::Lane { node, input, over, moved: true, .. } => {
+                self.set_lane(node, input, over);
+            }
             Gesture::Select { start, extend, .. } => {
                 let r = Rect::span(start, w);
                 if !extend {
@@ -656,6 +767,74 @@ impl Board {
         self.links = s.links;
         self.selected.retain(|id| self.nodes.iter().any(|n| n.id == *id));
         self.selected_links.retain(|id| self.links.iter().any(|l| l.id == *id));
+    }
+
+    /// Wires a pass-through's input lane on to an output lane (None: to none), as one undo step.
+    pub fn set_lane(&mut self, node: u32, input: usize, out: Option<usize>) -> bool {
+        let Some(n) = self.node(node) else { return false };
+        let now = n.wires.iter().find(|w| w.0 == input).map(|w| w.1);
+        if now == out || input >= n.ins.len() || out.is_some_and(|o| o >= n.outs.len()) {
+            return false;
+        }
+        let key = n.key.clone();
+        self.save();
+        let n = self.nodes.iter_mut().find(|n| n.id == node).expect("found above");
+        n.wires.retain(|w| w.0 != input);
+        if let Some(o) = out {
+            n.wires.push((input, o));
+        }
+        if !key.is_empty() {
+            self.edits.push(Edit::LaneMap { key, input, out });
+        }
+        true
+    }
+
+    /// Adds a lane to a pass-through: an input or an output when it is routed, else both, wired through.
+    pub fn add_lane(&mut self, node: u32, output: bool) -> bool {
+        let Some(n) = self.node(node).filter(|n| n.inner) else { return false };
+        let (key, routed) = (n.key.clone(), n.routed);
+        self.save();
+        let n = self.nodes.iter_mut().find(|n| n.id == node).expect("found above");
+        if !routed || !output {
+            n.ins.push((n.ins.len() + 1).to_string());
+        }
+        if !routed || output {
+            n.outs.push((n.outs.len() + 1).to_string());
+        }
+        if !routed {
+            n.wires.push((n.ins.len() - 1, n.outs.len() - 1));
+        }
+        if !key.is_empty() {
+            let action = if output && routed { "lane.add.outputs" } else { "lane.add.inputs" };
+            self.edits.push(Edit::Action { key, action: action.into() });
+        }
+        true
+    }
+
+    /// One of block `node`'s actions from the core's menu: passed on (the core does it and sends the board back).
+    pub fn act(&mut self, node: u32, action: &str) -> bool {
+        let Some(key) = self.key(node) else { return false };
+        self.edits.push(Edit::Action { key, action: action.into() });
+        true
+    }
+
+    /// The selected blocks take fill colour `color` (None: their kind's again).
+    pub fn fill_selected(&mut self, color: Option<u32>) -> bool {
+        if !self.nodes.iter().any(|n| self.selected.contains(&n.id) && n.fill != color) {
+            return false;
+        }
+        self.save();
+        let mut keys = vec![];
+        for n in self.nodes.iter_mut().filter(|n| self.selected.contains(&n.id)) {
+            n.fill = color;
+            if !n.key.is_empty() {
+                keys.push(n.key.clone());
+            }
+        }
+        if !keys.is_empty() {
+            self.edits.push(Edit::Fill { keys, color });
+        }
+        true
     }
 
     // ---- what to pass on ----
@@ -1040,5 +1219,75 @@ mod tests {
 
     fn r_rect(b: &Board, id: u32) -> Rect {
         b.node(id).unwrap().rect()
+    }
+
+    #[test]
+    fn a_pass_throughs_inside_wire_is_dragged_from_an_input_dot() {
+        let mut b = Board::default();
+        let p = b.add(Kind::Pass, "lanes", "", (0.0, 0.0), &["1", "2"], &["1", "2"]);
+        b.nodes[0].key = "rl".into();
+        b.nodes[0].wires = vec![(0, 0)];
+        let dot = |b: &Board, side, lane| b.node(p).unwrap().dot(side, lane);
+        assert_eq!(b.hit(dot(&b, Side::In, 1), 1.0), Hit::Dot(Pin { node: p, side: Side::In, lane: 1 }));
+        // input 1 on to output 0
+        b.press(dot(&b, Side::In, 1), &V, Button::Left, NO);
+        b.drag(dot(&b, Side::Out, 0), &mut V.clone());
+        assert!(matches!(b.gesture, Gesture::Lane { over: Some(0), .. }));
+        b.release(dot(&b, Side::Out, 0), &V, NO);
+        assert_eq!(b.node(p).unwrap().wires, vec![(0, 0), (1, 0)]);
+        assert_eq!(b.take_edits(), vec![Edit::LaneMap { key: "rl".into(), input: 1, out: Some(0) }]);
+        // input 0 dropped on nothing: unwired
+        b.press(dot(&b, Side::In, 0), &V, Button::Left, NO);
+        b.drag((120.0, -300.0), &mut V.clone());
+        b.release((120.0, -300.0), &V, NO);
+        assert_eq!(b.node(p).unwrap().wires, vec![(1, 0)]);
+        assert_eq!(b.take_edits(), vec![Edit::LaneMap { key: "rl".into(), input: 0, out: None }]);
+        // a press on the dot without a drag: nothing
+        b.press(dot(&b, Side::In, 1), &V, Button::Left, NO);
+        b.release(dot(&b, Side::In, 1), &V, NO);
+        assert!(b.take_edits().is_empty());
+        assert!(b.undo());
+        assert_eq!(b.node(p).unwrap().wires, vec![(0, 0), (1, 0)]);
+    }
+
+    #[test]
+    fn lanes_are_added_together_or_apart_when_routed() {
+        let mut b = Board::default();
+        let p = b.add(Kind::Pass, "lanes", "", (0.0, 0.0), &["1"], &["1"]);
+        b.nodes[0].key = "rl".into();
+        assert!(b.add_lane(p, false));
+        let n = b.node(p).unwrap();
+        assert_eq!((n.ins.len(), n.outs.len(), n.wires.clone()), (2, 2, vec![(1, 1)]));
+        b.nodes[0].routed = true;
+        b.take_edits();
+        assert!(b.add_lane(p, true));
+        let n = b.node(p).unwrap();
+        assert_eq!((n.ins.len(), n.outs.len()), (2, 3));
+        assert_eq!(b.take_edits(), vec![Edit::Action { key: "rl".into(), action: "lane.add.outputs".into() }]);
+    }
+
+    #[test]
+    fn menu_actions_and_fills_are_passed_on_by_key() {
+        let mut b = Board::default();
+        let a = b.add(Kind::Outbound, "a", "", (0.0, 0.0), &["in"], &[]);
+        let c = b.add(Kind::Outbound, "c", "", (0.0, 200.0), &["in"], &[]);
+        let here = b.add(Kind::Outbound, "here", "", (0.0, 400.0), &["in"], &[]);
+        b.nodes[0].key = "a".into();
+        b.nodes[1].key = "c".into();
+        assert!(b.act(a, "latency"));
+        assert!(!b.act(here, "latency"));
+        b.selected = [a, c, here].into();
+        assert!(b.fill_selected(Some(0xe5534b)));
+        assert!(!b.fill_selected(Some(0xe5534b)));
+        assert_eq!(b.node(here).unwrap().fill, Some(0xe5534b));
+        assert_eq!(
+            b.take_edits(),
+            vec![
+                Edit::Action { key: "a".into(), action: "latency".into() },
+                Edit::Fill { keys: vec!["a".into(), "c".into()], color: Some(0xe5534b) },
+            ]
+        );
+        assert!(b.undo());
+        assert_eq!(b.node(a).unwrap().fill, None);
     }
 }

@@ -10,7 +10,7 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    Anchor, App, Bounds, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, IntoElement, KeyBinding,
+    Anchor, App, Bounds, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, Hsla, IntoElement, KeyBinding,
     ParentElement, Pixels, Render, Role, SharedString, Styled, Toggled, Window, actions, anchored, canvas, deferred,
     div, prelude::*, px,
 };
@@ -48,6 +48,8 @@ pub enum MenuEntry {
         icon: Option<&'static str>,
         shortcut: Option<SharedString>,
         checked: Option<bool>,
+        /// a colour dot in the leading column (a colour to pick)
+        swatch: Option<Hsla>,
         disabled: bool,
         danger: bool,
         action: MenuAction,
@@ -67,6 +69,7 @@ impl MenuEntry {
             icon: None,
             shortcut: None,
             checked: None,
+            swatch: None,
             disabled: false,
             danger: false,
             action: Rc::new(action),
@@ -109,6 +112,14 @@ impl MenuEntry {
     pub fn checked(mut self, on: bool) -> Self {
         if let Self::Item { checked, .. } = &mut self {
             *checked = Some(on);
+        }
+        self
+    }
+
+    /// A colour dot before the label (with the check over it when the item is also checked).
+    pub fn swatch(mut self, color: Hsla) -> Self {
+        if let Self::Item { swatch, .. } = &mut self {
+            *swatch = Some(color);
         }
         self
     }
@@ -255,12 +266,12 @@ impl ContextMenu {
         if let MenuEntry::Separator = e {
             return div().h(px(1.)).my(px(4.)).bg(c.outline_variant).into_any_element();
         }
-        let (label, icon, shortcut, checked, disabled, danger, has_sub) = match e {
-            MenuEntry::Item { label, icon, shortcut, checked, disabled, danger, .. } => {
-                (label.clone(), *icon, shortcut.clone(), *checked, *disabled, *danger, false)
+        let (label, icon, shortcut, checked, swatch, disabled, danger, has_sub) = match e {
+            MenuEntry::Item { label, icon, shortcut, checked, swatch, disabled, danger, .. } => {
+                (label.clone(), *icon, shortcut.clone(), *checked, *swatch, *disabled, *danger, false)
             }
             MenuEntry::Submenu { label, icon, items } => {
-                (label.clone(), *icon, None, None, items.is_empty(), false, true)
+                (label.clone(), *icon, None, None, None, items.is_empty(), false, true)
             }
             MenuEntry::Separator => unreachable!(),
         };
@@ -289,6 +300,22 @@ impl ContextMenu {
             .when((hot || open_here) && !disabled, |d| d.bg(c.on_surface.opacity(state::HOVER)))
             // a leading column: the check, else the icon (kept even when empty so labels line up)
             .child(div().flex_none().size(px(16.)).map(|d| {
+                if let Some(color) = swatch {
+                    // the colour, ringed so a light one shows on the menu; checked: the check on it
+                    let on = if color.l > 0.6 { gpui::black() } else { gpui::white() };
+                    return d.flex().items_center().justify_center().child(
+                        div()
+                            .size(px(16.))
+                            .rounded_full()
+                            .bg(color.opacity(alpha))
+                            .border_1()
+                            .border_color(c.outline_variant)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .when(checked == Some(true), |d| d.child(Icon::new("check").size(px(12.)).color(on))),
+                    );
+                }
                 match (checked, icon) {
                     (Some(true), _) => d.child(Icon::new("check").size(px(16.)).color(fg.opacity(alpha))),
                     (Some(false), _) => d,

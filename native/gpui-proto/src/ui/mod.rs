@@ -5,6 +5,7 @@
 pub mod button;
 pub mod card;
 pub mod chip;
+pub mod dialog;
 pub mod group;
 pub mod icon;
 pub mod icon_button;
@@ -13,6 +14,7 @@ pub mod menu;
 pub mod nav;
 pub mod progress;
 pub mod ripple;
+pub mod snackbar;
 pub mod switch;
 pub mod text_field;
 pub mod tooltip;

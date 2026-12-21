@@ -23,6 +23,8 @@ anyhow = "1"
 proxydock-core = { path = "../core" }
 serde_json = { version = "1", features = ["preserve_order"] }
 raw-window-handle = "0.6"
+# the client QR code the core asks for (as the Slint window)
+qrcode = { version = "0.15", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

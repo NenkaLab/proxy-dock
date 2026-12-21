@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use proxydock_core::canvas::View;
 use serde_json::{Value, json};
 
-use super::board::{Board, Edit, End, Kind, Status, Tone};
+use super::board::{Board, CoreMenu, Edit, End, Kind, MenuItem, Status, Tone};
 
 /// "#rrggbb" -> 0xRRGGBB ("" or anything else: None)
 pub fn hex(s: &str) -> Option<u32> {
@@ -55,6 +55,10 @@ pub fn board(v: &View) -> Board {
         node.color = hex(&n.swatch).or_else(|| hex(&n.color));
         node.lines = n.lines.iter().map(|(t, k)| (t.clone(), tone(*k))).collect();
         // a group's members all leave from its one output
+        // a pass-through wired inside (not a DNS block or a wireless half: those have a detail)
+        node.inner = n.kind == 3 && n.detail.is_empty();
+        node.wires = n.wires.clone();
+        node.routed = n.routed;
         node.fan_out = v.links.iter().filter(|l| l.from == n.key).count() > 1
             && v.links.iter().filter(|l| l.from == n.key).all(|l| l.out == 0);
         ids.insert(&n.key, id);
@@ -70,6 +74,35 @@ pub fn board(v: &View) -> Board {
     b
 }
 
+/// A block's right-click menu as the core sends it (`edit::block_menu`); None when it sent none.
+fn menu(m: &Value) -> Option<CoreMenu> {
+    let items = |k: &str| -> Vec<MenuItem> {
+        m[k].as_array()
+            .into_iter()
+            .flatten()
+            .map(|e| MenuItem {
+                action: e["action"].as_str().unwrap_or("").to_string(),
+                title: e["title"].as_str().unwrap_or("").to_string(),
+                checked: e["checked"] == Value::Bool(true),
+            })
+            .collect()
+    };
+    m.is_object().then(|| CoreMenu {
+        head: items("head"),
+        sub_title: m["sub_title"].as_str().unwrap_or("").to_string(),
+        sub: items("sub"),
+        cut: m["cut"] == Value::Bool(true),
+        tail: m["tail"] == Value::Bool(true),
+    })
+}
+
+/// The blocks' own fill colours (the graph's or the canvas message's "fills": key -> "#rrggbb").
+fn fills(b: &mut Board, fills: &Value) {
+    for n in &mut b.nodes {
+        n.fill = fills[&n.key].as_str().and_then(hex);
+    }
+}
+
 /// The canvas the core sends the window (ev "hello" / "graph", `canvas::to_json` plus the window's extras) as
 /// a board, each card with its running state.
 pub fn from_json(c: &Value) -> Board {
@@ -80,9 +113,13 @@ pub fn from_json(c: &Value) -> Board {
     };
     let mut v = View::default();
     let mut states: HashMap<String, String> = HashMap::new();
+    let mut menus: HashMap<String, CoreMenu> = HashMap::new();
     for n in c["nodes"].as_array().into_iter().flatten() {
         let key = str_(n, "key");
         states.insert(key.clone(), str_(n, "state"));
+        if let Some(m) = menu(&n["menu"]) {
+            menus.insert(key.clone(), m);
+        }
         v.nodes.push(proxydock_core::canvas::Node {
             key,
             kind: n["kind"].as_i64().unwrap_or(2) as i32,
@@ -134,7 +171,9 @@ pub fn from_json(c: &Value) -> Board {
             Some("error") => Status::Error,
             _ => Status::Unknown,
         };
+        n.menu = menus.remove(&n.key);
     }
+    fills(&mut b, &c["fills"]);
     b
 }
 
@@ -158,6 +197,11 @@ pub fn command(e: &Edit) -> Option<Value> {
         Edit::Delete { keys, links } => json!({"cmd": "delete", "keys": keys,
             "links": links.iter().map(|(f, t)| lane((f, t))).collect::<Vec<_>>()}),
         Edit::Duplicate(keys) => json!({"cmd": "duplicate", "keys": keys}),
+        Edit::LaneMap { key, input, out } => json!({"cmd": "lane_map", "id": key, "in": input, "out": out}),
+        Edit::Action { key, action } => json!({"cmd": "node_action", "key": key, "action": action}),
+        Edit::Fill { keys, color } => {
+            json!({"cmd": "fill", "keys": keys, "color": color.map(|c| format!("#{c:06x}")).unwrap_or_default()})
+        }
         Edit::Add { kind, at } => {
             let (what, ty) = match kind {
                 Kind::Inbound => ("inbound", "mixed"),
@@ -213,7 +257,9 @@ pub fn from_graph(g: &serde_json::Map<String, Value>) -> Board {
     let v = proxydock_core::canvas::build(g, &|id| summaries.get(id).cloned().unwrap_or_default(), &|id| {
         unlinked.contains(id)
     });
-    board(&v)
+    let mut b = board(&v);
+    fills(&mut b, g.get("fills").unwrap_or(&Value::Null));
+    b
 }
 
 #[cfg(test)]
@@ -247,10 +293,14 @@ mod tests {
         assert_eq!(by("rl").kind, Kind::Pass);
         assert_eq!(by("router1").outs.len(), 4);
         assert!(by("group1").fan_out);
-        // PC→card, 2 cards, IF 2 (its rule into the pass-through), router 4, group 2, the lane on to Tokyo, Tokyo via the hop
+        assert!(by("rl").inner);
+        assert_eq!(by("rl").wires, vec![(0, 0), (1, 1)], "a lane is wired through unless routed");
+        assert!(!by("block").inner);
+        // PC→card, 2 cards, IF 2 (its rule into the pass-through), router 4, group 2, the lanes on to Tokyo and
+        // Direct, Tokyo via the hop
         let names: Vec<String> =
             b.links.iter().map(|l| format!("{}:{}->{}", by_id(&b, l.from.0), l.from.1, by_id(&b, l.to.0))).collect();
-        assert_eq!(b.links.len(), 13, "{names:?}");
+        assert_eq!(b.links.len(), 14, "{names:?}");
         assert!(b.links.iter().any(|l| l.mixed), "the router gets two colours");
     }
 
@@ -290,6 +340,41 @@ mod tests {
         );
         assert_eq!(command(&Edit::Add { kind: Kind::Router, at: (1.0, 2.0) }).unwrap()["what"], "if");
         assert_eq!(command(&Edit::Add { kind: Kind::Pc, at: (0.0, 0.0) }), None);
+        assert_eq!(
+            command(&Edit::Fill { keys: vec!["a".into()], color: Some(0x4f8ef7) }).unwrap(),
+            json!({"cmd": "fill", "keys": ["a"], "color": "#4f8ef7"})
+        );
+        assert_eq!(command(&Edit::Fill { keys: vec!["a".into()], color: None }).unwrap()["color"], "");
+    }
+
+    #[test]
+    fn blocks_take_the_cores_menus_and_fills() {
+        // (as the controller's `canvas_json`: each block with its menu, the graph's fills)
+        let raw: Value = serde_json::from_str(include_str!("../../examples/sample-graph.json")).unwrap();
+        let mut g = proxydock_core::graph::validate(&raw);
+        assert!(proxydock_core::edit::set_fill(&mut g, &["router1"], "#57ab5a"));
+        let v = proxydock_core::canvas::build(&g, &|_| String::new(), &|_| false);
+        let mut msg = proxydock_core::canvas::to_json(&v, &|_| "stopped");
+        msg["fills"] = g["fills"].clone();
+        for n in msg["nodes"].as_array_mut().unwrap() {
+            n["menu"] = proxydock_core::edit::block_menu(&g, n["key"].as_str().unwrap());
+        }
+        let b = from_json(&msg);
+        let by = |k: &str| b.nodes.iter().find(|n| n.key == k).unwrap();
+        assert_eq!(by("router1").fill, Some(0x57ab5a));
+        assert_eq!(by("tokyo").fill, None);
+        let card = by("mixed").menu.as_ref().unwrap();
+        assert!(card.head.iter().any(|e| e.action == "toggle"));
+        assert!(card.cut && card.tail);
+        let pc = by("pc").menu.as_ref().unwrap();
+        assert!(!pc.tail && pc.head.iter().any(|e| e.action == "pc.off"));
+        // a group chosen by hand: its members in the submenu, the one in use checked
+        let group = by("group1").menu.as_ref().unwrap();
+        let picked: Vec<(&str, bool)> = group.sub.iter().map(|e| (e.action.as_str(), e.checked)).collect();
+        assert_eq!(picked, [("member.tokyo", false), ("member.osaka", true)]);
+        let relay = by("rl").menu.as_ref().unwrap();
+        assert!(relay.head.iter().any(|e| e.action.starts_with("lane.add.")));
+        assert!(from_json(&json!({"nodes": [{"key": "x"}]})).nodes[0].menu.is_none());
     }
 
     #[test]

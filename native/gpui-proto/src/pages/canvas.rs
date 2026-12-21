@@ -94,8 +94,12 @@ pub struct CanvasPage {
     from_core: bool,
     /// the way to the core: the user's board's edits go there, and it sends the board back
     core: Option<crate::panel::link::Sender>,
-    /// a canvas from the core that came during a gesture (applied when it ends)
+    /// a canvas from the core that came during a gesture or with a menu open (applied when they end)
     pending: Option<serde_json::Value>,
+    /// the core's badges on blocks by key (latency or speed: text, tone 0 busy / 1 good / 2 slow / 3 failed), and
+    /// how far a round of tests is
+    badges: HashMap<String, (String, u8)>,
+    progress: String,
     fitted: bool,
     started: Instant,
     // measuring
@@ -125,6 +129,8 @@ impl CanvasPage {
             from_core: false,
             core: None,
             pending: None,
+            badges: HashMap::new(),
+            progress: String::new(),
             fitted: false,
             started: Instant::now(),
             render_ms: 0.0,
@@ -143,7 +149,8 @@ impl CanvasPage {
     /// The canvas the core sent (on start and after every change): it replaces the user's board; the view
     /// stays where it is unless this is the first.
     pub fn core_canvas(&mut self, canvas: &serde_json::Value) {
-        if self.board.gesture != Gesture::Idle {
+        // (not under a drag or an open menu: it comes when they end)
+        if self.board.gesture != Gesture::Idle || self.menu.is_some() {
             self.pending = Some(canvas.clone());
             return;
         }
@@ -184,6 +191,17 @@ impl CanvasPage {
                 .map(|l| l.id)
                 .collect();
         }
+    }
+
+    /// The core's latency / speed badges (ev "latency"); they stay over board changes, by block key.
+    pub fn core_latency(&mut self, v: &serde_json::Value) {
+        self.badges = v["badges"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(k, x)| (k.clone(), (x[0].as_str().unwrap_or("").to_string(), x[1].as_u64().unwrap_or(0) as u8)))
+            .collect();
+        self.progress = v["progress"].as_str().unwrap_or("").to_string();
     }
 
     pub fn attach_core(&mut self, core: crate::panel::link::Sender) {
@@ -303,6 +321,18 @@ impl CanvasPage {
         self.board.add_at(Kind::Outbound, at);
     }
 
+    /// Selects the block behind `key` and brings it to the middle of the view.
+    fn go_to(&mut self, key: &str) -> bool {
+        let Some(n) = self.board.nodes.iter().find(|n| n.key == key) else { return false };
+        let (id, r) = (n.id, n.rect());
+        let (w, h) = self.size();
+        let z = self.view.zoom;
+        self.view.pan = (w / 2.0 - (r.x + r.w / 2.0) * z, h / 2.0 - (r.y + r.h / 2.0) * z);
+        self.board.selected = [id].into();
+        self.board.selected_links.clear();
+        true
+    }
+
     // ---- the right-click menu ----
 
     /// The menu for what is under the pointer: a block (selected first if it was not), a link, or empty space.
@@ -311,29 +341,54 @@ impl CanvasPage {
         let w = self.view.to_world(self.local(e.position));
         let page = cx.entity().downgrade();
         let entries = match self.board.hit(w, self.view.zoom) {
-            Hit::Node(id) | Hit::Pin(board::Pin { node: id, .. }) => {
+            Hit::Node(id) | Hit::Pin(board::Pin { node: id, .. }) | Hit::Dot(board::Pin { node: id, .. }) => {
                 if !self.board.selected.contains(&id) {
                     self.board.selected = [id].into();
                 }
                 self.board.selected_links.clear();
-                let linked = self
-                    .board
-                    .links
-                    .iter()
-                    .any(|l| self.board.selected.contains(&l.from.0) || self.board.selected.contains(&l.to.0));
-                vec![
-                    MenuEntry::item("복제", act(page.clone(), |p| p.board.duplicate_selected()))
-                        .icon("content_copy")
-                        .shortcut("Ctrl+D"),
-                    MenuEntry::item("연결 모두 끊기", act(page.clone(), |p| p.board.disconnect_selected()))
-                        .icon("close")
-                        .disabled(!linked),
-                    MenuEntry::Separator,
-                    MenuEntry::item("삭제", act(page.clone(), |p| p.board.delete_selected()))
-                        .icon("delete")
-                        .shortcut("Delete")
-                        .danger(),
-                ]
+                // the user's board: the core's menu for the block
+                if let Some(n) = self.board.node(id).filter(|n| n.menu.is_some() && self.on_core()) {
+                    let m = n.menu.as_ref().expect("filtered");
+                    core_menu(id, m, n.status == Status::Running, n.fill, page.clone())
+                } else {
+                    let linked = self
+                        .board
+                        .links
+                        .iter()
+                        .any(|l| self.board.selected.contains(&l.from.0) || self.board.selected.contains(&l.to.0));
+                    // a pass-through: its lanes (one kind of lane, or inputs and outputs apart when routed)
+                    let lanes = match self.board.node(id) {
+                        Some(n) if n.inner && n.routed => vec![
+                            MenuEntry::item("입력 레인 추가", act(page.clone(), move |p| p.board.add_lane(id, false)))
+                                .icon("login"),
+                            MenuEntry::item("출력 레인 추가", act(page.clone(), move |p| p.board.add_lane(id, true)))
+                                .icon("logout"),
+                            MenuEntry::Separator,
+                        ],
+                        Some(n) if n.inner => vec![
+                            MenuEntry::item("레인 추가", act(page.clone(), move |p| p.board.add_lane(id, false)))
+                                .icon("add"),
+                            MenuEntry::Separator,
+                        ],
+                        _ => vec![],
+                    };
+                    lanes
+                        .into_iter()
+                        .chain([
+                            MenuEntry::item("복제", act(page.clone(), |p| p.board.duplicate_selected()))
+                                .icon("content_copy")
+                                .shortcut("Ctrl+D"),
+                            MenuEntry::item("연결 모두 끊기", act(page.clone(), |p| p.board.disconnect_selected()))
+                                .icon("close")
+                                .disabled(!linked),
+                            MenuEntry::Separator,
+                            MenuEntry::item("삭제", act(page.clone(), |p| p.board.delete_selected()))
+                                .icon("delete")
+                                .shortcut("Delete")
+                                .danger(),
+                        ])
+                        .collect()
+                }
             }
             Hit::Link(id) => {
                 self.board.selected.clear();
@@ -400,6 +455,10 @@ impl CanvasPage {
         let menu = cx.new(|cx| ContextMenu::new(entries, window, cx));
         let sub = cx.subscribe_in(&menu, window, |this, _, _: &gpui::DismissEvent, window, cx| {
             this.menu = None;
+            this.flush();
+            if let Some(c) = this.pending.take() {
+                this.core_canvas(&c);
+            }
             window.focus(&this.focus, cx);
             cx.notify();
         });
@@ -465,11 +524,144 @@ impl CanvasPage {
     fn cursor(&self) -> CursorStyle {
         match (&self.board.gesture, self.hover) {
             (Gesture::Pan { .. }, _) | (Gesture::Move { .. }, _) => CursorStyle::ClosedHand,
-            (Gesture::Wire { .. }, _) | (_, Hit::Pin(_)) => CursorStyle::Crosshair,
+            (Gesture::Wire { .. } | Gesture::Lane { .. }, _) | (_, Hit::Pin(_)) => CursorStyle::Crosshair,
+            (_, Hit::Dot(p)) if p.side == Side::In => CursorStyle::Crosshair,
             (_, Hit::Link(_)) => CursorStyle::OpenHand,
             _ => CursorStyle::Arrow,
         }
     }
+}
+
+/// The colours a block can take ("Block colour", as the Slint window's palette)
+const PALETTE: [(u32, &str); 10] = [
+    (0xe5534b, "Red"),
+    (0xe8912d, "Orange"),
+    (0xd9b92f, "Yellow"),
+    (0x57ab5a, "Green"),
+    (0x39c5bb, "Teal"),
+    (0x4f8ef7, "Blue"),
+    (0x7c6cf2, "Indigo"),
+    (0xb76de0, "Purple"),
+    (0xe26ba5, "Pink"),
+    (0x9aa0a6, "Gray"),
+];
+
+/// the icon for one of the core's block actions
+fn action_icon(action: &str) -> Option<&'static str> {
+    Some(match action {
+        "copy" | "duplicate" => "content_copy",
+        "pac" => "description",
+        "pc" => "devices",
+        "pc.restore" => "history",
+        "pc.off" => "power_settings_new",
+        "disconnect" | "cut" => "close",
+        "lane.add.inputs" => "login",
+        "lane.add.outputs" => "logout",
+        "lane.mode.straight" | "lane.mode.routed" => "swap_horiz",
+        "latency" => "network_check",
+        "speed" => "speed",
+        "exit_ip" => "info",
+        "wireless.repair" => "sync",
+        a if a.starts_with("wireless.partner.") => "open_in_new",
+        _ => return None,
+    })
+}
+
+/// A block's right-click menu as the core sent it: its actions go back to the core (`node_action`), which
+/// sends the board back; colour, duplicate and delete work on the selection here and pass on as edits.
+fn core_menu(
+    id: u32,
+    m: &board::CoreMenu,
+    running: bool,
+    fill: Option<u32>,
+    page: WeakEntity<CanvasPage>,
+) -> Vec<MenuEntry> {
+    use proxydock_core::i18n::tr;
+    let core = |action: String| act(page.clone(), move |p| p.board.act(id, &action));
+    let mut out = vec![];
+    for e in &m.head {
+        let a = e.action.clone();
+        let item = match a.as_str() {
+            // (not in this window yet: the block editor, canvas groups)
+            "edit" | "group.make" => continue,
+            // Run / Stop by the card's state now
+            "toggle" => MenuEntry::item(tr(if running { "Stop" } else { "Run" }), core(a)).icon(if running {
+                "stop_circle"
+            } else {
+                "play_arrow"
+            }),
+            "fill" => {
+                let pick = |color: Option<u32>| act(page.clone(), move |p| p.board.fill_selected(color));
+                let colours = std::iter::once(MenuEntry::item(tr("Default"), pick(None)).checked(fill.is_none()))
+                    .chain(PALETTE.iter().map(|&(rgb, name)| {
+                        MenuEntry::item(tr(name), pick(Some(rgb)))
+                            .swatch(gpui::rgb(rgb).into())
+                            .checked(fill == Some(rgb))
+                    }))
+                    .collect();
+                MenuEntry::submenu(e.title.clone(), colours).icon("palette")
+            }
+            // a group's port
+            "delete" => MenuEntry::item(e.title.clone(), act(page.clone(), |p| p.board.delete_selected()))
+                .icon("delete")
+                .shortcut("Delete")
+                .danger(),
+            // a wireless half: its other half, in the middle of the view
+            a if a.starts_with("wireless.partner.") => {
+                let out_half = a.ends_with(".out");
+                let item = MenuEntry::item(
+                    e.title.clone(),
+                    act(page.clone(), move |p| {
+                        let Some(key) = p.board.node(id).map(|n| n.key.clone()) else { return false };
+                        let bid = key.strip_suffix("/out").unwrap_or(&key);
+                        let partner = if out_half { format!("{bid}/out") } else { bid.to_string() };
+                        p.go_to(&partner)
+                    }),
+                );
+                item.icon("open_in_new")
+            }
+            _ => {
+                let item = MenuEntry::item(e.title.clone(), core(a.clone()));
+                match action_icon(&a) {
+                    Some(i) => item.icon(i),
+                    None => item,
+                }
+            }
+        };
+        out.push(item);
+    }
+    if !m.sub.is_empty() {
+        // a group's members (the one in use checked), or the lanes to remove
+        let members = m.sub.iter().any(|e| e.action.starts_with("member."));
+        let sub = m
+            .sub
+            .iter()
+            .map(|e| {
+                let item = MenuEntry::item(e.title.clone(), core(e.action.clone()));
+                if members { item.checked(e.checked) } else { item }
+            })
+            .collect();
+        out.push(MenuEntry::submenu(m.sub_title.clone(), sub).icon(if members { "account_tree" } else { "remove" }));
+    }
+    if m.cut {
+        out.push(MenuEntry::Separator);
+        out.push(MenuEntry::item(tr("Disconnect all links"), core("cut".into())).icon("close"));
+    }
+    if m.tail {
+        out.push(MenuEntry::Separator);
+        out.push(
+            MenuEntry::item(tr("Duplicate"), act(page.clone(), |p| p.board.duplicate_selected()))
+                .icon("content_copy")
+                .shortcut("Ctrl+D"),
+        );
+        out.push(
+            MenuEntry::item(tr("Delete"), act(page.clone(), |p| p.board.delete_selected()))
+                .icon("delete")
+                .shortcut("Delete")
+                .danger(),
+        );
+    }
+    out
 }
 
 /// A menu action that changes the page (`f` says whether anything changed; the page redraws either way).
@@ -499,9 +691,19 @@ fn kind_style(n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> (&'stat
         Kind::Pass => ("swap_horiz", c.surface_container_highest, c.on_surface_variant),
         Kind::Pc => ("devices", c.primary_container, c.on_primary_container),
     };
-    match n.color.and_then(|k| tints.get(&k)) {
+    match n.fill.or(n.color).and_then(|k| tints.get(&k)) {
         Some(t) => (icon, t.container, t.on_container),
         None => (icon, container, on),
+    }
+}
+
+/// a latency / speed badge's container and text: being tested, good, slow, failed
+fn badge_colors(tone: u8, c: &ColorRoles) -> (Hsla, Hsla) {
+    match tone {
+        1 => (c.primary_container, c.on_primary_container),
+        2 => (c.tertiary_container, c.on_tertiary_container),
+        3 => (c.error_container, c.on_error_container),
+        _ => (c.surface_container_highest, c.on_surface_variant),
     }
 }
 
@@ -618,8 +820,13 @@ impl CanvasPage {
     fn tints(&self, cx: &App) -> HashMap<u32, Custom> {
         let t = Theme::get(cx);
         let mut m = HashMap::new();
-        for rgb in
-            self.board.nodes.iter().filter_map(|n| n.color).chain(self.board.links.iter().filter_map(|l| l.color))
+        for rgb in self
+            .board
+            .nodes
+            .iter()
+            .flat_map(|n| [n.fill, n.color])
+            .flatten()
+            .chain(self.board.links.iter().filter_map(|l| l.color))
         {
             m.entry(rgb).or_insert_with(|| color::custom(rgb, t.seed, t.dark));
         }
@@ -804,6 +1011,20 @@ impl CanvasPage {
                                 )
                             }),
                     )
+                    .when_some(self.badges.get(&n.key).filter(|_| self.on_core()), |d, (text, tone)| {
+                        let (bg, fg) = badge_colors(*tone, c);
+                        d.child(
+                            div()
+                                .flex_none()
+                                .px(px(8.0 * z))
+                                .rounded_full()
+                                .bg(bg)
+                                .text_color(fg)
+                                .type_style(scaled(typescale::LABEL_SMALL, z))
+                                .whitespace_nowrap()
+                                .child(text.clone()),
+                        )
+                    })
                     .when(n.status != Status::Unknown, |d| {
                         d.child(div().flex_none().size(px(8.0 * z)).rounded_full().bg(status_color(n.status, c)))
                     }),
@@ -837,8 +1058,91 @@ impl CanvasPage {
                         .child(n.outs.get(i).cloned().unwrap_or_default())
                 }))
             })
+            .when(n.inner && near, |d| d.child(self.inside(n, c)))
             .children((0..n.ins.len()).map(|i| pin(Side::In, i)))
             .children((0..n.outs.len()).map(|i| pin(Side::Out, i)))
+    }
+
+    /// A pass-through's inside: its wires from input lanes on to output lanes, the dots they are dragged between,
+    /// and the wire being dragged. Drawn in the block's own (screen) space.
+    fn inside(&self, n: &Node, c: &ColorRoles) -> impl IntoElement + use<> {
+        let z = self.view.zoom;
+        let local = |p: P| ((p.0 - n.x) * z, (p.1 - n.y) * z);
+        let wires: Vec<(P, P)> =
+            n.wires.iter().map(|&(i, o)| (local(n.dot(Side::In, i)), local(n.dot(Side::Out, o)))).collect();
+        let dragged = match &self.board.gesture {
+            Gesture::Lane { node, input, to, over, .. } if *node == n.id => Some((
+                local(n.dot(Side::In, *input)),
+                over.map_or(local(*to), |o| local(n.dot(Side::Out, o))),
+                over.is_some(),
+            )),
+            _ => None,
+        };
+        let over = match &self.board.gesture {
+            Gesture::Lane { node, over, .. } if *node == n.id => *over,
+            _ => None,
+        };
+        let hovered = match self.hover {
+            Hit::Dot(p) if p.node == n.id => Some((p.side, p.lane)),
+            _ => None,
+        };
+        let (line, hot) = (c.on_surface_variant.opacity(0.6), c.primary);
+        let width = (2.0 * z).max(1.0);
+        let dot = |side: Side, lane: usize| {
+            let wired = match side {
+                Side::In => n.wires.iter().any(|w| w.0 == lane),
+                Side::Out => n.wires.iter().any(|w| w.1 == lane),
+            };
+            let lit = hovered == Some((side, lane)) || (side == Side::Out && over == Some(lane));
+            let d = if lit { 14.0 } else { 10.0 } * z;
+            let (x, y) = local(n.dot(side, lane));
+            div()
+                .absolute()
+                .left(px(x - d / 2.0))
+                .top(px(y - d / 2.0))
+                .size(px(d))
+                .rounded_full()
+                .bg(if lit || wired { hot } else { c.surface_container_highest })
+                .border(px((1.5 * z).max(1.0)))
+                .border_color(if lit || wired { hot } else { c.outline })
+        };
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |b, _, window, _| {
+                        let at = |p: P| point(b.origin.x + px(p.0), b.origin.y + px(p.1));
+                        let curve = |a: P, e: P, dash: bool, color: Hsla, window: &mut Window| {
+                            let mid = (a.0 + e.0) / 2.0;
+                            let mut p = PathBuilder::stroke(px(width));
+                            if dash {
+                                p = p.dash_array(&[px(5.), px(4.)]);
+                            }
+                            p.move_to(at(a));
+                            p.cubic_bezier_to(at(e), at((mid, a.1)), at((mid, e.1)));
+                            if let Ok(path) = p.build() {
+                                window.paint_path(path, color);
+                            }
+                        };
+                        for (a, e) in &wires {
+                            curve(*a, *e, false, line, window);
+                        }
+                        if let Some((a, e, landed)) = dragged {
+                            curve(a, e, !landed, hot, window);
+                        }
+                    },
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            )
+            .children((0..n.ins.len()).map(|i| dot(Side::In, i)))
+            .children((0..n.outs.len()).map(|i| dot(Side::Out, i)))
     }
 
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -975,6 +1279,10 @@ impl Render for CanvasPage {
         let cursor = self.cursor();
         let source = match (self.source, &self.note) {
             (Source::Mine, Some(note)) => format!("내 설정: {note} — 예시를 보여 줍니다"),
+            // (with how far the core's latency round is)
+            (Source::Mine, None) if self.from_core && !self.progress.is_empty() => {
+                format!("내 설정 (ProxyDock에서) · {}", self.progress)
+            }
             (Source::Mine, None) if self.from_core => "내 설정 (ProxyDock에서)".into(),
             (Source::Mine, None) => "내 설정".into(),
             (Source::Demo, _) => "예시".into(),

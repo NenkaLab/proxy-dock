@@ -123,9 +123,16 @@ fn main() {
 type Graph = serde_json::Map<String, Value>;
 
 /// The canvas message of `g`, `running` naming the cards that run (controller.rs `canvas_json`).
-fn canvas(g: &Graph, running: &[&str]) -> Value {
+fn canvas(g: &Graph, running: &[String]) -> Value {
     let v = proxydock_core::canvas::build(g, &|_| String::new(), &|_| false);
-    proxydock_core::canvas::to_json(&v, &|id| if running.contains(&id) { "running" } else { "stopped" })
+    let mut c =
+        proxydock_core::canvas::to_json(&v, &|id| if running.iter().any(|r| r == id) { "running" } else { "stopped" });
+    c["fills"] = g.get("fills").cloned().unwrap_or(json!({}));
+    for n in c["nodes"].as_array_mut().into_iter().flatten() {
+        let key = n["key"].as_str().unwrap_or("").to_string();
+        n["menu"] = proxydock_core::edit::block_menu(g, &key);
+    }
+    c
 }
 
 /// A canvas edit from the window, done as controller.rs `edit` / `add_block` does it.
@@ -161,6 +168,52 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
             }
             for k in v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str) {
                 edit::delete(g, k);
+            }
+        }
+        "lane_map" => {
+            let out = v["out"].as_u64().map(|x| x as usize);
+            if !matches!(edit::set_lane_map(g, &s("id"), n("in"), out), Ok(true)) {
+                return false;
+            }
+        }
+        // a block's menu entry (controller.rs `node_action`; what is not about the graph is only printed)
+        "node_action" => {
+            let (key, action) = (s("key"), s("action"));
+            let bid = key.split_once("/out").map_or(key.as_str(), |(b, _)| b).to_string();
+            let done = match action.as_str() {
+                a if a.starts_with("lane.add.") => edit::add_lane(g, &bid, &a["lane.add.".len()..]),
+                a if a.starts_with("lane.del.") => edit::remove_lane(g, &bid, &a["lane.del.".len()..]),
+                "lane.mode.straight" => edit::set_relay_routed(g, &bid, false),
+                "lane.mode.routed" => edit::set_relay_routed(g, &bid, true),
+                "cut" => edit::cut_links(g, &key),
+                "disconnect" => match proxydock_core::graph::find(g, &bid).map(|(k, _)| k) {
+                    Some("inbound") => edit::set_target(g, &bid, None).is_ok(),
+                    Some("outbound") => edit::set_via(g, &bid, None).is_ok(),
+                    _ => false,
+                },
+                a if a.starts_with("member.") => {
+                    let ob = g.get_mut("outbounds").and_then(Value::as_array_mut);
+                    match ob.into_iter().flatten().find(|o| o["id"] == json!(bid)) {
+                        Some(o) => {
+                            o["outbound"]["group_selected"] = json!(&a["member.".len()..]);
+                            true
+                        }
+                        None => false,
+                    }
+                }
+                a => {
+                    println!("  (not a graph change: {a})");
+                    false
+                }
+            };
+            if !done {
+                return false;
+            }
+        }
+        "fill" => {
+            let keys: Vec<&str> = v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            if !edit::set_fill(g, &keys, &s("color")) {
+                return false;
             }
         }
         "duplicate" => {
@@ -200,7 +253,7 @@ fn serve_window(
     let raw: Value = serde_json::from_str(include_str!("sample-graph.json")).unwrap();
     let graph = Arc::new(Mutex::new(proxydock_core::graph::validate(&raw)));
     let (mut undo, mut redo): (Vec<Graph>, Vec<Graph>) = (vec![], vec![]);
-    let running = Arc::new(Mutex::new(vec!["mixed"]));
+    let running = Arc::new(Mutex::new(vec!["mixed".to_string()]));
     for line in BufReader::new(stream).lines() {
         let Ok(line) = line else { break };
         let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
@@ -217,10 +270,11 @@ fn serve_window(
                     thread::sleep(Duration::from_secs(3));
                     let c = {
                         let mut r = running.lock().unwrap();
-                        if r.len() == 1 {
-                            r.push("lan")
-                        } else {
-                            r.truncate(1)
+                        match r.iter().position(|x| x == "lan") {
+                            Some(i) => {
+                                r.remove(i);
+                            }
+                            None => r.push("lan".into()),
                         }
                         canvas(&graph.lock().unwrap(), &r)
                     };
@@ -230,6 +284,64 @@ fn serve_window(
                 }
             });
             continue;
+        }
+        // Run / Stop from a card's menu
+        if cmd == "node_action" && v["action"] == "toggle" {
+            let key = v["key"].as_str().unwrap_or("").to_string();
+            let mut r = running.lock().unwrap();
+            match r.iter().position(|x| *x == key) {
+                Some(i) => {
+                    r.remove(i);
+                }
+                None => r.push(key),
+            }
+            let c = canvas(&graph.lock().unwrap(), &r);
+            send(json!({"ev": "graph", "canvas": c}));
+            continue;
+        }
+        // what the core answers with a result, not a new graph (controller.rs `node_action`)
+        if cmd == "node_action" {
+            use proxydock_core::i18n::tr;
+            let key = v["key"].as_str().unwrap_or("").to_string();
+            let answered = match v["action"].as_str().unwrap_or("") {
+                // a made-up round: "…" now, a time a moment later (the next block slow, the one after failing)
+                "latency" => {
+                    let send = send.clone();
+                    let badges = |text: &str, tone: u8| json!({"badges": {&key: [text, tone]}, "progress": ""});
+                    send(json!({"ev": "latency", "latency": {"badges": {&key: ["…", 0]},
+                        "progress": tr("Testing… {done}/{total}").replace("{done}", "0").replace("{total}", "1")}}));
+                    let tone = (key.len() % 3) as u8 + 1;
+                    let text = ["", "84 ms", "620 ms", "✕"][tone as usize].to_string();
+                    let done = badges(&text, tone);
+                    thread::spawn(move || {
+                        thread::sleep(Duration::from_millis(900));
+                        send(json!({"ev": "latency", "latency": done}));
+                    });
+                    true
+                }
+                "copy" => {
+                    send(json!({"ev": "show_text", "title": "", "text": format!("socks5://127.0.0.1:7890#{key}")}))
+                }
+                "qr" => send(json!({"ev": "show_qr", "title": key,
+                    "text": format!("socks5://192.168.0.10:7890#{key}")})),
+                "exit_ip" => {
+                    send(json!({"ev": "info", "message": tr("Checking the exit's address and DNS servers…")}));
+                    let send = send.clone();
+                    thread::spawn(move || {
+                        thread::sleep(Duration::from_millis(1200));
+                        send(json!({"ev": "show_text", "title": key, "text": "203.0.113.7 (JP)\nDNS: 1.1.1.1"}));
+                    });
+                    true
+                }
+                "speed" => send(json!({"ev": "warn", "message": tr("A speed test is already running")})),
+                "pc" | "pc.off" | "pc.restore" => {
+                    send(json!({"ev": "notice", "ok": false, "title": tr("PC (system proxy)"), "text": "fake core"}))
+                }
+                _ => false,
+            };
+            if answered {
+                continue;
+            }
         }
         let mut g = graph.lock().unwrap();
         let changed = match cmd {

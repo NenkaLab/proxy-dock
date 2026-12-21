@@ -10,7 +10,7 @@ use crate::{
     layout::{NavKind, SizeClass},
     pages::{MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, theme::ThemePage},
     theme::{Theme, motion, typescale},
-    ui::{Icon, StyledExt, nav::NavItem, nav::Navigation},
+    ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation},
     work::metrics,
 };
 
@@ -23,6 +23,14 @@ pub struct AppView {
     theme: Entity<ThemePage>,
     focus: FocusHandle,
     first_frame: bool,
+    /// the message at the bottom (a new `seq` each), and when it goes
+    snack: Option<(u64, SharedString, bool)>,
+    snack_seq: u64,
+    /// a client's QR code the core asked to show: (title, text)
+    qr: Option<(SharedString, SharedString)>,
+    /// the dialog holds the keyboard while open (Escape closes it), then gives it back to where it was
+    dialog_focus: FocusHandle,
+    focus_before: Option<Option<FocusHandle>>,
 }
 
 impl AppView {
@@ -42,7 +50,107 @@ impl AppView {
             theme: cx.new(|_| ThemePage),
             focus,
             first_frame: true,
+            snack: None,
+            snack_seq: 0,
+            qr: None,
+            dialog_focus: cx.focus_handle(),
+            focus_before: None,
         }
+    }
+
+    /// Shows `text` at the bottom for `secs` (a newer message replaces it).
+    fn snack(&mut self, text: impl Into<SharedString>, error: bool, secs: f32, cx: &mut Context<Self>) {
+        self.snack_seq += 1;
+        let seq = self.snack_seq;
+        self.snack = Some((seq, text.into(), error));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_secs_f32(secs)).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.snack.as_ref().is_some_and(|s| s.0 == seq) {
+                    this.snack = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// What the core tells the window besides the canvas (controller.rs's `ev`s, as the Slint window shows them):
+    /// messages at the bottom, text onto the clipboard, a QR code, the blocks' latency badges.
+    fn core_event(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
+        use proxydock_core::i18n::tr;
+        let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+        match v["ev"].as_str().unwrap_or("") {
+            "info" => self.snack(s("message"), false, 2.5, cx),
+            "error" => self.snack(s("message"), true, 5.0, cx),
+            "warn" => self.snack(s("message"), true, 6.0, cx),
+            // a short result: a success says what it found, a failure also what failed
+            "notice" => {
+                let ok = v["ok"] == serde_json::Value::Bool(true);
+                let (title, text) = (s("title"), s("text"));
+                let msg = match (text.is_empty(), ok) {
+                    (true, _) => title,
+                    (false, true) => text,
+                    (false, false) => format!("{title}\n{text}"),
+                };
+                self.snack(msg, !ok, if ok { 4.0 } else { 7.0 }, cx);
+            }
+            // text for another program (a client's address): onto the clipboard
+            "show_text" => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(s("text")));
+                self.snack(tr("Copied"), false, 2.5, cx);
+            }
+            "show_qr" => {
+                if ui::dialog::qr_code(&s("text"), 1.0).is_some() {
+                    self.qr = Some((s("title").into(), s("text").into()));
+                    cx.notify();
+                } else {
+                    self.snack(tr("Too long for a QR code"), true, 5.0, cx);
+                }
+            }
+            "latency" => {
+                self.canvas.update(cx, |p, cx| {
+                    p.core_latency(&v["latency"]);
+                    cx.notify();
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.qr = None;
+        match self.focus_before.take() {
+            Some(Some(f)) => window.focus(&f, cx),
+            _ => window.focus(&self.focus, cx),
+        }
+        cx.notify();
+    }
+
+    /// The QR dialog over everything, while one is asked for.
+    fn qr_dialog(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        use proxydock_core::i18n::tr;
+        let (title, text) = self.qr.clone()?;
+        let close = cx.listener(|this, _: &gpui::ClickEvent, window, cx| this.close_dialog(window, cx));
+        let copy_text = text.clone();
+        Some(
+            ui::dialog::Dialog::new(
+                "qr-dialog",
+                if title.is_empty() { tr("QR code for clients").into() } else { title },
+            )
+            .child(div().flex().justify_center().children(ui::dialog::qr_code(&text, 240.)))
+            .child(div().max_w(px(320.)).type_style(typescale::BODY_SMALL).child(text))
+            .action(
+                tr("Copy"),
+                cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_text.to_string()));
+                    this.snack(tr("Copied"), false, 2.5, cx);
+                }),
+            )
+            .action(tr("Close"), close)
+            .on_dismiss(cx.listener(|this, _: &gpui::ClickEvent, window, cx| this.close_dialog(window, cx))),
+        )
     }
 
     fn items() -> Vec<NavItem> {
@@ -128,6 +236,11 @@ impl AppView {
 
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // a dialog just opened: it takes the keyboard
+        if self.qr.is_some() && self.focus_before.is_none() {
+            self.focus_before = Some(window.focused(cx));
+            window.focus(&self.dialog_focus, cx);
+        }
         if self.first_frame {
             self.first_frame = false;
             let live = self.live.clone();
@@ -216,6 +329,38 @@ impl Render for AppView {
                     .type_style(typescale::LABEL_SMALL)
                     .child(format!("{} · {:.0}px", class.label(), width)),
             )
+            .when_some(self.snack.clone(), |d, (seq, text, error)| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        // (above the navigation bar, and above the canvas's toolbar)
+                        .bottom(px(if nav_kind == NavKind::Bar || full { 96. } else { 24. }))
+                        .child(ui::snackbar::Snackbar::new(seq, text).error(error).on_close(
+                            proxydock_core::i18n::tr("Close"),
+                            cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                                this.snack = None;
+                                cx.notify();
+                            }),
+                        )),
+                )
+            })
+            .when_some(self.qr_dialog(cx), |d, dialog| {
+                d.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .track_focus(&self.dialog_focus)
+                        .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, window, cx| {
+                            if e.keystroke.key == "escape" {
+                                cx.stop_propagation();
+                                this.close_dialog(window, cx);
+                            }
+                        }))
+                        .child(dialog),
+                )
+            })
     }
 }
 
@@ -235,7 +380,7 @@ fn connect_core(canvas: gpui::WeakEntity<CanvasPage>, cx: &mut Context<AppView>)
     let mut events = Some(link.take_events());
     let sender = link.sender();
     let _ = canvas.update(cx, |p, _| p.attach_core(sender));
-    cx.spawn(async move |_, cx| {
+    cx.spawn(async move |this, cx| {
         // (the link stays here: dropping it would close the connection)
         let _link = link;
         loop {
@@ -265,7 +410,10 @@ fn connect_core(canvas: gpui::WeakEntity<CanvasPage>, cx: &mut Context<AppView>)
                     true
                 }
                 "close_window" => false,
-                _ => true,
+                _ => {
+                    let _ = this.update(cx, |this, cx| this.core_event(&v, cx));
+                    true
+                }
             });
             if !go_on {
                 break;

@@ -61,6 +61,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "arrow_upward",
     "key",
     "open_in_new",
+    "history",
 ];
 
 pub struct Assets;
