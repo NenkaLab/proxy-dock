@@ -47,6 +47,8 @@ const ICONS: &[(&str, &[u8])] = icons![
     "stop_circle",
     "text_fields",
     "help",
+    "chevron_right",
+    "content_copy",
     "account_tree",
     "login",
     "logout",

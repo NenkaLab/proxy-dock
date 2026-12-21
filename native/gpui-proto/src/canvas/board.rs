@@ -452,6 +452,62 @@ impl Board {
         true
     }
 
+    /// Copies the selected blocks a step down and right, with the links between them, and selects the copies.
+    pub fn duplicate_selected(&mut self) -> bool {
+        if self.selected.is_empty() {
+            return false;
+        }
+        self.save();
+        let mut map = std::collections::BTreeMap::new();
+        let copies: Vec<Node> = self.nodes.iter().filter(|n| self.selected.contains(&n.id)).cloned().collect();
+        for mut n in copies {
+            let old = n.id;
+            n.id = self.next_id;
+            self.next_id += 1;
+            n.x += 32.0;
+            n.y += 32.0;
+            map.insert(old, n.id);
+            self.nodes.push(n);
+        }
+        let inner: Vec<Link> =
+            self.links.iter().filter(|l| map.contains_key(&l.from.0) && map.contains_key(&l.to.0)).cloned().collect();
+        for mut l in inner {
+            l.id = self.next_id;
+            self.next_id += 1;
+            l.from.0 = map[&l.from.0];
+            l.to.0 = map[&l.to.0];
+            self.links.push(l);
+        }
+        self.selected = map.values().copied().collect();
+        self.selected_links.clear();
+        true
+    }
+
+    /// Removes every link into or out of the selected blocks.
+    pub fn disconnect_selected(&mut self) -> bool {
+        let touches = |l: &Link| self.selected.contains(&l.from.0) || self.selected.contains(&l.to.0);
+        if !self.links.iter().any(touches) {
+            return false;
+        }
+        self.save();
+        let sel = self.selected.clone();
+        self.links.retain(|l| !sel.contains(&l.from.0) && !sel.contains(&l.to.0));
+        true
+    }
+
+    /// Adds a block with its top-left at `at` (world), as one undo step, and selects it.
+    pub fn add_at(&mut self, kind: Kind, at: P) -> u32 {
+        self.save();
+        let id = match kind {
+            Kind::Inbound => self.add(kind, "새 카드", "mixed", at, &[], &["보낼 곳"]),
+            Kind::Router => self.add(kind, "새 IF", "규칙 없음", at, &["들어옴"], &["그 밖"]),
+            Kind::Outbound => self.add(kind, "새 서버", "vless", at, &["들어옴"], &["경유"]),
+        };
+        self.selected = BTreeSet::from([id]);
+        self.selected_links.clear();
+        id
+    }
+
     // ---- undo ----
 
     fn snapshot(&self) -> Snapshot {
@@ -697,6 +753,51 @@ mod tests {
         let mut ends: Vec<_> = b.links.iter().map(|l| (l.from.0, l.to.0)).collect();
         ends.sort();
         assert_eq!(ends, vec![(card, out), (other, r)]);
+    }
+
+    #[test]
+    fn duplicating_copies_blocks_and_the_links_between_them() {
+        let (mut b, card, r, out) = board();
+        b.connect((card, 0), (r, 0));
+        b.connect((r, 1), (out, 0));
+        b.selected = BTreeSet::from([card, r]);
+        assert!(b.duplicate_selected());
+        assert_eq!(b.nodes.len(), 5);
+        // the card→router link is copied, router→outbound is not (the outbound was not copied)
+        assert_eq!(b.links.len(), 3);
+        let copies: Vec<&Node> = b.nodes.iter().filter(|n| b.selected.contains(&n.id)).collect();
+        assert_eq!(copies.len(), 2);
+        assert!(copies.iter().all(|n| n.id != card && n.id != r));
+        let c = copies.iter().find(|n| n.kind == Kind::Inbound).unwrap();
+        assert_eq!((c.x, c.y), (32.0, 32.0));
+        assert!(b.undo());
+        assert_eq!((b.nodes.len(), b.links.len()), (3, 2));
+    }
+
+    #[test]
+    fn disconnecting_a_block_keeps_the_others_links() {
+        let (mut b, card, r, out) = board();
+        let other = b.add(Kind::Inbound, "HTTP", "", (0.0, 300.0), &[], &["target"]);
+        b.connect((card, 0), (r, 0));
+        b.connect((r, 1), (out, 0));
+        b.connect((other, 0), (out, 0));
+        b.selected = BTreeSet::from([r]);
+        assert!(b.disconnect_selected());
+        assert_eq!(b.links.len(), 1);
+        assert_eq!(b.links[0].from.0, other);
+        assert!(!b.disconnect_selected(), "nothing left to cut");
+        assert!(b.undo());
+        assert_eq!(b.links.len(), 3);
+    }
+
+    #[test]
+    fn adding_at_a_point_selects_the_new_block() {
+        let (mut b, ..) = board();
+        let id = b.add_at(Kind::Router, (100.0, 500.0));
+        assert_eq!(b.selected, BTreeSet::from([id]));
+        assert_eq!((b.node(id).unwrap().x, b.node(id).unwrap().y), (100.0, 500.0));
+        assert!(b.undo());
+        assert!(b.node(id).is_none());
     }
 
     #[test]

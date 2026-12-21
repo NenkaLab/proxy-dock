@@ -1,0 +1,426 @@
+//! A context menu at desktop size (rows 28 px, 12 px text, 8 px corners: the size the user chose from a
+//! browser's menu), in M3 colours: surface-container, elevation 2, a state layer on the row under the pointer
+//! or the keyboard. Items can carry an icon, a shortcut, a check, a danger tone, or a submenu (one level, which
+//! opens beside its row and flips to the other side when it would not fit).
+//!
+//! Keyboard: Up / Down move (skipping separators and disabled items), Right or Enter opens a submenu, Left
+//! closes it, Enter runs, Esc closes. The owner shows it with `deferred(anchored().position(p).child(menu))`
+//! and drops it on `MenuDismissed`.
+
+use std::{cell::Cell, rc::Rc};
+
+use gpui::{
+    Anchor, App, Bounds, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, IntoElement, KeyBinding,
+    ParentElement, Pixels, Render, Role, SharedString, Styled, Toggled, Window, actions, anchored, canvas, deferred,
+    div, prelude::*, px,
+};
+
+use super::{Icon, elevation};
+use crate::theme::{Theme, state};
+
+actions!(menu, [MenuUp, MenuDown, MenuConfirm, MenuCancel, MenuOpenSub, MenuCloseSub]);
+
+pub fn bind_keys(cx: &mut App) {
+    let c = Some("Menu");
+    cx.bind_keys([
+        KeyBinding::new("up", MenuUp, c),
+        KeyBinding::new("down", MenuDown, c),
+        KeyBinding::new("enter", MenuConfirm, c),
+        KeyBinding::new("space", MenuConfirm, c),
+        KeyBinding::new("escape", MenuCancel, c),
+        KeyBinding::new("right", MenuOpenSub, c),
+        KeyBinding::new("left", MenuCloseSub, c),
+    ]);
+}
+
+const ROW: f32 = 28.0;
+const TEXT: f32 = 12.0;
+const CORNER: f32 = 8.0;
+const PAD: f32 = 4.0;
+const MIN_W: f32 = 200.0;
+
+pub type MenuAction = Rc<dyn Fn(&mut Window, &mut App)>;
+
+#[derive(Clone)]
+pub enum MenuEntry {
+    Item {
+        label: SharedString,
+        icon: Option<&'static str>,
+        shortcut: Option<SharedString>,
+        checked: Option<bool>,
+        disabled: bool,
+        danger: bool,
+        action: MenuAction,
+    },
+    Submenu {
+        label: SharedString,
+        icon: Option<&'static str>,
+        items: Vec<MenuEntry>,
+    },
+    Separator,
+}
+
+impl MenuEntry {
+    pub fn item(label: impl Into<SharedString>, action: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        Self::Item {
+            label: label.into(),
+            icon: None,
+            shortcut: None,
+            checked: None,
+            disabled: false,
+            danger: false,
+            action: Rc::new(action),
+        }
+    }
+
+    pub fn submenu(label: impl Into<SharedString>, items: Vec<MenuEntry>) -> Self {
+        Self::Submenu { label: label.into(), icon: None, items }
+    }
+
+    pub fn icon(mut self, name: &'static str) -> Self {
+        match &mut self {
+            Self::Item { icon, .. } | Self::Submenu { icon, .. } => *icon = Some(name),
+            Self::Separator => {}
+        }
+        self
+    }
+
+    pub fn shortcut(mut self, keys: impl Into<SharedString>) -> Self {
+        if let Self::Item { shortcut, .. } = &mut self {
+            *shortcut = Some(keys.into());
+        }
+        self
+    }
+
+    pub fn disabled(mut self, yes: bool) -> Self {
+        if let Self::Item { disabled, .. } = &mut self {
+            *disabled = yes;
+        }
+        self
+    }
+
+    pub fn danger(mut self) -> Self {
+        if let Self::Item { danger, .. } = &mut self {
+            *danger = true;
+        }
+        self
+    }
+
+    pub fn checked(mut self, on: bool) -> Self {
+        if let Self::Item { checked, .. } = &mut self {
+            *checked = Some(on);
+        }
+        self
+    }
+
+    fn selectable(&self) -> bool {
+        match self {
+            Self::Item { disabled, .. } => !disabled,
+            Self::Submenu { items, .. } => !items.is_empty(),
+            Self::Separator => false,
+        }
+    }
+}
+
+/// The next row the keyboard lands on from `from` going `step` (±1), wrapping, skipping what cannot be chosen.
+pub fn step(selectable: &[bool], from: Option<usize>, step: isize) -> Option<usize> {
+    let n = selectable.len() as isize;
+    if n == 0 || !selectable.iter().any(|s| *s) {
+        return None;
+    }
+    let mut i = match from {
+        Some(i) => i as isize,
+        None if step > 0 => -1,
+        None => n,
+    };
+    loop {
+        i = (i + step).rem_euclid(n);
+        if selectable[i as usize] {
+            return Some(i as usize);
+        }
+    }
+}
+
+pub struct ContextMenu {
+    entries: Vec<MenuEntry>,
+    focus: FocusHandle,
+    /// the highlighted row of the menu and, when a submenu is open, of it
+    hi: Option<usize>,
+    sub: Option<usize>,
+    sub_hi: Option<usize>,
+    /// where the open submenu's row and the submenu are (for placing it, and so a press in it is not "outside")
+    row_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    sub_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+}
+
+impl EventEmitter<DismissEvent> for ContextMenu {}
+
+impl Focusable for ContextMenu {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl ContextMenu {
+    pub fn new(entries: Vec<MenuEntry>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        // (after the press that opened it is done: the clicked view takes the focus on that press)
+        let f = focus.clone();
+        window.defer(cx, move |window, cx| window.focus(&f, cx));
+        Self {
+            entries,
+            focus,
+            hi: None,
+            sub: None,
+            sub_hi: None,
+            row_bounds: Rc::new(Cell::new(None)),
+            sub_bounds: Rc::new(Cell::new(None)),
+        }
+    }
+
+    fn sub_entries(&self) -> &[MenuEntry] {
+        match self.sub.and_then(|i| self.entries.get(i)) {
+            Some(MenuEntry::Submenu { items, .. }) => items,
+            _ => &[],
+        }
+    }
+
+    fn dismiss(&mut self, cx: &mut Context<Self>) {
+        cx.emit(DismissEvent);
+    }
+
+    fn run(&mut self, entry: &MenuEntry, window: &mut Window, cx: &mut Context<Self>) {
+        if let MenuEntry::Item { action, disabled: false, .. } = entry {
+            let action = action.clone();
+            self.dismiss(cx);
+            action(window, cx);
+        }
+    }
+
+    fn open_sub(&mut self, i: usize, keyboard: bool, cx: &mut Context<Self>) {
+        if matches!(self.entries.get(i), Some(MenuEntry::Submenu { .. })) {
+            if self.sub != Some(i) {
+                self.sub_bounds.set(None);
+            }
+            self.sub = Some(i);
+            self.hi = Some(i);
+            self.sub_hi = if keyboard {
+                step(&self.sub_entries().iter().map(MenuEntry::selectable).collect::<Vec<_>>(), None, 1)
+            } else {
+                None
+            };
+            cx.notify();
+        }
+    }
+
+    fn close_sub(&mut self, cx: &mut Context<Self>) {
+        self.sub = None;
+        self.sub_hi = None;
+        self.sub_bounds.set(None);
+        cx.notify();
+    }
+
+    fn mv(&mut self, by: isize, cx: &mut Context<Self>) {
+        if self.sub.is_some() && self.sub_hi.is_some() {
+            let s: Vec<bool> = self.sub_entries().iter().map(MenuEntry::selectable).collect();
+            self.sub_hi = step(&s, self.sub_hi, by);
+        } else {
+            let s: Vec<bool> = self.entries.iter().map(MenuEntry::selectable).collect();
+            self.hi = step(&s, self.hi, by);
+            if self.sub.is_some() {
+                self.close_sub(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let (Some(_), Some(j)) = (self.sub, self.sub_hi) {
+            if let Some(e) = self.sub_entries().get(j).cloned() {
+                self.run(&e, window, cx);
+            }
+            return;
+        }
+        let Some(i) = self.hi else { return };
+        match self.entries.get(i).cloned() {
+            Some(MenuEntry::Submenu { .. }) => self.open_sub(i, true, cx),
+            Some(e) => self.run(&e, window, cx),
+            None => {}
+        }
+    }
+
+    /// One row. `level` 0 = the menu, 1 = its submenu.
+    fn row(&self, level: usize, i: usize, e: &MenuEntry, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let c = *Theme::colors(cx);
+        if let MenuEntry::Separator = e {
+            return div().h(px(1.)).my(px(4.)).bg(c.outline_variant).into_any_element();
+        }
+        let (label, icon, shortcut, checked, disabled, danger, has_sub) = match e {
+            MenuEntry::Item { label, icon, shortcut, checked, disabled, danger, .. } => {
+                (label.clone(), *icon, shortcut.clone(), *checked, *disabled, *danger, false)
+            }
+            MenuEntry::Submenu { label, icon, items } => {
+                (label.clone(), *icon, None, None, items.is_empty(), false, true)
+            }
+            MenuEntry::Separator => unreachable!(),
+        };
+        let hot = if level == 0 { self.hi == Some(i) } else { self.sub_hi == Some(i) };
+        let fg = if danger { c.error } else { c.on_surface };
+        let alpha = if disabled { state::DISABLED_CONTENT } else { 1.0 };
+        let entry = e.clone();
+        let open_here = level == 0 && self.sub == Some(i);
+        div()
+            .id(SharedString::from(format!("menu-{level}-{i}")))
+            .role(if checked.is_some() { Role::MenuItemCheckBox } else { Role::MenuItem })
+            .aria_label(label.clone())
+            .when_some(checked, |d, on| d.aria_toggled(if on { Toggled::True } else { Toggled::False }))
+            .when(has_sub, |d| d.aria_expanded(open_here))
+            .relative()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .h(px(ROW))
+            .mx(px(PAD))
+            .px(px(8.))
+            .rounded(px(CORNER - PAD).max(px(4.)))
+            .text_size(px(TEXT))
+            .line_height(px(16.))
+            .text_color(fg.opacity(alpha))
+            .when((hot || open_here) && !disabled, |d| d.bg(c.on_surface.opacity(state::HOVER)))
+            // a leading column: the check, else the icon (kept even when empty so labels line up)
+            .child(div().flex_none().size(px(16.)).map(|d| {
+                match (checked, icon) {
+                    (Some(true), _) => d.child(Icon::new("check").size(px(16.)).color(fg.opacity(alpha))),
+                    (Some(false), _) => d,
+                    (None, Some(name)) => d.child(
+                        Icon::new(name)
+                            .size(px(16.))
+                            .color((if danger { c.error } else { c.on_surface_variant }).opacity(alpha)),
+                    ),
+                    (None, None) => d,
+                }
+            }))
+            .child(div().flex_1().whitespace_nowrap().child(label))
+            .when_some(shortcut, |d, s| {
+                d.child(div().flex_none().pl(px(24.)).text_color(c.on_surface_variant.opacity(alpha)).child(s))
+            })
+            .when(has_sub, |d| {
+                d.child(Icon::new("chevron_right").size(px(16.)).color(c.on_surface_variant.opacity(alpha)))
+            })
+            .when(!disabled, |d| {
+                d.on_mouse_move(cx.listener(move |this, _, _, cx| {
+                    if level == 0 {
+                        if this.hi != Some(i) || this.sub_hi.is_some() {
+                            this.hi = Some(i);
+                            this.sub_hi = None;
+                            if has_sub {
+                                this.open_sub(i, false, cx);
+                            } else if this.sub.is_some() {
+                                this.close_sub(cx);
+                            }
+                            cx.notify();
+                        }
+                    } else if this.sub_hi != Some(i) {
+                        this.sub_hi = Some(i);
+                        cx.notify();
+                    }
+                }))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if has_sub {
+                        this.open_sub(i, false, cx);
+                    } else {
+                        this.run(&entry, window, cx);
+                    }
+                }))
+            })
+            .when(open_here, |d| {
+                let rb = self.row_bounds.clone();
+                d.child(canvas(move |b, _, _| rb.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
+            })
+            .into_any_element()
+    }
+}
+
+fn surface(c: &crate::theme::ColorRoles) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .min_w(px(MIN_W))
+        .py(px(PAD))
+        .rounded(px(CORNER))
+        .bg(c.surface_container)
+        .shadow(elevation(c, 2))
+}
+
+impl Render for ContextMenu {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = *Theme::colors(cx);
+        let rows: Vec<_> = self.entries.clone().iter().enumerate().map(|(i, e)| self.row(0, i, e, cx)).collect();
+        let sub = self.sub.and_then(|_| self.row_bounds.get()).map(|row| {
+            let items: Vec<_> = self.sub_entries().to_vec();
+            let rows: Vec<_> = items.iter().enumerate().map(|(i, e)| self.row(1, i, e, cx)).collect();
+            let sb = self.sub_bounds.clone();
+            deferred(anchored().attach(row, Anchor::TopRight).offset(gpui::point(px(PAD), px(-PAD))).child(
+                surface(&c).id("submenu").role(Role::Menu).occlude().children(rows).child(
+                    canvas(move |b, _, _| sb.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full(),
+                ),
+            ))
+            .priority(2)
+        });
+        let sb = self.sub_bounds.clone();
+        surface(&c)
+            .id("menu")
+            .role(Role::Menu)
+            .key_context("Menu")
+            .track_focus(&self.focus)
+            .occlude()
+            .on_action(cx.listener(|t, _: &MenuUp, _, cx| t.mv(-1, cx)))
+            .on_action(cx.listener(|t, _: &MenuDown, _, cx| t.mv(1, cx)))
+            .on_action(cx.listener(|t, _: &MenuConfirm, w, cx| t.confirm(w, cx)))
+            .on_action(cx.listener(|t, _: &MenuOpenSub, _, cx| {
+                if let Some(i) = t.hi
+                    && t.sub_hi.is_none()
+                {
+                    t.open_sub(i, true, cx);
+                }
+            }))
+            .on_action(cx.listener(|t, _: &MenuCloseSub, _, cx| {
+                if t.sub.is_some() {
+                    t.close_sub(cx);
+                }
+            }))
+            .on_action(cx.listener(|t, _: &MenuCancel, _, cx| {
+                if t.sub_hi.is_some() {
+                    t.close_sub(cx);
+                } else {
+                    t.dismiss(cx);
+                }
+            }))
+            .on_mouse_down_out(cx.listener(move |t, e: &gpui::MouseDownEvent, _, cx| {
+                if sb.get().is_some_and(|b| b.contains(&e.position)) {
+                    return;
+                }
+                t.dismiss(cx);
+            }))
+            .children(rows)
+            .children(sub)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::step;
+
+    #[test]
+    fn the_keyboard_skips_what_cannot_be_chosen_and_wraps() {
+        // item, separator, disabled, item
+        let s = [true, false, false, true];
+        assert_eq!(step(&s, None, 1), Some(0));
+        assert_eq!(step(&s, None, -1), Some(3));
+        assert_eq!(step(&s, Some(0), 1), Some(3));
+        assert_eq!(step(&s, Some(3), 1), Some(0));
+        assert_eq!(step(&s, Some(0), -1), Some(3));
+        assert_eq!(step(&[false, false], None, 1), None);
+        assert_eq!(step(&[], Some(0), 1), None);
+    }
+}

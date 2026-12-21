@@ -9,8 +9,8 @@ use std::time::Instant;
 use gpui::{
     App, AppContext, BorderStyle, Bounds, BoxShadow, Context, CursorStyle, DispatchPhase, Entity, FocusHandle, Hitbox,
     HitboxBehavior, Hsla, IntoElement, KeyBinding, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, PathBuilder, Pixels, Render, Role, ScrollEvent, Styled, Window, actions, canvas, div,
-    point, prelude::*, px, size,
+    MouseUpEvent, ParentElement, PathBuilder, Pixels, Render, Role, ScrollEvent, Styled, Subscription, WeakEntity,
+    Window, actions, anchored, canvas, deferred, div, point, prelude::*, px, size,
 };
 
 use crate::{
@@ -20,12 +20,17 @@ use crate::{
         geom::{Bezier, P, Rect, View},
     },
     theme::{ColorRoles, Theme, TypeStyle, shape, typescale},
-    ui::{IconButton, StyledExt, elevation, icon::Icon, icon_button::IconButtonStyle},
+    ui::{
+        IconButton, StyledExt, elevation,
+        icon::Icon,
+        icon_button::IconButtonStyle,
+        menu::{ContextMenu, MenuEntry},
+    },
 };
 
 actions!(
     canvas,
-    [Delete, Undo, Redo, SelectAll, Fit, ZoomIn, ZoomOut, Cancel, NudgeLeft, NudgeRight, NudgeUp, NudgeDown]
+    [Delete, Duplicate, Undo, Redo, SelectAll, Fit, ZoomIn, ZoomOut, Cancel, NudgeLeft, NudgeRight, NudgeUp, NudgeDown]
 );
 
 pub fn bind_keys(cx: &mut App) {
@@ -37,6 +42,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-y", Redo, c),
         KeyBinding::new("ctrl-shift-z", Redo, c),
         KeyBinding::new("ctrl-a", SelectAll, c),
+        KeyBinding::new("ctrl-d", Duplicate, c),
         KeyBinding::new("ctrl-0", Fit, c),
         KeyBinding::new("ctrl-=", ZoomIn, c),
         KeyBinding::new("ctrl--", ZoomOut, c),
@@ -61,6 +67,8 @@ pub struct CanvasPage {
     bounds: Option<Bounds<Pixels>>,
     hover: Hit,
     focus: FocusHandle,
+    /// the open right-click menu, where it was opened (window coordinates)
+    menu: Option<(Entity<ContextMenu>, gpui::Point<Pixels>, Subscription)>,
     traffic: bool,
     big: bool,
     fitted: bool,
@@ -84,6 +92,7 @@ impl CanvasPage {
             bounds: None,
             hover: Hit::Empty,
             focus: cx.focus_handle(),
+            menu: None,
             traffic: true,
             big: false,
             fitted: false,
@@ -134,10 +143,118 @@ impl CanvasPage {
         self.board.selected.insert(id);
     }
 
+    // ---- the right-click menu ----
+
+    /// The menu for what is under the pointer: a block (selected first if it was not), a link, or empty space.
+    fn open_menu(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.board.cancel();
+        let w = self.view.to_world(self.local(e.position));
+        let page = cx.entity().downgrade();
+        let entries = match self.board.hit(w, self.view.zoom) {
+            Hit::Node(id) | Hit::Pin(board::Pin { node: id, .. }) => {
+                if !self.board.selected.contains(&id) {
+                    self.board.selected = [id].into();
+                }
+                self.board.selected_links.clear();
+                let linked = self
+                    .board
+                    .links
+                    .iter()
+                    .any(|l| self.board.selected.contains(&l.from.0) || self.board.selected.contains(&l.to.0));
+                vec![
+                    MenuEntry::item("복제", act(page.clone(), |p| p.board.duplicate_selected()))
+                        .icon("content_copy")
+                        .shortcut("Ctrl+D"),
+                    MenuEntry::item("연결 모두 끊기", act(page.clone(), |p| p.board.disconnect_selected()))
+                        .icon("close")
+                        .disabled(!linked),
+                    MenuEntry::Separator,
+                    MenuEntry::item("삭제", act(page.clone(), |p| p.board.delete_selected()))
+                        .icon("delete")
+                        .shortcut("Delete")
+                        .danger(),
+                ]
+            }
+            Hit::Link(id) => {
+                self.board.selected.clear();
+                self.board.selected_links = [id].into();
+                vec![
+                    MenuEntry::item("연결 삭제", act(page.clone(), |p| p.board.delete_selected()))
+                        .icon("delete")
+                        .shortcut("Delete")
+                        .danger(),
+                ]
+            }
+            Hit::Empty => {
+                let add = |label: &str, icon: &'static str, kind: Kind| {
+                    MenuEntry::item(
+                        label.to_string(),
+                        act(page.clone(), move |p| {
+                            p.board.add_at(kind, w);
+                            true
+                        }),
+                    )
+                    .icon(icon)
+                };
+                vec![
+                    MenuEntry::submenu(
+                        "블록 추가",
+                        vec![
+                            add("카드 (들어오는 곳)", "login", Kind::Inbound),
+                            add("IF 규칙", "alt_route", Kind::Router),
+                            add("서버 (나가는 곳)", "dns", Kind::Outbound),
+                        ],
+                    )
+                    .icon("add"),
+                    MenuEntry::Separator,
+                    MenuEntry::item(
+                        "모두 보기",
+                        act(page.clone(), |p| {
+                            p.fit();
+                            true
+                        }),
+                    )
+                    .icon("unfold_more")
+                    .shortcut("Ctrl+0"),
+                    MenuEntry::item(
+                        "모두 선택",
+                        act(page.clone(), |p| {
+                            p.board.select_all();
+                            true
+                        }),
+                    )
+                    .shortcut("Ctrl+A")
+                    .disabled(self.board.nodes.is_empty()),
+                    MenuEntry::Separator,
+                    MenuEntry::item("되돌리기", act(page.clone(), |p| p.board.undo()))
+                        .icon("undo")
+                        .shortcut("Ctrl+Z")
+                        .disabled(!self.board.can_undo()),
+                    MenuEntry::item("다시 하기", act(page.clone(), |p| p.board.redo()))
+                        .icon("redo")
+                        .shortcut("Ctrl+Y")
+                        .disabled(!self.board.can_redo()),
+                ]
+            }
+        };
+        let menu = cx.new(|cx| ContextMenu::new(entries, window, cx));
+        let sub = cx.subscribe_in(&menu, window, |this, _, _: &gpui::DismissEvent, window, cx| {
+            this.menu = None;
+            window.focus(&this.focus, cx);
+            cx.notify();
+        });
+        self.menu = Some((menu, e.position, sub));
+        cx.notify();
+    }
+
     // ---- pointer ----
 
     fn mouse_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
+        if e.button == MouseButton::Right {
+            self.open_menu(e, window, cx);
+            return;
+        }
         let button = match e.button {
             MouseButton::Left => board::Button::Left,
             MouseButton::Middle => board::Button::Middle,
@@ -188,6 +305,16 @@ impl CanvasPage {
             (_, Hit::Link(_)) => CursorStyle::OpenHand,
             _ => CursorStyle::Arrow,
         }
+    }
+}
+
+/// A menu action that changes the page (`f` says whether anything changed; the page redraws either way).
+fn act(page: WeakEntity<CanvasPage>, f: impl Fn(&mut CanvasPage) -> bool + 'static) -> impl Fn(&mut Window, &mut App) {
+    move |_, cx| {
+        let _ = page.update(cx, |p, cx| {
+            f(p);
+            cx.notify();
+        });
     }
 }
 
@@ -703,6 +830,10 @@ impl Render for CanvasPage {
                 t.board.delete_selected();
                 cx.notify();
             }))
+            .on_action(cx.listener(|t, _: &Duplicate, _, cx| {
+                t.board.duplicate_selected();
+                cx.notify();
+            }))
             .on_action(cx.listener(|t, _: &Undo, _, cx| {
                 t.board.undo();
                 cx.notify();
@@ -771,7 +902,13 @@ impl Render for CanvasPage {
                     .text_color(c.on_surface_variant)
                     .child(info),
             )
-            .child(self.toolbar(cx));
+            .child(self.toolbar(cx))
+            .when_some(self.menu.as_ref(), |d, (menu, at, _)| {
+                d.child(
+                    deferred(anchored().position(*at).snap_to_window_with_margin(px(8.)).child(menu.clone()))
+                        .priority(1),
+                )
+            });
         let _ = window;
         self.render_ms = t0.elapsed().as_secs_f32() * 1000.0;
         el
