@@ -36,5 +36,6 @@
     {"id": "rl", "name": "중계 통로", "inputs": [{"id": "L1", "out": "O1"}, {"id": "L2"}],
      "outputs": [{"id": "O1", "target": "tokyo"}, {"id": "O2", "target": "direct"}],
      "pos": [1180, -200]}
-  ]
+  ],
+  "groups": [{"id": "gservers", "name": "해외 서버", "color": "#4caf50", "members": ["tokyo", "osaka"], "collapsed": false}]
 }

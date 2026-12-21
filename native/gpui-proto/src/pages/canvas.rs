@@ -4,6 +4,8 @@
 //! blocks are painted as plain boxes instead. Only what is on screen is built. Pointer input goes to the board
 //! as screen points; the board decides what was hit.
 
+mod groups;
+
 use std::{collections::HashMap, time::Instant};
 
 use gpui::{
@@ -94,6 +96,8 @@ pub struct CanvasPage {
     from_core: bool,
     /// the way to the core: the user's board's edits go there, and it sends the board back
     core: Option<crate::panel::link::Sender>,
+    /// a group being renamed: its index and the name field
+    rename: Option<(usize, Entity<crate::ui::text_field::TextField>)>,
     /// a canvas from the core that came during a gesture or with a menu open (applied when they end)
     pending: Option<serde_json::Value>,
     /// the core's badges on blocks by key (latency or speed: text, tone 0 busy / 1 good / 2 slow / 3 failed), and
@@ -128,6 +132,7 @@ impl CanvasPage {
             note: None,
             from_core: false,
             core: None,
+            rename: None,
             pending: None,
             badges: HashMap::new(),
             progress: String::new(),
@@ -206,6 +211,14 @@ impl CanvasPage {
 
     pub fn attach_core(&mut self, core: crate::panel::link::Sender) {
         self.core = Some(core);
+    }
+
+    /// Asks the core for block or group `key`'s editor (it opens with the form the core sends).
+    fn open_editor(&mut self, key: &str) -> bool {
+        if let Some(core) = self.core.as_ref().filter(|_| self.on_core()) {
+            core.send(&serde_json::json!({"cmd": "edit_open", "id": key}));
+        }
+        false
     }
 
     /// the board shown is the user's, kept by the core: its edits are the core's to do (and to undo)
@@ -340,7 +353,27 @@ impl CanvasPage {
         self.board.cancel();
         let w = self.view.to_world(self.local(e.position));
         let page = cx.entity().downgrade();
-        let entries = match self.board.hit(w, self.view.zoom) {
+        let hit = self.board.hit(w, self.view.zoom);
+        // a group: its header, or its block while collapsed
+        let group = match hit {
+            Hit::Group(i) => Some(i),
+            Hit::Node(id) | Hit::Pin(board::Pin { node: id, .. }) => {
+                self.board.groups.iter().position(|g| g.standin == Some(id))
+            }
+            _ => None,
+        };
+        let entries = match hit {
+            _ if group.is_some() => {
+                let i = group.expect("matched");
+                let g = &self.board.groups[i];
+                let (key, collapsed, color) = (g.key.clone(), g.collapsed, g.color);
+                match g.standin {
+                    Some(s) => self.board.selected = [s].into(),
+                    None => self.board.select_group(i, false),
+                }
+                self.board.selected_group = Some(i);
+                groups::menu(i, &key, collapsed, color, page.clone())
+            }
             Hit::Node(id) | Hit::Pin(board::Pin { node: id, .. }) | Hit::Dot(board::Pin { node: id, .. }) => {
                 if !self.board.selected.contains(&id) {
                     self.board.selected = [id].into();
@@ -349,7 +382,7 @@ impl CanvasPage {
                 // the user's board: the core's menu for the block
                 if let Some(n) = self.board.node(id).filter(|n| n.menu.is_some() && self.on_core()) {
                     let m = n.menu.as_ref().expect("filtered");
-                    core_menu(id, m, n.status == Status::Running, n.fill, page.clone())
+                    core_menu(id, m, n.status == Status::Running, n.fill, self.board.selected.len(), page.clone())
                 } else {
                     let linked = self
                         .board
@@ -400,7 +433,7 @@ impl CanvasPage {
                         .danger(),
                 ]
             }
-            Hit::Empty => {
+            Hit::Empty | Hit::Group(_) => {
                 let add = |label: &str, icon: &'static str, kind: Kind| {
                     MenuEntry::item(
                         label.to_string(),
@@ -479,7 +512,11 @@ impl CanvasPage {
             let w = self.view.to_world(self.local(e.position));
             if let Hit::Node(id) = self.board.hit(w, self.view.zoom) {
                 self.board.cancel();
-                self.board.act(id, "edit");
+                // (a collapsed group's block: the group opens)
+                match self.board.groups.iter().position(|g| g.standin == Some(id)) {
+                    Some(i) => self.board.group_op(i, canvas::groups::GroupOp::Collapse(false)),
+                    None => self.board.act(id, "edit"),
+                };
                 cx.notify();
                 return;
             }
@@ -536,7 +573,7 @@ impl CanvasPage {
             (Gesture::Pan { .. }, _) | (Gesture::Move { .. }, _) => CursorStyle::ClosedHand,
             (Gesture::Wire { .. } | Gesture::Lane { .. }, _) | (_, Hit::Pin(_)) => CursorStyle::Crosshair,
             (_, Hit::Dot(p)) if p.side == Side::In => CursorStyle::Crosshair,
-            (_, Hit::Link(_)) => CursorStyle::OpenHand,
+            (_, Hit::Link(_) | Hit::Group(_)) => CursorStyle::OpenHand,
             _ => CursorStyle::Arrow,
         }
     }
@@ -585,6 +622,7 @@ fn core_menu(
     m: &board::CoreMenu,
     running: bool,
     fill: Option<u32>,
+    selected: usize,
     page: WeakEntity<CanvasPage>,
 ) -> Vec<MenuEntry> {
     use proxydock_core::i18n::tr;
@@ -593,8 +631,10 @@ fn core_menu(
     for e in &m.head {
         let a = e.action.clone();
         let item = match a.as_str() {
-            // (not in this window yet: canvas groups)
-            "group.make" => continue,
+            // the selected blocks in a new group (two or more)
+            "group.make" => MenuEntry::item(e.title.clone(), act(page.clone(), |p| p.board.group_selected()))
+                .icon("folder_open")
+                .disabled(selected < 2),
             // Run / Stop by the card's state now
             "toggle" => MenuEntry::item(tr(if running { "Stop" } else { "Run" }), core(a)).icon(if running {
                 "stop_circle"
@@ -713,6 +753,7 @@ fn block_colors(n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> Block
         Kind::Outbound => ("dns", c.secondary_container, c.on_secondary_container),
         Kind::Pass => ("swap_horiz", c.surface_container_highest, c.on_surface_variant),
         Kind::Pc => ("devices", c.primary_container, c.on_primary_container),
+        Kind::Group => ("folder_open", c.surface_container_highest, c.on_surface_variant),
     };
     let fill = n.fill.and_then(|k| tints.get(&k));
     let (badge, on_badge) = match (n.color.and_then(|k| tints.get(&k)), fill) {
@@ -776,6 +817,8 @@ fn status_color(s: Status, c: &ColorRoles) -> Hsla {
 struct Scene {
     grid: Option<(f32, P)>,
     grid_color: Hsla,
+    /// the open groups' boxes, under everything else
+    groups: Vec<groups::GroupBox>,
     /// (curve in canvas pixels, colour, width, dashed: several colours meet)
     links: Vec<(Bezier, Hsla, f32, bool)>,
     dots: Vec<P>,
@@ -808,6 +851,16 @@ fn paint_scene(b: Bounds<Pixels>, s: Scene, window: &mut Window) {
             }
             y += step;
         }
+    }
+    for (r, fill, outline, width) in &s.groups {
+        window.paint_quad(gpui::quad(
+            Bounds::new(at((r.x, r.y)), size(px(r.w), px(r.h))),
+            px(12.),
+            *fill,
+            px(*width),
+            *outline,
+            BorderStyle::default(),
+        ));
     }
     let stroke = |bz: &Bezier, width: f32, dash: bool, color: Hsla, window: &mut Window| {
         let mut p = PathBuilder::stroke(px(width));
@@ -872,6 +925,7 @@ impl CanvasPage {
             .iter()
             .flat_map(|n| [n.fill, n.color])
             .flatten()
+            .chain(self.board.groups.iter().filter_map(|g| g.color))
             .chain(self.board.links.iter().filter_map(|l| l.color))
         {
             m.entry(rgb).or_insert_with(|| color::custom(rgb, t.seed, t.dark));
@@ -947,6 +1001,7 @@ impl CanvasPage {
         Scene {
             grid,
             grid_color: c.outline_variant,
+            groups: self.group_boxes(c, tints, &screen),
             links,
             dots,
             dot_r: (3.0 * z).clamp(1.5, 4.0),
@@ -1483,6 +1538,7 @@ impl Render for CanvasPage {
             .overflow_hidden()
             .bg(c.surface_container_lowest)
             .child(surface)
+            .children(self.group_heads(&c, &tints))
             .children(nodes)
             .child(
                 div()
@@ -1506,7 +1562,8 @@ impl Render for CanvasPage {
             });
         let _ = window;
         self.render_ms = t0.elapsed().as_secs_f32() * 1000.0;
-        el
+        // (the rename dialog outside the canvas's keys: typing in it does not move blocks)
+        div().relative().size_full().child(el).children(self.rename_dialog(cx))
     }
 }
 

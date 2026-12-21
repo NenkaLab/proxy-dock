@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 
 use super::geom::{Bezier, P, Rect, View};
+use super::groups::{Group, GroupOp, STANDIN};
 
 pub const NODE_W: f32 = 240.0;
 pub const HEAD: f32 = 64.0;
@@ -38,6 +39,8 @@ pub enum Kind {
     Pass,
     /// the PC (system proxy): no input
     Pc,
+    /// a collapsed canvas group standing in for its blocks (`groups`)
+    Group,
 }
 
 /// How an info line under the title reads (the Slint canvas's tones).
@@ -186,6 +189,8 @@ pub enum Hit {
     Dot(Pin),
     Node(u32),
     Link(u32),
+    /// a canvas group's header (by its index in `Board::groups`)
+    Group(usize),
     Empty,
 }
 
@@ -275,6 +280,18 @@ pub enum Edit {
         keys: Vec<String>,
         color: Option<u32>,
     },
+    /// a canvas group around these blocks
+    MakeGroup(Vec<String>),
+    /// a block dropped onto a group's box
+    GroupAdd {
+        group: String,
+        key: String,
+    },
+    /// something done to a group (by its id)
+    Group {
+        group: String,
+        op: GroupOp,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -289,9 +306,13 @@ pub struct Board {
     redo: Vec<Snapshot>,
     next_id: u32,
     /// edits not yet passed on (`take_edits`)
-    edits: Vec<Edit>,
+    pub(super) edits: Vec<Edit>,
     /// the link picked up by the pointer, as it was (passed on as cut once it lands elsewhere or is dropped)
     lifted: Option<(End, End)>,
+    /// canvas groups (boxes around blocks), as the core sends them
+    pub groups: Vec<Group>,
+    /// the group whose header was pressed last (drawn selected; its menu)
+    pub selected_group: Option<usize>,
 }
 
 impl Default for Board {
@@ -307,6 +328,8 @@ impl Default for Board {
             next_id: 1,
             edits: Vec::new(),
             lifted: None,
+            groups: Vec::new(),
+            selected_group: None,
         }
     }
 }
@@ -417,11 +440,15 @@ impl Board {
             }
         }
         let lr = LINK_HIT / zoom;
-        self.links
+        if let Some(l) = self
+            .links
             .iter()
             .rev()
             .find(|l| self.link_curve(l).is_some_and(|b| b.bounds().inflate(lr).contains(w) && b.distance(w) <= lr))
-            .map_or(Hit::Empty, |l| Hit::Link(l.id))
+        {
+            return Hit::Link(l.id);
+        }
+        self.group_header_at(w).map_or(Hit::Empty, Hit::Group)
     }
 
     // ---- gestures (screen points; the view turns them into world ones) ----
@@ -446,6 +473,7 @@ impl Board {
                     }
                 }
                 Hit::Node(id) => {
+                    self.selected_group = None;
                     if mods.ctrl {
                         if !self.selected.remove(&id) {
                             self.selected.insert(id);
@@ -459,6 +487,11 @@ impl Board {
                     Gesture::Move { last: w, moved: false }
                 }
                 Hit::Link(id) => Gesture::PressLink { link: id, at: s },
+                // a group's header: its blocks, moved together
+                Hit::Group(i) => {
+                    self.select_group(i, mods.ctrl);
+                    Gesture::Move { last: w, moved: false }
+                }
                 // (an inside wire is drawn from its input; an output dot is part of the block)
                 Hit::Dot(p) if p.side == Side::In => {
                     Gesture::Lane { node: p.node, input: p.lane, to: w, over: None, moved: false }
@@ -468,7 +501,10 @@ impl Board {
                     self.selected_links.clear();
                     Gesture::Move { last: w, moved: false }
                 }
-                Hit::Empty => Gesture::Select { start: w, now: w, extend: mods.shift || mods.ctrl },
+                Hit::Empty => {
+                    self.selected_group = None;
+                    Gesture::Select { start: w, now: w, extend: mods.shift || mods.ctrl }
+                }
             },
         };
     }
@@ -554,7 +590,10 @@ impl Board {
                     self.edits.push(Edit::Disconnect { from, to });
                 }
             }
-            Gesture::Move { moved: true, .. } => self.moved(),
+            Gesture::Move { moved: true, .. } => {
+                self.moved();
+                self.dropped_on_group();
+            }
             // (a press on the dot without a drag changes nothing)
             Gesture::Lane { node, input, over, moved: true, .. } => {
                 self.set_lane(node, input, over);
@@ -625,7 +664,7 @@ impl Board {
 
     // ---- edits ----
 
-    fn raise_selected(&mut self) {
+    pub(super) fn raise_selected(&mut self) {
         let (mut top, rest): (Vec<Node>, Vec<Node>) = self.nodes.drain(..).partition(|n| self.selected.contains(&n.id));
         self.nodes = rest;
         self.nodes.append(&mut top);
@@ -657,6 +696,10 @@ impl Board {
             return false;
         }
         self.save();
+        // (a collapsed group's block: the group goes, with its blocks)
+        for g in self.groups.iter().filter(|g| g.standin.is_some_and(|s| self.selected.contains(&s))) {
+            self.edits.push(Edit::Group { group: g.key.clone(), op: GroupOp::Delete });
+        }
         let keys: Vec<String> = self.selected.iter().filter_map(|&id| self.key(id)).collect();
         let cut: Vec<(End, End)> =
             self.links.iter().filter(|l| self.selected_links.contains(&l.id)).filter_map(|l| self.ends(l)).collect();
@@ -736,6 +779,7 @@ impl Board {
             Kind::Outbound => self.add(kind, "새 서버", "vless", at, &["들어옴"], &["경유"]),
             Kind::Pass => self.add(kind, "새 통과", "", at, &["1"], &["1"]),
             Kind::Pc => self.add(kind, "PC", "", at, &[], &["보낼 곳"]),
+            Kind::Group => self.add(kind, "그룹", "", at, &[], &[]),
         };
         self.selected = BTreeSet::from([id]);
         self.selected_links.clear();
@@ -845,8 +889,9 @@ impl Board {
     }
 
     /// block `id`'s key in the settings (None: no such block, or one made here)
-    fn key(&self, id: u32) -> Option<String> {
-        self.node(id).map(|n| n.key.clone()).filter(|k| !k.is_empty())
+    /// the block's key in the settings (None: made here, or a collapsed group's block)
+    pub(super) fn key(&self, id: u32) -> Option<String> {
+        self.node(id).map(|n| n.key.clone()).filter(|k| !k.is_empty() && !k.starts_with(STANDIN))
     }
 
     fn end(&self, id: u32, lane: usize) -> Option<End> {
@@ -857,14 +902,15 @@ impl Board {
         Some((self.end(l.from.0, l.from.1)?, self.end(l.to.0, l.to.1)?))
     }
 
-    /// the selection has been moved: where its blocks are now
+    /// the selection has been moved: where its blocks are now (a collapsed group's: its hidden blocks)
     fn moved(&mut self) {
-        let at: Vec<(String, f32, f32)> = self
+        let mut at: Vec<(String, f32, f32)> = self
             .nodes
             .iter()
-            .filter(|n| self.selected.contains(&n.id) && !n.key.is_empty())
+            .filter(|n| self.selected.contains(&n.id) && !n.key.is_empty() && !n.key.starts_with(STANDIN))
             .map(|n| (n.key.clone(), n.x, n.y))
             .collect();
+        at.extend(self.standins_moved());
         if !at.is_empty() {
             self.edits.push(Edit::Move(at));
         }

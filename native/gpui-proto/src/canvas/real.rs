@@ -6,7 +6,10 @@ use std::collections::HashMap;
 use proxydock_core::canvas::View;
 use serde_json::{Value, json};
 
-use super::board::{Board, CoreMenu, Edit, End, Kind, MenuItem, Status, Tone};
+use super::{
+    board::{Board, CoreMenu, Edit, End, Kind, MenuItem, Status, Tone},
+    groups::{Group, GroupOp},
+};
 
 /// "#rrggbb" -> 0xRRGGBB ("" or anything else: None)
 pub fn hex(s: &str) -> Option<u32> {
@@ -103,6 +106,29 @@ fn fills(b: &mut Board, fills: &Value) {
     }
 }
 
+/// The canvas groups (the graph's or the canvas message's "groups": id, name, color, members, ports, collapsed)
+/// on the board; the collapsed ones shown as one block each.
+fn groups(b: &mut Board, rows: &Value) {
+    let ids: HashMap<String, u32> = b.nodes.iter().map(|n| (n.key.clone(), n.id)).collect();
+    let keys = |v: &Value| -> Vec<u32> {
+        v.as_array().into_iter().flatten().filter_map(|k| ids.get(k.as_str()?).copied()).collect()
+    };
+    for r in rows.as_array().into_iter().flatten() {
+        let mut members = keys(&r["members"]);
+        let blocks = members.len();
+        // (its ports are pass-throughs on its edge: inside the box)
+        members.extend(keys(&r["ports"]["in"]));
+        members.extend(keys(&r["ports"]["out"]));
+        let s = |k: &str| r[k].as_str().unwrap_or("");
+        let collapsed = r["collapsed"] == Value::Bool(true);
+        b.groups.push(Group::new(s("id"), s("name"), hex(s("color")), members, collapsed));
+        if collapsed {
+            let i = b.groups.len() - 1;
+            b.collapse(i, &proxydock_core::i18n::tr("{count} blocks").replace("{count}", &blocks.to_string()));
+        }
+    }
+}
+
 /// The canvas the core sends the window (ev "hello" / "graph", `canvas::to_json` plus the window's extras) as
 /// a board, each card with its running state.
 pub fn from_json(c: &Value) -> Board {
@@ -174,6 +200,7 @@ pub fn from_json(c: &Value) -> Board {
         n.menu = menus.remove(&n.key);
     }
     fills(&mut b, &c["fills"]);
+    groups(&mut b, &c["groups"]);
     b
 }
 
@@ -202,13 +229,24 @@ pub fn command(e: &Edit) -> Option<Value> {
         Edit::Fill { keys, color } => {
             json!({"cmd": "fill", "keys": keys, "color": color.map(|c| format!("#{c:06x}")).unwrap_or_default()})
         }
+        Edit::MakeGroup(keys) => json!({"cmd": "group", "keys": keys}),
+        Edit::GroupAdd { group, key } => json!({"cmd": "group_add", "id": group, "key": key}),
+        Edit::Group { group, op } => match op {
+            GroupOp::Ungroup => json!({"cmd": "ungroup", "id": group}),
+            GroupOp::Delete => json!({"cmd": "group_delete", "id": group}),
+            GroupOp::Color(c) => {
+                json!({"cmd": "group_color", "id": group, "color": c.map(|c| format!("#{c:06x}")).unwrap_or_default()})
+            }
+            GroupOp::Collapse(on) => json!({"cmd": "group_collapse", "id": group, "collapsed": on}),
+            GroupOp::Rename(name) => json!({"cmd": "rename", "key": format!("group:{group}"), "name": name}),
+        },
         Edit::Add { kind, at } => {
             let (what, ty) = match kind {
                 Kind::Inbound => ("inbound", "mixed"),
                 Kind::Router => ("if", ""),
                 Kind::Outbound => ("outbound", "direct"),
                 Kind::Pass => ("relay", ""),
-                Kind::Pc => return None,
+                Kind::Pc | Kind::Group => return None,
             };
             json!({"cmd": "add", "what": what, "type": ty, "x": at.0, "y": at.1})
         }
@@ -259,6 +297,7 @@ pub fn from_graph(g: &serde_json::Map<String, Value>) -> Board {
     });
     let mut b = board(&v);
     fills(&mut b, g.get("fills").unwrap_or(&Value::Null));
+    groups(&mut b, g.get("groups").unwrap_or(&Value::Null));
     b
 }
 

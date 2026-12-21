@@ -3,6 +3,7 @@
 
 pub mod board;
 pub mod geom;
+pub mod groups;
 pub mod real;
 
 use board::{Board, Kind, Status};

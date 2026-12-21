@@ -128,6 +128,7 @@ fn canvas(g: &Graph, running: &[String]) -> Value {
     let mut c =
         proxydock_core::canvas::to_json(&v, &|id| if running.iter().any(|r| r == id) { "running" } else { "stopped" });
     c["fills"] = g.get("fills").cloned().unwrap_or(json!({}));
+    c["groups"] = g.get("groups").cloned().unwrap_or(json!([]));
     for n in c["nodes"].as_array_mut().into_iter().flatten() {
         let key = n["key"].as_str().unwrap_or("").to_string();
         n["menu"] = proxydock_core::edit::block_menu(g, &key);
@@ -140,7 +141,11 @@ fn form_msg(g: &Graph, kind: &str, node: &Value, base: &Value) -> Value {
     let id = node["id"].as_str().unwrap_or("");
     let fields: Vec<Value> =
         proxydock_core::form::form(g, &serde_json::Map::new(), kind, node).iter().map(|f| f.to_json()).collect();
-    let title = proxydock_core::graph::find(g, id).and_then(|(_, n)| n["name"].as_str()).unwrap_or("").to_string();
+    let title = proxydock_core::graph::find(g, id)
+        .and_then(|(_, n)| n["name"].as_str())
+        .or(node["name"].as_str())
+        .unwrap_or("")
+        .to_string();
     json!({"ev": "form", "id": id, "kind": kind, "title": title, "fields": fields, "dirty": node != base})
 }
 
@@ -218,6 +223,25 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
             if !done {
                 return false;
             }
+        }
+        // canvas groups (controller.rs `edit`; no automatic ports here)
+        "group" => {
+            let keys: Vec<&str> = v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            if edit::group_blocks(g, &keys).is_none() {
+                return false;
+            }
+        }
+        "group_add" => {
+            if !edit::add_to_group(g, &s("id"), &s("key")) {
+                return false;
+            }
+        }
+        "ungroup" => return edit::ungroup(g, &s("id")),
+        "group_delete" => return edit::delete_group(g, &s("id")),
+        "group_color" => return edit::set_group_color(g, &s("id"), &s("color")),
+        "group_collapse" => return edit::set_group_collapsed(g, &s("id"), v["collapsed"] == json!(true)),
+        "rename" if s("key").starts_with("group:") => {
+            return edit::rename_group(g, &s("key")["group:".len()..], &s("name"));
         }
         "fill" => {
             let keys: Vec<&str> = v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
@@ -319,7 +343,15 @@ fn serve_window(
         if let Some(key) = open {
             let id = key.strip_suffix("/out").unwrap_or(&key).to_string();
             let g = graph.lock().unwrap();
-            match proxydock_core::graph::find(&g, &id).map(|(k, n)| (k, n.clone())) {
+            // (a canvas group: its row, key "group:<id>")
+            let row = id.strip_prefix("group:").and_then(|gid| {
+                g.get("groups")?.as_array()?.iter().find(|r| r["id"] == json!(gid)).map(|r| ("group", r.clone()))
+            });
+            match row.or_else(|| proxydock_core::graph::find(&g, &id).map(|(k, n)| (k, n.clone()))) {
+                Some((kind, node)) if kind == "group" => {
+                    send(form_msg(&g, kind, &node, &node));
+                    draft = Some((id, kind.to_string(), node.clone(), node));
+                }
                 Some((kind, mut node)) if matches!(kind, "inbound" | "outbound" | "router" | "relay") => {
                     proxydock_core::form::on_open(kind, &mut node);
                     send(form_msg(&g, kind, &node, &node));
