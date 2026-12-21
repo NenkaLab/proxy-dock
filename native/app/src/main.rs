@@ -143,7 +143,11 @@ fn open_ui(page: u32) {
 
 /// proxydock-ui with the way back to the core and the app's scale
 fn ui_command(core: &Handle) -> std::process::Command {
-    let exe = std::env::current_exe().unwrap().with_file_name(format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX));
+    // (gpui-alpha: PROXYDOCK_UI_EXE names another window program to try, such as the GPUI trial's exe; it speaks
+    // the same protocol)
+    let exe = std::env::var_os("PROXYDOCK_UI_EXE").map(std::path::PathBuf::from).unwrap_or_else(|| {
+        std::env::current_exe().unwrap().with_file_name(format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX))
+    });
     let mut cmd = std::process::Command::new(exe);
     cmd.env(proxydock::ipc::ENV, core.ipc_env());
     // "App scale": on top of the display's own scale (Python QT_SCALE_FACTOR)

@@ -4,6 +4,10 @@
 //! and prints and applies the commands the panel sends.
 //!
 //!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--exe path\to\panel.exe]
+//!
+//! With --window it starts the window instead (as the tray's "Open"): answers its hello with the canvas of
+//! `sample-graph.json` built by the core as controller.rs does, then every 3 s starts or stops a card and sends
+//! the canvas again (ev "graph").
 
 use std::{
     io::{BufRead, BufReader, Write},
@@ -20,6 +24,7 @@ fn main() {
     let lang = args.iter().position(|a| a == "--lang").and_then(|i| args.get(i + 1)).cloned().unwrap_or("ko".into());
     let dark = args.iter().any(|a| a == "--dark");
     let locked = args.iter().any(|a| a == "--locked");
+    let window = args.iter().any(|a| a == "--window");
 
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -29,11 +34,12 @@ fn main() {
         Some(p) => std::path::PathBuf::from(p),
         None => std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().join("proxydock-gpui-proto.exe"),
     };
-    let mut child = std::process::Command::new(&exe)
-        .env("PROXYDOCK_IPC", format!("{port} {token}"))
-        .env("PROXYDOCK_PANEL", "1800 1100") // a click on a tray icon at the bottom right (physical pixels)
-        .spawn()
-        .expect("start the panel (build it first: cargo build)");
+    let mut cmd = std::process::Command::new(&exe);
+    cmd.env("PROXYDOCK_IPC", format!("{port} {token}"));
+    if !window {
+        cmd.env("PROXYDOCK_PANEL", "1800 1100"); // a click on a tray icon at the bottom right (physical pixels)
+    }
+    let mut child = cmd.spawn().expect("start the panel (build it first: cargo build)");
 
     let (stream, _) = listener.accept().unwrap();
     #[allow(clippy::disallowed_methods)]
@@ -52,6 +58,10 @@ fn main() {
             w.lock().unwrap().write_all(&line).is_ok()
         }
     };
+
+    if window {
+        return serve_window(stream, send, &lang, child);
+    }
 
     // the rates: a slow wave plus noise
     {
@@ -104,6 +114,45 @@ fn main() {
             }
             "select_member" => s["groups"][0]["current"] = v["member"].clone(),
             _ => {}
+        }
+    }
+    let _ = child.wait();
+}
+
+/// The canvas message of the sample graph, `running` naming the cards that run (controller.rs `canvas_json`).
+fn canvas(running: &[&str]) -> Value {
+    let raw: Value = serde_json::from_str(include_str!("sample-graph.json")).unwrap();
+    let g = proxydock_core::graph::validate(&raw);
+    let v = proxydock_core::canvas::build(&g, &|_| String::new(), &|_| false);
+    proxydock_core::canvas::to_json(&v, &|id| if running.contains(&id) { "running" } else { "stopped" })
+}
+
+fn serve_window(
+    stream: std::net::TcpStream,
+    send: impl Fn(Value) -> bool + Clone + Send + 'static,
+    lang: &str,
+    mut child: std::process::Child,
+) {
+    proxydock_core::i18n::apply(&json!({"language": lang}));
+    for line in BufReader::new(stream).lines() {
+        let Ok(line) = line else { break };
+        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+        println!("window → core: {v}");
+        if v["cmd"] == "hello" {
+            assert_eq!(v["panel"], false);
+            send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": canvas(&["mixed"])}));
+            let send = send.clone();
+            thread::spawn(move || {
+                let mut on = true;
+                loop {
+                    thread::sleep(Duration::from_secs(3));
+                    on = !on;
+                    let running: &[&str] = if on { &["mixed"] } else { &["mixed", "lan"] };
+                    if !send(json!({"ev": "graph", "canvas": canvas(running)})) {
+                        break;
+                    }
+                }
+            });
         }
     }
     let _ = child.wait();

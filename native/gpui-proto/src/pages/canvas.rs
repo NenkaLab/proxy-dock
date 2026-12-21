@@ -90,6 +90,8 @@ pub struct CanvasPage {
     mine: Option<Board>,
     /// why the user's board is not shown, or that it is being read
     note: Option<String>,
+    /// the user's board comes from the core (the window was started by ProxyDock), not from the file
+    from_core: bool,
     fitted: bool,
     started: Instant,
     // measuring
@@ -116,6 +118,7 @@ impl CanvasPage {
             source: Source::Mine,
             mine: None,
             note: None,
+            from_core: false,
             fitted: false,
             started: Instant::now(),
             render_ms: 0.0,
@@ -131,8 +134,26 @@ impl CanvasPage {
         page
     }
 
+    /// The canvas the core sent (on start and after every change): it replaces the user's board; the view
+    /// stays where it is unless this is the first.
+    pub fn core_canvas(&mut self, canvas: &serde_json::Value) {
+        let first = !self.from_core;
+        self.from_core = true;
+        self.note = None;
+        self.mine = Some(canvas::real::from_json(canvas));
+        if self.source == Source::Mine {
+            let fitted = self.fitted && !first;
+            self.show(Source::Mine);
+            self.fitted = fitted;
+        }
+    }
+
     /// Reads the user's settings on the background pool and shows them when they come (if still asked for).
     fn read_mine(&mut self, cx: &mut Context<Self>) {
+        if self.from_core || std::env::var_os(crate::panel::link::ENV).is_some() {
+            // (the core sends it; until it has, nothing is read)
+            return;
+        }
         self.note = Some("설정을 읽는 중…".into());
         let job = cx.background_spawn(async { canvas::real::load() });
         cx.spawn(async move |this, cx| {
@@ -866,6 +887,7 @@ impl Render for CanvasPage {
         let cursor = self.cursor();
         let source = match (self.source, &self.note) {
             (Source::Mine, Some(note)) => format!("내 설정: {note} — 예시를 보여 줍니다"),
+            (Source::Mine, None) if self.from_core => "내 설정 (ProxyDock에서)".into(),
             (Source::Mine, None) => "내 설정".into(),
             (Source::Demo, _) => "예시".into(),
             (Source::Big, _) => "시험".into(),

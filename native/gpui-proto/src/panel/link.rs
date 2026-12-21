@@ -27,6 +27,11 @@ pub struct Link {
 impl Link {
     /// Connects to the core named by PROXYDOCK_IPC and says hello as a status panel.
     pub fn connect() -> std::io::Result<Self> {
+        Self::connect_as(true)
+    }
+
+    /// Connects and says hello as a status panel or as the window (which gets the cards, the canvas, ...).
+    pub fn connect_as(panel: bool) -> std::io::Result<Self> {
         let env = std::env::var(ENV).map_err(|_| std::io::Error::other("PROXYDOCK_IPC not set"))?;
         let (port, token) = env.split_once(' ').ok_or_else(|| std::io::Error::other("bad PROXYDOCK_IPC"))?;
         let port: u16 = port.parse().map_err(std::io::Error::other)?;
@@ -60,8 +65,13 @@ impl Link {
                 .expect("ipc thread");
             Link { writer, events: rx }
         };
-        link.send(json!({"cmd": "hello", "token": token, "panel": true}));
+        link.send(json!({"cmd": "hello", "token": token, "panel": panel}));
         Ok(link)
+    }
+
+    /// The events, to wait on elsewhere (this link keeps only the way to send).
+    pub fn take_events(&mut self) -> Receiver<Value> {
+        std::mem::replace(&mut self.events, channel().1)
     }
 
     pub fn send(&self, v: Value) {

@@ -70,6 +70,74 @@ pub fn board(v: &View) -> Board {
     b
 }
 
+/// The canvas the core sends the window (ev "hello" / "graph", `canvas::to_json` plus the window's extras) as
+/// a board, each card with its running state.
+pub fn from_json(c: &Value) -> Board {
+    let str_ = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
+    let num = |v: &Value, k: &str| v[k].as_u64().unwrap_or(0) as usize;
+    let labels = |v: &Value, k: &str| -> Vec<String> {
+        v[k].as_array().into_iter().flatten().map(|x| x.as_str().unwrap_or("").to_string()).collect()
+    };
+    let mut v = View::default();
+    let mut states: HashMap<String, String> = HashMap::new();
+    for n in c["nodes"].as_array().into_iter().flatten() {
+        let key = str_(n, "key");
+        states.insert(key.clone(), str_(n, "state"));
+        v.nodes.push(proxydock_core::canvas::Node {
+            key,
+            kind: n["kind"].as_i64().unwrap_or(2) as i32,
+            title: str_(n, "title"),
+            detail: str_(n, "detail"),
+            x: n["x"].as_f64().unwrap_or(0.0),
+            y: n["y"].as_f64().unwrap_or(0.0),
+            ins: num(n, "ins"),
+            outs: num(n, "outs"),
+            in_labels: labels(n, "in_labels"),
+            out_labels: labels(n, "out_labels"),
+            wires: n["wires"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|w| Some((w[0].as_u64()? as usize, w[1].as_u64()? as usize)))
+                .collect(),
+            routed: n["routed"] == Value::Bool(true),
+            open: n["open"] == Value::Bool(true),
+            color: str_(n, "color"),
+            card: str_(n, "card"),
+            lines: n["lines"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|l| (l[0].as_str().unwrap_or("").to_string(), l[1].as_i64().unwrap_or(0) as i32))
+                .collect(),
+            swatch: str_(n, "swatch"),
+            out_colors: vec![],
+            switch: n["switch"].as_bool(),
+            conds: vec![],
+        });
+    }
+    for l in c["links"].as_array().into_iter().flatten() {
+        v.links.push(proxydock_core::canvas::Link {
+            from: str_(l, "from"),
+            out: num(l, "out"),
+            to: str_(l, "to"),
+            inp: num(l, "in"),
+            color: str_(l, "color"),
+            mixed: l["mixed"] == Value::Bool(true),
+        });
+    }
+    let mut b = board(&v);
+    for n in &mut b.nodes {
+        n.status = match states.get(&n.key).map(String::as_str) {
+            Some("running" | "starting") => Status::Running,
+            Some("stopped") => Status::Stopped,
+            Some("error") => Status::Error,
+            _ => Status::Unknown,
+        };
+    }
+    b
+}
+
 /// Reads the settings (PROXYDOCK_PROTO_GRAPH names another file) and builds its canvas, in the settings'
 /// language. Slow work (file, decryption, compile): call it off the UI thread.
 pub fn load() -> Result<Board, String> {
@@ -152,6 +220,25 @@ mod tests {
             b.links.iter().map(|l| format!("{}:{}->{}", by_id(&b, l.from.0), l.from.1, by_id(&b, l.to.0))).collect();
         assert_eq!(b.links.len(), 13, "{names:?}");
         assert!(b.links.iter().any(|l| l.mixed), "the router gets two colours");
+    }
+
+    #[test]
+    fn the_cores_canvas_message_reads_back_with_its_states() {
+        let v = view();
+        let states = |id: &str| if id == "in1" { "running" } else { "stopped" };
+        let msg = proxydock_core::canvas::to_json(&v, &states);
+        let b = from_json(&msg);
+        let direct = board(&v);
+        assert_eq!(b.nodes.len(), direct.nodes.len());
+        assert_eq!(b.links.len(), direct.links.len());
+        for (a, d) in b.nodes.iter().zip(&direct.nodes) {
+            assert_eq!((&a.key, &a.ins, &a.outs, &a.lines, a.color), (&d.key, &d.ins, &d.outs, &d.lines, d.color));
+        }
+        let by = |k: &str| b.nodes.iter().find(|n| n.key == k).unwrap();
+        assert_eq!(by("in1").status, Status::Running);
+        // (only cards have a state)
+        assert_eq!(by("r").status, Status::Unknown);
+        assert!(from_json(&Value::Null).nodes.is_empty());
     }
 
     #[test]

@@ -31,12 +31,14 @@ impl AppView {
         cx.observe_window_appearance(window, |_, _, cx| Theme::sync_system(cx)).detach();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        let canvas = cx.new(CanvasPage::new);
+        connect_core(canvas.downgrade(), cx);
         Self {
             page: 0,
             home: cx.new(HomePage::new),
             gallery: cx.new(GalleryPage::new),
             live: cx.new(|cx| LivePage::new(None, cx)),
-            canvas: cx.new(CanvasPage::new),
+            canvas,
             theme: cx.new(|_| ThemePage),
             focus,
             first_frame: true,
@@ -215,4 +217,59 @@ impl Render for AppView {
                     .child(format!("{} · {:.0}px", class.label(), width)),
             )
     }
+}
+
+/// Started by ProxyDock as its window (PROXYDOCK_IPC): says hello as the window and keeps the canvas page fed with
+/// the core's canvas. Waiting runs on the background pool, so nothing polls; the core going away closes the app.
+fn connect_core(canvas: gpui::WeakEntity<CanvasPage>, cx: &mut Context<AppView>) {
+    if std::env::var_os(crate::panel::link::ENV).is_none() {
+        return;
+    }
+    let mut link = match crate::panel::link::Link::connect_as(false) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("no core: {e}");
+            return;
+        }
+    };
+    let mut events = Some(link.take_events());
+    cx.spawn(async move |_, cx| {
+        // (the link stays here: dropping it would close the connection)
+        let _link = link;
+        loop {
+            let rx = events.take().expect("events");
+            let (rx, ev) = cx
+                .background_spawn(async move {
+                    let ev = rx.recv().ok();
+                    (rx, ev)
+                })
+                .await;
+            events = Some(rx);
+            let Some(v) = ev else { break };
+            let go_on = cx.update(|cx| match v["ev"].as_str().unwrap_or("") {
+                "hello" | "graph" => {
+                    if v.get("language").is_some() {
+                        proxydock_core::i18n::apply(&v);
+                    }
+                    canvas
+                        .update(cx, |p, cx| {
+                            p.core_canvas(&v["canvas"]);
+                            cx.notify();
+                        })
+                        .is_ok()
+                }
+                "language" => {
+                    proxydock_core::i18n::apply(&v);
+                    true
+                }
+                "close_window" => false,
+                _ => true,
+            });
+            if !go_on {
+                break;
+            }
+        }
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
 }
