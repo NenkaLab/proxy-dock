@@ -155,6 +155,9 @@ pub fn step(selectable: &[bool], from: Option<usize>, step: isize) -> Option<usi
 pub struct ContextMenu {
     entries: Vec<MenuEntry>,
     focus: FocusHandle,
+    /// a long menu (a choice's options) scrolls past this height, keeping the highlighted row in view
+    max_height: Option<Pixels>,
+    scroll: gpui::ScrollHandle,
     /// the highlighted row of the menu and, when a submenu is open, of it
     hi: Option<usize>,
     sub: Option<usize>,
@@ -181,12 +184,29 @@ impl ContextMenu {
         Self {
             entries,
             focus,
+            max_height: None,
+            scroll: gpui::ScrollHandle::new(),
             hi: None,
             sub: None,
             sub_hi: None,
             row_bounds: Rc::new(Cell::new(None)),
             sub_bounds: Rc::new(Cell::new(None)),
         }
+    }
+
+    /// Scrolls past `height` (a long list of options).
+    pub fn max_height(mut self, height: Pixels) -> Self {
+        self.max_height = Some(height);
+        self
+    }
+
+    /// Starts with row `i` highlighted (a choice's current option), scrolled into view.
+    pub fn highlight(mut self, i: usize) -> Self {
+        if self.entries.get(i).is_some_and(MenuEntry::selectable) {
+            self.hi = Some(i);
+            self.scroll.scroll_to_item(i);
+        }
+        self
     }
 
     fn sub_entries(&self) -> &[MenuEntry] {
@@ -238,6 +258,9 @@ impl ContextMenu {
         } else {
             let s: Vec<bool> = self.entries.iter().map(MenuEntry::selectable).collect();
             self.hi = step(&s, self.hi, by);
+            if let Some(i) = self.hi {
+                self.scroll.scroll_to_item(i);
+            }
             if self.sub.is_some() {
                 self.close_sub(cx);
             }
@@ -401,6 +424,7 @@ impl Render for ContextMenu {
             .key_context("Menu")
             .track_focus(&self.focus)
             .occlude()
+            .when_some(self.max_height, |d, h| d.max_h(h).overflow_y_scroll().track_scroll(&self.scroll))
             .on_action(cx.listener(|t, _: &MenuUp, _, cx| t.mv(-1, cx)))
             .on_action(cx.listener(|t, _: &MenuDown, _, cx| t.mv(1, cx)))
             .on_action(cx.listener(|t, _: &MenuConfirm, w, cx| t.confirm(w, cx)))

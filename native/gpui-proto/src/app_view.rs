@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use crate::{
+    form::sheet::{EditorSheet, SheetClosed},
     layout::{NavKind, SizeClass},
     pages::{MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, theme::ThemePage},
     theme::{Theme, motion, typescale},
@@ -26,6 +27,12 @@ pub struct AppView {
     /// the message at the bottom (a new `seq` each), and when it goes
     snack: Option<(u64, SharedString, bool)>,
     snack_seq: u64,
+    /// the way to the core (the window was started by ProxyDock)
+    core: Option<crate::panel::link::Sender>,
+    /// the block editor, while one is open
+    editor: Option<(Entity<EditorSheet>, gpui::Subscription)>,
+    /// what came from the core for the editor, applied when drawing (making the sheet needs the window)
+    editor_in: Vec<EditorIn>,
     /// a client's QR code the core asked to show: (title, text)
     qr: Option<(SharedString, SharedString)>,
     /// the dialog holds the keyboard while open (Escape closes it), then gives it back to where it was
@@ -40,7 +47,7 @@ impl AppView {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let canvas = cx.new(CanvasPage::new);
-        connect_core(canvas.downgrade(), cx);
+        let core = connect_core(canvas.downgrade(), cx);
         Self {
             page: 0,
             home: cx.new(HomePage::new),
@@ -52,9 +59,34 @@ impl AppView {
             first_frame: true,
             snack: None,
             snack_seq: 0,
+            core,
+            editor: None,
+            editor_in: Vec::new(),
             qr: None,
             dialog_focus: cx.focus_handle(),
             focus_before: None,
+        }
+    }
+
+    /// The editor's news from the core: a form opens the sheet (or comes to the open one), errors go to it, a
+    /// save closes it.
+    fn apply_editor_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for news in std::mem::take(&mut self.editor_in) {
+            match (news, &self.editor) {
+                (EditorIn::Form(form), Some((e, _))) => e.update(cx, |e, cx| e.update(form, cx)),
+                (EditorIn::Form(form), None) => {
+                    let Some(core) = self.core.clone() else { continue };
+                    let e = cx.new(|cx| EditorSheet::new(form, core, window, cx));
+                    let sub = cx.subscribe(&e, |this, _, _: &SheetClosed, cx| {
+                        this.editor = None;
+                        cx.notify();
+                    });
+                    self.editor = Some((e, sub));
+                }
+                (EditorIn::Errors(errors), Some((e, _))) => e.update(cx, |e, cx| e.errors(errors, cx)),
+                (EditorIn::Saved, Some((e, _))) => e.update(cx, |e, cx| e.done(window, cx)),
+                _ => {}
+            }
         }
     }
 
@@ -108,6 +140,22 @@ impl AppView {
                 } else {
                     self.snack(tr("Too long for a QR code"), true, 5.0, cx);
                 }
+            }
+            // the block editor: its form (on "edit", after adding a block, and after each change), what is wrong
+            // with a save, the save done
+            "form" => {
+                self.editor_in.push(EditorIn::Form(crate::form::model::parse(v)));
+                cx.notify();
+            }
+            "form_errors" => {
+                let errors =
+                    v["errors"].as_array().into_iter().flatten().filter_map(|e| e.as_str()).map(String::from).collect();
+                self.editor_in.push(EditorIn::Errors(errors));
+                cx.notify();
+            }
+            "form_saved" => {
+                self.editor_in.push(EditorIn::Saved);
+                cx.notify();
             }
             "latency" => {
                 self.canvas.update(cx, |p, cx| {
@@ -250,6 +298,7 @@ impl Render for AppView {
                 live.update(cx, |l, _| l.set_first_frame(ms));
             });
         }
+        self.apply_editor_in(window, cx);
         let c = *Theme::colors(cx);
         let width = f32::from(window.viewport_size().width);
         let class = SizeClass::of(width);
@@ -294,6 +343,14 @@ impl Render for AppView {
                     .child(div().flex().justify_center().p(px(margin)).pb(px(margin + 24.)).child(page))
             });
 
+        // the editor: a side sheet over the content on the right, the whole content on a compact window
+        let content = div().relative().flex().flex_1().min_w(px(0.)).min_h(px(0.)).child(content).when_some(
+            self.editor.as_ref().map(|(e, _)| e.clone()),
+            |d, e| {
+                let sheet = div().absolute().top_0().bottom_0().right_0().child(e);
+                d.child(if nav_kind == NavKind::Bar { sheet.left_0() } else { sheet.w(px(SHEET_W.min(width - 96.))) })
+            },
+        );
         let body = match nav_kind {
             NavKind::Bar => div().flex().flex_col().flex_1().min_h(px(0.)).child(content).child(nav),
             _ => div().flex().flex_1().min_h(px(0.)).child(nav).child(content),
@@ -366,20 +423,18 @@ impl Render for AppView {
 
 /// Started by ProxyDock as its window (PROXYDOCK_IPC): says hello as the window and keeps the canvas page fed with
 /// the core's canvas. Waiting runs on the background pool, so nothing polls; the core going away closes the app.
-fn connect_core(canvas: gpui::WeakEntity<CanvasPage>, cx: &mut Context<AppView>) {
-    if std::env::var_os(crate::panel::link::ENV).is_none() {
-        return;
-    }
+fn connect_core(canvas: gpui::WeakEntity<CanvasPage>, cx: &mut Context<AppView>) -> Option<crate::panel::link::Sender> {
+    std::env::var_os(crate::panel::link::ENV)?;
     let mut link = match crate::panel::link::Link::connect_as(false) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("no core: {e}");
-            return;
+            return None;
         }
     };
     let mut events = Some(link.take_events());
     let sender = link.sender();
-    let _ = canvas.update(cx, |p, _| p.attach_core(sender));
+    let _ = canvas.update(cx, |p, _| p.attach_core(sender.clone()));
     cx.spawn(async move |this, cx| {
         // (the link stays here: dropping it would close the connection)
         let _link = link;
@@ -422,4 +477,15 @@ fn connect_core(canvas: gpui::WeakEntity<CanvasPage>, cx: &mut Context<AppView>)
         cx.update(|cx| cx.quit());
     })
     .detach();
+    Some(sender)
 }
+
+/// What the core sent for the block editor (see `AppView::apply_editor_in`).
+enum EditorIn {
+    Form(crate::form::model::Form),
+    Errors(Vec<String>),
+    Saved,
+}
+
+/// the editor sheet's width on a window wide enough to keep the canvas beside it
+const SHEET_W: f32 = 440.0;

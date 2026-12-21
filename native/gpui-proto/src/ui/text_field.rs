@@ -60,14 +60,25 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
+/// The field's text changed (typed, pasted, cut, composed); not sent for `set_text`.
+pub struct TextChanged(pub String);
+
+impl gpui::EventEmitter<TextChanged> for TextField {}
+
 pub struct TextField {
     focus: FocusHandle,
     label: SharedString,
     supporting: Option<SharedString>,
+    /// shown as dots, never copied out (a password)
+    secret: bool,
+    /// the supporting text says what is wrong (error colours)
+    error: bool,
     edit: EditState,
     layout: Option<ShapedLine>,
     bounds: Option<Bounds<Pixels>>,
     selecting: bool,
+    /// the colour behind the field (the floating label cuts the outline with it); None: the surface
+    behind: Option<gpui::Hsla>,
 }
 
 impl TextField {
@@ -76,10 +87,13 @@ impl TextField {
             focus: cx.focus_handle(),
             label: label.into(),
             supporting: None,
+            secret: false,
+            error: false,
             edit: EditState::default(),
             layout: None,
             bounds: None,
             selecting: false,
+            behind: None,
         }
     }
 
@@ -92,8 +106,50 @@ impl TextField {
         &self.edit.text
     }
 
+    /// Puts `text` in (the caret at its end); no `TextChanged`.
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        if self.edit.text != text {
+            self.edit = EditState { text: text.into(), selected: text.len()..text.len(), ..Default::default() };
+            cx.notify();
+        }
+    }
+
+    pub fn set_label(&mut self, label: impl Into<SharedString>) {
+        self.label = label.into();
+    }
+
+    /// The text under the field (None: none); `error` shows it as what is wrong.
+    pub fn set_supporting(&mut self, text: Option<SharedString>, error: bool) {
+        self.supporting = text;
+        self.error = error;
+    }
+
+    /// The field sits on `color` (a sheet's container), not the window's surface.
+    pub fn set_behind(&mut self, color: gpui::Hsla) {
+        self.behind = Some(color);
+    }
+
+    pub fn set_secret(&mut self, secret: bool) {
+        self.secret = secret;
+    }
+
+    pub fn is_focused(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
+    }
+
+    /// an offset in the text -> where it is in what the field shows (dots for a secret)
+    fn shown(&self, offset: usize) -> usize {
+        if self.secret { self.edit.masked_at(offset) } else { offset }
+    }
+
+    /// a place in what the field shows -> the offset in the text
+    fn real(&self, offset: usize) -> usize {
+        if self.secret { self.edit.unmasked(offset) } else { offset }
+    }
+
     fn changed(&mut self, window: &Window, cx: &mut Context<Self>) {
         window.notify_text_input_changed(&self.focus);
+        cx.emit(TextChanged(self.edit.text.clone()));
         cx.notify();
     }
 
@@ -171,12 +227,12 @@ impl TextField {
         }
     }
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.edit.selected.is_empty() {
+        if !self.edit.selected.is_empty() && !self.secret {
             cx.write_to_clipboard(ClipboardItem::new_string(self.edit.selected_text().to_string()));
         }
     }
     fn cut(&mut self, _: &Cut, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.edit.selected.is_empty() {
+        if !self.edit.selected.is_empty() && !self.secret {
             cx.write_to_clipboard(ClipboardItem::new_string(self.edit.selected_text().to_string()));
             self.edit.replace(None, "");
             self.changed(w, cx);
@@ -189,7 +245,7 @@ impl TextField {
                 if p.x < b.left() {
                     0
                 } else {
-                    line.closest_index_for_x(p.x - b.left())
+                    self.real(line.closest_index_for_x(p.x - b.left()))
                 }
             }
             _ => 0,
@@ -277,8 +333,8 @@ impl EntityInputHandler for TextField {
         let line = self.layout.as_ref()?;
         let r = self.edit.range_from_utf16(&r16);
         Some(Bounds::from_corners(
-            point(b.left() + line.x_for_index(r.start), b.top()),
-            point(b.left() + line.x_for_index(r.end), b.bottom()),
+            point(b.left() + line.x_for_index(self.shown(r.start)), b.top()),
+            point(b.left() + line.x_for_index(self.shown(r.end)), b.bottom()),
         ))
     }
     fn selection_bounds_for_range(
@@ -292,7 +348,7 @@ impl EntityInputHandler for TextField {
     }
     fn character_index_for_point(&mut self, p: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
         let local = self.bounds?.localize(&p)?;
-        let i = self.layout.as_ref()?.closest_index_for_x(local.x);
+        let i = self.real(self.layout.as_ref()?.closest_index_for_x(local.x));
         Some(self.edit.offset_to_utf16(i))
     }
 }
@@ -302,9 +358,17 @@ impl Render for TextField {
         let c = *Theme::colors(cx);
         let focused = self.focus.is_focused(window);
         let floating = focused || !self.edit.text.is_empty();
-        let (border, border_w) = if focused { (c.primary, px(2.)) } else { (c.outline, px(1.)) };
-        let label_color = if focused { c.primary } else { c.on_surface_variant };
-        let bg = c.surface;
+        let (border, border_w) = match (self.error, focused) {
+            (true, _) => (c.error, px(if focused { 2. } else { 1. })),
+            (false, true) => (c.primary, px(2.)),
+            (false, false) => (c.outline, px(1.)),
+        };
+        let label_color = match (self.error, focused) {
+            (true, _) => c.error,
+            (false, true) => c.primary,
+            (false, false) => c.on_surface_variant,
+        };
+        let bg = self.behind.unwrap_or(c.surface);
         let id = cx.entity_id();
 
         div()
@@ -317,7 +381,12 @@ impl Render for TextField {
                     .id(ElementId::Name(format!("tf-{id}").into()))
                     .role(Role::TextInput)
                     .aria_label(self.label.clone())
-                    .aria_value(SharedString::from(self.edit.text.clone()))
+                    // (a secret is not read out)
+                    .aria_value(SharedString::from(if self.secret {
+                        self.edit.masked()
+                    } else {
+                        self.edit.text.clone()
+                    }))
                     .key_context(CONTEXT)
                     .track_focus(&self.focus)
                     .tab_stop(true)
@@ -378,7 +447,13 @@ impl Render for TextField {
                     ),
             )
             .when_some(self.supporting.clone(), |d, s| {
-                d.child(div().px(px(16.)).type_style(typescale::BODY_SMALL).text_color(c.on_surface_variant).child(s))
+                d.child(
+                    div()
+                        .px(px(16.))
+                        .type_style(typescale::BODY_SMALL)
+                        .text_color(if self.error { c.error } else { c.on_surface_variant })
+                        .child(s),
+                )
             })
     }
 }
@@ -431,7 +506,8 @@ impl Element for LineElement {
         let f = self.field.read(cx);
         let edit = &f.edit;
         let style = window.text_style();
-        let text: SharedString = edit.text.clone().into();
+        let text: SharedString = if f.secret { edit.masked().into() } else { edit.text.clone().into() };
+        let marked = edit.marked.clone().map(|m| f.shown(m.start)..f.shown(m.end));
         let run = TextRun {
             len: text.len(),
             font: style.font(),
@@ -440,7 +516,7 @@ impl Element for LineElement {
             underline: None,
             strikethrough: None,
         };
-        let runs = match &edit.marked {
+        let runs = match &marked {
             Some(m) => [
                 TextRun { len: m.start, ..run.clone() },
                 TextRun {
@@ -457,7 +533,7 @@ impl Element for LineElement {
         };
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line = window.text_system().shape_line(text, font_size, &runs, None);
-        let x = |i| bounds.left() + line.x_for_index(i);
+        let x = |i| bounds.left() + line.x_for_index(f.shown(i));
         let (selection, caret) = if edit.selected.is_empty() {
             (
                 None,

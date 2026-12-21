@@ -119,6 +119,27 @@ impl EditState {
     }
 }
 
+/// A masked field's dot (one per character, so the caret moves as over the real text).
+pub const MASK: char = '•';
+
+impl EditState {
+    /// the text as a masked field shows it
+    pub fn masked(&self) -> String {
+        std::iter::repeat_n(MASK, self.text.chars().count()).collect()
+    }
+
+    /// an offset in the text -> the same place in `masked()`
+    pub fn masked_at(&self, offset: usize) -> usize {
+        self.text[..offset.min(self.text.len())].chars().count() * MASK.len_utf8()
+    }
+
+    /// a place in `masked()` -> the offset in the text (a character boundary)
+    pub fn unmasked(&self, offset: usize) -> usize {
+        let n = offset / MASK.len_utf8();
+        self.text.char_indices().nth(n).map_or(self.text.len(), |(i, _)| i)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,5 +201,14 @@ mod tests {
         let s = state("프록시 서버 연결");
         assert_eq!(s.prev_word(s.text.len()), "프록시 서버 ".len());
         assert_eq!(s.next_word(0), "프록시".len());
+    }
+
+    #[test]
+    fn masked_offsets_follow_the_characters() {
+        let e = EditState { text: "a한b".into(), ..Default::default() };
+        assert_eq!(e.masked(), "•••");
+        // (한 is 3 bytes: offsets 0, 1, 4, 5)
+        assert_eq!([0, 1, 4, 5].map(|o| e.masked_at(o)), [0, 3, 6, 9]);
+        assert_eq!([0, 3, 6, 9, 99].map(|m| e.unmasked(m)), [0, 1, 4, 5, 5]);
     }
 }

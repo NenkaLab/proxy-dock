@@ -135,6 +135,15 @@ fn canvas(g: &Graph, running: &[String]) -> Value {
     c
 }
 
+/// The editor's form for `node` (controller.rs `send_form`): its fields, whether it differs from `base`.
+fn form_msg(g: &Graph, kind: &str, node: &Value, base: &Value) -> Value {
+    let id = node["id"].as_str().unwrap_or("");
+    let fields: Vec<Value> =
+        proxydock_core::form::form(g, &serde_json::Map::new(), kind, node).iter().map(|f| f.to_json()).collect();
+    let title = proxydock_core::graph::find(g, id).and_then(|(_, n)| n["name"].as_str()).unwrap_or("").to_string();
+    json!({"ev": "form", "id": id, "kind": kind, "title": title, "fields": fields, "dirty": node != base})
+}
+
 /// A canvas edit from the window, done as controller.rs `edit` / `add_block` does it.
 fn edit(g: &mut Graph, v: &Value) -> bool {
     use proxydock_core::edit;
@@ -254,6 +263,8 @@ fn serve_window(
     let graph = Arc::new(Mutex::new(proxydock_core::graph::validate(&raw)));
     let (mut undo, mut redo): (Vec<Graph>, Vec<Graph>) = (vec![], vec![]);
     let running = Arc::new(Mutex::new(vec!["mixed".to_string()]));
+    // the open editor's block: (its id, its kind, the block as opened, the draft)
+    let mut draft: Option<(String, String, Value, Value)> = None;
     for line in BufReader::new(stream).lines() {
         let Ok(line) = line else { break };
         let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
@@ -297,6 +308,77 @@ fn serve_window(
             }
             let c = canvas(&graph.lock().unwrap(), &r);
             send(json!({"ev": "graph", "canvas": c}));
+            continue;
+        }
+        // the block editor (controller.rs `editor`)
+        let open = match cmd {
+            "edit_open" => v["id"].as_str().map(String::from),
+            "node_action" if v["action"] == "edit" => v["key"].as_str().map(String::from),
+            _ => None,
+        };
+        if let Some(key) = open {
+            let id = key.strip_suffix("/out").unwrap_or(&key).to_string();
+            let g = graph.lock().unwrap();
+            match proxydock_core::graph::find(&g, &id).map(|(k, n)| (k, n.clone())) {
+                Some((kind, mut node)) if matches!(kind, "inbound" | "outbound" | "router" | "relay") => {
+                    proxydock_core::form::on_open(kind, &mut node);
+                    send(form_msg(&g, kind, &node, &node));
+                    draft = Some((id, kind.to_string(), node.clone(), node));
+                }
+                _ => {
+                    send(
+                        json!({"ev": "error", "message": proxydock_core::i18n::tr("This block has no settings to edit yet")}),
+                    );
+                }
+            }
+            continue;
+        }
+        if cmd == "edit_close" {
+            draft = None;
+            continue;
+        }
+        if matches!(cmd, "edit_preview" | "edit_action" | "edit_save") {
+            let Some((id, kind, base, node)) = draft.clone() else { continue };
+            let values = v["values"].as_object().cloned().unwrap_or_default();
+            let mut node = proxydock_core::form::apply(&kind, &node, &values);
+            let mut g = graph.lock().unwrap();
+            if cmd == "edit_action" {
+                match proxydock_core::form::act(&g, &kind, &node, v["action"].as_str().unwrap_or(""), &values) {
+                    Ok(done) => {
+                        node = done.node;
+                        if let Some((title, text)) = done.show {
+                            send(json!({"ev": "show_text", "title": title, "text": text}));
+                        }
+                        if let Some((title, text)) = done.qr {
+                            send(json!({"ev": "show_qr", "title": title, "text": text}));
+                        }
+                        if let Some((ok, title, text)) = done.notice {
+                            send(json!({"ev": "notice", "ok": ok, "title": title, "text": text}));
+                        }
+                    }
+                    Err(m) if !m.is_empty() => {
+                        send(json!({"ev": "form_errors", "errors": [m]}));
+                    }
+                    Err(_) => {}
+                }
+            }
+            if cmd != "edit_save" {
+                send(form_msg(&g, &kind, &node, &base));
+                draft = Some((id, kind, base, node));
+                continue;
+            }
+            let errors = proxydock_core::form::errors(&g, &kind, &node);
+            if !errors.is_empty() {
+                draft = Some((id, kind, base, node));
+                send(json!({"ev": "form_errors", "errors": errors}));
+                continue;
+            }
+            undo.push(g.clone());
+            redo.clear();
+            *g = proxydock_core::form::with_node(&g, &kind, &node);
+            draft = None;
+            send(json!({"ev": "graph", "canvas": canvas(&g, &running.lock().unwrap())}));
+            send(json!({"ev": "form_saved", "id": id}));
             continue;
         }
         // what the core answers with a result, not a new graph (controller.rs `node_action`)
@@ -344,6 +426,7 @@ fn serve_window(
             }
         }
         let mut g = graph.lock().unwrap();
+        let before = proxydock_core::graph::canvas_keys(&g);
         let changed = match cmd {
             "undo" | "redo" => {
                 let (from, to) = if cmd == "undo" { (&mut undo, &mut redo) } else { (&mut redo, &mut undo) };
@@ -369,6 +452,19 @@ fn serve_window(
         if changed {
             let c = canvas(&g, &running.lock().unwrap());
             send(json!({"ev": "graph", "canvas": c}));
+        }
+        // (as the real core: a new router / IF, or a server other than Direct, opens in the editor)
+        let opens =
+            matches!(v["what"].as_str(), Some("if" | "router")) || (v["what"] == "outbound" && v["type"] != "direct");
+        if cmd == "add" && changed && opens {
+            let new = proxydock_core::graph::canvas_keys(&g).into_iter().find(|k| !before.contains(k));
+            if let Some((id, (kind, mut node))) =
+                new.and_then(|id| proxydock_core::graph::find(&g, &id).map(|(k, n)| (id.clone(), (k, n.clone()))))
+            {
+                proxydock_core::form::on_open(kind, &mut node);
+                send(form_msg(&g, kind, &node, &node));
+                draft = Some((id, kind.to_string(), node.clone(), node));
+            }
         }
     }
     let _ = child.wait();

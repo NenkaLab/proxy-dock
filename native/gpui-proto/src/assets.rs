@@ -58,6 +58,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "undo",
     "redo",
     "arrow_downward",
+    "arrow_drop_down",
     "arrow_upward",
     "key",
     "open_in_new",

@@ -96,6 +96,8 @@ pub fn rgb(hex: u32) -> Rgb {
 pub struct Custom {
     /// links and marks on the surface (tone 40 light, 80 dark)
     pub accent: Hsla,
+    /// content on the accent (tone 100 light, 20 dark)
+    pub on_accent: Hsla,
     pub container: Hsla,
     pub on_container: Hsla,
 }
@@ -104,7 +106,7 @@ pub fn custom(color: u32, seed: u32, dark: bool) -> Custom {
     let h: Hct = material_colors::blend::harmonize(rgb(color), rgb(seed)).into();
     let p = material_colors::palette::TonalPalette::of(h.get_hue(), h.get_chroma());
     let t = |light: i32, dark_tone: i32| hsla(p.tone(if dark { dark_tone } else { light }));
-    Custom { accent: t(40, 80), container: t(90, 30), on_container: t(10, 90) }
+    Custom { accent: t(40, 80), on_accent: t(100, 20), container: t(90, 30), on_container: t(10, 90) }
 }
 
 /// The colour roles of `seed` (0xRRGGBB). `contrast` is -1 (lower) … 0 (standard) … 1 (highest).
@@ -233,6 +235,8 @@ mod tests {
                 let c = custom(color, 0x6750a4, dark);
                 assert!(contrast_ratio(c.on_container, c.container) >= 4.5, "{color:06x} dark={dark}");
                 assert!(contrast_ratio(c.accent, r.surface) >= 3.0, "{color:06x} dark={dark}");
+                // (a filled block's icon on its accent badge)
+                assert!(contrast_ratio(c.on_accent, c.accent) >= 4.5, "{color:06x} dark={dark}");
             }
         }
     }

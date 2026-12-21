@@ -22,7 +22,7 @@ use crate::{
     theme::{
         ColorRoles, Theme, TypeStyle,
         color::{self, Custom},
-        shape, typescale,
+        shape, state, typescale,
     },
     ui::{
         IconButton, StyledExt, elevation,
@@ -474,6 +474,16 @@ impl CanvasPage {
             self.open_menu(e, window, cx);
             return;
         }
+        // a block double-clicked on the user's board: the core opens its editor
+        if e.button == MouseButton::Left && e.click_count == 2 && self.on_core() {
+            let w = self.view.to_world(self.local(e.position));
+            if let Hit::Node(id) = self.board.hit(w, self.view.zoom) {
+                self.board.cancel();
+                self.board.act(id, "edit");
+                cx.notify();
+                return;
+            }
+        }
         let button = match e.button {
             MouseButton::Left => board::Button::Left,
             MouseButton::Middle => board::Button::Middle,
@@ -549,6 +559,7 @@ const PALETTE: [(u32, &str); 10] = [
 /// the icon for one of the core's block actions
 fn action_icon(action: &str) -> Option<&'static str> {
     Some(match action {
+        "edit" => "edit",
         "copy" | "duplicate" => "content_copy",
         "pac" => "description",
         "pc" => "devices",
@@ -582,8 +593,8 @@ fn core_menu(
     for e in &m.head {
         let a = e.action.clone();
         let item = match a.as_str() {
-            // (not in this window yet: the block editor, canvas groups)
-            "edit" | "group.make" => continue,
+            // (not in this window yet: canvas groups)
+            "group.make" => continue,
             // Run / Stop by the card's state now
             "toggle" => MenuEntry::item(tr(if running { "Stop" } else { "Run" }), core(a)).icon(if running {
                 "stop_circle"
@@ -682,18 +693,52 @@ fn scaled(t: TypeStyle, z: f32) -> TypeStyle {
     TypeStyle { size: t.size * z, line_height: t.line_height * z, weight: t.weight }
 }
 
-/// a block's icon and container / content colours: its kind's, in its own colour when it has one
-fn kind_style(n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> (&'static str, Hsla, Hsla) {
-    let (icon, container, on) = match n.kind {
+/// How a block is coloured. Its surface and text: the theme's, or with a fill colour of its own (the core's
+/// "Block colour") that colour's container and on-container tones. Its kind's icon badge: the kind's container, or
+/// its own colour (the card's link colour, else the fill) as the accent tone.
+struct BlockColors {
+    icon: &'static str,
+    surface: Hsla,
+    surface_selected: Hsla,
+    title: Hsla,
+    text: Hsla,
+    badge: Hsla,
+    on_badge: Hsla,
+}
+
+fn block_colors(n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> BlockColors {
+    let (icon, badge, on_badge) = match n.kind {
         Kind::Inbound => ("login", c.primary_container, c.on_primary_container),
         Kind::Router => ("alt_route", c.tertiary_container, c.on_tertiary_container),
         Kind::Outbound => ("dns", c.secondary_container, c.on_secondary_container),
         Kind::Pass => ("swap_horiz", c.surface_container_highest, c.on_surface_variant),
         Kind::Pc => ("devices", c.primary_container, c.on_primary_container),
     };
-    match n.fill.or(n.color).and_then(|k| tints.get(&k)) {
-        Some(t) => (icon, t.container, t.on_container),
-        None => (icon, container, on),
+    let fill = n.fill.and_then(|k| tints.get(&k));
+    let (badge, on_badge) = match (n.color.and_then(|k| tints.get(&k)), fill) {
+        (Some(t), _) if fill.is_none() => (t.container, t.on_container),
+        (Some(t), _) | (None, Some(t)) => (t.accent, t.on_accent),
+        (None, None) => (badge, on_badge),
+    };
+    match fill {
+        Some(t) => BlockColors {
+            icon,
+            surface: t.container,
+            surface_selected: crate::ui::layered(t.container, t.on_container, state::HOVER),
+            title: t.on_container,
+            text: t.on_container.opacity(0.8),
+            badge,
+            on_badge,
+        },
+        None => BlockColors {
+            icon,
+            surface: c.surface_container_high,
+            surface_selected: c.surface_container_highest,
+            title: c.on_surface,
+            text: c.on_surface_variant,
+            badge,
+            on_badge,
+        },
     }
 }
 
@@ -707,11 +752,12 @@ fn badge_colors(tone: u8, c: &ColorRoles) -> (Hsla, Hsla) {
     }
 }
 
-fn tone_color(t: Tone, c: &ColorRoles) -> Hsla {
+/// an info line's colour by its tone, `text` being the block's own text colour
+fn tone_color(t: Tone, c: &ColorRoles, text: Hsla) -> Hsla {
     match t {
-        Tone::Normal => c.on_surface_variant,
+        Tone::Normal => text,
         Tone::Warn => c.error,
-        Tone::Muted => c.outline,
+        Tone::Muted => text.opacity(0.65),
         Tone::Via => c.primary,
         Tone::On => c.tertiary,
     }
@@ -889,7 +935,11 @@ impl CanvasPage {
                 .iter()
                 .map(|n| (v.rect_to_screen(&n.rect()), n))
                 .filter(|(r, _)| r.intersects(&screen))
-                .map(|(r, n)| (r, kind_style(n, c, tints).1, self.board.selected.contains(&n.id)))
+                .map(|(r, n)| {
+                    // (far out a block is its fill colour, else its kind's)
+                    let k = block_colors(n, c, tints);
+                    (r, if n.fill.is_some() { k.surface } else { k.badge }, self.board.selected.contains(&n.id))
+                })
                 .collect()
         } else {
             Vec::new()
@@ -914,7 +964,7 @@ impl CanvasPage {
         let z = self.view.zoom;
         let r = self.view.rect_to_screen(&n.rect());
         let selected = self.board.selected.contains(&n.id);
-        let (icon, container, on_container) = kind_style(n, c, tints);
+        let k = block_colors(n, c, tints);
         let head = n.head();
         let near = z >= NEAR;
         let lanes = n.ins.len().max(n.outs.len());
@@ -966,7 +1016,7 @@ impl CanvasPage {
             .w(px(r.w))
             .h(px(r.h))
             .rounded(shape::LARGE * z)
-            .bg(if selected { c.surface_container_highest } else { c.surface_container_high })
+            .bg(if selected { k.surface_selected } else { k.surface })
             .shadow(shadows)
             .child(
                 // header: the kind's icon, the title and what it is, its state
@@ -984,8 +1034,8 @@ impl CanvasPage {
                             .justify_center()
                             .size(px(40.0 * z))
                             .rounded(shape::MEDIUM * z)
-                            .bg(container)
-                            .child(Icon::new(icon).size(px(24.0 * z)).color(on_container)),
+                            .bg(k.badge)
+                            .child(Icon::new(k.icon).size(px(24.0 * z)).color(k.on_badge)),
                     )
                     .child(
                         div()
@@ -997,7 +1047,7 @@ impl CanvasPage {
                             .child(
                                 div()
                                     .type_style(scaled(typescale::TITLE_SMALL.emphasized(), z))
-                                    .text_color(c.on_surface)
+                                    .text_color(k.title)
                                     .whitespace_nowrap()
                                     .child(n.title.clone()),
                             )
@@ -1005,7 +1055,7 @@ impl CanvasPage {
                                 d.child(
                                     div()
                                         .type_style(scaled(typescale::BODY_SMALL, z))
-                                        .text_color(c.on_surface_variant)
+                                        .text_color(k.text)
                                         .whitespace_nowrap()
                                         .child(n.detail.clone()),
                                 )
@@ -1036,7 +1086,7 @@ impl CanvasPage {
                         .h(px(board::LINE * z))
                         .px(px(16.0 * z))
                         .type_style(scaled(typescale::BODY_SMALL, z))
-                        .text_color(tone_color(*tone, c))
+                        .text_color(tone_color(*tone, c, k.text))
                         .whitespace_nowrap()
                         .overflow_hidden()
                         .text_ellipsis()
@@ -1053,19 +1103,19 @@ impl CanvasPage {
                         .h(px(board::LANE * z))
                         .px(px(16.0 * z))
                         .type_style(scaled(typescale::LABEL_MEDIUM, z))
-                        .text_color(c.on_surface_variant)
+                        .text_color(k.text)
                         .child(n.ins.get(i).cloned().unwrap_or_default())
                         .child(n.outs.get(i).cloned().unwrap_or_default())
                 }))
             })
-            .when(n.inner && near, |d| d.child(self.inside(n, c)))
+            .when(n.inner && near, |d| d.child(self.inside(n, c, k.text)))
             .children((0..n.ins.len()).map(|i| pin(Side::In, i)))
             .children((0..n.outs.len()).map(|i| pin(Side::Out, i)))
     }
 
     /// A pass-through's inside: its wires from input lanes on to output lanes, the dots they are dragged between,
     /// and the wire being dragged. Drawn in the block's own (screen) space.
-    fn inside(&self, n: &Node, c: &ColorRoles) -> impl IntoElement + use<> {
+    fn inside(&self, n: &Node, c: &ColorRoles, text: Hsla) -> impl IntoElement + use<> {
         let z = self.view.zoom;
         let local = |p: P| ((p.0 - n.x) * z, (p.1 - n.y) * z);
         let wires: Vec<(P, P)> =
@@ -1086,7 +1136,7 @@ impl CanvasPage {
             Hit::Dot(p) if p.node == n.id => Some((p.side, p.lane)),
             _ => None,
         };
-        let (line, hot) = (c.on_surface_variant.opacity(0.6), c.primary);
+        let (line, hot) = (text.opacity(0.6), c.primary);
         let width = (2.0 * z).max(1.0);
         let dot = |side: Side, lane: usize| {
             let wired = match side {

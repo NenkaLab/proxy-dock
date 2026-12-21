@@ -7,6 +7,7 @@
 mod app_view;
 mod assets;
 mod canvas;
+mod form;
 mod layout;
 mod pages;
 mod panel;
