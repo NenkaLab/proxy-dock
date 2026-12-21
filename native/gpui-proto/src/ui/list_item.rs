@@ -5,7 +5,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
 };
 
-use super::{ClickHandler, Icon, StyledExt, focus_ring, state_colors};
+use super::{ClickHandler, Icon, StyledExt, focus_ring, ripple, state_colors};
 use crate::theme::{Theme, typescale};
 
 #[derive(IntoElement)]
@@ -15,6 +15,7 @@ pub struct ListItem {
     supporting: Option<SharedString>,
     leading: Option<&'static str>,
     trailing: Option<AnyElement>,
+    selected: Option<bool>,
     on_click: Option<ClickHandler>,
 }
 
@@ -26,6 +27,7 @@ impl ListItem {
             supporting: None,
             leading: None,
             trailing: None,
+            selected: None,
             on_click: None,
         }
     }
@@ -41,6 +43,11 @@ impl ListItem {
         self.trailing = Some(el.into_any_element());
         self
     }
+    /// One choice of several (a radio item): read as selected or not.
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = Some(selected);
+        self
+    }
     pub fn on_click(mut self, f: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Box::new(f));
         self
@@ -48,16 +55,23 @@ impl ListItem {
 }
 
 impl RenderOnce for ListItem {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let two = self.supporting.is_some();
+        let id = self.id.clone();
         let label = match &self.supporting {
             Some(s) => format!("{}, {}", self.headline, s),
             None => self.headline.to_string(),
         };
         let mut el = div()
-            .id(self.id)
-            .role(if self.on_click.is_some() { Role::Button } else { Role::ListItem })
+            .id(id.clone())
+            .relative()
+            .role(match (self.selected, self.on_click.is_some()) {
+                (Some(_), _) => Role::RadioButton,
+                (None, true) => Role::Button,
+                (None, false) => Role::ListItem,
+            })
+            .when_some(self.selected, |d, s| d.aria_selected(s))
             .aria_label(label)
             .flex()
             .items_center()
@@ -91,16 +105,18 @@ impl RenderOnce for ListItem {
             )
             .when_some(self.trailing, |d, t| d.child(t));
         if let Some(f) = self.on_click {
-            let (hover, press) = state_colors(c.surface.opacity(0.0), c.on_surface);
+            let (hover, _) = state_colors(c.surface.opacity(0.0), c.on_surface);
+            let pressed = ripple::state(&id, window, cx);
             let behind = c.surface;
             el = el
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
-                .active(move |s| s.bg(press))
                 .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
-                .on_click(f);
+                .on_click(f)
+                .child(ripple::layer(pressed.clone(), c.on_surface, px(0.)));
+            el = ripple::track(el, pressed);
         }
         el
     }

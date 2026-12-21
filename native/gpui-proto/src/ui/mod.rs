@@ -11,13 +11,12 @@ pub mod icon_button;
 pub mod list_item;
 pub mod nav;
 pub mod progress;
+pub mod ripple;
 pub mod switch;
 pub mod text_field;
 pub mod tooltip;
 
-use gpui::{
-    App, BoxShadow, Entity, Hsla, InteractiveElement, MouseButton, Pixels, SharedString, Styled, Window, point, px,
-};
+use gpui::{BoxShadow, Hsla, Pixels, Styled, point, px};
 
 use crate::theme::{ColorRoles, state, tokens::TypeStyle};
 
@@ -88,25 +87,4 @@ pub fn elevation(c: &ColorRoles, level: u8) -> Vec<BoxShadow> {
 /// Linear interpolation of pixel values (springs drive a 0…1 phase).
 pub fn lerp_px(a: Pixels, b: Pixels, t: f32) -> Pixels {
     a + (b - a) * t
-}
-
-/// Whether the control `id` is held down, kept between frames (for press morphs).
-pub fn press_state(id: &SharedString, window: &mut Window, cx: &mut App) -> Entity<bool> {
-    window.use_keyed_state(SharedString::from(format!("{id}-press")), cx, |_, _| false)
-}
-
-/// Sets `state` while the left button is held on `el`.
-pub fn track_press<E: InteractiveElement>(el: E, state: Entity<bool>) -> E {
-    fn set(state: &Entity<bool>, v: bool, cx: &mut App) {
-        state.update(cx, |p, cx| {
-            if *p != v {
-                *p = v;
-                cx.notify();
-            }
-        });
-    }
-    let (a, b, c) = (state.clone(), state.clone(), state);
-    el.on_mouse_down(MouseButton::Left, move |_, _, cx| set(&a, true, cx))
-        .on_mouse_up(MouseButton::Left, move |_, _, cx| set(&b, false, cx))
-        .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set(&c, false, cx))
 }

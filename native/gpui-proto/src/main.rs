@@ -8,6 +8,8 @@ mod app_view;
 mod assets;
 mod layout;
 mod pages;
+mod panel;
+mod ripple_geom;
 mod text_edit;
 mod theme;
 mod ui;
@@ -32,6 +34,12 @@ fn main() {
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         ui::text_field::bind_keys(cx);
+
+        // started by the tray as its status panel (PROXYDOCK_PANEL="x y")
+        if panel::place::anchor().is_some() {
+            panel::open(cx);
+            return;
+        }
 
         // PROXYDOCK_PROTO_SIZE=WxH opens at that size (to try the size classes)
         let (w, h) = std::env::var("PROXYDOCK_PROTO_SIZE")

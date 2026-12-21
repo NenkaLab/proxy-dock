@@ -6,7 +6,7 @@ use gpui::{
     Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
 };
 
-use super::{Icon, StyledExt, focus_ring, lerp_px};
+use super::{Icon, StyledExt, focus_ring, lerp_px, ripple};
 use crate::{
     layout::NavKind,
     theme::{Theme, motion, typescale},
@@ -45,7 +45,7 @@ impl Navigation {
 }
 
 impl RenderOnce for Navigation {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let kind = self.kind;
         let n = self.items.len();
@@ -61,9 +61,11 @@ impl RenderOnce for Navigation {
             let indicator_id = SharedString::from(format!("nav-ind-{i}"));
             let phase = SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if sel { 1.0 } else { 0.0 }));
             let ind_bg = c.secondary_container;
+            let item_id = SharedString::from(format!("nav-{i}"));
+            let pressed = ripple::state(&item_id, window, cx);
 
             let mut el = div()
-                .id(SharedString::from(format!("nav-{i}")))
+                .id(item_id)
                 .role(Role::Tab)
                 .aria_label(item.label.clone())
                 .aria_selected(sel)
@@ -74,6 +76,7 @@ impl RenderOnce for Navigation {
                 .tab_stop(true)
                 .cursor_pointer()
                 .focus_visible(move |s| s.shadow(focus_ring(&c, behind)));
+            el = ripple::track(el, pressed.clone());
             if let Some(f) = self.on_select.clone() {
                 el = el.on_click(move |_, w, cx| f(&i, w, cx));
             }
@@ -101,7 +104,8 @@ impl RenderOnce for Navigation {
                                 .rounded_full()
                                 .group_hover(SharedString::from(format!("nav-g-{i}")), move |s| s.bg(hover)),
                         )
-                        .child(Icon::new(item.icon).color(fg));
+                        .child(Icon::new(item.icon).color(fg))
+                        .child(ripple::layer(pressed, c.on_surface, px(16.)));
                     el.flex()
                         .flex_col()
                         .items_center()
@@ -134,6 +138,7 @@ impl RenderOnce for Navigation {
                         phase,
                         |d, p| d.left(px(0.)).w(gpui::relative(p.0.clamp(0.0, 1.0))),
                     ))
+                    .child(ripple::layer(pressed, c.on_surface, px(28.)))
                     .child(Icon::new(item.icon).color(fg))
                     .child(
                         div()

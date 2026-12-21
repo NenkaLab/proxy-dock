@@ -6,7 +6,7 @@ use gpui::{
     SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
 };
 
-use super::{ClickHandler, Icon, StyledExt, elevation, focus_ring, press_state, state_colors, track_press};
+use super::{ClickHandler, Icon, StyledExt, elevation, focus_ring, ripple, state_colors};
 use crate::theme::{ColorRoles, Theme, motion, state, tokens::TypeStyle, typescale};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,8 +146,8 @@ impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let m = self.size.metrics();
-        let pressed = press_state(&self.id, window, cx);
-        let is_pressed = *pressed.read(cx) && !self.disabled;
+        let pressed = ripple::state(&self.id, window, cx);
+        let is_pressed = pressed.read(cx).held && !self.disabled;
 
         let (mut bg, mut fg, border) = colors(&c, self.style, self.selected);
         if self.disabled {
@@ -155,7 +155,7 @@ impl RenderOnce for Button {
             fg = c.on_surface.opacity(state::DISABLED_CONTENT);
         }
         let base = bg.unwrap_or(c.surface.opacity(0.0));
-        let (hover, press) = state_colors(base, fg);
+        let (hover, _) = state_colors(base, fg);
 
         // shape: round = half the height; a toggle swaps round ↔ square when selected
         let round = m.height / 2.0;
@@ -176,6 +176,7 @@ impl RenderOnce for Button {
             .role(Role::Button)
             .aria_label(self.label.clone())
             .flex()
+            .relative()
             .flex_none()
             .items_center()
             .justify_center()
@@ -195,12 +196,11 @@ impl RenderOnce for Button {
         if self.disabled {
             el = el.aria_description("사용 안 함");
         } else {
-            el = track_press(el, pressed)
+            el = ripple::track(el, pressed.clone())
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
-                .active(move |s| s.bg(press))
                 .focus_visible(move |s| s.shadow(focus_ring(&c, behind)));
             if let Some(f) = self.on_click {
                 el = el.on_click(f);
@@ -210,7 +210,7 @@ impl RenderOnce for Button {
         el.with_spring(
             SharedString::from(format!("{}-shape", self.id)),
             SpringAnimation::new(motion::SPATIAL_FAST).to(px(radius)),
-            |d, r: Pixels| d.rounded(r),
+            move |d, r: Pixels| d.rounded(r).child(ripple::layer(pressed, fg, r)),
         )
     }
 }

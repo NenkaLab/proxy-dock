@@ -47,6 +47,10 @@ const ICONS: &[(&str, &[u8])] = icons![
     "stop_circle",
     "text_fields",
     "help",
+    "arrow_downward",
+    "arrow_upward",
+    "key",
+    "open_in_new",
 ];
 
 pub struct Assets;

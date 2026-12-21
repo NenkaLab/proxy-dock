@@ -186,6 +186,13 @@ fn toggle_panel(x: i32, y: i32) {
         return;
     }
     let mut cmd = ui_command(core);
+    // (gpui-alpha: PROXYDOCK_PANEL_EXE names another panel program to try, such as the GPUI trial's exe; it
+    // speaks the same protocol)
+    if let Some(exe) = std::env::var_os("PROXYDOCK_PANEL_EXE") {
+        let mut alt = std::process::Command::new(exe);
+        alt.envs(cmd.get_envs().filter_map(|(k, v)| Some((k, v?))));
+        cmd = alt;
+    }
     cmd.env("PROXYDOCK_PANEL", format!("{x} {y}"));
     let Ok(mut child) = cmd.spawn() else { return };
     let pid = child.id();

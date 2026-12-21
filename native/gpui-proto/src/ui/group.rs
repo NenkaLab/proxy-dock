@@ -6,7 +6,7 @@ use gpui::{
     SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
 };
 
-use super::{Icon, StyledExt, focus_ring, lerp_px, state_colors};
+use super::{Icon, StyledExt, focus_ring, lerp_px, ripple, state_colors};
 use crate::theme::{Theme, motion, typescale};
 
 type SelectHandler = Box<dyn Fn(&usize, &mut Window, &mut App) + 'static>;
@@ -40,7 +40,7 @@ impl ButtonGroup {
 }
 
 impl RenderOnce for ButtonGroup {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let n = self.items.len();
         let on_select = self.on_select.map(std::rc::Rc::new);
@@ -50,12 +50,15 @@ impl RenderOnce for ButtonGroup {
                 let sel = i == self.selected;
                 let (bg, fg) =
                     if sel { (c.primary, c.on_primary) } else { (c.surface_container_highest, c.on_surface_variant) };
-                let (hover, press) = state_colors(bg, fg);
+                let (hover, _) = state_colors(bg, fg);
+                let item_id = SharedString::from(format!("{}-{i}", self.id));
+                let pressed = ripple::state(&item_id, window, cx);
                 let behind = c.surface;
                 let (first, last) = (i == 0, i + 1 == n);
                 let icon_only = self.icon_only && icon.is_some();
                 let mut el = div()
-                    .id(SharedString::from(format!("{}-{i}", self.id)))
+                    .id(item_id)
+                    .relative()
                     .role(Role::RadioButton)
                     .aria_label(label.clone())
                     .aria_toggled(if sel { Toggled::True } else { Toggled::False })
@@ -75,13 +78,13 @@ impl RenderOnce for ButtonGroup {
                     .tab_stop(true)
                     .cursor_pointer()
                     .hover(move |s| s.bg(hover))
-                    .active(move |s| s.bg(press))
                     .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
                     .when(sel && !icon_only, |d| d.child(Icon::new("check").size(px(18.)).color(fg)))
                     .when_some(icon.filter(|_| !sel || icon_only), |d, ic| {
                         d.child(Icon::new(ic).size(px(18.)).color(fg))
                     })
                     .when(!icon_only, |d| d.child(label));
+                el = ripple::track(el, pressed.clone());
                 if let Some(f) = on_select.clone() {
                     el = el.on_click(move |_, w, cx| f(&i, w, cx));
                 }
@@ -92,7 +95,12 @@ impl RenderOnce for ButtonGroup {
                     move |d, p| {
                         let r = lerp_px(inner, full, p.0);
                         let (l, rr) = (if first { full } else { r }, if last { full } else { r });
-                        d.rounded_tl(l).rounded_bl(l).rounded_tr(rr).rounded_br(rr)
+                        // (the ripple clips to the smaller corner: close enough at the outer ones)
+                        d.rounded_tl(l).rounded_bl(l).rounded_tr(rr).rounded_br(rr).child(ripple::layer(
+                            pressed,
+                            fg,
+                            l.min(rr),
+                        ))
                     },
                 )
             }),

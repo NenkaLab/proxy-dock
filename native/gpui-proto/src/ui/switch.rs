@@ -7,7 +7,7 @@ use gpui::{
 
 use gpui::{BoxShadow, Hsla, point};
 
-use super::{Icon, focus_ring, lerp_px, press_state, track_press};
+use super::{Icon, focus_ring, lerp_px, ripple};
 use crate::theme::{Theme, motion, state};
 
 type ToggleHandler = Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
@@ -39,8 +39,8 @@ impl Switch {
 impl RenderOnce for Switch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = *Theme::colors(cx);
-        let pressed = press_state(&self.id, window, cx);
-        let is_pressed = *pressed.read(cx) && !self.disabled;
+        let pressed = ripple::state(&self.id, window, cx);
+        let is_pressed = pressed.read(cx).held && !self.disabled;
         let on = self.on;
         let dim = |h: gpui::Hsla| if self.disabled { h.opacity(state::DISABLED_CONTENT) } else { h };
         let (track, handle, border) = if on {
@@ -92,7 +92,7 @@ impl RenderOnce for Switch {
         if self.disabled {
             el = el.aria_description("사용 안 함");
         } else {
-            el = track_press(el, pressed)
+            el = ripple::track(el, pressed)
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()

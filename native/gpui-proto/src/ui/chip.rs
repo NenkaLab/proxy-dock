@@ -5,7 +5,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
 };
 
-use super::{ClickHandler, Icon, StyledExt, focus_ring, state_colors};
+use super::{ClickHandler, Icon, StyledExt, focus_ring, ripple, state_colors};
 use crate::theme::{Theme, shape, typescale};
 
 #[derive(IntoElement)]
@@ -33,17 +33,19 @@ impl FilterChip {
 }
 
 impl RenderOnce for FilterChip {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let (bg, fg) = if self.selected {
             (c.secondary_container, c.on_secondary_container)
         } else {
             (c.surface.opacity(0.0), c.on_surface_variant)
         };
-        let (hover, press) = state_colors(bg, fg);
+        let (hover, _) = state_colors(bg, fg);
+        let pressed = ripple::state(&self.id, window, cx);
         let behind = c.surface;
         let mut el = div()
             .id(self.id)
+            .relative()
             .role(Role::CheckBox)
             .aria_label(self.label.clone())
             .aria_toggled(if self.selected { Toggled::True } else { Toggled::False })
@@ -63,11 +65,12 @@ impl RenderOnce for FilterChip {
             .tab_stop(true)
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
-            .active(move |s| s.bg(press))
             .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
             .when(self.selected, |d| d.child(Icon::new("check").size(px(18.)).color(fg)))
             .when_some(self.swatch, |d, s| d.child(div().size(px(18.)).rounded_full().bg(s)))
-            .child(self.label);
+            .child(self.label)
+            .child(ripple::layer(pressed.clone(), fg, shape::SMALL));
+        el = ripple::track(el, pressed);
         if let Some(f) = self.on_click {
             el = el.on_click(f);
         }

@@ -5,7 +5,7 @@ use gpui::{
     SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
 };
 
-use super::{ButtonSize, ClickHandler, Icon, focus_ring, press_state, state_colors, track_press};
+use super::{ButtonSize, ClickHandler, Icon, focus_ring, ripple, state_colors};
 use crate::theme::{Theme, motion, state};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,8 +74,8 @@ impl RenderOnce for IconButton {
             ButtonSize::Large => (96., 32., 16.),
             ButtonSize::ExtraLarge => (136., 40., 16.),
         };
-        let pressed = press_state(&self.id, window, cx);
-        let is_pressed = *pressed.read(cx) && !self.disabled;
+        let pressed = ripple::state(&self.id, window, cx);
+        let is_pressed = pressed.read(cx).held && !self.disabled;
         let on = self.selected != Some(false);
         let sel = self.selected == Some(true);
         let (bg, mut fg, border) = match self.style {
@@ -91,7 +91,7 @@ impl RenderOnce for IconButton {
             fg = c.on_surface.opacity(state::DISABLED_CONTENT);
         }
         let base = bg.unwrap_or(c.surface.opacity(0.0));
-        let (hover, press) = state_colors(base, fg);
+        let (hover, _) = state_colors(base, fg);
         // round, and square-ish when selected (Expressive toggle) or pressed
         let radius = if is_pressed {
             pressed_r
@@ -107,6 +107,7 @@ impl RenderOnce for IconButton {
             .id(self.id.clone())
             .role(Role::Button)
             .aria_label(self.label.clone())
+            .relative()
             .size(px(box_size))
             .flex()
             .flex_none()
@@ -121,12 +122,11 @@ impl RenderOnce for IconButton {
         if self.disabled {
             el = el.aria_description("사용 안 함");
         } else {
-            el = track_press(el, pressed)
+            el = ripple::track(el, pressed.clone())
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
-                .active(move |s| s.bg(press))
                 .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
                 .tooltip(move |_, cx| super::tooltip::Tooltip::view(label.clone(), cx));
             if let Some(f) = self.on_click {
@@ -136,7 +136,7 @@ impl RenderOnce for IconButton {
         el.with_spring(
             SharedString::from(format!("{}-shape", self.id)),
             SpringAnimation::new(motion::SPATIAL_FAST).to(px(radius)),
-            |d, r: Pixels| d.rounded(r),
+            move |d, r: Pixels| d.rounded(r).child(ripple::layer(pressed, fg, r)),
         )
     }
 }
