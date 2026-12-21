@@ -1,0 +1,67 @@
+//! Assets compiled into the exe: the Material Symbols Rounded icons the app already ships
+//! (`native/app/ui/icons`, Apache-2.0). Loaded as `icons/<name>.svg`.
+
+use std::borrow::Cow;
+
+use gpui::{AssetSource, SharedString};
+
+macro_rules! icons {
+    ($($name:literal),* $(,)?) => {
+        &[$(($name, include_bytes!(concat!("../../app/ui/icons/", $name, ".svg")))),*]
+    };
+}
+
+const ICONS: &[(&str, &[u8])] = icons![
+    "home",
+    "tune",
+    "monitoring",
+    "palette",
+    "settings",
+    "power_settings_new",
+    "speed",
+    "network_check",
+    "add",
+    "check",
+    "close",
+    "remove",
+    "more_vert",
+    "dns",
+    "shield",
+    "bolt",
+    "play_arrow",
+    "pause",
+    "sync",
+    "info",
+    "warning",
+    "memory",
+    "receipt_long",
+    "edit",
+    "delete",
+    "save",
+    "lock",
+    "push_pin",
+    "opacity",
+    "alt_route",
+    "devices",
+    "swap_vert",
+    "stop_circle",
+    "text_fields",
+    "help",
+];
+
+pub struct Assets;
+
+impl AssetSource for Assets {
+    fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
+        let name = path.strip_prefix("icons/").and_then(|p| p.strip_suffix(".svg"));
+        Ok(name.and_then(|n| ICONS.iter().find(|(k, _)| *k == n)).map(|(_, b)| Cow::Borrowed(*b)))
+    }
+
+    fn list(&self, path: &str) -> anyhow::Result<Vec<SharedString>> {
+        Ok(if path.trim_end_matches('/') == "icons" {
+            ICONS.iter().map(|(n, _)| format!("icons/{n}.svg").into()).collect()
+        } else {
+            Vec::new()
+        })
+    }
+}

@@ -1,0 +1,56 @@
+//! ProxyDock GPUI trial. See Cargo.toml for what it tries.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// the design tokens and component options are a full set; the trial pages do not use all of them yet
+#![allow(dead_code)]
+
+mod app_view;
+mod assets;
+mod layout;
+mod pages;
+mod text_edit;
+mod theme;
+mod ui;
+mod work;
+
+use gpui::{
+    App, AppContext, Bounds, KeyBinding, TaskExt as _, TitlebarOptions, WindowBounds, WindowOptions, actions, px, size,
+};
+use gpui_platform::application;
+
+actions!(proxydock, [FocusNext, FocusPrev, Quit]);
+
+fn main() {
+    work::metrics::mark_start();
+    application().with_assets(assets::Assets).run(|cx: &mut App| {
+        let theme = theme::Theme::build(theme::ThemeSettings::default(), cx.window_appearance());
+        cx.set_global(theme);
+        cx.bind_keys([
+            KeyBinding::new("tab", FocusNext, None),
+            KeyBinding::new("shift-tab", FocusPrev, None),
+            KeyBinding::new("ctrl-q", Quit, None),
+        ]);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        ui::text_field::bind_keys(cx);
+
+        // PROXYDOCK_PROTO_SIZE=WxH opens at that size (to try the size classes)
+        let (w, h) = std::env::var("PROXYDOCK_PROTO_SIZE")
+            .ok()
+            .and_then(|s| s.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))))
+            .unwrap_or((1100.0, 760.0));
+        let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(TitlebarOptions {
+                title: Some("ProxyDock GPUI".into()),
+                appears_transparent: true,
+                traffic_light_position: None,
+            }),
+            window_min_size: Some(size(px(360.), px(480.))),
+            ..Default::default()
+        };
+        cx.open_window(options, |window, cx| cx.new(|cx| app_view::AppView::new(window, cx))).detach_and_log_err(cx);
+        cx.on_window_closed(|cx, _| cx.quit()).detach();
+        cx.activate(true);
+    });
+}

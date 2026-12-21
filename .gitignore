@@ -43,4 +43,5 @@ desktop.ini
 # Rust port (native/) build output
 native/target/
 native/bypass-guest/target/
+native/gpui-proto/target/
 proto/*/target/

@@ -1,0 +1,216 @@
+//! M3 Expressive common button: five sizes, round or square, toggle (selected) buttons, and the shape morph on
+//! press (the corners spring tighter while pressed and back on release).
+
+use gpui::{
+    AnimationExt as _, App, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role,
+    SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
+};
+
+use super::{ClickHandler, Icon, StyledExt, elevation, focus_ring, press_state, state_colors, track_press};
+use crate::theme::{ColorRoles, Theme, motion, state, tokens::TypeStyle, typescale};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonStyle {
+    Filled,
+    Tonal,
+    Elevated,
+    Outlined,
+    Text,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonSize {
+    ExtraSmall,
+    Small,
+    Medium,
+    Large,
+    ExtraLarge,
+}
+
+struct Metrics {
+    height: f32,
+    pad: f32,
+    icon: f32,
+    gap: f32,
+    text: TypeStyle,
+    square: f32,
+    pressed: f32,
+}
+
+impl ButtonSize {
+    fn metrics(self) -> Metrics {
+        use typescale::*;
+        match self {
+            Self::ExtraSmall => {
+                Metrics { height: 32., pad: 12., icon: 20., gap: 4., text: LABEL_LARGE, square: 12., pressed: 8. }
+            }
+            Self::Small => {
+                Metrics { height: 40., pad: 16., icon: 20., gap: 8., text: LABEL_LARGE, square: 12., pressed: 8. }
+            }
+            Self::Medium => {
+                Metrics { height: 56., pad: 24., icon: 24., gap: 8., text: TITLE_MEDIUM, square: 16., pressed: 12. }
+            }
+            Self::Large => {
+                Metrics { height: 96., pad: 48., icon: 32., gap: 12., text: HEADLINE_SMALL, square: 28., pressed: 16. }
+            }
+            Self::ExtraLarge => {
+                Metrics { height: 136., pad: 64., icon: 40., gap: 16., text: HEADLINE_LARGE, square: 28., pressed: 16. }
+            }
+        }
+    }
+}
+
+#[derive(IntoElement)]
+pub struct Button {
+    id: SharedString,
+    label: SharedString,
+    icon: Option<&'static str>,
+    style: ButtonStyle,
+    size: ButtonSize,
+    square: bool,
+    selected: Option<bool>,
+    disabled: bool,
+    icon_only: bool,
+    on_click: Option<ClickHandler>,
+}
+
+impl Button {
+    pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            icon: None,
+            style: ButtonStyle::Filled,
+            size: ButtonSize::Small,
+            square: false,
+            selected: None,
+            disabled: false,
+            icon_only: false,
+            on_click: None,
+        }
+    }
+
+    pub fn icon(mut self, icon: &'static str) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+    pub fn style(mut self, style: ButtonStyle) -> Self {
+        self.style = style;
+        self
+    }
+    pub fn size(mut self, size: ButtonSize) -> Self {
+        self.size = size;
+        self
+    }
+    pub fn square(mut self, square: bool) -> Self {
+        self.square = square;
+        self
+    }
+    /// Makes it a toggle button: selected ones turn square (round ones) or round (square ones) and filled.
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = Some(selected);
+        self
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+    /// Shows only the icon (the label stays as the accessible name), for narrow layouts.
+    pub fn icon_only(mut self, icon_only: bool) -> Self {
+        self.icon_only = icon_only;
+        self
+    }
+    pub fn on_click(mut self, f: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Box::new(f));
+        self
+    }
+}
+
+/// (container, content, border) of a style, given the toggle state.
+fn colors(c: &ColorRoles, style: ButtonStyle, selected: Option<bool>) -> (Option<Hsla>, Hsla, Option<Hsla>) {
+    let off = selected == Some(false);
+    match style {
+        ButtonStyle::Filled if off => (Some(c.surface_container), c.on_surface_variant, None),
+        ButtonStyle::Filled => (Some(c.primary), c.on_primary, None),
+        ButtonStyle::Tonal if selected == Some(true) => (Some(c.secondary), c.on_secondary, None),
+        ButtonStyle::Tonal => (Some(c.secondary_container), c.on_secondary_container, None),
+        ButtonStyle::Elevated if selected == Some(true) => (Some(c.primary), c.on_primary, None),
+        ButtonStyle::Elevated => (Some(c.surface_container_low), c.primary, None),
+        ButtonStyle::Outlined if selected == Some(true) => (Some(c.inverse_surface), c.inverse_on_surface, None),
+        ButtonStyle::Outlined => (None, c.on_surface_variant, Some(c.outline_variant)),
+        ButtonStyle::Text => (None, c.primary, None),
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = *Theme::colors(cx);
+        let m = self.size.metrics();
+        let pressed = press_state(&self.id, window, cx);
+        let is_pressed = *pressed.read(cx) && !self.disabled;
+
+        let (mut bg, mut fg, border) = colors(&c, self.style, self.selected);
+        if self.disabled {
+            bg = bg.map(|_| c.on_surface.opacity(state::DISABLED_CONTAINER));
+            fg = c.on_surface.opacity(state::DISABLED_CONTENT);
+        }
+        let base = bg.unwrap_or(c.surface.opacity(0.0));
+        let (hover, press) = state_colors(base, fg);
+
+        // shape: round = half the height; a toggle swaps round ↔ square when selected
+        let round = m.height / 2.0;
+        let square = if self.selected == Some(true) { !self.square } else { self.square };
+        let radius = if is_pressed {
+            m.pressed
+        } else if square {
+            m.square
+        } else {
+            round
+        };
+
+        let id: ElementId = self.id.clone().into();
+        let icon_only = self.icon_only && self.icon.is_some();
+        let behind = c.surface;
+        let mut el = div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(self.label.clone())
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .gap(px(m.gap))
+            .h(px(m.height))
+            .when(icon_only, |d| d.w(px(m.height)))
+            .when(!icon_only, |d| d.px(px(m.pad)))
+            .text_color(fg)
+            .type_style(m.text)
+            .when_some(bg, |d, bg| d.bg(bg))
+            .when_some(border, |d, b| d.border_1().border_color(b))
+            .when(self.style == ButtonStyle::Elevated && !self.disabled, |d| d.shadow(elevation(&c, 1)))
+            .when_some(self.selected, |d, s| d.aria_toggled(if s { Toggled::True } else { Toggled::False }))
+            .when_some(self.icon, |d, icon| d.child(Icon::new(icon).size(px(m.icon)).color(fg)))
+            .when(!icon_only, |d| d.child(self.label.clone()));
+
+        if self.disabled {
+            el = el.aria_description("사용 안 함");
+        } else {
+            el = track_press(el, pressed)
+                .focusable()
+                .tab_stop(true)
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .active(move |s| s.bg(press))
+                .focus_visible(move |s| s.shadow(focus_ring(&c, behind)));
+            if let Some(f) = self.on_click {
+                el = el.on_click(f);
+            }
+        }
+
+        el.with_spring(
+            SharedString::from(format!("{}-shape", self.id)),
+            SpringAnimation::new(motion::SPATIAL_FAST).to(px(radius)),
+            |d, r: Pixels| d.rounded(r),
+        )
+    }
+}

@@ -1,0 +1,37 @@
+# ProxyDock GPUI trial (gpui-alpha branch): a small app that tries what the GPUI window needs before the real
+# move from Slint - Material 3 Expressive theme from a seed (dynamic colour), a responsive layout (window size
+# classes), our own M3 components with spring motion, Korean IME text input, screen reader roles, background
+# work on other threads feeding the UI, and the cost (start-up time, memory).
+# Its own workspace: the main one (core + app) and its CI are untouched until the trial is accepted.
+[package]
+name = "proxydock-gpui-proto"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+gpui = "0.3"
+gpui_platform = "0.3"
+# Google's material-color-utilities (HCT, tonal palettes, dynamic schemes incl. the 2025 Expressive spec)
+material-colors = "0.5"
+unicode-segmentation = "1"
+anyhow = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_System_Registry", "Win32_System_ProcessStatus", "Win32_System_Threading",
+] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

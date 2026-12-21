@@ -1,0 +1,142 @@
+//! M3 Expressive icon button: standard, filled, tonal and outlined, five sizes, optional toggle, press morph.
+
+use gpui::{
+    AnimationExt as _, App, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString,
+    SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
+};
+
+use super::{ButtonSize, ClickHandler, Icon, focus_ring, press_state, state_colors, track_press};
+use crate::theme::{Theme, motion, state};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IconButtonStyle {
+    Standard,
+    Filled,
+    Tonal,
+    Outlined,
+}
+
+#[derive(IntoElement)]
+pub struct IconButton {
+    id: SharedString,
+    icon: &'static str,
+    label: SharedString,
+    style: IconButtonStyle,
+    size: ButtonSize,
+    selected: Option<bool>,
+    disabled: bool,
+    on_click: Option<ClickHandler>,
+}
+
+impl IconButton {
+    /// `label` is the accessible name and tooltip text.
+    pub fn new(id: impl Into<SharedString>, icon: &'static str, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            icon,
+            label: label.into(),
+            style: IconButtonStyle::Standard,
+            size: ButtonSize::Small,
+            selected: None,
+            disabled: false,
+            on_click: None,
+        }
+    }
+    pub fn style(mut self, style: IconButtonStyle) -> Self {
+        self.style = style;
+        self
+    }
+    pub fn size(mut self, size: ButtonSize) -> Self {
+        self.size = size;
+        self
+    }
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = Some(selected);
+        self
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+    pub fn on_click(mut self, f: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Box::new(f));
+        self
+    }
+}
+
+impl RenderOnce for IconButton {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = *Theme::colors(cx);
+        let (box_size, icon, pressed_r) = match self.size {
+            ButtonSize::ExtraSmall => (32., 20., 8.),
+            ButtonSize::Small => (40., 24., 8.),
+            ButtonSize::Medium => (56., 24., 12.),
+            ButtonSize::Large => (96., 32., 16.),
+            ButtonSize::ExtraLarge => (136., 40., 16.),
+        };
+        let pressed = press_state(&self.id, window, cx);
+        let is_pressed = *pressed.read(cx) && !self.disabled;
+        let on = self.selected != Some(false);
+        let sel = self.selected == Some(true);
+        let (bg, mut fg, border) = match self.style {
+            IconButtonStyle::Standard => (None, if sel { c.primary } else { c.on_surface_variant }, None),
+            IconButtonStyle::Filled if on => (Some(c.primary), c.on_primary, None),
+            IconButtonStyle::Filled => (Some(c.surface_container), c.on_surface_variant, None),
+            IconButtonStyle::Tonal if sel => (Some(c.secondary), c.on_secondary, None),
+            IconButtonStyle::Tonal => (Some(c.secondary_container), c.on_secondary_container, None),
+            IconButtonStyle::Outlined if sel => (Some(c.inverse_surface), c.inverse_on_surface, None),
+            IconButtonStyle::Outlined => (None, c.on_surface_variant, Some(c.outline_variant)),
+        };
+        if self.disabled {
+            fg = c.on_surface.opacity(state::DISABLED_CONTENT);
+        }
+        let base = bg.unwrap_or(c.surface.opacity(0.0));
+        let (hover, press) = state_colors(base, fg);
+        // round, and square-ish when selected (Expressive toggle) or pressed
+        let radius = if is_pressed {
+            pressed_r
+        } else if sel {
+            pressed_r + 4.0
+        } else {
+            box_size / 2.0
+        };
+        let behind = c.surface;
+        let label = self.label.clone();
+
+        let mut el = div()
+            .id(self.id.clone())
+            .role(Role::Button)
+            .aria_label(self.label.clone())
+            .size(px(box_size))
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .when_some(bg, |d, bg| {
+                d.bg(if self.disabled { c.on_surface.opacity(state::DISABLED_CONTAINER) } else { bg })
+            })
+            .when_some(border, |d, b| d.border_1().border_color(b))
+            .when_some(self.selected, |d, s| d.aria_toggled(if s { Toggled::True } else { Toggled::False }))
+            .child(Icon::new(self.icon).size(px(icon)).color(fg));
+        if self.disabled {
+            el = el.aria_description("사용 안 함");
+        } else {
+            el = track_press(el, pressed)
+                .focusable()
+                .tab_stop(true)
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .active(move |s| s.bg(press))
+                .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
+                .tooltip(move |_, cx| super::tooltip::Tooltip::view(label.clone(), cx));
+            if let Some(f) = self.on_click {
+                el = el.on_click(f);
+            }
+        }
+        el.with_spring(
+            SharedString::from(format!("{}-shape", self.id)),
+            SpringAnimation::new(motion::SPATIAL_FAST).to(px(radius)),
+            |d, r: Pixels| d.rounded(r),
+        )
+    }
+}
