@@ -1,0 +1,38 @@
+{
+  "pc": {"pos": [-420, 40], "inbound": "mixed"},
+  "inbounds": [
+    {"id": "mixed", "name": "혼합 프록시", "inbound": {"type": "mixed", "host": "127.0.0.1", "port": 7890},
+     "target": "if1", "color": "#4f8ef7", "pos": [0, 0]},
+    {"id": "lan", "name": "공유 (LAN)", "inbound": {"type": "socks5", "host": "0.0.0.0", "port": 1080},
+     "target": "router1", "color": "#e5534b", "pos": [0, 300]}
+  ],
+  "routers": [
+    {"id": "if1", "name": "회사 망?", "style": "if",
+     "rules": [{"id": "r1", "name": "회사", "match": {"geoip": ["jp"]}, "target": "L1"}],
+     "default": "router1", "pos": [380, -20]},
+    {"id": "router1", "name": "라우터",
+     "rules": [
+       {"id": "k1", "name": "한국", "match": {"geoip": ["kr"]}, "target": "direct"},
+       {"id": "k2", "name": "사설망", "match": {"geoip": ["private"]}, "target": "direct"},
+       {"id": "k3", "name": "광고", "match": {"geoip": ["cn"]}, "target": "block"}
+     ],
+     "default": "group1", "pos": [760, 220]}
+  ],
+  "outbounds": [
+    {"id": "direct", "name": "직접 연결", "outbound": {"type": "direct"}, "pos": [1180, 20]},
+    {"id": "block", "name": "차단", "outbound": {"type": "block"}, "pos": [1180, 200]},
+    {"id": "group1", "name": "일본 묶음", "outbound": {"type": "group"}, "members": ["tokyo", "osaka"],
+     "color": "#2ecc71", "pos": [1180, 380]},
+    {"id": "tokyo", "name": "도쿄", "outbound": {"type": "vless", "host": "tokyo.example", "port": 443},
+     "via": "hop", "pos": [1940, 160]},
+    {"id": "osaka", "name": "오사카",
+     "outbound": {"type": "shadowsocks", "host": "osaka.example", "port": 8388, "ss_password": "sample"},
+     "pos": [1560, 520]},
+    {"id": "hop", "name": "중계 서버", "outbound": {"type": "http", "host": "hop.example", "port": 3128},
+     "pos": [2320, 160]}
+  ],
+  "relays": [
+    {"id": "rl", "name": "중계 통로", "inputs": [{"id": "L1", "out": "O1"}], "outputs": [{"id": "O1", "target": "tokyo"}],
+     "pos": [1180, -200]}
+  ]
+}

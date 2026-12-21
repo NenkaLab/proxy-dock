@@ -1,0 +1,182 @@
+//! The user's own canvas: the settings' block graph as the core builds it for the Slint window
+//! (`proxydock_core::canvas::build`), turned into this board. Reading the file is `load`; the turning is pure.
+
+use std::collections::HashMap;
+
+use proxydock_core::canvas::View;
+use serde_json::Value;
+
+use super::board::{Board, Kind, Status, Tone};
+
+/// "#rrggbb" -> 0xRRGGBB ("" or anything else: None)
+pub fn hex(s: &str) -> Option<u32> {
+    let h = s.strip_prefix('#')?;
+    (h.len() == 6).then(|| u32::from_str_radix(h, 16).ok()).flatten()
+}
+
+fn kind(k: i32) -> Kind {
+    match k {
+        0 => Kind::Inbound,
+        1 => Kind::Router,
+        3 => Kind::Pass,
+        4 => Kind::Pc,
+        _ => Kind::Outbound,
+    }
+}
+
+fn tone(t: i32) -> Tone {
+    match t {
+        1 => Tone::Warn,
+        2 => Tone::Muted,
+        3 => Tone::Via,
+        4 => Tone::On,
+        _ => Tone::Normal,
+    }
+}
+
+/// `n` lane names from `labels` (a lane without one is numbered, as the Slint canvas does for pass-throughs)
+fn lanes(n: usize, labels: &[String]) -> Vec<String> {
+    (0..n).map(|i| labels.get(i).cloned().unwrap_or_default()).collect()
+}
+
+/// The core's canvas view as a board: every block with its lanes, colour and info lines, every link.
+pub fn board(v: &View) -> Board {
+    let mut b = Board::default();
+    let mut ids: HashMap<&str, u32> = HashMap::new();
+    for n in &v.nodes {
+        let ins = lanes(n.ins, &n.in_labels);
+        let outs = lanes(n.outs, &n.out_labels);
+        let ins: Vec<&str> = ins.iter().map(String::as_str).collect();
+        let outs: Vec<&str> = outs.iter().map(String::as_str).collect();
+        let id = b.add(kind(n.kind), &n.title, &n.detail, (n.x as f32, n.y as f32), &ins, &outs);
+        let node = b.nodes.last_mut().expect("just added");
+        node.key = n.key.clone();
+        node.status = Status::Unknown;
+        node.color = hex(&n.swatch).or_else(|| hex(&n.color));
+        node.lines = n.lines.iter().map(|(t, k)| (t.clone(), tone(*k))).collect();
+        // a group's members all leave from its one output
+        node.fan_out = v.links.iter().filter(|l| l.from == n.key).count() > 1
+            && v.links.iter().filter(|l| l.from == n.key).all(|l| l.out == 0);
+        ids.insert(&n.key, id);
+    }
+    for l in &v.links {
+        let (Some(&from), Some(&to)) = (ids.get(l.from.as_str()), ids.get(l.to.as_str())) else { continue };
+        if let Some(id) = b.connect((from, l.out), (to, l.inp)) {
+            let link = b.links.iter_mut().find(|k| k.id == id).expect("just linked");
+            link.color = hex(&l.color);
+            link.mixed = l.mixed;
+        }
+    }
+    b
+}
+
+/// Reads the settings (PROXYDOCK_PROTO_GRAPH names another file) and builds its canvas, in the settings'
+/// language. Slow work (file, decryption, compile): call it off the UI thread.
+pub fn load() -> Result<Board, String> {
+    use proxydock_core::config::{self, LoadError};
+    let path = std::env::var_os("PROXYDOCK_PROTO_GRAPH")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(proxydock_core::paths::config_path);
+    let loaded = config::load_from(&path).map_err(|e| match e {
+        LoadError::Missing => format!("설정 파일이 없습니다 ({})", path.display()),
+        LoadError::Locked => "설정이 앱 잠금으로 잠겨 있습니다".into(),
+        LoadError::Unreadable(m) => format!("설정을 읽지 못했습니다: {m}"),
+        LoadError::OldFormat => "예전 형식의 설정입니다".into(),
+    })?;
+    proxydock_core::i18n::apply(&Value::Object(loaded.global.clone()));
+    Ok(from_graph(&loaded.graph))
+}
+
+/// A made-up graph like a real one (cards, an IF, a router, a group, a pass-through, the PC), built the way
+/// the user's is, with some traffic on it.
+pub fn sample() -> Board {
+    // (in this app's language: the user's settings, which would say theirs, could not be read)
+    proxydock_core::i18n::apply(&serde_json::json!({"language": "ko"}));
+    let raw: Value = serde_json::from_str(include_str!("../../examples/sample-graph.json")).expect("sample graph");
+    let mut b = from_graph(&proxydock_core::graph::validate(&raw));
+    for (i, l) in b.links.iter_mut().enumerate() {
+        l.rate = [180_000.0, 0.0, 900_000.0, 40_000.0, 2_400_000.0][i % 5];
+    }
+    b
+}
+
+/// The canvas of a validated graph, with a card's detail line and whether its traffic reaches a way out (as
+/// the controller's `rebuild`).
+pub fn from_graph(g: &serde_json::Map<String, Value>) -> Board {
+    let proxies = proxydock_core::graph::compile(g);
+    let id = |p: &serde_json::Map<String, Value>| p["id"].as_str().unwrap_or("").to_string();
+    let summaries: HashMap<String, String> =
+        proxies.iter().map(|p| (id(p), proxydock_core::manager::summary(&Value::Object(p.clone())))).collect();
+    let unlinked: std::collections::HashSet<String> =
+        proxies.iter().filter(|p| p["unlinked"] == Value::Bool(true)).map(id).collect();
+    let v = proxydock_core::canvas::build(g, &|id| summaries.get(id).cloned().unwrap_or_default(), &|id| {
+        unlinked.contains(id)
+    });
+    board(&v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn view() -> View {
+        let g = proxydock_core::graph::validate(&json!({
+            "inbounds": [{"id": "in1", "name": "card", "inbound": {"type": "socks5", "port": 1080}, "target": "r", "color": "#e5534b"}],
+            "outbounds": [
+                {"id": "d", "name": "Direct", "outbound": {"type": "direct"}},
+                {"id": "s", "name": "SS", "outbound": {"type": "shadowsocks", "host": "h", "port": 8388, "ss_password": "x"}},
+                {"id": "g", "name": "Group", "outbound": {"type": "group"}, "members": ["d", "s"]},
+            ],
+            "routers": [{"id": "r", "name": "R", "rules": [{"id": "x1", "name": "kr", "match": {"geoip": ["kr"]}, "target": "d"}], "default": "g"}],
+        }));
+        proxydock_core::canvas::build(&g, &|_| "SOCKS5".into(), &|_| false)
+    }
+
+    fn by_id(b: &Board, id: u32) -> String {
+        b.node(id).unwrap().key.clone()
+    }
+
+    #[test]
+    fn the_sample_builds_every_block_and_link() {
+        let b = sample();
+        // PC, 2 cards, 2 routers, 6 ways out, 1 pass-through
+        assert_eq!(b.nodes.len(), 12);
+        let by = |k: &str| b.nodes.iter().find(|n| n.key == k).unwrap();
+        assert_eq!(by("pc").kind, Kind::Pc);
+        assert_eq!(by("rl").kind, Kind::Pass);
+        assert_eq!(by("router1").outs.len(), 4);
+        assert!(by("group1").fan_out);
+        // PC→card, 2 cards, IF 2 (its rule into the pass-through), router 4, group 2, the lane on to Tokyo, Tokyo via the hop
+        let names: Vec<String> =
+            b.links.iter().map(|l| format!("{}:{}->{}", by_id(&b, l.from.0), l.from.1, by_id(&b, l.to.0))).collect();
+        assert_eq!(b.links.len(), 13, "{names:?}");
+        assert!(b.links.iter().any(|l| l.mixed), "the router gets two colours");
+    }
+
+    #[test]
+    fn hex_colours() {
+        assert_eq!(hex("#e5534b"), Some(0xe5534b));
+        assert_eq!(hex(""), None);
+        assert_eq!(hex("#fff"), None);
+        assert_eq!(hex("e5534b"), None);
+    }
+
+    #[test]
+    fn the_graph_becomes_blocks_and_links() {
+        let v = view();
+        let b = board(&v);
+        assert_eq!(b.nodes.len(), v.nodes.len());
+        assert_eq!(b.links.len(), v.links.len(), "every link lands (a group's two members included)");
+        let by = |k: &str| b.nodes.iter().find(|n| n.key == k).unwrap();
+        assert_eq!(by("in1").kind, Kind::Inbound);
+        assert_eq!(by("r").kind, Kind::Router);
+        assert_eq!(by("r").outs.len(), 2);
+        assert_eq!(by("in1").color, Some(0xe5534b));
+        assert!(by("g").fan_out);
+        assert!(!by("r").fan_out);
+        // the card's colour runs on along its link
+        let card_link = b.links.iter().find(|l| l.from.0 == by("in1").id).unwrap();
+        assert_eq!(card_link.color, Some(0xe5534b));
+    }
+}

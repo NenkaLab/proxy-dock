@@ -5,6 +5,7 @@
 pub mod acme;
 pub mod archive;
 pub mod bypass;
+pub mod canvas;
 pub mod certinfo;
 pub mod checks;
 pub mod clash;

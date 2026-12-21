@@ -50,6 +50,8 @@ const ICONS: &[(&str, &[u8])] = icons![
     "chevron_right",
     "content_copy",
     "account_tree",
+    "swap_horiz",
+    "description",
     "login",
     "logout",
     "unfold_more",

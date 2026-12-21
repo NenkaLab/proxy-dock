@@ -4,7 +4,7 @@
 //! blocks are painted as plain boxes instead. Only what is on screen is built. Pointer input goes to the board
 //! as screen points; the board decides what was hit.
 
-use std::time::Instant;
+use std::{collections::HashMap, time::Instant};
 
 use gpui::{
     App, AppContext, BorderStyle, Bounds, BoxShadow, Context, CursorStyle, DispatchPhase, Entity, FocusHandle, Hitbox,
@@ -16,10 +16,14 @@ use gpui::{
 use crate::{
     canvas::{
         self,
-        board::{self, Board, Gesture, Hit, Kind, Mods, Node, Side, Status},
+        board::{self, Board, Gesture, Hit, Kind, Mods, Node, Side, Status, Tone},
         geom::{Bezier, P, Rect, View},
     },
-    theme::{ColorRoles, Theme, TypeStyle, shape, typescale},
+    theme::{
+        ColorRoles, Theme, TypeStyle,
+        color::{self, Custom},
+        shape, typescale,
+    },
     ui::{
         IconButton, StyledExt, elevation,
         icon::Icon,
@@ -60,6 +64,17 @@ const GRID: f32 = 24.0;
 const NEAR: f32 = 0.5;
 const FAR: f32 = 0.3;
 
+/// Which board is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Source {
+    /// the user's settings
+    Mine,
+    /// a small made-up board
+    Demo,
+    /// 960 blocks, to measure
+    Big,
+}
+
 pub struct CanvasPage {
     board: Board,
     view: View,
@@ -70,7 +85,11 @@ pub struct CanvasPage {
     /// the open right-click menu, where it was opened (window coordinates)
     menu: Option<(Entity<ContextMenu>, gpui::Point<Pixels>, Subscription)>,
     traffic: bool,
-    big: bool,
+    source: Source,
+    /// the user's board as last read (None: not read yet, or it could not be)
+    mine: Option<Board>,
+    /// why the user's board is not shown, or that it is being read
+    note: Option<String>,
     fitted: bool,
     started: Instant,
     // measuring
@@ -86,15 +105,17 @@ pub struct CanvasPage {
 
 impl CanvasPage {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        Self {
-            board: canvas::demo(),
+        let mut page = Self {
+            board: Board::default(),
             view: View::default(),
             bounds: None,
             hover: Hit::Empty,
             focus: cx.focus_handle(),
             menu: None,
             traffic: true,
-            big: false,
+            source: Source::Mine,
+            mine: None,
+            note: None,
             fitted: false,
             started: Instant::now(),
             render_ms: 0.0,
@@ -105,7 +126,49 @@ impl CanvasPage {
             fps: 0,
             fps_since: Instant::now(),
             shown: 0,
-        }
+        };
+        page.read_mine(cx);
+        page
+    }
+
+    /// Reads the user's settings on the background pool and shows them when they come (if still asked for).
+    fn read_mine(&mut self, cx: &mut Context<Self>) {
+        self.note = Some("설정을 읽는 중…".into());
+        let job = cx.background_spawn(async { canvas::real::load() });
+        cx.spawn(async move |this, cx| {
+            let result = job.await;
+            this.update(cx, |p, cx| {
+                match result {
+                    Ok(b) => {
+                        p.note = None;
+                        p.mine = Some(b);
+                    }
+                    Err(e) => {
+                        p.note = Some(e);
+                        p.mine = None;
+                    }
+                }
+                if p.source == Source::Mine {
+                    p.show(Source::Mine);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Shows a board (the user's falls back to the made-up one when it could not be read).
+    fn show(&mut self, source: Source) {
+        self.source = source;
+        self.board = match source {
+            Source::Mine => self.mine.clone().unwrap_or_else(canvas::real::sample),
+            Source::Demo => canvas::real::sample(),
+            Source::Big => canvas::stress(160),
+        };
+        self.menu = None;
+        self.hover = Hit::Empty;
+        self.fitted = false;
     }
 
     fn size(&self) -> P {
@@ -126,12 +189,6 @@ impl CanvasPage {
     fn zoom_by(&mut self, factor: f32) {
         let (w, h) = self.size();
         self.view.zoom_at(factor, (w / 2.0, h / 2.0));
-    }
-
-    fn toggle_big(&mut self) {
-        self.big = !self.big;
-        self.board = if self.big { canvas::stress(160) } else { canvas::demo() };
-        self.fit();
     }
 
     fn add_block(&mut self) {
@@ -326,12 +383,28 @@ fn scaled(t: TypeStyle, z: f32) -> TypeStyle {
     TypeStyle { size: t.size * z, line_height: t.line_height * z, weight: t.weight }
 }
 
-/// a kind's icon and container / content colours
-fn kind_style(kind: Kind, c: &ColorRoles) -> (&'static str, Hsla, Hsla) {
-    match kind {
+/// a block's icon and container / content colours: its kind's, in its own colour when it has one
+fn kind_style(n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> (&'static str, Hsla, Hsla) {
+    let (icon, container, on) = match n.kind {
         Kind::Inbound => ("login", c.primary_container, c.on_primary_container),
         Kind::Router => ("alt_route", c.tertiary_container, c.on_tertiary_container),
         Kind::Outbound => ("dns", c.secondary_container, c.on_secondary_container),
+        Kind::Pass => ("swap_horiz", c.surface_container_highest, c.on_surface_variant),
+        Kind::Pc => ("devices", c.primary_container, c.on_primary_container),
+    };
+    match n.color.and_then(|k| tints.get(&k)) {
+        Some(t) => (icon, t.container, t.on_container),
+        None => (icon, container, on),
+    }
+}
+
+fn tone_color(t: Tone, c: &ColorRoles) -> Hsla {
+    match t {
+        Tone::Normal => c.on_surface_variant,
+        Tone::Warn => c.error,
+        Tone::Muted => c.outline,
+        Tone::Via => c.primary,
+        Tone::On => c.tertiary,
     }
 }
 
@@ -340,6 +413,7 @@ fn status_color(s: Status, c: &ColorRoles) -> Hsla {
         Status::Running => c.primary,
         Status::Stopped => c.outline,
         Status::Error => c.error,
+        Status::Unknown => gpui::transparent_black(),
     }
 }
 
@@ -347,8 +421,8 @@ fn status_color(s: Status, c: &ColorRoles) -> Hsla {
 struct Scene {
     grid: Option<(f32, P)>,
     grid_color: Hsla,
-    /// (curve in canvas pixels, colour, width)
-    links: Vec<(Bezier, Hsla, f32)>,
+    /// (curve in canvas pixels, colour, width, dashed: several colours meet)
+    links: Vec<(Bezier, Hsla, f32, bool)>,
     dots: Vec<P>,
     dot_r: f32,
     dot_color: Hsla,
@@ -391,8 +465,8 @@ fn paint_scene(b: Bounds<Pixels>, s: Scene, window: &mut Window) {
             window.paint_path(path, color);
         }
     };
-    for (bz, color, width) in &s.links {
-        stroke(bz, *width, false, *color, window);
+    for (bz, color, width, dash) in &s.links {
+        stroke(bz, *width, *dash, *color, window);
     }
     if let Some((bz, landed)) = &s.wire {
         stroke(bz, 2.0, !landed, s.wire_color, window);
@@ -433,7 +507,19 @@ fn paint_scene(b: Bounds<Pixels>, s: Scene, window: &mut Window) {
 }
 
 impl CanvasPage {
-    fn scene(&mut self, c: &ColorRoles) -> Scene {
+    /// the board's own colours in the theme (a few distinct ones: worked out per frame)
+    fn tints(&self, cx: &App) -> HashMap<u32, Custom> {
+        let t = Theme::get(cx);
+        let mut m = HashMap::new();
+        for rgb in
+            self.board.nodes.iter().filter_map(|n| n.color).chain(self.board.links.iter().filter_map(|l| l.color))
+        {
+            m.entry(rgb).or_insert_with(|| color::custom(rgb, t.seed, t.dark));
+        }
+        m
+    }
+
+    fn scene(&mut self, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> Scene {
         let v = self.view;
         let z = v.zoom;
         let (w, h) = self.size();
@@ -456,19 +542,20 @@ impl CanvasPage {
             }
             let selected = self.board.selected_links.contains(&l.id);
             let hovered = self.hover == Hit::Link(l.id);
+            let own = l.color.and_then(|k| tints.get(&k)).map_or(c.outline, |t| t.accent);
             let (color, width) = if selected {
                 (c.primary, (3.0 * z).max(2.0))
             } else if hovered {
                 (c.on_surface_variant, (2.5 * z).max(1.5))
             } else {
-                (c.outline, (2.0 * z).max(1.0))
+                (own, (2.0 * z).max(1.0))
             };
             if self.traffic && l.rate > 0.0 && z >= FAR {
                 // faster traffic, faster dots (a lap of one spacing in 1.2 s at 100 KB/s, 0.4 s at 10 MB/s)
                 let speed = (0.8 + (l.rate / 100_000.0).log10().max(0.0) * 0.6).min(2.5);
                 dots.extend(bz.dots(36.0 * z, elapsed * speed));
             }
-            links.push((bz, color, width));
+            links.push((bz, color, width, l.mixed));
         }
         let wire = match &self.board.gesture {
             Gesture::Wire { from, to, over, .. } => self.board.pin_pos(*from).map(|p| {
@@ -488,7 +575,7 @@ impl CanvasPage {
                 .iter()
                 .map(|n| (v.rect_to_screen(&n.rect()), n))
                 .filter(|(r, _)| r.intersects(&screen))
-                .map(|(r, n)| (r, kind_style(n.kind, c).1, self.board.selected.contains(&n.id)))
+                .map(|(r, n)| (r, kind_style(n, c, tints).1, self.board.selected.contains(&n.id)))
                 .collect()
         } else {
             Vec::new()
@@ -509,11 +596,12 @@ impl CanvasPage {
         }
     }
 
-    fn node(&self, n: &Node, c: &ColorRoles) -> impl IntoElement + use<> {
+    fn node(&self, n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> impl IntoElement + use<> {
         let z = self.view.zoom;
         let r = self.view.rect_to_screen(&n.rect());
         let selected = self.board.selected.contains(&n.id);
-        let (icon, container, on_container) = kind_style(n.kind, c);
+        let (icon, container, on_container) = kind_style(n, c, tints);
+        let head = n.head();
         let near = z >= NEAR;
         let lanes = n.ins.len().max(n.outs.len());
         let linked = |side: Side, lane: usize| {
@@ -534,7 +622,7 @@ impl CanvasPage {
             let p = board::Pin { node: n.id, side, lane };
             let hot = target == Some(p) || hovered_pin == Some(p);
             let d = if hot { 16.0 } else { 12.0 } * z;
-            let y = (board::HEAD + board::LANE * lane as f32 + board::LANE / 2.0) * z - d / 2.0;
+            let y = (head + board::LANE * lane as f32 + board::LANE / 2.0) * z - d / 2.0;
             let on = linked(side, lane);
             div()
                 .absolute()
@@ -609,8 +697,25 @@ impl CanvasPage {
                                 )
                             }),
                     )
-                    .child(div().flex_none().size(px(8.0 * z)).rounded_full().bg(status_color(n.status, c))),
+                    .when(n.status != Status::Unknown, |d| {
+                        d.child(div().flex_none().size(px(8.0 * z)).rounded_full().bg(status_color(n.status, c)))
+                    }),
             )
+            // info lines under the title (the Slint canvas's: where it goes, who uses it, warnings)
+            .when(near, |d| {
+                d.children(n.lines.iter().take(board::MAX_LINES).map(|(text, tone)| {
+                    div()
+                        .h(px(board::LINE * z))
+                        .px(px(16.0 * z))
+                        .type_style(scaled(typescale::BODY_SMALL, z))
+                        .text_color(tone_color(*tone, c))
+                        .whitespace_nowrap()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .child(text.clone())
+                }))
+            })
+            .when(!near, |d| d.child(div().h(px((head - board::HEAD) * z))))
             .when(near, |d| {
                 d.children((0..lanes).map(|i| {
                     div()
@@ -701,12 +806,27 @@ impl CanvasPage {
                                 cx.notify();
                             }),
                         ))
-                        .child(b("c-big", "speed", "블록 960개로 시험").selected(self.big).on_click(cx.listener(
-                            |t, _, _, cx| {
-                                t.toggle_big();
+                        .child(div().w(px(1.)).h(px(24.)).bg(c.outline_variant))
+                        .child(b("c-mine", "description", "내 설정").selected(self.source == Source::Mine).on_click(
+                            cx.listener(|t, _, _, cx| {
+                                // (each press reads the file again: the settings may have changed)
+                                t.show(Source::Mine);
+                                t.read_mine(cx);
                                 cx.notify();
-                            },
-                        ))),
+                            }),
+                        ))
+                        .child(b("c-demo", "account_tree", "예시").selected(self.source == Source::Demo).on_click(
+                            cx.listener(|t, _, _, cx| {
+                                t.show(Source::Demo);
+                                cx.notify();
+                            }),
+                        ))
+                        .child(b("c-big", "speed", "블록 960개로 시험").selected(self.source == Source::Big).on_click(
+                            cx.listener(|t, _, _, cx| {
+                                t.show(Source::Big);
+                                cx.notify();
+                            }),
+                        )),
                 )
                 .child(
                     IconButton::new("c-add", "add", "블록 추가")
@@ -725,7 +845,8 @@ impl Render for CanvasPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t0 = Instant::now();
         let c = *Theme::colors(cx);
-        let scene = self.scene(&c);
+        let tints = self.tints(cx);
+        let scene = self.scene(&c, &tints);
         let (w, h) = self.size();
         let screen = Rect::new(0.0, 0.0, w, h);
         let nodes: Vec<_> = if self.view.zoom >= FAR {
@@ -733,18 +854,24 @@ impl Render for CanvasPage {
                 .nodes
                 .iter()
                 .filter(|n| self.view.rect_to_screen(&n.rect()).inflate(16.0).intersects(&screen))
-                .map(|n| self.node(n, &c).into_any_element())
+                .map(|n| self.node(n, &c, &tints).into_any_element())
                 .collect()
         } else {
             Vec::new()
         };
         self.shown = if self.view.zoom >= FAR { nodes.len() } else { scene.boxes.len() };
         // (the big board keeps drawing so its frame rate can be read)
-        let animate = (self.traffic && !scene.dots.is_empty()) || self.big;
+        let animate = (self.traffic && !scene.dots.is_empty()) || self.source == Source::Big;
         let page = cx.entity();
         let cursor = self.cursor();
+        let source = match (self.source, &self.note) {
+            (Source::Mine, Some(note)) => format!("내 설정: {note} — 예시를 보여 줍니다"),
+            (Source::Mine, None) => "내 설정".into(),
+            (Source::Demo, _) => "예시".into(),
+            (Source::Big, _) => "시험".into(),
+        };
         let info = format!(
-            "블록 {} · 연결 {} · 화면에 {} · 만들기 {:.1} ms · 그리기 {:.1} ms · 프레임 {:.1} ms · {} fps",
+            "{source} · 블록 {} · 연결 {} · 화면에 {} · 만들기 {:.1} ms · 그리기 {:.1} ms · 프레임 {:.1} ms · {} fps",
             self.board.nodes.len(),
             self.board.links.len(),
             self.shown,

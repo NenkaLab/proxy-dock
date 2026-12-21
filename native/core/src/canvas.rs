@@ -6,8 +6,8 @@
 //! 4 PC. Every block has an input lane 0 unless said otherwise; outputs: inbound 1 (its target), outbound 1 when
 //! it can go via another block (a group: its members), router one per rule + default, pass-through per lane.
 
-use proxydock_core::graph::LaneIndex;
-use proxydock_core::i18n::tr;
+use crate::graph::LaneIndex;
+use crate::i18n::tr;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -127,13 +127,13 @@ const VIA: i32 = 3;
 const ON: i32 = 4;
 
 fn name_of(g: &Obj, id: &str) -> Option<String> {
-    proxydock_core::graph::find(g, id).and_then(|(_, n)| n["name"].as_str().map(String::from))
+    crate::graph::find(g, id).and_then(|(_, n)| n["name"].as_str().map(String::from))
 }
 
 /// Where an IF switch sends traffic now (its "then" while on, its "else" while off): the block at the end of the
 /// pass-through lanes, through further switches as they stand; None when that side is not connected.
 pub fn switch_exit(g: &Obj, r: &Obj) -> Option<String> {
-    let idx = proxydock_core::graph::lane_index(g);
+    let idx = crate::graph::lane_index(g);
     let mut r = r.clone();
     // (a few switches in a row at most: a loop of them is refused when wired, this only stops a broken graph)
     for _ in 0..8 {
@@ -144,7 +144,7 @@ pub fn switch_exit(g: &Obj, r: &Obj) -> Option<String> {
             r.get("default").and_then(Value::as_str).map(String::from)
         };
         let id = idx.follow(t.as_deref())?;
-        let (kind, n) = proxydock_core::graph::find(g, &id)?;
+        let (kind, n) = crate::graph::find(g, &id)?;
         let n = n.as_object()?.clone();
         if kind == "router" && n.get("switch") == Some(&json!(true)) && s(&n, "style") == "if" {
             r = n;
@@ -174,7 +174,7 @@ fn used_by(g: &Obj, idx: &LaneIndex, nid: &str) -> Vec<String> {
     names.extend(
         list(g, "routers")
             .filter(|r| {
-                proxydock_core::graph::router_targets(&Value::Object((*r).clone()))
+                crate::graph::router_targets(&Value::Object((*r).clone()))
                     .iter()
                     .any(|(_, t)| idx.follow(Some(t)).as_deref() == Some(nid))
             })
@@ -189,9 +189,7 @@ fn lane_sources(g: &Obj, lane: &str) -> Vec<String> {
         list(g, "inbounds").filter(|n| s(n, "target") == lane).map(|n| s(n, "name").to_string()).collect();
     names.extend(
         list(g, "routers")
-            .filter(|r| {
-                proxydock_core::graph::router_targets(&Value::Object((*r).clone())).iter().any(|(_, t)| t == lane)
-            })
+            .filter(|r| crate::graph::router_targets(&Value::Object((*r).clone())).iter().any(|(_, t)| t == lane))
             .map(|r| s(r, "name").to_string()),
     );
     names.extend(list(g, "relays").filter(|r| list(r, "outputs").any(|x| s(x, "target") == lane)).map(|r| {
@@ -226,9 +224,9 @@ fn outbound_summary(ob: &Obj) -> String {
     // arrow glyph: the UI fonts lack "⇢" (the via line below uses "→", which they have)
     let iface = match s(ob, "interface") {
         "" => String::new(),
-        i => match proxydock_core::bypass::instance_of(i) {
+        i => match crate::bypass::instance_of(i) {
             Some(n) => {
-                format!(" · {}", tr("Direct line ({name})").replace("{name}", &proxydock_core::bypass::label(&n)))
+                format!(" · {}", tr("Direct line ({name})").replace("{name}", &crate::bypass::label(&n)))
             }
             None => format!(" · {i}"),
         },
@@ -240,9 +238,9 @@ fn outbound_summary(ob: &Obj) -> String {
     let server = if s(ob, "host").is_empty() {
         tr("server not set")
     } else {
-        proxydock_core::net::host_port(s(ob, "host"), ob.get("port").and_then(Value::as_i64).unwrap_or(0))
+        crate::net::host_port(s(ob, "host"), ob.get("port").and_then(Value::as_i64).unwrap_or(0))
     };
-    format!("{} · {server}{iface}", proxydock_core::graph::outbound_label(t))
+    format!("{} · {server}{iface}", crate::graph::outbound_label(t))
 }
 
 /// Python `match_summary`: a rule's conditions in short, e.g. "Program: game.exe + GeoIP country: kr"
@@ -287,9 +285,9 @@ fn inbound_lines(b: &Obj, unlinked: bool) -> Vec<(String, i32)> {
             if s(&ib, "tun_stack").is_empty() { "mixed" } else { s(&ib, "tun_stack") }
         ),
         "wireguard" => format!("UDP {port}"),
-        _ => proxydock_core::net::host_port(s(&ib, "host"), port),
+        _ => crate::net::host_port(s(&ib, "host"), port),
     };
-    let mut lines = vec![(format!("{} · {where_}", proxydock_core::edit::inbound_label(t)), NORMAL)];
+    let mut lines = vec![(format!("{} · {where_}", crate::edit::inbound_label(t)), NORMAL)];
     if unlinked {
         lines.push((tr("not connected"), WARN));
     }
@@ -327,7 +325,7 @@ fn outbound_lines(g: &Obj, idx: &LaneIndex, b: &Obj) -> Vec<(String, i32)> {
         lines.push((outbound_summary(&ob), NORMAL));
     }
     if let Some(via) = b.get("via").and_then(Value::as_str) {
-        let chain = proxydock_core::graph::chain_names(g, via);
+        let chain = crate::graph::chain_names(g, via);
         lines.push((format!("→ {}", chain.join(" → ")), VIA));
     }
     lines.push(used_line(&used_by(g, idx, id)));
@@ -374,12 +372,12 @@ fn landing(
 /// `unlinked(card id)` whether its traffic reaches no outbound.
 pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) -> bool) -> View {
     let mut v = View::default();
-    let idx = proxydock_core::graph::lane_index(g);
-    let wc = proxydock_core::colors::wire_colors(g);
+    let idx = crate::graph::lane_index(g);
+    let wc = crate::colors::wire_colors(g);
     // (a mix is shown with the window's default link colour standing for "default", not Python's brown)
     let wire = |key: &str| {
         let (c, parts) = wc.get(key).cloned().unwrap_or_default();
-        if parts.len() > 1 { (proxydock_core::colors::mix_with(&parts, DEFAULT_WIRE), parts) } else { (c, parts) }
+        if parts.len() > 1 { (crate::colors::mix_with(&parts, DEFAULT_WIRE), parts) } else { (c, parts) }
     };
     // relay input lane id -> (key, lane) it lands on; relay output lane id -> (key, lane) it leaves from
     let mut in_lanes: HashMap<String, (String, usize)> = HashMap::new();
@@ -400,11 +398,11 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
         let ob = b.get("outbound").and_then(Value::as_object).cloned().unwrap_or_default();
         let t = s(&ob, "type");
         let detail = match t {
-            "direct" | "block" | "group" | "subscription" => proxydock_core::graph::outbound_label(t),
+            "direct" | "block" | "group" | "subscription" => crate::graph::outbound_label(t),
             _ => format!(
                 "{} {}",
-                proxydock_core::graph::outbound_label(t),
-                proxydock_core::net::host_port(s(&ob, "host"), ob.get("port").and_then(Value::as_i64).unwrap_or(0))
+                crate::graph::outbound_label(t),
+                crate::net::host_port(s(&ob, "host"), ob.get("port").and_then(Value::as_i64).unwrap_or(0))
             ),
         };
         let mut n = node(id, 2, s(b, "name"), detail, pos(b.get("pos")));
@@ -496,9 +494,8 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
         if let Some(d) = dns {
             // a DNS block: drawn as a block (not a pass-through's box), its settings and the cards it answers for
             n.detail = "DNS".into();
-            n.lines = vec![(proxydock_core::dns::summary(d), NORMAL)];
-            let cards: Vec<String> =
-                proxydock_core::graph::dns_cards(g, id).iter().filter_map(|c| name_of(g, c)).collect();
+            n.lines = vec![(crate::dns::summary(d), NORMAL)];
+            let cards: Vec<String> = crate::graph::dns_cards(g, id).iter().filter_map(|c| name_of(g, c)).collect();
             n.lines.push(if cards.is_empty() {
                 (tr("link a card straight into it"), WARN)
             } else {
@@ -544,7 +541,7 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
         let base = n.key.strip_suffix("/out").unwrap_or(&n.key).to_string();
         n.swatch = wire(&base).0;
         if n.kind == 1
-            && let Some((_, r)) = proxydock_core::graph::find(g, &n.key)
+            && let Some((_, r)) = crate::graph::find(g, &n.key)
         {
             let mut keys: Vec<String> = r["rules"]
                 .as_array()
@@ -556,8 +553,8 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
             n.out_colors = keys
                 .into_iter()
                 .map(|k| {
-                    let own = proxydock_core::colors::output_color(g, &n.key, &k);
-                    let eff = wire(&proxydock_core::colors::router_out_key(&n.key, &k)).0;
+                    let own = crate::colors::output_color(g, &n.key, &k);
+                    let eff = wire(&crate::colors::router_out_key(&n.key, &k)).0;
                     (k, own, eff)
                 })
                 .collect();
@@ -565,7 +562,7 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
         // a pass-through (not a wireless half): each output lane's own colour and the colour its link has
         if n.kind == 3
             && n.detail.is_empty()
-            && let Some((_, r)) = proxydock_core::graph::find(g, &n.key)
+            && let Some((_, r)) = crate::graph::find(g, &n.key)
         {
             n.out_colors = r["outputs"]
                 .as_array()
@@ -573,7 +570,7 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
                 .flatten()
                 .filter_map(|o| o["id"].as_str().map(String::from))
                 .map(|k| {
-                    let own = proxydock_core::colors::output_color(g, &n.key, &k);
+                    let own = crate::colors::output_color(g, &n.key, &k);
                     let eff = wire(&k).0;
                     (k, own, eff)
                 })
@@ -607,7 +604,7 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
                 rid,
                 i,
                 r.get("target").and_then(Value::as_str),
-                &proxydock_core::colors::router_out_key(rid, s(r, "id")),
+                &crate::colors::router_out_key(rid, s(r, "id")),
                 &mut v,
             );
         }
@@ -615,7 +612,7 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
             rid,
             rules.len(),
             b.get("default").and_then(Value::as_str),
-            &proxydock_core::colors::router_out_key(rid, "default"),
+            &crate::colors::router_out_key(rid, "default"),
             &mut v,
         );
     }
@@ -756,7 +753,7 @@ mod tests {
 
     #[test]
     fn link_colours_info_lines_and_port_names() {
-        let g = proxydock_core::graph::validate(&json!({
+        let g = crate::graph::validate(&json!({
             "inbounds": [
                 {"id": "a", "name": "A", "inbound": {"type": "socks5", "port": 1}, "target": "o1", "color": "#e5534b"},
                 {"id": "b", "name": "B", "inbound": {"type": "socks5", "port": 2}, "target": "o1", "color": "#4f8ef7"}
@@ -781,7 +778,7 @@ mod tests {
 
     #[test]
     fn graph_to_canvas_and_paths() {
-        let g = proxydock_core::graph::validate(&json!({
+        let g = crate::graph::validate(&json!({
             "inbounds": [{"id": "in1", "name": "card", "inbound": {"type": "socks5", "port": 1080}, "target": "r"}],
             "outbounds": [
                 {"id": "d", "name": "Direct", "outbound": {"type": "direct"}},
@@ -817,7 +814,7 @@ mod tests {
     #[test]
     fn a_rule_and_the_default_to_one_exit_are_apart() {
         // IF cn -> a switch (on: then) -> the exit; else -> the same exit straight
-        let g = proxydock_core::graph::validate(&json!({
+        let g = crate::graph::validate(&json!({
             "inbounds": [{"id": "in1", "name": "card", "inbound": {"type": "socks5", "port": 1080}, "target": "r"}],
             "outbounds": [
                 {"id": "x", "name": "Exit", "outbound": {"type": "direct"}},
@@ -842,7 +839,7 @@ mod tests {
     #[test]
     fn a_switch_names_where_it_sends_traffic_now() {
         // switch s (off: else -> switch t) -> t (on: then -> Exit); s on: then -> Block; u: else not connected
-        let mut g = proxydock_core::graph::validate(&json!({
+        let mut g = crate::graph::validate(&json!({
             "outbounds": [
                 {"id": "x", "name": "Exit", "outbound": {"type": "direct"}},
                 {"id": "b", "name": "Block", "outbound": {"type": "block"}},
@@ -853,8 +850,7 @@ mod tests {
                 {"id": "u", "name": "U", "style": "if", "switch": true, "switch_on": false, "rules": [{"id": "c3", "name": "IF", "match": {}, "target": "x"}], "default": null},
             ],
         }));
-        let exit =
-            |g: &Obj, id: &str| switch_exit(g, proxydock_core::graph::find(g, id).unwrap().1.as_object().unwrap());
+        let exit = |g: &Obj, id: &str| switch_exit(g, crate::graph::find(g, id).unwrap().1.as_object().unwrap());
         assert_eq!(exit(&g, "s").as_deref(), Some("Exit"), "through the next switch as it stands");
         assert_eq!(exit(&g, "u"), None);
         let routers = g.get_mut("routers").unwrap().as_array_mut().unwrap();

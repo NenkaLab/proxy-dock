@@ -4,7 +4,7 @@
 // (the settings message is one large json! literal)
 #![recursion_limit = "256"]
 
-pub mod canvas;
+pub use proxydock_core::canvas;
 pub mod colorpick;
 pub mod controller;
 pub mod ctl;

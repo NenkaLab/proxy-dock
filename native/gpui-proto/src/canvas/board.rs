@@ -15,6 +15,10 @@ pub const NODE_W: f32 = 240.0;
 pub const HEAD: f32 = 64.0;
 pub const LANE: f32 = 32.0;
 pub const FOOT: f32 = 12.0;
+/// one info line under the title
+pub const LINE: f32 = 18.0;
+/// at most this many info lines are shown (the rest is cut)
+pub const MAX_LINES: usize = 3;
 /// how near (in screen pixels) the pointer must be to a pin or a link to take it
 pub const PIN_HIT: f32 = 12.0;
 pub const LINK_HIT: f32 = 6.0;
@@ -28,6 +32,21 @@ pub enum Kind {
     Router,
     /// a way out (direct, block, a server)
     Outbound,
+    /// a pass-through: lanes in, lanes out (also a DNS block and the halves of a wireless pair)
+    Pass,
+    /// the PC (system proxy): no input
+    Pc,
+}
+
+/// How an info line under the title reads (the Slint canvas's tones).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Normal,
+    Warn,
+    Muted,
+    /// the way on ("→ Exit")
+    Via,
+    On,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +54,8 @@ pub enum Status {
     Running,
     Stopped,
     Error,
+    /// not known (no core to ask): no dot
+    Unknown,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -48,15 +69,28 @@ pub struct Node {
     pub y: f32,
     pub ins: Vec<String>,
     pub outs: Vec<String>,
+    /// the block in the settings ("" = made here)
+    pub key: String,
+    /// the colour its links leave in, 0xRRGGBB (None = the theme's)
+    pub color: Option<u32>,
+    /// info lines under the title
+    pub lines: Vec<(String, Tone)>,
+    /// its outputs may lead to many blocks (a group's members); otherwise one link per output
+    pub fan_out: bool,
 }
 
 impl Node {
+    /// the header: the title row and the info lines
+    pub fn head(&self) -> f32 {
+        HEAD + self.lines.len().min(MAX_LINES) as f32 * LINE
+    }
+
     pub fn rect(&self) -> Rect {
-        Rect::new(self.x, self.y, NODE_W, HEAD + self.ins.len().max(self.outs.len()) as f32 * LANE + FOOT)
+        Rect::new(self.x, self.y, NODE_W, self.head() + self.ins.len().max(self.outs.len()) as f32 * LANE + FOOT)
     }
 
     pub fn pin(&self, side: Side, lane: usize) -> P {
-        let y = self.y + HEAD + LANE * lane as f32 + LANE / 2.0;
+        let y = self.y + self.head() + LANE * lane as f32 + LANE / 2.0;
         match side {
             Side::In => (self.x, y),
             Side::Out => (self.x + NODE_W, y),
@@ -86,6 +120,10 @@ pub struct Link {
     pub to: (u32, usize),
     /// traffic through it, bytes per second (0 = none: no dots)
     pub rate: f32,
+    /// 0xRRGGBB (None = the theme's)
+    pub color: Option<u32>,
+    /// several colours come together here (drawn dashed)
+    pub mixed: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -189,12 +227,16 @@ impl Board {
             y: at.1,
             ins: ins.iter().map(|s| s.to_string()).collect(),
             outs: outs.iter().map(|s| s.to_string()).collect(),
+            key: String::new(),
+            color: None,
+            lines: Vec::new(),
+            fan_out: false,
         });
         id
     }
 
-    /// Links an output lane to an input lane. An output leads to one place: a link already leaving it is
-    /// replaced. Refused: a block to itself, a lane that does not exist, the same link twice.
+    /// Links an output lane to an input lane. An output leads to one place (unless its block fans out): a link
+    /// already leaving it is replaced. Refused: a block to itself, a lane that does not exist, the same link twice.
     pub fn connect(&mut self, from: (u32, usize), to: (u32, usize)) -> Option<u32> {
         let ok = from.0 != to.0
             && self.node(from.0).is_some_and(|n| from.1 < n.outs.len())
@@ -202,10 +244,12 @@ impl Board {
         if !ok || self.links.iter().any(|l| l.from == from && l.to == to) {
             return None;
         }
-        self.links.retain(|l| l.from != from);
+        if !self.node(from.0).is_some_and(|n| n.fan_out) {
+            self.links.retain(|l| l.from != from);
+        }
         let id = self.next_id;
         self.next_id += 1;
-        self.links.push(Link { id, from, to, rate: 0.0 });
+        self.links.push(Link { id, from, to, rate: 0.0, color: None, mixed: false });
         Some(id)
     }
 
@@ -502,6 +546,8 @@ impl Board {
             Kind::Inbound => self.add(kind, "새 카드", "mixed", at, &[], &["보낼 곳"]),
             Kind::Router => self.add(kind, "새 IF", "규칙 없음", at, &["들어옴"], &["그 밖"]),
             Kind::Outbound => self.add(kind, "새 서버", "vless", at, &["들어옴"], &["경유"]),
+            Kind::Pass => self.add(kind, "새 통과", "", at, &["1"], &["1"]),
+            Kind::Pc => self.add(kind, "PC", "", at, &[], &["보낼 곳"]),
         };
         self.selected = BTreeSet::from([id]);
         self.selected_links.clear();
