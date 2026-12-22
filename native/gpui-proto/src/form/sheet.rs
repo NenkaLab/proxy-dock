@@ -25,6 +25,7 @@ use crate::{
     ui::{
         Button, ButtonStyle, Icon, StyledExt, elevation,
         menu::{ContextMenu, MenuEntry},
+        outline,
         switch::Switch,
         text_field::{TextChanged, TextField},
     },
@@ -347,14 +348,18 @@ impl EditorSheet {
                             .tab_stop(true)
                             .cursor_pointer()
                             .relative()
+                            .group(SharedString::from(format!("choice-{i}")))
                             .flex()
                             .items_center()
                             .h(px(56.))
                             .px(px(16.))
                             .rounded(shape::EXTRA_SMALL)
-                            .border_1()
-                            .border_color(c.outline)
-                            .hover(|s| s.border_color(c.on_surface))
+                            // the outline under the label, which cuts it (`ui::outline`)
+                            .child(outline::border(
+                                c.outline,
+                                px(1.),
+                                Some((SharedString::from(format!("choice-{i}")), c.on_surface)),
+                            ))
                             .type_style(typescale::BODY_LARGE)
                             .text_color(c.on_surface)
                             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
@@ -362,19 +367,8 @@ impl EditorSheet {
                             }))
                             .child(div().flex_1().whitespace_nowrap().overflow_hidden().text_ellipsis().child(shown))
                             .child(Icon::new("arrow_drop_down").size(px(24.)).color(c.on_surface_variant))
-                            // the label on the border, as an outlined field's
                             .when(!f.label.is_empty(), |d| {
-                                d.child(
-                                    div()
-                                        .absolute()
-                                        .top(px(-9.))
-                                        .left(px(12.))
-                                        .px(px(4.))
-                                        .bg(c.surface_container_low)
-                                        .type_style(typescale::BODY_SMALL)
-                                        .text_color(c.on_surface_variant)
-                                        .child(f.label.clone()),
-                                )
+                                d.child(outline::label(f.label.clone(), c.on_surface_variant, c.surface_container_low))
                             }),
                     )
                     .when(!f.desc.is_empty(), |d| d.child(supporting(&f.desc, f.tone, &c)))

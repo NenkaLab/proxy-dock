@@ -12,11 +12,19 @@ use proxydock_core::i18n::tr;
 use super::{CanvasPage, FAR, PALETTE, act, scaled};
 use crate::{
     canvas::{
+        board::Side,
         geom::Rect,
         groups::{GroupOp, HEAD},
     },
     theme::{ColorRoles, color::Custom, typescale},
-    ui::{StyledExt, dialog::Dialog, icon::Icon, menu::MenuEntry, text_field::TextField},
+    ui::{
+        StyledExt,
+        dialog::Dialog,
+        icon::Icon,
+        menu::MenuEntry,
+        ripple::{self, Ripple, RippleExt},
+        text_field::TextField,
+    },
 };
 
 /// a group's box on screen: where, its fill, its outline and how thick
@@ -91,13 +99,20 @@ impl CanvasPage {
     }
 
     /// The open groups' headers: a handle, the name (pressed: the board moves the group; the menu on it).
-    pub(super) fn group_heads(&self, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> Vec<AnyElement> {
+    pub(super) fn group_heads(
+        &self,
+        c: &ColorRoles,
+        tints: &HashMap<u32, Custom>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let z = self.view.zoom;
         if z < FAR {
             return Vec::new();
         }
         let (w, h) = self.size();
         let screen = Rect::new(0.0, 0.0, w, h);
+        let near = z >= super::NEAR;
         (0..self.board.groups.len())
             .filter_map(|i| {
                 let r = self.view.rect_to_screen(&self.board.group_rect(i)?);
@@ -106,6 +121,49 @@ impl CanvasPage {
                 }
                 let g = &self.board.groups[i];
                 let (_, _, title) = colors(g.color, self.board.selected_group == Some(i), c, tints);
+                // "+ input" / "+ output": a port on that side (close enough to read them)
+                let add = |side: Side, label: String, name: String, window: &mut Window, cx: &mut Context<Self>| {
+                    let id = SharedString::from(format!("group-{}-port-{side:?}", g.key));
+                    let press = ripple::state(&id, window, cx);
+                    let r = Ripple::new(&id, &press, title, cx).radius(px(14.0 * z));
+                    ripple::track(
+                        div()
+                            .id(id)
+                            .role(Role::Button)
+                            .aria_label(SharedString::from(name))
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(4.0 * z))
+                            .h(px(28.0 * z))
+                            .pl(px(8.0 * z))
+                            .pr(px(12.0 * z))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(title.opacity(0.5))
+                            .type_style(scaled(typescale::LABEL_MEDIUM, z))
+                            .cursor_pointer()
+                            .tab_stop(true)
+                            .child(Icon::new("add").size(px(16.0 * z)).color(title))
+                            .child(label)
+                            // (a press here is the button's, not the header's drag)
+                            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if this.board.add_port(i, side) {
+                                    this.flush();
+                                    cx.notify();
+                                }
+                            })),
+                        press,
+                    )
+                    .ripple(r)
+                };
+                let buttons = near.then(|| {
+                    [
+                        add(Side::In, tr("Input"), tr("Add input port"), window, cx),
+                        add(Side::Out, tr("Output"), tr("Add output port"), window, cx),
+                    ]
+                });
                 Some(
                     div()
                         .id(SharedString::from(format!("group-{}", g.key)))
@@ -132,6 +190,7 @@ impl CanvasPage {
                                 .text_ellipsis()
                                 .child(g.name.clone()),
                         )
+                        .children(buttons.into_iter().flatten())
                         .into_any_element(),
                 )
             })

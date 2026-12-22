@@ -22,6 +22,9 @@ pub const LINE: f32 = 18.0;
 pub const MAX_LINES: usize = 3;
 /// a pass-through's inner dots: this far in from its sides
 pub const INSET: f32 = 64.0;
+/// a group's port: a chip with its name (as the Slint canvas's), its one lane level with the name
+pub const PORT_W: f32 = 180.0;
+pub const PORT_PAD: f32 = 4.0;
 /// how near (in screen pixels) the pointer must be to a pin or a link to take it
 pub const PIN_HIT: f32 = 12.0;
 pub const LINK_HIT: f32 = 6.0;
@@ -91,6 +94,8 @@ pub struct Node {
     pub fill: Option<u32>,
     /// its right-click menu as the core sends it (None: the window's own menu)
     pub menu: Option<CoreMenu>,
+    /// a group's port (a pass-through on the group's edge) and its side: drawn as a chip
+    pub port: Option<Side>,
 }
 
 /// One entry of a block's menu from the core: what it does (sent back as `node_action`) and what it reads.
@@ -115,11 +120,19 @@ pub struct CoreMenu {
 impl Node {
     /// the header: the title row and the info lines
     pub fn head(&self) -> f32 {
+        if self.port.is_some() {
+            return PORT_PAD;
+        }
         HEAD + self.lines.len().min(MAX_LINES) as f32 * LINE
     }
 
+    pub fn width(&self) -> f32 {
+        if self.port.is_some() { PORT_W } else { NODE_W }
+    }
+
     pub fn rect(&self) -> Rect {
-        Rect::new(self.x, self.y, NODE_W, self.head() + self.ins.len().max(self.outs.len()) as f32 * LANE + FOOT)
+        let foot = if self.port.is_some() { PORT_PAD } else { FOOT };
+        Rect::new(self.x, self.y, self.width(), self.head() + self.ins.len().max(self.outs.len()) as f32 * LANE + foot)
     }
 
     /// a pass-through's inner dot for a lane (where its inside wires start and end)
@@ -127,7 +140,7 @@ impl Node {
         let (_, y) = self.pin(side, lane);
         match side {
             Side::In => (self.x + INSET, y),
-            Side::Out => (self.x + NODE_W - INSET, y),
+            Side::Out => (self.x + self.width() - INSET, y),
         }
     }
 
@@ -135,7 +148,7 @@ impl Node {
         let y = self.y + self.head() + LANE * lane as f32 + LANE / 2.0;
         match side {
             Side::In => (self.x, y),
-            Side::Out => (self.x + NODE_W, y),
+            Side::Out => (self.x + self.width(), y),
         }
     }
 }
@@ -359,6 +372,7 @@ impl Board {
             routed: false,
             fill: None,
             menu: None,
+            port: None,
         });
         id
     }

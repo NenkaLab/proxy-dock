@@ -43,6 +43,9 @@ impl RenderOnce for FilterChip {
         } else {
             (c.surface.opacity(0.0), c.on_surface_variant)
         };
+        // (selecting it fades its colours)
+        let bg = super::motion::color(&format!("{}-bg", self.id), bg, window, cx);
+        let fg = super::motion::color(&format!("{}-fg", self.id), fg, window, cx);
         let pressed = ripple::state(&self.id, window, cx);
         let behind = c.surface;
         let mut el = div()
@@ -56,7 +59,8 @@ impl RenderOnce for FilterChip {
             .items_center()
             .gap(px(8.))
             .h(px(32.))
-            .pl(px(if self.selected || self.swatch.is_some() { 8. } else { 16. }))
+            // (8 + the check's slot + the gap: 16 before the label with no check, as M3's chip)
+            .pl(px(8.))
             .pr(px(16.))
             .rounded(shape::SMALL)
             .bg(bg)
@@ -67,7 +71,15 @@ impl RenderOnce for FilterChip {
             .tab_stop(true)
             .cursor_pointer()
             .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
-            .when(self.selected, |d| d.child(Icon::new("check").size(px(18.)).color(fg)))
+            // the check grows in when it is selected, and the label moves over
+            .child(super::motion::reveal(
+                Icon::new("check").size(px(18.)).color(fg),
+                SharedString::from(format!("{}-check", self.id)),
+                self.selected,
+                px(18.),
+                // (a swatch keeps its place: the check's gap goes with it)
+                self.swatch.map(|_| px(8.)),
+            ))
             .when_some(self.swatch, |d, s| d.child(div().size(px(18.)).rounded_full().bg(s)))
             .child(self.label)
             .ripple(Ripple::new(&self.id, &pressed, fg, cx).radius(shape::SMALL));

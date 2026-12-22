@@ -7,7 +7,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AnimationExt as _, AnimationPhase, ElementId, IntoElement, SharedString, SpringAnimation, SpringConfig, Styled, px,
+    AnimationExt as _, AnimationPhase, App, ElementId, Hsla, IntoElement, ParentElement, Pixels, SharedString,
+    SpringAnimation, SpringConfig, Styled, Window, div, px,
 };
 
 use crate::theme::motion;
@@ -92,6 +93,100 @@ pub fn changed<E: Styled + IntoElement + 'static>(el: E, id: &str, key: &str) ->
     )
 }
 
+/// The colour to draw this frame for something whose colour changes with its state (a selected button's
+/// container, a switch's track, its text): it fades from the old colour to `target` on the effects spring
+/// (critically damped, stiffness 1600: about 150 ms), keyed by `id`, and redraws until it is there. A colour, so
+/// it goes anywhere (`bg`, `text_color`, an icon's colour); no container is `opacity(0.0)` of the colour it
+/// would have.
+pub fn color(id: &str, target: Hsla, window: &mut Window, cx: &mut App) -> Hsla {
+    let state = window.use_keyed_state(SharedString::from(format!("{id}-color")), cx, |_, _| ColorFade {
+        from: target,
+        to: target,
+        since: None,
+    });
+    let reduce = cx.reduce_motion();
+    let now = std::time::Instant::now();
+    let (from, to, since) = state.update(cx, |s, _| {
+        if s.to != target {
+            // (from where it is now, if it was still fading)
+            let at = s.since.map_or(1.0, |t| settle(now.duration_since(t).as_secs_f32()));
+            *s = ColorFade { from: blend(s.from, s.to, at), to: target, since: Some(now) };
+        }
+        (s.from, s.to, s.since)
+    });
+    let Some(since) = since.filter(|_| !reduce) else { return to };
+    let p = settle(now.duration_since(since).as_secs_f32());
+    if p < 1.0 {
+        window.request_animation_frame();
+        blend(from, to, p)
+    } else {
+        state.update(cx, |s, _| s.since = None);
+        to
+    }
+}
+
+struct ColorFade {
+    from: Hsla,
+    to: Hsla,
+    /// when it began fading (None: it is there)
+    since: Option<std::time::Instant>,
+}
+
+/// How far a critically damped spring (ω = √1600 = 40/s, the effects springs' default) has got after `t` s:
+/// 1 − (1 + ωt)·e^(−ωt), called there once it is within a thousandth.
+pub fn settle(t: f32) -> f32 {
+    let wt = 40.0 * t.max(0.0);
+    let p = 1.0 - (1.0 + wt) * (-wt).exp();
+    if p > 0.999 { 1.0 } else { p }
+}
+
+/// `from` → `to` at `p` (clamped); a see-through end takes the other's hue, so a fade from nothing does not
+/// sweep through other colours.
+pub fn blend(from: Hsla, to: Hsla, p: f32) -> Hsla {
+    let p = p.clamp(0.0, 1.0);
+    let (from, to) = match (from.a == 0.0, to.a == 0.0) {
+        (true, false) => (Hsla { a: 0.0, ..to }, to),
+        (false, true) => (from, Hsla { a: 0.0, ..from }),
+        _ => (from, to),
+    };
+    let hue = (to.h - from.h + 0.5).rem_euclid(1.0) - 0.5;
+    Hsla {
+        h: (from.h + hue * p).rem_euclid(1.0),
+        s: from.s + (to.s - from.s) * p,
+        l: from.l + (to.l - from.l) * p,
+        a: from.a + (to.a - from.a) * p,
+    }
+}
+
+/// The width of a slot that grows in (`p` 1) or shrinks away (`p` 0), and the margin after it that cancels the
+/// parent's `gap` as it goes (so a gone slot takes no room at all); the spring may overshoot, not below nothing.
+pub fn reveal_size(width: f32, gap: Option<f32>, p: f32) -> (f32, f32) {
+    let p = p.max(0.0);
+    (width * p, gap.map_or(0.0, |g| -g * (1.0 - p.min(1.0))))
+}
+
+/// Something that comes and goes inside a control (a chip's check, a button's icon): its slot grows to `width`
+/// and its content fades in, or the slot shrinks away, so what is beside it moves over smoothly. Keep it drawn
+/// either way (`present` says which): a gone slot takes no room. `gap`: the parent's flex gap, cancelled as the
+/// slot goes (leave it `None` when the gap should stay, as when the control's padding makes up for it).
+pub fn reveal(
+    content: impl IntoElement,
+    id: impl Into<ElementId>,
+    present: bool,
+    width: Pixels,
+    gap: Option<Pixels>,
+) -> impl IntoElement {
+    let (w, g) = (f32::from(width), gap.map(f32::from));
+    div().flex_none().flex().items_center().justify_center().overflow_hidden().child(content).with_spring(
+        id,
+        SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if present { 1.0 } else { 0.0 })),
+        move |d, p| {
+            let (width, margin) = reveal_size(w, g, p.0);
+            d.w(px(width)).mr(px(margin)).opacity(p.0.clamp(0.0, 1.0))
+        },
+    )
+}
+
 /// a short stable number for `s` (FNV-1a)
 fn key_of(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
@@ -115,5 +210,32 @@ mod tests {
     fn going_is_quicker_than_coming() {
         assert!(spring(false, From::Below(1.0)).stiffness > spring(true, From::Below(1.0)).stiffness);
         assert_ne!(key_of("84 ms"), key_of("620 ms"));
+    }
+
+    #[test]
+    fn a_gone_slot_takes_no_room() {
+        assert_eq!(reveal_size(18.0, Some(8.0), 0.0), (0.0, -8.0));
+        assert_eq!(reveal_size(18.0, Some(8.0), 1.0), (18.0, 0.0));
+        assert_eq!(reveal_size(18.0, None, 0.5), (9.0, 0.0));
+        // (an overshoot grows it a little, never past nothing)
+        assert_eq!(reveal_size(18.0, Some(8.0), -0.1), (0.0, -8.0));
+    }
+
+    #[test]
+    fn a_fade_from_nothing_keeps_the_hue() {
+        let red = Hsla { h: 0.0, s: 1.0, l: 0.5, a: 1.0 };
+        let nothing = Hsla { h: 0.6, s: 0.0, l: 0.0, a: 0.0 };
+        let half = blend(nothing, red, 0.5);
+        assert_eq!((half.h, half.s, half.a), (0.0, 1.0, 0.5));
+        assert_eq!(blend(red, nothing, 1.0).a, 0.0);
+        assert_eq!(blend(red, nothing, 1.0).h, 0.0);
+    }
+
+    #[test]
+    fn a_colour_settles_in_about_150_ms() {
+        assert_eq!(settle(0.0), 0.0);
+        assert!((0.5..0.7).contains(&settle(0.05)));
+        assert!(settle(0.12) > 0.95 && settle(0.12) < 1.0);
+        assert_eq!(settle(0.3), 1.0);
     }
 }

@@ -3,7 +3,7 @@
 //! each link crossing its edge. Pure, like the board.
 
 use super::{
-    board::{Board, Edit, Kind, Node, Tone},
+    board::{Board, Edit, Kind, Node, Side, Tone},
     geom::{P, Rect},
 };
 
@@ -54,9 +54,60 @@ pub enum GroupOp {
     Color(Option<u32>),
     Collapse(bool),
     Rename(String),
+    /// a port on that side, at that place (`Board::port_spot`)
+    AddPort {
+        side: Side,
+        at: P,
+    },
 }
 
+/// how far the blocks move right when the first input port takes their place (a port's width and a gap)
+pub const PORT_SHIFT: f32 = 220.0;
+/// the gap under a port before the next one on its side
+pub const PORT_GAP: f32 = 12.0;
+
 impl Board {
+    /// Where a new port on `side` goes in group `i` (as the Slint window places it): under the ports already on
+    /// that side; the first input port takes the blocks' place on the left and they move right (returned with
+    /// their new places); the first output port goes right of the blocks.
+    pub fn port_spot(&self, i: usize, side: Side) -> Option<(P, Vec<(u32, P)>)> {
+        let g = self.groups.get(i)?;
+        let r = self.group_rect(i)?;
+        let nodes: Vec<&Node> = g.members.iter().filter_map(|&id| self.node(id)).collect();
+        let last = nodes
+            .iter()
+            .filter(|n| n.port == Some(side))
+            .max_by(|a, b| (a.y + a.rect().h).total_cmp(&(b.y + b.rect().h)));
+        Some(match (last, side) {
+            (Some(n), _) => ((n.x, n.y + n.rect().h + PORT_GAP), vec![]),
+            (None, Side::In) => {
+                let moved =
+                    nodes.iter().filter(|n| n.port.is_none()).map(|n| (n.id, (n.x + PORT_SHIFT, n.y))).collect();
+                ((r.x + PAD, r.y + HEAD + PAD), moved)
+            }
+            (None, Side::Out) => ((r.x + r.w - PAD + 40.0, r.y + HEAD + PAD), vec![]),
+        })
+    }
+
+    /// Adds a port on `side` to group `i` (the blocks moved first, if they make room): edits for the core.
+    pub fn add_port(&mut self, i: usize, side: Side) -> bool {
+        let Some((at, moved)) = self.port_spot(i, side) else { return false };
+        let key = self.groups[i].key.clone();
+        let moves: Vec<(String, f32, f32)> = moved
+            .iter()
+            .filter_map(|&(id, (x, y))| {
+                let n = self.nodes.iter_mut().find(|n| n.id == id)?;
+                (n.x, n.y) = (x, y);
+                (!n.key.is_empty()).then(|| (n.key.clone(), x, y))
+            })
+            .collect();
+        if !moves.is_empty() {
+            self.edits.push(Edit::Move(moves));
+        }
+        self.edits.push(Edit::Group { group: key, op: GroupOp::AddPort { side, at } });
+        true
+    }
+
     /// Group `i`'s box while it is open: around its blocks, the header on top.
     pub fn group_rect(&self, i: usize) -> Option<Rect> {
         let g = self.groups.get(i).filter(|g| !g.collapsed)?;
@@ -212,7 +263,7 @@ impl Board {
 mod tests {
     use super::*;
     use crate::canvas::{
-        board::{Button, Mods},
+        board::{Button, LANE, Mods, PORT_PAD, PORT_W},
         geom::View,
     };
 
@@ -310,5 +361,41 @@ mod tests {
         b.selected = [s].into();
         b.delete_selected();
         assert_eq!(b.take_edits(), vec![Edit::Group { group: "g".into(), op: GroupOp::Delete }]);
+    }
+
+    #[test]
+    fn the_first_input_port_takes_the_blocks_place_and_the_next_goes_under_it() {
+        let (mut b, [_, a, bb, _]) = grouped();
+        let r = b.group_rect(0).unwrap();
+        assert!(b.add_port(0, Side::In));
+        // (the blocks move right, the port goes where they began)
+        assert_eq!(b.node(a).map(|n| n.x), Some(400.0 + PORT_SHIFT));
+        let edits = b.take_edits();
+        assert_eq!(edits[0], Edit::Move(vec![("a".into(), 620.0, 0.0), ("b".into(), 620.0, 300.0)]));
+        assert_eq!(
+            edits[1],
+            Edit::Group {
+                group: "g".into(),
+                op: GroupOp::AddPort { side: Side::In, at: (r.x + PAD, r.y + HEAD + PAD) }
+            }
+        );
+        // the core sends the port back: a chip on the box's left; the next one goes under it
+        let p = b.add(Kind::Pass, "Input 1", "", (r.x + PAD, r.y + HEAD + PAD), &["out"], &["out"]);
+        b.nodes.iter_mut().find(|n| n.id == p).unwrap().port = Some(Side::In);
+        b.groups[0].members.push(p);
+        let n = b.node(p).unwrap();
+        assert_eq!((n.rect().w, n.rect().h), (PORT_W, PORT_PAD * 2.0 + LANE));
+        let (at, moved) = b.port_spot(0, Side::In).unwrap();
+        assert_eq!((at, moved.len()), ((n.x, n.y + n.rect().h + PORT_GAP), 0));
+        let _ = bb;
+    }
+
+    #[test]
+    fn the_first_output_port_goes_right_of_the_blocks() {
+        let (b, _) = grouped();
+        let r = b.group_rect(0).unwrap();
+        let (at, moved) = b.port_spot(0, Side::Out).unwrap();
+        assert_eq!(at, (r.x + r.w - PAD + 40.0, r.y + HEAD + PAD));
+        assert!(moved.is_empty());
     }
 }

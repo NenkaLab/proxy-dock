@@ -238,6 +238,7 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
         }
         "ungroup" => return edit::ungroup(g, &s("id")),
         "group_delete" => return edit::delete_group(g, &s("id")),
+        "group_port_add" => return edit::add_group_port(g, &s("id"), &s("side"), f("x"), f("y")).is_some(),
         "group_color" => return edit::set_group_color(g, &s("id"), &s("color")),
         "group_collapse" => return edit::set_group_collapsed(g, &s("id"), v["collapsed"] == json!(true)),
         "rename" if s("key").starts_with("group:") => {

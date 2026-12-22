@@ -169,6 +169,10 @@ impl RenderOnce for Button {
             round
         };
 
+        // (a state change fades its colours; see `motion::color`)
+        // (no container fades to and from nothing of the colour it gets)
+        let bg = Some(super::motion::color(&format!("{}-bg", self.id), bg.unwrap_or(fg.opacity(0.0)), window, cx));
+        let fg = super::motion::color(&format!("{}-fg", self.id), fg, window, cx);
         let id: ElementId = self.id.clone().into();
         let icon_only = self.icon_only && self.icon.is_some();
         let behind = c.surface;
@@ -191,8 +195,22 @@ impl RenderOnce for Button {
             .when_some(border, |d, b| d.border_1().border_color(b))
             .when(self.style == ButtonStyle::Elevated && !self.disabled, |d| d.shadow(elevation(&c, 1)))
             .when_some(self.selected, |d, s| d.aria_toggled(if s { Toggled::True } else { Toggled::False }))
-            .when_some(self.icon, |d, icon| d.child(Icon::new(icon).size(px(m.icon)).color(fg)))
-            .when(!icon_only, |d| d.child(self.label.clone()));
+            // an icon alone; or one that grows in beside the label (and the label rises in when it changes)
+            .when(icon_only, |d| d.children(self.icon.map(|i| Icon::new(i).size(px(m.icon)).color(fg))))
+            .when(!icon_only, |d| {
+                d.child(super::motion::reveal(
+                    div().children(self.icon.map(|i| Icon::new(i).size(px(m.icon)).color(fg))),
+                    SharedString::from(format!("{}-icon", self.id)),
+                    self.icon.is_some(),
+                    px(m.icon),
+                    Some(px(m.gap)),
+                ))
+                .child(super::motion::changed(
+                    div().whitespace_nowrap().child(self.label.clone()),
+                    &format!("{}-label", self.id),
+                    &self.label,
+                ))
+            });
 
         if self.disabled {
             el = el.aria_description("사용 안 함");

@@ -15,7 +15,7 @@ use gpui::{
 use super::{StyledExt, lerp_px};
 use crate::{
     text_edit::EditState,
-    theme::{Theme, motion, shape, typescale},
+    theme::{Theme, motion, typescale},
 };
 
 actions!(
@@ -419,7 +419,7 @@ impl Render for TextField {
                     .text_color(c.on_surface)
                     // the outline is its own layer under the label (GPUI paints an element's own border over its
                     // children, so the floating label could not cut it)
-                    .child(div().absolute().inset_0().rounded(shape::EXTRA_SMALL).border(border_w).border_color(border))
+                    .child(super::outline::border(border, border_w, None))
                     .child(LineElement { field: cx.entity() })
                     // the label rests in the field and floats onto the border, cutting it (surface behind)
                     .child(

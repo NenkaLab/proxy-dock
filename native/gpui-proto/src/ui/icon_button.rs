@@ -93,6 +93,18 @@ impl RenderOnce for IconButton {
         if self.disabled {
             fg = c.on_surface.opacity(state::DISABLED_CONTENT);
         }
+        // a state change fades its colours (`motion::color`); no container fades to and from nothing
+        let bg = Some(super::motion::color(
+            &format!("{}-bg", self.id),
+            match bg {
+                Some(_) if self.disabled => c.on_surface.opacity(state::DISABLED_CONTAINER),
+                Some(b) => b,
+                None => fg.opacity(0.0),
+            },
+            window,
+            cx,
+        ));
+        let fg = super::motion::color(&format!("{}-fg", self.id), fg, window, cx);
         // round, and square-ish when selected (Expressive toggle) or pressed
         let radius = if is_pressed {
             pressed_r
@@ -114,12 +126,15 @@ impl RenderOnce for IconButton {
             .flex_none()
             .items_center()
             .justify_center()
-            .when_some(bg, |d, bg| {
-                d.bg(if self.disabled { c.on_surface.opacity(state::DISABLED_CONTAINER) } else { bg })
-            })
+            .when_some(bg, |d, bg| d.bg(bg))
             .when_some(border, |d, b| d.border_1().border_color(b))
             .when_some(self.selected, |d, s| d.aria_toggled(if s { Toggled::True } else { Toggled::False }))
-            .child(Icon::new(self.icon).size(px(icon)).color(fg));
+            // (a new icon — play → pause — rises in)
+            .child(super::motion::changed(
+                div().child(Icon::new(self.icon).size(px(icon)).color(fg)),
+                &format!("{}-glyph", self.id),
+                self.icon,
+            ));
         if self.disabled {
             el = el.aria_description("사용 안 함");
         } else {

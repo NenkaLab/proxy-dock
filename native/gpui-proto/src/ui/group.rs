@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use super::{
-    Icon, StyledExt, focus_ring, lerp_px,
+    Icon, StyledExt, focus_ring, lerp_px, motion as motion_fx,
     ripple::{self, Corners, Ripple, RippleExt},
 };
 use crate::theme::{Theme, motion, typescale};
@@ -54,6 +54,9 @@ impl RenderOnce for ButtonGroup {
                 let (bg, fg) =
                     if sel { (c.primary, c.on_primary) } else { (c.surface_container_highest, c.on_surface_variant) };
                 let item_id = SharedString::from(format!("{}-{i}", self.id));
+                // (choosing another fades both's colours)
+                let bg = motion_fx::color(&format!("{item_id}-bg"), bg, window, cx);
+                let fg = motion_fx::color(&format!("{item_id}-fg"), fg, window, cx);
                 let pressed = ripple::state(&item_id, window, cx);
                 let behind = c.surface;
                 let (first, last) = (i == 0, i + 1 == n);
@@ -80,11 +83,26 @@ impl RenderOnce for ButtonGroup {
                     .tab_stop(true)
                     .cursor_pointer()
                     .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
-                    .when(sel && !icon_only, |d| d.child(Icon::new("check").size(px(18.)).color(fg)))
-                    .when_some(icon.filter(|_| !sel || icon_only), |d, ic| {
-                        d.child(Icon::new(ic).size(px(18.)).color(fg))
+                    // the check grows in on the chosen one (in the icon's place: the icon shrinks away)
+                    .when(!icon_only, |d| {
+                        d.child(motion_fx::reveal(
+                            Icon::new("check").size(px(18.)).color(fg),
+                            SharedString::from(format!("{item_id}-check")),
+                            sel,
+                            px(18.),
+                            Some(px(8.)),
+                        ))
                     })
-                    .when(!icon_only, |d| d.child(label));
+                    .when_some(icon, |d, ic| {
+                        d.child(motion_fx::reveal(
+                            Icon::new(ic).size(px(18.)).color(fg),
+                            SharedString::from(format!("{item_id}-icon")),
+                            !sel || icon_only,
+                            px(18.),
+                            Some(px(8.)),
+                        ))
+                    })
+                    .when(!icon_only, |d| d.child(div().whitespace_nowrap().child(label)));
                 let ripple = Ripple::new(&item_id, &pressed, fg, cx);
                 el = ripple::track(el, pressed);
                 if let Some(f) = on_select.clone() {

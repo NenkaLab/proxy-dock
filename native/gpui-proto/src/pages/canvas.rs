@@ -1017,7 +1017,7 @@ impl CanvasPage {
         }
     }
 
-    fn node(&self, n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> impl IntoElement + use<> {
+    fn node(&self, n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> gpui::AnyElement {
         let z = self.view.zoom;
         let r = self.view.rect_to_screen(&n.rect());
         let selected = self.board.selected.contains(&n.id);
@@ -1065,6 +1065,37 @@ impl CanvasPage {
                 spread_radius: px((2.0 * z).max(1.5)),
                 inset: false,
             });
+        }
+        // a group's port: a chip with its name (and which way traffic goes), its pins level with the name
+        if let Some(side) = n.port {
+            return div()
+                .absolute()
+                .left(px(r.x))
+                .top(px(r.y))
+                .w(px(r.w))
+                .h(px(r.h))
+                .rounded_full()
+                .bg(if selected { k.surface_selected } else { k.surface })
+                .shadow(shadows)
+                .flex()
+                .items_center()
+                .gap(px(8.0 * z))
+                .px(px(16.0 * z))
+                .child(Icon::new(if side == Side::In { "login" } else { "logout" }).size(px(18.0 * z)).color(k.text))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .type_style(scaled(typescale::LABEL_LARGE, z))
+                        .text_color(k.title)
+                        .whitespace_nowrap()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .child(n.title.clone()),
+                )
+                .children((0..n.ins.len()).map(|i| pin(Side::In, i)))
+                .children((0..n.outs.len()).map(|i| pin(Side::Out, i)))
+                .into_any_element();
         }
         div()
             .absolute()
@@ -1171,6 +1202,7 @@ impl CanvasPage {
             .when(n.inner && near, |d| d.child(self.inside(n, c, k.text)))
             .children((0..n.ins.len()).map(|i| pin(Side::In, i)))
             .children((0..n.outs.len()).map(|i| pin(Side::Out, i)))
+            .into_any_element()
     }
 
     /// A pass-through's inside: its wires from input lanes on to output lanes, the dots they are dragged between,
@@ -1543,7 +1575,7 @@ impl Render for CanvasPage {
             .overflow_hidden()
             .bg(c.surface_container_lowest)
             .child(surface)
-            .children(self.group_heads(&c, &tints))
+            .children(self.group_heads(&c, &tints, window, cx))
             .children(nodes)
             .child(
                 div()

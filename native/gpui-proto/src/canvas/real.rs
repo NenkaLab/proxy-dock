@@ -7,7 +7,7 @@ use proxydock_core::canvas::View;
 use serde_json::{Value, json};
 
 use super::{
-    board::{Board, CoreMenu, Edit, End, Kind, MenuItem, Status, Tone},
+    board::{Board, CoreMenu, Edit, End, Kind, MenuItem, Side, Status, Tone},
     groups::{Group, GroupOp},
 };
 
@@ -119,6 +119,15 @@ fn groups(b: &mut Board, rows: &Value) {
         // (its ports are pass-throughs on its edge: inside the box)
         members.extend(keys(&r["ports"]["in"]));
         members.extend(keys(&r["ports"]["out"]));
+        // (drawn as chips with their names, on their side)
+        for (side, k) in [(Side::In, "in"), (Side::Out, "out")] {
+            for id in keys(&r["ports"][k]) {
+                if let Some(n) = b.nodes.iter_mut().find(|n| n.id == id) {
+                    n.port = Some(side);
+                    n.inner = false;
+                }
+            }
+        }
         let s = |k: &str| r[k].as_str().unwrap_or("");
         let collapsed = r["collapsed"] == Value::Bool(true);
         b.groups.push(Group::new(s("id"), s("name"), hex(s("color")), members, collapsed));
@@ -239,6 +248,8 @@ pub fn command(e: &Edit) -> Option<Value> {
             }
             GroupOp::Collapse(on) => json!({"cmd": "group_collapse", "id": group, "collapsed": on}),
             GroupOp::Rename(name) => json!({"cmd": "rename", "key": format!("group:{group}"), "name": name}),
+            GroupOp::AddPort { side, at } => json!({"cmd": "group_port_add", "id": group,
+                "side": if *side == Side::In { "in" } else { "out" }, "x": at.0, "y": at.1}),
         },
         Edit::Add { kind, at } => {
             let (what, ty) = match kind {
