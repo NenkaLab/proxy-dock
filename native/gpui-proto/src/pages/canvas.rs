@@ -96,8 +96,8 @@ pub struct CanvasPage {
     from_core: bool,
     /// the way to the core: the user's board's edits go there, and it sends the board back
     core: Option<crate::panel::link::Sender>,
-    /// a group being renamed: its index and the name field
-    rename: Option<(usize, Entity<crate::ui::text_field::TextField>)>,
+    /// what is being renamed and the name field
+    rename: Option<(groups::RenameTarget, Entity<crate::ui::text_field::TextField>)>,
     rename_closing: bool,
     /// a canvas from the core that came during a gesture or with a menu open (applied when they end)
     pending: Option<serde_json::Value>,
@@ -376,7 +376,10 @@ impl CanvasPage {
                 self.board.selected_group = Some(i);
                 groups::menu(i, &key, collapsed, color, page.clone())
             }
-            Hit::Node(id) | Hit::Pin(board::Pin { node: id, .. }) | Hit::Dot(board::Pin { node: id, .. }) => {
+            Hit::Node(id)
+            | Hit::Fold(id)
+            | Hit::Pin(board::Pin { node: id, .. })
+            | Hit::Dot(board::Pin { node: id, .. }) => {
                 if !self.board.selected.contains(&id) {
                     self.board.selected = [id].into();
                 }
@@ -514,7 +517,11 @@ impl CanvasPage {
             let w = self.view.to_world(self.local(e.position));
             if let Hit::Node(id) = self.board.hit(w, self.view.zoom) {
                 self.board.cancel();
-                // (a collapsed group's block: the group opens)
+                // (a collapsed group's block: the group opens; a port or a lane's name: its rename box)
+                if let Some(it) = self.board.renaming_at(id, w) {
+                    self.open_rename_key(it, window, cx);
+                    return;
+                }
                 match self.board.groups.iter().position(|g| g.standin == Some(id)) {
                     Some(i) => self.board.group_op(i, canvas::groups::GroupOp::Collapse(false)),
                     None => self.board.act(id, "edit"),
@@ -576,6 +583,7 @@ impl CanvasPage {
             (Gesture::Wire { .. } | Gesture::Lane { .. }, _) | (_, Hit::Pin(_)) => CursorStyle::Crosshair,
             (_, Hit::Dot(p)) if p.side == Side::In => CursorStyle::Crosshair,
             (_, Hit::Link(_) | Hit::Group(_)) => CursorStyle::OpenHand,
+            (_, Hit::Fold(_)) => CursorStyle::PointingHand,
             _ => CursorStyle::Arrow,
         }
     }
@@ -1168,6 +1176,26 @@ impl CanvasPage {
                     })
                     .when(n.status != Status::Unknown, |d| {
                         d.child(div().flex_none().size(px(8.0 * z)).rounded_full().bg(status_color(n.status, c)))
+                    })
+                    // a pass-through: fold the box to a small block / open it again (`Board::toggle_fold`; its
+                    // place is `Node::fold_button`, the header's right end)
+                    .when(n.foldable(), |d| {
+                        let hot = self.hover == Hit::Fold(n.id);
+                        d.child(
+                            div()
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .justify_center()
+                                .size(px(canvas::relay::FOLD * z))
+                                .rounded_full()
+                                .when(hot, |d| d.bg(k.title.opacity(crate::theme::tokens::state::HOVER)))
+                                .child(
+                                    Icon::new(if n.folded { "unfold_more" } else { "unfold_less" })
+                                        .size(px(20.0 * z))
+                                        .color(k.title),
+                                ),
+                        )
                     }),
             )
             // info lines under the title (the Slint canvas's: where it goes, who uses it, warnings)
@@ -1199,7 +1227,8 @@ impl CanvasPage {
                         .child(n.outs.get(i).cloned().unwrap_or_default())
                 }))
             })
-            .when(n.inner && near, |d| d.child(self.inside(n, c, k.text)))
+            // (folded: its wiring only shown)
+            .when((n.inner || (n.folded && !n.wires.is_empty())) && near, |d| d.child(self.inside(n, c, k.text)))
             .children((0..n.ins.len()).map(|i| pin(Side::In, i)))
             .children((0..n.outs.len()).map(|i| pin(Side::Out, i)))
             .into_any_element()
@@ -1283,8 +1312,10 @@ impl CanvasPage {
                 .left_0()
                 .size_full(),
             )
-            .children((0..n.ins.len()).map(|i| dot(Side::In, i)))
-            .children((0..n.outs.len()).map(|i| dot(Side::Out, i)))
+            .when(n.inner, |d| {
+                d.children((0..n.ins.len()).map(|i| dot(Side::In, i)))
+                    .children((0..n.outs.len()).map(|i| dot(Side::Out, i)))
+            })
     }
 
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {

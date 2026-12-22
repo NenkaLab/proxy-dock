@@ -45,11 +45,7 @@ impl EventEmitter<PickerDone> for PickerDialog {}
 impl PickerDialog {
     /// for field `key`, whose text is `text` now
     pub fn new(key: &str, text: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| {
-            let mut f = TextField::new(tr("Search running programs"), cx);
-            f.set_behind(Theme::colors(cx).surface_container_high);
-            f
-        });
+        let search = cx.new(|cx| TextField::new(tr("Search running programs"), cx));
         // (typing goes to the search at once; Escape there cancels)
         let f = search.read(cx).focus_handle(cx);
         window.defer(cx, move |window, cx| window.focus(&f, cx));

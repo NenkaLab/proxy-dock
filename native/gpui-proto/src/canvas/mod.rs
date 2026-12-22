@@ -5,6 +5,7 @@ pub mod board;
 pub mod geom;
 pub mod groups;
 pub mod real;
+pub mod relay;
 
 use board::{Board, Kind, Status};
 

@@ -96,6 +96,8 @@ pub struct Node {
     pub menu: Option<CoreMenu>,
     /// a group's port (a pass-through on the group's edge) and its side: drawn as a chip
     pub port: Option<Side>,
+    /// a pass-through folded to its small block (its wiring only shown; the header's button opens it)
+    pub folded: bool,
 }
 
 /// One entry of a block's menu from the core: what it does (sent back as `node_action`) and what it reads.
@@ -201,6 +203,8 @@ pub enum Hit {
     /// a pass-through's inner dot
     Dot(Pin),
     Node(u32),
+    /// a pass-through's fold button
+    Fold(u32),
     Link(u32),
     /// a canvas group's header (by its index in `Board::groups`)
     Group(usize),
@@ -282,6 +286,11 @@ pub enum Edit {
         key: String,
         input: usize,
         out: Option<usize>,
+    },
+    /// a block, a pass-through's lane ("lane:<key>:<inputs|outputs>:<i>") or a group's port renamed
+    Rename {
+        key: String,
+        name: String,
     },
     /// a block's own action, from its menu ("lane.add.inputs", "toggle", "cut", ...)
     Action {
@@ -373,6 +382,7 @@ impl Board {
             fill: None,
             menu: None,
             port: None,
+            folded: false,
         });
         id
     }
@@ -449,6 +459,9 @@ impl Board {
                     return Hit::Dot(Pin { node: n.id, side: Side::Out, lane });
                 }
             }
+            if n.fold_button().is_some_and(|f| f.contains(w)) {
+                return Hit::Fold(n.id);
+            }
             if n.rect().contains(w) {
                 return Hit::Node(n.id);
             }
@@ -501,6 +514,10 @@ impl Board {
                     Gesture::Move { last: w, moved: false }
                 }
                 Hit::Link(id) => Gesture::PressLink { link: id, at: s },
+                Hit::Fold(id) => {
+                    self.toggle_fold(id);
+                    Gesture::Idle
+                }
                 // a group's header: its blocks, moved together
                 Hit::Group(i) => {
                     self.select_group(i, mods.ctrl);

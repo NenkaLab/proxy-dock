@@ -59,7 +59,9 @@ pub fn board(v: &View) -> Board {
         node.lines = n.lines.iter().map(|(t, k)| (t.clone(), tone(*k))).collect();
         // a group's members all leave from its one output
         // a pass-through wired inside (not a DNS block or a wireless half: those have a detail)
-        node.inner = n.kind == 3 && n.detail.is_empty();
+        // (folded: its wiring only shown)
+        node.folded = n.kind == 3 && n.detail.is_empty() && !n.open;
+        node.inner = n.kind == 3 && n.detail.is_empty() && n.open;
         node.wires = n.wires.clone();
         node.routed = n.routed;
         node.fan_out = v.links.iter().filter(|l| l.from == n.key).count() > 1
@@ -234,6 +236,7 @@ pub fn command(e: &Edit) -> Option<Value> {
             "links": links.iter().map(|(f, t)| lane((f, t))).collect::<Vec<_>>()}),
         Edit::Duplicate(keys) => json!({"cmd": "duplicate", "keys": keys}),
         Edit::LaneMap { key, input, out } => json!({"cmd": "lane_map", "id": key, "in": input, "out": out}),
+        Edit::Rename { key, name } => json!({"cmd": "rename", "key": key, "name": name}),
         Edit::Action { key, action } => json!({"cmd": "node_action", "key": key, "action": action}),
         Edit::Fill { keys, color } => {
             json!({"cmd": "fill", "keys": keys, "color": color.map(|c| format!("#{c:06x}")).unwrap_or_default()})

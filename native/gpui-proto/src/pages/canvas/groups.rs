@@ -10,6 +10,13 @@ use gpui::{
 use proxydock_core::i18n::tr;
 
 use super::{CanvasPage, FAR, PALETTE, act, scaled};
+pub(super) use crate::canvas::relay::Renaming;
+
+/// What the rename dialog renames: a group (by its index), or a port or a lane (by its key for the core).
+pub(super) enum RenameTarget {
+    Group(usize),
+    Key(Renaming),
+}
 use crate::{
     canvas::{
         board::Side,
@@ -200,14 +207,24 @@ impl CanvasPage {
     /// Asks for group `i`'s new name.
     pub(super) fn open_rename(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(name) = self.board.groups.get(i).map(|g| g.name.clone()) else { return };
+        self.show_rename(RenameTarget::Group(i), &name, window, cx);
+    }
+
+    /// Asks for a port's or a lane's new name (`Board::renaming_at`).
+    pub(super) fn open_rename_key(&mut self, it: Renaming, window: &mut Window, cx: &mut Context<Self>) {
+        let name = it.name.clone();
+        self.show_rename(RenameTarget::Key(it), &name, window, cx);
+    }
+
+    fn show_rename(&mut self, target: RenameTarget, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let field = cx.new(|cx| {
             let mut f = TextField::new(tr("Name"), cx);
-            f.set_text(&name, cx);
+            f.set_text(name, cx);
             f
         });
         let focus = field.read(cx).focus_handle(cx);
         window.defer(cx, move |window, cx| window.focus(&focus, cx));
-        self.rename = Some((i, field));
+        self.rename = Some((target, field));
         self.rename_closing = false;
         cx.notify();
     }
@@ -216,10 +233,17 @@ impl CanvasPage {
         if self.rename_closing {
             return;
         }
-        if let Some((i, field)) = &self.rename {
-            let (i, name) = (*i, field.read(cx).text().trim().to_string());
-            if save && !name.is_empty() && self.board.groups.get(i).is_some_and(|g| g.name != name) {
-                self.board.group_op(i, GroupOp::Rename(name));
+        if let Some((target, field)) = &self.rename {
+            let name = field.read(cx).text().trim().to_string();
+            let changed = match target {
+                RenameTarget::Group(i) => {
+                    save && !name.is_empty()
+                        && self.board.groups.get(*i).is_some_and(|g| g.name != name)
+                        && self.board.group_op(*i, GroupOp::Rename(name))
+                }
+                RenameTarget::Key(it) => save && it.name != name && self.board.rename(&it.key, &name),
+            };
+            if changed {
                 self.flush();
             }
         }
@@ -242,7 +266,11 @@ impl CanvasPage {
 
     /// The rename dialog while it is open (Enter saves, Escape closes).
     pub(super) fn rename_dialog(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        let (_, field): &(usize, Entity<TextField>) = self.rename.as_ref()?;
+        let (target, field): &(RenameTarget, Entity<TextField>) = self.rename.as_ref()?;
+        let title = match target {
+            RenameTarget::Group(_) => tr("Rename"),
+            RenameTarget::Key(it) => tr(it.title),
+        };
         let page = cx.entity().downgrade();
         let done = move |save: bool| {
             let page = page.clone();
@@ -260,7 +288,7 @@ impl CanvasPage {
                     _ => {}
                 }))
                 .child(
-                    Dialog::new("group-rename", tr("Rename"))
+                    Dialog::new("canvas-rename", title)
                         .child(div().w(px(320.)).child(field.clone()))
                         .action(tr("Cancel"), done(false))
                         .action(tr("Save"), done(true))

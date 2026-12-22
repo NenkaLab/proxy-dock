@@ -248,10 +248,8 @@ impl EditorSheet {
             _ => None,
         };
         let secret = f.kind == FieldKind::Secret;
-        let behind = Theme::colors(cx).surface_container_low;
         input.update(cx, |t, cx| {
             t.set_label(label);
-            t.set_behind(behind);
             t.set_secret(secret);
             let help = match (desc.is_empty(), range) {
                 (true, None) => None,
@@ -354,11 +352,12 @@ impl EditorSheet {
                             .h(px(56.))
                             .px(px(16.))
                             .rounded(shape::EXTRA_SMALL)
-                            // the outline under the label, which cuts it (`ui::outline`)
+                            // the outline under the label, its top line clipped open for it (`ui::outline`)
                             .child(outline::border(
                                 c.outline,
                                 px(1.),
-                                Some((SharedString::from(format!("choice-{i}")), c.on_surface)),
+                                Some(c.on_surface),
+                                (!f.label.is_empty()).then(|| outline::Notch::new(f.label.clone())),
                             ))
                             .type_style(typescale::BODY_LARGE)
                             .text_color(c.on_surface)
@@ -368,7 +367,7 @@ impl EditorSheet {
                             .child(div().flex_1().whitespace_nowrap().overflow_hidden().text_ellipsis().child(shown))
                             .child(Icon::new("arrow_drop_down").size(px(24.)).color(c.on_surface_variant))
                             .when(!f.label.is_empty(), |d| {
-                                d.child(outline::label(f.label.clone(), c.on_surface_variant, c.surface_container_low))
+                                d.child(outline::label(f.label.clone(), c.on_surface_variant))
                             }),
                     )
                     .when(!f.desc.is_empty(), |d| d.child(supporting(&f.desc, f.tone, &c)))

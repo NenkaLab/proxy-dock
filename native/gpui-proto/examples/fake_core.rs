@@ -199,6 +199,8 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
                 a if a.starts_with("lane.del.") => edit::remove_lane(g, &bid, &a["lane.del.".len()..]),
                 "lane.mode.straight" => edit::set_relay_routed(g, &bid, false),
                 "lane.mode.routed" => edit::set_relay_routed(g, &bid, true),
+                "relay.fold" => edit::set_relay_folded(g, &bid, true),
+                "relay.open" => edit::set_relay_folded(g, &bid, false),
                 "cut" => edit::cut_links(g, &key),
                 "disconnect" => match proxydock_core::graph::find(g, &bid).map(|(k, _)| k) {
                     Some("inbound") => edit::set_target(g, &bid, None).is_ok(),
@@ -241,6 +243,15 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
         "group_port_add" => return edit::add_group_port(g, &s("id"), &s("side"), f("x"), f("y")).is_some(),
         "group_color" => return edit::set_group_color(g, &s("id"), &s("color")),
         "group_collapse" => return edit::set_group_collapsed(g, &s("id"), v["collapsed"] == json!(true)),
+        // a pass-through lane's name ("lane:<relay id>:<inputs|outputs>:<index>") and a group port's
+        "rename" if s("key").starts_with("lane:") => {
+            let key = s("key");
+            let mut it = key["lane:".len()..].splitn(3, ':');
+            let (rid, side, i) = (it.next().unwrap_or(""), it.next().unwrap_or(""), it.next().unwrap_or(""));
+            let side = if side == "outputs" { "outputs" } else { "inputs" };
+            return edit::rename_lane(g, rid, side, i.parse().unwrap_or(usize::MAX), &s("name"));
+        }
+        "rename" if edit::port_of(g, &s("key")).is_some() => return edit::set_port_name(g, &s("key"), &s("name")),
         "rename" if s("key").starts_with("group:") => {
             return edit::rename_group(g, &s("key")["group:".len()..], &s("name"));
         }

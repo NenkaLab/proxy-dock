@@ -12,7 +12,7 @@ use gpui::{
     relative, size,
 };
 
-use super::{StyledExt, lerp_px};
+use super::{StyledExt, lerp_px, outline};
 use crate::{
     text_edit::EditState,
     theme::{Theme, motion, typescale},
@@ -77,8 +77,6 @@ pub struct TextField {
     layout: Option<ShapedLine>,
     bounds: Option<Bounds<Pixels>>,
     selecting: bool,
-    /// the colour behind the field (the floating label cuts the outline with it); None: the surface
-    behind: Option<gpui::Hsla>,
 }
 
 impl TextField {
@@ -93,7 +91,6 @@ impl TextField {
             layout: None,
             bounds: None,
             selecting: false,
-            behind: None,
         }
     }
 
@@ -125,10 +122,6 @@ impl TextField {
     }
 
     /// The field sits on `color` (a sheet's container), not the window's surface.
-    pub fn set_behind(&mut self, color: gpui::Hsla) {
-        self.behind = Some(color);
-    }
-
     pub fn set_secret(&mut self, secret: bool) {
         self.secret = secret;
     }
@@ -368,8 +361,9 @@ impl Render for TextField {
             (false, true) => c.primary,
             (false, false) => c.on_surface_variant,
         };
-        let bg = self.behind.unwrap_or(c.surface);
         let id = cx.entity_id();
+        let float = || SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if floating { 1.0 } else { 0.0 }));
+        let label = self.label.clone();
 
         div()
             .flex()
@@ -417,33 +411,31 @@ impl Render for TextField {
                     .px(px(16.))
                     .type_style(typescale::BODY_LARGE)
                     .text_color(c.on_surface)
-                    // the outline is its own layer under the label (GPUI paints an element's own border over its
-                    // children, so the floating label could not cut it)
-                    .child(super::outline::border(border, border_w, None))
+                    // the outline is its own layer under the label, its top line clipped open where the label
+                    // floats (the notch opens with the label, on the same spring)
+                    .child(div().absolute().inset_0().with_spring(
+                        ElementId::Name(format!("tf-notch-{id}").into()),
+                        float(),
+                        move |d, p| {
+                            let notch = outline::Notch::new(label.clone()).left(px(8.)).progress(p.0);
+                            d.child(outline::border(border, border_w, None, Some(notch)))
+                        },
+                    ))
                     .child(LineElement { field: cx.entity() })
-                    // the label rests in the field and floats onto the border, cutting it (surface behind)
+                    // the label rests in the field and floats into the outline's notch
                     .child(
                         div()
                             .absolute()
-                            .px(px(4.))
-                            .bg(if floating { bg } else { bg.opacity(0.0) })
+                            .px(px(outline::LABEL_PAD))
                             .text_color(label_color)
                             .child(self.label.clone())
-                            .with_spring(
-                                ElementId::Name(format!("tf-label-{id}").into()),
-                                SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if floating {
-                                    1.0
-                                } else {
-                                    0.0
-                                })),
-                                move |d, p| {
-                                    let t = p.0;
-                                    d.left(lerp_px(px(12.), px(8.), t))
-                                        .top(lerp_px(px(16.), px(-8.), t))
-                                        .text_size(lerp_px(px(16.), px(12.), t))
-                                        .line_height(lerp_px(px(24.), px(16.), t))
-                                },
-                            ),
+                            .with_spring(ElementId::Name(format!("tf-label-{id}").into()), float(), move |d, p| {
+                                let t = p.0;
+                                d.left(lerp_px(px(12.), px(8.), t))
+                                    .top(lerp_px(px(16.), px(-8.), t))
+                                    .text_size(lerp_px(px(16.), px(12.), t))
+                                    .line_height(lerp_px(px(24.), px(16.), t))
+                            }),
                     ),
             )
             .when_some(self.supporting.clone(), |d, s| {
