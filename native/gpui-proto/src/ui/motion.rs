@@ -7,8 +7,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AnimationExt as _, AnimationPhase, App, ElementId, Hsla, IntoElement, ParentElement, Pixels, SharedString,
-    SpringAnimation, SpringConfig, Styled, Window, canvas, div, px,
+    Animation, AnimationExt as _, AnimationPhase, App, ElementId, Hsla, IntoElement, ParentElement, Pixels,
+    SharedString, SpringAnimation, SpringConfig, Styled, Window, canvas, div, px,
 };
 
 use crate::theme::motion;
@@ -91,6 +91,28 @@ pub fn changed<E: Styled + IntoElement + 'static>(el: E, id: &str, key: &str) ->
         SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(1.0)).from(AnimationPhase(0.0)),
         |d, p| d.top(px(6.0 * (1.0 - p.0))).opacity(p.0.clamp(0.0, 1.0)),
     )
+}
+
+/// How far to the side something refused is at `t` (0..1) of its shake: three swings that die down.
+pub fn shake_offset(t: f32) -> f32 {
+    SHAKE * (t * 3.0 * std::f32::consts::TAU).sin() * (1.0 - t).powi(2)
+}
+
+const SHAKE: f32 = 10.0;
+
+/// `el` shaking sideways each time `times` grows (a refusal: a wrong password); still while it is 0. No shake when
+/// the system asks for less motion.
+pub fn shake<E: Styled + IntoElement + 'static>(el: E, id: &str, times: usize) -> gpui::AnyElement {
+    let el = el.relative();
+    if times == 0 {
+        return el.into_any_element();
+    }
+    el.with_animation(
+        SharedString::from(format!("{id}-shake-{times}")),
+        Animation::new(Duration::from_millis(400)),
+        |d, t| d.left(px(shake_offset(t))),
+    )
+    .into_any_element()
 }
 
 /// The colour to draw this frame for something whose colour changes with its state (a selected button's
@@ -274,6 +296,13 @@ mod tests {
     fn going_is_quicker_than_coming() {
         assert!(spring(false, From::Below(1.0)).stiffness > spring(true, From::Below(1.0)).stiffness);
         assert_ne!(key_of("84 ms"), key_of("620 ms"));
+    }
+
+    #[test]
+    fn a_shake_ends_where_it_began() {
+        assert_eq!((shake_offset(0.0), shake_offset(1.0)), (0.0, 0.0));
+        let most = |r: std::ops::Range<i32>| r.map(|i| shake_offset(i as f32 / 100.0).abs()).fold(0.0, f32::max);
+        assert!(most(0..33) > 5.0 && most(66..100) < 2.0);
     }
 
     #[test]

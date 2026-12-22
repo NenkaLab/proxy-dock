@@ -3,7 +3,7 @@
 //! does, answers its hello like controller.rs `panel_hello`, sends a "panel" event a second with moving rates,
 //! and prints and applies the commands the panel sends.
 //!
-//!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--exe path\to\panel.exe]
+//!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--confirm] [--otp] [--exe path\to\panel.exe]
 //!
 //! With --window it starts the window instead (as the tray's "Open"): answers its hello with the canvas of
 //! `sample-graph.json` built by the core as controller.rs does, does the window's canvas edits (move, connect,
@@ -15,7 +15,7 @@ use std::{
     net::TcpListener,
     sync::{Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
@@ -61,7 +61,13 @@ fn main() {
     };
 
     if window {
-        return serve_window(stream, send, &lang, child);
+        let lock = (locked || args.iter().any(|a| a == "--confirm")).then(|| FakeLock {
+            locked,
+            confirm: args.iter().any(|a| a == "--confirm"),
+            otp: args.iter().any(|a| a == "--otp"),
+            ..Default::default()
+        });
+        return serve_window(stream, send, &lang, child, lock);
     }
 
     // the rates: a slow wave plus noise
@@ -375,11 +381,117 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
     true
 }
 
+/// The app lock as controller/applock.rs answers it. What opens it is made up and only for this fake: the password
+/// "fake password", the PIN 135790, the code 000000. Five wrong tries wait 10 s.
+#[derive(Default)]
+struct FakeLock {
+    locked: bool,
+    /// changes ask first, unless one was confirmed in the last 20 s
+    confirm: bool,
+    otp: bool,
+    code_wanted: bool,
+    fails: u32,
+    wait_until: Option<Instant>,
+    grace_until: Option<Instant>,
+    pending: Option<Value>,
+}
+
+impl FakeLock {
+    fn wait(&self) -> u64 {
+        self.wait_until.map_or(0, |t| t.saturating_duration_since(Instant::now()).as_secs_f32().ceil() as u64)
+    }
+
+    fn json(&self) -> Value {
+        json!({"enabled": true, "locked": self.locked, "wait": self.wait(), "challenge": "", "slots": [
+            {"id": "s1", "kind": "password", "label": ""},
+            {"id": "s2", "kind": "pin", "label": "Desk"},
+            {"id": "s3", "kind": "keyfile", "label": ""},
+            {"id": "s4", "kind": "hello", "label": ""},
+            {"id": "s5", "kind": "recovery", "label": ""}]})
+    }
+
+    /// Answers a lock command, or holds back what may not run now (false: it may).
+    fn takes(&mut self, v: &Value, send: &impl Fn(Value) -> bool, confirmed: &mut Option<Value>) -> bool {
+        const FREE: [&str; 9] = [
+            "hello",
+            "move",
+            "canvas_minimap",
+            "speed_settings",
+            "speed_test",
+            "edit_open",
+            "edit_preview",
+            "edit_close",
+            "group_collapse",
+        ];
+        let cmd = v["cmd"].as_str().unwrap_or("");
+        let (kind, text) = (v["kind"].as_str().unwrap_or(""), v["text"].as_str().unwrap_or(""));
+        let right = match cmd {
+            "lock_now" => {
+                self.locked = true;
+                self.grace_until = None;
+                send(json!({"ev": "lock", "lock": self.json()}));
+                return true;
+            }
+            "lock_cancel" => {
+                self.pending = None;
+                self.code_wanted = false;
+                return true;
+            }
+            "lock_unlock" => matches!((kind, text), ("password", "fake password") | ("pin", "135790")),
+            "lock_otp" if self.code_wanted => text == "000000",
+            _ if cmd.starts_with("lock_") => return true,
+            _ if self.locked && cmd != "hello" => {
+                send(json!({"ev": "lock", "lock": self.json()}));
+                return true;
+            }
+            _ if !self.confirm || FREE.contains(&cmd) || self.grace_until.is_some_and(|t| Instant::now() < t) => {
+                return false;
+            }
+            _ => {
+                self.pending = Some(v.clone());
+                send(json!({"ev": "lock_confirm", "admin": false, "lock": self.json()}));
+                return true;
+            }
+        };
+        // (a real key takes about this long to work out)
+        thread::sleep(Duration::from_millis(400));
+        if self.wait() > 0 || !right {
+            let code = if self.wait() > 0 {
+                "wait"
+            } else {
+                self.fails += 1;
+                if self.fails.is_multiple_of(5) {
+                    self.wait_until = Some(Instant::now() + Duration::from_secs(10));
+                }
+                if cmd == "lock_otp" { "otp_wrong" } else { "wrong" }
+            };
+            send(json!({"ev": "lock_error", "code": code, "wait": self.wait(), "left": null, "lock": self.json()}));
+            if cmd == "lock_otp" {
+                send(json!({"ev": "lock_otp", "lock": self.json()}));
+            }
+            return true;
+        }
+        self.fails = 0;
+        if self.otp && cmd == "lock_unlock" {
+            self.code_wanted = true;
+            send(json!({"ev": "lock_otp", "lock": self.json()}));
+            return true;
+        }
+        self.code_wanted = false;
+        self.locked = false;
+        self.grace_until = Some(Instant::now() + Duration::from_secs(20));
+        send(json!({"ev": "lock", "lock": self.json()}));
+        *confirmed = self.pending.take();
+        true
+    }
+}
+
 fn serve_window(
     stream: std::net::TcpStream,
     send: impl Fn(Value) -> bool + Clone + Send + 'static,
     lang: &str,
     mut child: std::process::Child,
+    mut lock: Option<FakeLock>,
 ) {
     proxydock_core::i18n::apply(&json!({"language": lang}));
     let raw: Value = serde_json::from_str(include_str!("sample-graph.json")).unwrap();
@@ -391,15 +503,30 @@ fn serve_window(
     // the speed test's choices (the settings' speed_*) and whether a run is going
     let mut glob = Graph::new();
     let speed_busy = Arc::new(Mutex::new(false));
-    for line in BufReader::new(stream).lines() {
-        let Ok(line) = line else { break };
-        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-        println!("window → core: {v}");
+    let mut lines = BufReader::new(stream).lines();
+    // (a change that waited for its confirmation, done now)
+    let mut confirmed: Option<Value> = None;
+    loop {
+        let v = match confirmed.take() {
+            Some(v) => v,
+            None => {
+                let Some(Ok(line)) = lines.next() else { break };
+                let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+                println!("window → core: {v}");
+                if let Some(l) = lock.as_mut()
+                    && l.takes(&v, &send, &mut confirmed)
+                {
+                    continue;
+                }
+                v
+            }
+        };
         let cmd = v["cmd"].as_str().unwrap_or("");
         if cmd == "hello" {
             assert_eq!(v["panel"], false);
             let c = canvas(&graph.lock().unwrap(), &running.lock().unwrap());
             send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c,
+                "lock": lock.as_ref().map_or(json!({}), FakeLock::json),
                 "settings": {"values": {"canvas_minimap": glob.get("canvas_minimap") == Some(&json!(true))}}}));
             send(speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap()));
             // a card starts and stops: the canvas comes again

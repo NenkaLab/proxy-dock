@@ -89,7 +89,8 @@ impl RenderOnce for Dialog {
                     .text_color(c.on_surface_variant)
                     .children(self.content),
             )
-            .child(div().flex().justify_end().gap(px(8.)).children(actions));
+            // (none: the content has its own buttons)
+            .when(actions.len() > 0, |d| d.child(div().flex().justify_end().gap(px(8.)).children(actions)));
         let shown = self.shown;
         // (the scrim fades; the dialog fades and rises a little: M3 Expressive's dialog entrance, as a move)
         let scrim = div().absolute().inset_0().bg(c.scrim.opacity(0.32));

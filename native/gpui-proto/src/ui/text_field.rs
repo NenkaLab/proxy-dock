@@ -381,6 +381,7 @@ impl Render for TextField {
                     } else {
                         self.edit.text.clone()
                     }))
+                    .when_some(self.supporting.clone(), |d, s| d.aria_description(s))
                     .key_context(CONTEXT)
                     .track_focus(&self.focus)
                     .tab_stop(true)

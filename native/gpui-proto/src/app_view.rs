@@ -9,6 +9,7 @@ use gpui::{
 use crate::{
     form::sheet::{EditorSheet, SheetClosed},
     layout::{NavKind, SizeClass},
+    lock::gate::{LockGate, Refused},
     pages::{
         MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, speed::SpeedPage,
         theme::ThemePage,
@@ -46,6 +47,10 @@ pub struct AppView {
     /// the dialog holds the keyboard while open (Escape closes it), then gives it back to where it was
     dialog_focus: FocusHandle,
     focus_before: Option<Option<FocusHandle>>,
+    /// the app lock's layer over the window; while it is locked nothing under it is drawn
+    lock: Entity<LockGate>,
+    /// the core has not said hello yet (whether it is locked is not known: nothing is drawn)
+    awaiting_core: bool,
 }
 
 impl AppView {
@@ -64,6 +69,14 @@ impl AppView {
         if let Some(core) = &core {
             speed.update(cx, |p, _| p.attach_core(core.clone()));
         }
+        let lock = {
+            let (core, home) = (core.clone(), focus.clone());
+            cx.new(|cx| LockGate::new(std::rc::Rc::new(move |v| core.iter().for_each(|c| c.send(&v))), home, cx))
+        };
+        cx.subscribe(&lock, |this, _, e: &Refused, cx| this.snack(e.0.clone(), true, 6.0, cx)).detach();
+        // (locked or open again: what is under it goes or comes back)
+        cx.observe(&lock, |_, _, cx| cx.notify()).detach();
+        let awaiting_core = core.is_some();
         Self {
             page: 0,
             home: cx.new(HomePage::new),
@@ -84,6 +97,18 @@ impl AppView {
             qr: None,
             dialog_focus: cx.focus_handle(),
             focus_before: None,
+            lock,
+            awaiting_core,
+        }
+    }
+
+    /// The app lock's news. Locking puts away what was open over the page (an editor stays, unseen, with its
+    /// draft).
+    fn lock_event(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
+        self.lock.update(cx, |l, cx| l.core_event(v, cx));
+        if self.lock.read(cx).locked() {
+            self.qr = None;
+            self.focus_before = None;
         }
     }
 
@@ -215,6 +240,7 @@ impl AppView {
                     cx.notify();
                 }
             }
+            "lock" | "lock_confirm" | "lock_error" | "lock_otp" => self.lock_event(v, cx),
             "latency" => {
                 self.canvas.update(cx, |p, cx| {
                     p.core_latency(&v["latency"]);
@@ -339,6 +365,13 @@ impl AppView {
                             .child("ProxyDock · GPUI 시험"),
                     ),
             )
+            .when(self.lock.read(cx).can_lock(), |d| {
+                let lock = self.lock.clone();
+                d.child(
+                    ui::IconButton::new("lock-now", "lock", proxydock_core::i18n::tr("Lock now"))
+                        .on_click(move |_, _, cx| lock.update(cx, |l, _| l.lock_now())),
+                )
+            })
             .when(cfg!(windows), |d| {
                 d.child(caption("min", WindowControlArea::Min, line(10., 1.).into_any_element(), false))
                     .child(caption("max", WindowControlArea::Max, max_glyph.into_any_element(), false))
@@ -370,6 +403,7 @@ impl Render for AppView {
         }
         self.apply_editor_in(window, cx);
         let c = *Theme::colors(cx);
+        let hidden = self.awaiting_core || self.lock.read(cx).locked();
         let width = f32::from(window.viewport_size().width);
         let class = SizeClass::of(width);
         let nav_kind = class.nav();
@@ -435,6 +469,8 @@ impl Render for AppView {
             _ => div().flex().flex_1().min_h(px(0.)).child(nav).child(content),
         };
 
+        let body = if hidden { div().flex_1() } else { body };
+
         div()
             .id("root")
             .role(Role::Application)
@@ -479,6 +515,7 @@ impl Render for AppView {
                         )),
                 )
             })
+            .child(self.lock.clone())
             .when_some(self.qr_dialog(cx), |d, dialog| {
                 d.child(
                     div()
@@ -535,6 +572,13 @@ fn connect_core(
                     }
                     // (the speed test measures through the running cards too)
                     let _ = speed.update(cx, |p, cx| p.core_canvas(&v["canvas"], cx));
+                    if v["ev"] == "hello" {
+                        let _ = this.update(cx, |this, cx| {
+                            this.awaiting_core = false;
+                            this.lock_event(&serde_json::json!({"ev": "lock", "lock": v["lock"]}), cx);
+                            cx.notify();
+                        });
+                    }
                     canvas
                         .update(cx, |p, cx| {
                             p.core_canvas(&v["canvas"], cx);

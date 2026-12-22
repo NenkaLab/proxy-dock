@@ -68,6 +68,11 @@ const ICONS: &[(&str, &[u8])] = icons![
     "folder_open",
     "unfold_less",
     "drag_indicator",
+    "password",
+    "pin",
+    "fingerprint",
+    "passkey",
+    "smartphone",
 ];
 
 pub struct Assets;

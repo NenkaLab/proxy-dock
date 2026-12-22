@@ -9,6 +9,7 @@ mod assets;
 mod canvas;
 mod form;
 mod layout;
+mod lock;
 mod pages;
 mod panel;
 mod ripple_geom;
