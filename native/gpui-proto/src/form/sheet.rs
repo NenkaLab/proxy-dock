@@ -15,7 +15,10 @@ use gpui::{
 use proxydock_core::i18n::tr;
 use serde_json::{Value, json};
 
-use super::model::{Draft, Field, FieldKind, Form, window_side};
+use super::{
+    model::{Draft, Field, FieldKind, Form, WindowSide, window_side},
+    picker_dialog::{PickerDialog, PickerDone},
+};
 use crate::{
     panel::link::Sender,
     theme::{ColorRoles, Theme, shape, typescale},
@@ -41,6 +44,9 @@ pub struct EditorSheet {
     menu: Option<(Entity<ContextMenu>, Point<Pixels>, Subscription)>,
     /// the focus to give back when it closes
     focus_before: Option<FocusHandle>,
+    /// the program picker a "Choose..." button opened, and whether it is going
+    picker: Option<(Entity<PickerDialog>, Subscription)>,
+    picker_closing: bool,
 }
 
 impl EventEmitter<SheetClosed> for EditorSheet {}
@@ -66,6 +72,8 @@ impl EditorSheet {
             inputs: HashMap::new(),
             menu: None,
             focus_before,
+            picker: None,
+            picker_closing: false,
         }
     }
 
@@ -109,9 +117,108 @@ impl EditorSheet {
         cx.notify();
     }
 
-    fn press(&mut self, action: &str, cx: &mut Context<Self>) {
+    fn press(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match window_side(action) {
+            Some(WindowSide::Pick(field)) => return self.open_picker(&field, window, cx),
+            Some(WindowSide::Browse(field)) => return self.browse(field, cx),
+            Some(WindowSide::WgImport) => return self.wg_import(cx),
+            Some(WindowSide::Unknown) => return,
+            None => {}
+        }
         let clipboard = (action == "link.paste").then(|| cx.read_from_clipboard().and_then(|i| i.text())).flatten();
         self.core.send(&self.draft.action(action, clipboard));
+    }
+
+    fn open_picker(&mut self, field: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self
+            .inputs
+            .get(field)
+            .map(|(e, _)| e.read(cx).text().to_string())
+            .unwrap_or_else(|| self.draft.text(field));
+        let field_key = field.to_string();
+        let dialog = cx.new(|cx| PickerDialog::new(field, &text, window, cx));
+        let sub = cx.subscribe_in(&dialog, window, move |this, d, ev: &PickerDone, window, cx| {
+            if let Some(text) = &ev.0 {
+                let msg = this.draft.preview_with(&field_key, text);
+                this.core.send(&msg);
+                if let Some((input, _)) = this.inputs.get(&field_key) {
+                    input.update(cx, |f, cx| f.set_text(text, cx));
+                }
+            }
+            // (it fades away, then goes)
+            d.update(cx, |d, cx| d.hide(cx));
+            this.picker_closing = true;
+            window.focus(&this.focus, cx);
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(crate::ui::motion::EXIT).await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.picker_closing {
+                        this.picker = None;
+                        this.picker_closing = false;
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+            cx.notify();
+        });
+        self.picker = Some((dialog, sub));
+        self.picker_closing = false;
+        cx.notify();
+    }
+
+    /// "Browse": a file's path into `field`
+    fn browse(&mut self, field: String, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(tr("Choose file").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let path = path.to_string_lossy().into_owned();
+            let _ = this.update(cx, |this, cx| {
+                let msg = this.draft.preview_with(&field, &path);
+                this.core.send(&msg);
+                if let Some((input, _)) = this.inputs.get(&field) {
+                    input.update(cx, |f, cx| f.set_text(&path, cx));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// "Import": a WireGuard file's text and name to the core (read on a background thread)
+    fn wg_import(&mut self, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(tr("Choose file").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let read = cx
+                .background_executor()
+                .spawn(async move { std::fs::read(&path).map(|b| String::from_utf8_lossy(&b).into_owned()) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match read {
+                    Ok(text) => {
+                        let msg = this.draft.wg_import(&text, &name);
+                        this.core.send(&msg);
+                    }
+                    Err(e) => this.draft.errors = vec![format!("{}: {e}", tr("Cannot import"))],
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
@@ -274,7 +381,7 @@ impl EditorSheet {
                     .into_any_element()
             }
             FieldKind::Button => {
-                let not_here = window_side(&key);
+                let not_here = window_side(&key) == Some(WindowSide::Unknown);
                 div()
                     .flex()
                     .flex_col()
@@ -284,7 +391,7 @@ impl EditorSheet {
                         Button::new(id("button"), f.label.clone())
                             .style(ButtonStyle::Outlined)
                             .disabled(f.busy || not_here)
-                            .on_click(cx.listener(move |this, _, _, cx| this.press(&key, cx))),
+                            .on_click(cx.listener(move |this, _, window, cx| this.press(&key, window, cx))),
                     )
                     .when(not_here, |d| d.child(supporting("이 창에서는 아직 안 됩니다", None, &c)))
                     .when(!f.desc.is_empty(), |d| d.child(supporting(&f.desc, f.tone, &c)))
@@ -338,8 +445,8 @@ impl EditorSheet {
                         };
                         let b = Button::new(id(&format!("item-{j}")), label.clone())
                             .style(ButtonStyle::Text)
-                            .disabled(window_side(&action))
-                            .on_click(cx.listener(move |this, _, _, cx| this.press(&action, cx)));
+                            .disabled(window_side(&action) == Some(WindowSide::Unknown))
+                            .on_click(cx.listener(move |this, _, window, cx| this.press(&action, window, cx)));
                         match icon {
                             Some(i) => b.icon(i).icon_only(true),
                             None => b,
@@ -395,7 +502,7 @@ impl Render for EditorSheet {
             .track_focus(&self.focus)
             .occlude()
             .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, window, cx| {
-                if e.keystroke.key == "escape" && this.menu.is_none() && !this.draft.dirty() {
+                if e.keystroke.key == "escape" && this.menu.is_none() && this.picker.is_none() && !this.draft.dirty() {
                     cx.stop_propagation();
                     this.close(window, cx);
                 }
@@ -498,5 +605,6 @@ impl Render for EditorSheet {
                         .priority(1),
                 )
             })
+            .when_some(self.picker.as_ref(), |d, (p, _)| d.child(p.clone()))
     }
 }

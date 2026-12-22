@@ -212,6 +212,21 @@ impl Draft {
         v
     }
 
+    /// `key` set to `value` (a picked file or programs) and the form asked for again with it
+    pub fn preview_with(&mut self, key: &str, value: &str) -> Value {
+        self.values.insert(key.to_string(), json!(value));
+        self.edited.remove(key);
+        self.command("edit_preview", None)
+    }
+
+    /// A WireGuard file read for "ui.wg.import": its text and name go to the core with the values.
+    pub fn wg_import(&self, text: &str, name: &str) -> Value {
+        let mut v = self.command("edit_action", Some("wg.import"));
+        v["values"]["conf_text"] = json!(text);
+        v["values"]["conf_name"] = json!(name);
+        v
+    }
+
     pub fn save(&self) -> Value {
         self.command("edit_save", None)
     }
@@ -229,10 +244,30 @@ impl Draft {
     }
 }
 
-/// What a button the window does itself would need ("ui.pick.…" the program picker, "ui.browse.…" a file,
-/// "ui.wg.import" a WireGuard file): not in this window yet.
-pub fn window_side(action: &str) -> bool {
-    action.starts_with("ui.")
+/// A button the window does itself, its result then going into the draft.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WindowSide {
+    /// "ui.pick.<field>": the program picker for that field
+    Pick(String),
+    /// "ui.browse.<field>": a file's path into that field
+    Browse(String),
+    /// "ui.wg.import": a WireGuard file's text, to the core
+    WgImport,
+    /// another "ui.…" this window does not know
+    Unknown,
+}
+
+pub fn window_side(action: &str) -> Option<WindowSide> {
+    let what = action.strip_prefix("ui.")?;
+    Some(if let Some(f) = what.strip_prefix("pick.") {
+        WindowSide::Pick(f.to_string())
+    } else if let Some(f) = what.strip_prefix("browse.") {
+        WindowSide::Browse(f.to_string())
+    } else if what == "wg.import" {
+        WindowSide::WgImport
+    } else {
+        WindowSide::Unknown
+    })
 }
 
 #[cfg(test)]
@@ -320,7 +355,13 @@ mod tests {
         assert_eq!((a["cmd"].as_str(), a["action"].as_str()), (Some("edit_action"), Some("rule.del.0")));
         assert_eq!(a["values"]["name"], "X");
         assert_eq!(d.action("link.paste", Some("vless://x".into()))["values"]["clipboard"], "vless://x");
-        assert!(window_side("ui.browse.cert") && !window_side("port.check"));
+        assert_eq!(window_side("ui.browse.cert"), Some(WindowSide::Browse("cert".into())));
+        assert_eq!(
+            window_side("ui.pick.rules.0.match.process_name"),
+            Some(WindowSide::Pick("rules.0.match.process_name".into()))
+        );
+        assert_eq!(window_side("ui.wg.import"), Some(WindowSide::WgImport));
+        assert_eq!(window_side("port.check"), None);
         assert_eq!(Draft::close(), json!({"cmd": "edit_close"}));
     }
 }

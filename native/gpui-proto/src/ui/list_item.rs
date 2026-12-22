@@ -17,6 +17,8 @@ pub struct ListItem {
     headline: SharedString,
     supporting: Option<SharedString>,
     leading: Option<&'static str>,
+    /// a leading element of its own (a program's icon, a letter avatar) in place of an icon
+    leading_element: Option<AnyElement>,
     trailing: Option<AnyElement>,
     selected: Option<bool>,
     on_click: Option<ClickHandler>,
@@ -29,6 +31,7 @@ impl ListItem {
             headline: headline.into(),
             supporting: None,
             leading: None,
+            leading_element: None,
             trailing: None,
             selected: None,
             on_click: None,
@@ -40,6 +43,10 @@ impl ListItem {
     }
     pub fn leading(mut self, icon: &'static str) -> Self {
         self.leading = Some(icon);
+        self
+    }
+    pub fn leading_element(mut self, el: impl IntoElement) -> Self {
+        self.leading_element = Some(el.into_any_element());
         self
     }
     pub fn trailing(mut self, el: impl IntoElement) -> Self {
@@ -83,6 +90,7 @@ impl RenderOnce for ListItem {
             .px(px(16.))
             .py(px(8.))
             .when_some(self.leading, |d, i| d.child(Icon::new(i).color(c.on_surface_variant)))
+            .when_some(self.leading_element, |d, e| d.child(e))
             .child(
                 div()
                     .flex()

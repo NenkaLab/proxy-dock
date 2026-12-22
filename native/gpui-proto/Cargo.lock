@@ -4311,6 +4311,7 @@ dependencies = [
  "anyhow",
  "gpui",
  "gpui_platform",
+ "image",
  "material-colors",
  "proxydock-core",
  "qrcode",

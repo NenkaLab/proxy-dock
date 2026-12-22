@@ -13,5 +13,6 @@ pub mod front;
 pub mod gamut;
 pub mod icon;
 pub mod ipc;
-pub mod progicon;
+// (in the core now, shared with the GPUI window)
+pub use proxydock_core::progicon;
 pub mod ui_math;
