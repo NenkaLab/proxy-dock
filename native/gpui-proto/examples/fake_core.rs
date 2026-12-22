@@ -3,7 +3,7 @@
 //! does, answers its hello like controller.rs `panel_hello`, sends a "panel" event a second with moving rates,
 //! and prints and applies the commands the panel sends.
 //!
-//!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--confirm] [--lock-on] [--otp] [--exe path\to\panel.exe]
+//!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--confirm] [--lock-on] [--otp] [--large] [--exe path\to\panel.exe]
 //!
 //! With --window it starts the window instead (as the tray's "Open"): answers its hello with the canvas of
 //! `sample-graph.json` built by the core as controller.rs does, does the window's canvas edits (move, connect,
@@ -688,10 +688,12 @@ fn fake_settings(lang: &str) -> Value {
         "values": {"canvas_minimap": false, "allowed_domains": "*", "timeout": 300, "block_private": true,
             "log_connections": true, "log_close": false, "dns_server": "", "dns_via_outbound": false,
             "watch_exits": false, "watch_minutes": 5, "tech_terms": false, "theme": 0, "theme_color": "",
+            "text_size": 1, "ui_font": "", "mono_font": "", "log_font_size": 10,
             "language": LANGUAGES.iter().position(|(c, _)| *c == lang).unwrap_or(0), "close_exits": false,
             "run_as_admin": false, "check_updates": true, "singbox_latest": false, "log_to_file": true,
             "log_mask": false},
         "languages": LANGUAGES.iter().map(|(_, n)| *n).collect::<Vec<_>>(),
+        "text_sizes": proxydock_core::config::TEXT_SIZES.map(|s| if s == 115 { format!("{s}% ({})", tr("Default")) } else { format!("{s}%") }),
         "themes": [tr("System"), tr("Light"), tr("Dark")],
         "windows": true, "startup_supported": true, "startup": {"registered": false, "hidden": false},
         "log_dir": "C:/fake/ProxyDock/logs",
@@ -715,6 +717,10 @@ fn serve_window(
     // the speed test's choices (the settings' speed_*) and whether a run is going
     let mut glob = Graph::new();
     let mut settings = fake_settings(lang);
+    // (--large: the text at its largest)
+    if std::env::args().any(|a| a == "--large") {
+        settings["values"]["text_size"] = json!(3);
+    }
     let speed_busy = Arc::new(Mutex::new(false));
     let mut lines = BufReader::new(stream).lines();
     // (a change that waited for its confirmation, done now)

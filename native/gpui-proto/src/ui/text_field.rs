@@ -403,7 +403,7 @@ impl Render for TextField {
                             .flex_1()
                             .min_w(px(0.))
                             // (under its label)
-                            .pt(px(if labelled { field::VALUE_TOP } else { (field::HEIGHT - 24.) / 2. }))
+                            .pt(if labelled { field::VALUE_TOP } else { field::MIDDLE })
                             .child(LineElement { field: cx.entity() }),
                     )
                     .when(self.error, |d| {

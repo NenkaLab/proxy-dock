@@ -234,7 +234,7 @@ impl RenderOnce for Button {
             .items_center()
             .justify_center()
             .gap(px(m.gap))
-            .h(px(m.height))
+            .min_h(px(m.height))
             .when(icon_only, |d| d.w(px(m.height)))
             .when(!icon_only, |d| d.px(px(m.pad)))
             .text_color(fg)

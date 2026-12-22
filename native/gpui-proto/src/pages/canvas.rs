@@ -27,7 +27,7 @@ use crate::{
         walk::Way,
     },
     theme::{
-        ColorRoles, Theme, TypeStyle,
+        ColorRoles, Theme,
         color::{self, Custom},
         shape, state, typescale,
     },
@@ -791,10 +791,6 @@ fn mods(m: &Modifiers) -> Mods {
     Mods { shift: m.shift, ctrl: m.control }
 }
 
-fn scaled(t: TypeStyle, z: f32) -> TypeStyle {
-    TypeStyle { size: t.size * z, line_height: t.line_height * z, weight: t.weight }
-}
-
 /// How a block is coloured. Its surface and text: the theme's, or with a fill colour of its own (the core's
 /// "Block colour") that colour's container and on-container tones. Its kind's icon badge: the kind's container, or
 /// its own colour (the card's link colour, else the fill) as the accent tone.
@@ -1146,7 +1142,7 @@ impl CanvasPage {
                     div()
                         .flex_1()
                         .min_w(px(0.))
-                        .type_style(scaled(typescale::LABEL_LARGE, z))
+                        .zoomed_type(typescale::LABEL_LARGE, z)
                         .text_color(k.title)
                         .whitespace_nowrap()
                         .overflow_hidden()
@@ -1194,7 +1190,7 @@ impl CanvasPage {
                             .overflow_hidden()
                             .child(
                                 div()
-                                    .type_style(scaled(typescale::TITLE_SMALL.emphasized(), z))
+                                    .zoomed_type(typescale::TITLE_SMALL.emphasized(), z)
                                     .text_color(k.title)
                                     .whitespace_nowrap()
                                     .child(n.title.clone()),
@@ -1202,7 +1198,7 @@ impl CanvasPage {
                             .when(near, |d| {
                                 d.child(
                                     div()
-                                        .type_style(scaled(typescale::BODY_SMALL, z))
+                                        .zoomed_type(typescale::BODY_SMALL, z)
                                         .text_color(k.text)
                                         .whitespace_nowrap()
                                         .child(n.detail.clone()),
@@ -1219,7 +1215,7 @@ impl CanvasPage {
                                 .rounded_full()
                                 .bg(bg)
                                 .text_color(fg)
-                                .type_style(scaled(typescale::LABEL_SMALL, z))
+                                .zoomed_type(typescale::LABEL_SMALL, z)
                                 .whitespace_nowrap()
                                 .child(text.clone()),
                             &format!("badge-{}", n.key),
@@ -1256,7 +1252,7 @@ impl CanvasPage {
                     div()
                         .h(px(board::LINE * z))
                         .px(px(16.0 * z))
-                        .type_style(scaled(typescale::BODY_SMALL, z))
+                        .zoomed_type(typescale::BODY_SMALL, z)
                         .text_color(tone_color(*tone, c, k.text))
                         .whitespace_nowrap()
                         .overflow_hidden()
@@ -1273,7 +1269,7 @@ impl CanvasPage {
                         .justify_between()
                         .h(px(board::LANE * z))
                         .px(px(16.0 * z))
-                        .type_style(scaled(typescale::LABEL_MEDIUM, z))
+                        .zoomed_type(typescale::LABEL_MEDIUM, z)
                         .text_color(k.text)
                         .child(n.ins.get(i).cloned().unwrap_or_default())
                         .child(n.outs.get(i).cloned().unwrap_or_default())
@@ -1404,7 +1400,7 @@ impl CanvasPage {
                         })))
                         .child(
                             div()
-                                .w(px(48.))
+                                .min_w(px(48.))
                                 .flex()
                                 .justify_center()
                                 .type_style(typescale::LABEL_LARGE)

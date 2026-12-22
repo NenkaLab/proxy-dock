@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     layout::NavKind,
-    theme::{Theme, motion, shape, state, typescale},
+    theme::{Theme, look::tall, motion, shape, state, typescale},
 };
 
 #[derive(Clone)]
@@ -135,7 +135,7 @@ impl RenderOnce for Navigation {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .h(px(56.))
+                    .h(tall(56., cx))
                     .px(px(16.))
                     .rounded_full()
                     .child(div().absolute().top(px(0.)).h_full().rounded_full().bg(ind_bg).with_spring(
@@ -157,7 +157,9 @@ impl RenderOnce for Navigation {
         let root = div().id("navigation").role(Role::TabList).aria_label("Navigation").aria_size_of_set(n);
         let root = roving.keys(root);
         match kind {
-            NavKind::Bar => root.flex().w_full().h(px(64.)).bg(c.surface_container).children(items).into_any_element(),
+            NavKind::Bar => {
+                root.flex().w_full().min_h(px(64.)).bg(c.surface_container).children(items).into_any_element()
+            }
             NavKind::Rail => root
                 .flex()
                 .flex_col()

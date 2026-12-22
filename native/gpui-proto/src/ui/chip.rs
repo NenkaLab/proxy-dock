@@ -69,7 +69,7 @@ impl RenderOnce for FilterChip {
             .flex_none()
             .items_center()
             .gap(px(4.))
-            .h(px(32.))
+            .min_h(px(32.))
             .pl(pad)
             .pr(px(16.))
             .bg(bg)

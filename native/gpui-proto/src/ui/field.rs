@@ -3,20 +3,23 @@
 //! inside its edge. (m3.material.io, text-fields/specs; its corner is 16 in the text and 12 in the tokens: 16.)
 
 use gpui::{
-    AnimationExt as _, AnimationPhase, ElementId, Hsla, IntoElement, Pixels, SharedString, SpringAnimation, Styled,
-    div, prelude::*, px,
+    AnimationExt as _, AnimationPhase, ElementId, Hsla, IntoElement, Pixels, Rems, SharedString, SpringAnimation,
+    Styled, div, prelude::*, px,
 };
 
-use super::{StyledExt, focus_ring_inside, layered, lerp_px};
+use super::{StyledExt, focus_ring_inside, layered};
 use crate::theme::{ColorRoles, motion, shape, state, typescale};
 
-pub const HEIGHT: f32 = 56.0;
+/// Its measures are in rems: they grow with the text in it.
+pub const HEIGHT: Rems = Rems(56.0 / 16.0);
 /// beside what is in it, and beside the text under it
 pub const PAD: f32 = 16.0;
 const CORNER: Pixels = shape::LARGE;
 /// from the top to the label, and to what is entered under it
-pub const LABEL_TOP: f32 = 8.0;
-pub const VALUE_TOP: f32 = 24.0;
+pub const LABEL_TOP: Rems = Rems(8.0 / 16.0);
+pub const VALUE_TOP: Rems = Rems(24.0 / 16.0);
+/// (without a label: in the middle)
+pub const MIDDLE: Rems = Rems((HEIGHT.0 - 1.5) / 2.0);
 
 /// What a field is like now.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -68,7 +71,7 @@ pub trait FieldExt: Styled + InteractiveElement + FluentBuilder + Sized {
         let over = layered(bg, c.on_surface, state::HOVER);
         self.relative()
             .w_full()
-            .h(px(HEIGHT))
+            .h(HEIGHT)
             .px(px(PAD))
             .rounded(CORNER)
             .bg(bg)
@@ -89,9 +92,8 @@ pub fn label(id: impl Into<ElementId>, text: impl Into<SharedString>, color: Hsl
         spring,
         |d, p| {
             let t = p.0;
-            d.top(lerp_px(px((HEIGHT - 24.) / 2.), px(LABEL_TOP), t))
-                .text_size(lerp_px(px(16.), px(12.), t))
-                .line_height(lerp_px(px(24.), px(16.), t))
+            let between = |a: f32, b: f32| Rems(a + (b - a) * t);
+            d.top(between(MIDDLE.0, LABEL_TOP.0)).text_size(between(1.0, 0.75)).line_height(between(1.5, 1.0))
         },
     )
 }

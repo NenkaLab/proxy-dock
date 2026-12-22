@@ -457,6 +457,7 @@ impl SpeedPage {
                     .child(
                         div()
                             .flex_1()
+                            .min_w(px(0.))
                             .type_style(typescale::BODY_MEDIUM)
                             .text_color(c.on_surface_variant)
                             .child(if busy { self.test.heading.clone() } else { self.test.summary() }),
@@ -486,7 +487,7 @@ impl SpeedPage {
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .h(px(32.))
+                .min_h(px(32.))
                 .px(px(12.))
                 .rounded_full()
                 .bg(bg)

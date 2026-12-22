@@ -6,7 +6,7 @@ use gpui::{Context, Hsla, IntoElement, ParentElement, Render, Rgba, Styled, Wind
 use super::{page_title, section};
 use crate::{
     layout::{card_width, columns},
-    theme::{BRAND_SEED, Mode, SchemeVariant, Seed, Theme, accent, shape, space, typescale},
+    theme::{BRAND_SEED, Mode, SchemeVariant, Seed, Theme, shape, space, system, typescale},
     ui::{ButtonGroup, FilterChip, StyledExt},
 };
 
@@ -31,7 +31,7 @@ impl Render for ThemePage {
         let s = theme.settings;
         let c = theme.colors;
         let narrow = super::content_width(window) < 560.0;
-        let accent = accent::system_accent();
+        let accent = system::system_accent();
 
         let mut seeds = div().flex().flex_wrap().gap(px(8.)).child(
             FilterChip::new(

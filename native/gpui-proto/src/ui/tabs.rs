@@ -13,7 +13,11 @@ use super::{
     focus_ring_inside, motion as motion_fx,
     ripple::{self, Ripple, RippleExt},
 };
-use crate::theme::{Theme, motion, state, typescale};
+use crate::theme::{
+    Theme,
+    look::{Look, tall},
+    motion, state, typescale,
+};
 
 type SelectHandler = std::rc::Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>;
 
@@ -23,16 +27,21 @@ const FIXED: usize = 4;
 /// the least a scrolled tab is wide
 const MIN_WIDTH: f32 = 90.0;
 
-fn text_width(text: &SharedString, window: &Window) -> f32 {
+fn text_width(text: &SharedString, font: SharedString, window: &Window) -> f32 {
     let run = TextRun {
         len: text.len(),
-        font: window.text_style().font(),
+        font: gpui::Font { weight: typescale::TITLE_SMALL.weight, ..gpui::font(font) },
         color: gpui::black(),
         background_color: None,
         underline: None,
         strikethrough: None,
     };
-    f32::from(window.text_system().shape_line(text.clone(), px(14.), &[run], None).width)
+    f32::from(
+        window
+            .text_system()
+            .shape_line(text.clone(), gpui::rems(14. / 16.).to_pixels(window.rem_size()), &[run], None)
+            .width,
+    )
 }
 
 /// How far to scroll (now `at`, showing `view`) for the tab from `start`, `width` wide, to be whole in view with a
@@ -75,7 +84,10 @@ impl RenderOnce for Tabs {
         let roving = Roving::new(&ids, Some(self.selected), Axis::Row, window, cx).ends();
         // more than four: each as wide as its text, and they scroll
         let scrolls = n > FIXED;
-        let texts: Vec<f32> = self.items.iter().map(|t| text_width(t, window)).collect();
+        let texts: Vec<f32> = {
+            let font = Look::get(cx).font();
+            self.items.iter().map(|t| text_width(t, font.clone(), window)).collect()
+        };
         let widths: Vec<f32> = texts.iter().map(|w| (w + 32.).max(MIN_WIDTH)).collect();
         let start = |i: usize| widths[..i.min(widths.len())].iter().sum::<f32>();
         let scroll = focus::scroll(&self.id, window, cx);
@@ -172,7 +184,7 @@ impl RenderOnce for Tabs {
                 .relative()
                 .flex_none()
                 .w_full()
-                .h(px(HEIGHT))
+                .h(tall(HEIGHT, cx))
                 .child(div().absolute().bottom_0().left_0().w_full().h(px(1.)).bg(c.outline_variant))
                 .child(
                     div()

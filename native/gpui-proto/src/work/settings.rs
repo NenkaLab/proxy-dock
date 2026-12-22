@@ -5,6 +5,8 @@
 use proxydock_core::i18n::tr;
 use serde_json::{Map, Value, json};
 
+use crate::theme::{look, system::Fonts};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Proxy,
@@ -39,6 +41,10 @@ pub enum Kind {
     },
     /// one of these, kept as its index
     Choice(Vec<String>),
+    /// one of these fonts, kept by its name; the first is the app's own, kept as ""
+    Font(Vec<String>),
+    /// "" (the app's), "system" or a colour
+    Colour,
     /// a switch the core does at once (this command, `on`), not with the others
     Now(bool),
 }
@@ -62,6 +68,30 @@ pub struct Section {
 pub struct Settings {
     core: Value,
     edits: Map<String, Value>,
+    /// the PC's fonts, once they are known
+    pub fonts: Fonts,
+}
+
+/// The theme colours to choose from, besides the system's: the app's own first (kept as "").
+pub const COLOURS: [(&str, &str); 8] = {
+    let p = proxydock_core::theme::PRESETS;
+    [
+        ("Blue", ""),
+        ("Teal", p[1]),
+        ("Green", p[2]),
+        ("Purple", p[3]),
+        ("Pink", p[4]),
+        ("Red", p[5]),
+        ("Orange", p[6]),
+        ("Gray", p[7]),
+    ]
+};
+
+/// A typed colour as the core keeps it.
+fn colour(text: &str) -> Option<String> {
+    let t = text.trim().to_lowercase();
+    let t = if t.len() == 6 && t.chars().all(|c| c.is_ascii_hexdigit()) { format!("#{t}") } else { t };
+    proxydock_core::colors::parse_color(&t).map(|_| t)
 }
 
 /// Texts that save as the same: the core tidies lists ("a;b" → "a, b").
@@ -117,8 +147,10 @@ impl Settings {
     /// What was typed in `row`'s field; false: it is not a number in range (it is kept from being applied).
     pub fn typed(&mut self, row: &Row, text: &str) -> bool {
         let Kind::Number { min, max } = row.kind else {
-            self.set(row.key, json!(text));
-            return true;
+            let value = if row.kind == Kind::Colour { json!(colour(text)) } else { json!(text) };
+            let ok = !value.is_null();
+            self.set(row.key, value);
+            return ok;
         };
         let n = text.trim().parse::<i64>().ok().filter(|n| (min..=max).contains(n));
         self.set(row.key, n.map_or(Value::Null, |n| json!(n)));
@@ -150,11 +182,23 @@ impl Settings {
         self.edits.clear();
     }
 
-    /// The command that saves them.
-    pub fn save(&self) -> Value {
+    /// All values, with what is changed.
+    pub fn values(&self) -> Value {
         let mut values = self.core["values"].as_object().cloned().unwrap_or_default();
         values.extend(self.edits.clone());
-        json!({"cmd": "settings_save", "values": values})
+        values.into()
+    }
+
+    /// The command that saves them.
+    pub fn save(&self) -> Value {
+        json!({"cmd": "settings_save", "values": self.values()})
+    }
+
+    /// The fonts for `key`: the app's own (`builtin`), then `found`; the chosen one too when it is not there.
+    fn font_list(&self, key: &str, builtin: String, found: &[String]) -> Kind {
+        let now = self.value(key).as_str().unwrap_or("");
+        let gone = (!now.is_empty() && !found.iter().any(|f| f == now)).then(|| now.to_string());
+        Kind::Font([builtin].into_iter().chain(gone).chain(found.iter().cloned()).collect())
     }
 
     pub fn sections(&self, tab: Tab) -> Vec<Section> {
@@ -259,12 +303,48 @@ impl Settings {
                     "Display",
                     vec![
                         row("theme", "Theme", "Follow the system or force light/dark", Kind::Choice(list("themes"))),
+                        row("theme_color", "Theme colour", "", Kind::Colour),
+                        row(
+                            "text_size",
+                            "Text size",
+                            "Size of the text in menus and pages (applies right away)",
+                            Kind::Choice(list("text_sizes")),
+                        ),
                         row(
                             "close_exits",
                             "Quit with the X button",
                             "When off, the app keeps running in the tray after X",
                             Kind::Switch,
                         ),
+                    ],
+                ),
+                section(
+                    "Fonts",
+                    vec![
+                        row(
+                            "ui_font",
+                            "UI font",
+                            "Menus, settings and the whole window",
+                            self.font_list(
+                                "ui_font",
+                                tr("Built-in · {builtin_ui}").replace(
+                                    "{builtin_ui}",
+                                    look::language_font_name(&proxydock_core::i18n::current()),
+                                ),
+                                &self.fonts.all,
+                            ),
+                        ),
+                        row(
+                            "mono_font",
+                            "Log font",
+                            "Monospace font of the log view (CJK text uses the UI font)",
+                            self.font_list(
+                                "mono_font",
+                                tr("Built-in · {builtin_mono}").replace("{builtin_mono}", look::JETBRAINS_MONO),
+                                &self.fonts.mono,
+                            ),
+                        ),
+                        row("log_font_size", "Log font size", "", Kind::Number { min: 8, max: 20 }),
                     ],
                 ),
             ],
@@ -372,6 +452,26 @@ mod tests {
         assert!(!s.typed(&r, "") && s.text("timeout").is_none());
         assert!(s.typed(&r, " 60 ") && s.changed() && s.invalid().is_none());
         assert!(s.typed(&r, "300") && !s.changed());
+    }
+
+    #[test]
+    fn a_colour_is_typed_with_or_without_its_sign() {
+        let mut s = from_core();
+        s.core["values"]["theme_color"] = json!("");
+        let r = row(&s, Tab::Display, "theme_color");
+        assert!(s.typed(&r, "A1B2C3") && s.value("theme_color") == &json!("#a1b2c3"));
+        assert!(!s.typed(&r, "#a1b2") && s.invalid() == Some((Tab::Display, "theme_color")));
+    }
+
+    #[test]
+    fn a_font_no_longer_there_stays_in_its_list() {
+        let mut s = from_core();
+        s.fonts.all = vec!["Arial".into()];
+        s.core["values"]["ui_font"] = json!("Gone");
+        let Kind::Font(items) = row(&s, Tab::Display, "ui_font").kind else { panic!() };
+        assert_eq!(items[1..], ["Gone", "Arial"]);
+        s.set("ui_font", json!("Arial"));
+        assert_eq!(s.values()["ui_font"], "Arial");
     }
 
     #[test]

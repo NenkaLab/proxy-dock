@@ -14,7 +14,7 @@ use gpui::{
 use proxydock_core::i18n::tr;
 use serde_json::json;
 
-use super::{CanvasPage, FAR, Source, scaled};
+use super::{CanvasPage, FAR, Source};
 use crate::{
     canvas::{
         geom::{P, Rect},
@@ -212,7 +212,7 @@ impl CanvasPage {
                 .pl(px(12.0 * z))
                 .pr(px(2.0 * z))
                 .cursor(if held { CursorStyle::ClosedHand } else { CursorStyle::OpenHand })
-                .type_style(scaled(typescale::LABEL_SMALL, z))
+                .zoomed_type(typescale::LABEL_SMALL, z)
                 .text_color(on.opacity(0.7))
                 .child(tr("Note"))
                 .child(close)
@@ -231,7 +231,7 @@ impl CanvasPage {
                 div()
                     .px(px(12.0 * z))
                     .pb(px(12.0 * z))
-                    .type_style(scaled(typescale::BODY_MEDIUM, z))
+                    .zoomed_type(typescale::BODY_MEDIUM, z)
                     .text_color(on)
                     .child(f.clone())
             });

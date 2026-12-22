@@ -94,7 +94,7 @@ impl RenderOnce for Select {
                     .flex_1()
                     .min_w(px(0.))
                     // (under its label)
-                    .when(labelled, |d| d.pt(px(2. * field::VALUE_TOP + 24. - field::HEIGHT)))
+                    .when(labelled, |d| d.pt(gpui::Rems(2. * field::VALUE_TOP.0 + 1.5 - field::HEIGHT.0)))
                     .truncate()
                     .child(self.value),
             )

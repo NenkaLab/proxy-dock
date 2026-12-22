@@ -12,7 +12,7 @@ use super::{
     focus_shown, motion as motion_fx,
     ripple::{self, Corners, Ripple, RippleExt},
 };
-use crate::theme::{Theme, motion, typescale};
+use crate::theme::{Theme, look::tall, motion, typescale};
 
 type SelectHandler = Box<dyn Fn(&usize, &mut Window, &mut App) + 'static>;
 
@@ -52,7 +52,8 @@ impl RenderOnce for ButtonGroup {
         // (one Tab stop, the chosen one; the arrows go through them)
         let ids: Vec<_> = (0..n).map(|i| SharedString::from(format!("{}-{i}", self.id))).collect();
         let roving = Roving::new(&ids, Some(self.selected), Axis::Row, window, cx);
-        let (h, inner, full) = (px(40.), px(8.), px(20.));
+        let h = tall(40., cx);
+        let (inner, full) = (px(8.), h / 2.);
         let group = div()
             .id(self.id.clone())
             .role(Role::RadioGroup)

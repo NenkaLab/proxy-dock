@@ -30,7 +30,7 @@ use gpui::{
 };
 
 use super::{Icon, StyledExt, elevation, scrollbar::scrollbar};
-use crate::theme::{ColorRoles, Theme, shape, state, typescale};
+use crate::theme::{Theme, look::tall, shape, state, typescale};
 
 actions!(menu, [MenuUp, MenuDown, MenuConfirm, MenuCancel, MenuOpenSub, MenuCloseSub]);
 
@@ -503,7 +503,7 @@ impl ContextMenu {
                 .aria_label(label.clone())
                 .flex()
                 .items_center()
-                .h(px(CAPTION))
+                .h(tall(CAPTION, cx))
                 .pr(px(ROW_PAD))
                 .pl(px(if leads { ROW_PAD + ICON + BETWEEN } else { ROW_PAD }))
                 .type_style(typescale::LABEL_LARGE)
@@ -559,7 +559,7 @@ impl ContextMenu {
             .items_center()
             .flex_none()
             .gap(px(BETWEEN))
-            .h(px(ROW))
+            .h(tall(ROW, cx))
             .px(px(ROW_PAD))
             .rounded_t(corner(first))
             .rounded_b(corner(last))
@@ -663,17 +663,17 @@ impl ContextMenu {
 }
 
 /// How tall a menu is with all its rows showing, split into its groups.
-fn full_height(entries: &[MenuEntry]) -> f32 {
+fn full_height(entries: &[MenuEntry], row: Pixels, caption: Pixels) -> Pixels {
     let one = |i: usize, e: &MenuEntry| {
         let own = match e {
-            MenuEntry::Separator => return GAP,
-            MenuEntry::Caption(_) => CAPTION,
-            _ => ROW,
+            MenuEntry::Separator => return px(GAP),
+            MenuEntry::Caption(_) => caption,
+            _ => row,
         };
         let (first, last) = ends(entries, i);
-        own + (2 + first as u8 + last as u8) as f32 * ROW_GAP
+        own + (2 + first as u8 + last as u8) as f32 * px(ROW_GAP)
     };
-    entries.iter().enumerate().map(|(i, e)| one(i, e)).sum()
+    entries.iter().enumerate().fold(px(0.), |sum, (i, e)| sum + one(i, e))
 }
 
 /// Whether entry `i` is the first / the last of its group.
@@ -686,7 +686,6 @@ fn ends(entries: &[MenuEntry], i: usize) -> (bool, bool) {
 /// groups are painted by their rows; with one group (or when it scrolls) the surface is the menu's own, so its
 /// corners stay while the rows scroll.
 fn surface(
-    c: &ColorRoles,
     id: &'static str,
     entries: &[MenuEntry],
     rows: Vec<gpui::AnyElement>,
@@ -694,10 +693,12 @@ fn surface(
     // its corners, and whether its groups may be apart
     (outer, may_split): (Pixels, bool),
     scroll: &gpui::ScrollHandle,
+    cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
+    let c = Theme::colors(cx);
     let seps: Vec<bool> = entries.iter().map(|e| matches!(e, MenuEntry::Separator)).collect();
     // (a drop-down, or one that scrolls, is a single surface with lines between its groups)
-    let split = may_split && groups(&seps).len() > 1 && px(full_height(entries)) <= max_h;
+    let split = may_split && groups(&seps).len() > 1 && full_height(entries, tall(ROW, cx), tall(CAPTION, cx)) <= max_h;
     let n = rows.len();
     let cells = rows.into_iter().enumerate().map(|(i, row)| {
         if seps[i] {
@@ -726,7 +727,7 @@ fn surface(
         .flex()
         .flex_col()
         .min_w(min_w)
-        .max_w(min_w.max(px(MAX_W)))
+        .max_w(min_w.max(tall(MAX_W, cx)))
         .max_h(max_h)
         .overflow_y_scroll()
         .track_scroll(scroll)
@@ -749,7 +750,7 @@ impl Render for ContextMenu {
             let items: Vec<_> = self.sub_entries().to_vec();
             let rows = items.iter().enumerate().map(|(i, e)| self.row(1, i, e, keys, cx)).collect();
             let sb = self.sub_bounds.clone();
-            let sub = surface(&c, "submenu", &items, rows, (px(MIN_W), room), (CORNER, true), &self.sub_scroll)
+            let sub = surface("submenu", &items, rows, (px(MIN_W), room), (CORNER, true), &self.sub_scroll, cx)
                 .track_focus(&self.sub_focus);
             // (measured around the scroll, not in it)
             let sub = div()
@@ -770,7 +771,7 @@ impl Render for ContextMenu {
         let outer = if self.sub.is_some() && self.sub_hi.is_some() { JOIN } else { CORNER };
         let outer = super::motion::length(&format!("menu-{}", cx.entity_id()), outer, window, cx);
         let height = self.max_height.map_or(room, |h| h.min(room));
-        let menu = surface(&c, "menu", &entries, rows, (self.min_w, height), (outer, !self.drop_down), &self.scroll)
+        let menu = surface("menu", &entries, rows, (self.min_w, height), (outer, !self.drop_down), &self.scroll, cx)
             .track_focus(&self.focus)
             .on_mouse_down_out(cx.listener(move |t, e: &gpui::MouseDownEvent, _, cx| {
                 if sb.get().is_some_and(|b| b.contains(&e.position)) {
@@ -843,7 +844,7 @@ impl Render for ContextMenu {
 mod tests {
     use gpui::{Bounds, point, px, size};
 
-    use super::{MenuEntry, by_letter, ends, full_height, heads_for, step};
+    use super::{CAPTION, MenuEntry, ROW, by_letter, ends, full_height, heads_for, step};
 
     fn item() -> MenuEntry {
         MenuEntry::item("x", |_, _| {})
@@ -852,10 +853,10 @@ mod tests {
     #[test]
     fn a_menus_height_counts_rows_captions_and_gaps() {
         // (4 at each end, rows every 48)
-        assert_eq!(full_height(&[item()]), 52.0);
-        assert_eq!(full_height(&[item(), item()]), 100.0);
-        assert_eq!(full_height(&[item(), MenuEntry::Separator, item()]), 106.0);
-        assert_eq!(full_height(&[MenuEntry::caption("x"), item()]), 88.0);
+        assert_eq!(full_height(&[item()], px(ROW), px(CAPTION)), px(52.0));
+        assert_eq!(full_height(&[item(), item()], px(ROW), px(CAPTION)), px(100.0));
+        assert_eq!(full_height(&[item(), MenuEntry::Separator, item()], px(ROW), px(CAPTION)), px(106.0));
+        assert_eq!(full_height(&[MenuEntry::caption("x"), item()], px(ROW), px(CAPTION)), px(88.0));
     }
 
     #[test]

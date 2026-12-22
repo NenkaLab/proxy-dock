@@ -30,6 +30,7 @@ fn main() {
     application().with_assets(assets::Assets).run(|cx: &mut App| {
         let theme = theme::Theme::build(theme::ThemeSettings::default(), cx.window_appearance());
         cx.set_global(theme);
+        theme::look::load_fonts(cx);
         cx.bind_keys([
             KeyBinding::new("tab", FocusNext, None),
             KeyBinding::new("shift-tab", FocusPrev, None),

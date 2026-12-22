@@ -4,14 +4,14 @@
 use std::{collections::VecDeque, ops::Range, time::Duration};
 
 use gpui::{
-    Context, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, Task, UniformListScrollHandle,
-    Window, div, px, uniform_list,
+    Context, FontWeight, IntoElement, ParentElement, Render, Styled, Task, UniformListScrollHandle, Window, div, px,
+    uniform_list,
 };
 
 use super::{page_title, section};
 use crate::{
     layout::{card_width, columns},
-    theme::{Theme, space, typescale},
+    theme::{Theme, look::Look, space, typescale},
     ui::{ButtonGroup, Card, CardStyle, StyledExt, Switch},
     work::{
         log_feed::LogFeed,
@@ -136,7 +136,8 @@ impl Render for LivePage {
             );
         }
 
-        let mono: SharedString = "Cascadia Mono".into();
+        let look = Look::get(cx);
+        let row = look.log * (5. / 3.);
         let line_color = c.on_surface;
         let list = uniform_list(
             "log-list",
@@ -144,14 +145,14 @@ impl Render for LivePage {
             cx.processor(move |this, range: Range<usize>, _, _| {
                 this.ring
                     .range(range)
-                    .map(|l| div().h(px(20.)).px(px(12.)).whitespace_nowrap().text_color(line_color).child(l.clone()))
+                    .map(|l| div().h(row).px(px(12.)).whitespace_nowrap().text_color(line_color).child(l.clone()))
                     .collect::<Vec<_>>()
             }),
         )
         .track_scroll(&self.scroll)
-        .font_family(mono)
-        .text_size(px(12.))
-        .line_height(px(20.))
+        .font_family(look.mono())
+        .text_size(look.log)
+        .line_height(row)
         .h(px(420.))
         .w_full();
 

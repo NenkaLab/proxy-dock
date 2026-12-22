@@ -14,14 +14,14 @@ use super::{MAX_CONTENT, content_width};
 use crate::{
     layout::{SizeClass, card_width},
     lock::settings::LockSettings,
-    theme::{Theme, space, typescale},
+    theme::{self, BRAND_SEED, Theme, look::Look, space, system, typescale},
     ui::{
-        Button, ButtonStyle, Dropdown, Icon, ListItem, StyledExt, Tabs, TextField, elevation,
+        Button, ButtonStyle, Dropdown, FilterChip, Icon, ListItem, StyledExt, Tabs, TextField, elevation,
         list_item::list,
         motion::{self, From},
         text_field::TextChanged,
     },
-    work::settings::{Kind, Row, Section, Settings, Tab},
+    work::settings::{COLOURS, Kind, Row, Section, Settings, Tab},
 };
 
 /// from this width the groups stand in two columns
@@ -39,6 +39,9 @@ pub struct SettingsPage {
     pub lock: Entity<LockSettings>,
     /// the apply bar: shown, or on its way out
     bar: Option<bool>,
+    /// a theme colour of one's own is being entered
+    own_colour: bool,
+    fonts_asked: bool,
     scroll: ScrollHandle,
 }
 
@@ -51,6 +54,8 @@ impl SettingsPage {
             fields: HashMap::new(),
             lock: cx.new(LockSettings::new),
             bar: None,
+            own_colour: false,
+            fonts_asked: false,
             scroll: ScrollHandle::new(),
         }
     }
@@ -85,9 +90,30 @@ impl SettingsPage {
         }
     }
 
-    /// Something changed or was put back: the bar comes or goes.
+    /// The PC's fonts, looked up when their choices are first shown.
+    fn ask_fonts(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.fonts_asked, true) {
+            return;
+        }
+        let found = cx.background_spawn(async { system::fonts() });
+        cx.spawn(async move |this, cx| {
+            let fonts = found.await;
+            let _ = this.update(cx, |this, cx| {
+                this.settings.fonts = fonts;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Something changed or was put back: it shows at once in the app's look, and the bar comes or goes.
     fn edited(&mut self, cx: &mut Context<Self>) {
         cx.notify();
+        if self.settings.loaded() {
+            let values = self.settings.values();
+            Theme::from_core(&values, cx);
+            Look::from_core(&values, cx);
+        }
         match (self.settings.changed(), self.bar) {
             (true, _) => self.bar = Some(true),
             (false, Some(true)) => {
@@ -120,6 +146,7 @@ impl SettingsPage {
 
     fn revert(&mut self, cx: &mut Context<Self>) {
         self.settings.revert();
+        self.own_colour = false;
         self.refill(cx);
         self.edited(cx);
     }
@@ -127,6 +154,9 @@ impl SettingsPage {
     fn show(&mut self, tab: Tab, cx: &mut Context<Self>) {
         if self.tab != tab {
             self.tab = tab;
+            if tab == Tab::Display {
+                self.ask_fonts(cx);
+            }
             self.scroll.set_offset(Point::default());
             cx.notify();
         }
@@ -165,6 +195,63 @@ impl SettingsPage {
         })
     }
 
+    /// The theme colour's choices, and the box for one of the user's own.
+    fn colours(&mut self, row: &Row, cx: &mut Context<Self>) -> AnyElement {
+        let c = *Theme::colors(cx);
+        let now = self.settings.value(row.key).as_str().map(String::from);
+        let known = |v: &str| v == "system" || COLOURS.iter().any(|(_, k)| *k == v);
+        let own = self.own_colour || !now.as_deref().is_some_and(known);
+        let accent = system::system_accent().unwrap_or(BRAND_SEED);
+        let choices = std::iter::once((tr("System"), "system", accent))
+            .chain(COLOURS.map(|(name, v)| (tr(name), v, theme::hex(v).unwrap_or(BRAND_SEED))));
+        let key = row.key;
+        let mut chips: Vec<_> = choices
+            .map(|(name, value, color)| {
+                FilterChip::new(format!("set-{key}-{value}"), name, !own && now.as_deref() == Some(value))
+                    .swatch(gpui::rgb(color).into())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.own_colour = false;
+                        this.settings.set(key, json!(value));
+                        this.edited(cx);
+                    }))
+            })
+            .collect();
+        let of = row.clone();
+        chips.push(FilterChip::new(format!("set-{key}-own"), tr("Custom"), own).on_click(cx.listener(
+            move |this, _, window, cx| {
+                // (it starts from the colour there is)
+                let field = this.field(&of, cx);
+                if !own {
+                    this.own_colour = true;
+                    let seed = format!("#{:06x}", Theme::get(cx).seed);
+                    field.update(cx, |f, cx| f.set_text(&seed, cx));
+                }
+                window.focus(&field.focus_handle(cx), cx);
+                cx.notify();
+            },
+        )));
+        let field = own.then(|| {
+            let field = self.field(row, cx);
+            let wrong = self.settings.value(key).is_null();
+            field.update(cx, |f, _| {
+                f.set_label(row.label.clone());
+                f.set_supporting(Some("#rrggbb".into()), wrong);
+            });
+            field
+        });
+        div()
+            .id(SharedString::from(format!("set-{key}")))
+            .role(Role::Group)
+            .aria_label(row.label.clone())
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(div().type_style(typescale::TITLE_SMALL).text_color(c.on_surface_variant).child(row.label.clone()))
+            .child(div().flex().flex_wrap().gap(px(8.)).children(chips))
+            .children(field)
+            .into_any_element()
+    }
+
     fn group(&mut self, section: Section, cx: &mut Context<Self>) -> AnyElement {
         let c = *Theme::colors(cx);
         let mut out = super::group(section.title, None, cx);
@@ -179,6 +266,22 @@ impl SettingsPage {
                 out = out.child(list(c.surface_container, std::mem::take(&mut switches)));
             }
             out = out.child(match &row.kind {
+                Kind::Colour => self.colours(&row, cx),
+                Kind::Font(items) => {
+                    let name = self.settings.value(row.key).as_str().unwrap_or("");
+                    let now = if name.is_empty() { 0 } else { items.iter().position(|f| f == name).unwrap_or(0) };
+                    let (key, page, names) = (row.key, cx.entity().downgrade(), items.clone());
+                    Dropdown::new(format!("set-{key}"), row.label.clone(), items, now)
+                        .supporting(row.desc.clone())
+                        .on_pick(move |i, _, cx| {
+                            let name = if *i == 0 { "" } else { names[*i].as_str() };
+                            let _ = page.update(cx, |p, cx| {
+                                p.settings.set(key, json!(name));
+                                p.edited(cx);
+                            });
+                        })
+                        .into_any_element()
+                }
                 Kind::Choice(items) => {
                     let now = self.settings.value(row.key).as_u64().unwrap_or(0) as usize;
                     let (key, page) = (row.key, cx.entity().downgrade());
@@ -224,7 +327,7 @@ impl SettingsPage {
             .flex()
             .items_center()
             .gap(px(8.))
-            .h(px(64.))
+            .min_h(px(64.))
             .p(px(8.))
             .rounded_full()
             .bg(c.surface_container)
@@ -367,6 +470,26 @@ mod tests {
             p.revert(cx);
             assert_eq!(p.fields["timeout"].0.read(cx).text(), "300");
             assert_eq!(p.bar, Some(false));
+        });
+    }
+
+    #[gpui::test]
+    fn a_look_shows_before_it_is_applied_and_goes_back(cx: &mut TestAppContext) {
+        let (page, cx) = page(cx);
+        let core = json!({"values": {"text_size": 1, "theme_color": "", "theme": 0, "ui_font": ""}});
+        page.update(cx, |p, cx| {
+            p.core_settings(&core, cx);
+            let (seed, scale) = (Theme::get(cx).seed, Look::get(cx).scale);
+            p.settings.set("theme_color", json!("#386a20"));
+            p.settings.set("text_size", json!(3));
+            p.edited(cx);
+            assert!(Theme::get(cx).seed == 0x386a20 && Look::get(cx).scale > scale);
+            // (half a colour: the last one stays)
+            p.settings.set("theme_color", Value::Null);
+            p.edited(cx);
+            assert_eq!(Theme::get(cx).seed, 0x386a20);
+            p.revert(cx);
+            assert_eq!((Theme::get(cx).seed, Look::get(cx).scale), (seed, scale));
         });
     }
 

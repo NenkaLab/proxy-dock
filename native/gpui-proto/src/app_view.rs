@@ -14,7 +14,7 @@ use crate::{
         MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, settings::SettingsPage,
         speed::SpeedPage, theme::ThemePage,
     },
-    theme::{Theme, motion, typescale},
+    theme::{Theme, look, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation},
     work::metrics,
 };
@@ -58,6 +58,13 @@ impl AppView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         // follow the system's light/dark switch and accent colour
         cx.observe_window_appearance(window, |_, _, cx| Theme::sync_system(cx)).detach();
+        // (Windows tells no window that its text size changed: looked at when the user comes back)
+        cx.observe_window_activation(window, |_, window, cx| {
+            if window.is_window_active() {
+                look::Look::sync_system(cx);
+            }
+        })
+        .detach();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let canvas = cx.new(CanvasPage::new);
@@ -110,7 +117,6 @@ impl AppView {
     }
 
     fn core_settings(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
-        Theme::from_core(&v["values"], cx);
         self.settings.update(cx, |p, cx| p.core_settings(v, cx));
     }
 
@@ -413,6 +419,7 @@ impl AppView {
 
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let font = look::frame(window, cx);
         // a dialog just opened: it takes the keyboard
         if self.qr.is_some() && !self.qr_closing && self.focus_before.is_none() {
             self.focus_before = Some(window.focused(cx));
@@ -518,7 +525,7 @@ impl Render for AppView {
             .flex_col()
             .bg(c.surface)
             .text_color(c.on_surface)
-            .font_family(".SystemUIFont")
+            .font_family(font)
             .type_style(typescale::BODY_MEDIUM)
             .child(self.title_bar(window, cx))
             .child(body)

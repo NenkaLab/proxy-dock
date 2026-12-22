@@ -51,7 +51,15 @@ pub type ClickHandler = Box<dyn Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gp
 pub trait StyledExt: Styled + Sized {
     /// Applies a step of the type scale.
     fn type_style(self, t: TypeStyle) -> Self {
-        self.text_size(t.size).line_height(t.line_height).font_weight(t.weight)
+        // (in rems: a window's rem follows the chosen text size, `theme::look::frame`)
+        let em = |p: gpui::Pixels| gpui::rems(f32::from(p) / 16.);
+        self.text_size(em(t.size)).line_height(em(t.line_height)).font_weight(t.weight)
+    }
+
+    /// A step of the type scale at `zoom`, whatever the chosen text size: on the canvas, whose blocks have the
+    /// sizes the core gives them.
+    fn zoomed_type(self, t: TypeStyle, zoom: f32) -> Self {
+        self.text_size(t.size * zoom).line_height(t.line_height * zoom).font_weight(t.weight)
     }
 }
 

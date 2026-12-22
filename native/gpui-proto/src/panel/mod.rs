@@ -27,7 +27,11 @@ use crate::{
         gate,
         state::{LockState, Place},
     },
-    theme::{Theme, space, typescale},
+    theme::{
+        Theme,
+        look::{self, Look},
+        space, typescale,
+    },
     ui::{
         Button, ButtonGroup, ButtonSize, ButtonStyle, Icon, IconButton, ListItem, StyledExt, Switch,
         icon_button::IconButtonStyle, motion,
@@ -136,6 +140,7 @@ impl PanelView {
                 proxydock_core::i18n::apply(v);
                 self.lock_state(v, cx);
                 Theme::from_core(&v["settings"]["values"], cx);
+                Look::from_core(&v["settings"]["values"], cx);
                 self.history = History::from_json(&v["history"]);
                 self.state = PanelState::from_json(&v["state"]);
             }
@@ -143,7 +148,10 @@ impl PanelView {
                 self.state = PanelState::from_json(&v["state"]);
                 self.history.push(self.state.up, self.state.down);
             }
-            "settings" => Theme::from_core(&v["settings"]["values"], cx),
+            "settings" => {
+                Theme::from_core(&v["settings"]["values"], cx);
+                Look::from_core(&v["settings"]["values"], cx);
+            }
             "language" => proxydock_core::i18n::apply(v),
             "lock" | "lock_otp" | "lock_error" => {
                 self.state.locked = self.lock_state(v, cx);
@@ -185,6 +193,7 @@ impl PanelView {
 
 impl Render for PanelView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let font = look::frame(window, cx);
         match self.move_focus.take() {
             Some(true) => self.unlock.update(cx, |f, cx| f.focus(window, cx)),
             Some(false) => window.focus(&self.focus, cx),
@@ -386,7 +395,7 @@ impl Render for PanelView {
             .flex_col()
             .bg(c.surface_container_low)
             .text_color(c.on_surface)
-            .font_family(".SystemUIFont")
+            .font_family(font)
             .type_style(typescale::BODY_MEDIUM)
             // (the parts rise in one after another as the panel opens: further for the later ones)
             .child(motion::appear(

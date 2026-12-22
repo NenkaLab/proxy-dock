@@ -1,14 +1,15 @@
 //! The app theme: the user's choices (seed, light/dark, scheme variant, contrast) and the colour roles they give,
 //! kept as a GPUI global that every component reads.
 
-pub mod accent;
 pub mod color;
+pub mod look;
+pub mod system;
 pub mod tokens;
 
 use gpui::{App, Global, WindowAppearance};
 
 pub use color::{ColorRoles, SchemeVariant};
-pub use tokens::{TypeStyle, motion, shape, space, state, typescale};
+pub use tokens::{motion, shape, space, state, typescale};
 
 /// The colour ProxyDock used so far (Slint app seed).
 pub const BRAND_SEED: u32 = 0x0061a4;
@@ -54,6 +55,12 @@ pub struct Theme {
 
 impl Global for Theme {}
 
+/// A colour as the core keeps it ("#rrggbb" or "oklch(…)") as 0xRRGGBB.
+pub fn hex(color: &str) -> Option<u32> {
+    let shown = proxydock_core::colors::display_hex(color)?;
+    u32::from_str_radix(shown.trim_start_matches('#'), 16).ok()
+}
+
 impl Theme {
     pub fn build(settings: ThemeSettings, appearance: WindowAppearance) -> Self {
         let dark = match settings.mode {
@@ -62,7 +69,7 @@ impl Theme {
             Mode::System => matches!(appearance, WindowAppearance::Dark | WindowAppearance::VibrantDark),
         };
         let seed = match settings.seed {
-            Seed::System => accent::system_accent().unwrap_or(BRAND_SEED),
+            Seed::System => system::system_accent().unwrap_or(BRAND_SEED),
             Seed::Fixed(c) => c,
         };
         Self { settings, dark, seed, colors: color::roles(seed, settings.variant, dark, settings.contrast) }
@@ -93,11 +100,13 @@ impl Theme {
             2 => Mode::Dark,
             _ => Mode::System,
         };
-        let seed = match vals["theme_color"].as_str().unwrap_or("") {
-            "system" => Seed::System,
-            c => u32::from_str_radix(c.trim_start_matches('#'), 16).map_or(Seed::Fixed(BRAND_SEED), Seed::Fixed),
-        };
         let now = cx.global::<Self>().settings;
+        // (none while it is being typed, and from a locked core: the colour stays)
+        let seed = match vals["theme_color"].as_str() {
+            None => now.seed,
+            Some("system") => Seed::System,
+            Some(c) => Seed::Fixed(hex(c).unwrap_or(BRAND_SEED)),
+        };
         if (now.mode, now.seed) != (mode, seed) {
             Self::update(cx, |t| {
                 t.mode = mode;

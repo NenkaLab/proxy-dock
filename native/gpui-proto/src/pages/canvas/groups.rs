@@ -9,7 +9,7 @@ use gpui::{
 };
 use proxydock_core::i18n::tr;
 
-use super::{CanvasPage, FAR, PALETTE, act, scaled};
+use super::{CanvasPage, FAR, PALETTE, act};
 pub(super) use crate::canvas::relay::Renaming;
 
 /// What the rename dialog renames: a group (by its index), or a port or a lane (by its key for the core).
@@ -148,7 +148,7 @@ impl CanvasPage {
                             .rounded_full()
                             .border_1()
                             .border_color(title.opacity(0.5))
-                            .type_style(scaled(typescale::LABEL_MEDIUM, z))
+                            .zoomed_type(typescale::LABEL_MEDIUM, z)
                             .cursor_pointer()
                             .tab_stop(true)
                             .child(Icon::new("add").size(px(16.0 * z)).color(title))
@@ -185,7 +185,7 @@ impl CanvasPage {
                         .items_center()
                         .gap(px(8.0 * z))
                         .px(px(12.0 * z))
-                        .type_style(scaled(typescale::TITLE_SMALL, z))
+                        .zoomed_type(typescale::TITLE_SMALL, z)
                         .text_color(title)
                         .child(Icon::new("drag_indicator").size(px(20.0 * z)).color(title))
                         .child(
