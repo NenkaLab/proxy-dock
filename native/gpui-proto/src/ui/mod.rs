@@ -22,6 +22,7 @@ pub mod scrollbar;
 pub mod select;
 pub mod snackbar;
 pub mod switch;
+pub mod tabs;
 pub mod text_area;
 pub mod text_field;
 pub mod tooltip;
@@ -40,6 +41,7 @@ pub use list_item::{ListItem, list};
 pub use progress::LinearProgress;
 pub use select::Select;
 pub use switch::Switch;
+pub use tabs::Tabs;
 pub use text_area::TextArea;
 pub use text_field::TextField;
 

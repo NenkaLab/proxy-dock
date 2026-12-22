@@ -497,6 +497,23 @@ impl FakeLock {
     }
 }
 
+/// The settings as the core sends them (controller.rs `settings_json`), those the page shows.
+fn fake_settings(lang: &str) -> Value {
+    use proxydock_core::i18n::{LANGUAGES, tr};
+    json!({
+        "values": {"canvas_minimap": false, "allowed_domains": "*", "timeout": 300, "block_private": true,
+            "log_connections": true, "log_close": false, "dns_server": "", "dns_via_outbound": false,
+            "watch_exits": false, "watch_minutes": 5, "tech_terms": false, "theme": 0, "theme_color": "",
+            "language": LANGUAGES.iter().position(|(c, _)| *c == lang).unwrap_or(0), "close_exits": false,
+            "run_as_admin": false, "check_updates": true, "singbox_latest": false, "log_to_file": true,
+            "log_mask": false},
+        "languages": LANGUAGES.iter().map(|(_, n)| *n).collect::<Vec<_>>(),
+        "themes": [tr("System"), tr("Light"), tr("Dark")],
+        "windows": true, "startup_supported": true, "startup": {"registered": false, "hidden": false},
+        "log_dir": "C:/fake/ProxyDock/logs",
+    })
+}
+
 fn serve_window(
     stream: std::net::TcpStream,
     send: impl Fn(Value) -> bool + Clone + Send + 'static,
@@ -513,6 +530,7 @@ fn serve_window(
     let mut draft: Option<(String, String, Value, Value)> = None;
     // the speed test's choices (the settings' speed_*) and whether a run is going
     let mut glob = Graph::new();
+    let mut settings = fake_settings(lang);
     let speed_busy = Arc::new(Mutex::new(false));
     let mut lines = BufReader::new(stream).lines();
     // (a change that waited for its confirmation, done now)
@@ -538,7 +556,7 @@ fn serve_window(
             let c = canvas(&graph.lock().unwrap(), &running.lock().unwrap());
             send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c,
                 "lock": lock.as_ref().map_or(json!({}), FakeLock::json),
-                "settings": {"values": {"canvas_minimap": glob.get("canvas_minimap") == Some(&json!(true))}}}));
+                "settings": settings}));
             send(speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap()));
             // a card starts and stops: the canvas comes again
             let (send, graph, running) = (send.clone(), graph.clone(), running.clone());
@@ -564,7 +582,33 @@ fn serve_window(
         }
         // the minimap on or off (kept with the settings)
         if cmd == "canvas_minimap" {
-            glob.insert("canvas_minimap".into(), json!(v["on"] == json!(true)));
+            settings["values"]["canvas_minimap"] = json!(v["on"] == json!(true));
+            continue;
+        }
+        // the settings page (controller.rs `save_settings`, "startup")
+        if cmd == "settings_save" {
+            let mut values = v["values"].clone();
+            let domains = values["allowed_domains"].as_str().unwrap_or("").replace(';', ",");
+            let domains: Vec<&str> = domains.split(',').map(str::trim).filter(|d| !d.is_empty()).collect();
+            if domains.is_empty() {
+                send(json!({"ev": "error", "message": format!("{}: {}", proxydock_core::i18n::tr("Allowed domains"),
+                    proxydock_core::i18n::tr("Enter at least one (* allows all)"))}));
+                continue;
+            }
+            values["allowed_domains"] = json!(domains.join(", "));
+            settings["values"] = values;
+            let code = proxydock_core::i18n::LANGUAGES[settings["values"]["language"].as_u64().unwrap_or(0) as usize].0;
+            let language = json!({"ev": "language", "language": code, "tech_terms": settings["values"]["tech_terms"]});
+            proxydock_core::i18n::apply(&language);
+            send(language);
+            send(json!({"ev": "settings", "settings": settings}));
+            send(json!({"ev": "info", "message": proxydock_core::i18n::tr("Settings saved")}));
+            continue;
+        }
+        if cmd == "startup" || cmd == "startup_hidden" {
+            let key = if cmd == "startup" { "registered" } else { "hidden" };
+            settings["startup"][key] = json!(v["on"] == json!(true));
+            send(json!({"ev": "settings", "settings": settings}));
             continue;
         }
         // the speed test (controller.rs `test_speed` / `speed_command`): its choices, and a made-up run

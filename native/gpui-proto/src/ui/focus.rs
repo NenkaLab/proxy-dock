@@ -80,16 +80,28 @@ pub enum Axis {
     Column,
 }
 
-/// The item `key` goes to from item `at` of `n`, round at the ends.
-fn target(key: &str, axis: Axis, at: usize, n: usize) -> Option<usize> {
+/// The item `key` goes to from item `at` of `n`, round at the ends if `round`.
+fn target(key: &str, axis: Axis, round: bool, at: usize, n: usize) -> Option<usize> {
     let (back, on) = match axis {
         Axis::Row => ("left", "right"),
         Axis::Column => ("up", "down"),
     };
     match key {
         _ if n == 0 => None,
-        k if k == on => Some((at + 1) % n),
-        k if k == back => Some((at + n - 1) % n),
+        k if k == on => Some(if at + 1 < n {
+            at + 1
+        } else if round {
+            0
+        } else {
+            at
+        }),
+        k if k == back => Some(if at > 0 {
+            at - 1
+        } else if round {
+            n - 1
+        } else {
+            0
+        }),
         "home" => Some(0),
         "end" => Some(n - 1),
         _ => None,
@@ -99,6 +111,7 @@ fn target(key: &str, axis: Axis, at: usize, n: usize) -> Option<usize> {
 /// A group's items: `handle(i)` for item `i` to track, `keys` on what holds them.
 pub struct Roving {
     axis: Axis,
+    round: bool,
     items: Vec<(FocusHandle, Place)>,
     /// what the items scroll in: the one the keys come to is brought into view
     scroll: Option<ScrollHandle>,
@@ -110,13 +123,19 @@ impl Roving {
         let handles: Vec<_> = ids.iter().map(|id| handle(id, window, cx)).collect();
         let stop = handles.iter().position(|h| h.is_focused(window)).or(selected).unwrap_or(0);
         let items = handles.into_iter().enumerate().map(|(i, h)| (h.tab_stop(i == stop), Place::default())).collect();
-        Self { axis, items, scroll: None }
+        Self { axis, round: true, items, scroll: None }
     }
 
     /// Every item a Tab stop as well (navigation).
     pub fn every(ids: &[SharedString], axis: Axis, window: &mut Window, cx: &mut App) -> Self {
         let items = ids.iter().map(|id| (handle(id, window, cx).tab_stop(true), Place::default())).collect();
-        Self { axis, items, scroll: None }
+        Self { axis, round: true, items, scroll: None }
+    }
+
+    /// The arrows stop at the ends (tabs).
+    pub fn ends(mut self) -> Self {
+        self.round = false;
+        self
     }
 
     pub fn scroll(mut self, scroll: Option<ScrollHandle>) -> Self {
@@ -140,7 +159,7 @@ impl Roving {
                 return;
             }
             let Some(at) = self.items.iter().position(|(h, _)| h.is_focused(window)) else { return };
-            if let Some(to) = target(&e.keystroke.key, self.axis, at, self.items.len()) {
+            if let Some(to) = target(&e.keystroke.key, self.axis, self.round, at, self.items.len()) {
                 cx.stop_propagation();
                 let (focus, place) = &self.items[to];
                 window.focus(focus, cx);
@@ -167,11 +186,15 @@ mod tests {
 
     #[test]
     fn the_arrows_go_round_a_group() {
-        assert_eq!(target("right", Axis::Row, 2, 3), Some(0));
-        assert_eq!(target("left", Axis::Row, 0, 3), Some(2));
-        assert_eq!(target("down", Axis::Column, 0, 3), Some(1));
-        assert_eq!((target("end", Axis::Column, 0, 3), target("home", Axis::Column, 2, 3)), (Some(2), Some(0)));
+        assert_eq!(target("right", Axis::Row, true, 2, 3), Some(0));
+        assert_eq!(target("left", Axis::Row, true, 0, 3), Some(2));
+        assert_eq!(target("down", Axis::Column, true, 0, 3), Some(1));
+        assert_eq!(
+            (target("end", Axis::Column, true, 0, 3), target("home", Axis::Column, true, 2, 3)),
+            (Some(2), Some(0))
+        );
+        assert_eq!(target("right", Axis::Row, false, 2, 3), Some(2));
         // (the other axis is not the group's)
-        assert_eq!((target("down", Axis::Row, 0, 3), target("right", Axis::Row, 0, 0)), (None, None));
+        assert_eq!((target("down", Axis::Row, true, 0, 3), target("right", Axis::Row, true, 0, 0)), (None, None));
     }
 }

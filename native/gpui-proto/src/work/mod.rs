@@ -4,4 +4,5 @@
 pub mod log_feed;
 pub mod metrics;
 pub mod probe;
+pub mod settings;
 pub mod speed;

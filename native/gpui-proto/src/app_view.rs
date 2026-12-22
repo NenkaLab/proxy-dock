@@ -11,8 +11,8 @@ use crate::{
     layout::{NavKind, SizeClass},
     lock::gate::{LockGate, Refused},
     pages::{
-        MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, speed::SpeedPage,
-        theme::ThemePage,
+        MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, settings::SettingsPage,
+        speed::SpeedPage, theme::ThemePage,
     },
     theme::{Theme, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation},
@@ -27,6 +27,7 @@ pub struct AppView {
     canvas: Entity<CanvasPage>,
     speed: Entity<SpeedPage>,
     theme: Entity<ThemePage>,
+    settings: Entity<SettingsPage>,
     focus: FocusHandle,
     first_frame: bool,
     /// the message at the bottom (a new `seq` each), and when it goes
@@ -66,7 +67,9 @@ impl AppView {
             this.snack(proxydock_core::i18n::tr("Copied"), false, 4.0, cx)
         })
         .detach();
+        let settings = cx.new(SettingsPage::new);
         if let Some(core) = &core {
+            settings.update(cx, |p, _| p.attach_core(core.clone()));
             speed.update(cx, |p, _| p.attach_core(core.clone()));
         }
         let lock = {
@@ -85,6 +88,7 @@ impl AppView {
             canvas,
             speed,
             theme: cx.new(|_| ThemePage),
+            settings,
             focus,
             first_frame: true,
             snack: None,
@@ -100,6 +104,11 @@ impl AppView {
             lock,
             awaiting_core,
         }
+    }
+
+    fn core_settings(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
+        Theme::from_core(&v["values"], cx);
+        self.settings.update(cx, |p, cx| p.core_settings(v, cx));
     }
 
     /// The app lock's news. Locking puts away what was open over the page (an editor stays, unseen, with its
@@ -240,6 +249,7 @@ impl AppView {
                     cx.notify();
                 }
             }
+            "settings" => self.core_settings(&v["settings"], cx),
             "lock" | "lock_confirm" | "lock_error" | "lock_otp" => self.lock_event(v, cx),
             "latency" => {
                 self.canvas.update(cx, |p, cx| {
@@ -303,6 +313,7 @@ impl AppView {
             ("캔버스", "account_tree"),
             ("속도 측정", "speed"),
             ("테마", "palette"),
+            ("설정", "settings"),
         ]
         .into_iter()
         .map(|(l, i)| NavItem { label: l.into(), icon: i })
@@ -316,6 +327,7 @@ impl AppView {
             2 => self.live.clone().into(),
             3 => self.canvas.clone().into(),
             SPEED_PAGE => self.speed.clone().into(),
+            SETTINGS_PAGE => self.settings.clone().into(),
             _ => self.theme.clone().into(),
         }
     }
@@ -409,11 +421,18 @@ impl Render for AppView {
         let nav_kind = class.nav();
         let margin = class.margin();
 
-        let nav =
-            Navigation::new(nav_kind, Self::items(), self.page).on_select(cx.listener(|this, i: &usize, _, cx| {
-                this.page = *i;
-                cx.notify();
-            }));
+        // (a bar holds five at most: the trial's own pages are left out of it, but for the one open)
+        let (places, items): (Vec<usize>, Vec<NavItem>) = Self::items()
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| nav_kind != NavKind::Bar || [0, 3, SPEED_PAGE, SETTINGS_PAGE, self.page].contains(i))
+            .unzip();
+        let at = places.iter().position(|p| *p == self.page).unwrap_or(0);
+
+        let nav = Navigation::new(nav_kind, items, at).on_select(cx.listener(move |this, i: &usize, _, cx| {
+            this.page = places[*i];
+            cx.notify();
+        }));
 
         // the page fades and rises in (Expressive fade-through); keyed by page so each switch replays it
         let rise = div().w_full().child(self.page_view()).with_spring(
@@ -426,8 +445,8 @@ impl Render for AppView {
             SpringAnimation::new(motion::EFFECTS_DEFAULT).to(AnimationPhase(1.0)).from(AnimationPhase(0.0)),
             |d, p| d.opacity(p.0.clamp(0.0, 1.0)),
         );
-        // the canvas fills the space (it pans itself); the other pages scroll in a centred column
-        let full = self.page == 3;
+        // the canvas fills the space (it pans itself), and the settings (their tabs and bar stay put); the other pages scroll in a centred column
+        let full = matches!(self.page, 3 | SETTINGS_PAGE);
         let content = div()
             .id("content")
             .role(Role::Main)
@@ -437,7 +456,7 @@ impl Render for AppView {
             .min_w(px(0.))
             .when(full, |d| {
                 d.overflow_hidden().child(div().size_full().child(self.page_view()).with_spring(
-                    SharedString::from("page-fade-3"),
+                    SharedString::from(format!("page-fade-{}", self.page)),
                     SpringAnimation::new(motion::EFFECTS_DEFAULT).to(AnimationPhase(1.0)).from(AnimationPhase(0.0)),
                     |d, p| d.opacity(p.0.clamp(0.0, 1.0)),
                 ))
@@ -572,6 +591,9 @@ fn connect_core(
                     }
                     // (the speed test measures through the running cards too)
                     let _ = speed.update(cx, |p, cx| p.core_canvas(&v["canvas"], cx));
+                    if v["settings"]["values"].is_object() {
+                        let _ = this.update(cx, |this, cx| this.core_settings(&v["settings"], cx));
+                    }
                     if v["ev"] == "hello" {
                         let _ = this.update(cx, |this, cx| {
                             this.awaiting_core = false;
@@ -592,6 +614,7 @@ fn connect_core(
                 }
                 "language" => {
                     proxydock_core::i18n::apply(&v);
+                    cx.refresh_windows();
                     true
                 }
                 "close_window" => false,
@@ -619,6 +642,7 @@ enum EditorIn {
 
 /// the speed test's place in the navigation
 const SPEED_PAGE: usize = 4;
+const SETTINGS_PAGE: usize = 6;
 
 /// the editor sheet's width on a window wide enough to keep the canvas beside it
 const SHEET_W: f32 = 400.0;

@@ -5,6 +5,7 @@ pub mod canvas;
 pub mod gallery;
 pub mod home;
 pub mod live;
+pub mod settings;
 pub mod speed;
 pub mod theme;
 
@@ -31,13 +32,14 @@ pub fn content_width(window: &Window) -> f32 {
     (w - nav - 2.0 * class.margin()).clamp(0.0, MAX_CONTENT)
 }
 
-pub fn page_title(text: &'static str, cx: &App) -> impl IntoElement {
+pub fn page_title(text: impl Into<SharedString>, cx: &App) -> impl IntoElement {
+    let text = text.into();
     let c = Theme::colors(cx);
     div()
         .id(SharedString::from(format!("title-{text}")))
         .role(Role::Heading)
         .aria_level(1)
-        .aria_label(text)
+        .aria_label(text.clone())
         .type_style(typescale::HEADLINE_LARGE.emphasized())
         .text_color(c.on_surface)
         .child(text)

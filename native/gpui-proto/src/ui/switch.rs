@@ -38,16 +38,22 @@ pub struct Switch {
     label: SharedString,
     on: bool,
     disabled: bool,
+    /// the row it is in is the control (it takes the keys and is read out); this only shows it and can be dragged
+    part: bool,
     on_toggle: Option<ToggleHandler>,
 }
 
 impl Switch {
     /// `label` is the accessible name (the visible text usually sits next to it in a list item).
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>, on: bool) -> Self {
-        Self { id: id.into(), label: label.into(), on, disabled: false, on_toggle: None }
+        Self { id: id.into(), label: label.into(), on, disabled: false, part: false, on_toggle: None }
     }
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+    pub fn part(mut self) -> Self {
+        self.part = true;
         self
     }
     pub fn on_toggle(mut self, f: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
@@ -65,7 +71,7 @@ impl RenderOnce for Switch {
             let d = drag.read(cx);
             (d.dragging(), f32::from(d.delta().x))
         };
-        let focus = focus::handle(&self.id, window, cx).tab_stop(!self.disabled);
+        let focus = focus::handle(&self.id, window, cx).tab_stop(!self.disabled && !self.part);
         let focused = focus.is_focused(window) && window.last_input_was_keyboard() && !self.disabled;
         let is_pressed = pressed.read(cx).held && !self.disabled;
         let hovered = pressed.read(cx).hovered && !self.disabled;
@@ -150,9 +156,13 @@ impl RenderOnce for Switch {
 
         let mut el = div()
             .id(self.id.clone())
-            .role(Role::Switch)
-            .aria_label(self.label.clone())
-            .aria_toggled(if on { Toggled::True } else { Toggled::False })
+            .when(!self.part, |d| {
+                d.role(Role::Switch).aria_label(self.label.clone()).aria_toggled(if on {
+                    Toggled::True
+                } else {
+                    Toggled::False
+                })
+            })
             .relative()
             .flex_none()
             .w(px(52.))
@@ -161,7 +171,9 @@ impl RenderOnce for Switch {
             .bg(track)
             .shadow(outline(border))
             .child(slot);
-        if self.disabled {
+        if self.disabled && self.part {
+            // (the row says so)
+        } else if self.disabled {
             el = el.aria_description("사용 안 함");
         } else {
             el = ripple::track(el, pressed)
@@ -180,6 +192,8 @@ impl RenderOnce for Switch {
             if let Some(f) = toggle {
                 let d = drag.clone();
                 el = el.on_click(move |e, window, cx| {
+                    // (not the row's click as well)
+                    cx.stop_propagation();
                     // (the release of a drag has set it already)
                     if !PressDrag::take_dragged(&d, e, cx) {
                         f(&!on, window, cx)

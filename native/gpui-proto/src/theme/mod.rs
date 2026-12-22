@@ -85,6 +85,27 @@ impl Theme {
         cx.refresh_windows();
     }
 
+    /// The theme of the core's settings (their "values"): theme 0 system / 1 light / 2 dark; theme_color "" (the
+    /// app's blue), "system" (the accent colour) or "#rrggbb".
+    pub fn from_core(vals: &serde_json::Value, cx: &mut App) {
+        let mode = match vals["theme"].as_i64().unwrap_or(0) {
+            1 => Mode::Light,
+            2 => Mode::Dark,
+            _ => Mode::System,
+        };
+        let seed = match vals["theme_color"].as_str().unwrap_or("") {
+            "system" => Seed::System,
+            c => u32::from_str_radix(c.trim_start_matches('#'), 16).map_or(Seed::Fixed(BRAND_SEED), Seed::Fixed),
+        };
+        let now = cx.global::<Self>().settings;
+        if (now.mode, now.seed) != (mode, seed) {
+            Self::update(cx, |t| {
+                t.mode = mode;
+                t.seed = seed;
+            });
+        }
+    }
+
     /// Follows a change of the system's light/dark mode or accent colour.
     pub fn sync_system(cx: &mut App) {
         Self::update(cx, |_| {});

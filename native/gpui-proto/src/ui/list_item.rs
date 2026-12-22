@@ -4,16 +4,16 @@
 
 use gpui::{
     AnyElement, App, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::*, px,
+    SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, prelude::*, px,
 };
 
 use super::{
-    ClickHandler, Icon, StyledExt,
+    ClickHandler, Icon, StyledExt, Switch,
     focus::{self, Axis, Place, Roving},
     focus_shown, motion,
     ripple::{self, Corners, Ripple, RippleExt},
 };
-use crate::theme::{Theme, shape, typescale};
+use crate::theme::{Theme, shape, state, typescale};
 
 /// `items` as one list, each on a container of `color` (a step away from what the list is on). The items that can
 /// be pressed are one Tab stop, and the arrow keys go through them.
@@ -63,6 +63,11 @@ pub struct ListItem {
     leading_element: Option<AnyElement>,
     trailing: Option<AnyElement>,
     selected: Option<bool>,
+    /// the row is a switch: on or not
+    toggled: Option<bool>,
+    disabled: bool,
+    /// the supporting text is shown whole, over as many lines as it takes
+    wrap: bool,
     on_click: Option<ClickHandler>,
     /// in a `list`: its container, and whether it is the first / the last
     segment: Option<(Hsla, bool, bool)>,
@@ -80,6 +85,9 @@ impl ListItem {
             leading_element: None,
             trailing: None,
             selected: None,
+            toggled: None,
+            disabled: false,
+            wrap: false,
             on_click: None,
             segment: None,
             stop: None,
@@ -99,6 +107,23 @@ impl ListItem {
     }
     pub fn trailing(mut self, el: impl IntoElement) -> Self {
         self.trailing = Some(el.into_any_element());
+        self
+    }
+    pub fn wrap(mut self) -> Self {
+        self.wrap = true;
+        self
+    }
+    /// The whole row turns `on` on and off, with a switch at its end showing it.
+    pub fn switch(mut self, on: bool, enabled: bool, f: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+        let f = std::rc::Rc::new(f);
+        let g = f.clone();
+        let switch = Switch::new(format!("{}-switch", self.id), self.headline.clone(), on).part().disabled(!enabled);
+        self = self.trailing(switch.on_toggle(move |on, window, cx| g(on, window, cx)));
+        self.toggled = Some(on);
+        self.disabled = !enabled;
+        if enabled {
+            self.on_click = Some(Box::new(move |_, window, cx| f(&!on, window, cx)));
+        }
         self
     }
     /// One choice of several (a radio item): read as selected or not.
@@ -122,7 +147,10 @@ impl RenderOnce for ListItem {
             None => self.headline.to_string(),
         };
         let chosen = self.selected == Some(true);
-        let (fg, quiet) = if chosen {
+        let (fg, quiet) = if self.disabled {
+            let c = c.on_surface.opacity(state::DISABLED_CONTENT);
+            (c, c)
+        } else if chosen {
             (c.on_secondary_container, c.on_secondary_container)
         } else {
             (c.on_surface, c.on_surface_variant)
@@ -158,11 +186,14 @@ impl RenderOnce for ListItem {
             .rounded_b(bottom)
             .relative()
             .role(match (self.selected, self.on_click.is_some()) {
+                _ if self.toggled.is_some() => Role::Switch,
                 (Some(_), _) => Role::RadioButton,
                 (None, true) => Role::Button,
                 (None, false) => Role::ListItem,
             })
             .when_some(self.selected, |d, s| d.aria_selected(s))
+            .when_some(self.toggled, |d, t| d.aria_toggled(if t { Toggled::True } else { Toggled::False }))
+            .when(self.disabled, |d| d.aria_description("사용 안 함"))
             .aria_label(label)
             .flex()
             .items_center()
@@ -178,9 +209,21 @@ impl RenderOnce for ListItem {
                     .flex_col()
                     .flex_1()
                     .min_w(px(0.))
-                    .child(div().type_style(typescale::BODY_LARGE).text_color(fg).truncate().child(self.headline))
+                    .child(
+                        div()
+                            .type_style(typescale::BODY_LARGE)
+                            .text_color(fg)
+                            .when(!self.wrap, |d| d.truncate())
+                            .child(self.headline),
+                    )
                     .when_some(self.supporting, |d, s| {
-                        d.child(div().type_style(typescale::BODY_MEDIUM).text_color(quiet).truncate().child(s))
+                        d.child(
+                            div()
+                                .type_style(typescale::BODY_MEDIUM)
+                                .text_color(quiet)
+                                .when(!self.wrap, |d| d.truncate())
+                                .child(s),
+                        )
                     }),
             )
             .when_some(self.trailing, |d, t| d.child(t));

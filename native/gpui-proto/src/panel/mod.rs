@@ -27,7 +27,7 @@ use crate::{
         gate,
         state::{LockState, Place},
     },
-    theme::{Mode, Seed, Theme, space, typescale},
+    theme::{Theme, space, typescale},
     ui::{
         Button, ButtonGroup, ButtonSize, ButtonStyle, Icon, IconButton, ListItem, StyledExt, Switch,
         icon_button::IconButtonStyle, motion,
@@ -135,7 +135,7 @@ impl PanelView {
             "hello" => {
                 proxydock_core::i18n::apply(v);
                 self.lock_state(v, cx);
-                apply_settings(&v["settings"], cx);
+                Theme::from_core(&v["settings"]["values"], cx);
                 self.history = History::from_json(&v["history"]);
                 self.state = PanelState::from_json(&v["state"]);
             }
@@ -143,7 +143,7 @@ impl PanelView {
                 self.state = PanelState::from_json(&v["state"]);
                 self.history.push(self.state.up, self.state.down);
             }
-            "settings" => apply_settings(&v["settings"], cx),
+            "settings" => Theme::from_core(&v["settings"]["values"], cx),
             "language" => proxydock_core::i18n::apply(v),
             "lock" | "lock_otp" | "lock_error" => {
                 self.state.locked = self.lock_state(v, cx);
@@ -181,27 +181,6 @@ impl PanelView {
         self.send(json!({"cmd": "open_window", "page": page}));
         cx.quit();
     }
-}
-
-/// The theme from the core's settings: theme 0 system / 1 light / 2 dark; theme_color "" (the app's blue),
-/// "system" (the accent colour) or "#rrggbb".
-fn apply_settings(s: &Value, cx: &mut App) {
-    let vals = &s["values"];
-    let mode = match vals["theme"].as_i64().unwrap_or(0) {
-        1 => Mode::Light,
-        2 => Mode::Dark,
-        _ => Mode::System,
-    };
-    let seed = match vals["theme_color"].as_str().unwrap_or("") {
-        "system" => Seed::System,
-        c => u32::from_str_radix(c.trim_start_matches('#'), 16)
-            .map(Seed::Fixed)
-            .unwrap_or(Seed::Fixed(crate::theme::BRAND_SEED)),
-    };
-    Theme::update(cx, |t| {
-        t.mode = mode;
-        t.seed = seed;
-    });
 }
 
 impl Render for PanelView {
