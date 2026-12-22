@@ -1,4 +1,4 @@
-//! M3 plain tooltip: inverse surface, small corner, body-small text.
+//! M3 plain tooltip: inverse surface, small corner, body-small text; it fades in with a small rise.
 
 use gpui::{
     AnyView, App, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, px,
@@ -20,13 +20,20 @@ impl Tooltip {
 impl Render for Tooltip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::colors(cx);
-        div()
+        let tip = div()
             .px(px(8.))
             .py(px(4.))
             .rounded(shape::EXTRA_SMALL)
             .bg(c.inverse_surface)
             .text_color(c.inverse_on_surface)
             .type_style(typescale::BODY_SMALL)
-            .child(self.text.clone())
+            .child(self.text.clone());
+        // (each tooltip is a new view: its own key, so each one comes in)
+        super::motion::appear(
+            tip,
+            SharedString::from(format!("tooltip-{}", cx.entity_id())),
+            true,
+            super::motion::From::Below(4.0),
+        )
     }
 }

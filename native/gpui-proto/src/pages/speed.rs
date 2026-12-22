@@ -53,6 +53,8 @@ pub struct SpeedPage {
     charts: [Rc<Cell<Option<Bounds<Pixels>>>>; 2],
     hover: Option<(Dir, usize)>,
     menu: Option<(Entity<ContextMenu>, Point<Pixels>, Subscription)>,
+    /// which drop-down the menu belongs to ("target" / "server")
+    menu_for: &'static str,
     /// the add-a-server dialog's fields (name, download, upload) while it is open, and whether it is leaving
     adding: Option<[Entity<TextField>; 3]>,
     adding_closing: bool,
@@ -73,6 +75,7 @@ impl SpeedPage {
             charts: [Rc::default(), Rc::default()],
             hover: None,
             menu: None,
+            menu_for: "",
             adding: None,
             adding_closing: false,
             _size_sub: sub,
@@ -157,17 +160,19 @@ impl SpeedPage {
         self.send(json!({"cmd": "speed_test", "target": target}));
     }
 
+    /// Opens a drop-down's menu under its field (`field`), as wide as it.
     fn open_menu(
         &mut self,
         entries: Vec<MenuEntry>,
         current: Option<usize>,
-        at: Point<Pixels>,
+        field: Bounds<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let at = crate::ui::select::menu_at(&field);
         let height = (f32::from(window.viewport_size().height) - f32::from(at.y) - 16.0).max(200.0);
         let menu = cx.new(|cx| {
-            let m = ContextMenu::new(entries, window, cx).max_height(px(height.min(480.)));
+            let m = ContextMenu::new(entries, window, cx).max_height(px(height.min(480.))).min_width(field.size.width);
             match current {
                 Some(i) => m.highlight(i),
                 None => m,
@@ -181,7 +186,8 @@ impl SpeedPage {
         cx.notify();
     }
 
-    fn target_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn target_menu(&mut self, at: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.menu_for = "target";
         let page = cx.entity().downgrade();
         let targets = self.test.targets();
         let entries = targets
@@ -201,7 +207,8 @@ impl SpeedPage {
         self.open_menu(entries, current, at, window, cx);
     }
 
-    fn server_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn server_menu(&mut self, at: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.menu_for = "server";
         let page = cx.entity().downgrade();
         let pick = |id: String| {
             let page = page.clone();
@@ -375,17 +382,19 @@ impl SpeedPage {
                     .child(field(
                         Select::new("speed-target", tr("Measure through"), target_name)
                             .disabled(busy || self.test.targets().is_empty())
-                            .on_open(cx.listener(|this, e: &ClickEvent, window, cx| {
-                                this.target_menu(e.position(), window, cx)
-                            }))
+                            .open(self.menu.is_some() && self.menu_for == "target")
+                            .on_open(
+                                cx.listener(|this, b: &Bounds<Pixels>, window, cx| this.target_menu(*b, window, cx)),
+                            )
                             .into_any_element(),
                     ))
                     .child(field(
                         Select::new("speed-server", tr("Speed test server"), self.server_name())
                             .disabled(busy)
-                            .on_open(cx.listener(|this, e: &ClickEvent, window, cx| {
-                                this.server_menu(e.position(), window, cx)
-                            }))
+                            .open(self.menu.is_some() && self.menu_for == "server")
+                            .on_open(
+                                cx.listener(|this, b: &Bounds<Pixels>, window, cx| this.server_menu(*b, window, cx)),
+                            )
                             .into_any_element(),
                     )),
             )

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gpui::{
     AnimationExt as _, AnimationPhase, App, ElementId, Hsla, IntoElement, ParentElement, Pixels, SharedString,
-    SpringAnimation, SpringConfig, Styled, Window, div, px,
+    SpringAnimation, SpringConfig, Styled, Window, canvas, div, px,
 };
 
 use crate::theme::motion;
@@ -192,9 +192,73 @@ fn key_of(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
 }
 
+/// Room kept around an unfolding surface so its shadow is not cut off while it opens.
+const SHADOW_ROOM: f32 = 12.0;
+
+/// How much of a surface `height` high an unfold shows at phase `p` (0 shut, 1 open; a spring's overshoot
+/// opens no further), with the shadow's room above and below; None while it has not been measured yet.
+pub fn unfold_height(height: Option<f32>, p: f32) -> Option<f32> {
+    height.map(|h| h * p.clamp(0.0, 1.0) + 2.0 * SHADOW_ROOM)
+}
+
+/// A surface that opens downwards from its top edge and fades in (M3 Expressive's menu: it unfolds from where it
+/// was opened), or folds back up and fades as it goes (`shown == false`). Its height is measured as it is drawn,
+/// so it opens at the same pace whatever its size. Keyed by `id` (one per surface: a new key opens anew).
+pub fn unfold<E: Styled + ParentElement + IntoElement + 'static>(
+    el: E,
+    id: impl Into<SharedString>,
+    shown: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement {
+    let id: SharedString = id.into();
+    let measured = window.use_keyed_state(SharedString::from(format!("{id}-height")), cx, |_, _| None::<f32>);
+    let height = *measured.read(cx);
+    let el = el.relative().child(
+        canvas(
+            move |b, _, cx| {
+                let h = f32::from(b.size.height);
+                measured.update(cx, |m, cx| {
+                    if *m != Some(h) {
+                        *m = Some(h);
+                        cx.notify();
+                    }
+                });
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full(),
+    );
+    let room = px(SHADOW_ROOM);
+    div().m(-room).p(room).overflow_hidden().child(el).with_spring(
+        ElementId::Name(id),
+        SpringAnimation::new(spring(shown, From::Above(0.0)))
+            .to(AnimationPhase(if shown { 1.0 } else { 0.0 }))
+            .from(AnimationPhase(0.0)),
+        move |d, p| {
+            let d = d.opacity(p.0.clamp(0.0, 1.0));
+            match unfold_height(height, p.0) {
+                Some(h) => d.max_h(px(h)),
+                None => d,
+            }
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unfold_opens_with_its_shadow_room_and_no_further() {
+        assert_eq!(unfold_height(None, 0.5), None);
+        assert_eq!(unfold_height(Some(200.0), 0.0), Some(2.0 * SHADOW_ROOM));
+        assert_eq!(unfold_height(Some(200.0), 0.5), Some(100.0 + 2.0 * SHADOW_ROOM));
+        assert_eq!(unfold_height(Some(200.0), 1.08), Some(200.0 + 2.0 * SHADOW_ROOM));
+    }
 
     #[test]
     fn offsets_go_from_away_to_in_place() {

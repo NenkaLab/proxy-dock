@@ -8,9 +8,9 @@
 use std::collections::HashMap;
 
 use gpui::{
-    App, AppContext, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, ParentElement,
-    Pixels, Point, Render, Role, ScrollHandle, SharedString, Styled, Subscription, Window, anchored, deferred, div,
-    prelude::*, px,
+    App, AppContext, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, ParentElement, Pixels,
+    Point, Render, Role, ScrollHandle, SharedString, Styled, Subscription, Window, anchored, deferred, div, prelude::*,
+    px,
 };
 use proxydock_core::i18n::tr;
 use serde_json::{Value, json};
@@ -41,8 +41,9 @@ pub struct EditorSheet {
     scroll: ScrollHandle,
     /// the text fields, by field key (kept over the form coming again, so typing goes on)
     inputs: HashMap<String, (Entity<TextField>, Subscription)>,
-    /// an open choice: its menu and where
+    /// an open choice: its menu and where, and whose (the field's key)
     menu: Option<(Entity<ContextMenu>, Point<Pixels>, Subscription)>,
+    menu_for: String,
     /// the focus to give back when it closes
     focus_before: Option<FocusHandle>,
     /// the program picker a "Choose..." button opened, and whether it is going
@@ -72,6 +73,7 @@ impl EditorSheet {
             scroll: ScrollHandle::new(),
             inputs: HashMap::new(),
             menu: None,
+            menu_for: String::new(),
             focus_before,
             picker: None,
             picker_closing: false,
@@ -266,7 +268,8 @@ impl EditorSheet {
     }
 
     /// A choice's options in a menu below where it was pressed.
-    fn open_choice(&mut self, key: &str, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_choice(&mut self, key: &str, field: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let at = crate::ui::select::menu_at(&field);
         let Some(FieldKind::Choice(options)) = self.draft.field(key).map(|f| f.kind.clone()) else { return };
         let now = self.draft.chosen(key).map(|c| c.value.clone());
         let page = cx.entity().downgrade();
@@ -286,7 +289,7 @@ impl EditorSheet {
         let current = options.iter().position(|o| !o.caption && now.as_deref() == Some(o.value.as_str()));
         let height = (f32::from(window.viewport_size().height) - f32::from(at.y) - 16.0).max(200.0);
         let menu = cx.new(|cx| {
-            let m = ContextMenu::new(entries, window, cx).max_height(px(height.min(480.)));
+            let m = ContextMenu::new(entries, window, cx).max_height(px(height.min(480.))).min_width(field.size.width);
             match current {
                 Some(i) => m.highlight(i),
                 None => m,
@@ -298,6 +301,7 @@ impl EditorSheet {
             cx.notify();
         });
         self.menu = Some((menu, at, sub));
+        self.menu_for = key.to_string();
         cx.notify();
     }
 
@@ -337,9 +341,14 @@ impl EditorSheet {
                     .flex()
                     .flex_col()
                     .gap(px(4.))
-                    .child(Select::new(id("choice"), f.label.clone(), shown).on_open(cx.listener(
-                        move |this, e: &ClickEvent, window, cx| this.open_choice(&key, e.position(), window, cx),
-                    )))
+                    .child(
+                        Select::new(id("choice"), f.label.clone(), shown)
+                            .open(self.menu.is_some() && self.menu_for == key)
+                            .on_open(cx.listener({
+                                let key = key.clone();
+                                move |this, b: &Bounds<Pixels>, window, cx| this.open_choice(&key, *b, window, cx)
+                            })),
+                    )
                     .when(!f.desc.is_empty(), |d| d.child(supporting(&f.desc, f.tone, &c)))
                     .into_any_element()
             }

@@ -1,7 +1,9 @@
-//! A context menu at desktop size (rows 28 px, 12 px text, 8 px corners: the size the user chose from a
-//! browser's menu), in M3 colours: surface-container, elevation 2, a state layer on the row under the pointer
-//! or the keyboard. Items can carry an icon, a shortcut, a check, a danger tone, or a submenu (one level, which
-//! opens beside its row and flips to the other side when it would not fit).
+//! A context menu at desktop size (rows 28 px, 12 px text: the size the user chose from a browser's menu), in M3
+//! Expressive's shape: rounded rows on a surface-container, separators as gaps that split it into groups (each
+//! its own rounded segment, the corners where they meet tighter), the checked row in tertiary-container, a state
+//! layer on the row under the pointer or the keyboard. It unfolds downwards from where it opens and folds away as
+//! it closes (`motion::unfold`). Items can carry an icon, a shortcut, a check, a danger tone, or a submenu (one
+//! level, which opens beside its row and flips to the other side when it would not fit).
 //!
 //! Keyboard: Up / Down move (skipping separators and disabled items), Right or Enter opens a submenu, Left
 //! closes it, Enter runs, Esc closes. The owner shows it with `deferred(anchored().position(p).child(menu))`
@@ -35,7 +37,12 @@ pub fn bind_keys(cx: &mut App) {
 
 const ROW: f32 = 28.0;
 const TEXT: f32 = 12.0;
-const CORNER: f32 = 8.0;
+/// a menu's (or its outer groups') corners, and the tighter ones where two groups meet
+const CORNER: f32 = 12.0;
+const JOIN: f32 = 4.0;
+/// a row's corners, and the gap that splits groups
+const ROW_CORNER: f32 = 8.0;
+const GAP: f32 = 2.0;
 const PAD: f32 = 4.0;
 const MIN_W: f32 = 200.0;
 
@@ -133,6 +140,22 @@ impl MenuEntry {
     }
 }
 
+/// The groups a menu splits into at its separators: each a range of entries (separators left out; empty groups
+/// dropped, so a separator at an end or two in a row make no empty segment). `separators[i]`: entry `i` is one.
+pub fn groups(separators: &[bool]) -> Vec<std::ops::Range<usize>> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (i, sep) in separators.iter().chain([&true]).enumerate() {
+        if *sep {
+            if i > start {
+                out.push(start..i);
+            }
+            start = i + 1;
+        }
+    }
+    out
+}
+
 /// The next row the keyboard lands on from `from` going `step` (±1), wrapping, skipping what cannot be chosen.
 pub fn step(selectable: &[bool], from: Option<usize>, step: isize) -> Option<usize> {
     let n = selectable.len() as isize;
@@ -165,6 +188,10 @@ pub struct ContextMenu {
     /// where the open submenu's row and the submenu are (for placing it, and so a press in it is not "outside")
     row_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     sub_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// at least this wide (a drop-down: its field's width)
+    min_w: Pixels,
+    /// it is folding away (it tells its owner once it has gone)
+    closing: bool,
 }
 
 impl EventEmitter<DismissEvent> for ContextMenu {}
@@ -191,7 +218,15 @@ impl ContextMenu {
             sub_hi: None,
             row_bounds: Rc::new(Cell::new(None)),
             sub_bounds: Rc::new(Cell::new(None)),
+            min_w: px(MIN_W),
+            closing: false,
         }
+    }
+
+    /// At least `width` wide (a drop-down under its field: the field's width).
+    pub fn min_width(mut self, width: Pixels) -> Self {
+        self.min_w = width.max(px(MIN_W));
+        self
     }
 
     /// Scrolls past `height` (a long list of options).
@@ -216,11 +251,24 @@ impl ContextMenu {
         }
     }
 
+    /// Folds away, then tells the owner (who drops it).
     fn dismiss(&mut self, cx: &mut Context<Self>) {
-        cx.emit(DismissEvent);
+        if self.closing {
+            return;
+        }
+        self.closing = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(super::motion::EXIT).await;
+            let _ = this.update(cx, |_, cx| cx.emit(DismissEvent));
+        })
+        .detach();
     }
 
     fn run(&mut self, entry: &MenuEntry, window: &mut Window, cx: &mut Context<Self>) {
+        if self.closing {
+            return;
+        }
         if let MenuEntry::Item { action, disabled: false, .. } = entry {
             let action = action.clone();
             self.dismiss(cx);
@@ -299,7 +347,13 @@ impl ContextMenu {
             MenuEntry::Separator => unreachable!(),
         };
         let hot = if level == 0 { self.hi == Some(i) } else { self.sub_hi == Some(i) };
-        let fg = if danger { c.error } else { c.on_surface };
+        // (the chosen one: tertiary-container, as M3 Expressive marks a selected menu item)
+        let chosen = checked == Some(true) && !danger;
+        let fg = match (danger, chosen) {
+            (true, _) => c.error,
+            (_, true) => c.on_tertiary_container,
+            _ => c.on_surface,
+        };
         let alpha = if disabled { state::DISABLED_CONTENT } else { 1.0 };
         let entry = e.clone();
         let open_here = level == 0 && self.sub == Some(i);
@@ -316,11 +370,16 @@ impl ContextMenu {
             .h(px(ROW))
             .mx(px(PAD))
             .px(px(8.))
-            .rounded(px(CORNER - PAD).max(px(4.)))
+            .rounded(px(ROW_CORNER))
             .text_size(px(TEXT))
             .line_height(px(16.))
             .text_color(fg.opacity(alpha))
-            .when((hot || open_here) && !disabled, |d| d.bg(c.on_surface.opacity(state::HOVER)))
+            .map(|d| match (chosen, (hot || open_here) && !disabled) {
+                (true, true) => d.bg(super::layered(c.tertiary_container, fg, state::HOVER)),
+                (true, false) => d.bg(c.tertiary_container),
+                (false, true) => d.bg(c.on_surface.opacity(state::HOVER)),
+                (false, false) => d,
+            })
             // a leading column: the check, else the icon (kept even when empty so labels line up)
             .child(div().flex_none().size(px(16.)).map(|d| {
                 if let Some(color) = swatch {
@@ -341,6 +400,7 @@ impl ContextMenu {
                 }
                 match (checked, icon) {
                     (Some(true), _) => d.child(Icon::new("check").size(px(16.)).color(fg.opacity(alpha))),
+                    // (the chosen one keeps its icon's place for the check)
                     (Some(false), _) => d,
                     (None, Some(name)) => d.child(
                         Icon::new(name)
@@ -385,46 +445,88 @@ impl ContextMenu {
             })
             .when(open_here, |d| {
                 let rb = self.row_bounds.clone();
-                d.child(canvas(move |b, _, _| rb.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
+                // (the row's place, then a redraw so the submenu is placed by it)
+                d.child(
+                    canvas(
+                        move |b, window, _| {
+                            if rb.get() != Some(b) {
+                                rb.set(Some(b));
+                                window.refresh();
+                            }
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full(),
+                )
             })
             .into_any_element()
     }
 }
 
-fn surface(c: &crate::theme::ColorRoles) -> gpui::Div {
+/// A menu's surface (or one group of it): `top` / `bottom` say whether it is the menu's first / last group, which
+/// get the full corners on that side; where groups meet the corners are tighter.
+fn surface(c: &crate::theme::ColorRoles, min_w: Pixels, top: bool, bottom: bool) -> gpui::Div {
+    let corner = |outer: bool| px(if outer { CORNER } else { JOIN });
     div()
         .flex()
         .flex_col()
-        .min_w(px(MIN_W))
+        .min_w(min_w)
         .py(px(PAD))
-        .rounded(px(CORNER))
+        .rounded_tl(corner(top))
+        .rounded_tr(corner(top))
+        .rounded_bl(corner(bottom))
+        .rounded_br(corner(bottom))
         .bg(c.surface_container)
         .shadow(elevation(c, 2))
 }
 
 impl Render for ContextMenu {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = *Theme::colors(cx);
-        let rows: Vec<_> = self.entries.clone().iter().enumerate().map(|(i, e)| self.row(0, i, e, cx)).collect();
+        let entries = self.entries.clone();
+        let mut rows: Vec<Option<gpui::AnyElement>> =
+            entries.iter().enumerate().map(|(i, e)| Some(self.row(0, i, e, cx))).collect();
+        // separators as gaps between groups; a long scrolling list (a choice's options) stays one surface, so
+        // its rows stay the scroll's children
+        let seps: Vec<bool> = entries.iter().map(|e| matches!(e, MenuEntry::Separator)).collect();
+        let segments =
+            if self.max_height.is_none() { groups(&seps) } else { std::iter::once(0..entries.len()).collect() };
         let sub = self.sub.and_then(|_| self.row_bounds.get()).map(|row| {
             let items: Vec<_> = self.sub_entries().to_vec();
             let rows: Vec<_> = items.iter().enumerate().map(|(i, e)| self.row(1, i, e, cx)).collect();
             let sb = self.sub_bounds.clone();
             let sub =
-                surface(&c).id("submenu").role(Role::Menu).occlude().children(rows).child(
+                surface(&c, px(MIN_W), true, true).id("submenu").role(Role::Menu).occlude().children(rows).child(
                     canvas(move |b, _, _| sb.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full(),
                 );
-            let key = SharedString::from(format!("submenu-in-{}", self.sub.unwrap_or(0)));
+            let key = SharedString::from(format!("submenu-{}-{}", cx.entity_id(), self.sub.unwrap_or(0)));
             deferred(
                 anchored()
                     .attach(row, Anchor::TopRight)
                     .offset(gpui::point(px(PAD), px(-PAD)))
-                    .child(super::motion::appear(sub, key, true, super::motion::From::Above(6.0))),
+                    .child(super::motion::unfold(sub, key, !self.closing, window, cx)),
             )
             .priority(2)
         });
         let sb = self.sub_bounds.clone();
-        let menu = surface(&c)
+        let n = segments.len();
+        let body: Vec<gpui::AnyElement> = segments
+            .into_iter()
+            .enumerate()
+            .map(|(k, range)| {
+                let rows = range.filter_map(|i| rows[i].take());
+                if n == 1 {
+                    return div().flex().flex_col().children(rows).into_any_element();
+                }
+                surface(&c, self.min_w, k == 0, k + 1 == n).children(rows).into_any_element()
+            })
+            .collect();
+        // (one group: the menu is the surface; several: the groups are, with gaps between them)
+        let menu = if n == 1 { surface(&c, self.min_w, true, true) } else { div().flex().flex_col().gap(px(GAP)) };
+        let menu = menu
             .id("menu")
             .role(Role::Menu)
             .key_context("Menu")
@@ -459,16 +561,33 @@ impl Render for ContextMenu {
                 }
                 t.dismiss(cx);
             }))
-            .children(rows)
-            .children(sub);
-        // (it unfolds from just above where it opens: M3 Expressive's menu, as a short drop with a fade)
-        super::motion::appear(menu, "menu-in", true, super::motion::From::Above(8.0))
+            .children(body);
+        // (the submenu beside the unfold, not in it: the unfold's clip would hide it)
+        div()
+            .child(super::motion::unfold(
+                menu,
+                SharedString::from(format!("menu-{}", cx.entity_id())),
+                !self.closing,
+                window,
+                cx,
+            ))
+            .children(sub)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::step;
+
+    #[test]
+    fn separators_split_a_menu_into_groups() {
+        use super::groups;
+        assert_eq!(groups(&[false, false]), vec![0..2]);
+        assert_eq!(groups(&[false, true, false, false]), vec![0..1, 2..4]);
+        // (at the ends, and two in a row: no empty group)
+        assert_eq!(groups(&[true, false, true, true, false, true]), vec![1..2, 4..5]);
+        assert!(groups(&[]).is_empty());
+    }
 
     #[test]
     fn the_keyboard_skips_what_cannot_be_chosen_and_wraps() {
