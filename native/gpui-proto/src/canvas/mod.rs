@@ -4,6 +4,7 @@
 pub mod board;
 pub mod geom;
 pub mod groups;
+pub mod notes;
 pub mod real;
 pub mod relay;
 

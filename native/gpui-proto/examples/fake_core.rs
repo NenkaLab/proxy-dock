@@ -191,6 +191,7 @@ fn canvas(g: &Graph, running: &[String]) -> Value {
         proxydock_core::canvas::to_json(&v, &|id| if running.iter().any(|r| r == id) { "running" } else { "stopped" });
     c["fills"] = g.get("fills").cloned().unwrap_or(json!({}));
     c["groups"] = g.get("groups").cloned().unwrap_or(json!([]));
+    c["notes"] = g.get("notes").cloned().unwrap_or(json!([]));
     for n in c["nodes"].as_array_mut().into_iter().flatten() {
         let key = n["key"].as_str().unwrap_or("").to_string();
         n["menu"] = proxydock_core::edit::block_menu(g, &key);
@@ -218,6 +219,24 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
     let n = |k: &str| v[k].as_u64().unwrap_or(0) as usize;
     let f = |k: &str| v[k].as_f64().unwrap_or(0.0);
     match v["cmd"].as_str().unwrap_or("") {
+        // a note moved, typed into or deleted (controller.rs `note`): only a delete sends the board back
+        "note" => {
+            let Some(list) = g.get_mut("notes").and_then(Value::as_array_mut) else { return false };
+            let Some(at) = list.iter().position(|x| x["id"] == v["id"]) else { return false };
+            match s("op").as_str() {
+                "move" => {
+                    list[at]["x"] = json!(f("x"));
+                    list[at]["y"] = json!(f("y"));
+                }
+                "text" => list[at]["text"] = json!(s("text").chars().take(4000).collect::<String>()),
+                "delete" => {
+                    list.remove(at);
+                    return true;
+                }
+                _ => {}
+            }
+            return false;
+        }
         "move" => {
             for m in v["blocks"].as_array().into_iter().flatten() {
                 edit::move_block(
@@ -342,6 +361,12 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
                 "relay" => {
                     edit::add_relay(g, x, y);
                 }
+                // a canvas note (controller.rs `add_block`)
+                "note" => {
+                    let note = json!({"id": proxydock_core::ids::new_id(), "x": x, "y": y, "text": ""});
+                    let notes = g.entry("notes").or_insert_with(|| json!([]));
+                    notes.as_array_mut().expect("notes are a list").push(note);
+                }
                 _ => return false,
             }
         }
@@ -374,7 +399,8 @@ fn serve_window(
         if cmd == "hello" {
             assert_eq!(v["panel"], false);
             let c = canvas(&graph.lock().unwrap(), &running.lock().unwrap());
-            send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c}));
+            send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c,
+                "settings": {"values": {"canvas_minimap": glob.get("canvas_minimap") == Some(&json!(true))}}}));
             send(speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap()));
             // a card starts and stops: the canvas comes again
             let (send, graph, running) = (send.clone(), graph.clone(), running.clone());
@@ -396,6 +422,11 @@ fn serve_window(
                     }
                 }
             });
+            continue;
+        }
+        // the minimap on or off (kept with the settings)
+        if cmd == "canvas_minimap" {
+            glob.insert("canvas_minimap".into(), json!(v["on"] == json!(true)));
             continue;
         }
         // the speed test (controller.rs `test_speed` / `speed_command`): its choices, and a made-up run

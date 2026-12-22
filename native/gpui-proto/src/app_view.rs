@@ -537,7 +537,11 @@ fn connect_core(
                     let _ = speed.update(cx, |p, cx| p.core_canvas(&v["canvas"], cx));
                     canvas
                         .update(cx, |p, cx| {
-                            p.core_canvas(&v["canvas"]);
+                            p.core_canvas(&v["canvas"], cx);
+                            // (the minimap as the user left it)
+                            if let Some(on) = v["settings"]["values"]["canvas_minimap"].as_bool() {
+                                p.set_minimap(on);
+                            }
                             cx.notify();
                         })
                         .is_ok()

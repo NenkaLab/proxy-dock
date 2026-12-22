@@ -1,4 +1,4 @@
-//! The editing model behind a one-line text field: content, selection, the IME's composing (marked) range, and
+//! The editing model behind the text field and the text area: content, selection, the IME's composing (marked) range, and
 //! the UTF-8 ↔ UTF-16 offsets the platform input APIs speak. Pure (no GPUI), so it is tested on its own.
 //! Based on GPUI's `examples/input.rs` (Apache-2.0, Zed Industries).
 
@@ -52,6 +52,17 @@ impl EditState {
 
     pub fn next_boundary(&self, offset: usize) -> usize {
         self.text.grapheme_indices(true).find_map(|(i, _)| (i > offset).then_some(i)).unwrap_or(self.text.len())
+    }
+
+    /// Where the line (paragraph: between line breaks) holding `offset` starts.
+    pub fn line_start(&self, offset: usize) -> usize {
+        self.text[..offset.min(self.text.len())].rfind('\n').map_or(0, |i| i + 1)
+    }
+
+    /// Where the line holding `offset` ends (before its line break).
+    pub fn line_end(&self, offset: usize) -> usize {
+        let o = offset.min(self.text.len());
+        self.text[o..].find('\n').map_or(self.text.len(), |i| o + i)
     }
 
     /// Start of the word left of `offset` (Ctrl+Left).
@@ -148,6 +159,16 @@ mod tests {
         let mut s = EditState { text: text.into(), ..Default::default() };
         s.move_to(text.len());
         s
+    }
+
+    #[test]
+    fn lines_start_and_end_at_line_breaks() {
+        let s = state("ab\n가나\n\nz");
+        assert_eq!((s.line_start(1), s.line_end(1)), (0, 2));
+        // (가나: bytes 3..9)
+        assert_eq!((s.line_start(6), s.line_end(6)), (3, 9));
+        assert_eq!((s.line_start(10), s.line_end(10)), (10, 10));
+        assert_eq!((s.line_start(99), s.line_end(11)), (11, 12));
     }
 
     #[test]

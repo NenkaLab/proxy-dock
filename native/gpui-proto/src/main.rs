@@ -36,6 +36,7 @@ fn main() {
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         ui::text_field::bind_keys(cx);
+        ui::text_area::bind_keys(cx);
         pages::canvas::bind_keys(cx);
         ui::menu::bind_keys(cx);
 

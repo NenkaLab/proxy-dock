@@ -5,6 +5,7 @@
 //! as screen points; the board decides what was hit.
 
 mod groups;
+mod notes;
 
 use std::{collections::HashMap, time::Instant};
 
@@ -14,6 +15,8 @@ use gpui::{
     MouseUpEvent, ParentElement, PathBuilder, Pixels, Render, Role, ScrollEvent, Styled, Subscription, WeakEntity,
     Window, actions, anchored, canvas, deferred, div, point, prelude::*, px, size,
 };
+
+use proxydock_core::i18n::tr;
 
 use crate::{
     canvas::{
@@ -116,6 +119,8 @@ pub struct CanvasPage {
     fps: u32,
     fps_since: Instant,
     shown: usize,
+    /// the notes on the user's board, and the minimap
+    notes: notes::Notes,
 }
 
 impl CanvasPage {
@@ -148,6 +153,7 @@ impl CanvasPage {
             fps: 0,
             fps_since: Instant::now(),
             shown: 0,
+            notes: notes::Notes::default(),
         };
         page.read_mine(cx);
         page
@@ -155,12 +161,13 @@ impl CanvasPage {
 
     /// The canvas the core sent (on start and after every change): it replaces the user's board; the view
     /// stays where it is unless this is the first.
-    pub fn core_canvas(&mut self, canvas: &serde_json::Value) {
+    pub fn core_canvas(&mut self, canvas: &serde_json::Value, cx: &mut Context<Self>) {
         // (not under a drag or an open menu: it comes when they end)
         if self.board.gesture != Gesture::Idle || self.menu.is_some() {
             self.pending = Some(canvas.clone());
             return;
         }
+        self.set_notes(canvas, cx);
         let first = !self.from_core;
         self.from_core = true;
         self.note = None;
@@ -459,6 +466,16 @@ impl CanvasPage {
                         ],
                     )
                     .icon("add"),
+                    // (the core keeps notes: the user's board only)
+                    MenuEntry::item(
+                        tr("Note"),
+                        act(page.clone(), move |p| {
+                            p.add_note(w);
+                            false
+                        }),
+                    )
+                    .icon("sticky_note")
+                    .disabled(!self.on_core()),
                     MenuEntry::Separator,
                     MenuEntry::item(
                         "모두 보기",
@@ -495,7 +512,7 @@ impl CanvasPage {
             this.menu = None;
             this.flush();
             if let Some(c) = this.pending.take() {
-                this.core_canvas(&c);
+                this.core_canvas(&c, cx);
             }
             window.focus(&this.focus, cx);
             cx.notify();
@@ -542,6 +559,11 @@ impl CanvasPage {
 
     fn mouse_move(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
         let s = self.local(e.position);
+        // (a note held by its strip, or the minimap)
+        if self.notes_pointer_moved(s, e.pressed_button == Some(MouseButton::Left)) {
+            cx.notify();
+            return;
+        }
         if self.board.gesture != Gesture::Idle {
             if e.pressed_button.is_none() {
                 // the button came up where we did not see it
@@ -560,11 +582,15 @@ impl CanvasPage {
     }
 
     fn mouse_up(&mut self, e: &MouseUpEvent, cx: &mut Context<Self>) {
+        if self.notes_pointer_up(self.local(e.position)) {
+            cx.notify();
+            return;
+        }
         if self.board.gesture != Gesture::Idle {
             self.board.release(self.local(e.position), &self.view, mods(&e.modifiers));
             self.flush();
             if let Some(c) = self.pending.take() {
-                self.core_canvas(&c);
+                self.core_canvas(&c, cx);
             }
             cx.notify();
         }
@@ -1390,6 +1416,12 @@ impl CanvasPage {
                                 cx.notify();
                             }),
                         ))
+                        .child(b("c-map", "minimap", "미니맵").selected(self.notes.minimap).on_click(cx.listener(
+                            |t, _, _, cx| {
+                                t.toggle_minimap();
+                                cx.notify();
+                            },
+                        )))
                         .child(div().w(px(1.)).h(px(24.)).bg(c.outline_variant))
                         .child(b("c-mine", "description", "내 설정").selected(self.source == Source::Mine).on_click(
                             cx.listener(|t, _, _, cx| {
@@ -1607,7 +1639,10 @@ impl Render for CanvasPage {
             .bg(c.surface_container_lowest)
             .child(surface)
             .children(self.group_heads(&c, &tints, window, cx))
+            // (notes over the links, under the blocks; the minimap over both)
+            .children(self.note_views(&c, window, cx))
             .children(nodes)
+            .children(self.minimap_view(&c, cx))
             .child(
                 div()
                     .absolute()
