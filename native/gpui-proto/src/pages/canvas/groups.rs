@@ -149,17 +149,34 @@ impl CanvasPage {
         let focus = field.read(cx).focus_handle(cx);
         window.defer(cx, move |window, cx| window.focus(&focus, cx));
         self.rename = Some((i, field));
+        self.rename_closing = false;
         cx.notify();
     }
 
     fn close_rename(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((i, field)) = self.rename.take() {
-            let name = field.read(cx).text().trim().to_string();
+        if self.rename_closing {
+            return;
+        }
+        if let Some((i, field)) = &self.rename {
+            let (i, name) = (*i, field.read(cx).text().trim().to_string());
             if save && !name.is_empty() && self.board.groups.get(i).is_some_and(|g| g.name != name) {
                 self.board.group_op(i, GroupOp::Rename(name));
                 self.flush();
             }
         }
+        // (it fades away, then goes)
+        self.rename_closing = true;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(crate::ui::motion::EXIT).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.rename_closing {
+                    this.rename = None;
+                    this.rename_closing = false;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -188,7 +205,8 @@ impl CanvasPage {
                         .child(div().w(px(320.)).child(field.clone()))
                         .action(tr("Cancel"), done(false))
                         .action(tr("Save"), done(true))
-                        .on_dismiss(done(false)),
+                        .on_dismiss(done(false))
+                        .shown(!self.rename_closing),
                 ),
         )
     }

@@ -5,7 +5,10 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
 };
 
-use super::{ClickHandler, Icon, StyledExt, focus_ring, ripple, state_colors};
+use super::{
+    ClickHandler, Icon, StyledExt, focus_ring,
+    ripple::{self, Ripple, RippleExt},
+};
 use crate::theme::{Theme, typescale};
 
 #[derive(IntoElement)]
@@ -105,17 +108,15 @@ impl RenderOnce for ListItem {
             )
             .when_some(self.trailing, |d, t| d.child(t));
         if let Some(f) = self.on_click {
-            let (hover, _) = state_colors(c.surface.opacity(0.0), c.on_surface);
             let pressed = ripple::state(&id, window, cx);
             let behind = c.surface;
             el = el
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()
-                .hover(move |s| s.bg(hover))
                 .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
                 .on_click(f)
-                .child(ripple::layer(pressed.clone(), c.on_surface, px(0.)));
+                .ripple(Ripple::new(&id, &pressed, c.on_surface, cx));
             el = ripple::track(el, pressed);
         }
         el

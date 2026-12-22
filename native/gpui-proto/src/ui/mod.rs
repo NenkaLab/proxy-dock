@@ -11,6 +11,7 @@ pub mod icon;
 pub mod icon_button;
 pub mod list_item;
 pub mod menu;
+pub mod motion;
 pub mod nav;
 pub mod progress;
 pub mod ripple;

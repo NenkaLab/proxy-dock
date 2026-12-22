@@ -5,7 +5,10 @@ use gpui::{
     SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
 };
 
-use super::{ButtonSize, ClickHandler, Icon, focus_ring, ripple, state_colors};
+use super::{
+    ButtonSize, ClickHandler, Icon, focus_ring,
+    ripple::{self, Ripple, RippleExt},
+};
 use crate::theme::{Theme, motion, state};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,8 +93,6 @@ impl RenderOnce for IconButton {
         if self.disabled {
             fg = c.on_surface.opacity(state::DISABLED_CONTENT);
         }
-        let base = bg.unwrap_or(c.surface.opacity(0.0));
-        let (hover, _) = state_colors(base, fg);
         // round, and square-ish when selected (Expressive toggle) or pressed
         let radius = if is_pressed {
             pressed_r
@@ -126,17 +127,17 @@ impl RenderOnce for IconButton {
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()
-                .hover(move |s| s.bg(hover))
                 .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
                 .tooltip(move |_, cx| super::tooltip::Tooltip::view(label.clone(), cx));
             if let Some(f) = self.on_click {
                 el = el.on_click(f);
             }
         }
+        let ripple = Ripple::new(&self.id, &pressed, fg, cx).disabled(self.disabled);
         el.with_spring(
             SharedString::from(format!("{}-shape", self.id)),
             SpringAnimation::new(motion::SPATIAL_FAST).to(px(radius)),
-            move |d, r: Pixels| d.rounded(r).child(ripple::layer(pressed, fg, r)),
+            move |d, r: Pixels| d.rounded(r).ripple(ripple.radius(r)),
         )
     }
 }

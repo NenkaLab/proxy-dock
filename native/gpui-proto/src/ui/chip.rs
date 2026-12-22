@@ -5,7 +5,10 @@ use gpui::{
     StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
 };
 
-use super::{ClickHandler, Icon, StyledExt, focus_ring, ripple, state_colors};
+use super::{
+    ClickHandler, Icon, StyledExt, focus_ring,
+    ripple::{self, Ripple, RippleExt},
+};
 use crate::theme::{Theme, shape, typescale};
 
 #[derive(IntoElement)]
@@ -40,11 +43,10 @@ impl RenderOnce for FilterChip {
         } else {
             (c.surface.opacity(0.0), c.on_surface_variant)
         };
-        let (hover, _) = state_colors(bg, fg);
         let pressed = ripple::state(&self.id, window, cx);
         let behind = c.surface;
         let mut el = div()
-            .id(self.id)
+            .id(self.id.clone())
             .relative()
             .role(Role::CheckBox)
             .aria_label(self.label.clone())
@@ -64,12 +66,11 @@ impl RenderOnce for FilterChip {
             .focusable()
             .tab_stop(true)
             .cursor_pointer()
-            .hover(move |s| s.bg(hover))
             .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
             .when(self.selected, |d| d.child(Icon::new("check").size(px(18.)).color(fg)))
             .when_some(self.swatch, |d, s| d.child(div().size(px(18.)).rounded_full().bg(s)))
             .child(self.label)
-            .child(ripple::layer(pressed.clone(), fg, shape::SMALL));
+            .ripple(Ripple::new(&self.id, &pressed, fg, cx).radius(shape::SMALL));
         el = ripple::track(el, pressed);
         if let Some(f) = self.on_click {
             el = el.on_click(f);

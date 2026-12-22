@@ -412,14 +412,14 @@ impl Render for TextField {
                     .relative()
                     .h(px(56.))
                     .w_full()
-                    .rounded(shape::EXTRA_SMALL)
-                    .border(border_w)
-                    .border_color(border)
                     .flex()
                     .items_center()
-                    .px(px(16.) - border_w)
+                    .px(px(16.))
                     .type_style(typescale::BODY_LARGE)
                     .text_color(c.on_surface)
+                    // the outline is its own layer under the label (GPUI paints an element's own border over its
+                    // children, so the floating label could not cut it)
+                    .child(div().absolute().inset_0().rounded(shape::EXTRA_SMALL).border(border_w).border_color(border))
                     .child(LineElement { field: cx.entity() })
                     // the label rests in the field and floats onto the border, cutting it (surface behind)
                     .child(
@@ -438,8 +438,8 @@ impl Render for TextField {
                                 })),
                                 move |d, p| {
                                     let t = p.0;
-                                    d.left(lerp_px(px(12.), px(8.), t) - border_w)
-                                        .top(lerp_px(px(16.), px(-10.), t) - border_w)
+                                    d.left(lerp_px(px(12.), px(8.), t))
+                                        .top(lerp_px(px(16.), px(-8.), t))
                                         .text_size(lerp_px(px(16.), px(12.), t))
                                         .line_height(lerp_px(px(24.), px(16.), t))
                                 },

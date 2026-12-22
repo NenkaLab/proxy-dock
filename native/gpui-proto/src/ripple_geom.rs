@@ -55,25 +55,42 @@ pub fn circle(c: Pt, r: f32, segments: usize) -> Vec<Pt> {
         .collect()
 }
 
-/// A w×h rounded rectangle (corner radius clamped to half the short side) as a polygon, `per_corner` points a
-/// corner, going clockwise from the top-left corner's start.
-pub fn rounded_rect(w: f32, h: f32, radius: f32, per_corner: usize) -> Vec<Pt> {
-    let r = radius.clamp(0.0, w.min(h) / 2.0);
-    if r <= 0.01 {
-        return vec![(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)];
+/// A control's corner radii: top-left, top-right, bottom-right, bottom-left (a connected button group's first
+/// button: round outside, small inside).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Corners(pub f32, pub f32, pub f32, pub f32);
+
+impl Corners {
+    pub const fn all(r: f32) -> Self {
+        Self(r, r, r, r)
     }
+}
+
+/// The outline of a `w` × `h` box with corners `radii` (each at most half the shorter side), `per_corner`
+/// points on each round corner, clockwise from the top-left corner's left end.
+pub fn rounded_rect(w: f32, h: f32, radii: Corners, per_corner: usize) -> Vec<Pt> {
+    let max = w.min(h) / 2.0;
+    let rs = [radii.0, radii.1, radii.2, radii.3].map(|r| r.clamp(0.0, max));
     let n = per_corner.max(2);
     // corner centres and their start angles (y down: angle π is left, 3π/2 is up)
-    let corners = [(r, r, 0.5), (w - r, r, 0.75), (w - r, h - r, 0.0), (r, h - r, 0.25)];
-    let mut pts = Vec::with_capacity(n * 4);
-    for (cx, cy, start) in corners {
+    let centres =
+        [(rs[0], rs[0], 0.5), (w - rs[1], rs[1], 0.75), (w - rs[2], h - rs[2], 0.0), (rs[3], h - rs[3], 0.25)];
+    let mut pts: Vec<Pt> = Vec::with_capacity(n * 4);
+    let mut push = |p: Pt| {
+        // (a pill's corners meet: a repeated point would make a zero-length edge pointing anywhere)
+        if pts.last().is_none_or(|q: &Pt| (q.0 - p.0).abs() + (q.1 - p.1).abs() > 1e-3) {
+            pts.push(p);
+        }
+    };
+    for (k, (cx, cy, start)) in centres.into_iter().enumerate() {
+        let r = rs[k];
+        if r <= 0.01 {
+            push((cx, cy));
+            continue;
+        }
         for i in 0..n {
             let a = TAU * (start + 0.25 * i as f32 / (n - 1) as f32);
-            let p = (cx + r * a.cos(), cy + r * a.sin());
-            // (a pill's corners meet: a repeated point would make a zero-length edge pointing anywhere)
-            if pts.last().is_none_or(|q: &Pt| (q.0 - p.0).abs() + (q.1 - p.1).abs() > 1e-3) {
-                pts.push(p);
-            }
+            push((cx + r * a.cos(), cy + r * a.sin()));
         }
     }
     if pts.len() > 1 && (pts[0].0 - pts[pts.len() - 1].0).abs() + (pts[0].1 - pts[pts.len() - 1].1).abs() <= 1e-3 {
@@ -133,9 +150,9 @@ fn intersect(p: Pt, q: Pt, a: Pt, b: Pt) -> Pt {
 }
 
 /// The polygon to fill for one wave.
-pub fn wave_polygon(w: f32, h: f32, corner: f32, origin: Pt, radius: f32) -> Vec<Pt> {
+pub fn wave_polygon(w: f32, h: f32, corners: Corners, origin: Pt, radius: f32) -> Vec<Pt> {
     let circle = circle(origin, radius, 48);
-    clip_convex(&circle, &rounded_rect(w, h, corner, 8))
+    clip_convex(&circle, &rounded_rect(w, h, corners, 8))
 }
 
 #[cfg(test)]
@@ -149,14 +166,14 @@ mod tests {
     #[test]
     fn a_covering_circle_becomes_the_rounded_rect() {
         let (w, h, r) = (120.0, 40.0, 20.0);
-        let poly = wave_polygon(w, h, r, (10.0, 10.0), cover_radius(w, h, 10.0, 10.0) + 1.0);
+        let poly = wave_polygon(w, h, Corners::all(r), (10.0, 10.0), cover_radius(w, h, 10.0, 10.0) + 1.0);
         let pill = w * h - (4.0 - std::f32::consts::PI) * r * r;
         assert!((area(&poly) - pill).abs() / pill < 0.01, "{} vs {pill}", area(&poly));
     }
 
     #[test]
     fn a_small_circle_inside_stays_a_circle() {
-        let poly = wave_polygon(200.0, 100.0, 12.0, (100.0, 50.0), 20.0);
+        let poly = wave_polygon(200.0, 100.0, Corners::all(12.0), (100.0, 50.0), 20.0);
         let disc = std::f32::consts::PI * 400.0;
         assert!((area(&poly) - disc).abs() / disc < 0.01);
     }
@@ -164,7 +181,7 @@ mod tests {
     #[test]
     fn nothing_spills_past_a_round_corner() {
         let (w, h, r) = (40.0, 40.0, 20.0);
-        for (x, y) in wave_polygon(w, h, r, (0.0, 0.0), 30.0) {
+        for (x, y) in wave_polygon(w, h, Corners::all(r), (0.0, 0.0), 30.0) {
             let d = ((x - 20.0).powi(2) + (y - 20.0).powi(2)).sqrt();
             assert!(d <= 20.0 + 0.05, "({x}, {y}) is {d} from the centre");
         }
@@ -189,5 +206,23 @@ mod tests {
         // a long press fades from its release
         assert!(frame(1000.0, Some(0.0)).unwrap().1 > 0.99);
         assert!(frame(1000.0 + FADE_MS, Some(FADE_MS)).is_none());
+    }
+
+    #[test]
+    fn each_corner_keeps_its_own_round() {
+        // a group's first button: round on the left (20), small on the right (8)
+        let (w, h) = (100.0, 40.0);
+        let poly = wave_polygon(w, h, Corners(20.0, 8.0, 8.0, 20.0), (50.0, 20.0), 200.0);
+        let area_expected = w * h - (4.0 - std::f32::consts::PI) * (2.0 * 400.0 + 2.0 * 64.0) / 4.0;
+        assert!((area(&poly) - area_expected).abs() / area_expected < 0.01, "{} vs {area_expected}", area(&poly));
+        // nothing past the round left side
+        for (x, y) in &poly {
+            let (dx, dy) = (20.0 - x.min(20.0), 20.0 - y);
+            if *x < 20.0 {
+                assert!(dx * dx + dy * dy <= 20.0 * 20.0 + 0.5, "({x}, {y})");
+            }
+        }
+        // square corners stay square
+        assert_eq!(rounded_rect(10.0, 10.0, Corners::all(0.0), 4).len(), 4);
     }
 }

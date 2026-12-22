@@ -25,7 +25,11 @@ pub struct AppView {
     focus: FocusHandle,
     first_frame: bool,
     /// the message at the bottom (a new `seq` each), and when it goes
-    snack: Option<(u64, SharedString, bool)>,
+    /// (its number, text, error, shown: false while it leaves)
+    snack: Option<(u64, SharedString, bool, bool)>,
+    /// the editor and the QR dialog are leaving (drawn going away for `motion::EXIT`, then dropped)
+    editor_closing: bool,
+    qr_closing: bool,
     snack_seq: u64,
     /// the way to the core (the window was started by ProxyDock)
     core: Option<crate::panel::link::Sender>,
@@ -58,6 +62,8 @@ impl AppView {
             focus,
             first_frame: true,
             snack: None,
+            editor_closing: false,
+            qr_closing: false,
             snack_seq: 0,
             core,
             editor: None,
@@ -72,13 +78,24 @@ impl AppView {
     /// save closes it.
     fn apply_editor_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for news in std::mem::take(&mut self.editor_in) {
+            // (a form while the last sheet leaves: a new sheet)
+            if self.editor_closing && matches!(news, EditorIn::Form(_)) {
+                self.editor = None;
+                self.editor_closing = false;
+            }
             match (news, &self.editor) {
                 (EditorIn::Form(form), Some((e, _))) => e.update(cx, |e, cx| e.update(form, cx)),
                 (EditorIn::Form(form), None) => {
                     let Some(core) = self.core.clone() else { continue };
                     let e = cx.new(|cx| EditorSheet::new(form, core, window, cx));
                     let sub = cx.subscribe(&e, |this, _, _: &SheetClosed, cx| {
-                        this.editor = None;
+                        this.editor_closing = true;
+                        this.after_exit(cx, |this| {
+                            if this.editor_closing {
+                                this.editor = None;
+                                this.editor_closing = false;
+                            }
+                        });
                         cx.notify();
                     });
                     self.editor = Some((e, sub));
@@ -90,22 +107,42 @@ impl AppView {
         }
     }
 
+    /// Runs `f` once what is leaving has gone (`motion::EXIT` from now).
+    fn after_exit(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Self) + 'static) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(ui::motion::EXIT).await;
+            let _ = this.update(cx, |this, cx| {
+                f(this);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// Shows `text` at the bottom for `secs` (a newer message replaces it).
     fn snack(&mut self, text: impl Into<SharedString>, error: bool, secs: f32, cx: &mut Context<Self>) {
         self.snack_seq += 1;
         let seq = self.snack_seq;
-        self.snack = Some((seq, text.into(), error));
+        self.snack = Some((seq, text.into(), error, true));
         cx.notify();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_secs_f32(secs)).await;
-            let _ = this.update(cx, |this, cx| {
-                if this.snack.as_ref().is_some_and(|s| s.0 == seq) {
-                    this.snack = None;
-                    cx.notify();
-                }
-            });
+            let _ = this.update(cx, |this, cx| this.unsnack(seq, cx));
         })
         .detach();
+    }
+
+    /// The snackbar `seq` leaves (if it is still the one shown).
+    fn unsnack(&mut self, seq: u64, cx: &mut Context<Self>) {
+        if let Some(s) = self.snack.as_mut().filter(|s| s.0 == seq && s.3) {
+            s.3 = false;
+            cx.notify();
+            self.after_exit(cx, move |this| {
+                if this.snack.as_ref().is_some_and(|s| s.0 == seq) {
+                    this.snack = None;
+                }
+            });
+        }
     }
 
     /// What the core tells the window besides the canvas (controller.rs's `ev`s, as the Slint window shows them):
@@ -136,6 +173,7 @@ impl AppView {
             "show_qr" => {
                 if ui::dialog::qr_code(&s("text"), 1.0).is_some() {
                     self.qr = Some((s("title").into(), s("text").into()));
+                    self.qr_closing = false;
                     cx.notify();
                 } else {
                     self.snack(tr("Too long for a QR code"), true, 5.0, cx);
@@ -168,7 +206,16 @@ impl AppView {
     }
 
     fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.qr = None;
+        if self.qr_closing {
+            return;
+        }
+        self.qr_closing = true;
+        self.after_exit(cx, |this| {
+            if this.qr_closing {
+                this.qr = None;
+                this.qr_closing = false;
+            }
+        });
         match self.focus_before.take() {
             Some(Some(f)) => window.focus(&f, cx),
             _ => window.focus(&self.focus, cx),
@@ -197,6 +244,7 @@ impl AppView {
                 }),
             )
             .action(tr("Close"), close)
+            .shown(!self.qr_closing)
             .on_dismiss(cx.listener(|this, _: &gpui::ClickEvent, window, cx| this.close_dialog(window, cx))),
         )
     }
@@ -285,7 +333,7 @@ impl AppView {
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // a dialog just opened: it takes the keyboard
-        if self.qr.is_some() && self.focus_before.is_none() {
+        if self.qr.is_some() && !self.qr_closing && self.focus_before.is_none() {
             self.focus_before = Some(window.focused(cx));
             window.focus(&self.dialog_focus, cx);
         }
@@ -347,8 +395,17 @@ impl Render for AppView {
         let content = div().relative().flex().flex_1().min_w(px(0.)).min_h(px(0.)).child(content).when_some(
             self.editor.as_ref().map(|(e, _)| e.clone()),
             |d, e| {
-                let sheet = div().absolute().top_0().bottom_0().right_0().child(e);
-                d.child(if nav_kind == NavKind::Bar { sheet.left_0() } else { sheet.w(px(SHEET_W.min(width - 96.))) })
+                // (it slides in from the right edge, or rises from below when it is the whole content)
+                let w = SHEET_W.min(width - 96.);
+                let from =
+                    if nav_kind == NavKind::Bar { ui::motion::From::Below(48.) } else { ui::motion::From::Right(w) };
+                let sheet = div().absolute().top_0().bottom_0().right_0().child(ui::motion::appear(
+                    div().size_full().child(e),
+                    "editor-sheet",
+                    !self.editor_closing,
+                    from,
+                ));
+                d.child(if nav_kind == NavKind::Bar { sheet.left_0() } else { sheet.w(px(w)) })
             },
         );
         let body = match nav_kind {
@@ -386,7 +443,7 @@ impl Render for AppView {
                     .type_style(typescale::LABEL_SMALL)
                     .child(format!("{} · {:.0}px", class.label(), width)),
             )
-            .when_some(self.snack.clone(), |d, (seq, text, error)| {
+            .when_some(self.snack.clone(), |d, (seq, text, error, shown)| {
                 d.child(
                     div()
                         .absolute()
@@ -394,12 +451,9 @@ impl Render for AppView {
                         .right_0()
                         // (above the navigation bar, and above the canvas's toolbar)
                         .bottom(px(if nav_kind == NavKind::Bar || full { 96. } else { 24. }))
-                        .child(ui::snackbar::Snackbar::new(seq, text).error(error).on_close(
+                        .child(ui::snackbar::Snackbar::new(seq, text).error(error).shown(shown).on_close(
                             proxydock_core::i18n::tr("Close"),
-                            cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                                this.snack = None;
-                                cx.notify();
-                            }),
+                            cx.listener(move |this, _: &gpui::ClickEvent, _, cx| this.unsnack(seq, cx)),
                         )),
                 )
             })
@@ -408,7 +462,7 @@ impl Render for AppView {
                     div()
                         .absolute()
                         .inset_0()
-                        .track_focus(&self.dialog_focus)
+                        .when(!self.qr_closing, |d| d.track_focus(&self.dialog_focus))
                         .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, window, cx| {
                             if e.keystroke.key == "escape" {
                                 cx.stop_propagation();

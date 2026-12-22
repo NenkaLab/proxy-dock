@@ -6,7 +6,10 @@ use gpui::{
     Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
 };
 
-use super::{Icon, StyledExt, focus_ring, lerp_px, ripple};
+use super::{
+    Icon, StyledExt, focus_ring, lerp_px,
+    ripple::{self, Ripple, RippleExt},
+};
 use crate::{
     layout::NavKind,
     theme::{Theme, motion, typescale},
@@ -57,26 +60,25 @@ impl RenderOnce for Navigation {
                 NavKind::Bar => c.surface_container,
                 _ => c.surface,
             };
-            let hover = c.on_surface.opacity(0.08);
             let indicator_id = SharedString::from(format!("nav-ind-{i}"));
             let phase = SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if sel { 1.0 } else { 0.0 }));
             let ind_bg = c.secondary_container;
             let item_id = SharedString::from(format!("nav-{i}"));
             let pressed = ripple::state(&item_id, window, cx);
+            let ripple = Ripple::new(&item_id, &pressed, c.on_surface, cx);
 
             let mut el = div()
-                .id(item_id)
+                .id(item_id.clone())
                 .role(Role::Tab)
                 .aria_label(item.label.clone())
                 .aria_selected(sel)
                 .aria_position_in_set(i + 1)
                 .aria_size_of_set(n)
-                .group(SharedString::from(format!("nav-g-{i}")))
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()
                 .focus_visible(move |s| s.shadow(focus_ring(&c, behind)));
-            el = ripple::track(el, pressed.clone());
+            el = ripple::track(el, pressed);
             if let Some(f) = self.on_select.clone() {
                 el = el.on_click(move |_, w, cx| f(&i, w, cx));
             }
@@ -97,15 +99,9 @@ impl RenderOnce for Navigation {
                                 d.w(w).left(px(28.) - w / 2.0)
                             },
                         ))
-                        .child(
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .rounded_full()
-                                .group_hover(SharedString::from(format!("nav-g-{i}")), move |s| s.bg(hover)),
-                        )
                         .child(Icon::new(item.icon).color(fg))
-                        .child(ripple::layer(pressed, c.on_surface, px(16.)));
+                        // (hovering anywhere on the item lights its indicator pill, and the waves stay in it)
+                        .ripple(ripple.radius(px(16.)));
                     el.flex()
                         .flex_col()
                         .items_center()
@@ -132,20 +128,19 @@ impl RenderOnce for Navigation {
                     .h(px(56.))
                     .px(px(16.))
                     .rounded_full()
-                    .hover(move |s| s.bg(hover))
                     .child(div().absolute().top(px(0.)).h_full().rounded_full().bg(ind_bg).with_spring(
                         indicator_id,
                         phase,
                         |d, p| d.left(px(0.)).w(gpui::relative(p.0.clamp(0.0, 1.0))),
                     ))
-                    .child(ripple::layer(pressed, c.on_surface, px(28.)))
                     .child(Icon::new(item.icon).color(fg))
                     .child(
                         div()
                             .type_style(if sel { typescale::LABEL_LARGE.emphasized() } else { typescale::LABEL_LARGE })
                             .text_color(if sel { c.on_secondary_container } else { c.on_surface_variant })
                             .child(item.label),
-                    ),
+                    )
+                    .ripple(ripple.radius(px(28.))),
             }
         });
 

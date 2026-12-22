@@ -98,6 +98,7 @@ pub struct CanvasPage {
     core: Option<crate::panel::link::Sender>,
     /// a group being renamed: its index and the name field
     rename: Option<(usize, Entity<crate::ui::text_field::TextField>)>,
+    rename_closing: bool,
     /// a canvas from the core that came during a gesture or with a menu open (applied when they end)
     pending: Option<serde_json::Value>,
     /// the core's badges on blocks by key (latency or speed: text, tone 0 busy / 1 good / 2 slow / 3 failed), and
@@ -133,6 +134,7 @@ impl CanvasPage {
             from_core: false,
             core: None,
             rename: None,
+            rename_closing: false,
             pending: None,
             badges: HashMap::new(),
             progress: String::new(),
@@ -1118,7 +1120,8 @@ impl CanvasPage {
                     )
                     .when_some(self.badges.get(&n.key).filter(|_| self.on_core()), |d, (text, tone)| {
                         let (bg, fg) = badge_colors(*tone, c);
-                        d.child(
+                        // (a new result rises in: "…" then "84 ms")
+                        d.child(crate::ui::motion::changed(
                             div()
                                 .flex_none()
                                 .px(px(8.0 * z))
@@ -1128,7 +1131,9 @@ impl CanvasPage {
                                 .type_style(scaled(typescale::LABEL_SMALL, z))
                                 .whitespace_nowrap()
                                 .child(text.clone()),
-                        )
+                            &format!("badge-{}", n.key),
+                            text,
+                        ))
                     })
                     .when(n.status != Status::Unknown, |d| {
                         d.child(div().flex_none().size(px(8.0 * z)).rounded_full().bg(status_color(n.status, c)))

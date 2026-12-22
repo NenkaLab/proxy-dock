@@ -441,7 +441,9 @@ impl Render for EditorSheet {
                     .child(div().flex().flex_col().gap(px(20.)).px(px(24.)).pt(px(12.)).pb(px(24.)).children(rows)),
             )
             .when(!self.draft.errors.is_empty(), |d| {
-                d.child(
+                // (rises in again when what is wrong changes)
+                let key = self.draft.errors.join("\n");
+                d.child(crate::ui::motion::changed(
                     div()
                         .id("editor-errors")
                         .role(Role::Alert)
@@ -464,7 +466,9 @@ impl Render for EditorSheet {
                                 .gap(px(4.))
                                 .children(self.draft.errors.clone()),
                         ),
-                )
+                    "editor-errors-in",
+                    &key,
+                ))
             })
             .child(
                 div()

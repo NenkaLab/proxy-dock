@@ -3,12 +3,11 @@
 //! an alert). How long it stays is its owner's to decide.
 
 use gpui::{
-    AnimationExt as _, AnimationPhase, App, ClickEvent, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    SpringAnimation, Styled, Window, div, prelude::*, px,
+    App, ClickEvent, IntoElement, ParentElement, RenderOnce, Role, SharedString, Styled, Window, div, prelude::*, px,
 };
 
 use super::{Icon, StyledExt, elevation};
-use crate::theme::{Theme, motion, shape, state, typescale};
+use crate::theme::{Theme, shape, state, typescale};
 
 type CloseHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -20,11 +19,19 @@ pub struct Snackbar {
     error: bool,
     close_label: SharedString,
     on_close: Option<CloseHandler>,
+    /// false while it leaves
+    shown: bool,
 }
 
 impl Snackbar {
     pub fn new(seq: u64, text: impl Into<SharedString>) -> Self {
-        Self { seq, text: text.into(), error: false, close_label: "Close".into(), on_close: None }
+        Self { seq, text: text.into(), error: false, close_label: "Close".into(), on_close: None, shown: true }
+    }
+
+    /// `false`: it is leaving (sinks and fades away).
+    pub fn shown(mut self, shown: bool) -> Self {
+        self.shown = shown;
+        self
     }
 
     /// Something went wrong: a warning icon before the text, read out at once.
@@ -88,10 +95,11 @@ impl RenderOnce for Snackbar {
                         .child(Icon::new("close").size(px(20.)).color(fg)),
                 )
             });
-        div().w_full().flex().justify_center().px(px(16.)).child(bar).with_spring(
-            SharedString::from(format!("snackbar-rise-{}", self.seq)),
-            SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(1.0)).from(AnimationPhase(0.0)),
-            |d, p| d.mt(px(24.0 * (1.0 - p.0))).opacity(p.0.clamp(0.0, 1.0)),
+        super::motion::appear(
+            div().w_full().flex().justify_center().px(px(16.)).child(bar),
+            SharedString::from(format!("snackbar-{}", self.seq)),
+            self.shown,
+            super::motion::From::Below(24.0),
         )
     }
 }

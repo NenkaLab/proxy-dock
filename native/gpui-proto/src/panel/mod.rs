@@ -25,7 +25,7 @@ use crate::{
     theme::{Mode, Seed, Theme, space, typescale},
     ui::{
         Button, ButtonGroup, ButtonSize, ButtonStyle, Icon, IconButton, ListItem, StyledExt, Switch,
-        icon_button::IconButtonStyle,
+        icon_button::IconButtonStyle, motion,
     },
 };
 
@@ -174,13 +174,16 @@ impl Render for PanelView {
                     .flex()
                     .flex_col()
                     .min_w(px(0.))
-                    .child(
+                    // (rises in again when it turns on or off)
+                    .child(motion::changed(
                         div().type_style(typescale::TITLE_LARGE.emphasized()).text_color(c.on_surface).child(if on {
                             tr("ProxyDock is on")
                         } else {
                             tr("ProxyDock is off")
                         }),
-                    )
+                        "panel-power-title",
+                        if on { "on" } else { "off" },
+                    ))
                     .child(
                         div()
                             .type_style(typescale::BODY_MEDIUM)
@@ -327,8 +330,19 @@ impl Render for PanelView {
             .text_color(c.on_surface)
             .font_family(".SystemUIFont")
             .type_style(typescale::BODY_MEDIUM)
-            .child(div().flex().flex_col().gap(space::L).p(px(16.)).child(header).child(rates).child(tabs))
-            .child(div().id("panel-list").flex_1().min_h(px(0.)).overflow_y_scroll().child(list))
+            // (the parts rise in one after another as the panel opens: further for the later ones)
+            .child(motion::appear(
+                div().flex().flex_col().gap(space::L).p(px(16.)).child(header).child(rates).child(tabs),
+                "panel-top-in",
+                true,
+                motion::From::Below(12.0),
+            ))
+            .child(motion::appear(
+                div().id("panel-list").flex_1().min_h(px(0.)).overflow_y_scroll().child(list),
+                SharedString::from(format!("panel-list-in-{}", self.tab)),
+                true,
+                motion::From::Below(24.0),
+            ))
             .child(
                 div()
                     .flex()

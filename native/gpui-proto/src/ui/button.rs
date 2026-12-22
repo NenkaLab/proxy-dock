@@ -6,7 +6,10 @@ use gpui::{
     SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
 };
 
-use super::{ClickHandler, Icon, StyledExt, elevation, focus_ring, ripple, state_colors};
+use super::{
+    ClickHandler, Icon, StyledExt, elevation, focus_ring,
+    ripple::{self, Ripple, RippleExt},
+};
 use crate::theme::{ColorRoles, Theme, motion, state, tokens::TypeStyle, typescale};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,8 +157,6 @@ impl RenderOnce for Button {
             bg = bg.map(|_| c.on_surface.opacity(state::DISABLED_CONTAINER));
             fg = c.on_surface.opacity(state::DISABLED_CONTENT);
         }
-        let base = bg.unwrap_or(c.surface.opacity(0.0));
-        let (hover, _) = state_colors(base, fg);
 
         // shape: round = half the height; a toggle swaps round ↔ square when selected
         let round = m.height / 2.0;
@@ -200,17 +201,17 @@ impl RenderOnce for Button {
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()
-                .hover(move |s| s.bg(hover))
                 .focus_visible(move |s| s.shadow(focus_ring(&c, behind)));
             if let Some(f) = self.on_click {
                 el = el.on_click(f);
             }
         }
 
+        let ripple = Ripple::new(&self.id, &pressed, fg, cx).disabled(self.disabled);
         el.with_spring(
             SharedString::from(format!("{}-shape", self.id)),
             SpringAnimation::new(motion::SPATIAL_FAST).to(px(radius)),
-            move |d, r: Pixels| d.rounded(r).child(ripple::layer(pressed, fg, r)),
+            move |d, r: Pixels| d.rounded(r).ripple(ripple.radius(r)),
         )
     }
 }

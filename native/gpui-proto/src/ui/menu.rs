@@ -410,15 +410,21 @@ impl Render for ContextMenu {
             let items: Vec<_> = self.sub_entries().to_vec();
             let rows: Vec<_> = items.iter().enumerate().map(|(i, e)| self.row(1, i, e, cx)).collect();
             let sb = self.sub_bounds.clone();
-            deferred(anchored().attach(row, Anchor::TopRight).offset(gpui::point(px(PAD), px(-PAD))).child(
+            let sub =
                 surface(&c).id("submenu").role(Role::Menu).occlude().children(rows).child(
                     canvas(move |b, _, _| sb.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full(),
-                ),
-            ))
+                );
+            let key = SharedString::from(format!("submenu-in-{}", self.sub.unwrap_or(0)));
+            deferred(
+                anchored()
+                    .attach(row, Anchor::TopRight)
+                    .offset(gpui::point(px(PAD), px(-PAD)))
+                    .child(super::motion::appear(sub, key, true, super::motion::From::Above(6.0))),
+            )
             .priority(2)
         });
         let sb = self.sub_bounds.clone();
-        surface(&c)
+        let menu = surface(&c)
             .id("menu")
             .role(Role::Menu)
             .key_context("Menu")
@@ -454,7 +460,9 @@ impl Render for ContextMenu {
                 t.dismiss(cx);
             }))
             .children(rows)
-            .children(sub)
+            .children(sub);
+        // (it unfolds from just above where it opens: M3 Expressive's menu, as a short drop with a fade)
+        super::motion::appear(menu, "menu-in", true, super::motion::From::Above(8.0))
     }
 }
 

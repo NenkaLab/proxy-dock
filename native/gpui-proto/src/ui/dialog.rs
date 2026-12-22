@@ -7,7 +7,7 @@ use gpui::{
     div, prelude::*, px,
 };
 
-use super::{Button, ButtonStyle, StyledExt, elevation};
+use super::{Button, ButtonStyle, StyledExt, elevation, motion};
 use crate::theme::{Theme, shape, typescale};
 
 type Handler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -20,11 +20,19 @@ pub struct Dialog {
     /// (label, what it does), the last one the main action
     actions: Vec<(SharedString, Handler)>,
     on_dismiss: Option<Handler>,
+    /// false while it closes (drawn going away; its owner drops it after `motion::EXIT`)
+    shown: bool,
 }
 
 impl Dialog {
     pub fn new(id: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), title: title.into(), content: vec![], actions: vec![], on_dismiss: None }
+        Self { id: id.into(), title: title.into(), content: vec![], actions: vec![], on_dismiss: None, shown: true }
+    }
+
+    /// `false`: it is closing (fades and sinks away; buttons and the scrim no longer answer).
+    pub fn shown(mut self, shown: bool) -> Self {
+        self.shown = shown;
+        self
     }
 
     pub fn child(mut self, e: impl IntoElement) -> Self {
@@ -82,8 +90,11 @@ impl RenderOnce for Dialog {
                     .children(self.content),
             )
             .child(div().flex().justify_end().gap(px(8.)).children(actions));
+        let shown = self.shown;
+        // (the scrim fades; the dialog fades and rises a little: M3 Expressive's dialog entrance, as a move)
+        let scrim = div().absolute().inset_0().bg(c.scrim.opacity(0.32));
         div()
-            .id(self.id)
+            .id(self.id.clone())
             .absolute()
             .inset_0()
             .occlude()
@@ -91,9 +102,14 @@ impl RenderOnce for Dialog {
             .items_center()
             .justify_center()
             .p(px(24.))
-            .bg(c.scrim.opacity(0.32))
-            .when_some(self.on_dismiss, |d, f| d.on_click(f))
-            .child(body)
+            .when(shown, |d| d.when_some(self.on_dismiss, |d, f| d.on_click(f)))
+            .child(motion::scrim(scrim, SharedString::from(format!("{}-scrim", self.id)), shown))
+            .child(motion::appear(
+                body,
+                SharedString::from(format!("{}-in", self.id)),
+                shown,
+                motion::From::Below(16.0),
+            ))
     }
 }
 
