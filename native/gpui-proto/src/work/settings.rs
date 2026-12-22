@@ -25,7 +25,7 @@ impl Tab {
             Tab::Proxy => tr("Proxy"),
             Tab::Display => tr("Display"),
             Tab::System => tr("System and startup"),
-            Tab::Logs => tr("Logs"),
+            Tab::Logs => tr("Logs and backup"),
             Tab::Lock => tr("App lock"),
         }
     }
@@ -45,8 +45,45 @@ pub enum Kind {
     Font(Vec<String>),
     /// "" (the app's), "system" or a colour
     Colour,
+    /// a folder; "" is the app's own (this one)
+    Folder(String),
+    /// a button for something done at once
+    Do(Do),
     /// a switch the core does at once (this command, `on`), not with the others
     Now(bool),
+}
+
+/// What a settings row's button does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Do {
+    DeleteLogs,
+    LogsNow,
+    SettingsNow,
+    Backup,
+    Restore,
+    Restart,
+}
+
+impl Do {
+    /// (the English text, for `tr`)
+    pub fn button(self) -> &'static str {
+        match self {
+            Do::DeleteLogs => "Delete",
+            Do::LogsNow | Do::SettingsNow => "Back up now",
+            Do::Backup => "Save",
+            Do::Restore => "Restore",
+            Do::Restart => "Restart",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Do::DeleteLogs => "delete",
+            Do::LogsNow | Do::SettingsNow | Do::Backup => "save",
+            Do::Restore => "history",
+            Do::Restart => "sync",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -191,7 +228,24 @@ impl Settings {
 
     /// The command that saves them.
     pub fn save(&self) -> Value {
-        json!({"cmd": "settings_save", "values": self.values()})
+        let mut values = self.values();
+        // (a wrong number in a row that is no longer shown: the core's stays)
+        for (key, v) in values.as_object_mut().into_iter().flatten().filter(|(_, v)| v.is_null()) {
+            *v = self.core["values"][key].clone();
+        }
+        json!({"cmd": "settings_save", "values": values})
+    }
+
+    /// The settings' backup folder now.
+    pub fn backup_dir(&self) -> String {
+        let own = self.value("settings_backup_dir").as_str().unwrap_or("").trim();
+        if own.is_empty() { self.core["default_settings_backup_dir"].as_str().unwrap_or("") } else { own }.into()
+    }
+
+    /// Whether a backup runs, and when the last one was.
+    fn last_backup(&self, key: &str) -> String {
+        let last = self.core[key].as_str().filter(|t| !t.is_empty()).map_or_else(|| tr("Not yet"), String::from);
+        format!("{}: {last}", tr("Last backup"))
     }
 
     /// The fonts for `key`: the app's own (`builtin`), then `found`; the chosen one too when it is not there.
@@ -390,7 +444,28 @@ impl Settings {
                         ),
                     );
                 }
+                app.push(row(
+                    "restart",
+                    "Restart ProxyDock",
+                    "Starts the whole app again. Running proxies keep running (TUN, Hysteria and direct line VM cards restart briefly).",
+                    Kind::Do(Do::Restart),
+                ));
                 out.push(section("General", app));
+                if self.core["windows"] == json!(true) {
+                    // (none: it is being looked up or changed)
+                    let on = self.core["firewall"].as_bool();
+                    let mut block = row(
+                        "firewall",
+                        "Block external access",
+                        "Blocks connections from other PCs to ProxyDock (all proxies, needs administrator rights). Turn off to use servers for other devices (Shadowsocks, Hysteria2, etc.)",
+                        Kind::Now(on == Some(true)),
+                    );
+                    block.enabled = on.is_some();
+                    if on.is_none() {
+                        block.desc = tr("Checking…");
+                    }
+                    out.push(section("Windows Firewall", vec![block]));
+                }
                 use proxydock_core::singbox::latest;
                 out.push(section(
                     "Proxy engine",
@@ -400,20 +475,107 @@ impl Settings {
             }
             Tab::Lock => Vec::new(),
             Tab::Logs => {
-                let mut file = row("log_to_file", "Save to file", "", Kind::Switch);
-                file.desc = self.core["log_dir"].as_str().unwrap_or("").into();
-                vec![section(
-                    "Logs",
-                    vec![
-                        file,
+                let text = |k: &str| self.core[k].as_str().unwrap_or("").to_string();
+                let on = |k: &str| self.value(k) == &json!(true);
+                let units = || ["Days", "Months", "Years"].map(tr).to_vec();
+                // how long backups are kept, the same for both kinds
+                let kept = |keep, unit, prune| {
+                    [
+                        row(keep, "Keep backups for", "", Kind::Number { min: 1, max: 999 }),
+                        row(unit, "Keep backups for", "Counted by the calendar from today", Kind::Choice(units())),
                         row(
-                            "log_mask",
-                            "Hide addresses in saved logs",
-                            "The log files keep only the first part of public IP addresses, and a short code for site names (the same site, the same code). The log page still shows them in full",
+                            prune,
+                            "Delete older backups automatically",
+                            "Backups older than the period above are deleted when the next backup runs",
                             Kind::Switch,
                         ),
-                    ],
-                )]
+                    ]
+                };
+                let now = |key, last: &str, what| {
+                    let mut r = row(key, "Back up now", "", Kind::Do(what));
+                    r.desc = self.last_backup(last);
+                    r.enabled = self.core["backup_busy"] != json!(true);
+                    r
+                };
+                let mut saved = row("saved_logs", "Saved logs", "", Kind::Do(Do::DeleteLogs));
+                saved.desc = self.core["log_files"]["text"].as_str().unwrap_or("").into();
+                saved.enabled = self.core["log_files"]["count"].as_u64().unwrap_or(0) > 0;
+                let logs = vec![
+                    row("log_to_file", "Save to file", "", Kind::Switch),
+                    row("log_dir", "Log folder", "", Kind::Folder(text("default_log_dir"))),
+                    row(
+                        "log_mask",
+                        "Hide addresses in saved logs",
+                        "The log files keep only the first part of public IP addresses, and a short code for site names (the same site, the same code). The log page still shows them in full",
+                        Kind::Switch,
+                    ),
+                    saved,
+                ];
+                let mut daily = vec![row(
+                    "log_backup",
+                    "Back up the logs every day",
+                    "Each day's logs are packed into one file (logs-YYYY-MM-DD.tar.xz, strongest compression). Days missed while ProxyDock was closed are packed the next time it runs.",
+                    Kind::Switch,
+                )];
+                if on("log_backup") {
+                    daily.push(row(
+                        "log_backup_dir",
+                        "Backup folder",
+                        "",
+                        Kind::Folder(text("default_log_backup_dir")),
+                    ));
+                    daily.extend(kept("log_backup_keep", "log_backup_unit", "log_backup_prune"));
+                }
+                daily.push(now("log_backup_now", "log_backup_last", Do::LogsNow));
+                let mut auto = vec![row(
+                    "settings_backup",
+                    "Back up the settings automatically",
+                    "Every block, card and setting in ProxyDock-settings-YYYY-MM-DD.json; skipped when nothing changed since the last one",
+                    Kind::Switch,
+                )];
+                if on("settings_backup") {
+                    auto.push(row(
+                        "settings_backup_every",
+                        "How often",
+                        "Checked every hour while ProxyDock runs",
+                        Kind::Choice(["Every day", "Every week", "Every month"].map(tr).to_vec()),
+                    ));
+                    auto.extend(kept("settings_backup_keep", "settings_backup_unit", "settings_backup_prune"));
+                }
+                // (these two are for "Back up now" too)
+                auto.push(row(
+                    "settings_backup_dir",
+                    "Backup folder",
+                    "",
+                    Kind::Folder(text("default_settings_backup_dir")),
+                ));
+                auto.push(row(
+                    "settings_backup_plain",
+                    "Restorable on other PCs",
+                    "Off: passwords and keys stay locked to this PC and Windows account. On: they are saved as plain text, so anyone who gets the file can read them.",
+                    Kind::Switch,
+                ));
+                auto.push(now("settings_backup_now", "settings_backup_last", Do::SettingsNow));
+                let whole = vec![
+                    row(
+                        "backup",
+                        "Back up the settings",
+                        "Every block, card and setting in one file, to move to another PC or keep. The file holds the passwords as they are: keep it somewhere safe",
+                        Kind::Do(Do::Backup),
+                    ),
+                    row(
+                        "restore",
+                        "Restore from a backup",
+                        "Replaces the blocks, cards and settings with the backup's (running cards restart as needed); Undo brings the blocks back",
+                        Kind::Do(Do::Restore),
+                    ),
+                ];
+                vec![
+                    section("Logs", logs),
+                    section("Backup", whole),
+                    section("Back up the logs every day", daily),
+                    section("Automatic backup", auto),
+                ]
             }
         }
     }
@@ -475,6 +637,28 @@ mod tests {
     }
 
     #[test]
+    fn a_wrong_number_put_out_of_sight_is_not_saved() {
+        let mut s = from_core();
+        s.core["values"]["log_backup"] = json!(true);
+        s.core["values"]["log_backup_keep"] = json!(3);
+        let r = row(&s, Tab::Logs, "log_backup_keep");
+        assert!(!s.typed(&r, "0") && s.invalid().is_some());
+        s.set("log_backup", json!(false));
+        assert!(s.invalid().is_none() && s.row(Tab::Logs, "log_backup_keep").is_none());
+        assert_eq!(s.save()["values"]["log_backup_keep"], 3);
+    }
+
+    #[test]
+    fn the_firewall_waits_until_it_is_known() {
+        let mut s = from_core();
+        s.core["windows"] = json!(true);
+        assert!(!row(&s, Tab::System, "firewall").enabled);
+        s.core["firewall"] = json!(true);
+        let r = row(&s, Tab::System, "firewall");
+        assert!(r.enabled && s.on(&r));
+    }
+
+    #[test]
     fn everything_goes_back_with_what_changed() {
         let mut s = from_core();
         s.set("timeout", json!(60));
@@ -500,6 +684,9 @@ mod tests {
         // (the pages take the Slint window's texts: a changed one would show in English)
         let mut s = from_core();
         s.core["windows"] = json!(true);
+        for k in ["log_backup", "settings_backup"] {
+            s.core["values"][k] = json!(true);
+        }
         proxydock_core::i18n::apply(&json!({"language": "ko"}));
         let korean = |t: &str| t.is_empty() || t == "DNS" || t.chars().any(|c| ('가'..='힣').contains(&c));
         let mut english = Vec::new();
@@ -507,6 +694,11 @@ mod tests {
             english.extend(Some(tab.label()).filter(|t| !korean(t)));
             for sec in s.sections(tab) {
                 english.extend(Some(sec.title).filter(|t| !korean(t)));
+                let buttons = sec.rows.iter().filter_map(|r| match r.kind {
+                    Kind::Do(d) => Some(tr(d.button())),
+                    _ => None,
+                });
+                english.extend(buttons.filter(|t| !korean(t)));
                 english.extend(sec.rows.into_iter().flat_map(|r| [r.label, r.desc]).filter(|t| !korean(t)));
             }
         }

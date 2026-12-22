@@ -1,6 +1,8 @@
 //! Settings: a tab for each kind, its groups in one or two columns, and a floating bar to apply what was changed or
 //! take it back. What there is and what is changed is `work::settings`; the core keeps and saves it.
 
+mod actions;
+
 use std::collections::HashMap;
 
 use gpui::{
@@ -29,6 +31,11 @@ const TWO_COLUMNS: f32 = 720.0;
 /// the widest one column gets
 const ONE_COLUMN: f32 = 720.0;
 
+/// Something could not be done here: told at the window's bottom.
+pub struct Failed(pub SharedString);
+
+impl gpui::EventEmitter<Failed> for SettingsPage {}
+
 pub struct SettingsPage {
     settings: Settings,
     core: Option<crate::panel::link::Sender>,
@@ -42,6 +49,7 @@ pub struct SettingsPage {
     /// a theme colour of one's own is being entered
     own_colour: bool,
     fonts_asked: bool,
+    question: Option<actions::Ask>,
     scroll: ScrollHandle,
 }
 
@@ -56,6 +64,7 @@ impl SettingsPage {
             bar: None,
             own_colour: false,
             fonts_asked: false,
+            question: None,
             scroll: ScrollHandle::new(),
         }
     }
@@ -255,15 +264,24 @@ impl SettingsPage {
     fn group(&mut self, section: Section, cx: &mut Context<Self>) -> AnyElement {
         let c = *Theme::colors(cx);
         let mut out = super::group(section.title, None, cx);
-        // switches next to each other are one list
-        let mut switches = Vec::new();
+        // switches, folders and buttons next to each other are one list
+        let mut items = Vec::new();
         for row in section.rows {
             if matches!(row.kind, Kind::Switch | Kind::Now(_)) {
-                switches.push(self.switch(row, cx));
+                items.push(self.switch(row, cx));
                 continue;
             }
-            if !switches.is_empty() {
-                out = out.child(list(c.surface_container, std::mem::take(&mut switches)));
+            if let Kind::Do(what) = row.kind {
+                items.push(self.action(row, what, cx));
+                continue;
+            }
+            if let Kind::Folder(own) = &row.kind {
+                let own = own.clone();
+                items.push(self.folder(row, &own, cx));
+                continue;
+            }
+            if !items.is_empty() {
+                out = out.child(list(c.surface_container, std::mem::take(&mut items)));
             }
             out = out.child(match &row.kind {
                 Kind::Colour => self.colours(&row, cx),
@@ -310,8 +328,8 @@ impl SettingsPage {
                 }
             });
         }
-        if !switches.is_empty() {
-            out = out.child(list(c.surface_container, switches));
+        if !items.is_empty() {
+            out = out.child(list(c.surface_container, items));
         }
         out.into_any_element()
     }
@@ -471,6 +489,19 @@ mod tests {
             assert_eq!(p.fields["timeout"].0.read(cx).text(), "300");
             assert_eq!(p.bar, Some(false));
         });
+    }
+
+    #[gpui::test]
+    fn deleting_waits_for_the_answer(cx: &mut TestAppContext) {
+        let (page, cx) = page(cx);
+        page.update_in(cx, |p, window, cx| {
+            p.ask("?".into(), "Delete".into(), json!({"cmd": "log_files_delete"}), None, cx);
+            assert!(p.dialog(cx).is_some());
+            p.answer(false, Some(window), cx);
+        });
+        cx.executor().advance_clock(motion::EXIT * 2);
+        cx.run_until_parked();
+        page.update(cx, |p, cx| assert!(p.dialog(cx).is_none()));
     }
 
     #[gpui::test]

@@ -84,7 +84,12 @@ impl AppView {
             cx.new(|cx| LockGate::new(std::rc::Rc::new(move |v| core.iter().for_each(|c| c.send(&v))), home, cx))
         };
         cx.subscribe(&lock, |this, _, e: &Refused, cx| this.snack(e.0.clone(), true, 6.0, cx)).detach();
-        // (the lock settings' dialogs are drawn by this view)
+        cx.subscribe(&settings, |this, _, e: &crate::pages::settings::Failed, cx| {
+            this.snack(e.0.clone(), true, 5.0, cx)
+        })
+        .detach();
+        // (the lock settings' dialogs are drawn by this view, and the page's own question)
+        cx.observe(&settings, |_, _, cx| cx.notify()).detach();
         let lock_page = settings.read(cx).lock.clone();
         cx.observe(&lock_page, |_, _, cx| cx.notify()).detach();
         // (locked or open again: what is under it goes or comes back)
@@ -134,6 +139,7 @@ impl AppView {
         if self.lock.read(cx).locked() {
             self.qr = None;
             self.focus_before = None;
+            self.settings.update(cx, |p, cx| p.answer(false, None, cx));
         }
     }
 
@@ -216,6 +222,7 @@ impl AppView {
         match v["ev"].as_str().unwrap_or("") {
             "info" => self.snack(s("message"), false, 4.0, cx),
             "error" => self.snack(s("message"), true, 5.0, cx),
+            "restart_needed" => self.snack(s("message"), false, 8.0, cx),
             "warn" => self.snack(s("message"), true, 6.0, cx),
             // a short result: a success says what it found, a failure also what failed
             "notice" => {
@@ -511,6 +518,7 @@ impl Render for AppView {
 
         let body = if hidden { div().flex_1() } else { body };
         let lock_page = self.settings.read(cx).lock.clone();
+        let question = if hidden { None } else { self.settings.update(cx, |p, cx| p.dialog(cx)) };
         let lock_dialog = if hidden { None } else { lock_page.update(cx, |p, cx| p.dialog(window, cx)) };
 
         div()
@@ -558,6 +566,7 @@ impl Render for AppView {
                 )
             })
             .children(lock_dialog)
+            .children(question)
             .child(self.lock.clone())
             .when_some(self.qr_dialog(cx), |d, dialog| {
                 d.child(

@@ -684,6 +684,8 @@ impl FakeLock {
 /// The settings as the core sends them (controller.rs `settings_json`), those the page shows.
 fn fake_settings(lang: &str) -> Value {
     use proxydock_core::i18n::{LANGUAGES, tr};
+    // (a folder of its own: "Open folder" makes the one it opens)
+    let dir = |sub: &str| std::env::temp_dir().join("proxydock-fake").join(sub).display().to_string();
     json!({
         "values": {"canvas_minimap": false, "allowed_domains": "*", "timeout": 300, "block_private": true,
             "log_connections": true, "log_close": false, "dns_server": "", "dns_via_outbound": false,
@@ -691,12 +693,18 @@ fn fake_settings(lang: &str) -> Value {
             "text_size": 1, "ui_font": "", "mono_font": "", "log_font_size": 10,
             "language": LANGUAGES.iter().position(|(c, _)| *c == lang).unwrap_or(0), "close_exits": false,
             "run_as_admin": false, "check_updates": true, "singbox_latest": false, "log_to_file": true,
-            "log_mask": false},
+            "log_mask": false, "log_dir": "", "log_backup": true, "log_backup_dir": "", "log_backup_keep": 3,
+            "log_backup_unit": 1, "log_backup_prune": true, "settings_backup": false, "settings_backup_dir": "",
+            "settings_backup_every": 1, "settings_backup_keep": 6, "settings_backup_unit": 1,
+            "settings_backup_prune": true, "settings_backup_plain": false},
         "languages": LANGUAGES.iter().map(|(_, n)| *n).collect::<Vec<_>>(),
         "text_sizes": proxydock_core::config::TEXT_SIZES.map(|s| if s == 115 { format!("{s}% ({})", tr("Default")) } else { format!("{s}%") }),
         "themes": [tr("System"), tr("Light"), tr("Dark")],
         "windows": true, "startup_supported": true, "startup": {"registered": false, "hidden": false},
-        "log_dir": "C:/fake/ProxyDock/logs",
+        "firewall": false, "log_dir": dir("logs"), "default_log_dir": dir("logs"),
+        "default_log_backup_dir": dir("backups/logs"), "default_settings_backup_dir": dir("backups/settings"),
+        "log_backup_last": "2026-12-22", "settings_backup_last": "", "backup_busy": false,
+        "log_files": {"count": 4, "bytes": 81920, "text": "4 files, 80 KB"},
     })
 }
 
@@ -810,6 +818,23 @@ fn serve_window(
             let key = if cmd == "startup" { "registered" } else { "hidden" };
             settings["startup"][key] = json!(v["on"] == json!(true));
             send(json!({"ev": "settings", "settings": settings}));
+            continue;
+        }
+        // what the settings do at once (controller.rs "firewall", "log_files_delete", "backup_now", "backup",
+        // "restore", "restart"): only told here, nothing is written, deleted or restarted
+        if cmd == "firewall" {
+            settings["firewall"] = json!(v["on"] == json!(true));
+            send(json!({"ev": "settings", "settings": settings}));
+            continue;
+        }
+        if cmd == "log_files_delete" {
+            settings["log_files"] =
+                json!({"count": 0, "bytes": 0, "text": proxydock_core::i18n::tr("No saved log files")});
+            send(json!({"ev": "settings", "settings": settings}));
+            continue;
+        }
+        if ["backup_now", "backup", "restore", "restart"].contains(&cmd) {
+            send(json!({"ev": "info", "message": format!("{cmd}: {} {}", v["what"], v["path"])}));
             continue;
         }
         // the speed test (controller.rs `test_speed` / `speed_command`): its choices, and a made-up run
