@@ -63,7 +63,7 @@ impl AppView {
         let speed = cx.new(SpeedPage::new);
         let core = connect_core(canvas.downgrade(), speed.downgrade(), cx);
         cx.subscribe(&speed, |this, _, _: &crate::pages::speed::Copied, cx| {
-            this.snack(proxydock_core::i18n::tr("Copied"), false, 2.5, cx)
+            this.snack(proxydock_core::i18n::tr("Copied"), false, 4.0, cx)
         })
         .detach();
         if let Some(core) = &core {
@@ -189,7 +189,7 @@ impl AppView {
         use proxydock_core::i18n::tr;
         let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
         match v["ev"].as_str().unwrap_or("") {
-            "info" => self.snack(s("message"), false, 2.5, cx),
+            "info" => self.snack(s("message"), false, 4.0, cx),
             "error" => self.snack(s("message"), true, 5.0, cx),
             "warn" => self.snack(s("message"), true, 6.0, cx),
             // a short result: a success says what it found, a failure also what failed
@@ -206,7 +206,7 @@ impl AppView {
             // text for another program (a client's address): onto the clipboard
             "show_text" => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(s("text")));
-                self.snack(tr("Copied"), false, 2.5, cx);
+                self.snack(tr("Copied"), false, 4.0, cx);
             }
             "show_qr" => {
                 if ui::dialog::qr_code(&s("text"), 1.0).is_some() {
@@ -286,7 +286,7 @@ impl AppView {
                 tr("Copy"),
                 cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_text.to_string()));
-                    this.snack(tr("Copied"), false, 2.5, cx);
+                    this.snack(tr("Copied"), false, 4.0, cx);
                 }),
             )
             .action(tr("Close"), close)
@@ -491,7 +491,7 @@ impl Render for AppView {
                 // the size class, for checking the breakpoints while resizing
                 div()
                     .absolute()
-                    .bottom(px(if nav_kind == NavKind::Bar { 88. } else { 8. }))
+                    .bottom(px(if nav_kind == NavKind::Bar { 72. } else { 8. }))
                     .right(px(12.))
                     .px(px(8.))
                     .py(px(2.))
@@ -621,4 +621,4 @@ enum EditorIn {
 const SPEED_PAGE: usize = 4;
 
 /// the editor sheet's width on a window wide enough to keep the canvas beside it
-const SHEET_W: f32 = 440.0;
+const SHEET_W: f32 = 400.0;

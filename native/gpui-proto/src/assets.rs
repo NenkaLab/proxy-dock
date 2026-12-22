@@ -73,7 +73,19 @@ const ICONS: &[(&str, &[u8])] = icons![
     "fingerprint",
     "passkey",
     "smartphone",
+    "home_filled",
+    "account_tree_filled",
+    "speed_filled",
+    "palette_filled",
+    "description_filled",
+    "settings_filled",
+    "push_pin_filled",
 ];
+
+/// Whether icon `name` has a filled version (`<name>_filled`), for one that is chosen.
+pub fn has_filled(name: &str) -> bool {
+    ICONS.iter().any(|(k, _)| k.strip_suffix("_filled") == Some(name))
+}
 
 pub struct Assets;
 
@@ -89,5 +101,20 @@ impl AssetSource for Assets {
         } else {
             Vec::new()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_filled_icon_goes_with_its_outline() {
+        assert!(has_filled("home") && has_filled("push_pin") && !has_filled("tune"));
+        for (name, _) in ICONS {
+            if let Some(line) = name.strip_suffix("_filled") {
+                assert!(ICONS.iter().any(|(k, _)| *k == line), "{line}");
+            }
+        }
     }
 }

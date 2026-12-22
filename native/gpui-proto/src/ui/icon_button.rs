@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use super::{
-    ButtonSize, ClickHandler, Icon, focus_ring,
+    ButtonSize, ClickHandler, Icon, focus_shown,
     ripple::{self, Ripple, RippleExt},
 };
 use crate::theme::{Theme, motion, state};
@@ -70,12 +70,12 @@ impl IconButton {
 impl RenderOnce for IconButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = *Theme::colors(cx);
-        let (box_size, icon, pressed_r) = match self.size {
-            ButtonSize::ExtraSmall => (32., 20., 8.),
-            ButtonSize::Small => (40., 24., 8.),
-            ButtonSize::Medium => (56., 24., 12.),
-            ButtonSize::Large => (96., 32., 16.),
-            ButtonSize::ExtraLarge => (136., 40., 16.),
+        let (box_size, icon, pressed_r, selected_r, line) = match self.size {
+            ButtonSize::ExtraSmall => (32., 20., 8., 12., 1.),
+            ButtonSize::Small => (40., 24., 8., 12., 1.),
+            ButtonSize::Medium => (56., 24., 12., 16., 1.),
+            ButtonSize::Large => (96., 32., 16., 28., 2.),
+            ButtonSize::ExtraLarge => (136., 40., 16., 28., 3.),
         };
         let pressed = ripple::state(&self.id, window, cx);
         let is_pressed = pressed.read(cx).held && !self.disabled;
@@ -94,7 +94,7 @@ impl RenderOnce for IconButton {
             fg = c.on_surface.opacity(state::DISABLED_CONTENT);
         }
         // a state change fades its colours (`motion::color`); no container fades to and from nothing
-        let bg = Some(super::motion::color(
+        let bg = super::motion::color(
             &format!("{}-bg", self.id),
             match bg {
                 Some(_) if self.disabled => c.on_surface.opacity(state::DISABLED_CONTAINER),
@@ -103,13 +103,13 @@ impl RenderOnce for IconButton {
             },
             window,
             cx,
-        ));
+        );
         let fg = super::motion::color(&format!("{}-fg", self.id), fg, window, cx);
         // round, and square-ish when selected (Expressive toggle) or pressed
         let radius = if is_pressed {
             pressed_r
         } else if sel {
-            pressed_r + 4.0
+            selected_r
         } else {
             box_size / 2.0
         };
@@ -126,12 +126,12 @@ impl RenderOnce for IconButton {
             .flex_none()
             .items_center()
             .justify_center()
-            .when_some(bg, |d, bg| d.bg(bg))
-            .when_some(border, |d, b| d.border_1().border_color(b))
+            .bg(bg)
+            .when_some(border, |d, b| d.border(px(line)).border_color(b))
             .when_some(self.selected, |d, s| d.aria_toggled(if s { Toggled::True } else { Toggled::False }))
             // (a new icon — play → pause — rises in)
             .child(super::motion::changed(
-                div().child(Icon::new(self.icon).size(px(icon)).color(fg)),
+                div().child(Icon::new(self.icon).size(px(icon)).color(fg).filled(&self.id, sel)),
                 &format!("{}-glyph", self.id),
                 self.icon,
             ));
@@ -142,7 +142,7 @@ impl RenderOnce for IconButton {
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()
-                .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
+                .focus_visible(move |s| focus_shown(s, &c, behind, bg, fg))
                 .tooltip(move |_, cx| super::tooltip::Tooltip::view(label.clone(), cx));
             if let Some(f) = self.on_click {
                 el = el.on_click(f);
@@ -152,7 +152,10 @@ impl RenderOnce for IconButton {
         el.with_spring(
             SharedString::from(format!("{}-shape", self.id)),
             SpringAnimation::new(motion::SPATIAL_FAST).to(px(radius)),
-            move |d, r: Pixels| d.rounded(r).ripple(ripple.radius(r)),
+            move |d, r: Pixels| {
+                let r = r.clamp(px(0.), px(box_size / 2.0));
+                d.rounded(r).ripple(ripple.radius(r))
+            },
         )
     }
 }

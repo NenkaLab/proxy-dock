@@ -1390,8 +1390,9 @@ impl CanvasPage {
                         .items_center()
                         .gap(px(4.))
                         .p(px(8.))
+                        .h(px(64.))
                         .rounded_full()
-                        .bg(c.surface_container_high)
+                        .bg(c.surface_container)
                         .shadow(elevation(&c, 3))
                         .child(b("c-fit", "unfold_more", "모두 보기").on_click(cx.listener(|t, _, _, cx| {
                             t.fit();

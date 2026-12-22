@@ -1,13 +1,15 @@
 //! M3 Expressive connected button group, single choice (replaces segmented buttons): outer corners round, inner
-//! corners small; the selected button springs to fully round and fills with primary.
+//! corners small, tighter while pressed; the selected button springs to fully round and fills with primary.
 
 use gpui::{
-    AnimationExt as _, AnimationPhase, App, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
+    AnimationExt as _, App, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString,
+    SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
 };
 
 use super::{
-    Icon, StyledExt, focus_ring, lerp_px, motion as motion_fx,
+    Icon, StyledExt,
+    focus::{Axis, Roving},
+    focus_shown, motion as motion_fx,
     ripple::{self, Corners, Ripple, RippleExt},
 };
 use crate::theme::{Theme, motion, typescale};
@@ -47,8 +49,11 @@ impl RenderOnce for ButtonGroup {
         let c = *Theme::colors(cx);
         let n = self.items.len();
         let on_select = self.on_select.map(std::rc::Rc::new);
+        // (one Tab stop, the chosen one; the arrows go through them)
+        let ids: Vec<_> = (0..n).map(|i| SharedString::from(format!("{}-{i}", self.id))).collect();
+        let roving = Roving::new(&ids, Some(self.selected), Axis::Row, window, cx);
         let (h, inner, full) = (px(40.), px(8.), px(20.));
-        div()
+        let group = div()
             .id(self.id.clone())
             .role(Role::RadioGroup)
             .aria_label(self.label)
@@ -58,12 +63,17 @@ impl RenderOnce for ButtonGroup {
             .children(self.items.into_iter().enumerate().map(|(i, (label, icon))| {
                 let sel = i == self.selected;
                 let (bg, fg) =
-                    if sel { (c.primary, c.on_primary) } else { (c.surface_container_highest, c.on_surface_variant) };
-                let item_id = SharedString::from(format!("{}-{i}", self.id));
+                    if sel { (c.primary, c.on_primary) } else { (c.surface_container, c.on_surface_variant) };
+                let item_id = ids[i].clone();
                 // (choosing another fades both's colours)
                 let bg = motion_fx::color(&format!("{item_id}-bg"), bg, window, cx);
                 let fg = motion_fx::color(&format!("{item_id}-fg"), fg, window, cx);
                 let pressed = ripple::state(&item_id, window, cx);
+                let corner = match (pressed.read(cx).held, sel) {
+                    (true, _) => px(4.),
+                    (_, true) => full,
+                    _ => inner,
+                };
                 let behind = c.surface;
                 let (first, last) = (i == 0, i + 1 == n);
                 let icon_only = self.icon_only && icon.is_some();
@@ -84,26 +94,25 @@ impl RenderOnce for ButtonGroup {
                     .bg(bg)
                     .text_color(fg)
                     .type_style(typescale::LABEL_LARGE)
-                    .focusable()
-                    .tab_stop(true)
+                    .track_focus(&roving.handle(i))
                     .cursor_pointer()
-                    .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
+                    .focus_visible(move |s| focus_shown(s, &c, behind, bg, fg))
                     // the check grows in on the chosen one (in the icon's place: the icon shrinks away)
                     .when(!icon_only, |d| {
                         d.child(motion_fx::reveal(
-                            Icon::new("check").size(px(18.)).color(fg),
+                            Icon::new("check").size(px(20.)).color(fg),
                             SharedString::from(format!("{item_id}-check")),
                             sel,
-                            px(18.),
+                            px(20.),
                             Some(px(8.)),
                         ))
                     })
                     .when_some(icon, |d, ic| {
                         d.child(motion_fx::reveal(
-                            Icon::new(ic).size(px(18.)).color(fg),
+                            Icon::new(ic).size(px(20.)).color(fg),
                             SharedString::from(format!("{item_id}-icon")),
                             !sel || icon_only,
-                            px(18.),
+                            px(20.),
                             Some(px(8.)),
                         ))
                     })
@@ -116,9 +125,9 @@ impl RenderOnce for ButtonGroup {
                 // the inner corners of the selected button (and the outer ones always) are fully round
                 el.with_spring(
                     SharedString::from(format!("{}-{i}-shape", self.id)),
-                    SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if sel { 1.0 } else { 0.0 })),
-                    move |d, p| {
-                        let r = lerp_px(inner, full, p.0);
+                    SpringAnimation::new(motion::SPATIAL_FAST).to(corner),
+                    move |d, r: Pixels| {
+                        let r = r.clamp(px(0.), full);
                         let (l, rr) = (if first { full } else { r }, if last { full } else { r });
                         // (the hover layer and the ripple keep each corner's own round)
                         let (lf, rf) = (f32::from(l), f32::from(rr));
@@ -129,6 +138,7 @@ impl RenderOnce for ButtonGroup {
                             .ripple(ripple.corners(Corners(lf, rf, rf, lf)))
                     },
                 )
-            }))
+            }));
+        roving.keys(group)
     }
 }

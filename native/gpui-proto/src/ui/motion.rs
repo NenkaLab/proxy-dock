@@ -37,7 +37,8 @@ impl From {
             From::Fade => (0.0, 0.0),
             From::Below(d) => (0.0, d * away),
             From::Above(d) => (0.0, -d * away),
-            From::Right(d) => (d * away, 0.0),
+            // (its spring overshoots: a sheet does not come off the edge it is on)
+            From::Right(d) => (d * away.max(0.0), 0.0),
         }
     }
 }
@@ -121,18 +122,30 @@ pub fn shake<E: Styled + IntoElement + 'static>(el: E, id: &str, times: usize) -
 /// it goes anywhere (`bg`, `text_color`, an icon's colour); no container is `opacity(0.0)` of the colour it
 /// would have.
 pub fn color(id: &str, target: Hsla, window: &mut Window, cx: &mut App) -> Hsla {
-    let state = window.use_keyed_state(SharedString::from(format!("{id}-color")), cx, |_, _| ColorFade {
-        from: target,
-        to: target,
-        since: None,
-    });
+    follow(format!("{id}-color"), target, blend, window, cx)
+}
+
+/// A length to draw this frame for something whose shape changes with its state (a corner), as `color`.
+pub fn length(id: &str, target: gpui::Pixels, window: &mut Window, cx: &mut App) -> gpui::Pixels {
+    follow(format!("{id}-length"), target, |a, b, p| a + (b - a) * p, window, cx)
+}
+
+fn follow<T: Copy + PartialEq + 'static>(
+    id: String,
+    target: T,
+    mix: fn(T, T, f32) -> T,
+    window: &mut Window,
+    cx: &mut App,
+) -> T {
+    let state =
+        window.use_keyed_state(SharedString::from(id), cx, |_, _| Following { from: target, to: target, since: None });
     let reduce = cx.reduce_motion();
     let now = std::time::Instant::now();
     let (from, to, since) = state.update(cx, |s, _| {
         if s.to != target {
-            // (from where it is now, if it was still fading)
+            // (from where it is now, if it was still going)
             let at = s.since.map_or(1.0, |t| settle(now.duration_since(t).as_secs_f32()));
-            *s = ColorFade { from: blend(s.from, s.to, at), to: target, since: Some(now) };
+            *s = Following { from: mix(s.from, s.to, at), to: target, since: Some(now) };
         }
         (s.from, s.to, s.since)
     });
@@ -140,17 +153,17 @@ pub fn color(id: &str, target: Hsla, window: &mut Window, cx: &mut App) -> Hsla 
     let p = settle(now.duration_since(since).as_secs_f32());
     if p < 1.0 {
         window.request_animation_frame();
-        blend(from, to, p)
+        mix(from, to, p)
     } else {
         state.update(cx, |s, _| s.since = None);
         to
     }
 }
 
-struct ColorFade {
-    from: Hsla,
-    to: Hsla,
-    /// when it began fading (None: it is there)
+struct Following<T> {
+    from: T,
+    to: T,
+    /// when it began changing (None: it is there)
     since: Option<std::time::Instant>,
 }
 
@@ -162,22 +175,22 @@ pub fn settle(t: f32) -> f32 {
     if p > 0.999 { 1.0 } else { p }
 }
 
-/// `from` → `to` at `p` (clamped); a see-through end takes the other's hue, so a fade from nothing does not
-/// sweep through other colours.
+/// `from` → `to` at `p` (clamped), mixed as light (RGB): by hue and saturation, a dark grey on its way to a pale pink
+/// would pass a vivid red. A see-through end takes the other's colour, so a fade from nothing only fades.
 pub fn blend(from: Hsla, to: Hsla, p: f32) -> Hsla {
     let p = p.clamp(0.0, 1.0);
-    let (from, to) = match (from.a == 0.0, to.a == 0.0) {
-        (true, false) => (Hsla { a: 0.0, ..to }, to),
-        (false, true) => (from, Hsla { a: 0.0, ..from }),
-        _ => (from, to),
-    };
-    let hue = (to.h - from.h + 0.5).rem_euclid(1.0) - 0.5;
-    Hsla {
-        h: (from.h + hue * p).rem_euclid(1.0),
-        s: from.s + (to.s - from.s) * p,
-        l: from.l + (to.l - from.l) * p,
-        a: from.a + (to.a - from.a) * p,
+    if p == 0.0 || p == 1.0 {
+        return if p == 0.0 { from } else { to };
     }
+    let a = from.a + (to.a - from.a) * p;
+    match (from.a == 0.0, to.a == 0.0) {
+        (true, _) => return Hsla { a, ..to },
+        (_, true) => return Hsla { a, ..from },
+        _ => {}
+    }
+    let (f, t) = (gpui::Rgba::from(from), gpui::Rgba::from(to));
+    let mix = |f: f32, t: f32| f + (t - f) * p;
+    gpui::Rgba { r: mix(f.r, t.r), g: mix(f.g, t.g), b: mix(f.b, t.b), a }.into()
 }
 
 /// The width of a slot that grows in (`p` 1) or shrinks away (`p` 0), and the margin after it that cancels the
@@ -287,6 +300,7 @@ mod tests {
         assert_eq!(From::Below(24.0).offset(0.0), (0.0, 24.0));
         assert_eq!(From::Above(8.0).offset(0.0), (0.0, -8.0));
         assert_eq!(From::Right(440.0).offset(0.5), (220.0, 0.0));
+        assert_eq!(From::Right(440.0).offset(1.02), (0.0, 0.0));
         for f in [From::Fade, From::Below(24.0), From::Above(8.0), From::Right(440.0)] {
             assert_eq!(f.offset(1.0), (0.0, 0.0));
         }
@@ -320,8 +334,16 @@ mod tests {
         let nothing = Hsla { h: 0.6, s: 0.0, l: 0.0, a: 0.0 };
         let half = blend(nothing, red, 0.5);
         assert_eq!((half.h, half.s, half.a), (0.0, 1.0, 0.5));
-        assert_eq!(blend(red, nothing, 1.0).a, 0.0);
-        assert_eq!(blend(red, nothing, 1.0).h, 0.0);
+        assert_eq!((blend(red, nothing, 0.5).h, blend(red, nothing, 1.0).a), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_fade_does_not_pass_a_stronger_colour() {
+        // (the button group's: the dark theme's surface-container and primary)
+        let (dark, pink) = (Hsla::from(gpui::rgb(0x231919)), Hsla::from(gpui::rgb(0xffb3b4)));
+        let half = gpui::Rgba::from(blend(dark, pink, 0.5));
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        assert!(near(half.r, 145.0 / 255.0) && near(half.g, 102.0 / 255.0) && near(half.b, 102.5 / 255.0), "{half:?}");
     }
 
     #[test]

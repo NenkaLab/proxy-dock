@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use super::{
-    ClickHandler, Icon, StyledExt, elevation, focus_ring,
+    ClickHandler, Icon, StyledExt, elevation, focus_shown,
     ripple::{self, Ripple, RippleExt},
 };
 use crate::theme::{ColorRoles, Theme, motion, state, tokens::TypeStyle, typescale};
@@ -38,27 +38,64 @@ struct Metrics {
     text: TypeStyle,
     square: f32,
     pressed: f32,
+    /// an outlined one's outline
+    line: f32,
 }
 
 impl ButtonSize {
     fn metrics(self) -> Metrics {
         use typescale::*;
         match self {
-            Self::ExtraSmall => {
-                Metrics { height: 32., pad: 12., icon: 20., gap: 4., text: LABEL_LARGE, square: 12., pressed: 8. }
-            }
-            Self::Small => {
-                Metrics { height: 40., pad: 16., icon: 20., gap: 8., text: LABEL_LARGE, square: 12., pressed: 8. }
-            }
-            Self::Medium => {
-                Metrics { height: 56., pad: 24., icon: 24., gap: 8., text: TITLE_MEDIUM, square: 16., pressed: 12. }
-            }
-            Self::Large => {
-                Metrics { height: 96., pad: 48., icon: 32., gap: 12., text: HEADLINE_SMALL, square: 28., pressed: 16. }
-            }
-            Self::ExtraLarge => {
-                Metrics { height: 136., pad: 64., icon: 40., gap: 16., text: HEADLINE_LARGE, square: 28., pressed: 16. }
-            }
+            Self::ExtraSmall => Metrics {
+                height: 32.,
+                pad: 12.,
+                icon: 20.,
+                gap: 4.,
+                text: LABEL_LARGE,
+                square: 12.,
+                pressed: 8.,
+                line: 1.,
+            },
+            Self::Small => Metrics {
+                height: 40.,
+                pad: 16.,
+                icon: 20.,
+                gap: 8.,
+                text: LABEL_LARGE,
+                square: 12.,
+                pressed: 8.,
+                line: 1.,
+            },
+            Self::Medium => Metrics {
+                height: 56.,
+                pad: 24.,
+                icon: 24.,
+                gap: 8.,
+                text: TITLE_MEDIUM,
+                square: 16.,
+                pressed: 12.,
+                line: 1.,
+            },
+            Self::Large => Metrics {
+                height: 96.,
+                pad: 48.,
+                icon: 32.,
+                gap: 12.,
+                text: HEADLINE_SMALL,
+                square: 28.,
+                pressed: 16.,
+                line: 2.,
+            },
+            Self::ExtraLarge => Metrics {
+                height: 136.,
+                pad: 64.,
+                icon: 40.,
+                gap: 16.,
+                text: HEADLINE_LARGE,
+                square: 28.,
+                pressed: 16.,
+                line: 3.,
+            },
         }
     }
 }
@@ -158,6 +195,15 @@ impl RenderOnce for Button {
             fg = c.on_surface.opacity(state::DISABLED_CONTENT);
         }
 
+        // (hovering lifts it a level)
+        let lifted = pressed.read(cx).hovered && !is_pressed;
+        let level = match self.style {
+            _ if self.disabled => 0,
+            ButtonStyle::Elevated => 1 + lifted as u8,
+            ButtonStyle::Filled | ButtonStyle::Tonal => lifted as u8,
+            _ => 0,
+        };
+
         // shape: round = half the height; a toggle swaps round ↔ square when selected
         let round = m.height / 2.0;
         let square = if self.selected == Some(true) { !self.square } else { self.square };
@@ -171,11 +217,13 @@ impl RenderOnce for Button {
 
         // (a state change fades its colours; see `motion::color`)
         // (no container fades to and from nothing of the colour it gets)
-        let bg = Some(super::motion::color(&format!("{}-bg", self.id), bg.unwrap_or(fg.opacity(0.0)), window, cx));
+        let bg = super::motion::color(&format!("{}-bg", self.id), bg.unwrap_or(fg.opacity(0.0)), window, cx);
         let fg = super::motion::color(&format!("{}-fg", self.id), fg, window, cx);
         let id: ElementId = self.id.clone().into();
         let icon_only = self.icon_only && self.icon.is_some();
         let behind = c.surface;
+        let chosen = self.selected == Some(true);
+        let icon = |i| Icon::new(i).size(px(m.icon)).color(fg).filled(&self.id, chosen);
         let mut el = div()
             .id(id)
             .role(Role::Button)
@@ -191,15 +239,15 @@ impl RenderOnce for Button {
             .when(!icon_only, |d| d.px(px(m.pad)))
             .text_color(fg)
             .type_style(m.text)
-            .when_some(bg, |d, bg| d.bg(bg))
-            .when_some(border, |d, b| d.border_1().border_color(b))
-            .when(self.style == ButtonStyle::Elevated && !self.disabled, |d| d.shadow(elevation(&c, 1)))
+            .bg(bg)
+            .when_some(border, |d, b| d.border(px(m.line)).border_color(b))
+            .when(level > 0, |d| d.shadow(elevation(&c, level)))
             .when_some(self.selected, |d, s| d.aria_toggled(if s { Toggled::True } else { Toggled::False }))
             // an icon alone; or one that grows in beside the label (and the label rises in when it changes)
-            .when(icon_only, |d| d.children(self.icon.map(|i| Icon::new(i).size(px(m.icon)).color(fg))))
+            .when(icon_only, |d| d.children(self.icon.map(&icon)))
             .when(!icon_only, |d| {
                 d.child(super::motion::reveal(
-                    div().children(self.icon.map(|i| Icon::new(i).size(px(m.icon)).color(fg))),
+                    div().children(self.icon.map(&icon)),
                     SharedString::from(format!("{}-icon", self.id)),
                     self.icon.is_some(),
                     px(m.icon),
@@ -219,7 +267,7 @@ impl RenderOnce for Button {
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()
-                .focus_visible(move |s| s.shadow(focus_ring(&c, behind)));
+                .focus_visible(move |s| focus_shown(s, &c, behind, bg, fg));
             if let Some(f) = self.on_click {
                 el = el.on_click(f);
             }
@@ -229,7 +277,10 @@ impl RenderOnce for Button {
         el.with_spring(
             SharedString::from(format!("{}-shape", self.id)),
             SpringAnimation::new(motion::SPATIAL_FAST).to(px(radius)),
-            move |d, r: Pixels| d.rounded(r).ripple(ripple.radius(r)),
+            move |d, r: Pixels| {
+                let r = r.clamp(px(0.), px(round));
+                d.rounded(r).ripple(ripple.radius(r))
+            },
         )
     }
 }

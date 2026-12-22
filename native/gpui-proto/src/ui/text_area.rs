@@ -72,7 +72,7 @@ pub struct TextArea {
 impl TextArea {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             placeholder: SharedString::default(),
             label: SharedString::default(),
             edit: EditState::default(),
@@ -380,7 +380,6 @@ impl Render for TextArea {
             .aria_value(SharedString::from(self.edit.text.clone()))
             .key_context(CONTEXT)
             .track_focus(&self.focus)
-            .tab_stop(true)
             .cursor(CursorStyle::IBeam)
             .on_action(cx.listener(Self::backspace))
             .on_action(cx.listener(Self::delete))

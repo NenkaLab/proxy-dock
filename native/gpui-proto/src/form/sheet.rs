@@ -1,4 +1,4 @@
-//! The block editor as an M3 side sheet: the core's form (`model`) as fields — outlined text fields, switches,
+//! The block editor as an M3 side sheet: the core's form (`model`) as fields — text fields, switches,
 //! drop-down choices, buttons, list rows, read-only text and headings — with Cancel / Save at the bottom. The core
 //! keeps the draft: what is typed goes along with every command and the form comes back with it applied.
 //!
@@ -277,7 +277,7 @@ impl EditorSheet {
             .iter()
             .map(|o| {
                 if o.caption {
-                    return MenuEntry::item(o.label.clone(), |_, _| {}).disabled(true);
+                    return MenuEntry::caption(o.label.clone());
                 }
                 let (page, key, value) = (page.clone(), key.to_string(), o.value.clone());
                 MenuEntry::item(o.label.clone(), move |_, cx| {
@@ -365,8 +365,8 @@ impl EditorSheet {
                             .disabled(f.busy || not_here)
                             .on_click(cx.listener(move |this, _, window, cx| this.press(&key, window, cx))),
                     )
-                    .when(not_here, |d| d.child(supporting("이 창에서는 아직 안 됩니다", None, &c)))
-                    .when(!f.desc.is_empty(), |d| d.child(supporting(&f.desc, f.tone, &c)))
+                    .when(not_here, |d| d.child(said("이 창에서는 아직 안 됩니다", None, 0., &c)))
+                    .when(!f.desc.is_empty(), |d| d.child(said(&f.desc, f.tone, 0., &c)))
                     .into_any_element()
             }
             FieldKind::Item(buttons) => {
@@ -432,7 +432,7 @@ impl EditorSheet {
                 .gap(px(2.))
                 .child(div().type_style(typescale::BODY_SMALL).text_color(c.on_surface_variant).child(f.label.clone()))
                 .child(div().type_style(typescale::BODY_MEDIUM).text_color(c.on_surface).child(f.text()))
-                .when(!f.desc.is_empty(), |d| d.child(supporting(&f.desc, f.tone, &c)))
+                .when(!f.desc.is_empty(), |d| d.child(said(&f.desc, f.tone, 0., &c)))
                 .into_any_element(),
         }
     }
@@ -446,18 +446,23 @@ fn label_and_desc(f: &Field, c: &ColorRoles) -> impl IntoElement + use<> {
         .flex_1()
         .min_w(px(0.))
         .child(div().type_style(typescale::BODY_LARGE).text_color(c.on_surface).child(f.label.clone()))
-        .when(!f.desc.is_empty(), |d| d.child(supporting(&f.desc, f.tone, c)))
+        .when(!f.desc.is_empty(), |d| d.child(said(&f.desc, f.tone, 0., c)))
 }
 
 /// the text under a field, in its tone (a probe's result: good, warning, bad)
+/// (in line with the text in a field)
 fn supporting(text: &str, tone: Option<i64>, c: &ColorRoles) -> impl IntoElement + use<> {
+    said(text, tone, 16., c)
+}
+
+fn said(text: &str, tone: Option<i64>, inset: f32, c: &ColorRoles) -> impl IntoElement + use<> {
     let color = match tone {
         Some(1) => c.primary,
         Some(2) => c.tertiary,
         Some(3) => c.error,
         _ => c.on_surface_variant,
     };
-    div().px(px(4.)).type_style(typescale::BODY_SMALL).text_color(color).child(text.to_string())
+    div().px(px(inset)).type_style(typescale::BODY_SMALL).text_color(color).child(text.to_string())
 }
 
 impl Render for EditorSheet {
@@ -465,6 +470,8 @@ impl Render for EditorSheet {
         let c = *Theme::colors(cx);
         let fields: Vec<Field> = self.draft.form.fields.iter().filter(|f| f.visible).cloned().collect();
         let rows: Vec<_> = fields.iter().enumerate().map(|(i, f)| self.field(i, f, window, cx)).collect();
+        let width = f32::from(window.viewport_size().width);
+        let whole = crate::layout::SizeClass::of(width).nav() == crate::layout::NavKind::Bar;
         let dirty = self.draft.dirty();
         let title = self.draft.form.title.clone();
         div()
@@ -483,6 +490,8 @@ impl Render for EditorSheet {
             .flex()
             .flex_col()
             .bg(c.surface_container_low)
+            // (over the content: round towards it, unless it is the whole of it)
+            .when(!whole, |d| d.rounded_l(shape::LARGE))
             .shadow(elevation(&c, 1))
             .child(
                 // the headline and the close button
@@ -502,7 +511,7 @@ impl Render for EditorSheet {
                             .overflow_hidden()
                             .text_ellipsis()
                             .type_style(typescale::TITLE_LARGE)
-                            .text_color(c.on_surface)
+                            .text_color(c.on_surface_variant)
                             .child(title),
                     )
                     .child(
@@ -553,22 +562,20 @@ impl Render for EditorSheet {
                 div()
                     .flex()
                     .flex_none()
-                    .justify_end()
                     .gap(px(8.))
                     .px(px(24.))
-                    .py(px(16.))
-                    .border_t_1()
-                    .border_color(c.outline_variant)
-                    .child(
-                        Button::new("editor-cancel", tr("Cancel"))
-                            .style(ButtonStyle::Outlined)
-                            .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
-                    )
+                    .pt(px(16.))
+                    .pb(px(24.))
                     .child(
                         Button::new("editor-save", tr("Save"))
                             .icon("save")
                             .disabled(!dirty)
                             .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
+                    )
+                    .child(
+                        Button::new("editor-cancel", tr("Cancel"))
+                            .style(ButtonStyle::Outlined)
+                            .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
                     ),
             )
             .when_some(self.menu.as_ref(), |d, (menu, at, _)| {

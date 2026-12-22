@@ -11,7 +11,7 @@ use crate::{
     theme::{Theme, space, typescale},
     ui::{
         Button, ButtonSize, ButtonStyle, Card, CardStyle, Icon, IconButton, LinearProgress, ListItem, StyledExt,
-        icon_button::IconButtonStyle,
+        icon_button::IconButtonStyle, list,
     },
     work::probe::{ProbeResult, TARGETS, probe},
 };
@@ -156,26 +156,29 @@ impl Render for HomePage {
                 "연결 확인 진행",
                 done as f32 / TARGETS.len() as f32,
             )))
-            .children(TARGETS.iter().zip(&self.results).enumerate().map(|(i, (t, r))| {
-                let (text, color, icon) = match r {
-                    ProbeResult::Pending => ("확인 중…".to_string(), c.on_surface_variant, "sync"),
-                    ProbeResult::Ok(d) => (format!("{} ms", d.as_millis()), c.primary, "check"),
-                    ProbeResult::Failed(e) => (e.clone(), c.error, "warning"),
-                };
-                ListItem::new(SharedString::from(format!("probe-{i}")), t.name)
-                    .leading("dns")
-                    .supporting(format!("{}:{}", t.host, t.port))
-                    .trailing(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .text_color(color)
-                            .type_style(typescale::LABEL_LARGE)
-                            .child(text)
-                            .child(Icon::new(icon).size(px(20.)).color(color)),
-                    )
-            }));
+            .child(div().p(px(8.)).child(list(
+                c.surface_container,
+                TARGETS.iter().zip(&self.results).enumerate().map(|(i, (t, r))| {
+                    let (text, color, icon) = match r {
+                        ProbeResult::Pending => ("확인 중…".to_string(), c.on_surface_variant, "sync"),
+                        ProbeResult::Ok(d) => (format!("{} ms", d.as_millis()), c.primary, "check"),
+                        ProbeResult::Failed(e) => (e.clone(), c.error, "warning"),
+                    };
+                    ListItem::new(SharedString::from(format!("probe-{i}")), t.name)
+                        .leading("dns")
+                        .supporting(format!("{}:{}", t.host, t.port))
+                        .trailing(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .text_color(color)
+                                .type_style(typescale::LABEL_LARGE)
+                                .child(text)
+                                .child(Icon::new(icon).size(px(20.)).color(color)),
+                        )
+                }),
+            )));
 
         div()
             .flex()

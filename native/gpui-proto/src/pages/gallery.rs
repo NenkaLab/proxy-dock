@@ -6,8 +6,8 @@ use super::{page_title, section};
 use crate::{
     theme::{Theme, space, typescale},
     ui::{
-        Button, ButtonGroup, ButtonSize, ButtonStyle, Card, CardStyle, FilterChip, IconButton, ListItem, StyledExt,
-        Switch, TextField, icon_button::IconButtonStyle,
+        Button, ButtonGroup, ButtonSize, ButtonStyle, FilterChip, IconButton, ListItem, StyledExt, Switch, TextField,
+        icon_button::IconButtonStyle, list,
     },
 };
 
@@ -159,36 +159,31 @@ impl Render for GalleryPage {
                 ),
             )
             .child(
-                section("목록 · 스위치", cx).child(
-                    Card::new(CardStyle::Outlined)
-                        .flex()
-                        .flex_col()
-                        .py(px(8.))
-                        .child(
-                            ListItem::new("li-wifi", "Wi‑Fi 바뀌면 다시 연결")
-                                .supporting("네트워크가 바뀔 때 엔진을 다시 시작")
-                                .leading("alt_route")
-                                .trailing(Switch::new("sw-wifi", "Wi‑Fi 바뀌면 다시 연결", self.wifi).on_toggle(
-                                    cx.listener(|this, on: &bool, _, cx| {
-                                        this.wifi = *on;
-                                        cx.notify();
-                                    }),
-                                )),
-                        )
-                        .child(ListItem::new("li-auto", "로그인할 때 시작").leading("play_arrow").trailing(
+                section("목록 · 스위치", cx).child(list(
+                    c.surface_container,
+                    [
+                        ListItem::new("li-wifi", "Wi‑Fi 바뀌면 다시 연결")
+                            .supporting("네트워크가 바뀔 때 엔진을 다시 시작")
+                            .leading("alt_route")
+                            .trailing(Switch::new("sw-wifi", "Wi‑Fi 바뀌면 다시 연결", self.wifi).on_toggle(
+                                cx.listener(|this, on: &bool, _, cx| {
+                                    this.wifi = *on;
+                                    cx.notify();
+                                }),
+                            )),
+                        ListItem::new("li-auto", "로그인할 때 시작").leading("play_arrow").trailing(
                             Switch::new("sw-auto", "로그인할 때 시작", self.autostart).on_toggle(cx.listener(
                                 |this, on: &bool, _, cx| {
                                     this.autostart = *on;
                                     cx.notify();
                                 },
                             )),
-                        ))
-                        .child(
-                            ListItem::new("li-dis", "관리자 모드 (꺼짐)")
-                                .leading("lock")
-                                .trailing(Switch::new("sw-dis", "관리자 모드", false).disabled(true)),
                         ),
-                ),
+                        ListItem::new("li-dis", "관리자 모드 (꺼짐)")
+                            .leading("lock")
+                            .trailing(Switch::new("sw-dis", "관리자 모드", false).disabled(true)),
+                    ],
+                )),
             )
     }
 }

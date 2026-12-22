@@ -6,6 +6,8 @@ pub mod button;
 pub mod card;
 pub mod chip;
 pub mod dialog;
+pub mod field;
+pub mod focus;
 pub mod group;
 pub mod icon;
 pub mod icon_button;
@@ -13,10 +15,10 @@ pub mod list_item;
 pub mod menu;
 pub mod motion;
 pub mod nav;
-pub mod outline;
 pub mod press_drag;
 pub mod progress;
 pub mod ripple;
+pub mod scrollbar;
 pub mod select;
 pub mod snackbar;
 pub mod switch;
@@ -24,7 +26,7 @@ pub mod text_area;
 pub mod text_field;
 pub mod tooltip;
 
-use gpui::{BoxShadow, Hsla, Pixels, Styled, point, px};
+use gpui::{BoxShadow, Hsla, Pixels, StyleRefinement, Styled, point, px};
 
 use crate::theme::{ColorRoles, state, tokens::TypeStyle};
 
@@ -34,7 +36,7 @@ pub use chip::FilterChip;
 pub use group::ButtonGroup;
 pub use icon::Icon;
 pub use icon_button::IconButton;
-pub use list_item::ListItem;
+pub use list_item::{ListItem, list};
 pub use progress::LinearProgress;
 pub use select::Select;
 pub use switch::Switch;
@@ -74,6 +76,13 @@ pub fn focus_ring(c: &ColorRoles, behind: Hsla) -> Vec<BoxShadow> {
         inset: false,
     };
     vec![ring(c.secondary, 5.0), ring(behind, 2.0)]
+}
+
+/// What the keyboard's focus adds to a control: the ring, and the 10% state layer of its `content` colour on its
+/// container `base` (see-through: the layer alone).
+pub fn focus_shown(s: StyleRefinement, c: &ColorRoles, behind: Hsla, base: Hsla, content: Hsla) -> StyleRefinement {
+    let bg = if base.a == 0.0 { content.opacity(state::FOCUS) } else { layered(base, content, state::FOCUS) };
+    s.bg(bg).shadow(focus_ring(c, behind))
 }
 
 /// The focus ring drawn inside the edge, for an element whose neighbours or parent leave no room around it.

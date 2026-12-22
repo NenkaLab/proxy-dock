@@ -60,13 +60,13 @@ fn main() {
         }
     };
 
+    let mut lock = (locked || args.iter().any(|a| a == "--confirm")).then(|| FakeLock {
+        locked,
+        confirm: args.iter().any(|a| a == "--confirm"),
+        otp: args.iter().any(|a| a == "--otp"),
+        ..Default::default()
+    });
     if window {
-        let lock = (locked || args.iter().any(|a| a == "--confirm")).then(|| FakeLock {
-            locked,
-            confirm: args.iter().any(|a| a == "--confirm"),
-            otp: args.iter().any(|a| a == "--otp"),
-            ..Default::default()
-        });
         return serve_window(stream, send, &lang, child, lock);
     }
 
@@ -100,6 +100,17 @@ fn main() {
         let Ok(line) = line else { break };
         let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
         println!("panel → core: {v}");
+        if let Some(l) = lock.as_mut() {
+            let held = l.takes(&v, &send, &mut None);
+            let mut s = state.lock().unwrap();
+            if s["locked"] != json!(l.locked) {
+                s["locked"] = json!(l.locked);
+                send(json!({"ev": "panel", "state": *s}));
+            }
+            if held {
+                continue;
+            }
+        }
         let mut s = state.lock().unwrap();
         match v["cmd"].as_str().unwrap_or("") {
             "hello" => {
@@ -109,7 +120,7 @@ fn main() {
                     .collect();
                 send(json!({"ev": "hello", "language": lang, "tech_terms": false,
                     "settings": {"values": {"theme": if dark { 2 } else { 0 }, "theme_color": "system"}},
-                    "state": *s, "history": history, "lock": {}}));
+                    "state": *s, "history": history, "lock": lock.as_ref().map_or(json!({}), FakeLock::json)}));
             }
             "home_power" => s["app_on"] = v["on"].clone(),
             "set_switch" => {
@@ -402,7 +413,7 @@ impl FakeLock {
     }
 
     fn json(&self) -> Value {
-        json!({"enabled": true, "locked": self.locked, "wait": self.wait(), "challenge": "", "slots": [
+        json!({"enabled": true, "locked": self.locked, "tray_locked": self.locked, "wait": self.wait(), "challenge": "", "slots": [
             {"id": "s1", "kind": "password", "label": ""},
             {"id": "s2", "kind": "pin", "label": "Desk"},
             {"id": "s3", "kind": "keyfile", "label": ""},
@@ -440,7 +451,7 @@ impl FakeLock {
             "lock_unlock" => matches!((kind, text), ("password", "fake password") | ("pin", "135790")),
             "lock_otp" if self.code_wanted => text == "000000",
             _ if cmd.starts_with("lock_") => return true,
-            _ if self.locked && cmd != "hello" => {
+            _ if self.locked && !matches!(cmd, "hello" | "open_window") => {
                 send(json!({"ev": "lock", "lock": self.json()}));
                 return true;
             }

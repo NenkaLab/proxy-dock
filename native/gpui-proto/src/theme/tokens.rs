@@ -100,9 +100,9 @@ const fn const_sqrt(x: f32) -> f32 {
 pub mod motion {
     use super::spring;
     use gpui::SpringConfig;
-    pub const SPATIAL_FAST: SpringConfig = spring(0.9, 1400.0);
-    pub const SPATIAL_DEFAULT: SpringConfig = spring(0.9, 700.0);
-    pub const SPATIAL_SLOW: SpringConfig = spring(0.9, 300.0);
+    pub const SPATIAL_FAST: SpringConfig = spring(0.6, 800.0);
+    pub const SPATIAL_DEFAULT: SpringConfig = spring(0.8, 380.0);
+    pub const SPATIAL_SLOW: SpringConfig = spring(0.8, 200.0);
     pub const EFFECTS_FAST: SpringConfig = spring(1.0, 3800.0);
     pub const EFFECTS_DEFAULT: SpringConfig = spring(1.0, 1600.0);
     pub const EFFECTS_SLOW: SpringConfig = spring(1.0, 800.0);
@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn springs_have_the_spec_damping_ratio() {
-        for (cfg, ratio) in [(motion::SPATIAL_FAST, 0.9), (motion::SPATIAL_SLOW, 0.9), (motion::EFFECTS_DEFAULT, 1.0)] {
+        for (cfg, ratio) in [(motion::SPATIAL_FAST, 0.6), (motion::SPATIAL_SLOW, 0.8), (motion::EFFECTS_DEFAULT, 1.0)] {
             let (_, z) = cfg.canonical();
             assert!((z - ratio).abs() < 1e-3, "{z}");
         }

@@ -1,7 +1,7 @@
-//! M3 outlined select (exposed drop-down menu's field): 56 high, the label in the outline's notch, the chosen
+//! M3 Expressive select (a drop-down menu's field; its frame is in `field`): the label at the top, the chosen
 //! value and the arrow. It only shows the choice; a click (or Enter / Space) hands the owner the field's bounds,
 //! and the owner opens the menu just under it, as wide as it (`ui::menu::ContextMenu` needs the owner's entity
-//! and window). While the owner says it is `open`, the outline and label take the primary colour and the arrow
+//! and window). While the owner says it is `open`, it shows the focus indicator and the arrow
 //! turns over (on a spring).
 
 use std::f32::consts::PI;
@@ -12,8 +12,11 @@ use gpui::{
     canvas, div, point, prelude::*, px, radians, size, svg,
 };
 
-use super::{StyledExt, focus_ring, outline};
-use crate::theme::{Theme, motion, shape, typescale};
+use super::{
+    field::{self, FieldExt, Look},
+    focus_ring_inside,
+};
+use crate::theme::{Theme, motion};
 
 type OnOpen = Box<dyn Fn(&Bounds<Pixels>, &mut Window, &mut App) + 'static>;
 
@@ -59,23 +62,16 @@ impl RenderOnce for Select {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let open = self.open && !self.disabled;
-        let (line, width, text) = match (self.disabled, open) {
-            (true, _) => (c.on_surface.opacity(0.12), px(1.), c.on_surface.opacity(0.38)),
-            (false, true) => (c.primary, px(2.), c.on_surface),
-            (false, false) => (c.outline, px(1.), c.on_surface),
-        };
-        let label_color = match (self.disabled, open) {
-            (true, _) => text,
-            (false, true) => c.primary,
-            (false, false) => c.on_surface_variant,
-        };
+        let look = Look { active: open, error: false, disabled: self.disabled };
         let labelled = !self.label.is_empty();
+        let up = open || !self.value.is_empty();
+        let label_id = ElementId::Name(SharedString::from(format!("{}-label", self.id)));
         // (where it is, for placing its menu)
         let bounds = window.use_keyed_state(SharedString::from(format!("{}-bounds", self.id)), cx, |_, _| {
             Bounds::new(point(px(0.), px(0.)), size(px(0.), px(0.)))
         });
         let (b1, b2) = (bounds.clone(), bounds);
-        let arrow = if self.disabled { text } else { c.on_surface_variant };
+        let arrow = if self.disabled { look.value(&c) } else { c.on_surface_variant };
         let turn = SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if open { 1.0 } else { 0.0 }));
         div()
             .id(self.id.clone())
@@ -84,23 +80,20 @@ impl RenderOnce for Select {
             .aria_value(self.value.clone())
             .tab_stop(!self.disabled)
             .when(!self.disabled, |d| d.cursor_pointer())
-            .relative()
             .flex()
             .items_center()
-            .h(px(56.))
-            .px(px(16.))
-            .rounded(shape::EXTRA_SMALL)
-            .focus_visible(move |s| s.shadow(focus_ring(&c, c.surface)))
-            // the outline under the label, its top line clipped open for it (`ui::outline`)
-            .child(outline::border(
-                line,
-                width,
-                (!self.disabled && !open).then_some(c.on_surface),
-                labelled.then(|| outline::Notch::new(self.label.clone())),
-            ))
-            .type_style(typescale::BODY_LARGE)
-            .text_color(text)
-            .child(div().flex_1().min_w(px(0.)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(self.value))
+            .gap(px(field::PAD))
+            .field(look, &c)
+            .focus_visible(move |s| s.shadow(focus_ring_inside(&c)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    // (under its label)
+                    .when(labelled, |d| d.pt(px(2. * field::VALUE_TOP + 24. - field::HEIGHT)))
+                    .truncate()
+                    .child(self.value),
+            )
             // the arrow, turning over while the menu is open
             .child(div().flex_none().size(px(24.)).with_spring(
                 ElementId::Name(SharedString::from(format!("{}-arrow", self.id))),
@@ -115,7 +108,7 @@ impl RenderOnce for Select {
                     )
                 },
             ))
-            .when(labelled, |d| d.child(outline::label(self.label, label_color)))
+            .when(labelled, |d| d.child(field::label(label_id, self.label, look.label(&c), up)))
             .child(
                 canvas(move |b, _, cx| b1.update(cx, |x, _| *x = b), |_, _, _, _| {})
                     .absolute()

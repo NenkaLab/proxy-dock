@@ -1,16 +1,46 @@
 //! M3 basic dialog: a scrim over the window and a container in the middle (surface container high, extra-large
 //! corners, level 3) with a headline, its content and text buttons at the end. A click on the scrim closes it;
-//! Escape is the owner's to catch (it holds the focus). Plus a QR code element, drawn as quads.
+//! Escape is the owner's to catch (it is around the dialog). The keyboard stays in it: its first control takes the
+//! focus unless the owner gives it to another, and Tab goes round inside. Plus a QR code element, drawn as quads.
+
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AnyElement, App, ClickEvent, IntoElement, ParentElement, RenderOnce, Role, SharedString, Styled, Window, canvas,
-    div, prelude::*, px,
+    AnimationExt as _, AnimationPhase, AnyElement, App, ClickEvent, IntoElement, ParentElement, RenderOnce, Role,
+    SharedString, SpringAnimation, Styled, Window, canvas, div, prelude::*, px,
 };
 
-use super::{Button, ButtonStyle, StyledExt, elevation, motion};
-use crate::theme::{Theme, shape, typescale};
+use super::{Button, ButtonStyle, StyledExt, elevation, focus, motion};
+use crate::theme::{Theme, motion as springs, shape, typescale};
 
 type Handler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// How far above its place it comes in from.
+const DROP: f32 = 50.0;
+/// How much of its height it comes in with.
+const FOLDED: f32 = 0.35;
+
+/// At phase `p` of coming in (0 away, 1 there): how high a dialog `height` high is, and how far from its place (it
+/// is centred, so a lower one would open from its middle: its top edge is what stays).
+fn unfolding(height: f32, p: f32) -> (f32, f32) {
+    let h = height * (FOLDED + (1.0 - FOLDED) * p.clamp(0.0, 1.0));
+    (h, -(height - h) / 2.0 - DROP * (1.0 - p))
+}
+
+/// What the buttons show of themselves: they come last.
+fn buttons_shown(p: f32) -> f32 {
+    ((p - 0.5) * 2.0).clamp(0.0, 1.0)
+}
+
+/// What a dialog keeps between frames.
+#[derive(Default)]
+struct Kept {
+    entered: bool,
+    /// its height when nothing holds it back, and whether its content is too long for it (read while unfolded)
+    height: Rc<Cell<Option<f32>>>,
+    overflows: bool,
+    folded: Rc<Cell<bool>>,
+}
 
 #[derive(IntoElement)]
 pub struct Dialog {
@@ -29,7 +59,7 @@ impl Dialog {
         Self { id: id.into(), title: title.into(), content: vec![], actions: vec![], on_dismiss: None, shown: true }
     }
 
-    /// `false`: it is closing (fades and sinks away; buttons and the scrim no longer answer).
+    /// `false`: it is closing (fades away in place; buttons and the scrim no longer answer).
     pub fn shown(mut self, shown: bool) -> Self {
         self.shown = shown;
         self
@@ -57,12 +87,55 @@ impl Dialog {
 }
 
 impl RenderOnce for Dialog {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let id = self.id.clone();
         let actions = self.actions.into_iter().enumerate().map(|(i, (label, f))| {
             Button::new(SharedString::from(format!("{id}-action-{i}")), label).style(ButtonStyle::Text).on_click(f)
         });
+        // (56 from the window's edges, less where that would leave it too narrow)
+        let view = window.viewport_size();
+        let margin = ((view.width - px(280.)) / 2.).clamp(px(16.), px(56.)).min((view.height / 8.).max(px(16.)));
+        let kept = window.use_keyed_state(SharedString::from(format!("{id}-kept")), cx, |_, _| Kept::default());
+        let keys = focus::handle(&id, window, cx);
+        let scroll = focus::scroll(&id, window, cx);
+        let (shown, limit) = (self.shown, view.height - margin * 2.);
+        if !kept.read(cx).entered {
+            kept.update(cx, |k, _| k.entered = true);
+            focus::enter(&keys, window);
+        }
+        let (height, folded, overflows) = {
+            let k = kept.read(cx);
+            (k.height.clone(), k.folded.clone(), k.overflows)
+        };
+        let coming = || {
+            SpringAnimation::new(if shown { springs::SPATIAL_DEFAULT } else { springs::EFFECTS_DEFAULT })
+                .to(AnimationPhase(if shown { 1.0 } else { 0.0 }))
+                .from(AnimationPhase(0.0))
+        };
+        // (lines where content goes on under the headline and the buttons; always there, so nothing moves)
+        let line = || {
+            let c = if overflows { c.outline_variant } else { c.outline_variant.opacity(0.0) };
+            div().flex_none().mx(px(-24.)).h(px(1.)).bg(c)
+        };
+        let (h, f, s) = (height.clone(), folded.clone(), scroll.clone());
+        let measure = canvas(
+            move |b, _, cx| {
+                if f.get() {
+                    return;
+                }
+                let long = s.max_offset().y > px(0.5);
+                let new = Some(f32::from(b.size.height));
+                if h.get() != new || kept.read(cx).overflows != long {
+                    h.set(new);
+                    kept.update(cx, |k, cx| {
+                        k.overflows = long;
+                        cx.notify();
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        );
         let body = div()
             .id(SharedString::from(format!("{}-box", self.id)))
             .role(Role::Dialog)
@@ -72,27 +145,66 @@ impl RenderOnce for Dialog {
             .on_click(|_, _, cx| cx.stop_propagation())
             .flex()
             .flex_col()
-            .gap(px(16.))
             .min_w(px(280.))
             .max_w(px(560.))
             .p(px(24.))
             .rounded(shape::EXTRA_LARGE)
             .bg(c.surface_container_high)
             .shadow(elevation(&c, 3))
-            .child(div().type_style(typescale::HEADLINE_SMALL).text_color(c.on_surface).child(self.title))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .type_style(typescale::BODY_MEDIUM)
-                    .text_color(c.on_surface_variant)
-                    .children(self.content),
+                    .flex_none()
+                    .pb(px(15.))
+                    .type_style(typescale::HEADLINE_SMALL)
+                    .text_color(c.on_surface)
+                    .child(self.title),
+            )
+            .child(line())
+            // (what does not fit scrolls between the headline and the buttons; the room around is for focus rings
+            // and a field's label, which the scroll would cut)
+            .child(
+                div()
+                    .id(SharedString::from(format!("{id}-content")))
+                    .min_h(px(0.))
+                    .mx(px(-8.))
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    .child(
+                        div()
+                            .px(px(8.))
+                            .py(px(if overflows { 8. } else { 0. }))
+                            .flex()
+                            .flex_col()
+                            .gap(px(12.))
+                            .type_style(typescale::BODY_MEDIUM)
+                            .text_color(c.on_surface_variant)
+                            .children(self.content),
+                    ),
             )
             // (none: the content has its own buttons)
-            .when(actions.len() > 0, |d| d.child(div().flex().justify_end().gap(px(8.)).children(actions)));
-        let shown = self.shown;
-        // (the scrim fades; the dialog fades and rises a little: M3 Expressive's dialog entrance, as a move)
+            .when(actions.len() > 0, |d| {
+                d.child(line()).child(
+                    div().flex().flex_none().justify_end().pt(px(23.)).gap(px(8.)).children(actions).with_spring(
+                        SharedString::from(format!("{id}-actions")),
+                        coming(),
+                        move |d, p| d.opacity(if shown { buttons_shown(p.0) } else { 1.0 }),
+                    ),
+                )
+            })
+            .child(measure.absolute().top_0().left_0().size_full());
+        // (the scrim fades; the dialog comes down from a little above and opens downwards, its buttons last, and
+        // goes by fading where it is)
+        let body = focus::trap(body, &keys).relative().with_spring(
+            SharedString::from(format!("{id}-in")),
+            coming(),
+            move |d, p| {
+                let shape = height.get().filter(|_| shown && p.0 < 1.0).map(|h| unfolding(h, p.0));
+                // (a spring past its end is there: what it holds is free to grow)
+                folded.set(shape.is_some());
+                let (h, y) = shape.unwrap_or((f32::from(limit), 0.0));
+                d.max_h(px(h).min(limit)).top(px(y)).opacity((p.0 * if shown { 3.0 } else { 1.0 }).clamp(0.0, 1.0))
+            },
+        );
         let scrim = div().absolute().inset_0().bg(c.scrim.opacity(0.32));
         div()
             .id(self.id.clone())
@@ -102,15 +214,10 @@ impl RenderOnce for Dialog {
             .flex()
             .items_center()
             .justify_center()
-            .p(px(24.))
+            .p(margin)
             .when(shown, |d| d.when_some(self.on_dismiss, |d, f| d.on_click(f)))
             .child(motion::scrim(scrim, SharedString::from(format!("{}-scrim", self.id)), shown))
-            .child(motion::appear(
-                body,
-                SharedString::from(format!("{}-in", self.id)),
-                shown,
-                motion::From::Below(16.0),
-            ))
+            .child(body)
     }
 }
 
@@ -140,4 +247,90 @@ pub fn qr_code(text: &str, side: f32) -> Option<impl IntoElement + use<>> {
         .size(px(side))
         .rounded(shape::SMALL),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        theme::ThemeSettings,
+        ui::{ButtonGroup, TextField},
+    };
+    use gpui::{Context, Entity, Focusable, Render};
+
+    #[test]
+    fn it_opens_downwards_from_its_top_edge() {
+        let (h, y) = unfolding(400.0, 0.0);
+        assert!((h - 140.0).abs() < 0.01 && (y + 180.0).abs() < 0.01);
+        assert_eq!(unfolding(400.0, 1.0), (400.0, 0.0));
+        assert_eq!((buttons_shown(0.4), buttons_shown(0.75), buttons_shown(1.02)), (0.0, 0.5, 1.0));
+    }
+
+    /// a page with a button group, and a dialog over it with a field, a group and two buttons
+    struct Page {
+        field: Entity<TextField>,
+        open: bool,
+        picked: usize,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let group = |id: &'static str, at| ButtonGroup::new(id, "g", at).item("a", None).item("b", None);
+            div()
+                .id("page")
+                .size_full()
+                .on_action(|_: &crate::FocusNext, window, cx| window.focus_next(cx))
+                .on_action(|_: &crate::FocusPrev, window, cx| window.focus_prev(cx))
+                .child(group("behind", 0))
+                .when(self.open, |d| {
+                    d.child(
+                        Dialog::new("d", "Title")
+                            .child(self.field.clone())
+                            .child(group("inside", self.picked).on_select(cx.listener(|this, i: &usize, _, cx| {
+                                this.picked = *i;
+                                cx.notify();
+                            })))
+                            .action("Cancel", |_, _, _| {})
+                            .action("Save", |_, _, _| {}),
+                    )
+                })
+        }
+    }
+
+    #[gpui::test]
+    fn the_keyboard_stays_in_the_dialog(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Theme::build(ThemeSettings::default(), gpui::WindowAppearance::Dark));
+            cx.bind_keys([
+                gpui::KeyBinding::new("tab", crate::FocusNext, None),
+                gpui::KeyBinding::new("shift-tab", crate::FocusPrev, None),
+            ]);
+        });
+        let (page, cx) =
+            cx.add_window_view(|_, cx| Page { field: cx.new(|cx| TextField::new("f", cx)), open: true, picked: 0 });
+        cx.run_until_parked();
+        let in_field = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| {
+                let f = page.read(cx).field.read(cx).focus_handle(cx);
+                f.is_focused(window)
+            })
+        };
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+        assert!(in_field(cx), "its first control has the focus");
+        // the field, the group (one stop), the two buttons, and round again
+        for stop in 1..=3 {
+            cx.simulate_keystrokes("tab");
+            assert!(!in_field(cx), "stop {stop}");
+        }
+        cx.simulate_keystrokes("tab");
+        assert!(in_field(cx));
+        cx.simulate_keystrokes("shift-tab shift-tab shift-tab shift-tab");
+        assert!(in_field(cx));
+        // the arrows go through the group, and Enter picks
+        cx.simulate_keystrokes("tab right enter");
+        // (a control is clicked as the key is let go)
+        cx.simulate_event(gpui::KeyUpEvent { keystroke: gpui::Keystroke::parse("enter").unwrap() });
+        assert_eq!(page.read_with(cx, |p, _| p.picked), 1);
+    }
 }

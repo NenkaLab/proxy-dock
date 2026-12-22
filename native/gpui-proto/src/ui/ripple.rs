@@ -114,7 +114,8 @@ impl Ripple {
         Self {
             id: id.clone(),
             state: state.clone(),
-            hovered: state.read(cx).hovered,
+            // (one state layer at a time: pressed, the waves are it)
+            hovered: state.read(cx).hovered && !state.read(cx).held,
             color,
             corners: Corners::all(0.0),
             unbound: false,
@@ -220,7 +221,7 @@ fn layer(state: Entity<Press>, color: Hsla, corners: Corners, unbound: bool) -> 
                         poly.iter().map(|(x, y)| point(bounds.origin.x + px(*x), bounds.origin.y + px(*y))).collect();
                     path.add_polygon(&pts, true);
                     if let Ok(path) = path.build() {
-                        window.paint_path(path, color.opacity(state::PRESSED * 1.2 * opacity));
+                        window.paint_path(path, color.opacity(state::PRESSED * opacity));
                     }
                 }
             });

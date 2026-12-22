@@ -34,6 +34,13 @@ impl Way {
     }
 }
 
+/// Whose lock it is: the window's, or the tray's (its panel's), which opens with the window or by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Window,
+    Tray,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LockState {
     pub enabled: bool,
@@ -48,7 +55,7 @@ pub struct LockState {
 }
 
 impl LockState {
-    pub fn parse(v: &Value) -> Self {
+    pub fn parse(v: &Value, place: Place) -> Self {
         let on = |k: &str| v[k] == Value::Bool(true);
         let text = |v: &Value| v.as_str().unwrap_or("").to_string();
         let list = |k: &str| v[k].as_array().into_iter().flatten().map(text).collect();
@@ -65,10 +72,12 @@ impl LockState {
                 Way { id, kind, title }
             })
             .collect();
-        ways.sort_by_key(|w| w.kind == "recovery");
+        // (the tray has a way of its own to offer first, chosen in the settings)
+        let first = v["policy"]["tray_slot"].as_str().filter(|_| place == Place::Tray);
+        ways.sort_by_key(|w| (Some(w.id.as_str()) != first, w.kind == "recovery"));
         Self {
             enabled: on("enabled"),
-            locked: on("locked"),
+            locked: on(if place == Place::Tray { "tray_locked" } else { "locked" }),
             ways,
             wait: v["wait"].as_i64().unwrap_or(0).max(0),
             fido_creds: list("fido_creds"),
@@ -135,19 +144,31 @@ mod tests {
 
     #[test]
     fn only_typed_or_touched_ways_the_phrase_last() {
-        let s = LockState::parse(&json!({"enabled": true, "locked": true, "wait": -3, "challenge": "ab", "slots": [
+        let s = LockState::parse(
+            &json!({"enabled": true, "locked": true, "wait": -3, "challenge": "ab", "slots": [
             {"id": "r", "kind": "recovery", "label": ""}, {"id": "o", "kind": "os", "label": ""},
             {"id": "p", "kind": "pin", "label": "Desk"}, {"id": "n", "kind": "network", "label": ""},
-            {"id": "h", "kind": "hello", "label": ""}]}));
+            {"id": "h", "kind": "hello", "label": ""}]}),
+            Place::Window,
+        );
         assert_eq!(s.ways.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["p", "h", "r"]);
         assert!(s.ways[0].title.starts_with("Desk · "));
         assert!(s.enabled && s.locked && s.wait == 0 && s.ways[1].asks_itself() && !s.ways[2].asks_itself());
     }
 
     #[test]
+    fn the_tray_has_its_own_lock_and_first_way() {
+        let v = json!({"enabled": true, "locked": true, "tray_locked": false, "policy": {"tray_slot": "p"}, "slots": [
+            {"id": "w", "kind": "password", "label": ""}, {"id": "p", "kind": "pin", "label": ""}]});
+        let (window, tray) = (LockState::parse(&v, Place::Window), LockState::parse(&v, Place::Tray));
+        assert_eq!((window.locked, window.ways[0].id.as_str()), (true, "w"));
+        assert_eq!((tray.locked, tray.ways[0].id.as_str()), (false, "p"));
+    }
+
+    #[test]
     fn a_core_without_a_lock_locks_nothing() {
-        assert_eq!(LockState::parse(&json!({})), LockState::default());
-        assert_eq!(LockState::parse(&Value::Null), LockState::default());
+        assert_eq!(LockState::parse(&json!({}), Place::Window), LockState::default());
+        assert_eq!(LockState::parse(&Value::Null, Place::Tray), LockState::default());
     }
 
     #[test]

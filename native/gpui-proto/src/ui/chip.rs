@@ -1,15 +1,16 @@
-//! M3 filter chip: 32 high, small corners; selected = secondary container with a leading check.
+//! M3 Expressive filter chip: 32 high; its corners go from 12 to round when it is selected, and tighten to 8 while
+//! it is pressed; selected = secondary container with a leading check.
 
 use gpui::{
-    App, Hsla, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
+    AnimationExt as _, App, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role,
+    SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
 };
 
 use super::{
-    ClickHandler, Icon, StyledExt, focus_ring,
+    ClickHandler, Icon, StyledExt, focus_shown,
     ripple::{self, Ripple, RippleExt},
 };
-use crate::theme::{Theme, shape, typescale};
+use crate::theme::{Theme, motion, typescale};
 
 #[derive(IntoElement)]
 pub struct FilterChip {
@@ -47,6 +48,16 @@ impl RenderOnce for FilterChip {
         let bg = super::motion::color(&format!("{}-bg", self.id), bg, window, cx);
         let fg = super::motion::color(&format!("{}-fg", self.id), fg, window, cx);
         let pressed = ripple::state(&self.id, window, cx);
+        let radius = match (pressed.read(cx).held, self.selected) {
+            (true, _) => 8.0,
+            (_, true) => 16.0,
+            _ => 12.0,
+        };
+        // (16 before the label, 8 before what leads it)
+        let leads = self.selected || self.swatch.is_some();
+        let pad = super::motion::length(&format!("{}-pad", self.id), px(if leads { 8. } else { 16. }), window, cx);
+        let ripple = Ripple::new(&self.id, &pressed, fg, cx);
+        let shape_id = SharedString::from(format!("{}-shape", self.id));
         let behind = c.surface;
         let mut el = div()
             .id(self.id.clone())
@@ -57,12 +68,10 @@ impl RenderOnce for FilterChip {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(8.))
+            .gap(px(4.))
             .h(px(32.))
-            // (8 + the check's slot + the gap: 16 before the label with no check, as M3's chip)
-            .pl(px(8.))
+            .pl(pad)
             .pr(px(16.))
-            .rounded(shape::SMALL)
             .bg(bg)
             .when(!self.selected, |d| d.border_1().border_color(c.outline_variant))
             .text_color(fg)
@@ -70,23 +79,24 @@ impl RenderOnce for FilterChip {
             .focusable()
             .tab_stop(true)
             .cursor_pointer()
-            .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
+            .focus_visible(move |s| focus_shown(s, &c, behind, bg, fg))
             // the check grows in when it is selected, and the label moves over
             .child(super::motion::reveal(
                 Icon::new("check").size(px(18.)).color(fg),
                 SharedString::from(format!("{}-check", self.id)),
                 self.selected,
                 px(18.),
-                // (a swatch keeps its place: the check's gap goes with it)
-                self.swatch.map(|_| px(8.)),
+                Some(px(4.)),
             ))
             .when_some(self.swatch, |d, s| d.child(div().size(px(18.)).rounded_full().bg(s)))
-            .child(self.label)
-            .ripple(Ripple::new(&self.id, &pressed, fg, cx).radius(shape::SMALL));
+            .child(self.label);
         el = ripple::track(el, pressed);
         if let Some(f) = self.on_click {
             el = el.on_click(f);
         }
-        el
+        el.with_spring(shape_id, SpringAnimation::new(motion::SPATIAL_FAST).to(px(radius)), move |d, r: Pixels| {
+            let r = r.clamp(px(0.), px(16.));
+            d.rounded(r).ripple(ripple.radius(r))
+        })
     }
 }

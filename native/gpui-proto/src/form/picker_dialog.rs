@@ -18,6 +18,7 @@ use crate::{
     ui::{
         Button, ButtonStyle, FilterChip, IconButton, ListItem, StyledExt,
         dialog::Dialog,
+        list as segments,
         text_field::{TextChanged, TextField},
     },
 };
@@ -193,7 +194,7 @@ impl PickerDialog {
         .detach();
     }
 
-    fn chosen_row(&self, i: usize, r: Row, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn chosen_row(&self, i: usize, r: Row, cx: &mut Context<Self>) -> ListItem {
         let c = *Theme::colors(cx);
         let (e1, e2) = (r.entry.clone(), r.entry.clone());
         ListItem::new(SharedString::from(format!("pick-chosen-{i}")), r.name.clone())
@@ -268,7 +269,7 @@ impl Render for PickerDialog {
                 .flex_col()
                 .max_h(px(max))
                 .overflow_y_scroll()
-                .rounded(shape::MEDIUM)
+                .rounded(shape::LARGE)
                 .bg(c.surface_container)
         };
         // (files dropped anywhere on it are added; over the rule's list it lights up to say so)
@@ -287,20 +288,26 @@ impl Render for PickerDialog {
                 ));
         }
         let n = chosen.len();
-        let top = top.children(chosen.into_iter().enumerate().map(|(i, r)| self.chosen_row(i, r, cx)));
+        let rows: Vec<_> = chosen.into_iter().enumerate().map(|(i, r)| self.chosen_row(i, r, cx)).collect();
+        let top = top.child(segments(c.surface, rows));
         // (a moment while the running programs are read: the list's place is kept)
-        let bottom = list("pick-running", 240.).when(self.loading, |d| d.min_h(px(56.))).children(
-            running.into_iter().enumerate().map(|(i, r)| {
-                let e = r.entry.clone();
-                ListItem::new(SharedString::from(format!("pick-run-{i}")), r.name.clone())
-                    .leading_element(self.avatar(&r, cx))
-                    .supporting(where_text(&r))
-                    .trailing(crate::ui::Icon::new("add").color(c.on_surface_variant))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.picker.set(&e, true);
-                        cx.notify();
-                    }))
-            }),
+        let scroll = crate::ui::focus::scroll("pick-running", window, cx);
+        let bottom = list("pick-running", 240.).track_scroll(&scroll).when(self.loading, |d| d.min_h(px(56.))).child(
+            segments(
+                c.surface,
+                running.into_iter().enumerate().map(|(i, r)| {
+                    let e = r.entry.clone();
+                    ListItem::new(SharedString::from(format!("pick-run-{i}")), r.name.clone())
+                        .leading_element(self.avatar(&r, cx))
+                        .supporting(where_text(&r))
+                        .trailing(crate::ui::Icon::new("add").color(c.on_surface_variant))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.picker.set(&e, true);
+                            cx.notify();
+                        }))
+                }),
+            )
+            .scroll(&scroll),
         );
         let page = cx.entity().downgrade();
         let act = move |save: bool| {

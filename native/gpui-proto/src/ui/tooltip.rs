@@ -21,6 +21,9 @@ impl Render for Tooltip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::colors(cx);
         let tip = div()
+            .min_w(px(40.))
+            .max_w(px(320.))
+            .min_h(px(24.))
             .px(px(8.))
             .py(px(4.))
             .rounded(shape::EXTRA_SMALL)

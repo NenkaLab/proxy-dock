@@ -34,7 +34,7 @@ impl Snackbar {
         self
     }
 
-    /// Something went wrong: a warning icon before the text, read out at once.
+    /// Something went wrong: read out at once.
     pub fn error(mut self, yes: bool) -> Self {
         self.error = yes;
         self
@@ -74,7 +74,6 @@ impl RenderOnce for Snackbar {
             .shadow(elevation(&c, 3))
             .text_color(fg)
             .type_style(typescale::BODY_MEDIUM)
-            .when(self.error, |d| d.child(Icon::new("warning").size(px(20.)).color(c.inverse_primary)))
             .child(div().flex_1().py(px(8.)).child(self.text))
             .when_some(self.on_close, |d, f| {
                 d.child(
@@ -92,7 +91,7 @@ impl RenderOnce for Snackbar {
                         .hover(|s| s.bg(fg.opacity(state::HOVER)))
                         .active(|s| s.bg(fg.opacity(state::PRESSED)))
                         .on_click(f)
-                        .child(Icon::new("close").size(px(20.)).color(fg)),
+                        .child(Icon::new("close").color(fg)),
                 )
             });
         super::motion::appear(

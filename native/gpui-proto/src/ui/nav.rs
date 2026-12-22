@@ -7,12 +7,14 @@ use gpui::{
 };
 
 use super::{
-    Icon, StyledExt, focus_ring, focus_ring_inside, lerp_px,
+    Icon, StyledExt,
+    focus::{Axis, Roving},
+    focus_ring_inside, focus_shown, lerp_px,
     ripple::{self, Ripple, RippleExt},
 };
 use crate::{
     layout::NavKind,
-    theme::{Theme, motion, shape, typescale},
+    theme::{Theme, motion, shape, state, typescale},
 };
 
 #[derive(Clone)]
@@ -52,6 +54,10 @@ impl RenderOnce for Navigation {
         let c = *Theme::colors(cx);
         let kind = self.kind;
         let n = self.items.len();
+        // (Tab goes through them too: M3 allows both here)
+        let ids: Vec<_> = (0..n).map(|i| SharedString::from(format!("nav-{i}"))).collect();
+        let roving = Roving::every(&ids, if kind == NavKind::Bar { Axis::Row } else { Axis::Column }, window, cx);
+        let stops: Vec<_> = (0..n).map(|i| roving.handle(i)).collect();
         let items = self.items.into_iter().enumerate().map(|(i, item)| {
             let sel = i == self.selected;
             let fg = if sel { c.on_secondary_container } else { c.on_surface_variant };
@@ -63,7 +69,7 @@ impl RenderOnce for Navigation {
             let indicator_id = SharedString::from(format!("nav-ind-{i}"));
             let phase = SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if sel { 1.0 } else { 0.0 }));
             let ind_bg = c.secondary_container;
-            let item_id = SharedString::from(format!("nav-{i}"));
+            let item_id = ids[i].clone();
             let pressed = ripple::state(&item_id, window, cx);
             let ripple = Ripple::new(&item_id, &pressed, c.on_surface, cx);
 
@@ -73,13 +79,14 @@ impl RenderOnce for Navigation {
                 .aria_label(item.label.clone())
                 .aria_selected(sel)
                 .aria_position_in_set(i)
-                .focusable()
-                .tab_stop(true)
+                .track_focus(&stops[i])
                 .cursor_pointer()
                 .focus_visible(move |s| match kind {
                     // (as wide as the rail, or as high as the bar: a ring around it would be cut off)
-                    NavKind::Bar | NavKind::Rail => s.rounded(shape::LARGE).shadow(focus_ring_inside(&c)),
-                    NavKind::ExpandedRail => s.shadow(focus_ring(&c, behind)),
+                    NavKind::Bar | NavKind::Rail => {
+                        s.rounded(shape::LARGE).bg(fg.opacity(state::FOCUS)).shadow(focus_ring_inside(&c))
+                    }
+                    NavKind::ExpandedRail => focus_shown(s, &c, behind, c.surface.opacity(0.0), fg),
                 });
             el = ripple::track(el, pressed);
             if let Some(f) = self.on_select.clone() {
@@ -102,14 +109,14 @@ impl RenderOnce for Navigation {
                                 d.w(w).left(px(28.) - w / 2.0)
                             },
                         ))
-                        .child(Icon::new(item.icon).color(fg))
+                        .child(Icon::new(item.icon).color(fg).filled(&item_id, sel))
                         // (hovering anywhere on the item lights its indicator pill, and the waves stay in it)
                         .ripple(ripple.radius(px(16.)));
                     el.flex()
                         .flex_col()
                         .items_center()
                         .gap(px(4.))
-                        .when(kind == NavKind::Bar, |d| d.flex_1().pt(px(12.)).pb(px(16.)))
+                        .when(kind == NavKind::Bar, |d| d.flex_1().py(px(6.)))
                         .when(kind == NavKind::Rail, |d| d.w(px(96.)).py(px(6.)))
                         .child(indicator)
                         .child(
@@ -127,7 +134,7 @@ impl RenderOnce for Navigation {
                     .relative()
                     .flex()
                     .items_center()
-                    .gap(px(12.))
+                    .gap(px(8.))
                     .h(px(56.))
                     .px(px(16.))
                     .rounded_full()
@@ -136,7 +143,7 @@ impl RenderOnce for Navigation {
                         phase,
                         |d, p| d.left(px(0.)).w(gpui::relative(p.0.clamp(0.0, 1.0))),
                     ))
-                    .child(Icon::new(item.icon).color(fg))
+                    .child(Icon::new(item.icon).color(fg).filled(&item_id, sel))
                     .child(
                         div()
                             .type_style(if sel { typescale::LABEL_LARGE.emphasized() } else { typescale::LABEL_LARGE })
@@ -148,8 +155,9 @@ impl RenderOnce for Navigation {
         });
 
         let root = div().id("navigation").role(Role::TabList).aria_label("Navigation").aria_size_of_set(n);
+        let root = roving.keys(root);
         match kind {
-            NavKind::Bar => root.flex().w_full().h(px(80.)).bg(c.surface_container).children(items).into_any_element(),
+            NavKind::Bar => root.flex().w_full().h(px(64.)).bg(c.surface_container).children(items).into_any_element(),
             NavKind::Rail => root
                 .flex()
                 .flex_col()
@@ -164,11 +172,12 @@ impl RenderOnce for Navigation {
             NavKind::ExpandedRail => root
                 .flex()
                 .flex_col()
+                // (each item as wide as its text: so is the indicator)
+                .items_start()
                 .w(px(240.))
                 .h_full()
                 .pt(px(8.))
-                .px(px(12.))
-                .gap(px(4.))
+                .px(px(20.))
                 .when_some(self.header, |d, h| d.child(div().pl(px(8.)).pb(px(24.)).child(h)))
                 .children(items)
                 .into_any_element(),

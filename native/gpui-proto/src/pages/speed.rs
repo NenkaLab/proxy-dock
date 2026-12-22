@@ -227,7 +227,7 @@ impl SpeedPage {
         let mut group = String::new();
         for s in &self.test.servers {
             if s.group != group {
-                entries.push(MenuEntry::item(s.group.clone(), |_, _| {}).disabled(true));
+                entries.push(MenuEntry::caption(s.group.clone()));
                 group = s.group.clone();
             }
             if s.id == self.test.server {
@@ -317,9 +317,12 @@ impl SpeedPage {
                     div()
                         .w(size.width)
                         .h(size.height)
-                        .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, _, cx| {
+                        .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, window, cx| {
+                            // (Enter in a field; a focused button takes its own)
+                            let typing =
+                                this.adding.iter().flatten().any(|f| f.read(cx).focus_handle(cx).is_focused(window));
                             match e.keystroke.key.as_str() {
-                                "enter" => this.close_add(true, cx),
+                                "enter" if typing => this.close_add(true, cx),
                                 "escape" => this.close_add(false, cx),
                                 _ => {}
                             }

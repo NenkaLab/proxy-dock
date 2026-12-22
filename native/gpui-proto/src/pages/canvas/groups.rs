@@ -282,10 +282,20 @@ impl CanvasPage {
             div()
                 .absolute()
                 .inset_0()
-                .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, window, cx| match e.keystroke.key.as_str() {
-                    "enter" => this.close_rename(true, window, cx),
-                    "escape" => this.close_rename(false, window, cx),
-                    _ => {}
+                .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, window, cx| {
+                    match e.keystroke.key.as_str() {
+                        // (Enter in the field; a focused button takes its own)
+                        "enter"
+                            if this
+                                .rename
+                                .as_ref()
+                                .is_some_and(|(_, f)| f.read(cx).focus_handle(cx).is_focused(window)) =>
+                        {
+                            this.close_rename(true, window, cx)
+                        }
+                        "escape" => this.close_rename(false, window, cx),
+                        _ => {}
+                    }
                 }))
                 .child(
                     Dialog::new("canvas-rename", title)

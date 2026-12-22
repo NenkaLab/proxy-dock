@@ -9,7 +9,7 @@ use gpui::{
 use gpui::{BoxShadow, Hsla, point};
 
 use super::{
-    Icon, focus_ring, lerp_px,
+    Icon, focus, focus_ring, lerp_px,
     press_drag::{self, PressDrag, PressDragExt},
     ripple,
 };
@@ -19,6 +19,9 @@ type ToggleHandler = Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
 
 /// How far the handle's slot travels (the track 52 wide, the slot 32).
 const TRAVEL: f32 = 20.0;
+/// a disabled one's track and outline (its own value: other disabled containers are at 10%)
+const DISABLED_TRACK: f32 = 0.12;
+const FOLLOW: gpui::SpringConfig = crate::theme::tokens::spring(1.0, 10000.0);
 /// Where the handle is (0 off … 1 on) for a switch that was `on` when pressed, dragged `dx` px.
 fn drag_phase(on: bool, dx: f32) -> f32 {
     ((if on { TRAVEL } else { 0.0 } + dx) / TRAVEL).clamp(0.0, 1.0)
@@ -62,14 +65,40 @@ impl RenderOnce for Switch {
             let d = drag.read(cx);
             (d.dragging(), f32::from(d.delta().x))
         };
+        let focus = focus::handle(&self.id, window, cx).tab_stop(!self.disabled);
+        let focused = focus.is_focused(window) && window.last_input_was_keyboard() && !self.disabled;
         let is_pressed = pressed.read(cx).held && !self.disabled;
+        let hovered = pressed.read(cx).hovered && !self.disabled;
         let on = self.on;
-        let dim = |h: gpui::Hsla| if self.disabled { h.opacity(state::DISABLED_CONTENT) } else { h };
-        let (track, handle, border) = if on {
-            (dim(c.primary), dim(c.on_primary), None)
-        } else {
-            (dim(c.surface_container_highest), dim(c.outline), Some(dim(c.outline)))
+        let off = |a: f32| c.on_surface.opacity(a);
+        // (the handle answers the pointer and the keys)
+        let active = is_pressed || hovered || focused;
+        let (track, handle, border) = match (on, self.disabled) {
+            (true, true) => (off(DISABLED_TRACK), c.surface, None),
+            (true, false) => (c.primary, if active { c.primary_container } else { c.on_primary }, None),
+            (false, true) => (
+                c.surface_container_highest.opacity(DISABLED_TRACK),
+                off(state::DISABLED_CONTENT),
+                Some(off(DISABLED_TRACK)),
+            ),
+            (false, false) => {
+                (c.surface_container_highest, if active { c.on_surface_variant } else { c.outline }, Some(c.outline))
+            }
         };
+        let check = match (self.disabled, active) {
+            (true, _) => off(state::DISABLED_CONTENT),
+            (_, true) => c.on_primary_container,
+            _ => c.primary,
+        };
+        // the state layer around the handle (one at a time)
+        let layer = if on { c.primary } else { c.on_surface };
+        let layer = layer.opacity(match (is_pressed, focused, hovered) {
+            (true, ..) => state::PRESSED,
+            (_, true, _) => state::FOCUS,
+            (.., true) => state::HOVER,
+            _ => 0.0,
+        });
+        let layer = super::motion::color(&format!("{}-layer", self.id), layer, window, cx);
         // (turning it fades the track, the handle and the outline)
         let track = super::motion::color(&format!("{}-track", self.id), track, window, cx);
         let handle = super::motion::color(&format!("{}-handle", self.id), handle, window, cx);
@@ -89,22 +118,33 @@ impl RenderOnce for Switch {
             .justify_center()
             .rounded_full()
             .bg(handle)
-            .when(on, |d| d.child(Icon::new("check").size(px(16.)).color(dim(c.on_primary_container))))
+            .when(on, |d| d.child(Icon::new("check").size(px(16.)).color(check)))
             .with_spring(
                 SharedString::from(format!("{}-knob", self.id)),
                 SpringAnimation::new(motion::SPATIAL_FAST).to(px(handle_size)),
                 |d, s: Pixels| d.size(s),
             );
-        let slot =
-            div().absolute().top(px(0.)).size(px(32.)).flex().items_center().justify_center().child(knob).with_spring(
+        let slot = div()
+            .absolute()
+            .top(px(0.))
+            .size(px(32.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(div().absolute().top(px(-4.)).left(px(-4.)).size(px(40.)).rounded_full().bg(layer))
+            .child(knob)
+            .with_spring(
                 SharedString::from(format!("{}-pos", self.id)),
-                SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if dragging {
-                    drag_phase(on, dx)
-                } else if on {
-                    1.0
-                } else {
-                    0.0
-                })),
+                // (held, it keeps up with the pointer)
+                SpringAnimation::new(if dragging { FOLLOW } else { motion::SPATIAL_FAST }).to(AnimationPhase(
+                    if dragging {
+                        drag_phase(on, dx)
+                    } else if on {
+                        1.0
+                    } else {
+                        0.0
+                    },
+                )),
                 |d, p| d.left(lerp_px(px(0.), px(TRAVEL), p.0)),
             );
 
@@ -125,8 +165,7 @@ impl RenderOnce for Switch {
             el = el.aria_description("사용 안 함");
         } else {
             el = ripple::track(el, pressed)
-                .focusable()
-                .tab_stop(true)
+                .track_focus(&focus)
                 .cursor_pointer()
                 .focus_visible(move |s| s.shadow([focus_ring(&c, behind), outline(border)].concat()));
             let toggle = self.on_toggle.map(std::rc::Rc::new);

@@ -1,15 +1,57 @@
-//! M3 list item: 56 high for one line, 72 for two; leading icon, headline, supporting text, trailing element.
+//! M3 Expressive list item: 56 high for one line, 72 for two; leading icon, headline, supporting text, trailing
+//! element. In a `list` the items are segments 2 apart on containers of their own: tight corners inside, 16 at the
+//! list's ends, rounder under the pointer and all round when pressed or selected.
 
 use gpui::{
-    AnyElement, App, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
+    AnyElement, App, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::*, px,
 };
 
 use super::{
-    ClickHandler, Icon, StyledExt, focus_ring,
-    ripple::{self, Ripple, RippleExt},
+    ClickHandler, Icon, StyledExt,
+    focus::{self, Axis, Place, Roving},
+    focus_shown, motion,
+    ripple::{self, Corners, Ripple, RippleExt},
 };
-use crate::theme::{Theme, typescale};
+use crate::theme::{Theme, shape, typescale};
+
+/// `items` as one list, each on a container of `color` (a step away from what the list is on). The items that can
+/// be pressed are one Tab stop, and the arrow keys go through them.
+pub fn list(color: Hsla, items: impl IntoIterator<Item = ListItem>) -> List {
+    List { color, items: items.into_iter().collect(), scroll: None }
+}
+
+#[derive(IntoElement)]
+pub struct List {
+    color: Hsla,
+    items: Vec<ListItem>,
+    scroll: Option<ScrollHandle>,
+}
+
+impl List {
+    /// What the list scrolls in: an item the keys come to is brought into view.
+    pub fn scroll(mut self, scroll: &ScrollHandle) -> Self {
+        self.scroll = Some(scroll.clone());
+        self
+    }
+}
+
+impl RenderOnce for List {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let n = self.items.len();
+        for (i, item) in self.items.iter_mut().enumerate() {
+            item.segment = Some((self.color, i == 0, i + 1 == n));
+        }
+        let mut stops: Vec<_> = self.items.iter_mut().filter(|i| i.on_click.is_some()).collect();
+        let ids: Vec<_> = stops.iter().map(|i| i.id.clone()).collect();
+        let chosen = stops.iter().position(|i| i.selected == Some(true));
+        let roving = Roving::new(&ids, chosen, Axis::Column, window, cx).scroll(self.scroll);
+        for (i, item) in stops.iter_mut().enumerate() {
+            item.stop = Some((roving.handle(i), roving.place(i)));
+        }
+        roving.keys(div().flex().flex_col().gap(px(2.)).children(self.items))
+    }
+}
 
 #[derive(IntoElement)]
 pub struct ListItem {
@@ -22,6 +64,10 @@ pub struct ListItem {
     trailing: Option<AnyElement>,
     selected: Option<bool>,
     on_click: Option<ClickHandler>,
+    /// in a `list`: its container, and whether it is the first / the last
+    segment: Option<(Hsla, bool, bool)>,
+    /// in a `list`, one that can be pressed: its focus, and where it says it was drawn
+    stop: Option<(FocusHandle, Place)>,
 }
 
 impl ListItem {
@@ -35,6 +81,8 @@ impl ListItem {
             trailing: None,
             selected: None,
             on_click: None,
+            segment: None,
+            stop: None,
         }
     }
     pub fn supporting(mut self, text: impl Into<SharedString>) -> Self {
@@ -73,8 +121,41 @@ impl RenderOnce for ListItem {
             Some(s) => format!("{}, {}", self.headline, s),
             None => self.headline.to_string(),
         };
+        let chosen = self.selected == Some(true);
+        let (fg, quiet) = if chosen {
+            (c.on_secondary_container, c.on_secondary_container)
+        } else {
+            (c.on_surface, c.on_surface_variant)
+        };
+        let base = match self.segment {
+            _ if chosen => c.secondary_container,
+            Some((color, ..)) => color,
+            None => fg.opacity(0.0),
+        };
+        let base = motion::color(&format!("{id}-bg"), base, window, cx);
+        let pressed = ripple::state(&id, window, cx);
+        // (its corners: a pressable one answers the pointer)
+        let (held, over) = {
+            let p = pressed.read(cx);
+            (p.held && self.on_click.is_some(), p.hovered && self.on_click.is_some())
+        };
+        let mut corner = |end: bool, which: &str| {
+            let r = match self.segment {
+                _ if held || chosen => shape::LARGE,
+                Some(_) if end => shape::LARGE,
+                _ if over => shape::MEDIUM,
+                Some(_) => shape::EXTRA_SMALL,
+                None => px(0.),
+            };
+            motion::length(&format!("{id}-{which}"), r, window, cx)
+        };
+        let (first, last) = self.segment.map_or((false, false), |(_, first, last)| (first, last));
+        let (top, bottom) = (corner(first, "top"), corner(last, "bottom"));
         let mut el = div()
             .id(id.clone())
+            .bg(base)
+            .rounded_t(top)
+            .rounded_b(bottom)
             .relative()
             .role(match (self.selected, self.on_click.is_some()) {
                 (Some(_), _) => Role::RadioButton,
@@ -85,11 +166,11 @@ impl RenderOnce for ListItem {
             .aria_label(label)
             .flex()
             .items_center()
-            .gap(px(16.))
+            .gap(px(12.))
             .min_h(px(if two { 72. } else { 56. }))
             .px(px(16.))
-            .py(px(8.))
-            .when_some(self.leading, |d, i| d.child(Icon::new(i).color(c.on_surface_variant)))
+            .py(px(10.))
+            .when_some(self.leading, |d, i| d.child(Icon::new(i).size(px(20.)).color(quiet)))
             .when_some(self.leading_element, |d, e| d.child(e))
             .child(
                 div()
@@ -97,34 +178,24 @@ impl RenderOnce for ListItem {
                     .flex_col()
                     .flex_1()
                     .min_w(px(0.))
-                    .child(
-                        div()
-                            .type_style(typescale::BODY_LARGE)
-                            .text_color(c.on_surface)
-                            .truncate()
-                            .child(self.headline),
-                    )
+                    .child(div().type_style(typescale::BODY_LARGE).text_color(fg).truncate().child(self.headline))
                     .when_some(self.supporting, |d, s| {
-                        d.child(
-                            div()
-                                .type_style(typescale::BODY_MEDIUM)
-                                .text_color(c.on_surface_variant)
-                                .truncate()
-                                .child(s),
-                        )
+                        d.child(div().type_style(typescale::BODY_MEDIUM).text_color(quiet).truncate().child(s))
                     }),
             )
             .when_some(self.trailing, |d, t| d.child(t));
         if let Some(f) = self.on_click {
-            let pressed = ripple::state(&id, window, cx);
+            let (t, b) = (f32::from(top), f32::from(bottom));
             let behind = c.surface;
+            let (stop, place) =
+                self.stop.unwrap_or_else(|| (focus::handle(&id, window, cx).tab_stop(true), Place::default()));
             el = el
-                .focusable()
-                .tab_stop(true)
+                .track_focus(&stop)
+                .child(canvas(move |b, _, _| place.set(b), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
                 .cursor_pointer()
-                .focus_visible(move |s| s.shadow(focus_ring(&c, behind)))
+                .focus_visible(move |s| focus_shown(s, &c, behind, base, fg))
                 .on_click(f)
-                .ripple(Ripple::new(&id, &pressed, c.on_surface, cx));
+                .ripple(Ripple::new(&id, &pressed, fg, cx).corners(Corners(t, t, b, b)));
             el = ripple::track(el, pressed);
         }
         el

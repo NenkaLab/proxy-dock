@@ -56,8 +56,9 @@ pub struct LockForm {
     /// seconds before the next try, counted down here
     wait: i64,
     ticking: bool,
-    /// the system or a key is asking the user; a file dialog is open
+    /// the system or a key is asking the user
     asking: Option<SharedString>,
+    choosing_file: bool,
     /// sent, and not answered yet
     pub sent: bool,
     menu: Option<(Entity<ContextMenu>, Bounds<Pixels>, Subscription)>,
@@ -95,6 +96,7 @@ impl LockForm {
             wait: 0,
             ticking: false,
             asking: None,
+            choosing_file: false,
             sent: false,
             menu: None,
             _typed: typed,
@@ -122,7 +124,7 @@ impl LockForm {
     }
 
     /// A way was right: the code now. (After a wrong code this comes again: its refusal stays.)
-    pub fn ask_code(&mut self, cx: &mut Context<Self>) {
+    fn ask_code(&mut self, cx: &mut Context<Self>) {
         self.sent = false;
         if self.step != Step::Code {
             self.step = Step::Code;
@@ -132,7 +134,24 @@ impl LockForm {
         cx.notify();
     }
 
-    pub fn refuse(&mut self, code: &str, wait: i64, left: Option<u64>, cx: &mut Context<Self>) {
+    /// The core's answer to what was sent: "lock_otp" or "lock_error".
+    pub fn answer(&mut self, v: &Value, cx: &mut Context<Self>) {
+        match v["ev"].as_str().unwrap_or("") {
+            "lock_otp" => self.ask_code(cx),
+            "lock_error" => {
+                let (code, wait) = (v["code"].as_str().unwrap_or(""), v["wait"].as_i64().unwrap_or(0));
+                self.refuse(code, wait, v["left"].as_u64(), cx);
+            }
+            _ => {}
+        }
+    }
+
+    /// Another window (the system's, a key's, a file dialog) has the user for now.
+    pub fn elsewhere(&self) -> bool {
+        self.asking.is_some() || self.choosing_file
+    }
+
+    fn refuse(&mut self, code: &str, wait: i64, left: Option<u64>, cx: &mut Context<Self>) {
         self.sent = false;
         if code == "otp_missing" {
             self.step = Step::Way;
@@ -288,10 +307,14 @@ impl LockForm {
             multiple: false,
             prompt: Some(tr("Key file").into()),
         });
+        self.choosing_file = true;
+        cx.notify();
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = paths.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
+            let chosen = paths.await.ok().and_then(Result::ok).flatten().and_then(|p| p.into_iter().next());
             let _ = this.update(cx, |this, cx| {
+                this.choosing_file = false;
+                cx.notify();
+                let Some(path) = chosen else { return };
                 this.path.update(cx, |f, cx| f.set_text(&path.to_string_lossy(), cx));
                 this.say(None, cx);
                 cx.notify();
@@ -371,7 +394,7 @@ impl Render for LockForm {
         let form = div()
             .flex()
             .flex_col()
-            .gap(px(16.))
+            .gap(px(20.))
             .when(several, |d| {
                 d.child(
                     select::Select::new(

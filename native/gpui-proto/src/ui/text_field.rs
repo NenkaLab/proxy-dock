@@ -1,21 +1,23 @@
-//! M3 outlined text field (56 high, 4px corners, floating label) with IME input (Hangul composition is shown
+//! M3 Expressive text field (its frame is in `field`; the label moves up inside it) with IME input (Hangul composition is shown
 //! underlined while composing). The editing rules are in `text_edit`; this file is the GPUI side: actions, the
 //! platform input handler and painting the line. Based on GPUI's `examples/input.rs` (Apache-2.0, Zed Industries).
 
 use std::ops::Range;
 
 use gpui::{
-    AnimationExt as _, AnimationPhase, App, Bounds, ClipboardItem, Context, CursorStyle, ElementId,
-    ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, PaintQuad, Pixels, Point, Role, ShapedLine, SharedString,
-    SpringAnimation, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, prelude::*, px,
-    relative, size,
+    App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity, EntityInputHandler,
+    FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
+    PaintQuad, Pixels, Point, Role, ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window,
+    actions, div, fill, point, prelude::*, px, relative, size,
 };
 
-use super::{StyledExt, lerp_px, outline};
+use super::{
+    Icon, StyledExt,
+    field::{self, FieldExt, Look},
+};
 use crate::{
     text_edit::EditState,
-    theme::{Theme, motion, typescale},
+    theme::{Theme, typescale},
 };
 
 actions!(
@@ -82,7 +84,7 @@ pub struct TextField {
 impl TextField {
     pub fn new(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             label: label.into(),
             supporting: None,
             secret: false,
@@ -351,24 +353,14 @@ impl Render for TextField {
         let c = *Theme::colors(cx);
         let focused = self.focus.is_focused(window);
         let floating = focused || !self.edit.text.is_empty();
-        let (border, border_w) = match (self.error, focused) {
-            (true, _) => (c.error, px(if focused { 2. } else { 1. })),
-            (false, true) => (c.primary, px(2.)),
-            (false, false) => (c.outline, px(1.)),
-        };
-        let label_color = match (self.error, focused) {
-            (true, _) => c.error,
-            (false, true) => c.primary,
-            (false, false) => c.on_surface_variant,
-        };
+        let look = Look { active: focused, error: self.error, disabled: false };
         let id = cx.entity_id();
-        let float = || SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if floating { 1.0 } else { 0.0 }));
-        let label = self.label.clone();
+        let labelled = !self.label.is_empty();
 
         div()
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .gap(px(2.))
             .w_full()
             .child(
                 div()
@@ -384,7 +376,6 @@ impl Render for TextField {
                     .when_some(self.supporting.clone(), |d, s| d.aria_description(s))
                     .key_context(CONTEXT)
                     .track_focus(&self.focus)
-                    .tab_stop(true)
                     .cursor(CursorStyle::IBeam)
                     .on_action(cx.listener(Self::backspace))
                     .on_action(cx.listener(Self::delete))
@@ -404,48 +395,29 @@ impl Render for TextField {
                     .on_mouse_up(MouseButton::Left, cx.listener(|t, _, _, _| t.selecting = false))
                     .on_mouse_up_out(MouseButton::Left, cx.listener(|t, _, _, _| t.selecting = false))
                     .on_mouse_move(cx.listener(Self::mouse_move))
-                    .relative()
-                    .h(px(56.))
-                    .w_full()
                     .flex()
-                    .items_center()
-                    .px(px(16.))
-                    .type_style(typescale::BODY_LARGE)
-                    .text_color(c.on_surface)
-                    // the outline is its own layer under the label, its top line clipped open where the label
-                    // floats (the notch opens with the label, on the same spring)
-                    .child(div().absolute().inset_0().with_spring(
-                        ElementId::Name(format!("tf-notch-{id}").into()),
-                        float(),
-                        move |d, p| {
-                            let notch = outline::Notch::new(label.clone()).left(px(8.)).progress(p.0);
-                            d.child(outline::border(border, border_w, None, Some(notch)))
-                        },
-                    ))
-                    .child(LineElement { field: cx.entity() })
-                    // the label rests in the field and floats into the outline's notch
+                    .gap(px(field::PAD))
+                    .field(look, &c)
                     .child(
                         div()
-                            .absolute()
-                            .px(px(outline::LABEL_PAD))
-                            .text_color(label_color)
-                            .child(self.label.clone())
-                            .with_spring(ElementId::Name(format!("tf-label-{id}").into()), float(), move |d, p| {
-                                let t = p.0;
-                                d.left(lerp_px(px(12.), px(8.), t))
-                                    .top(lerp_px(px(16.), px(-8.), t))
-                                    .text_size(lerp_px(px(16.), px(12.), t))
-                                    .line_height(lerp_px(px(24.), px(16.), t))
-                            }),
-                    ),
+                            .flex_1()
+                            .min_w(px(0.))
+                            // (under its label)
+                            .pt(px(if labelled { field::VALUE_TOP } else { (field::HEIGHT - 24.) / 2. }))
+                            .child(LineElement { field: cx.entity() }),
+                    )
+                    .when(self.error, |d| {
+                        d.child(div().h_full().flex().items_center().child(Icon::new("warning").color(look.label(&c))))
+                    })
+                    // the label rests in the middle and moves to the top for what is entered
+                    .when(labelled, |d| {
+                        let id = ElementId::Name(format!("tf-label-{id}").into());
+                        d.child(field::label(id, self.label.clone(), look.label(&c), floating))
+                    }),
             )
             .when_some(self.supporting.clone(), |d, s| {
                 d.child(
-                    div()
-                        .px(px(16.))
-                        .type_style(typescale::BODY_SMALL)
-                        .text_color(if self.error { c.error } else { c.on_surface_variant })
-                        .child(s),
+                    div().px(px(field::PAD)).type_style(typescale::BODY_SMALL).text_color(look.supporting(&c)).child(s),
                 )
             })
     }

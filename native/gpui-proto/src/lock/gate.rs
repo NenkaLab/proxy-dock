@@ -11,10 +11,10 @@ use serde_json::{Value, json};
 
 use super::{
     form::{Cancelled, LockForm, Send, Step},
-    state::{LockState, error_text},
+    state::{LockState, Place, error_text},
 };
 use crate::{
-    theme::{Theme, typescale},
+    theme::{ColorRoles, Theme, typescale},
     ui::{Icon, StyledExt, dialog::Dialog, motion},
 };
 
@@ -76,7 +76,7 @@ impl LockGate {
 
     /// "lock", "lock_confirm", "lock_otp" and "lock_error" from the core.
     pub fn core_event(&mut self, v: &Value, cx: &mut Context<Self>) {
-        let state = LockState::parse(&v["lock"]);
+        let state = LockState::parse(&v["lock"], Place::Window);
         let (locked, enabled) = (state.locked, state.enabled);
         self.enabled = enabled;
         self.form.update(cx, |f, cx| f.set_state(state, cx));
@@ -94,14 +94,14 @@ impl LockGate {
                 if !open {
                     self.open(Asks::Confirm { admin: false }, cx);
                 }
-                self.form.update(cx, |f, cx| f.ask_code(cx));
+                self.form.update(cx, |f, cx| f.answer(v, cx));
                 self.move_focus = Some(true);
             }
             "lock_error" => {
                 let code = v["code"].as_str().unwrap_or("");
                 let (wait, left) = (v["wait"].as_i64().unwrap_or(0), v["left"].as_u64());
                 if open {
-                    self.form.update(cx, |f, cx| f.refuse(code, wait, left, cx));
+                    self.form.update(cx, |f, cx| f.answer(v, cx));
                     self.move_focus = Some(true);
                 } else {
                     cx.emit(Refused(error_text(code, wait, left).into()));
@@ -169,30 +169,7 @@ impl LockGate {
             .flex_col()
             .items_center()
             .gap(px(16.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(badge))
-                    .rounded(px(badge * 0.29))
-                    .bg(c.primary_container)
-                    .child(Icon::new("lock").size(px(badge / 2.)).color(c.on_primary_container)),
-            )
-            .child(
-                div()
-                    .type_style(typescale::HEADLINE_SMALL)
-                    .text_color(c.on_surface)
-                    .text_center()
-                    .child(tr("ProxyDock is locked")),
-            )
-            .child(
-                div()
-                    .type_style(typescale::BODY_MEDIUM)
-                    .text_color(c.on_surface_variant)
-                    .text_center()
-                    .child(tr("The proxies keep running. Unlock to see and change them")),
-            )
+            .children(intro(badge, tr("The proxies keep running. Unlock to see and change them"), &c))
             .child(div().w_full().pt(px(8.)).child(self.form.clone()));
         let page = div()
             .id("lock-screen")
@@ -227,7 +204,7 @@ impl LockGate {
         let dialog = Dialog::new("lock-confirm", title)
             .shown(!self.leaving)
             .when(!code, |d| d.child(why))
-            .child(div().w(px(360.)).max_w_full().pt(px(8.)).child(self.form.clone()));
+            .child(div().w_full().min_w(px(232.)).pt(px(8.)).child(self.form.clone()));
         div()
             .absolute()
             .inset_0()
@@ -239,6 +216,34 @@ impl LockGate {
             })
             .child(dialog)
     }
+}
+
+/// What stands over the form where something is locked: the badge (`badge` px), that it is, and `why`.
+pub fn intro(badge: f32, why: String, c: &ColorRoles) -> [gpui::AnyElement; 3] {
+    [
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(badge))
+            .rounded(px(badge * 0.29))
+            .bg(c.primary_container)
+            .child(Icon::new("lock").size(px(badge / 2.)).color(c.on_primary_container))
+            .into_any_element(),
+        div()
+            .type_style(if badge < 90. { typescale::TITLE_LARGE } else { typescale::HEADLINE_SMALL })
+            .text_color(c.on_surface)
+            .text_center()
+            .child(tr("ProxyDock is locked"))
+            .into_any_element(),
+        div()
+            .type_style(typescale::BODY_MEDIUM)
+            .text_color(c.on_surface_variant)
+            .text_center()
+            .child(why)
+            .into_any_element(),
+    ]
 }
 
 impl Render for LockGate {
