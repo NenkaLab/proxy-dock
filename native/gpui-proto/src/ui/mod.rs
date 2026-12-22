@@ -39,7 +39,7 @@ pub use icon::Icon;
 pub use icon_button::IconButton;
 pub use list_item::{ListItem, list};
 pub use progress::LinearProgress;
-pub use select::Select;
+pub use select::{Dropdown, Select};
 pub use switch::Switch;
 pub use tabs::Tabs;
 pub use text_area::TextArea;

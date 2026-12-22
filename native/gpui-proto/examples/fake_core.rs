@@ -3,7 +3,7 @@
 //! does, answers its hello like controller.rs `panel_hello`, sends a "panel" event a second with moving rates,
 //! and prints and applies the commands the panel sends.
 //!
-//!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--confirm] [--otp] [--exe path\to\panel.exe]
+//!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--confirm] [--lock-on] [--otp] [--exe path\to\panel.exe]
 //!
 //! With --window it starts the window instead (as the tray's "Open"): answers its hello with the canvas of
 //! `sample-graph.json` built by the core as controller.rs does, does the window's canvas edits (move, connect,
@@ -60,11 +60,16 @@ fn main() {
         }
     };
 
-    let mut lock = (locked || args.iter().any(|a| a == "--confirm")).then(|| FakeLock {
-        locked,
-        confirm: args.iter().any(|a| a == "--confirm"),
-        otp: args.iter().any(|a| a == "--otp"),
-        ..Default::default()
+    // (the window can turn a lock on in its settings; the panel has one only when asked)
+    let (confirm, otp) = (args.iter().any(|a| a == "--confirm"), args.iter().any(|a| a == "--otp"));
+    // (--lock-on: a lock that is open and asks nothing, to look at its settings)
+    let with_lock = locked || confirm || otp || args.iter().any(|a| a == "--lock-on");
+    let mut lock = (with_lock || window).then(|| {
+        let mut l = FakeLock { locked, confirm, otp, ..FakeLock::new(with_lock) };
+        if otp {
+            l.policy["otp"] = json!("unlock");
+        }
+        l
     });
     if window {
         return serve_window(stream, send, &lang, child, lock);
@@ -396,6 +401,14 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
 /// "fake password", the PIN 135790, the code 000000. Five wrong tries wait 10 s.
 #[derive(Default)]
 struct FakeLock {
+    enabled: bool,
+    /// the ways as the core lists them, and what opens those that are typed
+    slots: Vec<Value>,
+    secrets: Vec<(String, String, String)>,
+    policy: Value,
+    admin_separate: bool,
+    pause: Option<i64>,
+    made: usize,
     locked: bool,
     /// changes ask first, unless one was confirmed in the last 20 s
     confirm: bool,
@@ -412,13 +425,152 @@ impl FakeLock {
         self.wait_until.map_or(0, |t| t.saturating_duration_since(Instant::now()).as_secs_f32().ceil() as u64)
     }
 
+    /// (`enabled`: with the ways above; else to be turned on in the settings)
+    fn new(enabled: bool) -> Self {
+        let mut l = FakeLock {
+            enabled,
+            policy: json!({"lock_on_open": true, "idle_minutes": 10, "lock_on_os_lock": true, "grace_minutes": 5,
+                "wipe_after": 0, "autostart": "prompt"}),
+            ..FakeLock::default()
+        };
+        if enabled {
+            for (kind, label, text) in [
+                ("password", "", "fake password"),
+                ("pin", "Desk", "135790"),
+                ("keyfile", "", ""),
+                ("hello", "", ""),
+                ("recovery", "", ""),
+            ] {
+                l.add(kind, label, text);
+            }
+        }
+        l
+    }
+
+    fn add(&mut self, kind: &str, label: &str, text: &str) {
+        self.made += 1;
+        let id = format!("s{}", self.made);
+        let net = if matches!(kind, "network" | "tang") { "192.168.0.0/24" } else { "" };
+        self.slots.push(json!({"id": id, "kind": kind, "label": label, "admin": !self.admin_separate,
+            "created": 1_797_000_000 + self.made as i64 * 90_000, "net": net}));
+        self.secrets.push((id, kind.into(), text.into()));
+    }
+
+    fn opens(&self, kind: &str, text: &str) -> bool {
+        !text.is_empty() && self.secrets.iter().any(|s| s.1 == kind && s.2 == text)
+    }
+
     fn json(&self) -> Value {
-        json!({"enabled": true, "locked": self.locked, "tray_locked": self.locked, "wait": self.wait(), "challenge": "", "slots": [
-            {"id": "s1", "kind": "password", "label": ""},
-            {"id": "s2", "kind": "pin", "label": "Desk"},
-            {"id": "s3", "kind": "keyfile", "label": ""},
-            {"id": "s4", "kind": "hello", "label": ""},
-            {"id": "s5", "kind": "recovery", "label": ""}]})
+        json!({"enabled": self.enabled, "locked": self.locked, "tray_locked": self.locked, "wait": self.wait(),
+            "challenge": "", "slots": self.slots, "policy": self.policy, "admin_separate": self.admin_separate,
+            "paused": self.pause.is_some(), "pause_until": self.pause.unwrap_or(0), "os_lock_known": true,
+            "idle_known": true})
+    }
+
+    fn phrase(words: u64) -> String {
+        let list = [
+            "apple", "river", "stone", "cloud", "maple", "ocean", "tiger", "lemon", "piano", "candle", "forest",
+            "window",
+        ];
+        (0..words as usize).map(|i| list[i % list.len()]).collect::<Vec<_>>().join(" ")
+    }
+
+    /// The settings' lock commands (applock.rs `lock_setup`, `lock_change`): what they change, or the refusal.
+    fn change(&mut self, v: &Value, send: &impl Fn(Value) -> bool) {
+        let text = |k: &str| v[k].as_str().unwrap_or("").to_string();
+        let (kind, secret, id) = (text("kind"), text("text"), text("id"));
+        let bad = |kind: &str, s: &str| match kind {
+            "password" if s.chars().count() < 8 => Some("password_short"),
+            "pin" if !(6..=12).contains(&s.len()) || !s.bytes().all(|b| b.is_ascii_digit()) => Some("pin_digits"),
+            _ => None,
+        };
+        let words = v["words"].as_u64().unwrap_or(12);
+        let mut phrase = None;
+        let refused = match v["cmd"].as_str().unwrap_or("") {
+            "lock_setup" => bad(&kind, &secret).or_else(|| {
+                self.enabled = true;
+                self.add(&kind, "", &secret);
+                self.add("recovery", "", "");
+                phrase = Some((words, true));
+                None
+            }),
+            "lock_add" => bad(&kind, &secret).or_else(|| {
+                self.add(&kind, &text("label"), &secret);
+                None
+            }),
+            "lock_remove" => {
+                let typed = |s: &&Value| s["kind"] == "password" || s["kind"] == "pin";
+                if self.slots.iter().filter(typed).all(|s| s["id"] == json!(id)) {
+                    Some("last_way")
+                } else {
+                    self.slots.retain(|s| s["id"] != json!(id));
+                    self.secrets.retain(|s| s.0 != id);
+                    None
+                }
+            }
+            "lock_rename" => {
+                self.slots.iter_mut().filter(|s| s["id"] == json!(id)).for_each(|s| s["label"] = v["label"].clone());
+                None
+            }
+            "lock_order" => {
+                let at = |s: &Value| v["ids"].as_array().into_iter().flatten().position(|i| *i == s["id"]);
+                self.slots.sort_by_key(at);
+                None
+            }
+            "lock_renew" => {
+                phrase = Some((words, false));
+                None
+            }
+            "lock_policy" => {
+                let os = self.slots.iter().any(|s| s["kind"] == "os");
+                if v["policy"]["autostart"] == "os" && !os {
+                    Some("os_slot_needed")
+                } else {
+                    self.policy = v["policy"].clone();
+                    None
+                }
+            }
+            "lock_otp_on" if text("code") != "000000" => Some("otp_wrong"),
+            "lock_otp_on" => {
+                self.policy["otp"] = v["when"].clone();
+                self.otp = true;
+                None
+            }
+            "lock_otp_off" => {
+                self.policy["otp"] = json!("");
+                self.otp = false;
+                None
+            }
+            "lock_admin" => {
+                let on = v["on"] == json!(true);
+                match bad("password", &secret).filter(|_| on) {
+                    Some(code) => Some(code),
+                    None => {
+                        self.slots.iter_mut().for_each(|s| s["admin"] = json!(!on));
+                        self.admin_separate = false;
+                        if on {
+                            self.add("password", "Admin", &secret);
+                        }
+                        self.admin_separate = on;
+                        None
+                    }
+                }
+            }
+            "lock_pause" => {
+                let minutes = v["minutes"].as_i64().unwrap_or(0);
+                self.pause = Some(if minutes == 0 { 0 } else { proxydock_core::lock::now() + minutes * 60 });
+                None
+            }
+            _ => None,
+        };
+        if let Some(code) = refused {
+            send(json!({"ev": "lock_error", "code": code, "wait": 0, "left": null, "lock": self.json()}));
+            return;
+        }
+        if let Some((words, first)) = phrase {
+            send(json!({"ev": "lock_phrase", "phrase": Self::phrase(words), "first": first}));
+        }
+        send(json!({"ev": "lock", "lock": self.json()}));
     }
 
     /// Answers a lock command, or holds back what may not run now (false: it may).
@@ -448,14 +600,41 @@ impl FakeLock {
                 self.code_wanted = false;
                 return true;
             }
-            "lock_unlock" => matches!((kind, text), ("password", "fake password") | ("pin", "135790")),
+            "lock_setup" if !self.enabled => {
+                self.change(v, send);
+                return true;
+            }
+            _ if !self.enabled => return cmd.starts_with("lock_"),
+            "lock_resume" => {
+                self.pause = None;
+                send(json!({"ev": "lock", "lock": self.json()}));
+                return true;
+            }
+            "lock_otp_new" => {
+                let secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+                let uri = format!("otpauth://totp/ProxyDock:fake?secret={secret}&issuer=ProxyDock");
+                send(json!({"ev": "lock_otp_new", "uri": uri, "secret": secret}));
+                return true;
+            }
+            "lock_net_look" => {
+                send(
+                    json!({"ev": "lock_net", "facts": {"ips": ["192.168.0.12"], "gateways": [["192.168.0.1", "00:11:22:33:44:55"]],
+                    "ssids": ["Fake Wi-Fi"], "suffixes": []}, "suggest": {"gateway_mac": "00:11:22:33:44:55",
+                    "ip_range": "192.168.0.0/24", "ssid": "Fake Wi-Fi", "dns_suffix": ""}}),
+                );
+                return true;
+            }
+            "lock_unlock" | "lock_disable" => self.opens(kind, text),
             "lock_otp" if self.code_wanted => text == "000000",
-            _ if cmd.starts_with("lock_") => return true,
             _ if self.locked && !matches!(cmd, "hello" | "open_window") => {
                 send(json!({"ev": "lock", "lock": self.json()}));
                 return true;
             }
             _ if !self.confirm || FREE.contains(&cmd) || self.grace_until.is_some_and(|t| Instant::now() < t) => {
+                if cmd.starts_with("lock_") {
+                    self.change(v, send);
+                    return true;
+                }
                 return false;
             }
             _ => {
@@ -483,6 +662,11 @@ impl FakeLock {
             return true;
         }
         self.fails = 0;
+        if cmd == "lock_disable" {
+            *self = FakeLock { confirm: self.confirm, ..FakeLock::new(false) };
+            send(json!({"ev": "lock", "lock": self.json()}));
+            return true;
+        }
         if self.otp && cmd == "lock_unlock" {
             self.code_wanted = true;
             send(json!({"ev": "lock_otp", "lock": self.json()}));
@@ -537,11 +721,22 @@ fn serve_window(
     let mut confirmed: Option<Value> = None;
     loop {
         let v = match confirmed.take() {
-            Some(v) => v,
+            Some(v) => {
+                if let Some(l) = lock.as_mut().filter(|_| v["cmd"].as_str().is_some_and(|c| c.starts_with("lock_"))) {
+                    l.change(&v, &send);
+                    continue;
+                }
+                v
+            }
             None => {
                 let Some(Ok(line)) = lines.next() else { break };
                 let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-                println!("window → core: {v}");
+                // (what is typed for the lock is not printed)
+                let mut shown = v.clone();
+                if v["cmd"].as_str().is_some_and(|c| c.starts_with("lock_")) && v["text"].is_string() {
+                    shown["text"] = json!("…");
+                }
+                println!("window → core: {shown}");
                 if let Some(l) = lock.as_mut()
                     && l.takes(&v, &send, &mut confirmed)
                 {

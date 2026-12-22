@@ -20,17 +20,23 @@ impl Way {
     }
 
     pub fn icon(&self) -> &'static str {
-        match self.kind.as_str() {
-            "password" => "password",
-            "pin" => "pin",
-            "recovery" => "history",
-            "keyfile" => "description",
-            "hello" => "fingerprint",
-            "fido2" => "passkey",
-            "yubikey" => "key",
-            "passkey" => "smartphone",
-            _ => "login",
-        }
+        kind_icon(&self.kind)
+    }
+}
+
+pub fn kind_icon(kind: &str) -> &'static str {
+    match kind {
+        "password" => "password",
+        "pin" => "pin",
+        "recovery" => "history",
+        "keyfile" => "description",
+        "hello" => "fingerprint",
+        "fido2" => "passkey",
+        "yubikey" => "key",
+        "passkey" => "smartphone",
+        "network" => "network_check",
+        "tang" => "dns",
+        _ => "login",
     }
 }
 
@@ -97,6 +103,8 @@ pub fn kind_title(kind: &str) -> String {
         "fido2" => "Security key (FIDO2)",
         "yubikey" => "YubiKey (challenge-response)",
         "passkey" => "Phone passkey (this PC)",
+        "network" => "Trusted network",
+        "tang" => "Company key server (Tang)",
         _ => "This OS account",
     })
 }
@@ -106,7 +114,7 @@ pub fn with_hello(text: &str) -> String {
     tr(text).replace("{name}", &tr(proxydock_core::hello::name()))
 }
 
-/// The words for a refusal met while unlocking or confirming.
+/// The words for a refusal.
 pub fn error_text(code: &str, wait: i64, left: Option<u64>) -> String {
     match code {
         "wrong" => match left {
@@ -117,6 +125,27 @@ pub fn error_text(code: &str, wait: i64, left: Option<u64>) -> String {
         "wiped" => tr("Too many wrong attempts: the settings were wiped"),
         "no_slot" => tr("That way is not set up"),
         "admin_needed" => tr("Only the admin can do this: confirm with the admin's way"),
+        "password_short" => tr("A password needs at least 8 characters"),
+        "pin_digits" => tr("A PIN is 6 to 12 digits"),
+        "recovery_kept" => tr("The recovery phrase cannot be removed, only made again"),
+        "last_way" => tr("Keep at least one password or PIN"),
+        "last_admin_way" => tr("Keep at least one way for the admin besides the recovery phrase"),
+        "no_user_way" => tr("Add a way for the users first: the admin lock leaves them without one"),
+        "os_slot_needed" => tr("Add \"This OS account\" as a way to unlock first"),
+        "mismatch" => tr("The two entries are not the same"),
+        "phrase_wrong" => tr("Those words do not match the phrase"),
+        "keyfile_write" => tr("The key file could not be saved there"),
+        "keyfile_small" => tr("That file is too small to be a key file (16 bytes at least)"),
+        "already unlocks with Windows Hello" => with_hello("{name} is already a way to unlock"),
+        "key_added" => tr("That key is already a way to unlock"),
+        "tang_unreachable" => tr("The key server did not answer"),
+        "tang_bad" => tr("That is not a Tang key server, or its answer is damaged"),
+        "tang_untrusted" => tr("The server's signing key does not have that thumbprint"),
+        "tang_url" => tr("Type the server's address, like http://tang.corp.example:7500"),
+        "already unlocks with that key server" => tr("That key server is already a way to unlock"),
+        "net_empty" => tr("Give at least one condition"),
+        "net_mac" => tr("That is not a MAC address (like 00:11:22:33:44:55)"),
+        "net_range" => tr("That is not an IP range (like 192.168.0.0/24)"),
         "file" => tr("The lock file could not be read"),
         "keyfile_read" => tr("The key file could not be read"),
         "hello_unavailable" => with_hello("{name} is not set up on this PC"),

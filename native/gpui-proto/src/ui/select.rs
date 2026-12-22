@@ -7,16 +7,19 @@
 use std::f32::consts::PI;
 
 use gpui::{
-    AnimationExt as _, AnimationPhase, App, Bounds, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels,
-    RenderOnce, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Transformation, Window,
-    canvas, div, point, prelude::*, px, radians, size, svg,
+    AnimationExt as _, AnimationPhase, App, AppContext as _, Bounds, DismissEvent, ElementId, Entity,
+    InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, SpringAnimation,
+    StatefulInteractiveElement, Styled, Subscription, Transformation, Window, anchored, canvas, deferred, div, point,
+    prelude::*, px, radians, size, svg,
 };
 
 use super::{
+    StyledExt,
     field::{self, FieldExt, Look},
     focus_ring_inside,
+    menu::{ContextMenu, MenuEntry},
 };
-use crate::theme::{Theme, motion};
+use crate::theme::{Theme, motion, typescale};
 
 type OnOpen = Box<dyn Fn(&Bounds<Pixels>, &mut Window, &mut App) + 'static>;
 
@@ -78,6 +81,7 @@ impl RenderOnce for Select {
             .role(Role::ComboBox)
             .aria_label(self.label.clone())
             .aria_value(self.value.clone())
+            .focusable()
             .tab_stop(!self.disabled)
             .when(!self.disabled, |d| d.cursor_pointer())
             .flex()
@@ -122,5 +126,148 @@ impl RenderOnce for Select {
                     f(&b, window, cx)
                 })
             })
+    }
+}
+
+type OnPick = std::rc::Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>;
+
+/// A select with its menu: one of `items`, `now` chosen. It keeps the menu itself, so its owner only hears the pick.
+#[derive(IntoElement)]
+pub struct Dropdown {
+    id: SharedString,
+    label: SharedString,
+    supporting: SharedString,
+    items: Vec<SharedString>,
+    now: usize,
+    disabled: bool,
+    on_pick: Option<OnPick>,
+}
+
+impl Dropdown {
+    pub fn new<T: Clone + Into<SharedString>>(
+        id: impl Into<SharedString>,
+        label: impl Into<SharedString>,
+        items: &[T],
+        now: usize,
+    ) -> Self {
+        let items = items.iter().cloned().map(Into::into).collect();
+        Self {
+            id: id.into(),
+            label: label.into(),
+            supporting: SharedString::default(),
+            items,
+            now,
+            disabled: false,
+            on_pick: None,
+        }
+    }
+
+    /// The text under it (empty: none).
+    pub fn supporting(mut self, text: impl Into<SharedString>) -> Self {
+        self.supporting = text.into();
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn on_pick(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_pick = Some(std::rc::Rc::new(f));
+        self
+    }
+}
+
+type OpenMenu = Option<(Entity<ContextMenu>, gpui::Point<Pixels>, Subscription)>;
+
+impl RenderOnce for Dropdown {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = *Theme::colors(cx);
+        let open =
+            window.use_keyed_state(SharedString::from(format!("{}-menu", self.id)), cx, |_, _| -> OpenMenu { None });
+        let menu = open.read(cx).as_ref().map(|(m, at, _)| (m.clone(), *at));
+        let value = self.items.get(self.now).cloned().unwrap_or_default();
+        let (items, now) = (self.items, self.now);
+        let mut select = Select::new(self.id, self.label, value).disabled(self.disabled).open(menu.is_some());
+        if let Some(pick) = self.on_pick {
+            select = select.on_open(move |at, window, cx| {
+                let entries = items.iter().enumerate().map(|(i, name)| {
+                    let pick = pick.clone();
+                    MenuEntry::item(name.clone(), move |window, cx| pick(&i, window, cx)).checked(i == now)
+                });
+                let entries = entries.collect();
+                let width = at.size.width;
+                let menu = cx.new(|cx| ContextMenu::new(entries, window, cx).min_width(width).highlight(now));
+                let kept = open.downgrade();
+                let sub = cx.subscribe(&menu, move |_, _: &DismissEvent, cx| {
+                    let _ = kept.update(cx, |m, cx| {
+                        *m = None;
+                        cx.notify();
+                    });
+                });
+                open.update(cx, |m, cx| {
+                    *m = Some((menu, menu_at(at), sub));
+                    cx.notify();
+                });
+            });
+        }
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .child(select)
+            .when(!self.supporting.is_empty(), |d| {
+                d.child(
+                    div()
+                        .px(px(field::PAD))
+                        .type_style(typescale::BODY_SMALL)
+                        .text_color(c.on_surface_variant)
+                        .child(self.supporting),
+                )
+            })
+            .when_some(menu, |d, (menu, at)| {
+                d.child(deferred(anchored().position(at).snap_to_window_with_margin(px(8.)).child(menu)).priority(2))
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{cell::Cell, rc::Rc};
+
+    use gpui::{Context, Render, TestAppContext};
+
+    use super::*;
+
+    struct Host(Rc<Cell<usize>>);
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let picked = self.0.clone();
+            div()
+                .size_full()
+                .child(Dropdown::new("d", "Kind", &["one", "two"], picked.get()).on_pick(move |i, _, _| picked.set(*i)))
+        }
+    }
+
+    #[gpui::test]
+    fn the_keyboard_opens_it_and_picks(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            crate::ui::menu::bind_keys(cx);
+        });
+        let picked = Rc::new(Cell::new(0));
+        let (_, cx) = cx.add_window_view(|_, _| Host(picked.clone()));
+        cx.update(|window, cx| window.focus_next(cx));
+        assert!(cx.update(|window, cx| window.focused(cx).is_some()), "Tab does not come to it");
+        cx.simulate_keystrokes("enter");
+        cx.simulate_event(gpui::KeyUpEvent { keystroke: gpui::Keystroke::parse("enter").unwrap() });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("down enter");
+        cx.run_until_parked();
+        assert_eq!(picked.get(), 1);
     }
 }

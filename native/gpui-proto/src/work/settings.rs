@@ -11,10 +11,12 @@ pub enum Tab {
     Display,
     System,
     Logs,
+    /// the app lock: applied at once, not with these (`lock::settings`)
+    Lock,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 4] = [Tab::Proxy, Tab::Display, Tab::System, Tab::Logs];
+    pub const ALL: [Tab; 5] = [Tab::Proxy, Tab::Display, Tab::System, Tab::Logs, Tab::Lock];
 
     pub fn label(self) -> String {
         match self {
@@ -22,6 +24,7 @@ impl Tab {
             Tab::Display => tr("Display"),
             Tab::System => tr("System and startup"),
             Tab::Logs => tr("Logs"),
+            Tab::Lock => tr("App lock"),
         }
     }
 }
@@ -315,6 +318,7 @@ impl Settings {
                 ));
                 out
             }
+            Tab::Lock => Vec::new(),
             Tab::Logs => {
                 let mut file = row("log_to_file", "Save to file", "", Kind::Switch);
                 file.desc = self.core["log_dir"].as_str().unwrap_or("").into();

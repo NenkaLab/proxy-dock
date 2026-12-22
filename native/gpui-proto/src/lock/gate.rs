@@ -65,6 +65,11 @@ impl LockGate {
         self.asks == Some(Asks::Unlock) && !self.leaving
     }
 
+    /// It asks for something now.
+    pub fn asks(&self) -> bool {
+        self.asks.is_some() && !self.leaving
+    }
+
     /// A lock is set and open: it can be locked by hand.
     pub fn can_lock(&self) -> bool {
         self.enabled && !self.locked()

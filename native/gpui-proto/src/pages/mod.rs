@@ -59,3 +59,25 @@ pub fn section(title: &'static str, cx: &App) -> Div {
             .child(title),
     )
 }
+
+/// A group of settings: its title (with `end` at the row's end), what is in it goes under that.
+pub fn group(title: impl Into<SharedString>, end: Option<gpui::AnyElement>, cx: &App) -> Div {
+    let (c, title) = (Theme::colors(cx), title.into());
+    div().w_full().flex().flex_col().gap(crate::theme::space::M).child(
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .id(SharedString::from(format!("group-{title}")))
+                    .role(Role::Heading)
+                    .aria_level(2)
+                    .aria_label(title.clone())
+                    .type_style(typescale::TITLE_SMALL)
+                    .text_color(c.primary)
+                    .child(title),
+            )
+            .children(end),
+    )
+}

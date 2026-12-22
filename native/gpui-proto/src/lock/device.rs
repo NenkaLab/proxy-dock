@@ -22,23 +22,47 @@ pub fn waiting(kind: &str) -> String {
     }
 }
 
+/// What the settings say while a new `kind` waits for the user.
+pub fn adding(kind: &str) -> String {
+    match kind {
+        "fido2" => tr("Touch the key twice: once to register it, once to check it"),
+        "passkey" => tr("Approve on the phone (choose \"iPhone, iPad or Android device\" in the Windows window)"),
+        _ => waiting(kind),
+    }
+}
+
+/// Registers a new key, or a phone's passkey (Windows Hello and a YubiKey answer as when they unlock).
+pub fn register(kind: &str, state: &LockState, window: &Window) -> Receiver<Answer> {
+    let hwnd = owner(window);
+    // (one that holds any credential of the lock's is refused)
+    let known = fido::creds_of(state.fido_creds.iter().chain(&state.passkey_creds).map(String::as_str));
+    match kind {
+        "fido2" => on_thread(move || fido::add_text(hwnd, &known).map_err(|e| e.code())),
+        "passkey" => on_thread(move || fido::passkey_add_text(hwnd, &known).map_err(|e| e.code())),
+        _ => ask(kind, state, window),
+    }
+}
+
+fn on_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    rx
+}
+
 pub fn ask(kind: &str, state: &LockState, window: &Window) -> Receiver<Answer> {
     let hwnd = owner(window);
     let creds = |ids: &[String]| fido::creds_of(ids.iter().map(String::as_str));
     let (fido_creds, phone_creds) = (creds(&state.fido_creds), creds(&state.passkey_creds));
     let challenge = creds(std::slice::from_ref(&state.challenge)).pop().unwrap_or_default();
     let kind = kind.to_string();
-    let (tx, rx) = channel();
-    std::thread::spawn(move || {
-        let answer = match kind.as_str() {
-            "hello" => proxydock_core::hello::sign_text().map_err(|e| e.code()),
-            "fido2" => fido::unlock_text(hwnd, &fido_creds).map_err(|e| e.code()),
-            "passkey" => fido::passkey_unlock_text(hwnd, &phone_creds, &challenge).map_err(|e| e.code()),
-            _ => yubikey::respond_text().map_err(|e| e.code()),
-        };
-        let _ = tx.send(answer);
-    });
-    rx
+    on_thread(move || match kind.as_str() {
+        "hello" => proxydock_core::hello::sign_text().map_err(|e| e.code()),
+        "fido2" => fido::unlock_text(hwnd, &fido_creds).map_err(|e| e.code()),
+        "passkey" => fido::passkey_unlock_text(hwnd, &phone_creds, &challenge).map_err(|e| e.code()),
+        _ => yubikey::respond_text().map_err(|e| e.code()),
+    })
 }
 
 /// the window the system's own dialog belongs to (0: none)

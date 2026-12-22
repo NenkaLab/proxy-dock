@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, Bounds, Context, Entity, Focusable, IntoElement, ParentElement, Pixels, Point, Render, Role,
-    ScrollHandle, SharedString, Styled, Subscription, Window, anchored, deferred, div, prelude::*, px,
+    AnyElement, Context, Entity, Focusable, IntoElement, ParentElement, Point, Render, Role, ScrollHandle,
+    SharedString, Styled, Subscription, Window, div, prelude::*, px,
 };
 use proxydock_core::i18n::tr;
 use serde_json::{Value, json};
@@ -13,11 +13,11 @@ use serde_json::{Value, json};
 use super::{MAX_CONTENT, content_width};
 use crate::{
     layout::{SizeClass, card_width},
+    lock::settings::LockSettings,
     theme::{Theme, space, typescale},
     ui::{
-        Button, ButtonStyle, Icon, ListItem, Select, StyledExt, Tabs, TextField, elevation,
+        Button, ButtonStyle, Dropdown, Icon, ListItem, StyledExt, Tabs, TextField, elevation,
         list_item::list,
-        menu::{ContextMenu, MenuEntry},
         motion::{self, From},
         text_field::TextChanged,
     },
@@ -35,26 +35,29 @@ pub struct SettingsPage {
     tab: Tab,
     /// the text boxes by their value's key, made when first shown
     fields: HashMap<&'static str, (Entity<TextField>, Subscription)>,
-    menu: Option<(&'static str, Entity<ContextMenu>, Point<Pixels>, Subscription)>,
+    /// the app lock's tab
+    pub lock: Entity<LockSettings>,
     /// the apply bar: shown, or on its way out
     bar: Option<bool>,
     scroll: ScrollHandle,
 }
 
 impl SettingsPage {
-    pub fn new(_: &mut Context<Self>) -> Self {
+    pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             settings: Settings::default(),
             core: None,
             tab: Tab::Proxy,
             fields: HashMap::new(),
-            menu: None,
+            lock: cx.new(LockSettings::new),
             bar: None,
             scroll: ScrollHandle::new(),
         }
     }
 
-    pub fn attach_core(&mut self, core: crate::panel::link::Sender) {
+    pub fn attach_core(&mut self, core: crate::panel::link::Sender, cx: &mut Context<Self>) {
+        let to_core = core.clone();
+        self.lock.update(cx, |l, cx| l.attach(std::rc::Rc::new(move |v| to_core.send(&v)), cx));
         self.core = Some(core);
     }
 
@@ -124,7 +127,6 @@ impl SettingsPage {
     fn show(&mut self, tab: Tab, cx: &mut Context<Self>) {
         if self.tab != tab {
             self.tab = tab;
-            self.menu = None;
             self.scroll.set_offset(Point::default());
             cx.notify();
         }
@@ -146,40 +148,6 @@ impl SettingsPage {
         field
     }
 
-    fn choose(
-        &mut self,
-        key: &'static str,
-        items: &[String],
-        at: &Bounds<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let now = self.settings.value(key).as_u64().unwrap_or(0) as usize;
-        let page = cx.entity().downgrade();
-        let entries = items
-            .iter()
-            .enumerate()
-            .map(|(i, name)| {
-                let page = page.clone();
-                MenuEntry::item(name.clone(), move |_, cx| {
-                    let _ = page.update(cx, |p, cx| {
-                        p.settings.set(key, json!(i));
-                        p.edited(cx);
-                    });
-                })
-                .checked(i == now)
-            })
-            .collect();
-        let width = at.size.width;
-        let menu = cx.new(|cx| ContextMenu::new(entries, window, cx).min_width(width).highlight(now));
-        let sub = cx.subscribe(&menu, |this, _, _: &gpui::DismissEvent, cx| {
-            this.menu = None;
-            cx.notify();
-        });
-        self.menu = Some((key, menu, crate::ui::select::menu_at(at), sub));
-        cx.notify();
-    }
-
     fn switch(&self, row: Row, cx: &Context<Self>) -> ListItem {
         let on = self.settings.on(&row);
         let page = cx.entity().downgrade();
@@ -199,16 +167,7 @@ impl SettingsPage {
 
     fn group(&mut self, section: Section, cx: &mut Context<Self>) -> AnyElement {
         let c = *Theme::colors(cx);
-        let mut out = div().w_full().flex().flex_col().gap(space::M).child(
-            div()
-                .id(SharedString::from(format!("group-{}", section.title)))
-                .role(Role::Heading)
-                .aria_level(2)
-                .aria_label(section.title.clone())
-                .type_style(typescale::TITLE_SMALL)
-                .text_color(c.primary)
-                .child(section.title),
-        );
+        let mut out = super::group(section.title, None, cx);
         // switches next to each other are one list
         let mut switches = Vec::new();
         for row in section.rows {
@@ -222,30 +181,14 @@ impl SettingsPage {
             out = out.child(match &row.kind {
                 Kind::Choice(items) => {
                     let now = self.settings.value(row.key).as_u64().unwrap_or(0) as usize;
-                    let (key, page, all) = (row.key, cx.entity().downgrade(), items.clone());
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.))
-                        .child(
-                            Select::new(
-                                format!("set-{key}"),
-                                row.label.clone(),
-                                items.get(now).cloned().unwrap_or_default(),
-                            )
-                            .open(self.menu.as_ref().is_some_and(|m| m.0 == key))
-                            .on_open(move |at, window, cx| {
-                                let _ = page.update(cx, |p, cx| p.choose(key, &all, at, window, cx));
-                            }),
-                        )
-                        .when(!row.desc.is_empty(), |d| {
-                            d.child(
-                                div()
-                                    .px(px(16.))
-                                    .type_style(typescale::BODY_SMALL)
-                                    .text_color(c.on_surface_variant)
-                                    .child(row.desc.clone()),
-                            )
+                    let (key, page) = (row.key, cx.entity().downgrade());
+                    Dropdown::new(format!("set-{key}"), row.label.clone(), items, now)
+                        .supporting(row.desc.clone())
+                        .on_pick(move |i, _, cx| {
+                            let _ = page.update(cx, |p, cx| {
+                                p.settings.set(key, json!(i));
+                                p.edited(cx);
+                            });
                         })
                         .into_any_element()
                 }
@@ -339,14 +282,20 @@ impl Render for SettingsPage {
             tabs = tabs.item(tab.label());
         }
 
-        let sections = self.settings.sections(self.tab);
-        let two = width >= TWO_COLUMNS && sections.len() > 1;
+        // (each group with how much it holds)
+        let groups: Vec<(usize, AnyElement)> = if self.tab == Tab::Lock {
+            self.lock.update(cx, |l, cx| l.groups(cx))
+        } else {
+            let sections = self.settings.sections(self.tab);
+            sections.into_iter().map(|s| (s.rows.len(), self.group(s, cx))).collect()
+        };
+        let two = width >= TWO_COLUMNS && groups.len() > 1;
         // two columns: each group goes on the shorter one
         let mut columns: [(usize, Vec<AnyElement>); 2] = Default::default();
-        for s in sections {
+        for (rows, group) in groups {
             let i = usize::from(two && columns[1].0 < columns[0].0);
-            columns[i].0 += s.rows.len() + 1;
-            columns[i].1.push(self.group(s, cx));
+            columns[i].0 += rows + 1;
+            columns[i].1.push(group);
         }
         let one = if two { card_width(width, 2, f32::from(space::XL)) } else { width.min(ONE_COLUMN) };
         let groups = div().w_full().max_w(px(MAX_CONTENT)).flex().items_start().gap(space::XL).children(
@@ -378,12 +327,6 @@ impl Render for SettingsPage {
                     .child(column(groups).pt(px(24.)).pb(px(104.))),
             )
             .when_some(self.bar, |d, shown| d.child(self.bar(shown, width < 480., cx)))
-            .when_some(self.menu.as_ref(), |d, (_, menu, at, _)| {
-                d.child(
-                    deferred(anchored().position(*at).snap_to_window_with_margin(px(8.)).child(menu.clone()))
-                        .priority(1),
-                )
-            })
     }
 }
 

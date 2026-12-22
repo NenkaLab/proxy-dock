@@ -69,7 +69,7 @@ impl AppView {
         .detach();
         let settings = cx.new(SettingsPage::new);
         if let Some(core) = &core {
-            settings.update(cx, |p, _| p.attach_core(core.clone()));
+            settings.update(cx, |p, cx| p.attach_core(core.clone(), cx));
             speed.update(cx, |p, _| p.attach_core(core.clone()));
         }
         let lock = {
@@ -77,6 +77,9 @@ impl AppView {
             cx.new(|cx| LockGate::new(std::rc::Rc::new(move |v| core.iter().for_each(|c| c.send(&v))), home, cx))
         };
         cx.subscribe(&lock, |this, _, e: &Refused, cx| this.snack(e.0.clone(), true, 6.0, cx)).detach();
+        // (the lock settings' dialogs are drawn by this view)
+        let lock_page = settings.read(cx).lock.clone();
+        cx.observe(&lock_page, |_, _, cx| cx.notify()).detach();
         // (locked or open again: what is under it goes or comes back)
         cx.observe(&lock, |_, _, cx| cx.notify()).detach();
         let awaiting_core = core.is_some();
@@ -114,7 +117,14 @@ impl AppView {
     /// The app lock's news. Locking puts away what was open over the page (an editor stays, unseen, with its
     /// draft).
     fn lock_event(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
-        self.lock.update(cx, |l, cx| l.core_event(v, cx));
+        let page = self.settings.read(cx).lock.clone();
+        // (a refusal goes to what asked: the gate, else the settings' own dialog, else it is told at the bottom)
+        let to_page = v["ev"] == "lock_error" && !self.lock.read(cx).asks() && page.read(cx).asks();
+        if to_page || v["ev"] != "lock_error" {
+            page.update(cx, |p, cx| p.core_event(v, cx));
+        }
+        let only_state = serde_json::json!({"ev": "lock", "lock": v["lock"]});
+        self.lock.update(cx, |l, cx| l.core_event(if to_page { &only_state } else { v }, cx));
         if self.lock.read(cx).locked() {
             self.qr = None;
             self.focus_before = None;
@@ -251,6 +261,10 @@ impl AppView {
             }
             "settings" => self.core_settings(&v["settings"], cx),
             "lock" | "lock_confirm" | "lock_error" | "lock_otp" => self.lock_event(v, cx),
+            "lock_phrase" | "lock_otp_new" | "lock_net" => {
+                let page = self.settings.read(cx).lock.clone();
+                page.update(cx, |p, cx| p.core_event(v, cx));
+            }
             "latency" => {
                 self.canvas.update(cx, |p, cx| {
                     p.core_latency(&v["latency"]);
@@ -489,6 +503,8 @@ impl Render for AppView {
         };
 
         let body = if hidden { div().flex_1() } else { body };
+        let lock_page = self.settings.read(cx).lock.clone();
+        let lock_dialog = if hidden { None } else { lock_page.update(cx, |p, cx| p.dialog(window, cx)) };
 
         div()
             .id("root")
@@ -534,6 +550,7 @@ impl Render for AppView {
                         )),
                 )
             })
+            .children(lock_dialog)
             .child(self.lock.clone())
             .when_some(self.qr_dialog(cx), |d, dialog| {
                 d.child(

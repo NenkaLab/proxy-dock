@@ -50,6 +50,8 @@ pub struct LockForm {
     code: Entity<TextField>,
     /// a change is being confirmed: it can be cancelled (the lock screen cannot)
     pub confirming: bool,
+    /// what the button says instead of its own words
+    pub button: Option<SharedString>,
     error: Option<SharedString>,
     /// refusals so far (each shakes the form)
     refused: usize,
@@ -91,6 +93,7 @@ impl LockForm {
             path,
             code,
             confirming: false,
+            button: None,
             error: None,
             refused: 0,
             wait: 0,
@@ -101,6 +104,10 @@ impl LockForm {
             menu: None,
             _typed: typed,
         }
+    }
+
+    pub fn set_send(&mut self, send: Send) {
+        self.send = send;
     }
 
     /// The lock as the core last told it.
@@ -375,6 +382,7 @@ impl Render for LockForm {
             (Step::Code, _) => tr("Check"),
             (_, "hello") => with_hello("Use {name}"),
             _ if itself => tr("Use the key"),
+            _ if self.button.is_some() => self.button.clone().unwrap_or_default().to_string(),
             _ if self.confirming => tr("Confirm the change"),
             _ => tr("Unlock"),
         };
