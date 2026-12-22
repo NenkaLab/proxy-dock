@@ -7,12 +7,12 @@ use gpui::{
 };
 
 use super::{
-    Icon, StyledExt, focus_ring, lerp_px,
+    Icon, StyledExt, focus_ring, focus_ring_inside, lerp_px,
     ripple::{self, Ripple, RippleExt},
 };
 use crate::{
     layout::NavKind,
-    theme::{Theme, motion, typescale},
+    theme::{Theme, motion, shape, typescale},
 };
 
 #[derive(Clone)]
@@ -72,12 +72,15 @@ impl RenderOnce for Navigation {
                 .role(Role::Tab)
                 .aria_label(item.label.clone())
                 .aria_selected(sel)
-                .aria_position_in_set(i + 1)
-                .aria_size_of_set(n)
+                .aria_position_in_set(i)
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()
-                .focus_visible(move |s| s.shadow(focus_ring(&c, behind)));
+                .focus_visible(move |s| match kind {
+                    // (as wide as the rail, or as high as the bar: a ring around it would be cut off)
+                    NavKind::Bar | NavKind::Rail => s.rounded(shape::LARGE).shadow(focus_ring_inside(&c)),
+                    NavKind::ExpandedRail => s.shadow(focus_ring(&c, behind)),
+                });
             el = ripple::track(el, pressed);
             if let Some(f) = self.on_select.clone() {
                 el = el.on_click(move |_, w, cx| f(&i, w, cx));
@@ -144,7 +147,7 @@ impl RenderOnce for Navigation {
             }
         });
 
-        let root = div().id("navigation").role(Role::TabList).aria_label("Navigation");
+        let root = div().id("navigation").role(Role::TabList).aria_label("Navigation").aria_size_of_set(n);
         match kind {
             NavKind::Bar => root.flex().w_full().h(px(80.)).bg(c.surface_container).children(items).into_any_element(),
             NavKind::Rail => root

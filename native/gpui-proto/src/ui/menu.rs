@@ -8,8 +8,16 @@
 //! Keyboard: Up / Down move (skipping separators and disabled items), Right or Enter opens a submenu, Left
 //! closes it, Enter runs, Esc closes. The owner shows it with `deferred(anchored().position(p).child(menu))`
 //! and drops it on `MenuDismissed`.
+//!
+//! Screen readers: the highlighted row is reported as the focused one, so each is read as the keys reach it; a
+//! menu opened by the keyboard starts on its first row. GPUI only honours that for a row inside the element that
+//! holds the focus, and a submenu is drawn apart from its menu: the focus moves into it with the keys.
 
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+};
 
 use gpui::{
     Anchor, App, Bounds, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, Hsla, IntoElement, KeyBinding,
@@ -178,6 +186,8 @@ pub fn step(selectable: &[bool], from: Option<usize>, step: isize) -> Option<usi
 pub struct ContextMenu {
     entries: Vec<MenuEntry>,
     focus: FocusHandle,
+    /// the open submenu's, while the keys are in it
+    sub_focus: FocusHandle,
     /// a long menu (a choice's options) scrolls past this height, keeping the highlighted row in view
     max_height: Option<Pixels>,
     scroll: gpui::ScrollHandle,
@@ -185,8 +195,9 @@ pub struct ContextMenu {
     hi: Option<usize>,
     sub: Option<usize>,
     sub_hi: Option<usize>,
-    /// where the open submenu's row and the submenu are (for placing it, and so a press in it is not "outside")
-    row_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// where the rows with a submenu are, by index (so one opens beside its row at once)
+    row_bounds: Rc<RefCell<HashMap<usize, Bounds<Pixels>>>>,
+    /// where the open submenu is (a press in it is not "outside")
     sub_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// at least this wide (a drop-down: its field's width)
     min_w: Pixels,
@@ -208,15 +219,21 @@ impl ContextMenu {
         // (after the press that opened it is done: the clicked view takes the focus on that press)
         let f = focus.clone();
         window.defer(cx, move |window, cx| window.focus(&f, cx));
+        let hi = if window.last_input_was_keyboard() {
+            step(&entries.iter().map(MenuEntry::selectable).collect::<Vec<_>>(), None, 1)
+        } else {
+            None
+        };
         Self {
             entries,
             focus,
+            sub_focus: cx.focus_handle(),
             max_height: None,
             scroll: gpui::ScrollHandle::new(),
-            hi: None,
+            hi,
             sub: None,
             sub_hi: None,
-            row_bounds: Rc::new(Cell::new(None)),
+            row_bounds: Rc::default(),
             sub_bounds: Rc::new(Cell::new(None)),
             min_w: px(MIN_W),
             closing: false,
@@ -299,6 +316,14 @@ impl ContextMenu {
         cx.notify();
     }
 
+    /// The focus goes where the keys are: the submenu while a row of it is highlighted, else the menu.
+    fn follow(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let to = if self.sub.is_some() && self.sub_hi.is_some() { &self.sub_focus } else { &self.focus };
+        if !self.closing && !to.is_focused(window) {
+            window.focus(to, cx);
+        }
+    }
+
     fn mv(&mut self, by: isize, cx: &mut Context<Self>) {
         if self.sub.is_some() && self.sub_hi.is_some() {
             let s: Vec<bool> = self.sub_entries().iter().map(MenuEntry::selectable).collect();
@@ -355,12 +380,18 @@ impl ContextMenu {
             _ => c.on_surface,
         };
         let alpha = if disabled { state::DISABLED_CONTENT } else { 1.0 };
+        // (its place among the rows, separators not counted)
+        let siblings = if level == 0 { &self.entries[..] } else { self.sub_entries() };
+        let place = siblings.get(..i).map(|v| v.iter().filter(|e| !matches!(e, MenuEntry::Separator)).count());
         let entry = e.clone();
         let open_here = level == 0 && self.sub == Some(i);
         div()
             .id(SharedString::from(format!("menu-{level}-{i}")))
             .role(if checked.is_some() { Role::MenuItemCheckBox } else { Role::MenuItem })
             .aria_label(label.clone())
+            .when_some(shortcut.clone(), |d, s| d.aria_keyshortcuts(s))
+            .when_some(place, |d, n| d.aria_position_in_set(n))
+            .when(hot, |d| d.aria_active_descendant())
             .when_some(checked, |d, on| d.aria_toggled(if on { Toggled::True } else { Toggled::False }))
             .when(has_sub, |d| d.aria_expanded(open_here))
             .relative()
@@ -418,7 +449,7 @@ impl ContextMenu {
                 d.child(Icon::new("chevron_right").size(px(16.)).color(c.on_surface_variant.opacity(alpha)))
             })
             .when(!disabled, |d| {
-                d.on_mouse_move(cx.listener(move |this, _, _, cx| {
+                d.on_mouse_move(cx.listener(move |this, _, window, cx| {
                     if level == 0 {
                         if this.hi != Some(i) || this.sub_hi.is_some() {
                             this.hi = Some(i);
@@ -434,6 +465,7 @@ impl ContextMenu {
                         this.sub_hi = Some(i);
                         cx.notify();
                     }
+                    this.follow(window, cx);
                 }))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if has_sub {
@@ -443,16 +475,12 @@ impl ContextMenu {
                     }
                 }))
             })
-            .when(open_here, |d| {
+            .when(has_sub && level == 0, |d| {
                 let rb = self.row_bounds.clone();
-                // (the row's place, then a redraw so the submenu is placed by it)
                 d.child(
                     canvas(
-                        move |b, window, _| {
-                            if rb.get() != Some(b) {
-                                rb.set(Some(b));
-                                window.refresh();
-                            }
+                        move |b, _, _| {
+                            rb.borrow_mut().insert(i, b);
                         },
                         |_, _, _, _| {},
                     )
@@ -494,14 +522,19 @@ impl Render for ContextMenu {
         let seps: Vec<bool> = entries.iter().map(|e| matches!(e, MenuEntry::Separator)).collect();
         let segments =
             if self.max_height.is_none() { groups(&seps) } else { std::iter::once(0..entries.len()).collect() };
-        let sub = self.sub.and_then(|_| self.row_bounds.get()).map(|row| {
+        let sub = self.sub.and_then(|i| self.row_bounds.borrow().get(&i).copied()).map(|row| {
             let items: Vec<_> = self.sub_entries().to_vec();
             let rows: Vec<_> = items.iter().enumerate().map(|(i, e)| self.row(1, i, e, cx)).collect();
             let sb = self.sub_bounds.clone();
-            let sub =
-                surface(&c, px(MIN_W), true, true).id("submenu").role(Role::Menu).occlude().children(rows).child(
-                    canvas(move |b, _, _| sb.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full(),
-                );
+            let count = items.iter().filter(|e| !matches!(e, MenuEntry::Separator)).count();
+            let sub = surface(&c, px(MIN_W), true, true)
+                .id("submenu")
+                .role(Role::Menu)
+                .aria_size_of_set(count)
+                .track_focus(&self.sub_focus)
+                .occlude()
+                .children(rows)
+                .child(canvas(move |b, _, _| sb.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full());
             let key = SharedString::from(format!("submenu-{}-{}", cx.entity_id(), self.sub.unwrap_or(0)));
             deferred(
                 anchored()
@@ -529,32 +562,10 @@ impl Render for ContextMenu {
         let menu = menu
             .id("menu")
             .role(Role::Menu)
-            .key_context("Menu")
+            .aria_size_of_set(seps.iter().filter(|s| !**s).count())
             .track_focus(&self.focus)
             .occlude()
             .when_some(self.max_height, |d, h| d.max_h(h).overflow_y_scroll().track_scroll(&self.scroll))
-            .on_action(cx.listener(|t, _: &MenuUp, _, cx| t.mv(-1, cx)))
-            .on_action(cx.listener(|t, _: &MenuDown, _, cx| t.mv(1, cx)))
-            .on_action(cx.listener(|t, _: &MenuConfirm, w, cx| t.confirm(w, cx)))
-            .on_action(cx.listener(|t, _: &MenuOpenSub, _, cx| {
-                if let Some(i) = t.hi
-                    && t.sub_hi.is_none()
-                {
-                    t.open_sub(i, true, cx);
-                }
-            }))
-            .on_action(cx.listener(|t, _: &MenuCloseSub, _, cx| {
-                if t.sub.is_some() {
-                    t.close_sub(cx);
-                }
-            }))
-            .on_action(cx.listener(|t, _: &MenuCancel, _, cx| {
-                if t.sub_hi.is_some() {
-                    t.close_sub(cx);
-                } else {
-                    t.dismiss(cx);
-                }
-            }))
             .on_mouse_down_out(cx.listener(move |t, e: &gpui::MouseDownEvent, _, cx| {
                 if sb.get().is_some_and(|b| b.contains(&e.position)) {
                     return;
@@ -564,6 +575,42 @@ impl Render for ContextMenu {
             .children(body);
         // (the submenu beside the unfold, not in it: the unfold's clip would hide it)
         div()
+            // (the keys here, over both: the focus is in one or the other)
+            .key_context("Menu")
+            .on_action(cx.listener(|t, _: &MenuUp, w, cx| {
+                t.mv(-1, cx);
+                t.follow(w, cx);
+            }))
+            .on_action(cx.listener(|t, _: &MenuDown, w, cx| {
+                t.mv(1, cx);
+                t.follow(w, cx);
+            }))
+            .on_action(cx.listener(|t, _: &MenuConfirm, w, cx| {
+                t.confirm(w, cx);
+                t.follow(w, cx);
+            }))
+            .on_action(cx.listener(|t, _: &MenuOpenSub, w, cx| {
+                if let Some(i) = t.hi
+                    && t.sub_hi.is_none()
+                {
+                    t.open_sub(i, true, cx);
+                    t.follow(w, cx);
+                }
+            }))
+            .on_action(cx.listener(|t, _: &MenuCloseSub, w, cx| {
+                if t.sub.is_some() {
+                    t.close_sub(cx);
+                    t.follow(w, cx);
+                }
+            }))
+            .on_action(cx.listener(|t, _: &MenuCancel, w, cx| {
+                if t.sub_hi.is_some() {
+                    t.close_sub(cx);
+                    t.follow(w, cx);
+                } else {
+                    t.dismiss(cx);
+                }
+            }))
             .child(super::motion::unfold(
                 menu,
                 SharedString::from(format!("menu-{}", cx.entity_id())),

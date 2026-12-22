@@ -4,6 +4,7 @@
 //! blocks are painted as plain boxes instead. Only what is on screen is built. Pointer input goes to the board
 //! as screen points; the board decides what was hit.
 
+mod a11y;
 mod groups;
 mod notes;
 
@@ -23,6 +24,7 @@ use crate::{
         self,
         board::{self, Board, Gesture, Hit, Kind, Mods, Node, Side, Status, Tone},
         geom::{Bezier, P, Rect, View},
+        walk::Way,
     },
     theme::{
         ColorRoles, Theme, TypeStyle,
@@ -39,7 +41,10 @@ use crate::{
 
 actions!(
     canvas,
-    [Delete, Duplicate, Undo, Redo, SelectAll, Fit, ZoomIn, ZoomOut, Cancel, NudgeLeft, NudgeRight, NudgeUp, NudgeDown]
+    [
+        Delete, Duplicate, Undo, Redo, SelectAll, Fit, ZoomIn, ZoomOut, Cancel, NudgeLeft, NudgeRight, NudgeUp,
+        NudgeDown, NextBlock, PrevBlock, GoLeft, GoRight, GoUp, GoDown, OpenBlock, BlockMenu
+    ]
 );
 
 pub fn bind_keys(cx: &mut App) {
@@ -60,6 +65,15 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("right", NudgeRight, c),
         KeyBinding::new("up", NudgeUp, c),
         KeyBinding::new("down", NudgeDown, c),
+        KeyBinding::new("pagedown", NextBlock, c),
+        KeyBinding::new("pageup", PrevBlock, c),
+        KeyBinding::new("ctrl-left", GoLeft, c),
+        KeyBinding::new("ctrl-right", GoRight, c),
+        KeyBinding::new("ctrl-up", GoUp, c),
+        KeyBinding::new("ctrl-down", GoDown, c),
+        KeyBinding::new("enter", OpenBlock, c),
+        KeyBinding::new("shift-f10", BlockMenu, c),
+        KeyBinding::new("menu", BlockMenu, c),
     ]);
 }
 
@@ -125,12 +139,19 @@ pub struct CanvasPage {
 
 impl CanvasPage {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let mut page = Self {
+        let mut page = Self::empty(cx);
+        page.read_mine(cx);
+        page
+    }
+
+    /// The page before any board is read.
+    fn empty(cx: &mut Context<Self>) -> Self {
+        Self {
             board: Board::default(),
             view: View::default(),
             bounds: None,
             hover: Hit::Empty,
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             menu: None,
             traffic: true,
             source: Source::Mine,
@@ -154,9 +175,7 @@ impl CanvasPage {
             fps_since: Instant::now(),
             shown: 0,
             notes: notes::Notes::default(),
-        };
-        page.read_mine(cx);
-        page
+        }
     }
 
     /// The canvas the core sent (on start and after every change): it replaces the user's board; the view
@@ -343,13 +362,18 @@ impl CanvasPage {
         self.board.add_at(Kind::Outbound, at);
     }
 
+    /// Brings `r` (world) to the middle of the view.
+    fn center(&mut self, r: &Rect) {
+        let (w, h) = self.size();
+        let z = self.view.zoom;
+        self.view.pan = (w / 2.0 - (r.x + r.w / 2.0) * z, h / 2.0 - (r.y + r.h / 2.0) * z);
+    }
+
     /// Selects the block behind `key` and brings it to the middle of the view.
     fn go_to(&mut self, key: &str) -> bool {
         let Some(n) = self.board.nodes.iter().find(|n| n.key == key) else { return false };
         let (id, r) = (n.id, n.rect());
-        let (w, h) = self.size();
-        let z = self.view.zoom;
-        self.view.pan = (w / 2.0 - (r.x + r.w / 2.0) * z, h / 2.0 - (r.y + r.h / 2.0) * z);
+        self.center(&r);
         self.board.selected = [id].into();
         self.board.selected_links.clear();
         true
@@ -360,9 +384,14 @@ impl CanvasPage {
     /// The menu for what is under the pointer: a block (selected first if it was not), a link, or empty space.
     fn open_menu(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.board.cancel();
-        let w = self.view.to_world(self.local(e.position));
+        let hit = self.board.hit(self.view.to_world(self.local(e.position)), self.view.zoom);
+        self.open_menu_for(hit, e.position, window, cx);
+    }
+
+    /// The menu for `hit`, opened at `at` (window coordinates).
+    fn open_menu_for(&mut self, hit: Hit, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let w = self.view.to_world(self.local(at));
         let page = cx.entity().downgrade();
-        let hit = self.board.hit(w, self.view.zoom);
         // a group: its header, or its block while collapsed
         let group = match hit {
             Hit::Group(i) => Some(i),
@@ -517,7 +546,7 @@ impl CanvasPage {
             window.focus(&this.focus, cx);
             cx.notify();
         });
-        self.menu = Some((menu, e.position, sub));
+        self.menu = Some((menu, at, sub));
         cx.notify();
     }
 
@@ -539,10 +568,7 @@ impl CanvasPage {
                     self.open_rename_key(it, window, cx);
                     return;
                 }
-                match self.board.groups.iter().position(|g| g.standin == Some(id)) {
-                    Some(i) => self.board.group_op(i, canvas::groups::GroupOp::Collapse(false)),
-                    None => self.board.act(id, "edit"),
-                };
+                self.open_block(id);
                 cx.notify();
                 return;
             }
@@ -1574,8 +1600,17 @@ impl Render for CanvasPage {
             .id("canvas-page")
             .role(Role::Group)
             .aria_label(format!("노드 캔버스: 블록 {}개, 연결 {}개", self.board.nodes.len(), self.board.links.len()))
+            .aria_description(a11y::KEYS)
             .key_context("Canvas")
             .track_focus(&self.focus)
+            .on_action(cx.listener(|t, _: &NextBlock, window, cx| t.step_block(false, window, cx)))
+            .on_action(cx.listener(|t, _: &PrevBlock, window, cx| t.step_block(true, window, cx)))
+            .on_action(cx.listener(|t, _: &GoLeft, window, cx| t.go_block(Way::Left, window, cx)))
+            .on_action(cx.listener(|t, _: &GoRight, window, cx| t.go_block(Way::Right, window, cx)))
+            .on_action(cx.listener(|t, _: &GoUp, window, cx| t.go_block(Way::Up, window, cx)))
+            .on_action(cx.listener(|t, _: &GoDown, window, cx| t.go_block(Way::Down, window, cx)))
+            .on_action(cx.listener(|t, _: &OpenBlock, window, cx| t.open_current(window, cx)))
+            .on_action(cx.listener(|t, _: &BlockMenu, window, cx| t.menu_by_key(window, cx)))
             .on_action(cx.listener(|t, _: &Delete, _, cx| {
                 t.board.delete_selected();
                 cx.notify();
@@ -1638,6 +1673,7 @@ impl Render for CanvasPage {
             .overflow_hidden()
             .bg(c.surface_container_lowest)
             .child(surface)
+            .children(self.spoken_blocks(window, cx))
             .children(self.group_heads(&c, &tints, window, cx))
             // (notes over the links, under the blocks; the minimap over both)
             .children(self.note_views(&c, window, cx))
@@ -1657,13 +1693,13 @@ impl Render for CanvasPage {
                     .child(info),
             )
             .child(self.toolbar(cx))
+            .children(self.focus_frame(&c, window))
             .when_some(self.menu.as_ref(), |d, (menu, at, _)| {
                 d.child(
                     deferred(anchored().position(*at).snap_to_window_with_margin(px(8.)).child(menu.clone()))
                         .priority(1),
                 )
             });
-        let _ = window;
         self.render_ms = t0.elapsed().as_secs_f32() * 1000.0;
         // (the rename dialog outside the canvas's keys: typing in it does not move blocks)
         div().relative().size_full().child(el).children(self.rename_dialog(cx))

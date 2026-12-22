@@ -76,6 +76,17 @@ pub fn focus_ring(c: &ColorRoles, behind: Hsla) -> Vec<BoxShadow> {
     vec![ring(c.secondary, 5.0), ring(behind, 2.0)]
 }
 
+/// The focus ring drawn inside the edge, for an element whose neighbours or parent leave no room around it.
+pub fn focus_ring_inside(c: &ColorRoles) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: c.secondary,
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(3.),
+        inset: true,
+    }]
+}
+
 /// M3 elevation levels 0–3 as key + ambient shadows.
 pub fn elevation(c: &ColorRoles, level: u8) -> Vec<BoxShadow> {
     let (y, blur, a) = match level {

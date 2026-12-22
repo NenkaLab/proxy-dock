@@ -48,8 +48,14 @@ impl RenderOnce for ButtonGroup {
         let n = self.items.len();
         let on_select = self.on_select.map(std::rc::Rc::new);
         let (h, inner, full) = (px(40.), px(8.), px(20.));
-        div().id(self.id.clone()).role(Role::RadioGroup).aria_label(self.label).flex().gap(px(2.)).children(
-            self.items.into_iter().enumerate().map(|(i, (label, icon))| {
+        div()
+            .id(self.id.clone())
+            .role(Role::RadioGroup)
+            .aria_label(self.label)
+            .aria_size_of_set(n)
+            .flex()
+            .gap(px(2.))
+            .children(self.items.into_iter().enumerate().map(|(i, (label, icon))| {
                 let sel = i == self.selected;
                 let (bg, fg) =
                     if sel { (c.primary, c.on_primary) } else { (c.surface_container_highest, c.on_surface_variant) };
@@ -67,8 +73,7 @@ impl RenderOnce for ButtonGroup {
                     .role(Role::RadioButton)
                     .aria_label(label.clone())
                     .aria_toggled(if sel { Toggled::True } else { Toggled::False })
-                    .aria_position_in_set(i + 1)
-                    .aria_size_of_set(n)
+                    .aria_position_in_set(i)
                     .flex()
                     .flex_1()
                     .items_center()
@@ -124,7 +129,6 @@ impl RenderOnce for ButtonGroup {
                             .ripple(ripple.corners(Corners(lf, rf, rf, lf)))
                     },
                 )
-            }),
-        )
+            }))
     }
 }
