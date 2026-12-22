@@ -25,7 +25,7 @@ use crate::{
     ui::{
         Button, ButtonStyle, Icon, StyledExt, elevation,
         menu::{ContextMenu, MenuEntry},
-        outline,
+        select::Select,
         switch::Switch,
         text_field::{TextChanged, TextField},
     },
@@ -337,39 +337,9 @@ impl EditorSheet {
                     .flex()
                     .flex_col()
                     .gap(px(4.))
-                    .child(
-                        div()
-                            .id(id("choice"))
-                            .role(Role::ComboBox)
-                            .aria_label(SharedString::from(f.label.clone()))
-                            .aria_value(SharedString::from(shown.clone()))
-                            .tab_stop(true)
-                            .cursor_pointer()
-                            .relative()
-                            .group(SharedString::from(format!("choice-{i}")))
-                            .flex()
-                            .items_center()
-                            .h(px(56.))
-                            .px(px(16.))
-                            .rounded(shape::EXTRA_SMALL)
-                            // the outline under the label, its top line clipped open for it (`ui::outline`)
-                            .child(outline::border(
-                                c.outline,
-                                px(1.),
-                                Some(c.on_surface),
-                                (!f.label.is_empty()).then(|| outline::Notch::new(f.label.clone())),
-                            ))
-                            .type_style(typescale::BODY_LARGE)
-                            .text_color(c.on_surface)
-                            .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
-                                this.open_choice(&key, e.position(), window, cx)
-                            }))
-                            .child(div().flex_1().whitespace_nowrap().overflow_hidden().text_ellipsis().child(shown))
-                            .child(Icon::new("arrow_drop_down").size(px(24.)).color(c.on_surface_variant))
-                            .when(!f.label.is_empty(), |d| {
-                                d.child(outline::label(f.label.clone(), c.on_surface_variant))
-                            }),
-                    )
+                    .child(Select::new(id("choice"), f.label.clone(), shown).on_open(cx.listener(
+                        move |this, e: &ClickEvent, window, cx| this.open_choice(&key, e.position(), window, cx),
+                    )))
                     .when(!f.desc.is_empty(), |d| d.child(supporting(&f.desc, f.tone, &c)))
                     .into_any_element()
             }

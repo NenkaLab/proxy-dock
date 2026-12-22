@@ -5,6 +5,7 @@ pub mod canvas;
 pub mod gallery;
 pub mod home;
 pub mod live;
+pub mod speed;
 pub mod theme;
 
 use gpui::{App, Div, IntoElement, ParentElement, Role, SharedString, Styled, Window, div, prelude::*, px};

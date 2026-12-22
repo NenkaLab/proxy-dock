@@ -9,7 +9,10 @@ use gpui::{
 use crate::{
     form::sheet::{EditorSheet, SheetClosed},
     layout::{NavKind, SizeClass},
-    pages::{MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, theme::ThemePage},
+    pages::{
+        MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, speed::SpeedPage,
+        theme::ThemePage,
+    },
     theme::{Theme, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation},
     work::metrics,
@@ -21,6 +24,7 @@ pub struct AppView {
     gallery: Entity<GalleryPage>,
     live: Entity<LivePage>,
     canvas: Entity<CanvasPage>,
+    speed: Entity<SpeedPage>,
     theme: Entity<ThemePage>,
     focus: FocusHandle,
     first_frame: bool,
@@ -51,13 +55,22 @@ impl AppView {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let canvas = cx.new(CanvasPage::new);
-        let core = connect_core(canvas.downgrade(), cx);
+        let speed = cx.new(SpeedPage::new);
+        let core = connect_core(canvas.downgrade(), speed.downgrade(), cx);
+        cx.subscribe(&speed, |this, _, _: &crate::pages::speed::Copied, cx| {
+            this.snack(proxydock_core::i18n::tr("Copied"), false, 2.5, cx)
+        })
+        .detach();
+        if let Some(core) = &core {
+            speed.update(cx, |p, _| p.attach_core(core.clone()));
+        }
         Self {
             page: 0,
             home: cx.new(HomePage::new),
             gallery: cx.new(GalleryPage::new),
             live: cx.new(|cx| LivePage::new(None, cx)),
             canvas,
+            speed,
             theme: cx.new(|_| ThemePage),
             focus,
             first_frame: true,
@@ -195,6 +208,13 @@ impl AppView {
                 self.editor_in.push(EditorIn::Saved);
                 cx.notify();
             }
+            // the speed test: its choices and a run's progress; started from a block's menu here, it comes forward
+            "speed_info" | "speed_open" | "speed_start" | "speed_progress" | "speed_result" => {
+                if self.speed.update(cx, |p, cx| p.core_event(v, cx)) {
+                    self.page = SPEED_PAGE;
+                    cx.notify();
+                }
+            }
             "latency" => {
                 self.canvas.update(cx, |p, cx| {
                     p.core_latency(&v["latency"]);
@@ -255,6 +275,7 @@ impl AppView {
             ("구성 요소", "tune"),
             ("실시간", "monitoring"),
             ("캔버스", "account_tree"),
+            ("속도 측정", "speed"),
             ("테마", "palette"),
         ]
         .into_iter()
@@ -268,6 +289,7 @@ impl AppView {
             1 => self.gallery.clone().into(),
             2 => self.live.clone().into(),
             3 => self.canvas.clone().into(),
+            SPEED_PAGE => self.speed.clone().into(),
             _ => self.theme.clone().into(),
         }
     }
@@ -477,7 +499,11 @@ impl Render for AppView {
 
 /// Started by ProxyDock as its window (PROXYDOCK_IPC): says hello as the window and keeps the canvas page fed with
 /// the core's canvas. Waiting runs on the background pool, so nothing polls; the core going away closes the app.
-fn connect_core(canvas: gpui::WeakEntity<CanvasPage>, cx: &mut Context<AppView>) -> Option<crate::panel::link::Sender> {
+fn connect_core(
+    canvas: gpui::WeakEntity<CanvasPage>,
+    speed: gpui::WeakEntity<SpeedPage>,
+    cx: &mut Context<AppView>,
+) -> Option<crate::panel::link::Sender> {
     std::env::var_os(crate::panel::link::ENV)?;
     let mut link = match crate::panel::link::Link::connect_as(false) {
         Ok(l) => l,
@@ -507,6 +533,8 @@ fn connect_core(canvas: gpui::WeakEntity<CanvasPage>, cx: &mut Context<AppView>)
                     if v.get("language").is_some() {
                         proxydock_core::i18n::apply(&v);
                     }
+                    // (the speed test measures through the running cards too)
+                    let _ = speed.update(cx, |p, cx| p.core_canvas(&v["canvas"], cx));
                     canvas
                         .update(cx, |p, cx| {
                             p.core_canvas(&v["canvas"]);
@@ -540,6 +568,9 @@ enum EditorIn {
     Errors(Vec<String>),
     Saved,
 }
+
+/// the speed test's place in the navigation
+const SPEED_PAGE: usize = 4;
 
 /// the editor sheet's width on a window wide enough to keep the canvas beside it
 const SHEET_W: f32 = 440.0;

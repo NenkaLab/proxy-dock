@@ -122,6 +122,68 @@ fn main() {
 
 type Graph = serde_json::Map<String, Value>;
 
+/// The speed test's choices (controller.rs `speed_json`): the servers, the chosen one, size, connections, exits.
+fn speed_info(g: &Graph, glob: &Graph, busy: bool) -> Value {
+    use proxydock_core::{i18n::tr, speedtest};
+    let (server, bytes, streams) = speedtest::settings(glob);
+    let servers: Vec<Value> = speedtest::servers(glob)
+        .iter()
+        .map(|s| {
+            json!({"id": s.id, "group": tr(&s.region), "name": s.name(), "upload": s.up_url().is_some(),
+                "custom": s.kind == speedtest::Kind::Custom})
+        })
+        .collect();
+    let exits: Vec<Value> = proxydock_core::probe::latency_targets(g)
+        .iter()
+        .map(|id| {
+            let name = proxydock_core::graph::find(g, id).and_then(|(_, n)| n["name"].as_str().map(String::from));
+            json!([id, name.unwrap_or_default()])
+        })
+        .collect();
+    json!({"ev": "speed_info", "speed": {"servers": servers, "server": server, "bytes": bytes, "streams": streams,
+        "exits": exits, "busy": if busy { json!("fake") } else { Value::Null }}})
+}
+
+/// A made-up run, paced like a real one: the server, the idle ping, ~3 s down, ~2.5 s up, the result.
+fn fake_speed(send: &dyn Fn(Value) -> bool, target: &str, name: &str, bytes: u64, streams: usize, busy: &Mutex<bool>) {
+    let tick = Duration::from_millis(250);
+    let server = "Cloudflare (Tokyo)";
+    send(json!({"ev": "speed_start", "target": target, "name": name}));
+    thread::sleep(tick);
+    send(json!({"ev": "speed_progress", "stage": "server", "server": server, "secs": 0, "mbps": 0, "bytes": 0}));
+    thread::sleep(Duration::from_millis(600));
+    send(
+        json!({"ev": "speed_progress", "stage": "idle", "ping": 31.4, "server": "", "secs": 0, "mbps": 0, "bytes": 0}),
+    );
+    thread::sleep(Duration::from_millis(700));
+    let run = |stage: &str, n: usize, peak: f64| -> f64 {
+        let mut sum = 0.0;
+        for i in 1..=n {
+            let t = i as f64 / n as f64;
+            // ramps up, then wobbles
+            let m = peak * (1.0 - (-6.0 * t).exp()) * (1.0 + 0.08 * (i as f64 * 1.7).sin());
+            sum += m;
+            send(json!({"ev": "speed_progress", "stage": stage, "secs": 0.25 * i as f64, "mbps": m,
+                "bytes": (bytes as f64 * t) as u64, "ping": 40.0 + 25.0 * t, "server": ""}));
+            thread::sleep(tick);
+        }
+        sum / n as f64
+    };
+    let down = run("down", 12, 180.0);
+    let up = run("up", 10, 42.0);
+    let ping = |med: f64| json!({"median": med, "min": med - 2.5, "jitter": 1.8, "lost": 0, "sent": 10});
+    let transfer = |m: f64, secs: f64| {
+        json!({"mbps": m, "steady_mbps": m * 1.05, "peak_mbps": m * 1.2, "bytes": bytes, "secs": secs,
+            "streams": streams, "loaded": ping(58.0)})
+    };
+    let result = json!({"idle": ping(31.4), "down": transfer(down, 3.0), "up": transfer(up, 2.5),
+        "latency": {"proxy": 2.1, "connect": 48.0, "tls": 96.0, "first_byte": 131.0},
+        "server": server, "host": "speed.cloudflare.com", "bytes": bytes});
+    *busy.lock().unwrap() = false;
+    send(json!({"ev": "speed_result", "target": target, "name": name, "ok": true, "result": result,
+        "text": format!("↓ {down:.0} Mbps · ↑ {up:.0} Mbps")}));
+}
+
 /// The canvas message of `g`, `running` naming the cards that run (controller.rs `canvas_json`).
 fn canvas(g: &Graph, running: &[String]) -> Value {
     let v = proxydock_core::canvas::build(g, &|_| String::new(), &|_| false);
@@ -301,6 +363,9 @@ fn serve_window(
     let running = Arc::new(Mutex::new(vec!["mixed".to_string()]));
     // the open editor's block: (its id, its kind, the block as opened, the draft)
     let mut draft: Option<(String, String, Value, Value)> = None;
+    // the speed test's choices (the settings' speed_*) and whether a run is going
+    let mut glob = Graph::new();
+    let speed_busy = Arc::new(Mutex::new(false));
     for line in BufReader::new(stream).lines() {
         let Ok(line) = line else { break };
         let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
@@ -310,6 +375,7 @@ fn serve_window(
             assert_eq!(v["panel"], false);
             let c = canvas(&graph.lock().unwrap(), &running.lock().unwrap());
             send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c}));
+            send(speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap()));
             // a card starts and stops: the canvas comes again
             let (send, graph, running) = (send.clone(), graph.clone(), running.clone());
             thread::spawn(move || {
@@ -330,6 +396,68 @@ fn serve_window(
                     }
                 }
             });
+            continue;
+        }
+        // the speed test (controller.rs `test_speed` / `speed_command`): its choices, and a made-up run
+        if cmd == "speed_settings" {
+            for k in ["speed_server", "speed_bytes", "speed_streams"] {
+                if !v[k].is_null() {
+                    glob.insert(k.into(), v[k].clone());
+                }
+            }
+            send(speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap()));
+            continue;
+        }
+        // your own speed test servers (controller.rs `speed_command`)
+        if cmd == "speed_server_add" || cmd == "speed_server_remove" {
+            use proxydock_core::{i18n::tr, speedtest};
+            let mut list = glob.get("speed_servers").and_then(Value::as_array).cloned().unwrap_or_default();
+            if cmd == "speed_server_add" {
+                let id = (1..).map(|i| format!("custom-{i}")).find(|id| !list.iter().any(|x| x["id"] == json!(id)));
+                let id = id.expect("a free id");
+                let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+                match speedtest::custom_server(&id, &s("name"), &s("download"), &s("upload")) {
+                    Ok(server) => {
+                        list.push(server);
+                        glob.insert("speed_server".into(), json!(id));
+                    }
+                    Err(e) => {
+                        send(json!({"ev": "error", "message": format!("{}: {e}", tr("Cannot add"))}));
+                        continue;
+                    }
+                }
+            } else {
+                list.retain(|x| x["id"] != v["id"]);
+                if glob.get("speed_server") == Some(&v["id"]) {
+                    glob.insert("speed_server".into(), json!("auto"));
+                }
+            }
+            glob.insert("speed_servers".into(), Value::Array(list));
+            send(speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap()));
+            continue;
+        }
+        let speed_target = match cmd {
+            "speed_test" => v["target"].as_str().map(String::from),
+            "node_action" if v["action"] == "speed" => v["key"].as_str().map(|k| format!("exit:{k}")),
+            _ => None,
+        };
+        if let Some(target) = speed_target {
+            let mut busy = speed_busy.lock().unwrap();
+            if *busy {
+                send(json!({"ev": "warn", "message": proxydock_core::i18n::tr("A speed test is already running")}));
+                continue;
+            }
+            *busy = true;
+            let id = target.strip_prefix("exit:").unwrap_or(&target).to_string();
+            let name = proxydock_core::graph::find(&graph.lock().unwrap(), &id)
+                .and_then(|(_, n)| n["name"].as_str().map(String::from))
+                // (a card: no name here, the window has it)
+                .unwrap_or_default();
+            if cmd == "node_action" {
+                send(json!({"ev": "speed_open"}));
+            }
+            let (send, busy, settings) = (send.clone(), speed_busy.clone(), proxydock_core::speedtest::settings(&glob));
+            thread::spawn(move || fake_speed(&send, &target, &name, settings.1, settings.2, &busy));
             continue;
         }
         // Run / Stop from a card's menu
@@ -459,7 +587,6 @@ fn serve_window(
                     });
                     true
                 }
-                "speed" => send(json!({"ev": "warn", "message": tr("A speed test is already running")})),
                 "pc" | "pc.off" | "pc.restore" => {
                     send(json!({"ev": "notice", "ok": false, "title": tr("PC (system proxy)"), "text": "fake core"}))
                 }
@@ -496,6 +623,8 @@ fn serve_window(
         if changed {
             let c = canvas(&g, &running.lock().unwrap());
             send(json!({"ev": "graph", "canvas": c}));
+            // (the speed test's exits follow the board)
+            send(speed_info(&g, &glob, *speed_busy.lock().unwrap()));
         }
         // (as the real core: a new router / IF, or a server other than Direct, opens in the editor)
         let opens =

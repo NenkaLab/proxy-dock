@@ -18,6 +18,8 @@ const fn ts(size: f32, line: f32, weight: f32) -> TypeStyle {
 /// The M3 type scale (baseline). The Expressive "emphasized" styles are the same sizes, one weight up.
 pub mod typescale {
     use super::{TypeStyle, ts};
+    pub const DISPLAY_LARGE: TypeStyle = ts(57.0, 64.0, 400.0);
+    pub const DISPLAY_MEDIUM: TypeStyle = ts(45.0, 52.0, 400.0);
     pub const DISPLAY_SMALL: TypeStyle = ts(36.0, 44.0, 400.0);
     pub const HEADLINE_LARGE: TypeStyle = ts(32.0, 40.0, 400.0);
     pub const HEADLINE_MEDIUM: TypeStyle = ts(28.0, 36.0, 400.0);

@@ -17,6 +17,7 @@ pub mod outline;
 pub mod press_drag;
 pub mod progress;
 pub mod ripple;
+pub mod select;
 pub mod snackbar;
 pub mod switch;
 pub mod text_field;
@@ -34,6 +35,7 @@ pub use icon::Icon;
 pub use icon_button::IconButton;
 pub use list_item::ListItem;
 pub use progress::LinearProgress;
+pub use select::Select;
 pub use switch::Switch;
 pub use text_field::TextField;
 
