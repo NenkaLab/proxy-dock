@@ -133,6 +133,11 @@ impl ListItem {
         self.waiting = Some(waiting);
         self
     }
+    /// One of a list that draws only the rows in view: on `color`, and whether it is the first / the last.
+    pub fn segment(mut self, color: Hsla, first: bool, last: bool) -> Self {
+        self.segment = Some((color, first, last));
+        self
+    }
     /// What a search led to is marked (None: nothing).
     pub fn mark(mut self, mark: Option<Mark>) -> Self {
         self.mark = mark;

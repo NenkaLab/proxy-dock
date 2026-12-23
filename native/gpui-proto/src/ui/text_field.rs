@@ -375,9 +375,11 @@ impl Render for TextField {
         let floating = focused || !self.edit.text.is_empty();
         let look = Look { active: focused, error: self.error, disabled: false };
         let id = cx.entity_id();
+        // (one made before the core told the language has its label in English still)
+        let label = SharedString::from(proxydock_core::i18n::tr(&self.label));
         let (search, labelled) = (self.search, !self.label.is_empty() && !self.search);
         let hint = (search && self.edit.text.is_empty())
-            .then(|| div().absolute().inset_0().truncate().text_color(c.on_surface_variant).child(self.label.clone()));
+            .then(|| div().absolute().inset_0().truncate().text_color(c.on_surface_variant).child(label.clone()));
 
         div()
             .flex()
@@ -388,7 +390,7 @@ impl Render for TextField {
                 div()
                     .id(ElementId::Name(format!("tf-{id}").into()))
                     .role(Role::TextInput)
-                    .aria_label(self.label.clone())
+                    .aria_label(label.clone())
                     // (a secret is not read out)
                     .aria_value(SharedString::from(if self.secret {
                         self.edit.masked()
@@ -436,7 +438,7 @@ impl Render for TextField {
                     // the label rests in the middle and moves to the top for what is entered
                     .when(labelled, |d| {
                         let id = ElementId::Name(format!("tf-label-{id}").into());
-                        d.child(field::label(id, self.label.clone(), look.label(&c), floating))
+                        d.child(field::label(id, label, look.label(&c), floating))
                     }),
             )
             .when_some(self.supporting.clone(), |d, s| {

@@ -13,8 +13,8 @@ use crate::{
     layout::{NavKind, SizeClass},
     lock::gate::{LockGate, Refused},
     pages::{
-        MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, logs::LogsPage, network::NetworkPage,
-        settings::SettingsPage, speed::SpeedPage, stats::StatsPage, theme::ThemePage,
+        MAX_CONTENT, canvas::CanvasPage, conns::ConnsPage, gallery::GalleryPage, home::HomePage, logs::LogsPage,
+        network::NetworkPage, settings::SettingsPage, speed::SpeedPage, stats::StatsPage, theme::ThemePage,
     },
     theme::{Theme, look, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation},
@@ -27,6 +27,7 @@ pub struct AppView {
     home: Entity<HomePage>,
     gallery: Entity<GalleryPage>,
     stats: Entity<StatsPage>,
+    conns: Entity<ConnsPage>,
     canvas: Entity<CanvasPage>,
     speed: Entity<SpeedPage>,
     /// the two network tests (the speed test is one)
@@ -111,8 +112,11 @@ impl AppView {
         let stats = cx.new(|_| StatsPage::new(core.clone()));
         cx.subscribe(&stats, |this, _, e: &crate::pages::settings::Tell, cx| this.core_event(&e.0, cx)).detach();
         let home = cx.new(|_| HomePage::new(core.clone()));
-        cx.subscribe(&home, |this, _, _: &crate::pages::home::OpenStats, cx| {
-            this.page = STATS_PAGE;
+        cx.subscribe(&home, |this, _, e: &crate::pages::home::Open, cx| {
+            this.page = match e {
+                crate::pages::home::Open::Stats => STATS_PAGE,
+                crate::pages::home::Open::Conns => CONNS_PAGE,
+            };
             cx.notify();
         })
         .detach();
@@ -124,6 +128,7 @@ impl AppView {
             logs,
             gallery: cx.new(GalleryPage::new),
             stats,
+            conns: cx.new(|cx| ConnsPage::new(core.clone(), cx)),
             canvas,
             speed,
             theme: cx.new(|_| ThemePage),
@@ -320,7 +325,12 @@ impl AppView {
             "stats" => {
                 self.home.update(cx, |p, cx| p.core_event(v, cx));
                 self.stats.update(cx, |p, cx| p.core_event(v, cx));
+                // (the open connections are asked for once a second, only while they are shown)
+                if self.page == CONNS_PAGE {
+                    self.conns.update(cx, |p, _| p.ask());
+                }
             }
+            "connections" => self.conns.update(cx, |p, cx| p.core_event(v, cx)),
             "usage_series" => self.stats.update(cx, |p, cx| p.core_event(v, cx)),
             // a card started, stopped or failed (the board does not come again for it)
             "card" => {
@@ -335,7 +345,7 @@ impl AppView {
                 let wires: Vec<_> =
                     v["links"].as_array().into_iter().flatten().filter_map(|l| Some(l.as_u64()? as usize)).collect();
                 if self.canvas.update(cx, |p, cx| p.show_way(wires, cx)) {
-                    self.page = 3;
+                    self.page = CANVAS_PAGE;
                     self.snack(tr("The connection's way is lit on the canvas"), false, 4.0, cx);
                 } else {
                     let why = s("error");
@@ -479,6 +489,7 @@ impl AppView {
             ("Home", "home"),
             ("Components", "tune"),
             ("Statistics", "monitoring"),
+            ("Connections", "swap_horiz"),
             ("Canvas", "account_tree"),
             ("Network", "speed"),
             ("Logs", "description"),
@@ -495,7 +506,8 @@ impl AppView {
             0 => self.home.clone().into(),
             1 => self.gallery.clone().into(),
             STATS_PAGE => self.stats.clone().into(),
-            3 => self.canvas.clone().into(),
+            CONNS_PAGE => self.conns.clone().into(),
+            CANVAS_PAGE => self.canvas.clone().into(),
             NETWORK_PAGE => self.network.clone().into(),
             LOGS_PAGE => self.logs.clone().into(),
             SETTINGS_PAGE => self.settings.clone().into(),
@@ -615,14 +627,19 @@ impl Render for AppView {
         let margin = class.margin();
 
         // (a bar holds five at most: the trial's own pages are left out of it, but for the one open, in the logs' place)
-        let bar = [0, 3, NETWORK_PAGE, SETTINGS_PAGE];
-        let fifth = if bar.contains(&self.page) { LOGS_PAGE } else { self.page };
+        let bar = [0, CANVAS_PAGE, NETWORK_PAGE, SETTINGS_PAGE];
+        // (the statistics and the connections are gone to from the home page: that stays the chosen one)
+        let place = match self.page {
+            STATS_PAGE | CONNS_PAGE if nav_kind == NavKind::Bar => 0,
+            p => p,
+        };
+        let fifth = if bar.contains(&place) { LOGS_PAGE } else { place };
         let (places, items): (Vec<usize>, Vec<NavItem>) = Self::items()
             .into_iter()
             .enumerate()
             .filter(|(i, _)| nav_kind != NavKind::Bar || bar.contains(i) || *i == fifth)
             .unzip();
-        let at = places.iter().position(|p| *p == self.page).unwrap_or(0);
+        let at = places.iter().position(|p| *p == place).unwrap_or(0);
 
         let nav = Navigation::new(nav_kind, items, at).on_select(cx.listener(move |this, i: &usize, _, cx| {
             this.page = places[*i];
@@ -635,8 +652,8 @@ impl Render for AppView {
             SpringAnimation::new(motion::EFFECTS_DEFAULT).to(AnimationPhase(1.0)).from(AnimationPhase(0.0)),
             |d, p| d.opacity(p.0.clamp(0.0, 1.0)),
         );
-        // the canvas fills the space (it pans itself), and the settings and the logs (what is above their lists stays put); the other pages scroll in a centred column
-        let full = matches!(self.page, 3 | LOGS_PAGE | SETTINGS_PAGE);
+        // the canvas fills the space (it pans itself), and the settings, the logs and the connections (what is above their lists stays put); the other pages scroll in a centred column
+        let full = matches!(self.page, CONNS_PAGE | CANVAS_PAGE | LOGS_PAGE | SETTINGS_PAGE);
         let content = div()
             .id("content")
             .role(Role::Main)
@@ -697,6 +714,7 @@ impl Render for AppView {
                 match this.page {
                     SETTINGS_PAGE => this.settings.update(cx, |p, cx| p.search(window, cx)),
                     LOGS_PAGE => this.logs.update(cx, |p, cx| p.search(window, cx)),
+                    CONNS_PAGE => this.conns.update(cx, |p, cx| p.search(window, cx)),
                     _ => {}
                 }
             }))
@@ -860,9 +878,11 @@ enum EditorIn {
 
 /// the network tests' place in the navigation
 const STATS_PAGE: usize = 2;
-const NETWORK_PAGE: usize = 4;
-const LOGS_PAGE: usize = 5;
-const SETTINGS_PAGE: usize = 7;
+const CONNS_PAGE: usize = 3;
+const CANVAS_PAGE: usize = 4;
+const NETWORK_PAGE: usize = 5;
+const LOGS_PAGE: usize = 6;
+const SETTINGS_PAGE: usize = 8;
 
 /// the editor sheet's width on a window wide enough to keep the canvas beside it
 const SHEET_W: f32 = 400.0;

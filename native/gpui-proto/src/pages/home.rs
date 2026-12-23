@@ -23,9 +23,13 @@ pub struct HomePage {
     core: Option<Sender>,
 }
 
-/// The statistics were asked for (a narrow window has no place for them in its bar).
-pub struct OpenStats;
-impl EventEmitter<OpenStats> for HomePage {}
+/// A page to go to (a narrow window has no place for these in its bar).
+pub enum Open {
+    Stats,
+    Conns,
+}
+
+impl EventEmitter<Open> for HomePage {}
 
 impl HomePage {
     pub fn new(core: Option<Sender>) -> Self {
@@ -196,12 +200,22 @@ impl Render for HomePage {
             .child(self.hero(width < 520.0, cx))
             .child(
                 section(tr("Traffic"), cx).child(self.tiles(width, cx)).child(
-                    div().flex().child(
-                        Button::new("open-stats", tr("Statistics"))
-                            .icon("monitoring")
-                            .style(ButtonStyle::Text)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OpenStats))),
-                    ),
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(8.))
+                        .child(
+                            Button::new("open-stats", tr("Statistics"))
+                                .icon("monitoring")
+                                .style(ButtonStyle::Text)
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(Open::Stats))),
+                        )
+                        .child(
+                            Button::new("open-conns", tr("Connections"))
+                                .icon("swap_horiz")
+                                .style(ButtonStyle::Text)
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(Open::Conns))),
+                        ),
                 ),
             )
             .child(section(tr("Proxies"), cx).child(self.cards(cx)))

@@ -3,6 +3,7 @@
 
 pub mod canvas;
 pub mod conn;
+pub mod conns;
 pub mod gallery;
 pub mod home;
 pub mod logs;

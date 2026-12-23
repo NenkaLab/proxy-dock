@@ -3,12 +3,12 @@
 
 use gpui::{
     AnimationExt as _, AnimationPhase, AnyElement, App, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
+    Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::*, px,
 };
 
 use super::{
     Icon, StyledExt,
-    focus::{Axis, Roving},
+    focus::{self, Axis, Roving},
     focus_ring_inside, focus_shown, lerp_px,
     ripple::{self, Ripple, RippleExt},
 };
@@ -56,7 +56,11 @@ impl RenderOnce for Navigation {
         let n = self.items.len();
         // (Tab goes through them too: M3 allows both here)
         let ids: Vec<_> = (0..n).map(|i| SharedString::from(format!("nav-{i}"))).collect();
-        let roving = Roving::every(&ids, if kind == NavKind::Bar { Axis::Row } else { Axis::Column }, window, cx);
+        // (a rail higher than a low window is scrolled)
+        let scroll = focus::scroll("navigation", window, cx);
+        let axis = if kind == NavKind::Bar { Axis::Row } else { Axis::Column };
+        let roving = Roving::every(&ids, axis, window, cx).scroll((kind != NavKind::Bar).then(|| scroll.clone()));
+        let places: Vec<_> = (0..n).map(|i| roving.place(i)).collect();
         let stops: Vec<_> = (0..n).map(|i| roving.handle(i)).collect();
         let items = self.items.into_iter().enumerate().map(|(i, item)| {
             let sel = i == self.selected;
@@ -89,6 +93,12 @@ impl RenderOnce for Navigation {
                     NavKind::ExpandedRail => focus_shown(s, &c, behind, c.surface.opacity(0.0), fg),
                 });
             el = ripple::track(el, pressed);
+            if kind != NavKind::Bar {
+                let place = places[i].clone();
+                el = el.relative().flex_none().child(
+                    canvas(move |b, _, _| place.set(b), |_, _, _, _| {}).absolute().top_0().left_0().size_full(),
+                );
+            }
             if let Some(f) = self.on_select.clone() {
                 el = el.on_click(move |_, w, cx| f(&i, w, cx));
             }
@@ -171,6 +181,8 @@ impl RenderOnce for Navigation {
                 .items_center()
                 .w(px(96.))
                 .h_full()
+                .overflow_y_scroll()
+                .track_scroll(&scroll)
                 .pt(px(8.))
                 .gap(px(4.))
                 .when_some(self.header, |d, h| d.child(div().pb(px(32.)).child(h)))
@@ -183,6 +195,8 @@ impl RenderOnce for Navigation {
                 .items_start()
                 .w(px(240.))
                 .h_full()
+                .overflow_y_scroll()
+                .track_scroll(&scroll)
                 .pt(px(8.))
                 .px(px(20.))
                 .when_some(self.header, |d, h| d.child(div().pl(px(8.)).pb(px(24.)).child(h)))

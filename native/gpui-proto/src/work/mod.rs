@@ -2,6 +2,7 @@
 //! back to an entity on the main thread; nothing here touches GPUI views directly.
 
 pub mod conn;
+pub mod conns;
 pub mod home;
 pub mod hotkeys;
 pub mod logs;

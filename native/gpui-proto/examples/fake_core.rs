@@ -412,6 +412,43 @@ fn stat_history(g: &Graph) -> Value {
     h
 }
 
+/// The open connections of the running cards (controller.rs `connections`), each open for a while and then replaced
+/// by a new one; those in `closed` are gone until then.
+fn connections(cards: &[Value], closed: &[String]) -> Value {
+    const SITES: [&str; 8] = [
+        "www.youtube.com:443",
+        "github.com:443",
+        "discord.com:443",
+        "api.steampowered.com:443",
+        "very-long-host-name-of-a-content-delivery-network.example-cdn.com:443",
+        "1.1.1.1:53",
+        "naver.com:443",
+        "10.0.0.12:3389",
+    ];
+    const PROGRAMS: [&str; 4] = ["chrome.exe", "Discord.exe", "steam.exe", ""];
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let running: Vec<&Value> = cards.iter().filter(|c| c["state"] == "running").collect();
+    let mut list = vec![];
+    for i in 0..if running.is_empty() { 0 } else { 60u64 } {
+        let life = 25 + i * 17;
+        let (start, card) = (now - now % life, running[i as usize % running.len()]);
+        let id = format!("{i}-{start}");
+        if closed.contains(&id) {
+            continue;
+        }
+        let (site, program) = (SITES[i as usize % SITES.len()], PROGRAMS[i as usize % PROGRAMS.len()]);
+        let busy = if i % 3 == 0 { 1.0 + ((now + i) as f64 / 3.0).sin() } else { 0.0 };
+        let secs = (now - start) as f64;
+        let process = if program.is_empty() { String::new() } else { format!("C:\\Program Files\\{program}") };
+        list.push(json!({"card": card["id"], "card_name": card["name"], "id": id, "target": site,
+            "udp": site.ends_with(":53"), "who": format!("127.0.0.1:{}", 50_000 + i), "process": process,
+            "exit_name": if i % 2 == 0 { "도쿄" } else { "직접 연결" }, "rule": if i % 5 == 0 { "domain" } else { "final" },
+            "start": start, "up": secs * 900.0, "down": secs * 24_000.0, "rate_up": busy * 2e3, "rate_down": busy * 3e5}));
+    }
+    list.sort_by_key(|c| std::cmp::Reverse(c["start"].as_u64()));
+    json!({"ev": "connections", "list": list})
+}
+
 /// The traffic over a longer time (controller.rs `usage_series`), busier by day.
 fn usage_series(g: &Graph, v: &Value) -> Value {
     let (n, secs) = match v["range"].as_str() {
@@ -1062,6 +1099,8 @@ fn serve_window(
     let (mut undo, mut redo): (Vec<Graph>, Vec<Graph>) = (vec![], vec![]);
     let running = Arc::new(Mutex::new(vec!["mixed".to_string()]));
     // the open editor's block: (its id, its kind, the block as opened, the draft)
+    // the connections closed by the window (their ids)
+    let mut closed: Vec<String> = Vec::new();
     let mut draft: Option<(String, String, Value, Value)> = None;
     // the speed test's choices (the settings' speed_*) and whether a run is going
     let mut glob = Graph::new();
@@ -1284,6 +1323,14 @@ fn serve_window(
             send(
                 json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error), "stat_meta": stat_meta(&g)}),
             );
+            continue;
+        }
+        if cmd == "close_connections" {
+            closed.extend(v["items"].as_array().into_iter().flatten().filter_map(|i| i[1].as_str()).map(String::from));
+            continue;
+        }
+        if cmd == "connections" {
+            send(connections(&cards(&graph.lock().unwrap(), &running.lock().unwrap(), card_error), &closed));
             continue;
         }
         if cmd == "usage_series" {
