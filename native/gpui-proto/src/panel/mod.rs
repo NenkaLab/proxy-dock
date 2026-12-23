@@ -507,6 +507,8 @@ pub fn open(cx: &mut App) {
             appears_transparent: true,
             traffic_light_position: None,
         }),
+        window_decorations: Some(gpui::WindowDecorations::Client),
+        app_id: Some("proxydock".into()),
         kind: WindowKind::PopUp,
         is_resizable: false,
         is_minimizable: false,

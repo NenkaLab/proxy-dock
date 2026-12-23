@@ -2258,5 +2258,8 @@
  "Until (HH:MM)": "结束 (HH:MM)",
  "None is active": "没有正在运行的例程",
  "Action": "动作",
- "Empty: any Wi-Fi": "留空：任何 Wi-Fi"
+ "Empty: any Wi-Fi": "留空：任何 Wi-Fi",
+ "Minimize": "最小化",
+ "Maximize": "最大化",
+ "Restore size": "还原大小"
 }

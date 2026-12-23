@@ -2420,5 +2420,8 @@
  "Until (HH:MM)": "Hasta (HH:MM)",
  "None is active": "Ninguna está activa",
  "Action": "Acción",
- "Empty: any Wi-Fi": "Vacío: cualquier Wi-Fi"
+ "Empty: any Wi-Fi": "Vacío: cualquier Wi-Fi",
+ "Minimize": "Minimizar",
+ "Maximize": "Maximizar",
+ "Restore size": "Restaurar tamaño"
 }

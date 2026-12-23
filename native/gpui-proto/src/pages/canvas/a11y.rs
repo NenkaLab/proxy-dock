@@ -247,9 +247,9 @@ mod tests {
             ("pagedown", "HTTP"),
             ("pageup", "혼합 프록시"),
             ("pageup", "혼합 프록시"),
-            ("ctrl-right", "IF 규칙"),
-            ("ctrl-left", "혼합 프록시"),
-            ("ctrl-down", "HTTP"),
+            ("secondary-right", "IF 규칙"),
+            ("secondary-left", "혼합 프록시"),
+            ("secondary-down", "HTTP"),
         ] {
             cx.simulate_keystrokes(keys);
             assert_eq!(on(&page, cx).as_deref(), Some(title), "{keys}");

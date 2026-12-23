@@ -34,6 +34,7 @@ pub mod switch;
 pub mod tabs;
 pub mod text_area;
 pub mod text_field;
+pub mod title;
 pub mod tooltip;
 
 use gpui::{BoxShadow, Hsla, Pixels, StyleRefinement, Styled, point, px};
@@ -59,6 +60,10 @@ pub use switch::Switch;
 pub use tabs::Tabs;
 pub use text_area::TextArea;
 pub use text_field::TextField;
+
+/// The keys that go a word on in a text: Option on macOS, Ctrl elsewhere.
+pub const WORD_LEFT: &str = if cfg!(target_os = "macos") { "alt-left" } else { "ctrl-left" };
+pub const WORD_RIGHT: &str = if cfg!(target_os = "macos") { "alt-right" } else { "ctrl-right" };
 
 /// Click handler type the components take.
 pub type ClickHandler = Box<dyn Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static>;

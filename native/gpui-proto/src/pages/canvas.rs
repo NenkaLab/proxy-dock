@@ -59,14 +59,14 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("delete", Delete, c),
         KeyBinding::new("backspace", Delete, c),
-        KeyBinding::new("ctrl-z", Undo, c),
-        KeyBinding::new("ctrl-y", Redo, c),
-        KeyBinding::new("ctrl-shift-z", Redo, c),
-        KeyBinding::new("ctrl-a", SelectAll, c),
-        KeyBinding::new("ctrl-d", Duplicate, c),
-        KeyBinding::new("ctrl-0", Fit, c),
-        KeyBinding::new("ctrl-=", ZoomIn, c),
-        KeyBinding::new("ctrl--", ZoomOut, c),
+        KeyBinding::new(secondary!("z"), Undo, c),
+        KeyBinding::new(secondary!("y"), Redo, c),
+        KeyBinding::new(secondary!("shift-z"), Redo, c),
+        KeyBinding::new(secondary!("a"), SelectAll, c),
+        KeyBinding::new(secondary!("d"), Duplicate, c),
+        KeyBinding::new(secondary!("0"), Fit, c),
+        KeyBinding::new(secondary!("="), ZoomIn, c),
+        KeyBinding::new(secondary!("-"), ZoomOut, c),
         KeyBinding::new("escape", Cancel, c),
         KeyBinding::new("left", NudgeLeft, c),
         KeyBinding::new("right", NudgeRight, c),
@@ -74,10 +74,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("down", NudgeDown, c),
         KeyBinding::new("pagedown", NextBlock, c),
         KeyBinding::new("pageup", PrevBlock, c),
-        KeyBinding::new("ctrl-left", GoLeft, c),
-        KeyBinding::new("ctrl-right", GoRight, c),
-        KeyBinding::new("ctrl-up", GoUp, c),
-        KeyBinding::new("ctrl-down", GoDown, c),
+        KeyBinding::new(secondary!("left"), GoLeft, c),
+        KeyBinding::new(secondary!("right"), GoRight, c),
+        KeyBinding::new(secondary!("up"), GoUp, c),
+        KeyBinding::new(secondary!("down"), GoDown, c),
         KeyBinding::new("enter", OpenBlock, c),
         KeyBinding::new("shift-f10", BlockMenu, c),
         KeyBinding::new("menu", BlockMenu, c),
@@ -944,7 +944,7 @@ fn act(page: WeakEntity<CanvasPage>, f: impl Fn(&mut CanvasPage) -> bool + 'stat
 }
 
 fn mods(m: &Modifiers) -> Mods {
-    Mods { shift: m.shift, ctrl: m.control }
+    Mods { shift: m.shift, ctrl: if cfg!(target_os = "macos") { m.platform } else { m.control } }
 }
 
 /// How a block is coloured. Its surface and text: the theme's, or with a fill colour of its own (the core's

@@ -2447,5 +2447,8 @@
  "Until (HH:MM)": "끝 (HH:MM)",
  "None is active": "실행 중인 루틴 없음",
  "Action": "동작",
- "Empty: any Wi-Fi": "비우면 아무 Wi-Fi"
+ "Empty: any Wi-Fi": "비우면 아무 Wi-Fi",
+ "Minimize": "최소화",
+ "Maximize": "최대화",
+ "Restore size": "이전 크기로"
 }

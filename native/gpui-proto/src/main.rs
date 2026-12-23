@@ -4,6 +4,20 @@
 // the design tokens and component options are a full set; the trial pages do not use all of them yet
 #![allow(dead_code)]
 
+/// The keys of a shortcut with the system's own modifier: Cmd on macOS, Ctrl elsewhere.
+#[cfg(target_os = "macos")]
+macro_rules! secondary {
+    ($key:literal) => {
+        concat!("cmd-", $key)
+    };
+}
+#[cfg(not(target_os = "macos"))]
+macro_rules! secondary {
+    ($key:literal) => {
+        concat!("ctrl-", $key)
+    };
+}
+
 mod app_view;
 mod assets;
 mod canvas;
@@ -24,7 +38,8 @@ mod win;
 mod work;
 
 use gpui::{
-    App, AppContext, Bounds, KeyBinding, TaskExt as _, TitlebarOptions, WindowBounds, WindowOptions, actions, px, size,
+    App, AppContext, Bounds, KeyBinding, TaskExt as _, TitlebarOptions, WindowBounds, WindowOptions, actions, point,
+    px, size,
 };
 use gpui_platform::application;
 
@@ -39,8 +54,8 @@ fn main() {
         cx.bind_keys([
             KeyBinding::new("tab", FocusNext, None),
             KeyBinding::new("shift-tab", FocusPrev, None),
-            KeyBinding::new("ctrl-f", Find, None),
-            KeyBinding::new("ctrl-q", Quit, None),
+            KeyBinding::new(secondary!("f"), Find, None),
+            KeyBinding::new(secondary!("q"), Quit, None),
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         ui::text_field::bind_keys(cx);
@@ -68,9 +83,13 @@ fn main() {
             titlebar: Some(TitlebarOptions {
                 title: Some("ProxyDock GPUI".into()),
                 appears_transparent: true,
-                traffic_light_position: None,
+                // (macOS: its buttons in the middle of our bar's height)
+                traffic_light_position: Some(point(px(18.), px(17.))),
             }),
             window_min_size: Some(size(px(360.), px(480.))),
+            // (Linux: the bar and the edges are ours, `ui::title`)
+            window_decorations: Some(gpui::WindowDecorations::Client),
+            app_id: Some("proxydock".into()),
             ..Default::default()
         };
         cx.open_window(options, move |window, cx| {

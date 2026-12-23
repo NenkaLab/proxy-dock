@@ -132,7 +132,8 @@ impl SettingsPage {
         if std::mem::replace(&mut self.fonts_asked, true) {
             return;
         }
-        let found = cx.background_spawn(async { system::fonts() });
+        let text = cx.text_system().clone();
+        let found = cx.background_spawn(async move { system::fonts(&text) });
         cx.spawn(async move |this, cx| {
             let fonts = found.await;
             let _ = this.update(cx, |this, cx| {

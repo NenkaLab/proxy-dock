@@ -49,7 +49,7 @@ pub struct Fonts {
 }
 
 #[cfg(windows)]
-pub fn fonts() -> Fonts {
+pub fn fonts(_: &gpui::TextSystem) -> Fonts {
     use windows_sys::Win32::Graphics::Gdi::{
         DEFAULT_CHARSET, EnumFontFamiliesExW, GetDC, LOGFONTW, ReleaseDC, TEXTMETRICW,
     };
@@ -80,6 +80,15 @@ pub fn fonts() -> Fonts {
 }
 
 #[cfg(not(windows))]
-pub fn fonts() -> Fonts {
-    Fonts::default()
+pub fn fonts(text: &gpui::TextSystem) -> Fonts {
+    // (a leading dot: the system's own, not to be asked for by name)
+    let mut all: Vec<String> = text.all_font_names().into_iter().filter(|n| !n.starts_with('.')).collect();
+    all.sort_by_key(|n| n.to_lowercase());
+    let one_width = |name: &&String| {
+        let id = text.resolve_font(&gpui::font(name.to_string()));
+        let wide = |c| text.advance(id, gpui::px(100.), c).map(|s| f32::from(s.width));
+        matches!((wide('i'), wide('M')), (Ok(i), Ok(m)) if i > 0.0 && (i - m).abs() < 0.5)
+    };
+    let mono = all.iter().filter(one_width).cloned().collect();
+    Fonts { all, mono }
 }

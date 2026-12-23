@@ -2414,5 +2414,8 @@
  "Until (HH:MM)": "結束 (HH:MM)",
  "None is active": "沒有執行中的例行程序",
  "Action": "動作",
- "Empty: any Wi-Fi": "留空：任何 Wi-Fi"
+ "Empty: any Wi-Fi": "留空：任何 Wi-Fi",
+ "Minimize": "最小化",
+ "Maximize": "最大化",
+ "Restore size": "還原大小"
 }

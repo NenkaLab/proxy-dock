@@ -3,7 +3,7 @@
 
 use gpui::{
     AnimationExt as _, AnimationPhase, AnyView, AppContext, Context, Entity, FocusHandle, IntoElement, ParentElement,
-    Render, Role, SharedString, SpringAnimation, Styled, Window, WindowControlArea, div, prelude::*, px,
+    Render, Role, SharedString, SpringAnimation, Styled, Window, div, prelude::*, px,
 };
 
 use proxydock_core::i18n::tr;
@@ -18,7 +18,7 @@ use crate::{
         stats::StatsPage, theme::ThemePage,
     },
     theme::{Theme, look, motion, typescale},
-    ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation},
+    ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation, title},
     win::WindowLook,
     work::metrics,
 };
@@ -569,29 +569,9 @@ impl AppView {
         }
     }
 
-    fn title_bar(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
+    fn title_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let width = f32::from(window.viewport_size().width);
-        let maximized = window.is_maximized();
-        let caption = |id: &'static str, area: WindowControlArea, glyph: gpui::AnyElement, close: bool| {
-            let hover = if close { gpui::Hsla::from(gpui::rgb(0xc42b1c)) } else { c.on_surface.opacity(0.08) };
-            div()
-                .id(id)
-                .debug_selector(|| id.into())
-                // (the name gives way, not the buttons)
-                .flex_none()
-                .w(px(46.))
-                .h_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .window_control_area(area)
-                .hover(move |s| s.bg(hover))
-                .child(glyph)
-        };
-        let line = |w: f32, h: f32| div().w(px(w)).h(px(h)).bg(c.on_surface);
-        let max_glyph =
-            div().size(px(10.)).border_1().border_color(c.on_surface).when(maximized, |d| d.rounded(px(2.)));
         div()
             .id("titlebar")
             .flex()
@@ -601,16 +581,14 @@ impl AppView {
             .w_full()
             .bg(c.surface)
             .child(
-                div()
-                    .id("drag")
+                title::drag(div().id("drag"), window, cx)
                     .flex()
                     .flex_1()
                     .min_w_0()
                     .h_full()
                     .items_center()
                     .gap(px(12.))
-                    .pl(px(16.))
-                    .window_control_area(WindowControlArea::Drag)
+                    .pl(title::start(window))
                     .child(Icon::new("shield").size(px(20.)).color(c.primary))
                     // (in the narrowest windows the buttons leave no room for a name)
                     .when(width >= 420., |d| {
@@ -647,16 +625,7 @@ impl AppView {
                         .on_click(move |_, _, cx| lock.update(cx, |l, _| l.lock_now())),
                 )
             })
-            .when(cfg!(windows), |d| {
-                d.child(caption("min", WindowControlArea::Min, line(10., 1.).into_any_element(), false))
-                    .child(caption("max", WindowControlArea::Max, max_glyph.into_any_element(), false))
-                    .child(caption(
-                        "close",
-                        WindowControlArea::Close,
-                        Icon::new("close").size(px(18.)).color(c.on_surface).into_any_element(),
-                        true,
-                    ))
-            })
+            .children(title::captions(window, &c))
     }
 }
 
@@ -837,6 +806,7 @@ impl Render for AppView {
                         .child(dialog),
                 )
             })
+            .children(title::edges(window, &c))
     }
 }
 

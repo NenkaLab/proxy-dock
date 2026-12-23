@@ -36,7 +36,13 @@ fn main() {
     // --exe <path>: another panel program (the Slint one, proxydock-ui.exe, to compare)
     let exe = match args.iter().position(|a| a == "--exe").and_then(|i| args.get(i + 1)) {
         Some(p) => std::path::PathBuf::from(p),
-        None => std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().join("proxydock-gpui-proto.exe"),
+        None => std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join(format!("proxydock-gpui-proto{}", std::env::consts::EXE_SUFFIX)),
     };
     let mut cmd = std::process::Command::new(&exe);
     cmd.env("PROXYDOCK_IPC", format!("{port} {token}"));

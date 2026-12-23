@@ -478,9 +478,9 @@ mod tests {
         cx.run_until_parked();
         assert!(cx.debug_bounds("log-latest").is_none());
         cx.simulate_mouse_down(at, MouseButton::Left, none);
-        cx.simulate_keystrokes("ctrl-a");
+        cx.simulate_keystrokes("secondary-a");
         assert_eq!(chosen(cx).len(), 200);
-        cx.simulate_keystrokes("ctrl-c");
+        cx.simulate_keystrokes("secondary-c");
         assert_eq!(cx.read_from_clipboard().unwrap().text().unwrap().lines().count(), 200);
         cx.simulate_keystrokes("escape");
         assert!(chosen(cx).is_empty());

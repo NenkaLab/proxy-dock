@@ -2387,5 +2387,8 @@
  "Until (HH:MM)": "À (HH:MM)",
  "None is active": "Aucune n'est active",
  "Action": "Action",
- "Empty: any Wi-Fi": "Vide : n'importe quel Wi-Fi"
+ "Empty: any Wi-Fi": "Vide : n'importe quel Wi-Fi",
+ "Minimize": "Réduire",
+ "Maximize": "Agrandir",
+ "Restore size": "Rétablir la taille"
 }

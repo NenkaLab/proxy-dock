@@ -2387,5 +2387,8 @@
  "Until (HH:MM)": "終了 (HH:MM)",
  "None is active": "実行中のルーチンはありません",
  "Action": "動作",
- "Empty: any Wi-Fi": "空欄: どの Wi-Fi でも"
+ "Empty: any Wi-Fi": "空欄: どの Wi-Fi でも",
+ "Minimize": "最小化",
+ "Maximize": "最大化",
+ "Restore size": "元のサイズに戻す"
 }

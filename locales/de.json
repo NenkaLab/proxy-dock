@@ -2570,5 +2570,8 @@
  "Until (HH:MM)": "Bis (HH:MM)",
  "None is active": "Keine ist aktiv",
  "Action": "Aktion",
- "Empty: any Wi-Fi": "Leer: jedes WLAN"
+ "Empty: any Wi-Fi": "Leer: jedes WLAN",
+ "Minimize": "Minimieren",
+ "Maximize": "Maximieren",
+ "Restore size": "Größe wiederherstellen"
 }
