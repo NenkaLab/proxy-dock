@@ -365,7 +365,7 @@ impl EditorSheet {
                             .disabled(f.busy || not_here)
                             .on_click(cx.listener(move |this, _, window, cx| this.press(&key, window, cx))),
                     )
-                    .when(not_here, |d| d.child(said("이 창에서는 아직 안 됩니다", None, 0., &c)))
+                    .when(not_here, |d| d.child(said(&tr("Not available in this window yet"), None, 0., &c)))
                     .when(!f.desc.is_empty(), |d| d.child(said(&f.desc, f.tone, 0., &c)))
                     .into_any_element()
             }

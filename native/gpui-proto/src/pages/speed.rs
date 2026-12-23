@@ -829,7 +829,7 @@ impl Render for SpeedPage {
             .flex()
             .flex_col()
             .gap(px(24.))
-            .child(page_title("속도 측정", cx))
+            .child(page_title(tr("Speed test"), cx))
             .child(self.controls(wide, cx))
             .child(self.figure(&c))
             .child(
@@ -855,7 +855,7 @@ impl Render for SpeedPage {
                     ),
                 )
             })
-            .when(!self.test.history.is_empty(), |d| d.child(section("이번 세션", cx).child(self.history(&c))))
+            .when(!self.test.history.is_empty(), |d| d.child(section(tr("This session"), cx).child(self.history(&c))))
             .children(self.add_dialog(window, cx))
             .when_some(self.menu.as_ref(), |d, (menu, at, _)| {
                 d.child(

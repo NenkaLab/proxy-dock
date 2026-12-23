@@ -399,7 +399,7 @@ impl SettingsPage {
             for (i, field) in e.boxes.iter().enumerate() {
                 let wrong = e.wrong.as_ref().filter(|(at, _)| *at == i).map(|(_, text)| text.clone());
                 let bad = wrong.is_some();
-                let help = wrong.unwrap_or_else(|| format!("예: {}", examples[i]));
+                let help = wrong.unwrap_or_else(|| tr("e.g. {value}").replace("{value}", examples[i]));
                 field.update(cx, |f, _| f.set_supporting(Some(help.into()), bad));
                 out = out.child(field.clone());
             }
@@ -426,7 +426,7 @@ impl SettingsPage {
             .disabled(!still)
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.vms.asked = Some(name.clone());
-                let text = format!("VM \"{label}\" 항목을 삭제할까요? 이 VM을 고른 블록은 다른 네트워크 인터페이스를 골라야 다시 쓸 수 있습니다.");
+                let text = tr("Delete the VM \"{name}\"? Blocks that use it need another network interface before they work again.").replace("{name}", &label);
                 let command = json!({"cmd": "bypass_remove", "name": name});
                 this.ask(text, tr("Remove"), command, window.focused(cx), cx);
             }));

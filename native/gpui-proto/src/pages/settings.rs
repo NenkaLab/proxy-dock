@@ -483,7 +483,7 @@ impl Render for SettingsPage {
                 div()
                     .type_style(typescale::BODY_LARGE)
                     .text_color(c.on_surface_variant)
-                    .child("ProxyDock에 연결되면 설정이 여기에 보입니다")
+                    .child(tr("The settings show here once ProxyDock is connected"))
                     .into_any_element(),
             ]);
         }

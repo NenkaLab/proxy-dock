@@ -110,7 +110,7 @@ impl Settings {
 pub fn told(found: usize) -> String {
     match found {
         0 => tr("No setting matches"),
-        n => format!("결과 {n}개, 아래 화살표로 고르기"),
+        n => tr("{n} results, Down arrow to choose").replace("{n}", &n.to_string()),
     }
 }
 

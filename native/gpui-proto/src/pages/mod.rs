@@ -46,14 +46,15 @@ pub fn page_title(text: impl Into<SharedString>, cx: &App) -> impl IntoElement {
 }
 
 /// A titled section: returns the column to put its content in.
-pub fn section(title: &'static str, cx: &App) -> Div {
+pub fn section(title: impl Into<SharedString>, cx: &App) -> Div {
+    let title = title.into();
     let c = Theme::colors(cx);
     div().flex().flex_col().gap(px(12.)).child(
         div()
             .id(SharedString::from(format!("section-{title}")))
             .role(Role::Heading)
             .aria_level(2)
-            .aria_label(title)
+            .aria_label(title.clone())
             .type_style(typescale::TITLE_MEDIUM.emphasized())
             .text_color(c.on_surface_variant)
             .child(title),
@@ -71,6 +72,9 @@ pub fn group(title: impl Into<SharedString>, end: Option<gpui::AnyElement>, cx: 
             .child(
                 div()
                     .id(SharedString::from(format!("group-{title}")))
+                    .debug_selector(|| "group-title".into())
+                    // (a long title goes on in the next line instead of over what is beside the group)
+                    .min_w_0()
                     .role(Role::Heading)
                     .aria_level(2)
                     .aria_label(title.clone())
@@ -80,4 +84,32 @@ pub fn group(title: impl Into<SharedString>, end: Option<gpui::AnyElement>, cx: 
             )
             .children(end),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Context, Render, TestAppContext, Window};
+
+    use super::*;
+
+    struct Narrow;
+    impl Render for Narrow {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let title = "Proxy-Standardwerte (gelten für Einträge, die in einem Proxy auf 'Global verwenden' stehen)";
+            div().w(px(200.)).child(group(title, None, cx))
+        }
+    }
+
+    #[gpui::test]
+    fn a_long_group_title_stays_in_its_column(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+        });
+        let (_, cx) = cx.add_window_view(|_, _| Narrow);
+        cx.run_until_parked();
+        let title = cx.debug_bounds("group-title").unwrap();
+        assert!(title.size.width <= px(200.), "{title:?}");
+        assert!(title.size.height > px(30.), "more than one line: {title:?}");
+    }
 }

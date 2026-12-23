@@ -16,6 +16,8 @@ mod panel;
 mod progress_geom;
 mod ripple_geom;
 mod text_edit;
+#[cfg(test)]
+mod texts;
 mod theme;
 mod ui;
 mod win;

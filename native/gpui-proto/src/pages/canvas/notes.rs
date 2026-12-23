@@ -182,7 +182,7 @@ impl CanvasPage {
                 div()
                     .id(close_id)
                     .role(Role::Button)
-                    .aria_label(tr("Delete note"))
+                    .aria_label(tr("Delete the note"))
                     .focusable()
                     .tab_stop(true)
                     .focus_visible(move |s| focus_shown_inside(s, &roles, on.opacity(0.0), on))

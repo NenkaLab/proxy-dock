@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use gpui::{Context, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, prelude::*, px};
 
+use proxydock_core::i18n::tr;
+
 use super::{page_title, section};
 use crate::{
     layout::{card_width, columns},
@@ -73,7 +75,7 @@ impl Render for HomePage {
             .when(!compact, |d| d.items_center())
             .gap(px(24.))
             .child(
-                Button::new("connect", if on { "연결됨" } else { "연결" })
+                Button::new("connect", tr(if on { "Proxy on" } else { "Proxy off" }))
                     .icon("power_settings_new")
                     .size(if compact { ButtonSize::Large } else { ButtonSize::ExtraLarge })
                     .selected(on)
@@ -92,20 +94,20 @@ impl Render for HomePage {
                         div()
                             .type_style(typescale::HEADLINE_MEDIUM.emphasized())
                             .text_color(if on { c.on_primary_container } else { c.on_surface })
-                            .child(if on { "프록시 켜짐" } else { "프록시 꺼짐" }),
+                            .child(tr(if on { "Proxy on" } else { "Proxy off" })),
                     )
                     .child(div().type_style(typescale::BODY_LARGE).text_color(c.on_surface_variant).child(if on {
-                        "시스템 프록시 127.0.0.1:7890 · 규칙 32개"
+                        format!("127.0.0.1:7890 · {} (demo)", tr("{count} rules").replace("{count}", "32"))
                     } else {
-                        "큰 버튼을 누르면 켜집니다 (시험용: 실제 연결 없음)"
+                        format!("127.0.0.1:7890 · {} (demo)", tr("Stopped"))
                     })),
             );
 
         let tiles = [
-            ("speed", "다운로드", if on { "48.2 Mbps" } else { "—" }),
-            ("swap_vert", "업로드", if on { "11.7 Mbps" } else { "—" }),
-            ("devices", "연결", if on { "17" } else { "0" }),
-            ("memory", "엔진 메모리", if on { "38 MB" } else { "—" }),
+            ("speed", "Download", if on { "48.2 Mbps" } else { "—" }),
+            ("swap_vert", "Upload", if on { "11.7 Mbps" } else { "—" }),
+            ("devices", "Connections", if on { "17" } else { "0" }),
+            ("memory", "Memory", if on { "38 MB" } else { "—" }),
         ];
         let gap = 16.0;
         let cols = columns(width, 200.0, gap, 4);
@@ -127,7 +129,7 @@ impl Render for HomePage {
                         .justify_center()
                         .child(Icon::new(icon).color(c.on_secondary_container)),
                 )
-                .child(div().type_style(typescale::LABEL_LARGE).text_color(c.on_surface_variant).child(label))
+                .child(div().type_style(typescale::LABEL_LARGE).text_color(c.on_surface_variant).child(tr(label)))
                 .child(div().type_style(typescale::HEADLINE_SMALL.emphasized()).text_color(c.on_surface).child(value))
         }));
 
@@ -144,23 +146,25 @@ impl Render for HomePage {
                     .px(px(16.))
                     .pt(px(16.))
                     .pb(px(8.))
-                    .child(div().type_style(typescale::TITLE_MEDIUM).text_color(c.on_surface).child("연결 확인"))
                     .child(
-                        IconButton::new("probe-refresh", "sync", "다시 확인")
+                        div().type_style(typescale::TITLE_MEDIUM).text_color(c.on_surface).child(tr("Connection test")),
+                    )
+                    .child(
+                        IconButton::new("probe-refresh", "sync", tr("Test again"))
                             .style(IconButtonStyle::Tonal)
                             .on_click(cx.listener(|this, _, _, cx| this.run_probes(cx))),
                     ),
             )
             .child(div().px(px(16.)).pb(px(8.)).child(LinearProgress::new(
                 "probe-progress",
-                "연결 확인 진행",
+                tr("Connection test"),
                 done as f32 / TARGETS.len() as f32,
             )))
             .child(div().p(px(8.)).child(list(
                 c.surface_container,
                 TARGETS.iter().zip(&self.results).enumerate().map(|(i, (t, r))| {
                     let (text, color, icon) = match r {
-                        ProbeResult::Pending => ("확인 중…".to_string(), c.on_surface_variant, "sync"),
+                        ProbeResult::Pending => (tr("Checking…"), c.on_surface_variant, "sync"),
                         ProbeResult::Ok(d) => (format!("{} ms", d.as_millis()), c.primary, "check"),
                         ProbeResult::Failed(e) => (e.clone(), c.error, "warning"),
                     };
@@ -184,13 +188,13 @@ impl Render for HomePage {
             .flex()
             .flex_col()
             .gap(space::XL)
-            .child(page_title("홈", cx))
+            .child(page_title(tr("Home"), cx))
             .child(hero)
-            .child(section("지금 상태", cx).child(grid))
+            .child(section(tr("Live"), cx).child(grid))
             .child(probes)
             .child(
                 div().flex().gap(px(8.)).flex_wrap().child(
-                    Button::new("probe-again", "모두 다시 확인")
+                    Button::new("probe-again", tr("Test again"))
                         .icon("network_check")
                         .style(ButtonStyle::Tonal)
                         .on_click(cx.listener(|this, _, _, cx| this.run_probes(cx))),

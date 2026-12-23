@@ -324,7 +324,7 @@ impl CanvasPage {
             // (the core sends it; until it has, nothing is read)
             return;
         }
-        self.note = Some("설정을 읽는 중…".into());
+        self.note = Some(tr("Reading the settings…"));
         let job = cx.background_spawn(async { canvas::real::load() });
         cx.spawn(async move |this, cx| {
             let result = job.await;
@@ -460,14 +460,17 @@ impl CanvasPage {
                     // a pass-through: its lanes (one kind of lane, or inputs and outputs apart when routed)
                     let lanes = match self.board.node(id) {
                         Some(n) if n.inner && n.routed => vec![
-                            MenuEntry::item("입력 레인 추가", act(page.clone(), move |p| p.board.add_lane(id, false)))
+                            MenuEntry::item(tr("Add a lane"), act(page.clone(), move |p| p.board.add_lane(id, false)))
                                 .icon("login"),
-                            MenuEntry::item("출력 레인 추가", act(page.clone(), move |p| p.board.add_lane(id, true)))
-                                .icon("logout"),
+                            MenuEntry::item(
+                                tr("Add an output lane"),
+                                act(page.clone(), move |p| p.board.add_lane(id, true)),
+                            )
+                            .icon("logout"),
                             MenuEntry::Separator,
                         ],
                         Some(n) if n.inner => vec![
-                            MenuEntry::item("레인 추가", act(page.clone(), move |p| p.board.add_lane(id, false)))
+                            MenuEntry::item(tr("Add a lane"), act(page.clone(), move |p| p.board.add_lane(id, false)))
                                 .icon("add"),
                             MenuEntry::Separator,
                         ],
@@ -476,14 +479,17 @@ impl CanvasPage {
                     lanes
                         .into_iter()
                         .chain([
-                            MenuEntry::item("복제", act(page.clone(), |p| p.board.duplicate_selected()))
+                            MenuEntry::item(tr("Duplicate"), act(page.clone(), |p| p.board.duplicate_selected()))
                                 .icon("content_copy")
                                 .shortcut("Ctrl+D"),
-                            MenuEntry::item("연결 모두 끊기", act(page.clone(), |p| p.board.disconnect_selected()))
-                                .icon("close")
-                                .disabled(!linked),
+                            MenuEntry::item(
+                                tr("Disconnect all links"),
+                                act(page.clone(), |p| p.board.disconnect_selected()),
+                            )
+                            .icon("close")
+                            .disabled(!linked),
                             MenuEntry::Separator,
-                            MenuEntry::item("삭제", act(page.clone(), |p| p.board.delete_selected()))
+                            MenuEntry::item(tr("Delete"), act(page.clone(), |p| p.board.delete_selected()))
                                 .icon("delete")
                                 .shortcut("Delete")
                                 .danger(),
@@ -495,7 +501,7 @@ impl CanvasPage {
                 self.board.selected.clear();
                 self.board.selected_links = [id].into();
                 vec![
-                    MenuEntry::item("연결 삭제", act(page.clone(), |p| p.board.delete_selected()))
+                    MenuEntry::item(tr("Delete the link"), act(page.clone(), |p| p.board.delete_selected()))
                         .icon("delete")
                         .shortcut("Delete")
                         .danger(),
@@ -504,7 +510,7 @@ impl CanvasPage {
             Hit::Empty | Hit::Group(_) => {
                 let add = |label: &str, icon: &'static str, kind: Kind| {
                     MenuEntry::item(
-                        label.to_string(),
+                        tr(label),
                         act(page.clone(), move |p| {
                             p.board.add_at(kind, w);
                             true
@@ -514,11 +520,11 @@ impl CanvasPage {
                 };
                 vec![
                     MenuEntry::submenu(
-                        "블록 추가",
+                        tr("Add a block"),
                         vec![
-                            add("카드 (들어오는 곳)", "login", Kind::Inbound),
-                            add("IF 규칙", "alt_route", Kind::Router),
-                            add("서버 (나가는 곳)", "dns", Kind::Outbound),
+                            add("Inbound", "login", Kind::Inbound),
+                            add("IF (one condition: then / else)", "alt_route", Kind::Router),
+                            add("Outbound", "dns", Kind::Outbound),
                         ],
                     )
                     .icon("add"),
@@ -534,7 +540,7 @@ impl CanvasPage {
                     .disabled(!self.on_core()),
                     MenuEntry::Separator,
                     MenuEntry::item(
-                        "모두 보기",
+                        tr("Fit"),
                         act(page.clone(), |p| {
                             p.fit();
                             true
@@ -543,7 +549,7 @@ impl CanvasPage {
                     .icon("unfold_more")
                     .shortcut("Ctrl+0"),
                     MenuEntry::item(
-                        "모두 선택",
+                        tr("Select all"),
                         act(page.clone(), |p| {
                             p.board.select_all();
                             true
@@ -552,11 +558,11 @@ impl CanvasPage {
                     .shortcut("Ctrl+A")
                     .disabled(self.board.nodes.is_empty()),
                     MenuEntry::Separator,
-                    MenuEntry::item("되돌리기", act(page.clone(), |p| p.undo()))
+                    MenuEntry::item(tr("Undo"), act(page.clone(), |p| p.undo()))
                         .icon("undo")
                         .shortcut("Ctrl+Z")
                         .disabled(!self.can_undo()),
-                    MenuEntry::item("다시 하기", act(page.clone(), |p| p.redo()))
+                    MenuEntry::item(tr("Redo"), act(page.clone(), |p| p.redo()))
                         .icon("redo")
                         .shortcut("Ctrl+Y")
                         .disabled(!self.can_redo()),
@@ -1476,7 +1482,7 @@ impl CanvasPage {
 
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let c = *Theme::colors(cx);
-        let b = |id: &'static str, icon: &'static str, label: &'static str| IconButton::new(id, icon, label);
+        let b = |id: &'static str, icon: &'static str, label: &'static str| IconButton::new(id, icon, tr(label));
         // M3 Expressive floating toolbar with its FAB beside it
         div().absolute().bottom(px(16.)).left_0().right_0().flex().justify_center().child(
             div()
@@ -1489,7 +1495,7 @@ impl CanvasPage {
                     div()
                         .id("canvas-tools")
                         .role(Role::Toolbar)
-                        .aria_label("캔버스 도구")
+                        .aria_label(tr("Canvas tools"))
                         .flex()
                         .items_center()
                         .gap(px(4.))
@@ -1498,11 +1504,11 @@ impl CanvasPage {
                         .rounded_full()
                         .bg(c.surface_container)
                         .shadow(elevation(&c, 3))
-                        .child(b("c-fit", "unfold_more", "모두 보기").on_click(cx.listener(|t, _, _, cx| {
+                        .child(b("c-fit", "unfold_more", "Fit").on_click(cx.listener(|t, _, _, cx| {
                             t.fit();
                             cx.notify();
                         })))
-                        .child(b("c-out", "remove", "축소").on_click(cx.listener(|t, _, _, cx| {
+                        .child(b("c-out", "remove", "Zoom out").on_click(cx.listener(|t, _, _, cx| {
                             t.zoom_by(1.0 / 1.25);
                             cx.notify();
                         })))
@@ -1515,25 +1521,25 @@ impl CanvasPage {
                                 .text_color(c.on_surface)
                                 .child(format!("{:.0}%", self.view.zoom * 100.0)),
                         )
-                        .child(b("c-in", "add", "확대").on_click(cx.listener(|t, _, _, cx| {
+                        .child(b("c-in", "add", "Zoom in").on_click(cx.listener(|t, _, _, cx| {
                             t.zoom_by(1.25);
                             cx.notify();
                         })))
                         .child(div().w(px(1.)).h(px(24.)).bg(c.outline_variant))
-                        .child(b("c-undo", "undo", "되돌리기").disabled(!self.can_undo()).on_click(cx.listener(
+                        .child(b("c-undo", "undo", "Undo").disabled(!self.can_undo()).on_click(cx.listener(
                             |t, _, _, cx| {
                                 t.undo();
                                 cx.notify();
                             },
                         )))
-                        .child(b("c-redo", "redo", "다시 하기").disabled(!self.can_redo()).on_click(cx.listener(
+                        .child(b("c-redo", "redo", "Redo").disabled(!self.can_redo()).on_click(cx.listener(
                             |t, _, _, cx| {
                                 t.redo();
                                 cx.notify();
                             },
                         )))
                         .child(
-                            b("c-del", "delete", "삭제")
+                            b("c-del", "delete", "Delete")
                                 .disabled(self.board.selected.is_empty() && self.board.selected_links.is_empty())
                                 .on_click(cx.listener(|t, _, _, cx| {
                                     t.board.delete_selected();
@@ -1541,42 +1547,44 @@ impl CanvasPage {
                                 })),
                         )
                         .child(div().w(px(1.)).h(px(24.)).bg(c.outline_variant))
-                        .child(b("c-traffic", "monitoring", "트래픽 흐름").selected(self.traffic).on_click(
+                        .child(b("c-traffic", "monitoring", "Traffic flow").selected(self.traffic).on_click(
                             cx.listener(|t, _, _, cx| {
                                 t.traffic = !t.traffic;
                                 cx.notify();
                             }),
                         ))
-                        .child(b("c-map", "minimap", "미니맵").selected(self.notes.minimap).on_click(cx.listener(
+                        .child(b("c-map", "minimap", "Minimap").selected(self.notes.minimap).on_click(cx.listener(
                             |t, _, _, cx| {
                                 t.toggle_minimap();
                                 cx.notify();
                             },
                         )))
                         .child(div().w(px(1.)).h(px(24.)).bg(c.outline_variant))
-                        .child(b("c-mine", "description", "내 설정").selected(self.source == Source::Mine).on_click(
-                            cx.listener(|t, _, _, cx| {
-                                // (each press reads the file again: the settings may have changed)
-                                t.show(Source::Mine);
-                                t.read_mine(cx);
-                                cx.notify();
-                            }),
-                        ))
-                        .child(b("c-demo", "account_tree", "예시").selected(self.source == Source::Demo).on_click(
+                        .child(
+                            b("c-mine", "description", "My settings").selected(self.source == Source::Mine).on_click(
+                                cx.listener(|t, _, _, cx| {
+                                    // (each press reads the file again: the settings may have changed)
+                                    t.show(Source::Mine);
+                                    t.read_mine(cx);
+                                    cx.notify();
+                                }),
+                            ),
+                        )
+                        .child(b("c-demo", "account_tree", "Example").selected(self.source == Source::Demo).on_click(
                             cx.listener(|t, _, _, cx| {
                                 t.show(Source::Demo);
                                 cx.notify();
                             }),
                         ))
-                        .child(b("c-big", "speed", "블록 960개로 시험").selected(self.source == Source::Big).on_click(
-                            cx.listener(|t, _, _, cx| {
+                        .child(b("c-big", "speed", "Test").selected(self.source == Source::Big).on_click(cx.listener(
+                            |t, _, _, cx| {
                                 t.show(Source::Big);
                                 cx.notify();
-                            }),
-                        )),
+                            },
+                        ))),
                 )
                 .child(
-                    IconButton::new("c-add", "add", "블록 추가")
+                    IconButton::new("c-add", "add", tr("Add a block"))
                         .style(IconButtonStyle::Filled)
                         .size(crate::ui::ButtonSize::Medium)
                         .on_click(cx.listener(|t, _, _, cx| {
@@ -1615,25 +1623,24 @@ impl Render for CanvasPage {
         let page = cx.entity();
         let cursor = self.cursor();
         let source = match (self.source, &self.note) {
-            (Source::Mine, Some(note)) => format!("내 설정: {note} — 예시를 보여 줍니다"),
+            (Source::Mine, Some(note)) => tr("{note}: showing the example").replace("{note}", note),
             // (with how far the core's latency round is)
             (Source::Mine, None) if self.from_core && !self.progress.is_empty() => {
-                format!("내 설정 (ProxyDock에서) · {}", self.progress)
+                format!("{} (ProxyDock) · {}", tr("My settings"), self.progress)
             }
-            (Source::Mine, None) if self.from_core => "내 설정 (ProxyDock에서)".into(),
-            (Source::Mine, None) => "내 설정".into(),
-            (Source::Demo, _) => "예시".into(),
-            (Source::Big, _) => "시험".into(),
+            (Source::Mine, None) if self.from_core => format!("{} (ProxyDock)", tr("My settings")),
+            (Source::Mine, None) => tr("My settings"),
+            (Source::Demo, _) => tr("Example"),
+            (Source::Big, _) => tr("Test"),
         };
+        let count = |text: &str, n: usize| tr(text).replace("{count}", &n.to_string());
+        let size = [count("{count} blocks", self.board.nodes.len()), count("{count} links", self.board.links.len())];
+        let name = format!("{}: {}", tr("Canvas"), size.join(", "));
+        // (what follows the counts is the trial's own measuring)
+        let size = size.join(" · ");
         let info = format!(
-            "{source} · 블록 {} · 연결 {} · 화면에 {} · 만들기 {:.1} ms · 그리기 {:.1} ms · 프레임 {:.1} ms · {} fps",
-            self.board.nodes.len(),
-            self.board.links.len(),
-            self.shown,
-            self.render_ms,
-            self.paint_ms,
-            self.frame_ms,
-            self.fps
+            "{source} · {size} · shown {} · build {:.1} ms · paint {:.1} ms · frame {:.1} ms · {} fps",
+            self.shown, self.render_ms, self.paint_ms, self.frame_ms, self.fps
         );
         let surface = div().absolute().top_0().left_0().size_full().child(
             canvas(
@@ -1705,8 +1712,8 @@ impl Render for CanvasPage {
         let el = div()
             .id("canvas-page")
             .role(Role::Group)
-            .aria_label(format!("노드 캔버스: 블록 {}개, 연결 {}개", self.board.nodes.len(), self.board.links.len()))
-            .aria_description(a11y::KEYS)
+            .aria_label(name)
+            .aria_description(tr(a11y::KEYS))
             .key_context("Canvas")
             .track_focus(&self.focus)
             .on_action(cx.listener(|t, _: &NextBlock, window, cx| t.step_block(false, window, cx)))

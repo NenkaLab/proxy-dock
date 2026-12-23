@@ -271,15 +271,18 @@ pub fn command(e: &Edit) -> Option<Value> {
 /// Reads the settings (PROXYDOCK_PROTO_GRAPH names another file) and builds its canvas, in the settings'
 /// language. Slow work (file, decryption, compile): call it off the UI thread.
 pub fn load() -> Result<Board, String> {
-    use proxydock_core::config::{self, LoadError};
+    use proxydock_core::{
+        config::{self, LoadError},
+        i18n::tr,
+    };
     let path = std::env::var_os("PROXYDOCK_PROTO_GRAPH")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(proxydock_core::paths::config_path);
     let loaded = config::load_from(&path).map_err(|e| match e {
-        LoadError::Missing => format!("설정 파일이 없습니다 ({})", path.display()),
-        LoadError::Locked => "설정이 앱 잠금으로 잠겨 있습니다".into(),
-        LoadError::Unreadable(m) => format!("설정을 읽지 못했습니다: {m}"),
-        LoadError::OldFormat => "예전 형식의 설정입니다".into(),
+        LoadError::Missing => tr("No settings file ({path})").replace("{path}", &path.display().to_string()),
+        LoadError::Locked => tr("ProxyDock is locked"),
+        LoadError::Unreadable(m) => tr("Could not read the settings: {e}").replace("{e}", &m),
+        LoadError::OldFormat => tr("The settings are in an old format"),
     })?;
     proxydock_core::i18n::apply(&Value::Object(loaded.global.clone()));
     Ok(from_graph(&loaded.graph))

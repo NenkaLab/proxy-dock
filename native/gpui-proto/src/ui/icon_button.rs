@@ -136,7 +136,7 @@ impl RenderOnce for IconButton {
                 self.icon,
             ));
         if self.disabled {
-            el = el.aria_description("사용 안 함");
+            el = el.aria_description(proxydock_core::i18n::tr("unavailable"));
         } else {
             el = ripple::track(el, pressed.clone())
                 .focusable()

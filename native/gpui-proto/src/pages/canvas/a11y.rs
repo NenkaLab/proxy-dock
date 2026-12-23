@@ -22,7 +22,7 @@ use crate::{
 };
 
 /// How to get around, said after the canvas's name: only the two keys nobody would guess.
-pub(super) const KEYS: &str = "Page Down: 다음 블록. Shift+F10: 메뉴";
+pub(super) const KEYS: &str = "Page Down: next block. Shift+F10: menu";
 
 /// room kept around a block brought into view
 const MARGIN: f32 = 24.0;
@@ -314,7 +314,7 @@ mod tests {
         cx.simulate_keystrokes("shift-f10");
         assert_eq!(heard(cx), "복제");
         cx.simulate_keystrokes("down");
-        assert_eq!(heard(cx), "연결 모두 끊기");
+        assert_eq!(heard(cx), "모든 연결 끊기");
         cx.simulate_keystrokes("escape");
         cx.executor().advance_clock(crate::ui::motion::EXIT * 2);
         cx.run_until_parked();
@@ -323,9 +323,9 @@ mod tests {
         cx.simulate_keystrokes("escape shift-f10");
         assert_eq!(heard(cx), "블록 추가");
         cx.simulate_keystrokes("right");
-        assert_eq!(heard(cx), "카드 (들어오는 곳)");
+        assert_eq!(heard(cx), tr("Inbound"));
         cx.simulate_keystrokes("down");
-        assert_eq!(heard(cx), "IF 규칙");
+        assert_eq!(heard(cx), tr("IF (one condition: then / else)"));
         cx.simulate_keystrokes("left");
         assert_eq!(heard(cx), "블록 추가");
     }

@@ -6,6 +6,8 @@ use gpui::{
     Render, Role, SharedString, SpringAnimation, Styled, Window, WindowControlArea, div, prelude::*, px,
 };
 
+use proxydock_core::i18n::tr;
+
 use crate::{
     form::sheet::{EditorSheet, SheetClosed},
     layout::{NavKind, SizeClass},
@@ -414,18 +416,18 @@ impl AppView {
         }))
     }
 
-    fn items() -> Vec<NavItem> {
+    pub fn items() -> Vec<NavItem> {
         [
-            ("홈", "home"),
-            ("구성 요소", "tune"),
-            ("실시간", "monitoring"),
-            ("캔버스", "account_tree"),
-            ("속도 측정", "speed"),
-            ("테마", "palette"),
-            ("설정", "settings"),
+            ("Home", "home"),
+            ("Components", "tune"),
+            ("Live", "monitoring"),
+            ("Canvas", "account_tree"),
+            ("Speed", "speed"),
+            ("Theme", "palette"),
+            ("Settings", "settings"),
         ]
         .into_iter()
-        .map(|(l, i)| NavItem { label: l.into(), icon: i })
+        .map(|(l, i)| NavItem { label: tr(l).into(), icon: i })
         .collect()
     }
 
@@ -479,12 +481,7 @@ impl AppView {
                     .pl(px(16.))
                     .window_control_area(WindowControlArea::Drag)
                     .child(Icon::new("shield").size(px(20.)).color(c.primary))
-                    .child(
-                        div()
-                            .type_style(typescale::TITLE_SMALL)
-                            .text_color(c.on_surface)
-                            .child("ProxyDock · GPUI 시험"),
-                    ),
+                    .child(div().type_style(typescale::TITLE_SMALL).text_color(c.on_surface).child("ProxyDock · GPUI")),
             )
             .when(WindowLook::available(), |d| {
                 let pinned = WindowLook::get(cx).pinned;
@@ -571,7 +568,7 @@ impl Render for AppView {
         let content = div()
             .id("content")
             .role(Role::Main)
-            .aria_label("내용")
+            .aria_label(tr("Content"))
             .flex_1()
             .h_full()
             .min_w(px(0.))
@@ -619,7 +616,7 @@ impl Render for AppView {
         div()
             .id("root")
             .role(Role::Application)
-            .aria_label("ProxyDock GPUI 시험")
+            .aria_label("ProxyDock GPUI")
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &crate::Find, window, cx| {
                 if this.page == SETTINGS_PAGE && this.editor.is_none() && !this.lock.read(cx).locked() {

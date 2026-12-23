@@ -9,6 +9,8 @@
 
 use std::collections::BTreeSet;
 
+use proxydock_core::i18n::tr;
+
 use super::geom::{Bezier, P, Rect, View};
 use super::groups::{Group, GroupOp, STANDIN};
 
@@ -812,12 +814,12 @@ impl Board {
         self.save();
         self.edits.push(Edit::Add { kind, at });
         let id = match kind {
-            Kind::Inbound => self.add(kind, "새 카드", "mixed", at, &[], &["보낼 곳"]),
-            Kind::Router => self.add(kind, "새 IF", "규칙 없음", at, &["들어옴"], &["그 밖"]),
-            Kind::Outbound => self.add(kind, "새 서버", "vless", at, &["들어옴"], &["경유"]),
-            Kind::Pass => self.add(kind, "새 통과", "", at, &["1"], &["1"]),
-            Kind::Pc => self.add(kind, "PC", "", at, &[], &["보낼 곳"]),
-            Kind::Group => self.add(kind, "그룹", "", at, &[], &[]),
+            Kind::Inbound => self.add(kind, &tr("Card"), "mixed", at, &[], &[&tr("Forward to")]),
+            Kind::Router => self.add(kind, "IF", "", at, &[&tr("Input")], &[&tr("Default")]),
+            Kind::Outbound => self.add(kind, &tr("Server"), "vless", at, &[&tr("Input")], &[&tr("Through")]),
+            Kind::Pass => self.add(kind, &tr("Pass-through"), "", at, &["1"], &["1"]),
+            Kind::Pc => self.add(kind, "PC", "", at, &[], &[&tr("Forward to")]),
+            Kind::Group => self.add(kind, &tr("Group"), "", at, &[], &[]),
         };
         self.selected = BTreeSet::from([id]);
         self.selected_links.clear();

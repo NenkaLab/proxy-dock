@@ -214,7 +214,7 @@ impl RenderOnce for ListItem {
             })
             .when_some(self.selected, |d, s| d.aria_selected(s))
             .when_some(self.toggled, |d, t| d.aria_toggled(if t { Toggled::True } else { Toggled::False }))
-            .when(self.disabled, |d| d.aria_description("사용 안 함"))
+            .when(self.disabled, |d| d.aria_description(proxydock_core::i18n::tr("unavailable")))
             .aria_label(label)
             .flex()
             .items_center()

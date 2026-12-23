@@ -3,6 +3,8 @@
 
 use gpui::{Context, Hsla, IntoElement, ParentElement, Render, Rgba, Styled, Window, div, px};
 
+use proxydock_core::i18n::tr;
+
 use super::{page_title, section};
 use crate::{
     layout::{card_width, columns},
@@ -11,7 +13,7 @@ use crate::{
 };
 
 const SEEDS: [(&str, u32); 5] =
-    [("ProxyDock 파랑", BRAND_SEED), ("빨강", 0xb3261e), ("초록", 0x386a20), ("보라", 0x6750a4), ("주황", 0xe8710a)];
+    [("ProxyDock", BRAND_SEED), ("Red", 0xb3261e), ("Green", 0x386a20), ("Purple", 0x6750a4), ("Orange", 0xe8710a)];
 
 pub struct ThemePage;
 
@@ -36,7 +38,11 @@ impl Render for ThemePage {
         let mut seeds = vec![
             FilterChip::new(
                 "seed-sys",
-                if accent.is_some() { "시스템 강조색" } else { "시스템 (없음)" },
+                if accent.is_some() {
+                    tr("System accent colour")
+                } else {
+                    format!("{} ({})", tr("System accent colour"), tr("None"))
+                },
                 s.seed == Seed::System,
             )
             .swatch(swatch(accent.unwrap_or(BRAND_SEED)))
@@ -44,7 +50,7 @@ impl Render for ThemePage {
         ];
         for (i, (name, hex)) in SEEDS.into_iter().enumerate() {
             seeds.push(
-                FilterChip::new(format!("seed-{i}"), name, s.seed == Seed::Fixed(hex))
+                FilterChip::new(format!("seed-{i}"), tr(name), s.seed == Seed::Fixed(hex))
                     .swatch(swatch(hex))
                     .on_click(move |_, _, cx| Theme::update(cx, |t| t.seed = Seed::Fixed(hex))),
             );
@@ -52,22 +58,22 @@ impl Render for ThemePage {
 
         let mode = ButtonGroup::new(
             "mode",
-            "밝기",
+            tr("Brightness"),
             match s.mode {
                 Mode::System => 0,
                 Mode::Light => 1,
                 Mode::Dark => 2,
             },
         )
-        .item("시스템", Some("devices"))
-        .item("밝게", Some("opacity"))
-        .item("어둡게", Some("bolt"))
+        .item(tr("System"), Some("devices"))
+        .item(tr("Light"), Some("opacity"))
+        .item(tr("Dark"), Some("bolt"))
         .icon_only(narrow)
         .on_select(|i: &usize, _, cx| Theme::update(cx, |t| t.mode = [Mode::System, Mode::Light, Mode::Dark][*i]));
 
         let mut variant = ButtonGroup::new(
             "variant",
-            "색 구성",
+            tr("Colour scheme"),
             SchemeVariant::ALL.iter().position(|v| *v == s.variant).unwrap_or(0),
         )
         .on_select(|i: &usize, _, cx| Theme::update(cx, |t| t.variant = SchemeVariant::ALL[*i]));
@@ -82,10 +88,10 @@ impl Render for ThemePage {
         } else {
             0
         };
-        let contrast = ButtonGroup::new("contrast", "대비", contrast_idx)
-            .item("표준", None)
-            .item("중간", None)
-            .item("높게", None)
+        let contrast = ButtonGroup::new("contrast", tr("Contrast"), contrast_idx)
+            .item(tr("Standard"), None)
+            .item(tr("Medium"), None)
+            .item(tr("High"), None)
             .on_select(|i: &usize, _, cx| Theme::update(cx, |t| t.contrast = [0.0, 0.5, 1.0][*i]));
 
         let roles: [(&str, Hsla, Hsla); 10] = [
@@ -108,13 +114,13 @@ impl Render for ThemePage {
             .flex()
             .flex_col()
             .gap(space::XL)
-            .child(page_title("테마", cx))
-            .child(section("씨앗 색 (Material You)", cx).child(chips(seeds)))
-            .child(section("밝기", cx).child(div().max_w(px(420.)).child(mode)))
-            .child(section("색 구성 (scheme variant)", cx).child(div().max_w(px(560.)).child(variant)))
-            .child(section("대비", cx).child(div().max_w(px(360.)).child(contrast)))
-            .child(section("색 역할", cx).child(div().flex().flex_wrap().gap(px(12.)).children(roles.into_iter().map(
-                |(name, bg, fg)| {
+            .child(page_title(tr("Theme"), cx))
+            .child(section(tr("Theme colour"), cx).child(chips(seeds)))
+            .child(section(tr("Brightness"), cx).child(div().max_w(px(420.)).child(mode)))
+            .child(section(tr("Colour scheme"), cx).child(div().max_w(px(560.)).child(variant)))
+            .child(section(tr("Contrast"), cx).child(div().max_w(px(360.)).child(contrast)))
+            .child(section(tr("Colour roles"), cx).child(div().flex().flex_wrap().gap(px(12.)).children(
+                roles.into_iter().map(|(name, bg, fg)| {
                     div()
                         .w(px(w))
                         .h(px(72.))
@@ -126,7 +132,7 @@ impl Render for ThemePage {
                         .text_color(fg)
                         .type_style(typescale::LABEL_LARGE)
                         .child(name)
-                },
-            ))))
+                }),
+            )))
     }
 }
