@@ -25,14 +25,25 @@ use crate::{
         Button, ButtonGroup, ButtonStyle, Dropdown, FilterChip, IconButton, ListItem, StyledExt,
         dialog::Dialog,
         list_item::list,
+        mark::{self, Mark},
         motion,
         text_field::{TextChanged, TextField},
     },
+    work::settings::{Tab, find::Hit},
 };
 
 mod dialogs;
 
 use dialogs::{labels, needed};
+
+// what each setting does, for its row and the settings' search
+const ABOUT: &str = "Encrypts the settings and asks for a password or PIN to open ProxyDock and to change its settings. A recovery phrase is made too: keep it somewhere safe";
+const ABOUT_NOW: &str = "Locks the window and the tray panel; the proxies keep running";
+const ABOUT_PAUSE: &str = "While paused, ProxyDock does not lock by itself: not when idle, when the screen locks or the computer sleeps, or when the window opens. Changing settings still asks. Restarting the computer ends the pause; restarting ProxyDock does not";
+const ABOUT_CODE: &str = "After the password, PIN or another way, a 6-digit code from an authenticator app on your phone is asked too. The recovery phrase opens without it";
+const ABOUT_ADMIN: &str =
+    "Only the admin's ways can change settings; the other ways only open ProxyDock (for shared or company PCs)";
+const ABOUT_OFF: &str = "Decrypts the settings again. The admin's way is asked again";
 
 /// What the open dialog is for.
 #[derive(Clone, PartialEq)]
@@ -90,6 +101,8 @@ pub struct LockSettings {
     /// each dialog has a number: an answer for one that is gone is dropped
     turn: usize,
     ordering: bool,
+    /// what the settings' search led to here
+    marked: Option<(String, Mark)>,
     /// Windows Hello and FIDO2 are there (asked once)
     has: (bool, bool),
     _subs: Vec<Subscription>,
@@ -128,6 +141,7 @@ impl LockSettings {
             asking: None,
             turn: 0,
             ordering: false,
+            marked: None,
             has: (false, false),
             _subs: subs,
         }
@@ -490,17 +504,51 @@ impl LockSettings {
 
     // ---- the page ----
 
+    /// What the settings' search finds here (its rows' names in `mark`).
+    pub fn finds(&self) -> Vec<Hit> {
+        let hit =
+            |key: &str, label: String, desc: String, section: &str| Hit::new(key, label, desc, Tab::Lock, tr(section));
+        if !self.lock.enabled() {
+            return vec![hit("lock-on", tr("Turn on the lock"), tr(ABOUT), "App lock")];
+        }
+        let mut out = vec![
+            hit("ways", tr("Ways to unlock"), String::new(), "Ways to unlock"),
+            hit("lock-now-row", tr("Lock now"), tr(ABOUT_NOW), "Lock"),
+            hit("lock-pause", tr("Pause the lock"), tr(ABOUT_PAUSE), "Lock"),
+        ];
+        out.extend(self.lock.switches().into_iter().map(|(key, label, desc, _)| hit(key, label, desc, "When to lock")));
+        out.extend(self.lock.choices().into_iter().map(|c| hit(c.key, c.label, c.desc, "When to lock")));
+        out.push(hit("two-step", tr("Two-step code"), tr(ABOUT_CODE), "Two-step code"));
+        out.push(hit("lock-admin", tr("Admin lock"), tr(ABOUT_ADMIN), "Admin lock"));
+        out.push(hit("lock-off", tr("Turn off the lock"), tr(ABOUT_OFF), "Turn off the lock"));
+        out
+    }
+
+    pub fn mark(&mut self, marked: Option<(String, Mark)>, cx: &mut Context<Self>) {
+        self.marked = marked;
+        cx.notify();
+    }
+
+    fn found(&self, key: &str) -> Option<Mark> {
+        self.marked.as_ref().filter(|(k, _)| k == key).map(|(_, m)| m.clone())
+    }
+
+    /// A dialog of these is open.
+    pub fn open(&self) -> bool {
+        self.open.is_some()
+    }
+
     /// The tab's groups, each with how much it holds.
-    pub fn groups(&mut self, cx: &mut Context<Self>) -> Vec<(usize, AnyElement)> {
+    pub fn groups(&mut self, window: &Window, cx: &mut Context<Self>) -> Vec<(usize, AnyElement)> {
         if !self.lock.enabled() {
             return vec![(1, self.turned_off(cx).into_any_element())];
         }
         let code_on = !self.lock.otp().is_empty();
         vec![
-            (self.lock.slots.len() + 1, self.ways(cx).into_any_element()),
+            (self.lock.slots.len() + 1, mark::around(self.ways(cx), self.found("ways"), window, cx)),
             (3, self.now(cx).into_any_element()),
-            (10, self.when(cx).into_any_element()),
-            (if code_on { 3 } else { 2 }, self.two_step(cx).into_any_element()),
+            (10, self.when(window, cx).into_any_element()),
+            (if code_on { 3 } else { 2 }, mark::around(self.two_step(cx), self.found("two-step"), window, cx)),
             (2, self.admin(cx).into_any_element()),
             (2, self.turn_off(cx).into_any_element()),
         ]
@@ -522,17 +570,16 @@ impl LockSettings {
             f(this, cx);
         });
         let b = Button::new(id, label).style(style).on_click(open);
-        ListItem::new(format!("{id}-row"), title).supporting(desc).wrap().trailing(if icon.is_empty() {
-            b
-        } else {
-            b.icon(icon)
-        })
+        let key = if id == "lock-resume" { "lock-pause" } else { id };
+        ListItem::new(format!("{id}-row"), title)
+            .mark(self.found(key))
+            .supporting(desc)
+            .wrap()
+            .trailing(if icon.is_empty() { b } else { b.icon(icon) })
     }
 
     fn turned_off(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let desc = tr(
-            "Encrypts the settings and asks for a password or PIN to open ProxyDock and to change its settings. A recovery phrase is made too: keep it somewhere safe",
-        );
+        let desc = tr(ABOUT);
         let row = self.row(
             "lock-on",
             tr("Turn on the lock"),
@@ -629,7 +676,7 @@ impl LockSettings {
         let lock = self.row(
             "lock-now-row",
             tr("Lock now"),
-            tr("Locks the window and the tray panel; the proxies keep running"),
+            tr(ABOUT_NOW),
             ("lock", tr("Lock now"), ButtonStyle::Tonal),
             cx,
             |this, _| this.send(json!({"cmd": "lock_now"})),
@@ -646,7 +693,7 @@ impl LockSettings {
             None => self.row(
                 "lock-pause",
                 tr("Pause the lock"),
-                tr("While paused, ProxyDock does not lock by itself: not when idle, when the screen locks or the computer sleeps, or when the window opens. Changing settings still asks. Restarting the computer ends the pause; restarting ProxyDock does not"),
+                tr(ABOUT_PAUSE),
                 ("pause", tr("Pause"), ButtonStyle::Tonal),
                 cx,
                 |this, cx| {
@@ -659,7 +706,7 @@ impl LockSettings {
         group(tr("Lock"), None, cx).child(list(Theme::colors(cx).surface_container, [lock, pause]))
     }
 
-    fn when(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn when(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let page = cx.entity().downgrade();
         let switches: Vec<_> = self
             .lock
@@ -667,7 +714,7 @@ impl LockSettings {
             .into_iter()
             .map(|(key, label, desc, on)| {
                 let page = page.clone();
-                ListItem::new(format!("policy-{key}"), label).supporting(desc).wrap().switch(
+                ListItem::new(format!("policy-{key}"), label).mark(self.found(key)).supporting(desc).wrap().switch(
                     on,
                     true,
                     move |on, _, cx| {
@@ -676,9 +723,12 @@ impl LockSettings {
                 )
             })
             .collect();
-        group(tr("When to lock"), None, cx)
-            .child(list(Theme::colors(cx).surface_container, switches))
-            .children(self.lock.choices().into_iter().map(|choice| self.choice(choice, cx)))
+        group(tr("When to lock"), None, cx).child(list(Theme::colors(cx).surface_container, switches)).children(
+            self.lock.choices().into_iter().map(|choice| {
+                let mark = self.found(choice.key);
+                mark::around(self.choice(choice, cx), mark, window, cx)
+            }),
+        )
     }
 
     fn choice(&self, choice: manage::Choice, cx: &mut Context<Self>) -> Dropdown {
@@ -692,9 +742,7 @@ impl LockSettings {
 
     fn two_step(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let on = !self.lock.otp().is_empty();
-        let desc = tr(
-            "After the password, PIN or another way, a 6-digit code from an authenticator app on your phone is asked too. The recovery phrase opens without it",
-        );
+        let desc = tr(ABOUT_CODE);
         let row = if on {
             self.row(
                 "otp-off",
@@ -716,9 +764,8 @@ impl LockSettings {
     fn admin(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let page = cx.entity().downgrade();
         let row = ListItem::new("lock-admin", tr("Admin lock"))
-            .supporting(tr(
-                "Only the admin's ways can change settings; the other ways only open ProxyDock (for shared or company PCs)",
-            ))
+            .mark(self.found("lock-admin"))
+            .supporting(tr(ABOUT_ADMIN))
             .wrap()
             .switch(self.lock.admin_separate(), true, move |on, window, cx| {
                 let on = *on;
@@ -738,7 +785,7 @@ impl LockSettings {
         let row = self.row(
             "lock-off",
             tr("Turn off the lock"),
-            tr("Decrypts the settings again. The admin's way is asked again"),
+            tr(ABOUT_OFF),
             ("", tr("Turn off"), ButtonStyle::Outlined),
             cx,
             |this, cx| this.show(Open::Off, cx),
@@ -765,7 +812,7 @@ mod tests {
 
     impl Render for Host {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            let (groups, dialog) = self.0.update(cx, |l, cx| (l.groups(cx), l.dialog(window, cx)));
+            let (groups, dialog) = self.0.update(cx, |l, cx| (l.groups(window, cx), l.dialog(window, cx)));
             div().size_full().children(groups.into_iter().map(|g| g.1)).children(dialog)
         }
     }

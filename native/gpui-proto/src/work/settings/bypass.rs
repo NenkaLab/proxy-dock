@@ -8,6 +8,80 @@ use serde_json::{Value, json};
 
 use super::Settings;
 
+/// A setting here, for the page and the search in the settings.
+pub struct Row {
+    pub key: &'static str,
+    label: &'static str,
+    desc: &'static str,
+    /// one of each VM's
+    pub of_vm: bool,
+    /// only on Windows
+    pub windows: bool,
+}
+
+const fn row(key: &'static str, label: &'static str, desc: &'static str, of_vm: bool, windows: bool) -> Row {
+    Row { key, label, desc, of_vm, windows }
+}
+
+pub const ROWS: [Row; 8] = [
+    row(
+        "vm-keep",
+        "Keep the VMs running",
+        "When off, a VM stops when the last card that uses it stops (it starts again in a few seconds)",
+        false,
+        false,
+    ),
+    row(
+        "vm-add",
+        "Add a VM",
+        "Give it a name, then choose its network card and memory below and press Create. Each VM gets its own address.",
+        false,
+        false,
+    ),
+    row(
+        "vm-on",
+        "VM on",
+        "On: the VM starts now and cards can use it.\nOff: the VM stops, and so do the cards that use it",
+        true,
+        false,
+    ),
+    row(
+        "vm-auto",
+        "Recover automatically",
+        "When the VM stops reaching the internet, ask the router for an address again, then restart the VM (at most 3 times an hour). Cards that use it keep running",
+        true,
+        true,
+    ),
+    row("vm-card", "Network card", "The physical card the VM is connected to (wired or Wi-Fi)", true, false),
+    row(
+        "vm-memory",
+        "Memory",
+        "More memory keeps many connections at once steadier; it does not make it faster",
+        true,
+        false,
+    ),
+    row(
+        "vm-speed",
+        "Speed limit",
+        "The most the VM's network card may carry, for all the cards that use it together. Keeps big downloads through this line from filling your internet connection; applied at once",
+        true,
+        true,
+    ),
+    row("vm-address", "Address", "From your router (DHCP), or a fixed one", true, false),
+];
+
+impl Row {
+    /// its name and what it does
+    pub fn texts(&self) -> (String, String) {
+        (tr(self.label), tr(self.desc))
+    }
+}
+
+/// The texts of the row `key`.
+pub fn texts(key: &str) -> (String, String) {
+    ROWS.iter().find(|r| r.key == key).map(Row::texts).unwrap_or_default()
+}
+
 /// How a VM is, as the watchdog sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {

@@ -626,6 +626,11 @@ impl Render for AppView {
             .role(Role::Application)
             .aria_label("ProxyDock GPUI 시험")
             .track_focus(&self.focus)
+            .on_action(cx.listener(|this, _: &crate::Find, window, cx| {
+                if this.page == SETTINGS_PAGE && this.editor.is_none() && !this.lock.read(cx).locked() {
+                    this.settings.update(cx, |p, cx| p.search(window, cx));
+                }
+            }))
             .on_action(cx.listener(|_, _: &crate::FocusNext, window, cx| window.focus_next(cx)))
             .on_action(cx.listener(|_, _: &crate::FocusPrev, window, cx| window.focus_prev(cx)))
             .size_full()

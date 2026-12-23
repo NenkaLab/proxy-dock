@@ -41,6 +41,7 @@ impl SettingsPage {
                 this.ask(text, tr("New address"), command, window.focused(cx), cx);
             })));
         ListItem::new(format!("set-{}", row.key), row.label.clone())
+            .mark(self.find.mark(row.key))
             .wrap()
             .supporting(row.desc.clone())
             .trailing(buttons)
@@ -68,7 +69,11 @@ impl SettingsPage {
             .gap(px(8.))
             .child(make)
             .when(set, |d| d.child(self.clear_button("key", &row.label, cx)));
-        ListItem::new(format!("set-{}", row.key), row.label).wrap().supporting(row.desc).trailing(buttons)
+        ListItem::new(format!("set-{}", row.key), row.label)
+            .mark(self.find.mark(row.key))
+            .wrap()
+            .supporting(row.desc)
+            .trailing(buttons)
     }
 
     /// Takes the password or the key file (`what`) away, once asked.

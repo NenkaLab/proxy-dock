@@ -3,6 +3,7 @@
 //! `save_settings`), so what this page does not show goes back as it came.
 
 pub mod bypass;
+pub mod find;
 pub mod remote;
 
 use proxydock_core::i18n::tr;

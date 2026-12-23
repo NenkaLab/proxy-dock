@@ -71,6 +71,10 @@ pub struct TextField {
     focus: FocusHandle,
     label: SharedString,
     supporting: Option<SharedString>,
+    /// in a search bar: no container or label of its own, its name shown while it is empty
+    search: bool,
+    /// read out with it, not shown (what a search found)
+    says: Option<SharedString>,
     /// shown as dots, never copied out (a password)
     secret: bool,
     /// the supporting text says what is wrong (error colours)
@@ -87,6 +91,8 @@ impl TextField {
             focus: cx.focus_handle().tab_stop(true),
             label: label.into(),
             supporting: None,
+            search: false,
+            says: None,
             secret: false,
             error: false,
             edit: EditState::default(),
@@ -99,6 +105,16 @@ impl TextField {
     pub fn supporting(mut self, text: impl Into<SharedString>) -> Self {
         self.supporting = Some(text.into());
         self
+    }
+
+    /// For a `SearchBar`, which is its container.
+    pub fn search(mut self) -> Self {
+        self.search = true;
+        self
+    }
+
+    pub fn set_says(&mut self, says: Option<SharedString>) {
+        self.says = says;
     }
 
     pub fn text(&self) -> &str {
@@ -355,7 +371,9 @@ impl Render for TextField {
         let floating = focused || !self.edit.text.is_empty();
         let look = Look { active: focused, error: self.error, disabled: false };
         let id = cx.entity_id();
-        let labelled = !self.label.is_empty();
+        let (search, labelled) = (self.search, !self.label.is_empty() && !self.search);
+        let hint = (search && self.edit.text.is_empty())
+            .then(|| div().absolute().inset_0().truncate().text_color(c.on_surface_variant).child(self.label.clone()));
 
         div()
             .flex()
@@ -373,7 +391,7 @@ impl Render for TextField {
                     } else {
                         self.edit.text.clone()
                     }))
-                    .when_some(self.supporting.clone(), |d, s| d.aria_description(s))
+                    .when_some(self.says.clone().or(self.supporting.clone()), |d, s| d.aria_description(s))
                     .key_context(CONTEXT)
                     .track_focus(&self.focus)
                     .cursor(CursorStyle::IBeam)
@@ -397,13 +415,15 @@ impl Render for TextField {
                     .on_mouse_move(cx.listener(Self::mouse_move))
                     .flex()
                     .gap(px(field::PAD))
-                    .field(look, &c)
+                    .when(!search, |d| d.field(look, &c))
+                    .when(search, |d| d.relative().w_full().type_style(typescale::BODY_LARGE).text_color(c.on_surface))
+                    .children(hint)
                     .child(
                         div()
                             .flex_1()
                             .min_w(px(0.))
                             // (under its label)
-                            .pt(if labelled { field::VALUE_TOP } else { field::MIDDLE })
+                            .when(!search, |d| d.pt(if labelled { field::VALUE_TOP } else { field::MIDDLE }))
                             .child(LineElement { field: cx.entity() }),
                     )
                     .when(self.error, |d| {

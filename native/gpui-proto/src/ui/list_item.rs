@@ -12,7 +12,9 @@ use proxydock_core::i18n::tr;
 use super::{
     ClickHandler, Icon, LoadingIndicator, StyledExt, Switch,
     focus::{self, Axis, Place, Roving},
-    focus_shown, motion,
+    focus_shown,
+    mark::Mark,
+    motion,
     ripple::{self, Corners, Ripple, RippleExt},
 };
 use crate::theme::{Theme, shape, state, typescale};
@@ -77,6 +79,8 @@ pub struct ListItem {
     segment: Option<(Hsla, bool, bool)>,
     /// in a `list`, one that can be pressed: its focus, and where it says it was drawn
     stop: Option<(FocusHandle, Place)>,
+    /// a search led here
+    mark: Option<Mark>,
 }
 
 impl ListItem {
@@ -96,6 +100,7 @@ impl ListItem {
             on_click: None,
             segment: None,
             stop: None,
+            mark: None,
         }
     }
     pub fn supporting(mut self, text: impl Into<SharedString>) -> Self {
@@ -118,6 +123,11 @@ impl ListItem {
     /// trailing element, and shrinks away after.
     pub fn waiting(mut self, waiting: bool) -> Self {
         self.waiting = Some(waiting);
+        self
+    }
+    /// What a search led to is marked (None: nothing).
+    pub fn mark(mut self, mark: Option<Mark>) -> Self {
+        self.mark = mark;
         self
     }
     pub fn wrap(mut self) -> Self {
@@ -243,11 +253,21 @@ impl RenderOnce for ListItem {
                 d.child(motion::reveal(slot, SharedString::from(format!("{id}-waiting")), on, px(32.), Some(px(12.))))
             })
             .when_some(self.trailing, |d, t| d.child(t));
+        if let Some(m) = &self.mark {
+            el = el.child(m.tint(move |d| d.rounded_t(top).rounded_b(bottom), cx));
+            if self.on_click.is_none() {
+                m.take_keys(None, window);
+                el = m.track(el);
+            }
+        }
         if let Some(f) = self.on_click {
             let (t, b) = (f32::from(top), f32::from(bottom));
             let behind = c.surface;
             let (stop, place) =
                 self.stop.unwrap_or_else(|| (focus::handle(&id, window, cx).tab_stop(true), Place::default()));
+            if let Some(m) = &self.mark {
+                m.take_keys(Some(&stop), window);
+            }
             el = el
                 .track_focus(&stop)
                 .child(canvas(move |b, _, _| place.set(b), |_, _, _, _| {}).absolute().top_0().left_0().size_full())

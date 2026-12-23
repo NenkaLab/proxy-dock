@@ -3,6 +3,7 @@
 
 mod actions;
 mod bypass;
+mod find;
 mod remote;
 mod updates;
 pub mod window;
@@ -25,6 +26,7 @@ use crate::{
         Button, ButtonStyle, Dropdown, FilterChip, Icon, IconButton, KeyField, ListItem, StyledExt, Tabs, TextField,
         elevation, field,
         list_item::list,
+        mark,
         motion::{self, From},
         text_field::TextChanged,
     },
@@ -37,6 +39,8 @@ use crate::{
 
 /// from this width the groups stand in two columns
 const TWO_COLUMNS: f32 = 720.0;
+/// from this width the search is beside the title
+const SEARCH_BESIDE: f32 = 560.0;
 /// the widest one column gets
 const ONE_COLUMN: f32 = 720.0;
 
@@ -60,6 +64,7 @@ pub struct SettingsPage {
     fonts_asked: bool,
     question: Option<actions::Ask>,
     vms: bypass::State,
+    find: find::State,
     /// the update's dialog on its way out
     update_leaving: Option<Stage>,
     scroll: ScrollHandle,
@@ -78,6 +83,7 @@ impl SettingsPage {
             fonts_asked: false,
             question: None,
             vms: Default::default(),
+            find: find::State::new(cx),
             update_leaving: None,
             scroll: ScrollHandle::new(),
         }
@@ -94,7 +100,14 @@ impl SettingsPage {
         self.settings.read(v);
         self.refill(cx);
         self.vm_news(cx);
+        self.found(cx);
         self.edited(cx);
+    }
+
+    /// A dialog of the settings is over the page.
+    fn asks(&self, cx: &gpui::App) -> bool {
+        let update = self.settings.updates.stage.is_some();
+        self.question.is_some() || update || self.consent_asks() || self.lock.read(cx).open()
     }
 
     fn send(&self, v: Value) {
@@ -210,7 +223,10 @@ impl SettingsPage {
     fn switch(&self, row: Row, cx: &Context<Self>) -> ListItem {
         let on = self.settings.on(&row);
         let page = cx.entity().downgrade();
-        let item = ListItem::new(format!("set-{}", row.key), row.label.clone()).wrap().waiting(row.waiting);
+        let item = ListItem::new(format!("set-{}", row.key), row.label.clone())
+            .mark(self.find.mark(row.key))
+            .wrap()
+            .waiting(row.waiting);
         let item = if row.desc.is_empty() { item } else { item.supporting(row.desc.clone()) };
         item.switch(on, row.enabled, move |on, _, cx| {
             let on = *on;
@@ -312,7 +328,7 @@ impl SettingsPage {
             .into_any_element()
     }
 
-    fn group(&mut self, section: Section, cx: &mut Context<Self>) -> AnyElement {
+    fn group(&mut self, section: Section, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let c = *Theme::colors(cx);
         let mut out = super::group(section.title, None, cx);
         // switches, folders and buttons next to each other are one list
@@ -342,7 +358,8 @@ impl SettingsPage {
             if !items.is_empty() {
                 out = out.child(list(c.surface_container, std::mem::take(&mut items)));
             }
-            out = out.child(match &row.kind {
+            let mark = self.find.mark(row.key);
+            let el = match &row.kind {
                 Kind::Colour => self.colours(&row, cx),
                 Kind::Pick(picks) => self.picks(&row, picks, cx),
                 Kind::Secret { clear, .. } => self.secret(&row, *clear, cx),
@@ -399,7 +416,8 @@ impl SettingsPage {
                     });
                     field.into_any_element()
                 }
-            });
+            };
+            out = out.child(mark::around(el, mark, window, cx));
         }
         if !items.is_empty() {
             out = out.child(list(c.surface_container, items));
@@ -478,14 +496,14 @@ impl Render for SettingsPage {
 
         // (each group with how much it holds)
         let groups: Vec<(usize, AnyElement)> = if self.tab == Tab::Lock {
-            self.lock.update(cx, |l, cx| l.groups(cx))
+            self.lock.update(cx, |l, cx| l.groups(window, cx))
         } else if self.tab == Tab::Bypass {
-            self.vm_groups(cx)
+            self.vm_groups(window, cx)
         } else {
             let sections = self.settings.sections(self.tab);
-            let mut groups: Vec<_> = sections.into_iter().map(|s| (s.rows.len(), self.group(s, cx))).collect();
+            let mut groups: Vec<_> = sections.into_iter().map(|s| (s.rows.len(), self.group(s, window, cx))).collect();
             if self.tab == Tab::Display {
-                groups.extend(self.window_group(cx).map(|g| (3, g)));
+                groups.extend(self.window_group(window, cx).map(|g| (3, g)));
             }
             groups
         };
@@ -505,26 +523,48 @@ impl Render for SettingsPage {
                 .map(|(_, g)| div().w(px(one)).flex().flex_col().gap(space::XL).children(g)),
         );
 
+        // the search beside the title, under it on a narrow window
+        let title = super::page_title(tr("Settings"), cx).into_any_element();
+        let beside = width >= SEARCH_BESIDE;
+        // (used, the bar is 12 from the window's edge)
+        let grow = margin - 12.;
+        let search = self.search_bar(grow, cx);
+        let head = div().w_full().max_w(px(MAX_CONTENT)).flex();
+        let (head, docked) = if beside {
+            let bar = (width * 0.45).clamp(360., 720.);
+            let bar_box = div().flex_none().w(px(bar)).child(search);
+            (head.items_center().justify_between().gap(px(16.)).child(title).child(bar_box), Some(bar))
+        } else {
+            (head.flex_col().gap(px(8.)).child(title).child(search), None)
+        };
+        let found = self.results(docked.map(|w| (w, margin, grow)), window, cx);
+
         div()
             .relative()
             .size_full()
             .flex()
             .flex_col()
-            .child(
-                column(div().w_full().max_w(px(MAX_CONTENT)).child(super::page_title(tr("Settings"), cx)))
-                    .pt(px(margin))
-                    .pb(px(8.)),
-            )
-            .child(column(div().w_full().max_w(px(MAX_CONTENT)).child(tabs)))
+            .child(column(head).pt(px(margin)))
             .child(
                 div()
-                    .id("settings-scroll")
+                    .relative()
                     .flex_1()
                     .min_h(px(0.))
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    // (room for the bar under the last row)
-                    .child(column(groups).pt(px(24.)).pb(px(104.))),
+                    .flex()
+                    .flex_col()
+                    .pt(px(8.))
+                    .child(column(div().w_full().max_w(px(MAX_CONTENT)).child(tabs)))
+                    .child(
+                        div()
+                            .id("settings-scroll")
+                            .flex_1()
+                            .min_h(px(0.))
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            // (room for the bar under the last row)
+                            .child(column(groups).pt(px(24.)).pb(px(104.))),
+                    )
+                    .children(found),
             )
             .when_some(self.bar, |d, shown| d.child(self.bar(shown, width < 480., cx)))
     }

@@ -16,9 +16,9 @@ use crate::{
     theme::{Theme, shape, typescale},
     ui::{
         Button, ButtonStyle, Checkbox, Dropdown, Icon, IconButton, LinearProgress, ListItem, StyledExt, TextField,
-        dialog::Dialog, list_item::list, motion, text_field::TextChanged,
+        dialog::Dialog, list_item::list, mark, motion, text_field::TextChanged,
     },
-    work::settings::bypass::{Address, Tone, Vm, Vms, amounts, check_address, consent_text, set_address},
+    work::settings::bypass::{Address, Tone, Vm, Vms, amounts, check_address, consent_text, set_address, texts},
 };
 
 /// A VM's address as it is being chosen.
@@ -168,13 +168,13 @@ impl SettingsPage {
         cx.notify();
     }
 
-    pub(super) fn vm_groups(&mut self, cx: &mut Context<Self>) -> Vec<(usize, AnyElement)> {
+    pub(super) fn vm_groups(&mut self, window: &Window, cx: &mut Context<Self>) -> Vec<(usize, AnyElement)> {
         let vms = self.settings.vms();
-        let mut groups = vec![(4, self.vm_intro(&vms, cx)), (2, self.vm_add(cx))];
-        for vm in &vms.items {
+        let mut groups = vec![(4, self.vm_intro(&vms, cx)), (2, self.vm_add(window, cx))];
+        for (i, vm) in vms.items.iter().enumerate() {
             // (its address' boxes make it higher)
             let boxes = self.editing(vm, cx).fixed;
-            groups.push((if boxes { 12 } else { 8 }, self.vm(&vms, vm, cx)));
+            groups.push((if boxes { 12 } else { 8 }, self.vm(&vms, vm, i == 0, window, cx)));
         }
         groups
     }
@@ -198,23 +198,22 @@ impl SettingsPage {
             .when(!vms.available && !vms.reason.is_empty(), |d| d.child(note(vms.reason.clone(), "warning", c.error)))
             .when(here, |d| d.child(progress("vm-progress", &vms.progress, cx)));
         let page = cx.entity().downgrade();
-        let keep = ListItem::new("vm-keep", tr("Keep the VMs running"))
-            .wrap()
-            .supporting(tr(
-                "When off, a VM stops when the last card that uses it stops (it starts again in a few seconds)",
-            ))
-            .switch(vms.keep, true, move |on, _, cx| {
+        let (label, desc) = texts("vm-keep");
+        let keep = ListItem::new("vm-keep", label).mark(self.find.mark("vm-keep")).wrap().supporting(desc).switch(
+            vms.keep,
+            true,
+            move |on, _, cx| {
                 let _ = page.update(cx, |p, _| p.send(json!({"cmd": "bypass_keep", "on": on})));
-            });
+            },
+        );
         group(tr("Direct line"), None, cx).child(about).child(list(c.surface_container, [keep])).into_any_element()
     }
 
-    fn vm_add(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn vm_add(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let field = self.vm_name(cx);
         let wrong = self.vms.name_wrong.clone();
-        let help = wrong.clone().unwrap_or_else(|| {
-            tr("Give it a name, then choose its network card and memory below and press Create. Each VM gets its own address.")
-        });
+        let (title, help) = texts("vm-add");
+        let help = wrong.clone().unwrap_or(help);
         field.update(cx, |f, _| f.set_supporting(Some(help.into()), wrong.is_some()));
         let empty = field.read(cx).text().trim().is_empty();
         let typing = field.clone();
@@ -239,7 +238,8 @@ impl SettingsPage {
                         .on_click(cx.listener(|this, _, window, cx| this.add_vm(window, cx))),
                 ),
             );
-        group(tr("Add a VM"), None, cx).child(row).into_any_element()
+        let row = mark::around(row, self.find.mark("vm-add"), window, cx);
+        group(title, None, cx).child(row).into_any_element()
     }
 
     /// How a VM is, with a button to have it looked at now.
@@ -279,7 +279,9 @@ impl SettingsPage {
         item
     }
 
-    fn vm(&mut self, vms: &Vms, vm: &Vm, cx: &mut Context<Self>) -> AnyElement {
+    /// `first`: what the search leads to is in this one.
+    fn vm(&mut self, vms: &Vms, vm: &Vm, first: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let found = |p: &Self, key| p.find.mark(key).filter(|_| first);
         let c = *Theme::colors(cx);
         let page = cx.entity().downgrade();
         let id = |what: &str| SharedString::from(format!("vm-{}-{what}", vm.name));
@@ -301,11 +303,10 @@ impl SettingsPage {
         let on = set("bypass_enable", "on");
         let mut rows = vec![
             self.vm_status(vm, cx),
-            ListItem::new(id("on"), tr("VM on"))
+            ListItem::new(id("on"), texts("vm-on").0)
+                .mark(found(self, "vm-on"))
                 .wrap()
-                .supporting(tr(
-                    "On: the VM starts now and cards can use it.\nOff: the VM stops, and so do the cards that use it",
-                ))
+                .supporting(texts("vm-on").1)
                 .switch(vm.enabled && vm.ready, vm.ready && vms.available && !vms.working, move |v, _, cx| {
                     on(json!(v), cx)
                 }),
@@ -313,9 +314,10 @@ impl SettingsPage {
         if vms.windows {
             let auto = set("bypass_auto", "on");
             rows.push(
-                ListItem::new(id("auto"), tr("Recover automatically"))
+                ListItem::new(id("auto"), texts("vm-auto").0)
+                    .mark(found(self, "vm-auto"))
                     .wrap()
-                    .supporting(tr("When the VM stops reaching the internet, ask the router for an address again, then restart the VM (at most 3 times an hour). Cards that use it keep running"))
+                    .supporting(texts("vm-auto").1)
                     .switch(vm.auto_recover, true, move |v, _, cx| auto(json!(v), cx)),
             );
         }
@@ -323,30 +325,26 @@ impl SettingsPage {
         let (cards, card) = vms.cards(vm);
         let gone = !vm.adapter.is_empty() && !vms.has_card(vm);
         let (pick, names) = (set("bypass_set", "adapter"), cards.clone());
-        let cards = Dropdown::new(id("adapter"), tr("Network card"), &cards, card)
-            .supporting(if gone {
-                tr("Network card not connected")
-            } else {
-                tr("The physical card the VM is connected to (wired or Wi-Fi)")
-            })
+        let cards = Dropdown::new(id("adapter"), texts("vm-card").0, &cards, card)
+            .supporting(if gone { tr("Network card not connected") } else { texts("vm-card").1 })
             .disabled(!vms.available || !still || vms.adapters.is_empty())
             .on_pick(move |i, _, cx| pick(json!(names[*i]), cx));
 
         let (sizes, size) = amounts(&vms.memories, vm.memory);
-        let texts: Vec<_> = sizes.iter().map(|m| format!("{m} MB")).collect();
+        let names: Vec<_> = sizes.iter().map(|m| format!("{m} MB")).collect();
         let pick = set("bypass_set", "memory_mb");
-        let memory = Dropdown::new(id("memory"), tr("Memory"), &texts, size)
-            .supporting(tr("More memory keeps many connections at once steadier; it does not make it faster"))
+        let memory = Dropdown::new(id("memory"), texts("vm-memory").0, &names, size)
+            .supporting(texts("vm-memory").1)
             .disabled(!still)
             .on_pick(move |i, _, cx| pick(json!(sizes[*i]), cx));
 
         let speed = vms.windows.then(|| {
             let (limits, limit) = amounts(&vms.bandwidths, vm.mbps);
-            let texts: Vec<_> =
+            let names: Vec<_> =
                 limits.iter().map(|m| if *m == 0 { tr("No limit") } else { format!("{m} Mbps") }).collect();
             let pick = set("bypass_bandwidth", "mbps");
-            Dropdown::new(id("speed"), tr("Speed limit"), &texts, limit)
-                .supporting(tr("The most the VM's network card may carry, for all the cards that use it together. Keeps big downloads through this line from filling your internet connection; applied at once"))
+            Dropdown::new(id("speed"), texts("vm-speed").0, &names, limit)
+                .supporting(texts("vm-speed").1)
                 .disabled(vms.working)
                 .on_pick(move |i, _, cx| pick(json!(limits[*i]), cx))
         });
@@ -363,10 +361,13 @@ impl SettingsPage {
             .when(vm.in_use, |d| {
                 d.child(note(tr("Stop the cards that use this direct line first"), "info", c.on_surface_variant))
             })
-            .child(cards)
-            .child(memory)
-            .children(speed)
-            .child(self.vm_address(vm, still, cx))
+            .child(mark::around(cards, found(self, "vm-card"), window, cx))
+            .child(mark::around(memory, found(self, "vm-memory"), window, cx))
+            .children(speed.map(|s| mark::around(s, found(self, "vm-speed"), window, cx)))
+            .child({
+                let address = self.vm_address(vm, still, cx);
+                mark::around(address, found(self, "vm-address"), window, cx)
+            })
             .child(self.vm_buttons(vms, vm, still, cx))
             .into_any_element()
     }
@@ -377,20 +378,21 @@ impl SettingsPage {
         let e = self.editing(vm, cx);
         let of = vm.clone();
         let modes = [tr("Automatic (DHCP)"), tr("Fixed address")];
-        let mode = Dropdown::new(format!("vm-{}-address", vm.name), tr("Address"), &modes, usize::from(e.fixed))
-            .supporting(tr("From your router (DHCP), or a fixed one"))
-            .disabled(!still)
-            .on_pick(move |i, _, cx| {
-                let fixed = *i == 1;
-                let _ = page.update(cx, |p, cx| {
-                    if !fixed && of.fixed {
-                        // (the boxes go once the core has it so)
-                        return p.send(set_address(&of.name, false, &of.address));
-                    }
-                    p.editing(&of, cx).fixed = fixed;
-                    cx.notify();
+        let mode =
+            Dropdown::new(format!("vm-{}-address", vm.name), texts("vm-address").0, &modes, usize::from(e.fixed))
+                .supporting(texts("vm-address").1)
+                .disabled(!still)
+                .on_pick(move |i, _, cx| {
+                    let fixed = *i == 1;
+                    let _ = page.update(cx, |p, cx| {
+                        if !fixed && of.fixed {
+                            // (the boxes go once the core has it so)
+                            return p.send(set_address(&of.name, false, &of.address));
+                        }
+                        p.editing(&of, cx).fixed = fixed;
+                        cx.notify();
+                    });
                 });
-            });
         let mut out = div().flex().flex_col().gap(px(12.)).child(mode);
         if e.fixed {
             let examples = ["192.168.0.50/24", "192.168.0.1", "1.1.1.1, 8.8.8.8"];
@@ -460,6 +462,10 @@ impl SettingsPage {
             });
         })
         .detach();
+    }
+
+    pub(super) fn consent_asks(&self) -> bool {
+        self.vms.consent.is_some()
     }
 
     pub fn vm_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

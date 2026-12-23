@@ -1,14 +1,17 @@
 //! How the window itself looks: kept with the window, not by the core, so it is set at once.
 
-use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, div, px};
+use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div, px};
 use proxydock_core::i18n::tr;
 
 use super::SettingsPage;
 use crate::{
     theme::{Theme, shape, typescale},
-    ui::{ListItem, Slider, StyledExt, list_item::list},
+    ui::{ListItem, Slider, StyledExt, list_item::list, mark},
     win::WindowLook,
-    work::window_state,
+    work::{
+        settings::{Tab, find::Hit},
+        window_state,
+    },
 };
 
 /// The opacity's slider, for the settings and the title bar's popup (`id`: each its own).
@@ -32,8 +35,25 @@ pub fn opacity_title(cx: &App) -> impl IntoElement {
 }
 
 impl SettingsPage {
+    /// What the search finds here.
+    pub(super) fn window_finds(&self) -> Vec<Hit> {
+        if !WindowLook::available() {
+            return Vec::new();
+        }
+        [
+            ("win-opacity", "Opacity", "How much of what is behind the window shows through it"),
+            (
+                "win-hover",
+                "Opaque under the mouse",
+                "A see-through window turns fully opaque while the mouse is over it",
+            ),
+        ]
+        .map(|(key, label, desc)| Hit::new(key, tr(label), tr(desc), Tab::Display, tr("Window")))
+        .into()
+    }
+
     /// None where the system does not let us.
-    pub(super) fn window_group(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn window_group(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !WindowLook::available() {
             return None;
         }
@@ -54,7 +74,9 @@ impl SettingsPage {
                     .child(tr("How much of what is behind the window shows through it")),
             )
             .child(div().pt(px(8.)).child(opacity_slider("set-opacity", cx)));
+        let opacity = mark::around(opacity, self.find.mark("win-opacity"), window, cx);
         let hover = ListItem::new("set-opaque-hover", tr("Opaque under the mouse"))
+            .mark(self.find.mark("win-hover"))
             .wrap()
             .supporting(tr("A see-through window turns fully opaque while the mouse is over it"))
             .switch(look.opaque_hover, true, |on, _, cx| WindowLook::set_opaque_hover(*on, cx));

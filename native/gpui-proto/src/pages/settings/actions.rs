@@ -43,7 +43,11 @@ impl SettingsPage {
             .icon(what.icon())
             .disabled(!row.enabled)
             .on_click(cx.listener(move |this, _, window, cx| this.run(what, window, cx)));
-        let item = ListItem::new(format!("set-{}", row.key), row.label).wrap().waiting(row.waiting).trailing(button);
+        let item = ListItem::new(format!("set-{}", row.key), row.label)
+            .mark(self.find.mark(row.key))
+            .wrap()
+            .waiting(row.waiting)
+            .trailing(button);
         if row.desc.is_empty() { item } else { item.supporting(row.desc) }
     }
 
@@ -106,7 +110,11 @@ impl SettingsPage {
                 })
                 .detach();
             })));
-        ListItem::new(format!("set-{key}"), row.label.clone()).wrap().supporting(dir).trailing(buttons)
+        ListItem::new(format!("set-{key}"), row.label.clone())
+            .mark(self.find.mark(key))
+            .wrap()
+            .supporting(dir)
+            .trailing(buttons)
     }
 
     fn run(&mut self, what: Do, window: &mut Window, cx: &mut Context<Self>) {

@@ -26,7 +26,7 @@ use gpui::{
 };
 use gpui_platform::application;
 
-actions!(proxydock, [FocusNext, FocusPrev, Quit]);
+actions!(proxydock, [FocusNext, FocusPrev, Find, Quit]);
 
 fn main() {
     work::metrics::mark_start();
@@ -37,6 +37,7 @@ fn main() {
         cx.bind_keys([
             KeyBinding::new("tab", FocusNext, None),
             KeyBinding::new("shift-tab", FocusPrev, None),
+            KeyBinding::new("ctrl-f", Find, None),
             KeyBinding::new("ctrl-q", Quit, None),
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());

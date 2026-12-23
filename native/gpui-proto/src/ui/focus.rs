@@ -37,13 +37,18 @@ pub fn trap<E: InteractiveElement>(el: E, focus: &FocusHandle) -> E {
         .on_action(move |_: &crate::FocusPrev, window, cx| step(&prev, false, window, cx))
 }
 
+/// Focuses the first control in `within`, which is drawn.
+pub fn first(within: &FocusHandle, window: &mut Window, cx: &mut App) {
+    window.focus(within, cx);
+    step(within, true, window, cx);
+}
+
 /// Focuses the first control in `within` once it is drawn, unless something in it has the focus by then.
 pub fn enter(within: &FocusHandle, window: &Window) {
     let within = within.clone();
     window.on_next_frame(move |window, cx| {
         if within.is_rendered(window) && !within.contains_focused(window, cx) {
-            window.focus(&within, cx);
-            step(&within, true, window, cx);
+            first(&within, window, cx);
         }
     });
 }
