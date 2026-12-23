@@ -21,9 +21,14 @@ pub fn cut(id: impl Into<SharedString>, text: impl Into<SharedString>) -> Cut {
 }
 
 /// How wide `text` is on one line in the style there is now.
-fn width(text: &SharedString, window: &mut Window) -> Pixels {
-    let text: SharedString = if text.contains('\n') { text.replace('\n', " ").into() } else { text.clone() };
+pub(super) fn width(text: &SharedString, window: &mut Window) -> Pixels {
     let style = window.text_style();
+    width_in(text, &style, window)
+}
+
+/// How wide `text` is on one line in `style`.
+pub(super) fn width_in(text: &SharedString, style: &gpui::TextStyle, window: &mut Window) -> Pixels {
+    let text: SharedString = if text.contains('\n') { text.replace('\n', " ").into() } else { text.clone() };
     let size = style.font_size.to_pixels(window.rem_size());
     let run = style.to_run(text.len());
     window.text_system().shape_line(text, size, &[run], None).width

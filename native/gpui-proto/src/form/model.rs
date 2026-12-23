@@ -7,6 +7,7 @@
 
 use std::collections::HashSet;
 
+use proxydock_core::i18n::tr;
 use serde_json::{Map, Value, json};
 
 /// a choice option whose value starts with this is a caption over the options that follow (`form::CAPTION`)
@@ -94,7 +95,7 @@ pub fn parse(v: &Value) -> Form {
             .map(|o| (o[0].as_str().unwrap_or("").to_string(), o[1].as_str().unwrap_or("").to_string()))
             .collect()
     };
-    let fields = v["fields"]
+    let mut fields: Vec<Field> = v["fields"]
         .as_array()
         .into_iter()
         .flatten()
@@ -131,7 +132,38 @@ pub fn parse(v: &Value) -> Form {
             }
         })
         .collect();
+    name_pairs(&mut fields);
     Form { id: s(v, "id"), kind: s(v, "kind"), title: s(v, "title"), fields, dirty: v["dirty"] == Value::Bool(true) }
+}
+
+/// The core names fields that go together in the first one ("Server address · port") and leaves the others without a
+/// label, for a window that draws them in one row. Here each is a field of its own, so each gets its own name.
+fn name_pairs(fields: &mut [Field]) {
+    let typed = |f: &Field| {
+        matches!(f.kind, FieldKind::Text | FieldKind::Secret | FieldKind::Int { .. } | FieldKind::Choice(_))
+    };
+    let mut i = 0;
+    while i < fields.len() {
+        let rest = fields[i + 1..].iter().take_while(|f| f.label.is_empty() && typed(f)).count();
+        if rest > 0 && typed(&fields[i]) {
+            let whole = fields[i].label.clone();
+            let parts: Vec<&str> = whole.split(" · ").collect();
+            let split = parts.len() == rest + 1;
+            for (n, f) in fields[i..=i + rest].iter_mut().enumerate() {
+                f.label = match f.key.as_str() {
+                    _ if split => {
+                        let mut letters = parts[n].chars();
+                        letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
+                    }
+                    _ if n == 0 => whole.clone(),
+                    k if k.ends_with("port") => tr("Port"),
+                    k if k.ends_with("password") => tr("Password"),
+                    _ => whole.clone(),
+                };
+            }
+        }
+        i += rest + 1;
+    }
 }
 
 /// An open editor: the form the core sent last and the values typed into it.
@@ -291,6 +323,23 @@ mod tests {
              "options": [["rule.up.0", "Up"], ["rule.del.0", "Delete"]], "value": "direct", "visible": true,
              "rerender": false},
         ]})
+    }
+
+    #[test]
+    fn every_field_of_a_pair_has_a_name() {
+        let f = |key: &str, label: &str, kind: &str| json!({"key": key, "label": label, "kind": kind});
+        let form = parse(&json!({"fields": [
+            f("host", "Server address · port", "text"), f("port", "", "int"),
+            f("fwd_host", "Forward to", "text"), f("fwd_port", "", "int"),
+            f("sub", "Server", "text"), f("sub_selected", "", "choice"),
+            f("alone", "Path · host", "text"), f("info", "", "info"),
+        ]}));
+        let names: Vec<_> = form.fields.iter().map(|f| f.label.as_str()).collect();
+        let port = tr("Port");
+        assert_eq!(
+            names,
+            ["Server address", "Port", "Forward to", port.as_str(), "Server", "Server", "Path · host", ""]
+        );
     }
 
     #[test]

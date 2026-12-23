@@ -107,6 +107,7 @@ impl RenderOnce for Dialog {
         let c = *Theme::colors(cx);
         let id = self.id.clone();
         let (ready, last) = (self.ready, self.actions.len());
+        let labels: Vec<_> = self.actions.iter().map(|(label, _)| label.clone()).collect();
         let actions = self.actions.into_iter().enumerate().map(|(i, (label, f))| {
             Button::new(SharedString::from(format!("{id}-action-{i}")), label)
                 .style(ButtonStyle::Text)
@@ -116,6 +117,17 @@ impl RenderOnce for Dialog {
         // (56 from the window's edges, less where that would leave it too narrow)
         let view = window.viewport_size();
         let margin = ((view.width - px(280.)) / 2.).clamp(px(16.), px(56.)).min((view.height / 8.).max(px(16.)));
+        // (names too long for one line: the buttons go under each other. Said outright, not by wrapping, which
+        // would leave a box that fits its content a line too low)
+        let stacked = {
+            let room = (view.width - margin * 2.).min(px(560.)) - px(48.);
+            let mut style = window.text_style();
+            let t = typescale::LABEL_LARGE;
+            style.font_size = gpui::rems(f32::from(t.size) / 16.).into();
+            style.font_weight = t.weight;
+            let need = labels.iter().fold(px(-8.), |w, l| w + super::cut::width_in(l, &style, window) + px(32. + 8.));
+            need > room
+        };
         let kept = window.use_keyed_state(SharedString::from(format!("{id}-kept")), cx, |_, _| Kept::default());
         let keys = focus::handle(&id, window, cx);
         let scroll = focus::scroll(&id, window, cx);
@@ -204,11 +216,18 @@ impl RenderOnce for Dialog {
             // (none: the content has its own buttons)
             .when(actions.len() > 0, |d| {
                 d.child(line()).child(
-                    div().flex().flex_none().justify_end().pt(px(23.)).gap(px(8.)).children(actions).with_spring(
-                        SharedString::from(format!("{id}-actions")),
-                        coming(),
-                        move |d, p| d.opacity(if shown { buttons_shown(p.0) } else { 1.0 }),
-                    ),
+                    div()
+                        .flex()
+                        .flex_none()
+                        .debug_selector(|| format!("{id}-buttons"))
+                        .when(stacked, |d| d.flex_col().items_end())
+                        .justify_end()
+                        .pt(px(23.))
+                        .gap(px(8.))
+                        .children(actions)
+                        .with_spring(SharedString::from(format!("{id}-actions")), coming(), move |d, p| {
+                            d.opacity(if shown { buttons_shown(p.0) } else { 1.0 })
+                        }),
                 )
             })
             .child(measure.absolute().top_0().left_0().size_full());
@@ -352,5 +371,38 @@ mod tests {
         // (a control is clicked as the key is let go)
         cx.simulate_event(gpui::KeyUpEvent { keystroke: gpui::Keystroke::parse("enter").unwrap() });
         assert_eq!(page.read_with(cx, |p, _| p.picked), 1);
+    }
+
+    struct Long;
+    impl Render for Long {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(
+                Dialog::new("l", "Title")
+                    .child(div().debug_selector(|| "content".into()).w(px(420.)).max_w_full().h(px(120.)).flex_none())
+                    .action("Vorgang abbrechen", |_, _, _| {})
+                    .action("Neue Phrase erstellen", |_, _, _| {}),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn long_buttons_go_under_each_other(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| cx.set_global(Theme::build(ThemeSettings::default(), gpui::WindowAppearance::Dark)));
+        // (there at once, not on its way)
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let (page, cx) = cx.add_window_view(|_, _| Long);
+        for (width, stacked) in [(360., true), (1000., false)] {
+            cx.simulate_resize(gpui::size(px(width), px(800.)));
+            for _ in 0..4 {
+                page.update(cx, |_, cx| cx.notify());
+                cx.run_until_parked();
+                cx.update(|window, cx| window.simulate_next_frame(cx));
+            }
+            let content = cx.debug_bounds("content").unwrap();
+            let buttons = cx.debug_bounds("l-buttons").unwrap();
+            assert_eq!(buttons.size.height > px(23. + 2. * 32.), stacked, "{width}: {buttons:?}");
+            assert!(content.bottom() <= buttons.top() + px(1.), "{width}: {content:?} {buttons:?}");
+            assert!(buttons.right() <= px(width), "{width}: {buttons:?}");
+        }
     }
 }

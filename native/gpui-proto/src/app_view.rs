@@ -445,11 +445,15 @@ impl AppView {
 
     fn title_bar(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         let c = *Theme::colors(cx);
+        let width = f32::from(window.viewport_size().width);
         let maximized = window.is_maximized();
         let caption = |id: &'static str, area: WindowControlArea, glyph: gpui::AnyElement, close: bool| {
             let hover = if close { gpui::Hsla::from(gpui::rgb(0xc42b1c)) } else { c.on_surface.opacity(0.08) };
             div()
                 .id(id)
+                .debug_selector(|| id.into())
+                // (the name gives way, not the buttons)
+                .flex_none()
                 .w(px(46.))
                 .h_full()
                 .flex()
@@ -475,13 +479,24 @@ impl AppView {
                     .id("drag")
                     .flex()
                     .flex_1()
+                    .min_w_0()
                     .h_full()
                     .items_center()
                     .gap(px(12.))
                     .pl(px(16.))
                     .window_control_area(WindowControlArea::Drag)
                     .child(Icon::new("shield").size(px(20.)).color(c.primary))
-                    .child(div().type_style(typescale::TITLE_SMALL).text_color(c.on_surface).child("ProxyDock · GPUI")),
+                    // (in the narrowest windows the buttons leave no room for a name)
+                    .when(width >= 420., |d| {
+                        d.child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .type_style(typescale::TITLE_SMALL)
+                                .text_color(c.on_surface)
+                                .child(ui::cut("title", "ProxyDock · GPUI")),
+                        )
+                    }),
             )
             .when(WindowLook::available(), |d| {
                 let pinned = WindowLook::get(cx).pinned;

@@ -1,9 +1,11 @@
 //! M3 Expressive connected button group, single choice (replaces segmented buttons): outer corners round, inner
 //! corners small, tighter while pressed; the selected button springs to fully round and fills with primary.
 
+use std::{cell::Cell, rc::Rc};
+
 use gpui::{
     AnimationExt as _, App, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString,
-    SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
+    SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, prelude::*, px,
 };
 
 use super::{
@@ -54,11 +56,43 @@ impl RenderOnce for ButtonGroup {
         let roving = Roving::new(&ids, Some(self.selected), Axis::Row, window, cx);
         let h = tall(40., cx);
         let (inner, full) = (px(8.), h / 2.);
+        // (known once laid out: with no room for all of it the icons go, and then the texts are cut)
+        let tight: Rc<Cell<bool>> = window
+            .use_keyed_state(SharedString::from(format!("{}-tight", self.id)), cx, |_, _| Rc::new(Cell::new(false)))
+            .read(cx)
+            .clone();
+        let is_tight = tight.get();
+        let icon_only = self.icon_only;
+        let needs: Vec<_> = self
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, (label, icon))| match (icon_only && icon.is_some(), icon.is_some() || i == self.selected) {
+                (true, _) => (None, 44.),
+                (_, true) => (Some(label.clone()), 60.),
+                _ => (Some(label.clone()), 32.),
+            })
+            .collect();
+        let measure = canvas(
+            move |b, window, _| {
+                let gaps = px(2. * needs.len().saturating_sub(1) as f32);
+                let need = needs.iter().fold(gaps, |sum, (label, around)| {
+                    sum + px(*around) + label.as_ref().map_or(px(0.), |l| super::cut::width(l, window))
+                });
+                let now = need > b.size.width + px(1.);
+                if tight.replace(now) != now {
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+            },
+            |_, _, _, _| {},
+        );
         let group = div()
             .id(self.id.clone())
             .role(Role::RadioGroup)
             .aria_label(self.label)
             .aria_size_of_set(n)
+            .relative()
+            .max_w_full()
             .flex()
             .gap(px(2.))
             .children(self.items.into_iter().enumerate().map(|(i, (label, icon))| {
@@ -80,18 +114,25 @@ impl RenderOnce for ButtonGroup {
                 let icon_only = self.icon_only && icon.is_some();
                 let mut el = div()
                     .id(item_id.clone())
+                    .debug_selector(|| item_id.to_string())
                     .relative()
                     .role(Role::RadioButton)
                     .aria_label(label.clone())
                     .aria_toggled(if sel { Toggled::True } else { Toggled::False })
                     .aria_position_in_set(i)
                     .flex()
-                    .flex_1()
+                    .map(|d| if is_tight { d.flex_auto().min_w_0() } else { d.flex_1() })
                     .items_center()
                     .justify_center()
                     .gap(px(8.))
                     .h(h)
-                    .px(px(if icon_only { 12. } else { 16. }))
+                    .px(px(if is_tight {
+                        8.
+                    } else if icon_only {
+                        12.
+                    } else {
+                        16.
+                    }))
                     .bg(bg)
                     .text_color(fg)
                     .type_style(typescale::LABEL_LARGE)
@@ -103,7 +144,7 @@ impl RenderOnce for ButtonGroup {
                         d.child(motion_fx::reveal(
                             Icon::new("check").size(px(20.)).color(fg),
                             SharedString::from(format!("{item_id}-check")),
-                            sel,
+                            sel && !is_tight,
                             px(20.),
                             Some(px(8.)),
                         ))
@@ -112,12 +153,12 @@ impl RenderOnce for ButtonGroup {
                         d.child(motion_fx::reveal(
                             Icon::new(ic).size(px(20.)).color(fg),
                             SharedString::from(format!("{item_id}-icon")),
-                            !sel || icon_only,
+                            (!sel && !is_tight) || icon_only,
                             px(20.),
                             Some(px(8.)),
                         ))
                     })
-                    .when(!icon_only, |d| d.child(div().whitespace_nowrap().child(label)));
+                    .when(!icon_only, |d| d.child(super::cut(format!("{item_id}-label"), label)));
                 let ripple = Ripple::new(&item_id, &pressed, fg, cx);
                 el = ripple::track(el, pressed);
                 if let Some(f) = on_select.clone() {
@@ -139,7 +180,61 @@ impl RenderOnce for ButtonGroup {
                             .ripple(ripple.corners(Corners(lf, rf, rf, lf)))
                     },
                 )
-            }));
+            }))
+            .child(
+                // (in the texts' own style, to measure them in it)
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .type_style(typescale::LABEL_LARGE)
+                    .child(measure.size_full()),
+            );
         roving.keys(group)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Context, Render, TestAppContext};
+
+    use super::*;
+    use crate::theme::ThemeSettings;
+
+    struct Page(f32);
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(self.0)).child(
+                ButtonGroup::new("g", "g", 0)
+                    .item("When it is unlocked", Some("lock"))
+                    .item("When something changes", Some("edit"))
+                    .item("Both", None),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn it_stays_in_its_place(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Theme::build(ThemeSettings::default(), gpui::WindowAppearance::Dark)));
+        let (page, cx) = cx.add_window_view(|_, _| Page(232.));
+        // (measured in one frame, laid out by it in the next; then the check has gone)
+        for (width, wide) in [(232., false), (900., true), (300., false)] {
+            page.update(cx, |p, cx| {
+                p.0 = width;
+                cx.notify();
+            });
+            for _ in 0..4 {
+                cx.run_until_parked();
+                cx.update(|window, cx| window.simulate_next_frame(cx));
+                page.update(cx, |_, cx| cx.notify());
+            }
+            cx.run_until_parked();
+            let last = cx.debug_bounds("g-2").unwrap();
+            assert!(last.right() <= px(width + 1.), "{width}: {last:?}");
+            // with room for all of it they are as wide as each other
+            let first = cx.debug_bounds("g-0").unwrap();
+            assert_eq!((first.size.width - last.size.width).abs() < px(1.), wide, "{width}: {first:?} {last:?}");
+        }
     }
 }

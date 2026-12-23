@@ -3,7 +3,7 @@
 //! does, answers its hello like controller.rs `panel_hello`, sends a "panel" event a second with moving rates,
 //! and prints and applies the commands the panel sends.
 //!
-//!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--confirm] [--lock-on] [--otp] [--large] [--exe path\to\panel.exe]
+//!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--confirm] [--lock-on] [--otp] [--large] [--edit <block>] [--exe path\to\panel.exe]
 //!
 //! With --window it starts the window instead (as the tray's "Open"): answers its hello with the canvas of
 //! `sample-graph.json` built by the core as controller.rs does, does the window's canvas edits (move, connect,
@@ -129,7 +129,8 @@ fn main() {
                     .map(|i| json!([3e5 + 1e5 * (i as f64 / 3.0).sin(), 1.2e6 + 4e5 * (i as f64 / 5.0).cos()]))
                     .collect();
                 send(json!({"ev": "hello", "language": lang, "tech_terms": false,
-                    "settings": {"values": {"theme": if dark { 2 } else { 0 }, "theme_color": "system"}},
+                    "settings": {"values": {"theme": if dark { 2 } else { 0 }, "theme_color": "system",
+                        "text_size": if args.iter().any(|a| a == "--large") { 3 } else { 0 }}},
                     "state": *s, "history": history, "lock": lock.as_ref().map_or(json!({}), FakeLock::json)}));
             }
             "home_power" => s["app_on"] = v["on"].clone(),
@@ -870,6 +871,13 @@ fn serve_window(
         let cmd = v["cmd"].as_str().unwrap_or("");
         if cmd == "hello" {
             assert_eq!(v["panel"], false);
+            // (--edit <block>: its sheet is open from the start)
+            let args: Vec<String> = std::env::args().collect();
+            confirmed = args
+                .iter()
+                .position(|a| a == "--edit")
+                .and_then(|i| args.get(i + 1))
+                .map(|id| json!({"cmd": "edit_open", "id": id}));
             let c = canvas(&graph.lock().unwrap(), &running.lock().unwrap());
             send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c,
                 "lock": lock.as_ref().map_or(json!({}), FakeLock::json),
