@@ -2575,5 +2575,7 @@
  "Checking the files…": "Dateien werden geprüft…",
  "Copying {file}…": "{file} wird kopiert…",
  "Cancel update": "Update abbrechen",
- "The update was cancelled": "Das Update wurde abgebrochen"
+ "The update was cancelled": "Das Update wurde abgebrochen",
+ "None saved yet": "Noch keine gespeichert",
+ "Right-click blocks to save them": "Rechtsklick auf Blöcke zum Speichern"
 }

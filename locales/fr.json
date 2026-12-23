@@ -2392,5 +2392,7 @@
  "Checking the files…": "Vérification des fichiers…",
  "Copying {file}…": "Copie de {file}…",
  "Cancel update": "Annuler la mise à jour",
- "The update was cancelled": "La mise à jour a été annulée"
+ "The update was cancelled": "La mise à jour a été annulée",
+ "None saved yet": "Aucun enregistré",
+ "Right-click blocks to save them": "Clic droit sur des blocs pour enregistrer"
 }

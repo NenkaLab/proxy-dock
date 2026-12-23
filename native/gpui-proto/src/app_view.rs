@@ -459,6 +459,7 @@ impl AppView {
                     cx.notify();
                 });
             }
+            "snippets" => self.canvas.update(cx, |p, _| p.core_snippets(&v["list"])),
             "rule_test" => self.canvas.update(cx, |p, cx| p.rules_answer(v, cx)),
             "undo" => {
                 self.canvas.update(cx, |p, cx| {
@@ -912,6 +913,7 @@ fn connect_core(
                             p.core_canvas(&v["canvas"], cx);
                             // (what it knew before this window came)
                             if v["ev"] == "hello" {
+                                p.core_snippets(&v["add_menu"]["snippets"]);
                                 p.core_latency(&v["latency"]);
                                 p.core_steps(&v);
                             }

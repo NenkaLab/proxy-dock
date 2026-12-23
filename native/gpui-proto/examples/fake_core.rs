@@ -179,6 +179,30 @@ fn log_entry(i: usize, cards: &[(String, String)]) -> Value {
     json!({"time": time, "level": level, "message": message, "name": name, "id": id})
 }
 
+/// What the rule tester says (controller.rs `rule_test`), and the links of the way.
+fn rule_test(g: &Graph, v: &Value) -> Value {
+    use proxydock_core::{i18n::tr, ruletest};
+    let s = |k: &str| v[k].as_str().unwrap_or("").trim().to_string();
+    let cards = proxydock_core::graph::compile(g);
+    let Some(card) = cards.iter().find(|p| p["id"] == v["card"]) else { return json!({"ev": "rule_test"}) };
+    let q = ruletest::Query {
+        host: s("host"),
+        port: s("port").parse().unwrap_or(443),
+        process: s("process"),
+        source: s("source").parse().ok(),
+    };
+    let o = ruletest::test(&Value::Object(card.clone()), &q);
+    let exit = o.block.clone().unwrap_or_default();
+    let name = proxydock_core::graph::find(g, &exit).map_or("?", |(_, n)| n["name"].as_str().unwrap_or("?"));
+    let text = match &o.rule {
+        Some(r) => tr("Rule '{rule}' takes it → {exit}").replace("{rule}", r),
+        None => tr("No rule takes it: the default way → {exit}"),
+    };
+    let view = proxydock_core::canvas::build(g, &|_| String::new(), &|_| false);
+    let links = view.paths.get(&(s("card"), exit, o.rule.is_some())).cloned().unwrap_or_default();
+    json!({"ev": "rule_test", "text": text.replace("{exit}", name), "links": links})
+}
+
 /// The way of a log line's connection (controller.rs `route_of`): from the card on, one link after another; a failed
 /// one's is not known.
 fn route(c: &Value, id: &str, message: &str) -> Value {
@@ -1129,6 +1153,7 @@ fn serve_window(
     let card_error = std::env::args().any(|a| a == "--card-error");
     let app_on = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let (mut undo, mut redo): (Vec<Graph>, Vec<Graph>) = (vec![], vec![]);
+    let mut snippets: Vec<Value> = vec![];
     let running = Arc::new(Mutex::new(vec!["mixed".to_string()]));
     // the open editor's block: (its id, its kind, the block as opened, the draft)
     // the profiles, by name, and the one the board is (--no-profile: none yet)
@@ -1433,6 +1458,24 @@ fn serve_window(
         }
         if cmd == "usage_series" {
             send(usage_series(&graph.lock().unwrap(), &v));
+            continue;
+        }
+        // the rule tester (controller.rs `rule_test`, its main lines)
+        if cmd == "rule_test" {
+            send(rule_test(&graph.lock().unwrap(), &v));
+            continue;
+        }
+        // the snippets, kept while it runs (controller.rs `snippet_command`)
+        if cmd == "snippet_save" || cmd == "snippet_delete" {
+            use proxydock_core::snippets::{default_name, take};
+            let g = graph.lock().unwrap();
+            if cmd == "snippet_save" {
+                let keys: Vec<&str> = v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+                snippets.extend(take(&g, &keys, &default_name(&g, &keys)));
+            } else if let Some(i) = v["index"].as_u64().map(|i| i as usize).filter(|i| *i < snippets.len()) {
+                snippets.remove(i);
+            }
+            send(json!({"ev": "snippets", "list": snippets.iter().map(|s| s["name"].clone()).collect::<Vec<_>>()}));
             continue;
         }
         // the way of a log line's connection
@@ -1842,7 +1885,14 @@ fn serve_window(
             }
             _ => {
                 let before = g.clone();
-                let done = edit(&mut g, &v);
+                let done = if v["what"] == "snippet" {
+                    let i = v["type"].as_str().and_then(|t| t.parse::<usize>().ok());
+                    let at = |k: &str| v[k].as_f64().unwrap_or(0.0);
+                    i.and_then(|i| snippets.get(i))
+                        .is_some_and(|s| !proxydock_core::snippets::insert(&mut g, s, at("x"), at("y")).is_empty())
+                } else {
+                    edit(&mut g, &v)
+                };
                 if done && *g != before {
                     undo.push(before);
                     redo.clear();

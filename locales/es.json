@@ -2425,5 +2425,7 @@
  "Checking the files…": "Comprobando los archivos…",
  "Copying {file}…": "Copiando {file}…",
  "Cancel update": "Cancelar la actualización",
- "The update was cancelled": "Se canceló la actualización"
+ "The update was cancelled": "Se canceló la actualización",
+ "None saved yet": "Aún no hay ninguno",
+ "Right-click blocks to save them": "Clic derecho en bloques para guardarlos"
 }

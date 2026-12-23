@@ -8,6 +8,7 @@ mod a11y;
 mod groups;
 mod notes;
 mod rules;
+mod snippets;
 mod toolbar;
 
 use std::{
@@ -149,6 +150,8 @@ pub struct CanvasPage {
     /// the core's cards (id, name), and the rule tester while it is open
     cards: Vec<(String, String)>,
     rules: Option<rules::Rules>,
+    /// the saved snippets' names
+    snippets: Vec<String>,
     fitted: bool,
     // measuring
     render_ms: f32,
@@ -203,6 +206,7 @@ impl CanvasPage {
             take_focus: false,
             cards: Vec::new(),
             rules: None,
+            snippets: Vec::new(),
             fitted: false,
             render_ms: 0.0,
             paint_ms: 0.0,
@@ -493,9 +497,10 @@ impl CanvasPage {
         (f32::from(p.x - o.x), f32::from(p.y - o.y))
     }
 
+    /// The whole board into the part of the canvas that nothing covers.
     fn fit(&mut self) {
         if let Some(b) = self.board.bounds() {
-            self.view = View::fit(&b, self.size(), 48.0);
+            self.view = View::fit(&b, self.open_part(), 48.0);
         }
     }
 
@@ -571,7 +576,14 @@ impl CanvasPage {
                 // the user's board: the core's menu for the block
                 if let Some(n) = self.board.node(id).filter(|n| n.menu.is_some() && self.on_core()) {
                     let m = n.menu.as_ref().expect("filtered");
-                    core_menu(id, m, n.status == Status::Running, n.fill, self.board.selected.len(), page.clone())
+                    let tail = m.tail;
+                    let mut entries =
+                        core_menu(id, m, n.status == Status::Running, n.fill, self.board.selected.len(), page.clone());
+                    if tail {
+                        // (between Duplicate and Delete)
+                        entries.insert(entries.len() - 1, self.snippet_entry(cx));
+                    }
+                    entries
                 } else {
                     let linked = self
                         .board
@@ -696,6 +708,10 @@ impl CanvasPage {
                         .shortcut("Ctrl+Y")
                         .disabled(!self.can_redo()),
                 ];
+                if self.on_core() {
+                    // (after "Add a block")
+                    entries.splice(1..1, self.snippet_menus(w, cx));
+                }
                 if let Some(p) = self.profiles.as_ref().filter(|_| self.on_core()) {
                     entries.push(MenuEntry::Separator);
                     let list = p.update(cx, |p, cx| p.entries(cx));

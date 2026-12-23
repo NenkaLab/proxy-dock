@@ -2392,5 +2392,7 @@
  "Checking the files…": "ファイルを確認しています…",
  "Copying {file}…": "{file} をコピーしています…",
  "Cancel update": "アップデートをキャンセル",
- "The update was cancelled": "アップデートをキャンセルしました"
+ "The update was cancelled": "アップデートをキャンセルしました",
+ "None saved yet": "まだ保存されていません",
+ "Right-click blocks to save them": "ブロックを右クリックして保存"
 }
