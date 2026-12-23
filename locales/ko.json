@@ -2454,5 +2454,7 @@
  "Cancel update": "업데이트 취소",
  "The update was cancelled": "업데이트를 취소했어요",
  "None saved yet": "아직 저장한 것이 없음",
- "Right-click blocks to save them": "블록을 오른쪽 클릭해 저장하세요"
+ "Right-click blocks to save them": "블록을 오른쪽 클릭해 저장하세요",
+ "Previous result": "이전 결과",
+ "Next result": "다음 결과"
 }

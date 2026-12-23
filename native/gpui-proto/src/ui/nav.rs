@@ -17,6 +17,9 @@ use crate::{
     theme::{Theme, look::tall, motion, shape, state, typescale},
 };
 
+/// a navigation bar's height
+pub const BAR_HEIGHT: f32 = 64.0;
+
 #[derive(Clone)]
 pub struct NavItem {
     pub label: SharedString,
@@ -173,7 +176,7 @@ impl RenderOnce for Navigation {
         let root = roving.keys(root);
         match kind {
             NavKind::Bar => {
-                root.flex().w_full().min_h(px(64.)).bg(c.surface_container).children(items).into_any_element()
+                root.flex().w_full().min_h(px(BAR_HEIGHT)).bg(c.surface_container).children(items).into_any_element()
             }
             NavKind::Rail => root
                 .flex()

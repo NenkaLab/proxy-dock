@@ -229,6 +229,13 @@ impl EditorSheet {
         .detach();
     }
 
+    /// Ctrl+S.
+    pub fn save_now(&mut self, cx: &mut Context<Self>) {
+        if self.draft.dirty() && self.picker.is_none() {
+            self.save(cx);
+        }
+    }
+
     fn save(&mut self, cx: &mut Context<Self>) {
         self.draft.errors.clear();
         self.core.send(&self.draft.save());

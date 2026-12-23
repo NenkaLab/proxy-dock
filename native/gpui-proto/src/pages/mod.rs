@@ -53,17 +53,27 @@ pub fn page_title(text: impl Into<SharedString>, cx: &App) -> impl IntoElement {
 
 /// A titled section: returns the column to put its content in.
 pub fn section(title: impl Into<SharedString>, cx: &App) -> Div {
+    section_with(title, None, cx)
+}
+
+/// A section with `end` (a button for all of it) at its title's end.
+pub fn section_with(title: impl Into<SharedString>, end: Option<gpui::AnyElement>, cx: &App) -> Div {
     let title = title.into();
     let c = Theme::colors(cx);
+    // (as high with the button as without: what is under it stays put)
+    let row = div().flex().items_center().justify_between().h(px(24.));
     div().flex().flex_col().gap(px(12.)).child(
-        div()
-            .id(SharedString::from(format!("section-{title}")))
-            .role(Role::Heading)
-            .aria_level(2)
-            .aria_label(title.clone())
-            .type_style(typescale::TITLE_MEDIUM.emphasized())
-            .text_color(c.on_surface_variant)
-            .child(title),
+        row.child(
+            div()
+                .id(SharedString::from(format!("section-{title}")))
+                .role(Role::Heading)
+                .aria_level(2)
+                .aria_label(title.clone())
+                .type_style(typescale::TITLE_MEDIUM.emphasized())
+                .text_color(c.on_surface_variant)
+                .child(title),
+        )
+        .children(end),
     )
 }
 

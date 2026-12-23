@@ -23,7 +23,7 @@ pub(super) struct Offer {
 }
 
 /// A block's name without the words in brackets that explain it (a menu's row is too narrow for them).
-fn short(name: &str) -> String {
+pub(super) fn short(name: &str) -> String {
     name.split(['(', '（']).next().unwrap_or(name).trim().to_string()
 }
 

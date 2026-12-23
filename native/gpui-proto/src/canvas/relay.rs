@@ -78,6 +78,19 @@ impl Board {
         Some(Renaming { key: format!("lane:{}:{word}:{i}", n.key), title: "Lane name", name })
     }
 
+    /// What renaming block `id` itself asks for (None: nothing to name).
+    pub fn renaming(&self, id: u32) -> Option<Renaming> {
+        let n = self.node(id).filter(|n| !n.key.is_empty() && !matches!(n.kind, Kind::Pc | Kind::Group))?;
+        let (key, name) = (n.key.clone(), n.title.clone());
+        // (a wireless pair's half: "#2")
+        let number = n.detail.strip_prefix('#').filter(|d| n.kind == Kind::Pass && d.parse::<u32>().is_ok());
+        Some(match number {
+            Some(number) => Renaming { key: format!("number:{key}"), title: "Pair number", name: number.into() },
+            None if n.port.is_some() => Renaming { key, title: "Port name", name },
+            None => Renaming { key, title: "Rename", name },
+        })
+    }
+
     /// The core renames `key` (a block, a lane, a port) to `name`.
     pub fn rename(&mut self, key: &str, name: &str) -> bool {
         let name = name.trim();
@@ -99,6 +112,17 @@ mod tests {
         let r = b.add(Kind::Pass, "R", "", (0.0, 0.0), &["1", "web"], &["1"]);
         b.nodes[0].key = "rl".into();
         (b, r)
+    }
+
+    #[test]
+    fn a_block_is_renamed_by_what_it_is() {
+        let (mut b, r) = relay();
+        assert_eq!(b.renaming(r).unwrap(), Renaming { key: "rl".into(), title: "Rename", name: "R".into() });
+        b.nodes[0].detail = "#12".into();
+        assert_eq!(b.renaming(r).unwrap().key, "number:rl");
+        assert_eq!(b.renaming(r).unwrap().name, "12");
+        b.nodes[0].kind = Kind::Pc;
+        assert!(b.renaming(r).is_none());
     }
 
     #[test]

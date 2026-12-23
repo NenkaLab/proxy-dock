@@ -6,6 +6,7 @@
 
 mod a11y;
 mod adding;
+mod find;
 mod groups;
 mod notes;
 mod rules;
@@ -53,7 +54,7 @@ actions!(
     canvas,
     [
         Delete, Duplicate, Undo, Redo, SelectAll, Fit, ZoomIn, ZoomOut, Cancel, NudgeLeft, NudgeRight, NudgeUp,
-        NudgeDown, NextBlock, PrevBlock, GoLeft, GoRight, GoUp, GoDown, OpenBlock, BlockMenu
+        NudgeDown, NextBlock, PrevBlock, GoLeft, GoRight, GoUp, GoDown, OpenBlock, BlockMenu, Group, Rename
     ]
 );
 
@@ -67,6 +68,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(secondary!("shift-z"), Redo, c),
         KeyBinding::new(secondary!("a"), SelectAll, c),
         KeyBinding::new(secondary!("d"), Duplicate, c),
+        KeyBinding::new(secondary!("g"), Group, c),
+        KeyBinding::new("f2", Rename, c),
         KeyBinding::new(secondary!("0"), Fit, c),
         KeyBinding::new(secondary!("="), ZoomIn, c),
         KeyBinding::new(secondary!("-"), ZoomOut, c),
@@ -151,6 +154,10 @@ pub struct CanvasPage {
     /// the core's cards (id, name), and the rule tester while it is open
     cards: Vec<(String, String)>,
     rules: Option<rules::Rules>,
+    /// the bar that finds a block, while it is open
+    finder: Option<find::Finder>,
+    /// what a menu's row opened: the keys go there once the menu has gone
+    after_menu: Option<FocusHandle>,
     /// the saved snippets' names
     snippets: Vec<String>,
     /// what the core offers to add
@@ -209,6 +216,8 @@ impl CanvasPage {
             take_focus: false,
             cards: Vec::new(),
             rules: None,
+            finder: None,
+            after_menu: None,
             snippets: Vec::new(),
             offer: Default::default(),
             fitted: false,
@@ -580,6 +589,16 @@ impl CanvasPage {
                     if tail {
                         // (between Duplicate and Delete)
                         entries.insert(entries.len() - 1, self.snippet_entry(cx));
+                        if self.board.selected.len() == 1 && self.board.renaming(id).is_some() {
+                            let page = page.clone();
+                            let rename = move |window: &mut Window, cx: &mut App| {
+                                let _ = page.update(cx, |p, cx| p.rename_selected(window, cx));
+                            };
+                            entries.insert(
+                                entries.len() - 1,
+                                MenuEntry::item(tr("Rename"), rename).icon("edit").shortcut("F2"),
+                            );
+                        }
                     }
                     entries
                 } else {
@@ -645,7 +664,7 @@ impl CanvasPage {
                     entries = vec![MenuEntry::submenu(tr("Add a block"), entries).icon("add")];
                 }
                 entries.push(MenuEntry::Separator);
-                entries.extend(self.snippet_delete_menu(cx).filter(|_| self.on_core()));
+                entries.extend(self.look_entries(cx));
                 entries.extend([
                     MenuEntry::item(tr("Test rules"), {
                         let page = page.clone();
@@ -688,6 +707,7 @@ impl CanvasPage {
                     entries.push(MenuEntry::Separator);
                     let list = p.update(cx, |p, cx| p.entries(cx));
                     entries.push(MenuEntry::submenu(tr("Profiles"), list).icon("folder_open"));
+                    entries.extend(self.snippet_delete_menu(cx));
                 }
                 entries
             }
@@ -712,8 +732,8 @@ impl CanvasPage {
                 this.core_canvas(&c, cx);
             }
             // (a question the menu opened has the keyboard)
-            if let Some(site) = this.rules_from_menu(cx) {
-                window.focus(&site, cx);
+            if let Some(field) = this.after_menu.take() {
+                window.focus(&field, cx);
             } else if !this.profiles.as_ref().is_some_and(|p| p.read(cx).asking()) {
                 window.focus(&this.focus, cx);
             }
@@ -722,6 +742,52 @@ impl CanvasPage {
         self.menu = Some((menu, at, sub));
         self.menu_anchor = anchor;
         cx.notify();
+    }
+
+    /// The keys go to `field`, also when a menu that is closing opened it (a menu gives them back when it has gone).
+    fn take_keys(&mut self, field: FocusHandle, window: &mut Window, cx: &mut Context<Self>) {
+        self.after_menu = self.menu.is_some().then(|| field.clone());
+        window.focus(&field, cx);
+    }
+
+    /// How high the canvas's own bars reach from its lower edge.
+    pub fn bars(&self) -> f32 {
+        if self.finder.as_ref().is_some_and(|f| !f.closing) { find::TOP } else { rules::BELOW - 16.0 }
+    }
+
+    /// Measures the selected blocks' latency, or (none selected) every one's.
+    fn test_latency(&mut self) {
+        let keys: Vec<&str> =
+            self.board.selected.iter().filter_map(|&id| Some(self.board.node(id)?.key.as_str())).collect();
+        self.send(serde_json::json!({"cmd": "latency", "keys": keys}));
+    }
+
+    /// Rows for finding a block and for measuring (the canvas's menu and the folded toolbar's).
+    fn look_entries(&self, cx: &mut Context<Self>) -> Vec<MenuEntry> {
+        let page = cx.entity().downgrade();
+        let find = {
+            let page = page.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let _ = page.update(cx, |p, cx| p.search(window, cx));
+            }
+        };
+        let busy = !self.progress.is_empty();
+        let latency = if busy { self.progress.clone() } else { tr("Test latency") };
+        vec![
+            MenuEntry::item(adding::short(&tr("Find a block (Ctrl+F)")), find)
+                .icon("search")
+                .shortcut("Ctrl+F")
+                .disabled(self.board.nodes.is_empty()),
+            MenuEntry::item(
+                latency,
+                act(page, |p| {
+                    p.test_latency();
+                    false
+                }),
+            )
+            .icon("network_check")
+            .disabled(busy || !self.on_core()),
+        ]
     }
 
     // ---- pointer ----
@@ -1804,6 +1870,11 @@ impl Render for CanvasPage {
                 t.board.duplicate_selected();
                 cx.notify();
             }))
+            .on_action(cx.listener(|t, _: &Group, _, cx| {
+                t.board.group_selected();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|t, _: &Rename, window, cx| t.rename_selected(window, cx)))
             .on_action(cx.listener(|t, _: &Undo, _, cx| {
                 t.undo();
                 cx.notify();
@@ -1896,7 +1967,13 @@ impl Render for CanvasPage {
             });
         self.render_ms = t0.elapsed().as_secs_f32() * 1000.0;
         // (the dialog and the tester outside the canvas's keys: typing in them does not move blocks)
-        div().relative().size_full().child(el).children(self.rules_sheet(cx)).children(self.rename_dialog(cx))
+        div()
+            .relative()
+            .size_full()
+            .child(el)
+            .children(self.find_bar(cx))
+            .children(self.rules_sheet(cx))
+            .children(self.rename_dialog(cx))
     }
 }
 

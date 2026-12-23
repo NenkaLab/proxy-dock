@@ -2394,5 +2394,7 @@
  "Cancel update": "Annuler la mise à jour",
  "The update was cancelled": "La mise à jour a été annulée",
  "None saved yet": "Aucun enregistré",
- "Right-click blocks to save them": "Clic droit sur des blocs pour enregistrer"
+ "Right-click blocks to save them": "Clic droit sur des blocs pour enregistrer",
+ "Previous result": "Résultat précédent",
+ "Next result": "Résultat suivant"
 }

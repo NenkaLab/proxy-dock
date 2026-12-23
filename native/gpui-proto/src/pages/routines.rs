@@ -118,6 +118,13 @@ impl RoutinesPage {
     }
 
     /// Saves the draft: the editor closes once the core has it (a refusal leaves it open).
+    /// Ctrl+S.
+    pub fn save_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.routines.draft.as_ref().is_some_and(|d| d.changed() || d.is_new()) {
+            self.save(window, cx);
+        }
+    }
+
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.routines.save() {
             None => self.drop_draft(window, cx),

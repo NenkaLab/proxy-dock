@@ -43,7 +43,25 @@ use gpui::{
 };
 use gpui_platform::application;
 
-actions!(proxydock, [FocusNext, FocusPrev, Find, Quit]);
+actions!(proxydock, [FocusNext, FocusPrev, Find, SaveNow, Quit]);
+
+/// Alt+1 … Alt+9: a page, by its place in the navigation.
+#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[action(namespace = proxydock, no_json)]
+pub struct GoTo(pub usize);
+
+/// The keys that work on every page.
+fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("tab", FocusNext, None),
+        KeyBinding::new("shift-tab", FocusPrev, None),
+        KeyBinding::new(secondary!("f"), Find, None),
+        KeyBinding::new(secondary!("s"), SaveNow, None),
+        KeyBinding::new(secondary!("q"), Quit, None),
+    ]);
+    let pages = ["alt-1", "alt-2", "alt-3", "alt-4", "alt-5", "alt-6", "alt-7", "alt-8", "alt-9"];
+    cx.bind_keys(pages.iter().enumerate().map(|(i, key)| KeyBinding::new(key, GoTo(i + 1), None)));
+}
 
 fn main() {
     work::metrics::mark_start();
@@ -51,12 +69,7 @@ fn main() {
         let theme = theme::Theme::build(theme::ThemeSettings::default(), cx.window_appearance());
         cx.set_global(theme);
         theme::look::load_fonts(cx);
-        cx.bind_keys([
-            KeyBinding::new("tab", FocusNext, None),
-            KeyBinding::new("shift-tab", FocusPrev, None),
-            KeyBinding::new(secondary!("f"), Find, None),
-            KeyBinding::new(secondary!("q"), Quit, None),
-        ]);
+        bind_keys(cx);
         cx.on_action(|_: &Quit, cx| {
             win::WindowLook::moved(true, cx);
             cx.quit()

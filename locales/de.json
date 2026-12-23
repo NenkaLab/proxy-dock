@@ -2577,5 +2577,7 @@
  "Cancel update": "Update abbrechen",
  "The update was cancelled": "Das Update wurde abgebrochen",
  "None saved yet": "Noch keine gespeichert",
- "Right-click blocks to save them": "Rechtsklick auf Blöcke zum Speichern"
+ "Right-click blocks to save them": "Rechtsklick auf Blöcke zum Speichern",
+ "Previous result": "Vorheriges Ergebnis",
+ "Next result": "Nächstes Ergebnis"
 }

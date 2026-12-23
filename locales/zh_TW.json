@@ -2421,5 +2421,7 @@
  "Cancel update": "取消更新",
  "The update was cancelled": "已取消更新",
  "None saved yet": "尚未儲存任何項目",
- "Right-click blocks to save them": "在區塊上按右鍵即可儲存"
+ "Right-click blocks to save them": "在區塊上按右鍵即可儲存",
+ "Previous result": "上一個結果",
+ "Next result": "下一個結果"
 }

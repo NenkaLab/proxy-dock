@@ -171,6 +171,13 @@ impl SettingsPage {
         }
     }
 
+    /// Ctrl+S.
+    pub fn save_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.changed() {
+            self.apply(window, cx);
+        }
+    }
+
     /// Sends the changes; a number that is not one is shown instead (it may be on another tab).
     fn apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((tab, key)) = self.settings.invalid() else {

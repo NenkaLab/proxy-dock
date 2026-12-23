@@ -2394,5 +2394,7 @@
  "Cancel update": "アップデートをキャンセル",
  "The update was cancelled": "アップデートをキャンセルしました",
  "None saved yet": "まだ保存されていません",
- "Right-click blocks to save them": "ブロックを右クリックして保存"
+ "Right-click blocks to save them": "ブロックを右クリックして保存",
+ "Previous result": "前の結果",
+ "Next result": "次の結果"
 }

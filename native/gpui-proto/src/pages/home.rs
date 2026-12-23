@@ -18,7 +18,7 @@ use crate::{
     panel::{link::Sender, state::rate},
     theme::{ColorRoles, Theme, space, typescale},
     ui::{
-        self, Button, ButtonSize, Card, CardStyle, Icon, ListItem, StyledExt,
+        self, Button, ButtonSize, ButtonStyle, Card, CardStyle, Icon, ListItem, StyledExt,
         chart::{chart, down_up},
         list,
     },
@@ -293,6 +293,17 @@ impl HomePage {
         ))
     }
 
+    /// Stops every proxy that runs (there is nothing to press while none does).
+    fn stop_all(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        self.home.cards.iter().any(|c| c.state.on()).then(|| {
+            Button::new("stop-all", tr("Stop all"))
+                .style(ButtonStyle::Text)
+                .icon("stop_circle")
+                .on_click(cx.listener(|this, _, _, _| this.send(json!({"cmd": "stop_all"}))))
+                .into_any_element()
+        })
+    }
+
     fn cards(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let c = *Theme::colors(cx);
         if self.home.cards.is_empty() {
@@ -360,7 +371,7 @@ impl Render for HomePage {
             .child(page_title(tr("Home"), cx))
             .child(self.hero(width < 520.0, cx))
             .child(section(tr("Traffic"), cx).child(self.tiles(width, cx)).child(self.graph(cx)))
-            .child(section(tr("Proxies"), cx).child(self.cards(cx)))
+            .child(super::section_with(tr("Proxies"), self.stop_all(cx), cx).child(self.cards(cx)))
             .when(!self.home.switches.is_empty(), |d| d.child(section(tr("Switches"), cx).child(self.switches(cx))))
             .children(self.vms(cx))
             .child(self.profiles.clone())
@@ -395,6 +406,11 @@ mod tests {
         });
         cx.run_until_parked();
         page.read_with(cx, |p, _| assert!(p.home.app_on && p.home.switches.len() == 1));
+        page.update(cx, |p, cx| {
+            assert!(p.stop_all(cx).is_none(), "none runs");
+            p.core_event(&json!({"ev": "card", "card": {"id": "a", "state": "running"}}), cx);
+            assert!(p.stop_all(cx).is_some());
+        });
         // (no VM and none can be made: nothing of them)
         page.update(cx, |p, cx| {
             assert!(p.vms(cx).is_none());

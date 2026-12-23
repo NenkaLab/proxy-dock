@@ -2,8 +2,8 @@
 //! navigation and the current page, laid out by the window's size class.
 
 use gpui::{
-    AnimationExt as _, AnimationPhase, AnyView, AppContext, Context, Entity, FocusHandle, IntoElement, ParentElement,
-    Render, Role, SharedString, SpringAnimation, Styled, Window, div, prelude::*, px,
+    AnimationExt as _, AnimationPhase, AnyView, App, AppContext, Context, Entity, FocusHandle, IntoElement,
+    ParentElement, Render, Role, SharedString, SpringAnimation, Styled, Window, div, prelude::*, px,
 };
 
 use proxydock_core::i18n::tr;
@@ -68,6 +68,8 @@ pub struct AppView {
     opacity_focus: FocusHandle,
     /// the core has not said hello yet (whether it is locked is not known: nothing is drawn)
     awaiting_core: bool,
+    /// a question is over the pages: the keys for them wait
+    asking: bool,
 }
 
 impl AppView {
@@ -175,6 +177,7 @@ impl AppView {
             opacity_from: None,
             opacity_focus: cx.focus_handle(),
             awaiting_core,
+            asking: false,
         }
     }
 
@@ -577,6 +580,11 @@ impl AppView {
         }))
     }
 
+    /// Whether something is over the pages that the keys belong to.
+    fn covered(&self, cx: &App) -> bool {
+        self.asking || self.awaiting_core || self.lock.read(cx).locked()
+    }
+
     pub fn items() -> Vec<NavItem> {
         [
             ("Home", "home"),
@@ -768,20 +776,51 @@ impl Render for AppView {
         let consent = if hidden { None } else { self.settings.update(cx, |p, cx| p.vm_dialog(cx)) };
         let lock_dialog = if hidden { None } else { lock_page.update(cx, |p, cx| p.dialog(window, cx)) };
 
+        // (what is at the page's lower edge, which a message goes over)
+        let under = match self.page {
+            CANVAS_PAGE => self.canvas.read(cx).bars() + 16.,
+            _ if full => 96.,
+            _ => 24.,
+        };
+        let asked = [update.is_some(), question.is_some(), profile.is_some(), routine.is_some()];
+        self.asking = asked.contains(&true) || consent.is_some() || lock_dialog.is_some() || self.qr.is_some();
+
         div()
             .id("root")
             .role(Role::Application)
             .aria_label("ProxyDock GPUI")
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &crate::Find, window, cx| {
-                if this.editor.is_some() || this.lock.read(cx).locked() {
+                if this.editor.is_some() || this.covered(cx) {
                     return;
                 }
                 match this.page {
+                    CANVAS_PAGE => this.canvas.update(cx, |p, cx| p.search(window, cx)),
                     SETTINGS_PAGE => this.settings.update(cx, |p, cx| p.search(window, cx)),
                     LOGS_PAGE => this.logs.update(cx, |p, cx| p.search(window, cx)),
                     CONNS_PAGE => this.conns.update(cx, |p, cx| p.search(window, cx)),
                     _ => {}
+                }
+            }))
+            .on_action(cx.listener(|this, _: &crate::SaveNow, window, cx| {
+                if this.covered(cx) {
+                    return;
+                }
+                if let Some((e, _)) = &this.editor {
+                    return e.clone().update(cx, |e, cx| e.save_now(cx));
+                }
+                match this.page {
+                    SETTINGS_PAGE => this.settings.update(cx, |p, cx| p.save_now(window, cx)),
+                    ROUTINES_PAGE => this.routines.update(cx, |p, cx| p.save_now(window, cx)),
+                    _ => {}
+                }
+            }))
+            .on_action(cx.listener(|this, to: &crate::GoTo, _, cx| {
+                // (the trial's own page of components has no number)
+                let page = (0..Self::items().len()).filter(|p| *p != COMPONENTS_PAGE).nth(to.0 - 1);
+                if let Some(page) = page.filter(|_| this.editor.is_none() && !this.covered(cx)) {
+                    this.page = page;
+                    cx.notify();
                 }
             }))
             .on_action(cx.listener(|_, _: &crate::FocusNext, window, cx| window.focus_next(cx)))
@@ -817,7 +856,7 @@ impl Render for AppView {
                         .left_0()
                         .right_0()
                         // (above the navigation bar, and above the canvas's toolbar)
-                        .bottom(px(if nav_kind == NavKind::Bar || full { 96. } else { 24. }))
+                        .bottom(px(under + if nav_kind == NavKind::Bar { ui::nav::BAR_HEIGHT } else { 0. }))
                         .child(ui::snackbar::Snackbar::new(seq, text).error(error).shown(shown).on_close(
                             proxydock_core::i18n::tr("Close"),
                             cx.listener(move |this, _: &gpui::ClickEvent, _, cx| this.unsnack(seq, cx)),
@@ -960,6 +999,7 @@ enum EditorIn {
 }
 
 /// the network tests' place in the navigation
+const COMPONENTS_PAGE: usize = 1;
 const STATS_PAGE: usize = 2;
 const CONNS_PAGE: usize = 3;
 const CANVAS_PAGE: usize = 4;
@@ -1026,6 +1066,33 @@ mod tests {
             cx.run_until_parked();
             view.read_with(cx, |v, _| assert_eq!(v.page, page));
         }
+    }
+
+    #[gpui::test]
+    fn the_keys_go_to_pages_and_their_search(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            crate::bind_keys(cx);
+            crate::ui::text_field::bind_keys(cx);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        cx.run_until_parked();
+        for (key, page) in [("alt-1", 0), ("alt-2", STATS_PAGE), ("alt-9", SETTINGS_PAGE), ("alt-4", CANVAS_PAGE)] {
+            cx.simulate_keystrokes(key);
+            cx.run_until_parked();
+            view.read_with(cx, |v, _| assert_eq!(v.page, page, "{key}"));
+        }
+        cx.simulate_keystrokes(secondary!("f"));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("find-bar").is_some());
+        // (from its box too)
+        cx.simulate_keystrokes("alt-7");
+        view.read_with(cx, |v, _| assert_eq!(v.page, LOGS_PAGE));
+        // a question over the page has the keys
+        view.update(cx, |v, _| v.asking = true);
+        cx.simulate_keystrokes("alt-1");
+        view.read_with(cx, |v, _| assert_eq!(v.page, LOGS_PAGE));
     }
 
     #[gpui::test]

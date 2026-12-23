@@ -5,8 +5,8 @@
 use std::{cell::Cell, net::IpAddr, rc::Rc};
 
 use gpui::{
-    AppContext, Bounds, ClickEvent, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Role, SharedString, Styled, Subscription, Window, canvas, div, prelude::*, px,
+    AppContext, Bounds, ClickEvent, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Pixels,
+    Role, SharedString, Styled, Subscription, Window, canvas, div, prelude::*, px,
 };
 use proxydock_core::i18n::tr;
 use serde_json::{Value, json};
@@ -25,7 +25,7 @@ use crate::{
 const WIDTH: f32 = 360.0;
 const AROUND: f32 = 16.0;
 /// from the canvas's bottom: over the toolbar
-const BELOW: f32 = 96.0;
+pub(super) const BELOW: f32 = 96.0;
 /// the canvas is wide enough for the board to show beside the sheet, not only over it
 const BESIDE: f32 = 660.0;
 /// the least room worth moving a way into
@@ -46,8 +46,6 @@ pub(super) struct Rules {
     /// on a narrow canvas: only the site and the answer show, for the way to have room over the sheet
     folded: bool,
     closing: bool,
-    /// a menu that is still open opened it
-    from_menu: bool,
     /// where the sheet is in the window
     at: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
@@ -101,6 +99,7 @@ impl CanvasPage {
     }
 
     pub(super) fn open_rules(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_find(window, cx);
         if self.rules.is_none() {
             let fields = ["Site or address", "Port", "Program (optional)", "Client address (optional)"]
                 .map(|l| cx.new(|cx| TextField::new(tr(l), cx)));
@@ -110,29 +109,14 @@ impl CanvasPage {
                 cx.subscribe(&fields[i], |_, f, _: &TextChanged, cx| f.update(cx, |f, _| f.set_supporting(None, false)))
             });
             let (card, answer) = Default::default();
-            self.rules = Some(Rules {
-                fields,
-                _typed,
-                card,
-                answer,
-                folded: false,
-                closing: false,
-                from_menu: false,
-                at: Rc::default(),
-            });
+            self.rules = Some(Rules { fields, _typed, card, answer, folded: false, closing: false, at: Rc::default() });
         }
         if let Some(r) = &mut self.rules {
-            (r.closing, r.from_menu) = (false, self.menu.is_some());
+            r.closing = false;
             let host = r.fields[HOST].read(cx).focus_handle(cx);
-            window.focus(&host, cx);
+            self.take_keys(host, window, cx);
         }
         cx.notify();
-    }
-
-    /// The site's box, if the menu that closes now has opened the tester: the keyboard goes there.
-    pub(super) fn rules_from_menu(&mut self, cx: &Context<Self>) -> Option<FocusHandle> {
-        let r = self.rules.as_mut()?;
-        std::mem::take(&mut r.from_menu).then(|| r.fields[HOST].read(cx).focus_handle(cx))
     }
 
     pub(super) fn toggle_rules(&mut self, window: &mut Window, cx: &mut Context<Self>) {

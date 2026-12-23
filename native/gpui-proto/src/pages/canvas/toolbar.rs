@@ -183,7 +183,7 @@ impl CanvasPage {
                 cx.notify();
             });
         };
-        vec![
+        let mut out = vec![
             item("Fit", "unfold_more", |p| p.fit()).shortcut("Ctrl+0"),
             item("Delete", "delete", |p| {
                 p.board.delete_selected();
@@ -203,7 +203,10 @@ impl CanvasPage {
             MenuEntry::item(tr("My settings"), read_mine).icon("description").checked(self.source == Source::Mine),
             item("Example", "account_tree", |p| p.show(Source::Demo)).checked(self.source == Source::Demo),
             item("Test", "speed", |p| p.show(Source::Big)).checked(self.source == Source::Big),
-        ]
+        ];
+        // (with "Test rules")
+        out.splice(6..6, self.look_entries(cx));
+        out
     }
 }
 

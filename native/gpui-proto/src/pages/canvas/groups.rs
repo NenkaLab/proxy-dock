@@ -214,6 +214,17 @@ impl CanvasPage {
         self.show_rename(RenameTarget::Group(i), &name, window, cx);
     }
 
+    /// F2: a new name for the one selected block (a collapsed group's: the group's; a wireless pair's: its number).
+    pub(super) fn rename_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let [id] = self.board.selected.iter().copied().collect::<Vec<_>>()[..] else { return };
+        if let Some(i) = self.board.groups.iter().position(|g| g.standin == Some(id)) {
+            return self.open_rename(i, window, cx);
+        }
+        if let Some(it) = self.board.renaming(id).filter(|_| self.on_core()) {
+            self.open_rename_key(it, window, cx);
+        }
+    }
+
     /// Asks for a port's or a lane's new name (`Board::renaming_at`).
     pub(super) fn open_rename_key(&mut self, it: Renaming, window: &mut Window, cx: &mut Context<Self>) {
         let name = it.name.clone();
@@ -227,7 +238,7 @@ impl CanvasPage {
             f
         });
         let focus = field.read(cx).focus_handle(cx);
-        window.defer(cx, move |window, cx| window.focus(&focus, cx));
+        self.take_keys(focus, window, cx);
         self.rename = Some((target, field));
         self.rename_closing = false;
         cx.notify();
