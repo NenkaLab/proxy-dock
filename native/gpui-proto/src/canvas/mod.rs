@@ -43,7 +43,7 @@ pub fn stress(chains: usize) -> Board {
     let mut b = Board::default();
     let cols = 4;
     for i in 0..chains {
-        let (cx, cy) = ((i % cols) as f32 * 1300.0, (i / cols) as f32 * 520.0);
+        let (cx, cy) = ((i % cols) as f32 * 1300.0, (i / cols) as f32 * 580.0);
         let card = b.add(Kind::Inbound, &format!("카드 {}", i + 1), "mixed", (cx, cy + 120.0), &[], &["보낼 곳"]);
         let r = b.add(Kind::Router, "IF", "규칙 4개", (cx + 340.0, cy + 60.0), &["들어옴"], &["A", "B", "C", "그 밖"]);
         b.connect((card, 0), (r, 0));
@@ -52,7 +52,7 @@ pub fn stress(chains: usize) -> Board {
                 Kind::Outbound,
                 &format!("서버 {}-{}", i + 1, k + 1),
                 "vless",
-                (cx + 720.0, cy + k as f32 * 120.0),
+                (cx + 720.0, cy + k as f32 * 135.0),
                 &["들어옴"],
                 &[],
             );

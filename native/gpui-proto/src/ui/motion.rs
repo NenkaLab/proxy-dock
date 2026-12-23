@@ -84,6 +84,15 @@ pub fn scrim<E: Styled + IntoElement + 'static>(el: E, id: impl Into<ElementId>,
     )
 }
 
+/// `el` at `opacity`, fading there when it changes (at once when first drawn).
+pub fn dim<E: Styled + IntoElement + 'static>(el: E, id: impl Into<ElementId>, opacity: f32) -> impl IntoElement {
+    el.with_spring(
+        id,
+        SpringAnimation::new(motion::EFFECTS_FAST).to(AnimationPhase(opacity)).from(AnimationPhase(opacity)),
+        |d, p| d.opacity(p.0.clamp(0.0, 1.0)),
+    )
+}
+
 /// Text (or any small content) that rises in again each time `key` changes: a new value reads as new.
 pub fn changed<E: Styled + IntoElement + 'static>(el: E, id: &str, key: &str) -> impl IntoElement {
     let k = key_of(key);

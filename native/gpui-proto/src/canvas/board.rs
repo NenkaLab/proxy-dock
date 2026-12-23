@@ -120,12 +120,17 @@ pub struct CoreMenu {
 }
 
 impl Node {
-    /// the header: the title row and the info lines
+    /// Whether it has a line for how fast traffic passes it: always there, also with none, so it keeps its size.
+    pub fn shows_rate(&self) -> bool {
+        self.port.is_none() && matches!(self.kind, Kind::Inbound | Kind::Router | Kind::Outbound | Kind::Pass)
+    }
+
+    /// the header: the title row, the info lines and the traffic's
     pub fn head(&self) -> f32 {
         if self.port.is_some() {
             return PORT_PAD;
         }
-        HEAD + self.lines.len().min(MAX_LINES) as f32 * LINE
+        HEAD + (self.lines.len().min(MAX_LINES) + usize::from(self.shows_rate())) as f32 * LINE
     }
 
     pub fn width(&self) -> f32 {

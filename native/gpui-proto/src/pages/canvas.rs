@@ -13,8 +13,8 @@ use std::{collections::HashMap, time::Instant};
 use gpui::{
     App, AppContext, BorderStyle, Bounds, BoxShadow, Context, CursorStyle, DispatchPhase, Entity, FocusHandle, Hitbox,
     HitboxBehavior, Hsla, IntoElement, KeyBinding, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, PathBuilder, Pixels, Render, Role, ScrollEvent, Styled, Subscription, WeakEntity,
-    Window, actions, anchored, canvas, deferred, div, point, prelude::*, px, size,
+    MouseUpEvent, ParentElement, PathBuilder, Pixels, Render, Role, ScrollEvent, SharedString, Styled, Subscription,
+    WeakEntity, Window, actions, anchored, canvas, deferred, div, point, prelude::*, px, size,
 };
 
 use proxydock_core::i18n::tr;
@@ -31,6 +31,7 @@ use crate::{
     theme::{
         ColorRoles, Theme,
         color::{self, Custom},
+        look::Look,
         shape, state, typescale,
     },
     ui::{
@@ -878,6 +879,15 @@ fn badge_colors(tone: u8, c: &ColorRoles) -> (Hsla, Hsla) {
 }
 
 /// an info line's colour by its tone, `text` being the block's own text colour
+/// the speed on a block with no traffic
+const IDLE_RATE: f32 = 0.65;
+
+/// How fast traffic passes each block, and the font for it (figures all as wide: it changes each second).
+struct Speeds {
+    passing: HashMap<u32, f32>,
+    font: SharedString,
+}
+
 fn tone_color(t: Tone, c: &ColorRoles, text: Hsla) -> Hsla {
     match t {
         Tone::Normal => text,
@@ -1155,7 +1165,7 @@ impl CanvasPage {
         }
     }
 
-    fn node(&self, n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> gpui::AnyElement {
+    fn node(&self, n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>, speeds: &Speeds) -> gpui::AnyElement {
         let z = self.view.zoom;
         let r = self.view.rect_to_screen(&n.rect());
         let selected = self.board.selected.contains(&n.id);
@@ -1341,6 +1351,22 @@ impl CanvasPage {
                         .text_ellipsis()
                         .child(text.clone())
                 }))
+            })
+            // how fast traffic passes it (faded while there is none)
+            .when(near && n.shows_rate(), |d| {
+                let rate = speeds.passing.get(&n.id).copied().unwrap_or(0.0);
+                let line = div()
+                    .h(px(board::LINE * z))
+                    .px(px(16.0 * z))
+                    .zoomed_type(typescale::LABEL_SMALL, z)
+                    .font_family(speeds.font.clone())
+                    .text_color(k.text)
+                    .whitespace_nowrap()
+                    .child(crate::panel::state::rate(rate.into()));
+                // (by its key: the board from the core comes with new ids)
+                let name = if n.key.is_empty() { format!("rate-#{}", n.id) } else { format!("rate-{}", n.key) };
+                let opacity = if rate > 0.0 { 1.0 } else { IDLE_RATE };
+                d.child(crate::ui::motion::dim(line, SharedString::from(name), opacity))
             })
             .when(!near, |d| d.child(div().h(px((head - board::HEAD) * z))))
             .when(near, |d| {
@@ -1572,12 +1598,13 @@ impl Render for CanvasPage {
         let scene = self.scene(&c, &tints, cx.reduce_motion());
         let (w, h) = self.size();
         let screen = Rect::new(0.0, 0.0, w, h);
+        let speeds = Speeds { passing: self.flow.passing(&self.board), font: Look::get(cx).mono() };
         let nodes: Vec<_> = if self.view.zoom >= FAR {
             self.board
                 .nodes
                 .iter()
                 .filter(|n| self.view.rect_to_screen(&n.rect()).inflate(16.0).intersects(&screen))
-                .map(|n| self.node(n, &c, &tints).into_any_element())
+                .map(|n| self.node(n, &c, &tints, &speeds).into_any_element())
                 .collect()
         } else {
             Vec::new()

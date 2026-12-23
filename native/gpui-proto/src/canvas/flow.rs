@@ -104,6 +104,20 @@ impl Flow {
         Self { links }
     }
 
+    /// Bytes per second passing each block, both ways together: what its inputs carry or, where nothing comes in (a
+    /// card), its outputs. Those with none are left out.
+    pub fn passing(&self, b: &Board) -> HashMap<u32, f32> {
+        let mut sides: HashMap<u32, (f32, f32)> = HashMap::new();
+        for l in &b.links {
+            let rate = self.links.get(&l.id).map_or(0.0, |f| f.up.rate + f.down.rate);
+            if rate > 0.0 {
+                sides.entry(l.from.0).or_default().1 += rate;
+                sides.entry(l.to.0).or_default().0 += rate;
+            }
+        }
+        sides.into_iter().map(|(id, (come, go))| (id, if come > 0.0 { come } else { go })).collect()
+    }
+
     pub fn get(&self, link: u32) -> Option<&LinkFlow> {
         self.links.get(&link)
     }
@@ -214,6 +228,22 @@ mod tests {
             f.step(1.0 / 60.0, true, false);
         }
         assert!(f.get(busy).is_none());
+    }
+
+    #[test]
+    fn a_block_shows_what_comes_in_and_a_card_what_goes_out() {
+        let mut b = board();
+        let ids: Vec<u32> = b.nodes.iter().map(|n| n.id).collect();
+        let mut f = Flow::default();
+        f.take(&b, &[100.0, 30.0], &[900.0, 70.0], &[0.0, 5.0]);
+        let p = f.passing(&b);
+        assert_eq!(ids.iter().map(|id| p[id]).collect::<Vec<_>>(), [1000.0, 1000.0, 100.0]);
+        f.take(&b, &[], &[], &[]);
+        assert!(f.passing(&b).is_empty());
+        // the line is there also with no traffic, but not on what none passes by itself
+        assert!(b.nodes[0].shows_rate() && b.nodes[0].head() > crate::canvas::board::HEAD);
+        b.nodes[0].kind = Kind::Pc;
+        assert!(!b.nodes[0].shows_rate());
     }
 
     #[test]
