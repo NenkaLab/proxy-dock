@@ -3,7 +3,7 @@
 //! does, answers its hello like controller.rs `panel_hello`, sends a "panel" event a second with moving rates,
 //! and prints and applies the commands the panel sends.
 //!
-//!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--confirm] [--lock-on] [--otp] [--large] [--edit <block>] [--exe path\to\panel.exe]
+//!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--confirm] [--lock-on] [--otp] [--large] [--edit <block>] [--programs] [--exe path\to\panel.exe]
 //!
 //! With --window it starts the window instead (as the tray's "Open"): answers its hello with the canvas of
 //! `sample-graph.json` built by the core as controller.rs does, does the window's canvas edits (move, connect,
@@ -818,7 +818,11 @@ fn serve_window(
     mut lock: Option<FakeLock>,
 ) {
     proxydock_core::i18n::apply(&json!({"language": lang}));
-    let raw: Value = serde_json::from_str(include_str!("sample-graph.json")).unwrap();
+    let mut raw: Value = serde_json::from_str(include_str!("sample-graph.json")).unwrap();
+    // (--programs: the router's first rule is of programs, to see the program picker)
+    if std::env::args().any(|a| a == "--programs") {
+        raw["routers"][1]["rules"][0]["match"] = json!({"process_name": ["chrome.exe", "C:\\Games\\game.exe"]});
+    }
     let graph = Arc::new(Mutex::new(proxydock_core::graph::validate(&raw)));
     let (mut undo, mut redo): (Vec<Graph>, Vec<Graph>) = (vec![], vec![]);
     let running = Arc::new(Mutex::new(vec!["mixed".to_string()]));

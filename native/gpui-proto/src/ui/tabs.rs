@@ -195,7 +195,7 @@ impl RenderOnce for Tabs {
                     .track_focus(&roving.handle(i))
                     .cursor_pointer()
                     .focus_visible(move |s| s.bg(fg.opacity(state::FOCUS)).shadow(focus_ring_inside(&c)))
-                    .child(cut(format!("{id}-text"), label));
+                    .child(cut(format!("{id}-text"), label).focused(focus::shown(&roving.handle(i), window)));
                 el = ripple::track(el, pressed);
                 if let Some(f) = self.on_select.clone() {
                     el = el.on_click(move |_, w, cx| f(&i, w, cx));

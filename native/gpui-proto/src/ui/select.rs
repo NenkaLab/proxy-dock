@@ -16,7 +16,7 @@ use gpui::{
 use super::{
     StyledExt, cut,
     field::{self, FieldExt, Look},
-    focus_ring_inside,
+    focus, focus_ring_inside,
     menu::{ContextMenu, MenuEntry},
 };
 use crate::theme::{Theme, motion, typescale};
@@ -76,13 +76,14 @@ impl RenderOnce for Select {
         let (b1, b2) = (bounds.clone(), bounds);
         let arrow = if self.disabled { look.value(&c) } else { c.on_surface_variant };
         let turn = SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if open { 1.0 } else { 0.0 }));
+        let focus = focus::handle(&self.id, window, cx).tab_stop(!self.disabled);
+        let focused = focus::shown(&focus, window);
         div()
             .id(self.id.clone())
             .role(Role::ComboBox)
             .aria_label(self.label.clone())
             .aria_value(self.value.clone())
-            .focusable()
-            .tab_stop(!self.disabled)
+            .track_focus(&focus)
             .when(!self.disabled, |d| d.cursor_pointer())
             .flex()
             .items_center()
@@ -95,7 +96,7 @@ impl RenderOnce for Select {
                     .min_w(px(0.))
                     // (under its label)
                     .when(labelled, |d| d.pt(gpui::Rems(2. * field::VALUE_TOP.0 + 1.5 - field::HEIGHT.0)))
-                    .child(cut(format!("{}-value", self.id), self.value)),
+                    .child(cut(format!("{}-value", self.id), self.value).focused(focused)),
             )
             // the arrow, turning over while the menu is open
             .child(div().flex_none().size(px(24.)).with_spring(

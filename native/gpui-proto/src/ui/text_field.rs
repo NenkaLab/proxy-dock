@@ -5,10 +5,10 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity, EntityInputHandler,
-    FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
-    PaintQuad, Pixels, Point, Role, ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window,
-    actions, div, fill, point, prelude::*, px, relative, size,
+    App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
+    EntityInputHandler, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton, MouseDownEvent,
+    MouseMoveEvent, PaintQuad, Pixels, Point, Role, ShapedLine, SharedString, Style, TextRun, UTF16Selection,
+    UnderlineStyle, Window, actions, div, fill, point, prelude::*, px, relative, size,
 };
 
 use super::{
@@ -81,7 +81,10 @@ pub struct TextField {
     error: bool,
     edit: EditState,
     layout: Option<ShapedLine>,
+    /// where the whole line is, what is out of the field too
     bounds: Option<Bounds<Pixels>>,
+    /// how far the line is moved to the left, for the caret to be in the field
+    scroll: Pixels,
     selecting: bool,
 }
 
@@ -98,6 +101,7 @@ impl TextField {
             edit: EditState::default(),
             layout: None,
             bounds: None,
+            scroll: px(0.),
             selecting: false,
         }
     }
@@ -344,8 +348,8 @@ impl EntityInputHandler for TextField {
         let line = self.layout.as_ref()?;
         let r = self.edit.range_from_utf16(&r16);
         Some(Bounds::from_corners(
-            point(b.left() + line.x_for_index(self.shown(r.start)), b.top()),
-            point(b.left() + line.x_for_index(self.shown(r.end)), b.bottom()),
+            point(b.left() - self.scroll + line.x_for_index(self.shown(r.start)), b.top()),
+            point(b.left() - self.scroll + line.x_for_index(self.shown(r.end)), b.bottom()),
         ))
     }
     fn selection_bounds_for_range(
@@ -443,12 +447,22 @@ impl Render for TextField {
     }
 }
 
+/// How far a line `long` is moved to the left in a field `wide`, now moved by `was`, for the caret at `caret` to be
+/// in it: no more than it has to, and with nothing empty after its end.
+fn scrolled(was: Pixels, caret: Pixels, wide: Pixels, long: Pixels) -> Pixels {
+    let wide = wide - CARET;
+    was.min(caret).max(caret - wide).min(long - wide).max(px(0.))
+}
+
+const CARET: Pixels = px(2.);
+
 /// Paints the text line, selection, IME underline and caret, and registers the platform input handler.
 struct LineElement {
     field: Entity<TextField>,
 }
 
 struct Prepaint {
+    scroll: Pixels,
     line: Option<ShapedLine>,
     caret: Option<PaintQuad>,
     selection: Option<PaintQuad>,
@@ -518,12 +532,17 @@ impl Element for LineElement {
         };
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line = window.text_system().shape_line(text, font_size, &runs, None);
-        let x = |i| bounds.left() + line.x_for_index(f.shown(i));
+        // (at rest it is seen from its start)
+        let scroll = match f.focus.is_focused(window) {
+            true => scrolled(f.scroll, line.x_for_index(f.shown(edit.caret())), bounds.size.width, line.width),
+            false => px(0.),
+        };
+        let x = |i| bounds.left() - scroll + line.x_for_index(f.shown(i));
         let (selection, caret) = if edit.selected.is_empty() {
             (
                 None,
                 Some(fill(
-                    Bounds::new(point(x(edit.caret()), bounds.top()), size(px(2.), bounds.size.height)),
+                    Bounds::new(point(x(edit.caret()), bounds.top()), size(CARET, bounds.size.height)),
                     c.primary,
                 )),
             )
@@ -534,7 +553,7 @@ impl Element for LineElement {
             );
             (Some(fill(sel, c.primary.opacity(0.3))), None)
         };
-        Prepaint { line: Some(line), caret, selection }
+        Prepaint { scroll, line: Some(line), caret, selection }
     }
 
     fn paint(
@@ -549,19 +568,46 @@ impl Element for LineElement {
     ) {
         let focus = self.field.read(cx).focus.clone();
         window.handle_input(&focus, ElementInputHandler::new(bounds, self.field.clone()), cx);
-        if let Some(s) = pre.selection.take() {
-            window.paint_quad(s);
-        }
         let Some(line) = pre.line.take() else { return };
-        let _ = line.paint(bounds.origin, window.line_height(), gpui::TextAlign::Left, None, window, cx);
-        if focus.is_focused(window)
-            && let Some(caret) = pre.caret.take()
-        {
-            window.paint_quad(caret);
-        }
+        // the whole line; no more of it is painted than is in the field
+        let mut all = bounds;
+        all.origin.x -= pre.scroll;
+        all.size.width = all.size.width.max(line.width) + pre.scroll;
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            if let Some(s) = pre.selection.take() {
+                window.paint_quad(s);
+            }
+            let _ = line.paint(all.origin, window.line_height(), gpui::TextAlign::Left, None, window, cx);
+            if focus.is_focused(window)
+                && let Some(caret) = pre.caret.take()
+            {
+                window.paint_quad(caret);
+            }
+        });
         self.field.update(cx, |f, _| {
             f.layout = Some(line);
-            f.bounds = Some(bounds);
+            f.bounds = Some(all);
+            f.scroll = pre.scroll;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_line_moves_with_its_caret() {
+        let at = |was: f32, caret: f32, long: f32| f32::from(scrolled(px(was), px(caret), px(102.), px(long)));
+        // room for all of it
+        assert_eq!(at(0., 80., 80.), 0.);
+        // on to its end, back inside what is seen, back to its start
+        assert_eq!(at(0., 300., 300.), 200.);
+        assert_eq!(at(200., 250., 300.), 200.);
+        assert_eq!(at(200., 150., 300.), 150.);
+        assert_eq!(at(150., 0., 300.), 0.);
+        // its end was deleted: no empty room after it
+        assert_eq!(at(200., 220., 220.), 120.);
+        assert_eq!(at(120., 50., 50.), 0.);
     }
 }

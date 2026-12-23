@@ -58,6 +58,11 @@ pub fn handle(id: &str, window: &mut Window, cx: &mut App) -> FocusHandle {
     window.use_keyed_state(SharedString::from(format!("{id}-focus")), cx, |_, cx| cx.focus_handle()).read(cx).clone()
 }
 
+/// The focus is on `focus` and shows: the keyboard was used last.
+pub fn shown(focus: &FocusHandle, window: &Window) -> bool {
+    focus.is_focused(window) && window.last_input_was_keyboard()
+}
+
 /// The scroll place of the element `id`, kept between frames.
 pub fn scroll(id: &str, window: &mut Window, cx: &mut App) -> ScrollHandle {
     window.use_keyed_state(SharedString::from(format!("{id}-scroll")), cx, |_, _| ScrollHandle::new()).read(cx).clone()

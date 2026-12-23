@@ -607,7 +607,7 @@ impl ContextMenu {
                     }
                 }))
             })
-            .child(div().flex_1().min_w(px(0.)).child(cut(format!("menu-{level}-{i}-text"), label)))
+            .child(div().flex_1().min_w(px(0.)).child(cut(format!("menu-{level}-{i}-text"), label).focused(keys)))
             .when_some(shortcut, |d, s| {
                 d.child(
                     div()

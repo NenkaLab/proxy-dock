@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use super::{
-    ButtonSize, ClickHandler, Icon, focus_shown,
+    ButtonSize, ClickHandler, Icon, focus, focus_shown,
     ripple::{self, Ripple, RippleExt},
 };
 use crate::theme::{Theme, motion, state};
@@ -114,7 +114,6 @@ impl RenderOnce for IconButton {
             box_size / 2.0
         };
         let behind = c.surface;
-        let label = self.label.clone();
 
         let mut el = div()
             .id(self.id.clone())
@@ -138,12 +137,13 @@ impl RenderOnce for IconButton {
         if self.disabled {
             el = el.aria_description(proxydock_core::i18n::tr("unavailable"));
         } else {
+            let focus = focus::handle(&self.id, window, cx).tab_stop(true);
+            let on_it = (pressed.read(cx).hovered, focus::shown(&focus, window));
             el = ripple::track(el, pressed.clone())
-                .focusable()
-                .tab_stop(true)
+                .track_focus(&focus)
                 .cursor_pointer()
                 .focus_visible(move |s| focus_shown(s, &c, behind, bg, fg))
-                .tooltip(move |_, cx| super::tooltip::Tooltip::view(label.clone(), cx));
+                .children(super::tooltip::tip(&self.id, self.label.clone(), on_it, false, window, cx));
             if let Some(f) = self.on_click {
                 el = el.on_click(f);
             }

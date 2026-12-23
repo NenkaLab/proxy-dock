@@ -66,6 +66,8 @@ pub struct ListItem {
     /// a leading element of its own (a program's icon, a letter avatar) in place of an icon
     leading_element: Option<AnyElement>,
     trailing: Option<AnyElement>,
+    /// under the texts (what has no room at the end of a narrow row)
+    below: Option<AnyElement>,
     /// something short is waited for: a loading indicator before the trailing element (None: never)
     waiting: Option<bool>,
     selected: Option<bool>,
@@ -92,6 +94,7 @@ impl ListItem {
             leading: None,
             leading_element: None,
             trailing: None,
+            below: None,
             waiting: None,
             selected: None,
             toggled: None,
@@ -117,6 +120,11 @@ impl ListItem {
     }
     pub fn trailing(mut self, el: impl IntoElement) -> Self {
         self.trailing = Some(el.into_any_element());
+        self
+    }
+    /// Under its texts.
+    pub fn below(mut self, el: impl IntoElement) -> Self {
+        self.below = Some(el.into_any_element());
         self
     }
     /// Whether what the row stands for is being looked up or changed now: a loading indicator grows in before its
@@ -200,6 +208,11 @@ impl RenderOnce for ListItem {
         };
         let (first, last) = self.segment.map_or((false, false), |(_, first, last)| (first, last));
         let (top, bottom) = (corner(first, "top"), corner(last, "bottom"));
+        let stop = self
+            .on_click
+            .is_some()
+            .then(|| self.stop.unwrap_or_else(|| (focus::handle(&id, window, cx).tab_stop(true), Place::default())));
+        let focused = stop.as_ref().is_some_and(|(f, _)| focus::shown(f, window));
         let mut el = div()
             .id(id.clone())
             .bg(base)
@@ -232,14 +245,15 @@ impl RenderOnce for ListItem {
                     .min_w(px(0.))
                     .child(div().type_style(typescale::BODY_LARGE).text_color(fg).map(|d| match self.wrap {
                         true => d.child(self.headline),
-                        false => d.child(cut(format!("{id}-name"), self.headline)),
+                        false => d.child(cut(format!("{id}-name"), self.headline).focused(focused).above()),
                     }))
                     .when_some(self.supporting, |d, s| {
                         d.child(div().type_style(typescale::BODY_MEDIUM).text_color(quiet).map(|d| match self.wrap {
                             true => d.child(s),
-                            false => d.child(cut(format!("{id}-more"), s)),
+                            false => d.child(cut(format!("{id}-more"), s).focused(focused)),
                         }))
-                    }),
+                    })
+                    .when_some(self.below, |d, b| d.child(div().flex().pt(px(8.)).child(b))),
             )
             .when_some(self.waiting, |d, on| {
                 let wait = on.then(|| LoadingIndicator::new(format!("{id}-wait"), tr("Checking…")).size(px(32.)));
@@ -254,10 +268,8 @@ impl RenderOnce for ListItem {
                 el = m.track(el);
             }
         }
-        if let Some(f) = self.on_click {
+        if let (Some(f), Some((stop, place))) = (self.on_click, stop) {
             let (t, b) = (f32::from(top), f32::from(bottom));
-            let (stop, place) =
-                self.stop.unwrap_or_else(|| (focus::handle(&id, window, cx).tab_stop(true), Place::default()));
             if let Some(m) = &self.mark {
                 m.take_keys(Some(&stop), window);
             }

@@ -194,10 +194,21 @@ impl PickerDialog {
         .detach();
     }
 
-    fn chosen_row(&self, i: usize, r: Row, cx: &mut Context<Self>) -> ListItem {
+    fn chosen_row(&self, i: usize, r: Row, narrow: bool, cx: &mut Context<Self>) -> ListItem {
         let c = *Theme::colors(cx);
         let (e1, e2) = (r.entry.clone(), r.entry.clone());
+        let exact = r.can_exact.then(|| {
+            FilterChip::new(SharedString::from(format!("pick-exact-{i}")), tr("This file only"), r.exact).on_click(
+                cx.listener(move |this, _, _, cx| {
+                    this.picker.exact(&e1, !r.exact);
+                    cx.notify();
+                }),
+            )
+        });
+        // (its name comes first: with little room the chip goes under it)
+        let (below, beside) = if narrow { (exact, None) } else { (None, exact) };
         ListItem::new(SharedString::from(format!("pick-chosen-{i}")), r.name.clone())
+            .when_some(below, |d, chip| d.below(chip))
             .leading_element(self.avatar(&r, cx))
             .supporting(where_text(&r))
             .trailing(
@@ -205,19 +216,7 @@ impl PickerDialog {
                     .flex()
                     .items_center()
                     .gap(px(4.))
-                    .when(r.can_exact, |d| {
-                        d.child(
-                            FilterChip::new(
-                                SharedString::from(format!("pick-exact-{i}")),
-                                tr("This file only"),
-                                r.exact,
-                            )
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.picker.exact(&e1, !r.exact);
-                                cx.notify();
-                            })),
-                        )
-                    })
+                    .children(beside)
                     .child(
                         IconButton::new(SharedString::from(format!("pick-remove-{i}")), "close", tr("Remove"))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -288,7 +287,8 @@ impl Render for PickerDialog {
                 ));
         }
         let n = chosen.len();
-        let rows: Vec<_> = chosen.into_iter().enumerate().map(|(i, r)| self.chosen_row(i, r, cx)).collect();
+        let narrow = window.viewport_size().width < gpui::rems(35.).to_pixels(window.rem_size());
+        let rows: Vec<_> = chosen.into_iter().enumerate().map(|(i, r)| self.chosen_row(i, r, narrow, cx)).collect();
         let top = top.child(segments(c.surface, rows));
         // (a moment while the running programs are read: the list's place is kept)
         let scroll = crate::ui::focus::scroll("pick-running", window, cx);

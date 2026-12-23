@@ -7,17 +7,32 @@ use gpui::{
     App, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, px,
 };
 
-use super::tooltip::Tooltip;
+use super::tooltip::tip;
 
 #[derive(IntoElement)]
 pub struct Cut {
     id: SharedString,
     text: SharedString,
+    focused: bool,
+    above: bool,
 }
 
 /// `text` on one line, in the style of what it is in.
 pub fn cut(id: impl Into<SharedString>, text: impl Into<SharedString>) -> Cut {
-    Cut { id: id.into(), text: text.into() }
+    Cut { id: id.into(), text: text.into(), focused: false, above: false }
+}
+
+impl Cut {
+    /// Whether what it is in has the keyboard focus (`focus::shown`): then it is whole in a tooltip too.
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
+    }
+    /// Its tooltip goes over it (there is another text under it).
+    pub fn above(mut self) -> Self {
+        self.above = true;
+        self
+    }
 }
 
 /// How wide `text` is on one line in the style there is now.
@@ -51,15 +66,21 @@ impl RenderOnce for Cut {
             },
             |_, _, _, _| {},
         );
-        let whole = self.text.clone();
+        let over = window.use_keyed_state(SharedString::from(format!("{}-over", self.id)), cx, |_, _| false);
+        let on_it = (now && *over.read(cx), now && self.focused);
+        let tip = tip(&self.id, self.text.clone(), on_it, self.above, window, cx);
         div()
-            .id(self.id)
+            .debug_selector(|| "cut".into())
             .relative()
             .min_w(px(0.))
-            .truncate()
-            .child(self.text)
+            .child(div().id(self.id).truncate().child(self.text).on_hover(move |on, _, cx| {
+                over.update(cx, |o, cx| {
+                    *o = *on;
+                    cx.notify();
+                })
+            }))
             .child(measure.absolute().top_0().left_0().size_full())
-            .when(now, |d| d.tooltip(move |_, cx| Tooltip::view(whole.clone(), cx)))
+            .children(tip)
     }
 }
 
@@ -97,5 +118,33 @@ mod tests {
             cx.run_until_parked();
             assert_eq!(cx.debug_bounds("tooltip").is_some(), shown, "{width}");
         }
+    }
+
+    /// A text longer than a tooltip is wide goes on in the next line, though it is on one line itself.
+    #[gpui::test]
+    fn a_long_one_is_whole_in_its_tooltip(cx: &mut TestAppContext) {
+        struct Long;
+        impl Render for Long {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().w(px(100.)).truncate().child(cut("t", "word ".repeat(40)))
+            }
+        }
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            cx.set_reduce_motion(true);
+        });
+        let (_, cx) = cx.add_window_view(|_, _| Long);
+        for _ in 0..2 {
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+            cx.run_until_parked();
+        }
+        cx.simulate_mouse_move(point(px(10.), px(5.)), None, Default::default());
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        let (text, tip) = (cx.debug_bounds("cut").unwrap(), cx.debug_bounds("tooltip").unwrap());
+        assert!(tip.size.width > px(200.) && tip.size.width <= px(320.), "{tip:?}");
+        assert!(tip.size.height >= px(4. * 16.), "{tip:?}");
+        assert!(tip.left() >= px(8.) && (tip.top() - text.bottom() - px(4.)).abs() < px(1.), "{tip:?} {text:?}");
     }
 }

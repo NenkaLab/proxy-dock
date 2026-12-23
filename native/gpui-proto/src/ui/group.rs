@@ -10,7 +10,7 @@ use gpui::{
 
 use super::{
     Icon, StyledExt,
-    focus::{Axis, Roving},
+    focus::{self, Axis, Roving},
     focus_shown, motion as motion_fx,
     ripple::{self, Corners, Ripple, RippleExt},
 };
@@ -112,6 +112,8 @@ impl RenderOnce for ButtonGroup {
                 let behind = c.surface;
                 let (first, last) = (i == 0, i + 1 == n);
                 let icon_only = self.icon_only && icon.is_some();
+                let focused = focus::shown(&roving.handle(i), window);
+                let name = label.clone();
                 let mut el = div()
                     .id(item_id.clone())
                     .debug_selector(|| item_id.to_string())
@@ -158,7 +160,11 @@ impl RenderOnce for ButtonGroup {
                             Some(px(8.)),
                         ))
                     })
-                    .when(!icon_only, |d| d.child(super::cut(format!("{item_id}-label"), label)));
+                    .when(!icon_only, |d| d.child(super::cut(format!("{item_id}-label"), label).focused(focused)));
+                if icon_only {
+                    let on_it = (pressed.read(cx).hovered, focused);
+                    el = el.children(super::tooltip::tip(&item_id, name, on_it, false, window, cx));
+                }
                 let ripple = Ripple::new(&item_id, &pressed, fg, cx);
                 el = ripple::track(el, pressed);
                 if let Some(f) = on_select.clone() {
