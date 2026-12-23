@@ -111,6 +111,8 @@ pub struct Vm {
     pub running: bool,
     /// running cards that use it: nothing that needs it stopped can change
     pub in_use: bool,
+    /// how many
+    users: u64,
     pub auto_recover: bool,
     pub tone: Tone,
     /// its state in words, what it is doing (or why it stopped), the details in lines
@@ -140,6 +142,7 @@ impl Vm {
     fn read(v: &Value) -> Vm {
         let s = |v: &Value| v.as_str().unwrap_or("").to_string();
         let h = &v["health"];
+        let users = v["in_use"].as_u64().unwrap_or(0);
         Vm {
             name: s(&v["name"]),
             label: s(&v["label"]),
@@ -151,7 +154,8 @@ impl Vm {
             ready: v["ready"] == true,
             enabled: v["enabled"] != false,
             running: v["running"] == true,
-            in_use: v["in_use"].as_u64().unwrap_or(0) > 0,
+            in_use: users > 0,
+            users,
             auto_recover: v["auto_recover"] != false,
             tone: match h["tone"].as_str() {
                 Some("good") => Tone::Good,
@@ -164,6 +168,20 @@ impl Vm {
             step: s(&h["step"]),
             details: s(&h["details"]),
         }
+    }
+
+    /// How it is, in one line (for the home page).
+    pub fn short(&self) -> String {
+        let text = match (self.ready, self.enabled, self.running) {
+            (false, ..) => tr("not set up"),
+            (_, false, _) => tr("off"),
+            (.., true) => self.state.clone(),
+            _ => tr("on · starts when a card needs it"),
+        };
+        // (the texts are the middle of a line elsewhere)
+        let mut rest = text.chars();
+        let text: String = rest.next().into_iter().flat_map(char::to_uppercase).chain(rest).collect();
+        if self.users == 0 { text } else { format!("{text} · {} {}", tr("cards using it:"), self.users) }
     }
 
     /// What it is doing and its details, a line each.
@@ -291,6 +309,7 @@ mod tests {
         assert_eq!(v.cards(&v.items[0]), (vec!["Ethernet".into()], 0));
         assert_eq!(v.cards(&v.items[1]), (vec!["Gone".into(), "Ethernet".into()], 0));
         assert!(v.has_card(&v.items[0]) && !v.has_card(&v.items[1]));
+        assert!(v.items[0].short().ends_with(" 2") && !v.items[1].short().is_empty());
         assert!(v.items[0].in_use && v.items[0].about() == "x\ny" && v.items[1].fixed);
     }
 

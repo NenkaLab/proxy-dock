@@ -1,8 +1,12 @@
 //! What the home page shows, pure: ProxyDock's own switch, the cards, the traffic and the switch blocks, read from
 //! the core's messages (controller.rs: ev "hello", "graph", "card", "stats", "settings").
 
+use std::collections::VecDeque;
+
 use proxydock_core::i18n::tr;
 use serde_json::Value;
+
+use super::stats::{pair, push};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CardState {
@@ -90,6 +94,8 @@ pub struct Home {
     pub down_total: f64,
     pub tcp: u64,
     pub udp: u64,
+    /// [up, down] of each of the last seconds, the oldest first
+    pub minute: VecDeque<[f64; 2]>,
 }
 
 impl Home {
@@ -100,6 +106,9 @@ impl Home {
             ev @ ("hello" | "graph" | "settings") => {
                 if let Some(on) = v["settings"]["app_on"].as_bool() {
                     self.app_on = on;
+                }
+                if let Some(minute) = v["history"]["cards"][""].as_array() {
+                    self.minute = minute.iter().map(pair).collect();
                 }
                 if ev != "settings" {
                     self.board(v);
@@ -116,6 +125,9 @@ impl Home {
                 self.totals(&v["stats"]);
                 let rate = &v["point"]["cards"][""];
                 (self.up, self.down) = (rate[0].as_f64().unwrap_or(0.0), rate[1].as_f64().unwrap_or(0.0));
+                if !v["point"].is_null() {
+                    push(&mut self.minute, pair(rate));
+                }
             }
             _ => {}
         }
@@ -146,6 +158,16 @@ impl Home {
         let all = &stats[""];
         (self.up_total, self.down_total) = (all["up"].as_f64().unwrap_or(0.0), all["down"].as_f64().unwrap_or(0.0));
         (self.tcp, self.udp) = (all["tcp"].as_u64().unwrap_or(0), all["udp"].as_u64().unwrap_or(0));
+    }
+
+    /// The minute's lines: what came down, what went up.
+    pub fn lines(&self) -> [Vec<f64>; 2] {
+        [1, 0].map(|i| self.minute.iter().map(|r| r[i]).collect())
+    }
+
+    /// The most in a second of the minute, either way.
+    pub fn peak(&self) -> f64 {
+        self.minute.iter().flatten().copied().fold(0.0, f64::max)
     }
 
     /// "2 of 3 proxies running · 1 with errors"
@@ -208,6 +230,8 @@ mod tests {
         h.apply(&json!({"ev": "stats", "stats": {"": {"up": 5, "down": 6, "tcp": 0, "udp": 0}},
             "point": {"cards": {"": [1.5, 2.5]}}}));
         assert_eq!((h.up, h.down, h.down_total), (1.5, 2.5, 6.0));
+        let [down, up] = h.lines();
+        assert_eq!((down.len(), down.last(), up.last(), h.peak()), (60, Some(&2.5), Some(&1.5), 2.5));
         h.apply(&json!({"ev": "settings", "settings": {"app_on": false}}));
         assert!(!h.app_on && h.cards.len() == 2);
         // (an edit of the board says nothing of the switch or the traffic)

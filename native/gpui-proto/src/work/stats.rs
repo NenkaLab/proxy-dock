@@ -79,7 +79,7 @@ fn num(v: &Value) -> f64 {
     v.as_f64().unwrap_or(0.0)
 }
 
-fn pair(v: &Value) -> [f64; 2] {
+pub(super) fn pair(v: &Value) -> [f64; 2] {
     [num(&v[0]), num(&v[1])]
 }
 
@@ -87,7 +87,7 @@ fn list(v: &Value) -> impl Iterator<Item = &Value> {
     v.as_array().into_iter().flatten()
 }
 
-fn push<T: Default + Clone>(h: &mut VecDeque<T>, v: T) {
+pub(super) fn push<T: Default + Clone>(h: &mut VecDeque<T>, v: T) {
     if h.is_empty() {
         h.resize(POINTS, T::default());
     }

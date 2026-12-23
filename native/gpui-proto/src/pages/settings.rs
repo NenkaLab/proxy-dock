@@ -189,7 +189,7 @@ impl SettingsPage {
         self.edited(cx);
     }
 
-    fn show(&mut self, tab: Tab, cx: &mut Context<Self>) {
+    pub fn show(&mut self, tab: Tab, cx: &mut Context<Self>) {
         if self.tab != tab {
             self.tab = tab;
             if tab == Tab::Display {

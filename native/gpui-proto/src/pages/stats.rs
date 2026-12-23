@@ -8,20 +8,20 @@ use std::{
 
 use gpui::{
     AppContext, Bounds, ClipboardItem, Context, Entity, EventEmitter, Hsla, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ParentElement, PathBuilder, Pixels, Point, Render, Role, Styled, Subscription, Window, anchored,
-    canvas, deferred, div, point, prelude::*, px,
+    MouseMoveEvent, ParentElement, Pixels, Point, Render, Role, Styled, Subscription, Window, anchored, canvas,
+    deferred, div, prelude::*, px,
 };
 use proxydock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::{page_title, settings::Tell};
 use crate::{
-    curve::chart_points,
     layout::columns,
     panel::link::Sender,
     theme::{ColorRoles, Theme, color, look::tall, shape, space, typescale},
     ui::{
-        self, ButtonGroup, Card, CardStyle, Dropdown, StyledExt, curve,
+        self, ButtonGroup, Card, CardStyle, Dropdown, StyledExt,
+        chart::{chart, down_up},
         icon_button::IconButton,
         menu::{ContextMenu, MenuEntry},
     },
@@ -163,13 +163,13 @@ impl StatsPage {
     }
 
     /// The graph's lines in the theme's colours.
-    fn colors(&self, c: &ColorRoles, cx: &Context<Self>) -> Vec<Hsla> {
+    fn colors(&self, cx: &Context<Self>) -> Vec<Hsla> {
         let t = Theme::get(cx);
         let own = |rgb: u32| color::custom(rgb, t.seed, t.dark, t.settings.contrast).accent;
+        let [down, up] = down_up(cx);
         let of = |tint: &Tint| match tint {
-            Tint::Down => c.primary,
-            // (the theme's tertiary is too like its primary for two lines that cross)
-            Tint::Up => own(0xe3008c),
+            Tint::Down => down,
+            Tint::Up => up,
             Tint::Own(rgb) => own(*rgb),
         };
         self.stats.lines.iter().map(|l| of(&l.tint)).collect()
@@ -214,7 +214,7 @@ impl StatsPage {
                     },
                 )))
         };
-        let colors = self.colors(c, cx);
+        let colors = self.colors(cx);
         let legend = div().flex().flex_wrap().gap_x(px(16.)).gap_y(px(4.)).children(s.lines.iter().zip(&colors).map(
             |(l, color)| {
                 let dot = div().flex_none().size(px(8.)).rounded_full().bg(*color);
@@ -277,41 +277,9 @@ impl StatsPage {
                 div().h(label).flex().items_center().whitespace_nowrap().child(text)
             }),
         );
-        let heights: Vec<Vec<f32>> =
-            s.lines.iter().map(|l| l.values.iter().map(|v| 1. - (v / top).clamp(0., 1.) as f32).collect()).collect();
-        let (slot, grid, hover) = (self.chart.clone(), c.outline_variant, self.hover.filter(|i| *i < n));
-        let filled = s.mode == 0;
-        let paint = canvas(
-            move |b, _, _| slot.set(Some(b)),
-            move |b, _, window, _| {
-                let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
-                for i in 0..5 {
-                    let y = b.origin.y + b.size.height * (i as f32 / 4.);
-                    window.paint_quad(gpui::fill(
-                        Bounds::new(point(b.origin.x, y), gpui::size(b.size.width, px(1.))),
-                        grid,
-                    ));
-                }
-                for (i, (ys, color)) in heights.iter().zip(&colors).enumerate() {
-                    if ys.len() < 2 {
-                        continue;
-                    }
-                    let pts = chart_points(ys, w, h);
-                    if filled && i == 0 {
-                        let mut area = PathBuilder::fill();
-                        curve::area(&mut area, b.origin, &pts, h);
-                        if let Ok(p) = area.build() {
-                            window.paint_path(p, color.opacity(0.12));
-                        }
-                    }
-                    let mut line = PathBuilder::stroke(px(2.));
-                    curve::line(&mut line, b.origin, &pts, false);
-                    if let Ok(p) = line.build() {
-                        window.paint_path(p, *color);
-                    }
-                }
-            },
-        );
+        let hover = self.hover.filter(|i| *i < n);
+        let lines = s.lines.iter().map(|l| l.values.clone()).zip(colors);
+        let paint = chart(lines, top, 4, c.outline_variant, s.mode == 0, self.chart.clone());
         let spoken: Vec<String> = s
             .lines
             .iter()
@@ -375,7 +343,7 @@ impl StatsPage {
     /// The point under the pointer: a line there, and what each line of the graph was then.
     fn tip(&self, i: usize, n: usize, c: &ColorRoles, cx: &Context<Self>) -> impl IntoElement + use<> {
         let x = if n < 2 { 1. } else { i as f32 / (n - 1) as f32 };
-        let rows = self.stats.lines.iter().zip(self.colors(c, cx)).filter_map(|(l, color)| {
+        let rows = self.stats.lines.iter().zip(self.colors(cx)).filter_map(|(l, color)| {
             let v = (i + l.values.len()).checked_sub(n).and_then(|j| l.values.get(j))?;
             // (a light ring: the graph's colours are for the page's surface, not for this one)
             let dot =

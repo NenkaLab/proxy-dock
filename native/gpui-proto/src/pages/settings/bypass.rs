@@ -78,6 +78,11 @@ fn progress(id: &'static str, text: &str, cx: &App) -> gpui::Div {
 }
 
 impl SettingsPage {
+    /// The VMs as the core has them, for the home page.
+    pub fn direct_lines(&self) -> Vms {
+        self.settings.vms()
+    }
+
     /// "bypass_consent": the core asks before it makes a VM.
     pub fn vm_consent(&mut self, v: &Value, cx: &mut Context<Self>) {
         let name = v["name"].as_str().unwrap_or("").to_string();

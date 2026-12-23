@@ -2,6 +2,8 @@
 //! core tells them. A press only asks the core: what is shown changes with its answer, so a change it refuses (or
 //! that the app lock holds back) is never shown as done.
 
+use std::rc::Rc;
+
 use gpui::{
     Context, Entity, EventEmitter, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, prelude::*,
     px,
@@ -15,8 +17,16 @@ use crate::{
     layout::columns,
     panel::{link::Sender, state::rate},
     theme::{Theme, space, typescale},
-    ui::{self, Button, ButtonSize, ButtonStyle, Card, CardStyle, Icon, ListItem, StyledExt, list},
-    work::home::{CardState, Home},
+    ui::{
+        self, Button, ButtonSize, ButtonStyle, Card, CardStyle, Icon, ListItem, StyledExt,
+        chart::{chart, down_up},
+        list,
+    },
+    work::{
+        home::{CardState, Home},
+        settings::bypass::{Tone, Vms},
+        stats::top,
+    },
 };
 
 pub struct HomePage {
@@ -25,6 +35,7 @@ pub struct HomePage {
     profiles: Entity<ProfilesView>,
     /// how many routines there are, and those active now
     routines: (usize, Vec<String>),
+    vms: Vms,
 }
 
 /// A page to go to (a narrow window has no place for these in its bar).
@@ -32,13 +43,15 @@ pub enum Open {
     Stats,
     Conns,
     Routines,
+    /// the settings of the direct line VMs
+    Vms,
 }
 
 impl EventEmitter<Open> for HomePage {}
 
 impl HomePage {
     pub fn new(core: Option<Sender>, profiles: Entity<ProfilesView>) -> Self {
-        Self { home: Home::default(), core, profiles, routines: (0, vec![]) }
+        Self { home: Home::default(), core, profiles, routines: (0, vec![]), vms: Vms::default() }
     }
 
     pub fn core_event(&mut self, v: &Value, cx: &mut Context<Self>) {
@@ -53,6 +66,99 @@ impl HomePage {
             self.routines = new;
             cx.notify();
         }
+    }
+
+    pub fn show_vms(&mut self, vms: Vms, cx: &mut Context<Self>) {
+        if self.vms != vms {
+            self.vms = vms;
+            cx.notify();
+        }
+    }
+
+    /// The direct line VMs, each with its switch (none where there can be none).
+    fn vms(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let c = *Theme::colors(cx);
+        let vms = &self.vms;
+        if vms.items.is_empty() && !vms.available {
+            return None;
+        }
+        let mut rows: Vec<ListItem> = (vms.items.iter())
+            .map(|vm| {
+                let name = vm.name.clone();
+                let (icon, color) = match vm.tone {
+                    Tone::Bad => ("warning", c.error),
+                    Tone::Good | Tone::Warn | Tone::Busy if vm.running && vm.enabled => ("memory", c.primary),
+                    _ => ("memory", c.on_surface_variant),
+                };
+                ListItem::new(SharedString::from(format!("home-vm-{name}")), vm.label.clone())
+                    .supporting(vm.short())
+                    .leading_element(Icon::new(icon).size(px(20.)).color(color))
+                    .waiting(vm.tone == Tone::Busy)
+                    .switch(
+                        vm.enabled && vm.ready,
+                        vm.ready && vms.available && !vms.working,
+                        cx.listener(move |this, on: &bool, _, _| {
+                            this.send(json!({"cmd": "bypass_enable", "name": name, "on": on}))
+                        }),
+                    )
+            })
+            .collect();
+        if rows.is_empty() {
+            rows.push(
+                ListItem::new("open-vms", tr("Make one"))
+                    .supporting(tr("No VM yet"))
+                    .leading("memory")
+                    .trailing(Icon::new("chevron_right").size(px(20.)).color(c.on_surface_variant))
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Open::Vms))),
+            );
+        }
+        Some(section(tr("Direct line VMs"), cx).child(list(c.surface_container, rows)))
+    }
+
+    /// The last minute, down and up.
+    fn graph(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (c, h) = (*Theme::colors(cx), &self.home);
+        let colors = down_up(cx);
+        let title = tr("Throughput (last 60 s)");
+        let peak = tr("max {fmt_rate}").replace("{fmt_rate}", &rate(h.peak()));
+        let names = [tr("Download"), tr("Upload")];
+        let spoken = format!("{}: {}, {}: {}, {peak}", names[0], rate(h.down), names[1], rate(h.up));
+        let legend = names.into_iter().zip(colors).map(|(name, color)| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(div().flex_none().size(px(8.)).rounded_full().bg(color))
+                .child(name)
+        });
+        let quiet = |d: gpui::Div| d.type_style(typescale::BODY_MEDIUM).figures().text_color(c.on_surface_variant);
+        let plot = chart(h.lines().into_iter().zip(colors), top(h.peak()), 1, c.outline_variant, true, Rc::default());
+        Card::new(CardStyle::Outlined)
+            .w_full()
+            .p(px(16.))
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(
+                quiet(div())
+                    .flex()
+                    .flex_wrap()
+                    .justify_between()
+                    .gap_x(px(16.))
+                    .child(div().type_style(typescale::LABEL_LARGE).child(title.clone()))
+                    .child(peak),
+            )
+            .child(
+                div()
+                    .id("home-graph")
+                    .role(gpui::Role::Figure)
+                    .aria_label(title)
+                    .aria_description(spoken)
+                    .w_full()
+                    .h(px(96.))
+                    .child(plot.size_full()),
+            )
+            .child(quiet(div()).type_style(typescale::LABEL_MEDIUM).flex().flex_wrap().gap_x(px(16.)).children(legend))
     }
 
     fn routines(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -227,7 +333,7 @@ impl Render for HomePage {
             .child(page_title(tr("Home"), cx))
             .child(self.hero(width < 520.0, cx))
             .child(
-                section(tr("Traffic"), cx).child(self.tiles(width, cx)).child(
+                section(tr("Traffic"), cx).child(self.tiles(width, cx)).child(self.graph(cx)).child(
                     div()
                         .flex()
                         .flex_wrap()
@@ -248,6 +354,7 @@ impl Render for HomePage {
             )
             .child(section(tr("Proxies"), cx).child(self.cards(cx)))
             .when(!self.home.switches.is_empty(), |d| d.child(section(tr("Switches"), cx).child(self.switches(cx))))
+            .children(self.vms(cx))
             .child(self.profiles.clone())
             .child(section(tr("Routines"), cx).child(self.routines(cx)))
     }
@@ -280,6 +387,13 @@ mod tests {
         });
         cx.run_until_parked();
         page.read_with(cx, |p, _| assert!(p.home.app_on && p.home.switches.len() == 1));
+        // (no VM and none can be made: nothing of them)
+        page.update(cx, |p, cx| {
+            assert!(p.vms(cx).is_none());
+            p.show_vms(Vms { available: true, ..Default::default() }, cx);
+            assert!(p.vms(cx).is_some());
+        });
+        cx.run_until_parked();
     }
 
     struct Three;

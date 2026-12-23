@@ -126,6 +126,10 @@ impl AppView {
                 crate::pages::home::Open::Stats => STATS_PAGE,
                 crate::pages::home::Open::Conns => CONNS_PAGE,
                 crate::pages::home::Open::Routines => ROUTINES_PAGE,
+                crate::pages::home::Open::Vms => {
+                    this.settings.update(cx, |p, cx| p.show(crate::work::settings::Tab::Bypass, cx));
+                    SETTINGS_PAGE
+                }
             };
             cx.notify();
         })
@@ -176,7 +180,11 @@ impl AppView {
         self.routines.update(cx, |p, cx| p.core_settings(v, cx));
         let r = &self.routines.read(cx).routines;
         let (n, active) = (r.list.len(), r.active_names());
-        self.home.update(cx, |p, cx| p.show_routines(n, active, cx));
+        let vms = self.settings.read(cx).direct_lines();
+        self.home.update(cx, |p, cx| {
+            p.show_routines(n, active, cx);
+            p.show_vms(vms, cx);
+        });
         if let Some(on) = v["values"]["flow_fins"].as_bool() {
             self.canvas.update(cx, |p, cx| {
                 p.set_fins(on);
