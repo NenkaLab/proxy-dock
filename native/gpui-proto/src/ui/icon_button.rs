@@ -114,6 +114,13 @@ impl RenderOnce for IconButton {
             box_size / 2.0
         };
         let behind = c.surface;
+        let first =
+            window.use_keyed_state(SharedString::from(format!("{}-first", self.id)), cx, |_, _| Some(self.icon));
+        if first.read(cx).is_some_and(|i| i != self.icon) {
+            first.update(cx, |f, _| *f = None);
+        }
+        let new_icon = first.read(cx).is_none();
+        let glyph = div().child(Icon::new(self.icon).size(px(icon)).color(fg).filled(&self.id, sel));
 
         let mut el = div()
             .id(self.id.clone())
@@ -128,12 +135,12 @@ impl RenderOnce for IconButton {
             .bg(bg)
             .when_some(border, |d, b| d.border(px(line)).border_color(b))
             .when_some(self.selected, |d, s| d.aria_toggled(if s { Toggled::True } else { Toggled::False }))
-            // (a new icon — play → pause — rises in)
-            .child(super::motion::changed(
-                div().child(Icon::new(self.icon).size(px(icon)).color(fg).filled(&self.id, sel)),
-                &format!("{}-glyph", self.id),
-                self.icon,
-            ));
+            // (a new icon — play → pause — rises in; the first one is there at once, also in a list's new row)
+            .child(if new_icon {
+                super::motion::changed(glyph, &format!("{}-glyph", self.id), self.icon).into_any_element()
+            } else {
+                glyph.into_any_element()
+            });
         if self.disabled {
             el = el.aria_description(proxydock_core::i18n::tr("unavailable"));
         } else {

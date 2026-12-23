@@ -8,6 +8,9 @@ use serde_json::{Value, json};
 
 use super::stats::rate;
 
+/// so many that are over keep their place under the pointer
+const MOST_OVER: usize = 200;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Conn {
     card: String,
@@ -98,6 +101,10 @@ impl Conns {
             }
             // (those that opened meanwhile, after the others)
             self.all.extend(new.into_iter().flatten());
+            // (a pointer left on a busy list: what is over does not pile up for ever)
+            if self.all.iter().filter(|c| c.over).count() > MOST_OVER {
+                self.all.retain(|c| !c.over);
+            }
         } else {
             self.all = new;
         }
@@ -210,5 +217,16 @@ mod tests {
         assert!(c.hold(false));
         c.apply(&json!([conn("3", "three"), conn("2", "two")]), 102.0);
         assert_eq!(targets(&c), ["three", "two"]);
+    }
+
+    #[test]
+    fn what_is_over_does_not_pile_up() {
+        let mut c = Conns::default();
+        c.hold(true);
+        for i in 0..1000 {
+            c.apply(&json!([conn(&i.to_string(), "x")]), 100.0);
+            assert!(c.len() <= MOST_OVER + 1);
+        }
+        assert!(!c.at(c.len() - 1).unwrap().over);
     }
 }
