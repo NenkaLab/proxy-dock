@@ -127,7 +127,7 @@ impl RenderOnce for KeyField {
                     .focus_visible(move |s| s.shadow(focus_ring_inside(&c)))
                     .child(
                         div()
-                            .pt(field::VALUE_TOP)
+                            .pt(field::value_top())
                             .truncate()
                             .when(waits, |d| d.text_color(c.on_surface_variant))
                             .child(shown.clone()),

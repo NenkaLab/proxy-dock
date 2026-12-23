@@ -427,7 +427,7 @@ impl Render for TextField {
                             .flex_1()
                             .min_w(px(0.))
                             // (under its label)
-                            .when(!search, |d| d.pt(if labelled { field::VALUE_TOP } else { field::MIDDLE }))
+                            .when(!search, |d| d.pt(if labelled { field::value_top() } else { field::middle() }))
                             .child(LineElement { field: cx.entity() }),
                     )
                     .when(self.error, |d| {

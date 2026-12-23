@@ -159,7 +159,7 @@ impl SettingsPage {
 
 /// A box and the button at its end.
 fn beside(field: impl IntoElement, button: Option<IconButton>) -> AnyElement {
-    let button = button.map(|b| div().flex_none().h(field::HEIGHT).flex().items_center().child(b));
+    let button = button.map(|b| div().flex_none().h(field::height()).flex().items_center().child(b));
     div()
         .flex()
         .items_start()

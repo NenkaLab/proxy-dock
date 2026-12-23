@@ -420,7 +420,8 @@ impl Settings {
                     "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where ProxyDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine",
                     Kind::Text,
                 );
-                dns.desc += " ";
+                // (on a line of its own: the first text ends without a full stop)
+                dns.desc += "\n";
                 dns.desc +=
                     &tr("Several servers (separated by commas): all are asked at once and the first answer is used.");
                 vec![

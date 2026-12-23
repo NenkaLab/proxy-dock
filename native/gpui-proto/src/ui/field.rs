@@ -10,16 +10,40 @@ use gpui::{
 use super::{StyledExt, focus_ring_inside, layered};
 use crate::theme::{ColorRoles, motion, shape, state, typescale};
 
-/// Its measures are in rems: they grow with the text in it.
+/// How high it is without high letters, as M3 gives it.
 pub const HEIGHT: Rems = Rems(56.0 / 16.0);
+/// above the label, and under what is entered
+const EDGE: f32 = 8.0;
 /// beside what is in it, and beside the text under it
 pub const PAD: f32 = 16.0;
 const CORNER: Pixels = shape::LARGE;
-/// from the top to the label, and to what is entered under it
-pub const LABEL_TOP: Rems = Rems(8.0 / 16.0);
-pub const VALUE_TOP: Rems = Rems(24.0 / 16.0);
+
+// Its measures are in rems: they grow with the text in it, and with how high the language's lines are.
+const fn rems(px: f32) -> Rems {
+    Rems(px / 16.0)
+}
+fn label_line() -> f32 {
+    typescale::BODY_SMALL.line().into()
+}
+fn value_line() -> f32 {
+    typescale::BODY_LARGE.line().into()
+}
+/// How high the field is: the label's line over the value's.
+pub fn height() -> Rems {
+    rems(EDGE + label_line() + value_line() + EDGE)
+}
+/// from the top to what is entered under the label
+pub fn value_top() -> Rems {
+    rems(EDGE + label_line())
+}
 /// (without a label: in the middle)
-pub const MIDDLE: Rems = Rems((HEIGHT.0 - 1.5) / 2.0);
+pub fn middle() -> Rems {
+    rems(EDGE + label_line() / 2.0)
+}
+/// over what is centred in the field, for it to be under the label
+pub fn under_label() -> Rems {
+    rems(label_line())
+}
 
 /// What a field is like now.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -71,7 +95,7 @@ pub trait FieldExt: Styled + InteractiveElement + FluentBuilder + Sized {
         let over = layered(bg, c.on_surface, state::HOVER);
         self.relative()
             .w_full()
-            .h(HEIGHT)
+            .h(height())
             .px(px(PAD))
             .rounded(CORNER)
             .bg(bg)
@@ -93,7 +117,9 @@ pub fn label(id: impl Into<ElementId>, text: impl Into<SharedString>, color: Hsl
         |d, p| {
             let t = p.0;
             let between = |a: f32, b: f32| Rems(a + (b - a) * t);
-            d.top(between(MIDDLE.0, LABEL_TOP.0)).text_size(between(1.0, 0.75)).line_height(between(1.5, 1.0))
+            d.top(between(middle().0, rems(EDGE).0))
+                .text_size(between(1.0, 0.75))
+                .line_height(between(rems(value_line()).0, rems(label_line()).0))
         },
     )
 }
@@ -102,6 +128,16 @@ pub fn label(id: impl Into<ElementId>, text: impl Into<SharedString>, color: Hsl
 mod tests {
     use super::*;
     use crate::theme::color::{SchemeVariant, contrast_ratio, roles};
+
+    #[test]
+    fn it_is_as_high_as_its_lines_need() {
+        for (code, high, top) in [("de", 56., 24.), ("ko", 61., 26.), ("en", 56., 24.)] {
+            crate::theme::tokens::lines_for(code);
+            assert_eq!((height(), value_top()), (rems(high), rems(top)), "{code}");
+            // (at rest the label is where the value would be alone: in the middle)
+            assert_eq!(middle().0 * 2. + value_line() / 16., height().0);
+        }
+    }
 
     #[test]
     fn what_is_in_a_field_reads_on_it() {

@@ -230,7 +230,7 @@ impl SettingsPage {
             .child(div().flex_1().min_w(px(0.)).child(field))
             .child(
                 // (in the middle of the box, not of its help too)
-                div().flex_none().h(crate::ui::field::HEIGHT).flex().items_center().child(
+                div().flex_none().h(crate::ui::field::height()).flex().items_center().child(
                     Button::new("vm-add", tr("Add"))
                         .icon("add")
                         .style(ButtonStyle::Tonal)

@@ -8,34 +8,51 @@ use gpui::{FontWeight, Pixels, SpringConfig, px};
 pub struct TypeStyle {
     pub size: Pixels,
     pub line_height: Pixels,
+    /// the same for a script with high letters (Korean, Japanese, Chinese: M3's "medium" language height)
+    pub high_line: Pixels,
     pub weight: FontWeight,
 }
 
-const fn ts(size: f32, line: f32, weight: f32) -> TypeStyle {
-    TypeStyle { size: px(size), line_height: px(line), weight: FontWeight(weight) }
+const fn ts(size: f32, line: f32, high: f32, weight: f32) -> TypeStyle {
+    TypeStyle { size: px(size), line_height: px(line), high_line: px(high), weight: FontWeight(weight) }
 }
 
 /// The M3 type scale (baseline). The Expressive "emphasized" styles are the same sizes, one weight up.
 pub mod typescale {
     use super::{TypeStyle, ts};
-    pub const DISPLAY_LARGE: TypeStyle = ts(57.0, 64.0, 400.0);
-    pub const DISPLAY_MEDIUM: TypeStyle = ts(45.0, 52.0, 400.0);
-    pub const DISPLAY_SMALL: TypeStyle = ts(36.0, 44.0, 400.0);
-    pub const HEADLINE_LARGE: TypeStyle = ts(32.0, 40.0, 400.0);
-    pub const HEADLINE_MEDIUM: TypeStyle = ts(28.0, 36.0, 400.0);
-    pub const HEADLINE_SMALL: TypeStyle = ts(24.0, 32.0, 400.0);
-    pub const TITLE_LARGE: TypeStyle = ts(22.0, 28.0, 400.0);
-    pub const TITLE_MEDIUM: TypeStyle = ts(16.0, 24.0, 500.0);
-    pub const TITLE_SMALL: TypeStyle = ts(14.0, 20.0, 500.0);
-    pub const BODY_LARGE: TypeStyle = ts(16.0, 24.0, 400.0);
-    pub const BODY_MEDIUM: TypeStyle = ts(14.0, 20.0, 400.0);
-    pub const BODY_SMALL: TypeStyle = ts(12.0, 16.0, 400.0);
-    pub const LABEL_LARGE: TypeStyle = ts(14.0, 20.0, 500.0);
-    pub const LABEL_MEDIUM: TypeStyle = ts(12.0, 16.0, 500.0);
-    pub const LABEL_SMALL: TypeStyle = ts(11.0, 16.0, 500.0);
+    pub const DISPLAY_LARGE: TypeStyle = ts(57.0, 64.0, 73.0, 400.0);
+    pub const DISPLAY_MEDIUM: TypeStyle = ts(45.0, 52.0, 56.0, 400.0);
+    pub const DISPLAY_SMALL: TypeStyle = ts(36.0, 44.0, 47.0, 400.0);
+    pub const HEADLINE_LARGE: TypeStyle = ts(32.0, 40.0, 42.0, 400.0);
+    pub const HEADLINE_MEDIUM: TypeStyle = ts(28.0, 36.0, 38.0, 400.0);
+    pub const HEADLINE_SMALL: TypeStyle = ts(24.0, 32.0, 35.0, 400.0);
+    pub const TITLE_LARGE: TypeStyle = ts(22.0, 28.0, 31.0, 400.0);
+    pub const TITLE_MEDIUM: TypeStyle = ts(16.0, 24.0, 27.0, 500.0);
+    pub const TITLE_SMALL: TypeStyle = ts(14.0, 20.0, 23.0, 500.0);
+    pub const BODY_LARGE: TypeStyle = ts(16.0, 24.0, 27.0, 400.0);
+    pub const BODY_MEDIUM: TypeStyle = ts(14.0, 20.0, 23.0, 400.0);
+    pub const BODY_SMALL: TypeStyle = ts(12.0, 16.0, 18.0, 400.0);
+    pub const LABEL_LARGE: TypeStyle = ts(14.0, 20.0, 23.0, 500.0);
+    pub const LABEL_MEDIUM: TypeStyle = ts(12.0, 16.0, 18.0, 500.0);
+    pub const LABEL_SMALL: TypeStyle = ts(11.0, 16.0, 18.0, 500.0);
+}
+
+thread_local! {
+    /// The interface's language has high letters. (Of the thread that draws: `look::frame` sets it.)
+    static HIGH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Lines are as high as the language `code` needs from now on.
+pub fn lines_for(code: &str) {
+    HIGH.set(matches!(code, "ko" | "ja" | "zh_CN" | "zh_TW"));
 }
 
 impl TypeStyle {
+    /// How high a line is in the interface's language.
+    pub fn line(self) -> Pixels {
+        if HIGH.get() { self.high_line } else { self.line_height }
+    }
+
     /// The Expressive emphasized version of this style.
     pub const fn emphasized(self) -> Self {
         let w = if self.weight.0 >= 500.0 { 700.0 } else { 500.0 };

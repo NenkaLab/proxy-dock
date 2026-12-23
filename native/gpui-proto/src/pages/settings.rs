@@ -260,7 +260,7 @@ impl SettingsPage {
             true
         });
         let clear = (!keys.is_empty()).then(|| {
-            div().flex_none().h(field::HEIGHT).flex().items_center().child(
+            div().flex_none().h(field::height()).flex().items_center().child(
                 IconButton::new(format!("clear-{}", row.key), "close", format!("{}: {}", tr("Clear"), row.label))
                     .on_click(cx.listener(move |this, _, _, _| {
                         this.send(json!({"cmd": "hotkey_set", "which": which, "key": ""}))

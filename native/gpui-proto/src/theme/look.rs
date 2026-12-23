@@ -95,6 +95,7 @@ impl Look {
 pub fn frame(window: &mut Window, cx: &App) -> SharedString {
     let look = Look::get(cx);
     window.set_rem_size(px(REM * look.scale));
+    super::tokens::lines_for(&proxydock_core::i18n::current());
     look.font()
 }
 

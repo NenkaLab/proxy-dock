@@ -95,7 +95,7 @@ impl RenderOnce for Select {
                     .flex_1()
                     .min_w(px(0.))
                     // (under its label)
-                    .when(labelled, |d| d.pt(gpui::Rems(2. * field::VALUE_TOP.0 + 1.5 - field::HEIGHT.0)))
+                    .when(labelled, |d| d.pt(field::under_label()))
                     .child(cut(format!("{}-value", self.id), self.value).focused(focused)),
             )
             // the arrow, turning over while the menu is open
