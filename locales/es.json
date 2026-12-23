@@ -2437,5 +2437,7 @@
  "Saturation": "Saturación",
  "Lightness": "Luminosidad",
  "Chroma": "Croma",
- "Not a colour": "No es un color"
+ "Not a colour": "No es un color",
+ "Previous tabs": "Pestañas anteriores",
+ "Next tabs": "Pestañas siguientes"
 }

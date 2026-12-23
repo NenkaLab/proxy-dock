@@ -2404,5 +2404,7 @@
  "Saturation": "彩度",
  "Lightness": "明度",
  "Chroma": "クロマ",
- "Not a colour": "色として読み取れません"
+ "Not a colour": "色として読み取れません",
+ "Previous tabs": "前のタブ",
+ "Next tabs": "次のタブ"
 }

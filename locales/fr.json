@@ -2404,5 +2404,7 @@
  "Saturation": "Saturation",
  "Lightness": "Luminosité",
  "Chroma": "Chroma",
- "Not a colour": "Couleur non valide"
+ "Not a colour": "Couleur non valide",
+ "Previous tabs": "Onglets précédents",
+ "Next tabs": "Onglets suivants"
 }

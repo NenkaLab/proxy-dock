@@ -11,6 +11,7 @@ pub mod color_picker;
 pub mod curve;
 pub mod cut;
 pub mod dialog;
+pub mod edge_fade;
 pub mod field;
 pub mod focus;
 pub mod group;

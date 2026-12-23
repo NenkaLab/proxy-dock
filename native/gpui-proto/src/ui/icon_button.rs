@@ -28,6 +28,7 @@ pub struct IconButton {
     size: ButtonSize,
     selected: Option<bool>,
     disabled: bool,
+    tab_stop: bool,
     on_click: Option<ClickHandler>,
 }
 
@@ -42,6 +43,7 @@ impl IconButton {
             size: ButtonSize::Small,
             selected: None,
             disabled: false,
+            tab_stop: true,
             on_click: None,
         }
     }
@@ -59,6 +61,11 @@ impl IconButton {
     }
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+    /// For the mouse only: Tab passes it by, where the keyboard has another way to the same thing.
+    pub fn mouse_only(mut self) -> Self {
+        self.tab_stop = false;
         self
     }
     pub fn on_click(mut self, f: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -144,7 +151,7 @@ impl RenderOnce for IconButton {
         if self.disabled {
             el = el.aria_description(proxydock_core::i18n::tr("unavailable"));
         } else {
-            let focus = focus::handle(&self.id, window, cx).tab_stop(true);
+            let focus = focus::handle(&self.id, window, cx).tab_stop(self.tab_stop);
             let on_it = (pressed.read(cx).hovered, focus::shown(&focus, window));
             el = ripple::track(el, pressed.clone())
                 .track_focus(&focus)

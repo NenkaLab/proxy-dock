@@ -2275,5 +2275,7 @@
  "Saturation": "饱和度",
  "Lightness": "明度",
  "Chroma": "色度",
- "Not a colour": "无法识别为颜色"
+ "Not a colour": "无法识别为颜色",
+ "Previous tabs": "前面的标签页",
+ "Next tabs": "后面的标签页"
 }

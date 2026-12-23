@@ -2431,5 +2431,7 @@
  "Saturation": "飽和度",
  "Lightness": "明度",
  "Chroma": "色度",
- "Not a colour": "無法辨識為顏色"
+ "Not a colour": "無法辨識為顏色",
+ "Previous tabs": "前面的分頁",
+ "Next tabs": "後面的分頁"
 }

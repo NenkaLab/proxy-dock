@@ -2464,5 +2464,7 @@
  "Saturation": "채도",
  "Lightness": "밝기",
  "Chroma": "크로마",
- "Not a colour": "색으로 읽을 수 없어요"
+ "Not a colour": "색으로 읽을 수 없어요",
+ "Previous tabs": "이전 탭",
+ "Next tabs": "다음 탭"
 }
