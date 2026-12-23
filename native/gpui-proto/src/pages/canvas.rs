@@ -1,5 +1,5 @@
 //! The node canvas page: GPUI drawing the board of `canvas::board`. The grid, the links, the link being drawn,
-//! the traffic dots and the selection box are painted in one `canvas` element (paths and quads); the blocks are
+//! the traffic and the selection box are painted in one `canvas` element (paths and quads); the blocks are
 //! ordinary elements placed and sized by the zoom (text stays sharp at any zoom); far out (under 30%) the
 //! blocks are painted as plain boxes instead. Only what is on screen is built. Pointer input goes to the board
 //! as screen points; the board decides what was hit.
@@ -23,9 +23,11 @@ use crate::{
     canvas::{
         self,
         board::{self, Board, Gesture, Hit, Kind, Mods, Node, Side, Status, Tone},
+        flow::{self, Flow},
         geom::{Bezier, P, Rect, View},
         walk::Way,
     },
+    curve::Cubic,
     theme::{
         ColorRoles, Theme,
         color::{self, Custom},
@@ -104,6 +106,10 @@ pub struct CanvasPage {
     /// the open right-click menu, where it was opened (window coordinates)
     menu: Option<(Entity<ContextMenu>, gpui::Point<Pixels>, Subscription)>,
     traffic: bool,
+    /// what the traffic moves on the links, whether with fins beside them (a setting), and when it last moved
+    flow: Flow,
+    fins: bool,
+    flowed: Instant,
     source: Source,
     /// the user's board as last read (None: not read yet, or it could not be)
     mine: Option<Board>,
@@ -123,7 +129,6 @@ pub struct CanvasPage {
     badges: HashMap<String, (String, u8)>,
     progress: String,
     fitted: bool,
-    started: Instant,
     // measuring
     render_ms: f32,
     paint_ms: f32,
@@ -154,6 +159,9 @@ impl CanvasPage {
             focus: cx.focus_handle().tab_stop(true),
             menu: None,
             traffic: true,
+            flow: Flow::default(),
+            fins: true,
+            flowed: Instant::now(),
             source: Source::Mine,
             mine: None,
             note: None,
@@ -165,7 +173,6 @@ impl CanvasPage {
             badges: HashMap::new(),
             progress: String::new(),
             fitted: false,
-            started: Instant::now(),
             render_ms: 0.0,
             paint_ms: 0.0,
             frame_ms: 0.0,
@@ -206,7 +213,9 @@ impl CanvasPage {
                 .filter(|l| self.board.selected_links.contains(&l.id))
                 .map(|l| (key_of(&self.board, l.from.0), l.from.1, key_of(&self.board, l.to.0), l.to.1))
                 .collect();
+            let (flow, old) = (std::mem::take(&mut self.flow), std::mem::take(&mut self.board));
             self.show(Source::Mine);
+            self.flow = flow.moved(&old, &self.board);
             self.fitted = fitted;
             self.board.selected = self.board.nodes.iter().filter(|n| picked.contains(&n.key)).map(|n| n.id).collect();
             self.board.selected_links = self
@@ -235,6 +244,22 @@ impl CanvasPage {
             .map(|(k, x)| (k.clone(), (x[0].as_str().unwrap_or("").to_string(), x[1].as_u64().unwrap_or(0) as u8)))
             .collect();
         self.progress = v["progress"].as_str().unwrap_or("").to_string();
+    }
+
+    /// The core's traffic on the links (ev "flow", each second while there is some).
+    pub fn core_flow(&mut self, v: &serde_json::Value) {
+        if self.source != Source::Mine {
+            return;
+        }
+        let list = |k: &str| -> Vec<f32> {
+            v[k].as_array().into_iter().flatten().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect()
+        };
+        self.flow.take(&self.board, &list("up"), &list("down"), &list("conns"));
+    }
+
+    /// Settings > Display > "Flow fins".
+    pub fn set_fins(&mut self, on: bool) {
+        self.fins = on;
     }
 
     pub fn attach_core(&mut self, core: crate::panel::link::Sender) {
@@ -331,6 +356,7 @@ impl CanvasPage {
             Source::Demo => canvas::real::sample(),
             Source::Big => canvas::stress(160),
         };
+        self.flow = Flow::of(&self.board);
         self.menu = None;
         self.hover = Hit::Empty;
         self.fitted = false;
@@ -871,6 +897,9 @@ fn status_color(s: Status, c: &ColorRoles) -> Hsla {
     }
 }
 
+/// a fin's outline in canvas pixels: its first point and the curves from it
+type Fin = (P, Vec<Cubic>);
+
 /// What the paint step draws, worked out in `render`.
 struct Scene {
     grid: Option<(f32, P)>,
@@ -879,15 +908,28 @@ struct Scene {
     groups: Vec<groups::GroupBox>,
     /// (curve in canvas pixels, colour, width, dashed: several colours meet)
     links: Vec<(Bezier, Hsla, f32, bool)>,
+    /// under each link's line: its fins (outline, where from, colour)
+    fins: Vec<(usize, Vec<Fin>, Hsla)>,
+    /// new connections, on the lines
     dots: Vec<P>,
     dot_r: f32,
     dot_color: Hsla,
+    /// something of the traffic moves on
+    flowing: bool,
     wire: Option<(Bezier, bool)>,
     wire_color: Hsla,
     boxes: Vec<(Rect, Hsla, bool)>,
     selection: Option<Rect>,
     sel_color: Hsla,
     outline: Hsla,
+}
+
+/// A fin set on a line at `at` (a point and the way the link goes there), its foot along the way it moves: right of
+/// it, so on a link from left to right those going up stand above and those coming down below.
+fn place((from, line): &Fin, (p, way): (P, P), up: bool, zoom: f32) -> Fin {
+    let way = if up { way } else { (-way.0, -way.1) };
+    let to = |(x, y): P| (p.0 + (way.0 * x + way.1 * y) * zoom, p.1 + (way.1 * x - way.0 * y) * zoom);
+    (to(*from), line.iter().map(|Cubic(a, b, e)| Cubic(to(*a), to(*b), to(*e))).collect())
 }
 
 fn paint_scene(b: Bounds<Pixels>, s: Scene, window: &mut Window) {
@@ -931,7 +973,21 @@ fn paint_scene(b: Bounds<Pixels>, s: Scene, window: &mut Window) {
             window.paint_path(path, color);
         }
     };
-    for (bz, color, width, dash) in &s.links {
+    let mut fins = s.fins.iter().peekable();
+    for (i, (bz, color, width, dash)) in s.links.iter().enumerate() {
+        while let Some((_, group, color)) = fins.next_if(|f| f.0 == i) {
+            let mut p = PathBuilder::fill();
+            for (from, line) in group {
+                p.move_to(at(*from));
+                for Cubic(a, b, to) in line {
+                    p.cubic_bezier_to(at(*to), at(*a), at(*b));
+                }
+                p.close();
+            }
+            if let Ok(path) = p.build() {
+                window.paint_path(path, *color);
+            }
+        }
         stroke(bz, *width, *dash, *color, window);
     }
     if let Some((bz, landed)) = &s.wire {
@@ -991,7 +1047,7 @@ impl CanvasPage {
         m
     }
 
-    fn scene(&mut self, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> Scene {
+    fn scene(&mut self, c: &ColorRoles, tints: &HashMap<u32, Custom>, still: bool) -> Scene {
         let v = self.view;
         let z = v.zoom;
         let (w, h) = self.size();
@@ -1003,8 +1059,14 @@ impl CanvasPage {
         let o = v.to_screen((0.0, 0.0));
         let grid = Some((step, (o.0.rem_euclid(step), o.1.rem_euclid(step))));
 
-        let elapsed = self.started.elapsed().as_secs_f32();
+        // (far out there is no room for any of it)
+        let traffic = self.traffic && z >= FAR;
+        let dt = self.flowed.elapsed().as_secs_f32().min(0.1);
+        self.flowed = Instant::now();
+        let flowing = self.flow.step(dt, self.fins, still) && traffic;
+        let mut lens = HashMap::new();
         let mut links = Vec::new();
+        let mut fins = Vec::new();
         let mut dots = Vec::new();
         for l in &self.board.links {
             let (Some(a), Some(b)) = (self.board.node(l.from.0), self.board.node(l.to.0)) else { continue };
@@ -1022,13 +1084,31 @@ impl CanvasPage {
             } else {
                 (own, (2.0 * z).max(1.0))
             };
-            if self.traffic && l.rate > 0.0 && z >= FAR {
-                // faster traffic, faster dots (a lap of one spacing in 1.2 s at 100 KB/s, 0.4 s at 10 MB/s)
-                let speed = (0.8 + (l.rate / 100_000.0).log10().max(0.0) * 0.6).min(2.5);
-                dots.extend(bz.dots(36.0 * z, elapsed * speed));
+            let flow = self.flow.get(l.id).filter(|_| traffic);
+            let width = flow.map_or(width, |f| width.max(f.width * z));
+            if let Some(f) = flow {
+                let track = bz.track();
+                let total = track.len() / z;
+                lens.insert(l.id, total);
+                // coming down in a stronger shade: told apart by the side and by the colour
+                let back = crate::ui::motion::blend(color, c.on_surface, 0.55);
+                for (way, up) in [(&f.up, true), (&f.down, false)] {
+                    if way.out > 0.0 {
+                        // (the two ways start half a spacing apart, so they pass between each other)
+                        let first = if up { way.shift } else { (way.shift + flow::SPACING / 2.0) % flow::SPACING };
+                        let shape = flow::fin(width / z, way.out);
+                        let row = std::iter::successors(Some(first), |d| Some(d + flow::SPACING))
+                            .take_while(|d| *d < total)
+                            .map(|d| place(&shape, track.at(if up { d } else { total - d } * z), up, z))
+                            .collect();
+                        fins.push((links.len(), row, if up { color } else { back }));
+                    }
+                }
+                dots.extend(f.pulses.iter().filter(|d| (0.0..total).contains(*d)).map(|d| track.at(d * z).0));
             }
             links.push((bz, color, width, l.mixed));
         }
+        self.flow.arrived(|id| lens.get(&id).copied());
         let wire = match &self.board.gesture {
             Gesture::Wire { from, to, over, .. } => self.board.pin_pos(*from).map(|p| {
                 let (a, b) = if from.side == Side::Out { (p, *to) } else { (*to, p) };
@@ -1061,9 +1141,11 @@ impl CanvasPage {
             grid_color: c.outline_variant,
             groups: self.group_boxes(c, tints, &screen),
             links,
+            fins,
             dots,
-            dot_r: (3.0 * z).clamp(1.5, 4.0),
-            dot_color: c.primary,
+            dot_r: (4.0 * z).max(1.5),
+            dot_color: c.on_surface,
+            flowing,
             wire,
             wire_color: c.primary,
             boxes,
@@ -1487,7 +1569,7 @@ impl Render for CanvasPage {
         // (edits made by keys, menus and the toolbar go out here, before drawing what they did)
         self.flush();
         let tints = self.tints(cx);
-        let scene = self.scene(&c, &tints);
+        let scene = self.scene(&c, &tints, cx.reduce_motion());
         let (w, h) = self.size();
         let screen = Rect::new(0.0, 0.0, w, h);
         let nodes: Vec<_> = if self.view.zoom >= FAR {
@@ -1502,7 +1584,7 @@ impl Render for CanvasPage {
         };
         self.shown = if self.view.zoom >= FAR { nodes.len() } else { scene.boxes.len() };
         // (the big board keeps drawing so its frame rate can be read)
-        let animate = (self.traffic && !scene.dots.is_empty()) || self.source == Source::Big;
+        let animate = scene.flowing || self.source == Source::Big;
         let page = cx.entity();
         let cursor = self.cursor();
         let source = match (self.source, &self.note) {

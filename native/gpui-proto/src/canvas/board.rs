@@ -175,8 +175,10 @@ pub struct Link {
     pub from: (u32, usize),
     /// (node, input lane)
     pub to: (u32, usize),
-    /// traffic through it, bytes per second (0 = none: no dots)
+    /// a sample's traffic, bytes per second (the core's comes by `wire`: see `flow`)
     pub rate: f32,
+    /// its number in the core's canvas
+    pub wire: Option<usize>,
     /// 0xRRGGBB (None = the theme's)
     pub color: Option<u32>,
     /// several colours come together here (drawn dashed)
@@ -401,7 +403,7 @@ impl Board {
         }
         let id = self.next_id;
         self.next_id += 1;
-        self.links.push(Link { id, from, to, rate: 0.0, color: None, mixed: false });
+        self.links.push(Link { id, from, to, rate: 0.0, wire: None, color: None, mixed: false });
         Some(id)
     }
 

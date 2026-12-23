@@ -693,7 +693,7 @@ fn fake_settings(lang: &str) -> Value {
             "log_connections": true, "log_close": false, "dns_server": "", "dns_via_outbound": false,
             "watch_exits": false, "watch_minutes": 5, "tech_terms": false, "theme": 0, "theme_color": "",
             "text_size": 1, "ui_font": "", "mono_font": "", "log_font_size": 10,
-            "language": LANGUAGES.iter().position(|(c, _)| *c == lang).unwrap_or(0), "close_exits": false,
+            "language": LANGUAGES.iter().position(|(c, _)| *c == lang).unwrap_or(0), "close_exits": false, "flow_fins": true,
             "run_as_admin": false, "check_updates": true, "singbox_latest": false, "log_to_file": true,
             "log_mask": false, "log_dir": "", "log_backup": true, "log_backup_dir": "", "log_backup_keep": 3,
             "log_backup_unit": 1, "log_backup_prune": true, "settings_backup": false, "settings_backup_dir": "",
@@ -872,6 +872,33 @@ fn serve_window(
                     || json!({"message": "The new files could not be put in place", "action": "setup"}))},
                 "settings": settings}));
             send(speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap()));
+            // made-up traffic on the links, a message a second (controller.rs `send_flow`): each busy at its own pace,
+            // every fourth not at all, all quiet for a few seconds now and then
+            {
+                let (send, graph, running) = (send.clone(), graph.clone(), running.clone());
+                thread::spawn(move || {
+                    for tick in 0u32.. {
+                        thread::sleep(Duration::from_secs(1));
+                        let links = canvas(&graph.lock().unwrap(), &running.lock().unwrap())["links"]
+                            .as_array()
+                            .map_or(0, Vec::len);
+                        let quiet = tick % 25 >= 20;
+                        let rate = |i: usize, most: f64| {
+                            if quiet || i % 4 == 3 {
+                                return 0.0;
+                            }
+                            most * 10f64.powi(i as i32 % 3) * (1.2 + (tick as f64 / 3.0 + i as f64).sin())
+                        };
+                        let up: Vec<f64> = (0..links).map(|i| rate(i, 6e3)).collect();
+                        let down: Vec<f64> = (0..links).map(|i| rate(i + usize::from(i % 4 == 2), 9e4)).collect();
+                        let conns: Vec<f64> =
+                            (0..links).map(|i| if quiet { 0.0 } else { ((tick as usize + i) % 3) as f64 }).collect();
+                        if !send(json!({"ev": "flow", "up": up, "down": down, "conns": conns})) {
+                            break;
+                        }
+                    }
+                });
+            }
             // a card starts and stops: the canvas comes again
             let (send, graph, running) = (send.clone(), graph.clone(), running.clone());
             thread::spawn(move || {

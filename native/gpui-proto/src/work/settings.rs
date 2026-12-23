@@ -505,6 +505,12 @@ impl Settings {
                             Kind::Choice(list("text_sizes")),
                         ),
                         row(
+                            "flow_fins",
+                            "Flow fins",
+                            "Fins beside the canvas links show traffic going up (above) and coming down (below)",
+                            Kind::Switch,
+                        ),
+                        row(
                             "close_exits",
                             "Quit with the X button",
                             "When off, the app keeps running in the tray after X",

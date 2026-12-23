@@ -1,6 +1,6 @@
 //! The canvas's geometry, pure: the view (pan and zoom) between world and screen coordinates, zooming at a
 //! point, fitting a box, and the links' curves (sideways cubic béziers, as slint-node-editor's `path.rs` draws
-//! them) with their hit test and the points the traffic dots ride on.
+//! them) with their hit test and the way along them that traffic takes.
 
 pub type P = (f32, f32);
 
@@ -150,23 +150,50 @@ impl Bezier {
         pts.windows(2).map(|s| seg_distance(p, s[0], s[1])).fold(f32::MAX, f32::min)
     }
 
-    /// Points `spacing` apart along the curve (by length), shifted by `phase` (0…1 of a spacing): where the
-    /// traffic dots are this frame.
-    pub fn dots(&self, spacing: f32, phase: f32) -> Vec<P> {
-        let pts = self.points(48);
-        let mut out = Vec::new();
-        let mut next = phase.rem_euclid(1.0) * spacing;
-        let mut walked = 0.0;
+    fn slope(&self, t: f32) -> P {
+        let u = 1.0 - t;
+        let (a, b, c) = (3.0 * u * u, 6.0 * u * t, 3.0 * t * t);
+        let d = |p0: f32, p1: f32, p2: f32, p3: f32| a * (p1 - p0) + b * (p2 - p1) + c * (p3 - p2);
+        (d(self.p0.0, self.p1.0, self.p2.0, self.p3.0), d(self.p0.1, self.p1.1, self.p2.1, self.p3.1))
+    }
+
+    pub fn track(self) -> Track {
+        let pts = self.points(TRACK);
+        let mut lens = vec![0.0];
         for s in pts.windows(2) {
-            let len = ((s[1].0 - s[0].0).powi(2) + (s[1].1 - s[0].1).powi(2)).sqrt();
-            while len > 0.0 && next <= walked + len {
-                let t = (next - walked) / len;
-                out.push((s[0].0 + (s[1].0 - s[0].0) * t, s[0].1 + (s[1].1 - s[0].1) * t));
-                next += spacing;
-            }
-            walked += len;
+            lens.push(lens[lens.len() - 1] + (s[1].0 - s[0].0).hypot(s[1].1 - s[0].1));
         }
-        out
+        Track { curve: self, lens }
+    }
+}
+
+/// how many pieces a curve's length is measured in
+const TRACK: usize = 48;
+
+/// A curve to move along by length.
+pub struct Track {
+    curve: Bezier,
+    /// the length up to each of the points
+    lens: Vec<f32>,
+}
+
+impl Track {
+    pub fn len(&self) -> f32 {
+        self.lens[TRACK]
+    }
+
+    /// The point `d` along the curve and the way it goes there (a unit vector).
+    pub fn at(&self, d: f32) -> (P, P) {
+        let k = self.lens.partition_point(|l| *l < d).clamp(1, TRACK);
+        let piece = (self.lens[k] - self.lens[k - 1]).max(1e-6);
+        let t = (k as f32 - 1.0 + ((d - self.lens[k - 1]) / piece).clamp(0.0, 1.0)) / TRACK as f32;
+        let (mut x, mut y) = self.curve.slope(t);
+        // (a short link's ends stand still: its handles are on them)
+        if x.hypot(y) < 1e-3 {
+            (x, y) = (self.curve.p3.0 - self.curve.p0.0, self.curve.p3.1 - self.curve.p0.1);
+        }
+        let l = x.hypot(y).max(1e-6);
+        (self.curve.at(t), (x / l, y / l))
     }
 }
 
@@ -227,12 +254,17 @@ mod tests {
     }
 
     #[test]
-    fn dots_are_spread_along_the_curve() {
-        let b = Bezier::link((0.0, 0.0), (200.0, 0.0), 1.0);
-        let d = b.dots(50.0, 0.0);
-        assert_eq!(d.len(), 5); // 0, 50, 100, 150, 200
-        assert!(close(d[2], (100.0, 0.0)));
-        assert!(b.dots(50.0, 0.5)[0].0 > 20.0);
+    fn a_track_goes_along_the_curve_by_length() {
+        let t = Bezier::link((0.0, 0.0), (200.0, 0.0), 1.0).track();
+        assert!((t.len() - 200.0).abs() < 1e-2);
+        for d in [0.0, 50.0, 100.0, 200.0] {
+            let (p, dir) = t.at(d);
+            assert!((p.0 - d).abs() < 0.2 && close(dir, (1.0, 0.0)), "{d}: {p:?} {dir:?}");
+        }
+        // a bent one: level at its ends, down in between; a short one: straight
+        let t = Bezier::link((0.0, 0.0), (300.0, 300.0), 1.0).track();
+        assert!(t.at(0.0).1.1 < 0.01 && t.at(t.len()).1.1 < 0.01 && t.at(t.len() / 2.0).1.1 > 0.7);
+        assert!(close(Bezier::link((0.0, 0.0), (0.0, 10.0), 1.0).track().at(0.0).1, (0.0, 1.0)));
     }
 
     #[test]

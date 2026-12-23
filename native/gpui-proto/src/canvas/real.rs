@@ -68,12 +68,13 @@ pub fn board(v: &View) -> Board {
             && v.links.iter().filter(|l| l.from == n.key).all(|l| l.out == 0);
         ids.insert(&n.key, id);
     }
-    for l in &v.links {
+    for (i, l) in v.links.iter().enumerate() {
         let (Some(&from), Some(&to)) = (ids.get(l.from.as_str()), ids.get(l.to.as_str())) else { continue };
         if let Some(id) = b.connect((from, l.out), (to, l.inp)) {
             let link = b.links.iter_mut().find(|k| k.id == id).expect("just linked");
             link.color = hex(&l.color);
             link.mixed = l.mixed;
+            link.wire = Some(i);
         }
     }
     b

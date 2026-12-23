@@ -130,6 +130,12 @@ impl AppView {
 
     fn core_settings(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
         self.settings.update(cx, |p, cx| p.core_settings(v, cx));
+        if let Some(on) = v["values"]["flow_fins"].as_bool() {
+            self.canvas.update(cx, |p, cx| {
+                p.set_fins(on);
+                cx.notify();
+            });
+        }
     }
 
     /// The app lock's news. Locking puts away what was open over the page (an editor stays, unseen, with its
@@ -293,6 +299,12 @@ impl AppView {
                 self.settings.update(cx, |p, cx| p.update_event(v, cx));
             }
             "web_cert" | "web_acme" => self.settings.update(cx, |p, cx| p.remote_event(v, cx)),
+            "flow" => {
+                self.canvas.update(cx, |p, cx| {
+                    p.core_flow(v);
+                    cx.notify();
+                });
+            }
             "latency" => {
                 self.canvas.update(cx, |p, cx| {
                     p.core_latency(&v["latency"]);

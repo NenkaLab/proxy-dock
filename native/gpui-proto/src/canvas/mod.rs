@@ -2,6 +2,7 @@
 //! selection, gestures, undo). `pages/canvas.rs` draws it with GPUI.
 
 pub mod board;
+pub mod flow;
 pub mod geom;
 pub mod groups;
 pub mod notes;
