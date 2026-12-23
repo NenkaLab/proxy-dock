@@ -105,11 +105,11 @@ impl History {
 
     /// The chart's top (a round number) and the down and up lines as 0…1 heights over POINTS slots, the newest
     /// on the right (missing seconds at the left are 0).
-    pub fn chart(&self) -> (f64, Vec<f32>, Vec<f32>) {
+    pub fn chart(&self) -> (f64, Vec<f64>, Vec<f64>) {
         let top = nice_top(self.0.iter().flat_map(|(u, d)| [*u, *d]).fold(1024.0, f64::max));
         let pad = POINTS.saturating_sub(self.0.len());
         let line = |pick: fn(&(f64, f64)) -> f64| {
-            std::iter::repeat_n(0.0, pad).chain(self.0.iter().map(|x| (pick(x) / top).clamp(0.0, 1.0) as f32)).collect()
+            std::iter::repeat_n(0.0, pad).chain(self.0.iter().map(|x| (pick(x) / top).clamp(0.0, 1.0))).collect()
         };
         (top, line(|x| x.1), line(|x| x.0))
     }

@@ -10,9 +10,9 @@ pub mod state;
 use std::time::Duration;
 
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, FocusHandle, Hsla, IntoElement, KeyBinding, ParentElement, PathBuilder,
-    Render, Role, SharedString, Styled, Task, TitlebarOptions, Window, WindowBounds, WindowKind, WindowOptions,
-    actions, canvas, div, point, prelude::*, px, size,
+    App, AppContext, Bounds, Context, Entity, FocusHandle, Hsla, IntoElement, KeyBinding, ParentElement, Render, Role,
+    SharedString, Styled, Task, TitlebarOptions, Window, WindowBounds, WindowKind, WindowOptions, actions, div, point,
+    prelude::*, px, size,
 };
 use proxydock_core::i18n::tr;
 use serde_json::{Value, json};
@@ -22,7 +22,6 @@ use self::{
     state::{History, PanelState, axis_rate, rate},
 };
 use crate::{
-    curve::chart_points,
     lock::{
         form::{Cancelled, LockForm, Send},
         gate,
@@ -34,8 +33,10 @@ use crate::{
         space, typescale,
     },
     ui::{
-        Button, ButtonGroup, ButtonSize, ButtonStyle, Icon, IconButton, ListItem, StyledExt, Switch, curve,
-        icon_button::IconButtonStyle, motion,
+        Button, ButtonGroup, ButtonSize, ButtonStyle, Icon, IconButton, ListItem, StyledExt, Switch,
+        chart::{chart, down_up},
+        icon_button::IconButtonStyle,
+        motion,
     },
 };
 
@@ -249,6 +250,8 @@ impl Render for PanelView {
             );
 
         let (top, down, up) = self.history.chart();
+        let [down_color, up_color] = down_up(cx);
+        let graph = chart([(down, down_color), (up, up_color)], 1., 1, c.outline_variant, true, Default::default());
         let rates = div()
             .flex()
             .flex_col()
@@ -260,10 +263,10 @@ impl Render for PanelView {
                 div()
                     .flex()
                     .gap(px(16.))
-                    .child(rate_box("arrow_downward", tr("Download"), rate(st.down), c.primary, &c))
-                    .child(rate_box("arrow_upward", tr("Upload"), rate(st.up), c.tertiary, &c)),
+                    .child(rate_box("arrow_downward", tr("Download"), rate(st.down), down_color, &c))
+                    .child(rate_box("arrow_upward", tr("Upload"), rate(st.up), up_color, &c)),
             )
-            .child(chart(down, up, c.primary, c.tertiary).h(px(60.)).w_full())
+            .child(graph.h(px(60.)).w_full())
             .child(
                 div()
                     .flex()
@@ -457,32 +460,6 @@ fn rate_box(
 
 fn empty(text: String, c: &crate::theme::ColorRoles) -> impl IntoElement {
     div().px(px(24.)).py(px(24.)).type_style(typescale::BODY_MEDIUM).text_color(c.on_surface_variant).child(text)
-}
-
-/// The last minute: download as a filled area with its line, upload as a line, on one scale.
-fn chart(down: Vec<f32>, up: Vec<f32>, down_color: Hsla, up_color: Hsla) -> gpui::Canvas<()> {
-    canvas(
-        |_, _, _| {},
-        move |b: Bounds<gpui::Pixels>, _, window, _| {
-            let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
-            let pts = |vals: &[f32]| chart_points(&vals.iter().map(|v| 1.0 - v).collect::<Vec<_>>(), w, h);
-            let d = pts(&down);
-            if d.len() >= 2 {
-                let mut area = PathBuilder::fill();
-                curve::area(&mut area, b.origin, &d, h);
-                if let Ok(p) = area.build() {
-                    window.paint_path(p, down_color.opacity(0.18));
-                }
-                for (line, color, width) in [(d, down_color, 2.0), (pts(&up), up_color, 1.5)] {
-                    let mut s = PathBuilder::stroke(px(width));
-                    curve::line(&mut s, b.origin, &line, false);
-                    if let Ok(p) = s.build() {
-                        window.paint_path(p, color);
-                    }
-                }
-            }
-        },
-    )
 }
 
 /// Opens the panel (PROXYDOCK_PANEL set): by the icon, no taskbar button, always on top.

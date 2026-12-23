@@ -22,9 +22,17 @@ const EASE: f32 = 9.0;
 pub const IDLE: f32 = 2.0;
 const BUSY: (f32, f32) = (3.0, 8.0);
 
+/// the height of a fin with next to no traffic (all of it from about 3 MB/s on)
+const LEAST_OUT: f32 = 0.55;
+
 /// 1 KB/s … 100 MB/s as 0 … 1, on a log scale
 fn scale(rate: f32) -> f32 {
     ((rate.max(1024.0).log10() - 3.0) / 5.0).clamp(0.0, 1.0)
+}
+
+/// How far fins are out for their traffic: a trickle (the answers to a download, say) must not look like a flood.
+fn height(rate: f32) -> f32 {
+    if rate > 0.0 { LEAST_OUT + (1.0 - LEAST_OUT) * (scale(rate) / 0.7).min(1.0) } else { 0.0 }
 }
 
 /// One way along a link.
@@ -138,8 +146,7 @@ impl Flow {
             let to = l.width_to();
             let mut more = near(&mut l.width, to);
             for way in [&mut l.up, &mut l.down] {
-                let on = fins && way.rate > 0.0;
-                more |= near(&mut way.out, if on { 1.0 } else { 0.0 });
+                more |= near(&mut way.out, if fins { height(way.rate) } else { 0.0 });
                 if way.out > 0.0 && !still {
                     way.shift = (way.shift + (40.0 + 160.0 * scale(way.rate)) * dt) % SPACING;
                     more = true;
@@ -209,7 +216,7 @@ mod tests {
             assert!(f.step(1.0 / 60.0, true, false));
         }
         let l = f.get(busy).unwrap().clone();
-        assert!(l.up.out > 0.99 && l.down.out > 0.99 && l.width > 5.0 && l.width < BUSY.1);
+        assert!(l.up.out > LEAST_OUT && l.up.out < 0.7 && l.down.out > 0.99 && l.width > 5.0 && l.width < BUSY.1);
         // the first dot is a second ahead, the last has a quarter of one to go to be there
         assert!((l.pulses[0] - PULSE_SPEED).abs() < 1.0 && l.pulses[3] > 0.0);
         f.arrived(|_| Some(200.0));
@@ -253,7 +260,7 @@ mod tests {
         f.take(&b, &[0.0, 2048.0], &[], &[0.0, 1.0]);
         assert!(!f.step(0.05, true, true));
         let l = f.get(b.links[1].id).unwrap();
-        assert_eq!((l.up.out, l.up.shift, l.down.out, l.pulses.len()), (1.0, 0.0, 0.0, 0));
+        assert_eq!((l.up.out, l.up.shift, l.down.out, l.pulses.len()), (height(2048.0), 0.0, 0.0, 0));
     }
 
     #[test]
