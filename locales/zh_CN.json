@@ -2244,5 +2244,9 @@
  "Site order": "按地区",
  "Lost": "丢失",
  "Source": "来源",
- "Kind": "类型"
+ "Kind": "类型",
+ "There is a profile with this name: saving replaces it": "已有同名配置方案，保存会将其替换",
+ "The board is in no profile yet, and '{name}' takes its place. Undo brings it back.": "当前画板还不在任何配置方案中，将被“{name}”取代。可用撤销恢复。",
+ "Changes are kept in it when you switch to another": "切换到其他配置方案时，更改会保存到这里",
+ "Keep whole boards under a name, such as one for home and one for work, and switch between them in one step": "为整个画板命名保存（例如家用和工作用），一步即可切换"
 }

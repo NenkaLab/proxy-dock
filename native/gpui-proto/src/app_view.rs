@@ -14,7 +14,8 @@ use crate::{
     lock::gate::{LockGate, Refused},
     pages::{
         MAX_CONTENT, canvas::CanvasPage, conns::ConnsPage, gallery::GalleryPage, home::HomePage, logs::LogsPage,
-        network::NetworkPage, settings::SettingsPage, speed::SpeedPage, stats::StatsPage, theme::ThemePage,
+        network::NetworkPage, profiles::ProfilesView, settings::SettingsPage, speed::SpeedPage, stats::StatsPage,
+        theme::ThemePage,
     },
     theme::{Theme, look, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation},
@@ -28,6 +29,7 @@ pub struct AppView {
     gallery: Entity<GalleryPage>,
     stats: Entity<StatsPage>,
     conns: Entity<ConnsPage>,
+    profiles: Entity<ProfilesView>,
     canvas: Entity<CanvasPage>,
     speed: Entity<SpeedPage>,
     /// the two network tests (the speed test is one)
@@ -111,7 +113,11 @@ impl AppView {
         cx.observe(&lock, |_, _, cx| cx.notify()).detach();
         let stats = cx.new(|_| StatsPage::new(core.clone()));
         cx.subscribe(&stats, |this, _, e: &crate::pages::settings::Tell, cx| this.core_event(&e.0, cx)).detach();
-        let home = cx.new(|_| HomePage::new(core.clone()));
+        let profiles = cx.new(|_| ProfilesView::new(core.clone()));
+        // (its questions are drawn by this view)
+        cx.observe(&profiles, |_, _, cx| cx.notify()).detach();
+        canvas.update(cx, |p, _| p.attach_profiles(profiles.clone()));
+        let home = cx.new(|_| HomePage::new(core.clone(), profiles.clone()));
         cx.subscribe(&home, |this, _, e: &crate::pages::home::Open, cx| {
             this.page = match e {
                 crate::pages::home::Open::Stats => STATS_PAGE,
@@ -124,6 +130,7 @@ impl AppView {
         Self {
             page: 0,
             home,
+            profiles,
             network,
             logs,
             gallery: cx.new(GalleryPage::new),
@@ -177,6 +184,7 @@ impl AppView {
         if self.lock.read(cx).locked() {
             self.qr = None;
             self.focus_before = None;
+            self.profiles.update(cx, |p, _| p.drop_question());
             self.settings.update(cx, |p, cx| {
                 p.answer(false, None, cx);
                 p.answer_consent(false, None, cx);
@@ -330,6 +338,7 @@ impl AppView {
                     self.conns.update(cx, |p, _| p.ask());
                 }
             }
+            "profiles" => self.profiles.update(cx, |p, cx| p.apply(&v["profiles"], cx)),
             "connections" => self.conns.update(cx, |p, cx| p.core_event(v, cx)),
             "usage_series" => self.stats.update(cx, |p, cx| p.core_event(v, cx)),
             // a card started, stopped or failed (the board does not come again for it)
@@ -699,6 +708,7 @@ impl Render for AppView {
         let lock_page = self.settings.read(cx).lock.clone();
         let update = if hidden { None } else { self.settings.update(cx, |p, cx| p.update_dialog(cx)) };
         let question = if hidden { None } else { self.settings.update(cx, |p, cx| p.dialog(cx)) };
+        let profile = if hidden { None } else { self.profiles.update(cx, |p, cx| p.dialog(cx)) };
         let consent = if hidden { None } else { self.settings.update(cx, |p, cx| p.vm_dialog(cx)) };
         let lock_dialog = if hidden { None } else { lock_page.update(cx, |p, cx| p.dialog(window, cx)) };
 
@@ -760,6 +770,7 @@ impl Render for AppView {
             })
             .children(lock_dialog)
             .children(question)
+            .children(profile)
             .children(consent)
             .children(update)
             .child(self.lock.clone())
@@ -832,6 +843,7 @@ fn connect_core(
                     if v["ev"] == "hello" {
                         let _ = this.update(cx, |this, cx| {
                             this.awaiting_core = false;
+                            this.profiles.update(cx, |p, cx| p.apply(&v["profiles"], cx));
                             this.settings.update(cx, |p, cx| p.update_event(&v, cx));
                             this.lock_event(&serde_json::json!({"ev": "lock", "lock": v["lock"]}), cx);
                             cx.notify();

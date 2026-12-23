@@ -155,6 +155,8 @@ pub struct CanvasPage {
     shown: usize,
     /// the notes on the user's board, and the minimap
     notes: notes::Notes,
+    /// whole boards kept under a name (with the core only)
+    profiles: Option<Entity<super::profiles::ProfilesView>>,
 }
 
 impl CanvasPage {
@@ -202,6 +204,7 @@ impl CanvasPage {
             fps_since: Instant::now(),
             shown: 0,
             notes: notes::Notes::default(),
+            profiles: None,
         }
     }
 
@@ -358,6 +361,10 @@ impl CanvasPage {
     }
 
     /// Asks the core for block or group `key`'s editor (it opens with the form the core sends).
+    pub fn attach_profiles(&mut self, profiles: Entity<super::profiles::ProfilesView>) {
+        self.profiles = Some(profiles);
+    }
+
     fn open_editor(&mut self, key: &str) -> bool {
         if let Some(core) = self.core.as_ref().filter(|_| self.on_core()) {
             core.send(&serde_json::json!({"cmd": "edit_open", "id": key}));
@@ -609,7 +616,7 @@ impl CanvasPage {
                     )
                     .icon(icon)
                 };
-                vec![
+                let mut entries = vec![
                     MenuEntry::submenu(
                         tr("Add a block"),
                         vec![
@@ -657,7 +664,13 @@ impl CanvasPage {
                         .icon("redo")
                         .shortcut("Ctrl+Y")
                         .disabled(!self.can_redo()),
-                ]
+                ];
+                if let Some(p) = self.profiles.as_ref().filter(|_| self.on_core()) {
+                    entries.push(MenuEntry::Separator);
+                    let list = p.update(cx, |p, cx| p.entries(cx));
+                    entries.push(MenuEntry::submenu(tr("Profiles"), list).icon("folder_open"));
+                }
+                entries
             }
         };
         self.show_menu(entries, at, Anchor::TopLeft, window, cx);
@@ -679,7 +692,10 @@ impl CanvasPage {
             if let Some(c) = this.pending.take() {
                 this.core_canvas(&c, cx);
             }
-            window.focus(&this.focus, cx);
+            // (a question the menu opened has the keyboard)
+            if !this.profiles.as_ref().is_some_and(|p| p.read(cx).asking()) {
+                window.focus(&this.focus, cx);
+            }
             cx.notify();
         });
         self.menu = Some((menu, at, sub));

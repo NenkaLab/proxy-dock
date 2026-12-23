@@ -8,6 +8,7 @@ pub mod gallery;
 pub mod home;
 pub mod logs;
 pub mod network;
+pub mod profiles;
 pub mod settings;
 pub mod speed;
 pub mod stats;

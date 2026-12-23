@@ -1099,6 +1099,16 @@ fn serve_window(
     let (mut undo, mut redo): (Vec<Graph>, Vec<Graph>) = (vec![], vec![]);
     let running = Arc::new(Mutex::new(vec!["mixed".to_string()]));
     // the open editor's block: (its id, its kind, the block as opened, the draft)
+    // the profiles, by name, and the one the board is (--no-profile: none yet)
+    let mut profiles: std::collections::BTreeMap<String, Graph> = Default::default();
+    let mut profile = String::new();
+    if !std::env::args().any(|a| a == "--no-profile") {
+        let mut other = graph.lock().unwrap().clone();
+        other.get_mut("routers").and_then(Value::as_array_mut).and_then(Vec::pop);
+        profiles.insert("집".into(), graph.lock().unwrap().clone());
+        profiles.insert("회사".into(), other);
+        profile = "집".into();
+    }
     // the connections closed by the window (their ids)
     let mut closed: Vec<String> = Vec::new();
     let mut draft: Option<(String, String, Value, Value)> = None;
@@ -1169,6 +1179,7 @@ fn serve_window(
                 "lock": lock.as_ref().map_or(json!({}), FakeLock::json),
                 "update": {"status": "", "busy": false, "release": null, "current": "4.0.0", "failure": update_failed.then(
                     || json!({"message": "The new files could not be put in place", "action": "setup"}))},
+                "profiles": {"list": profiles.keys().collect::<Vec<_>>(), "current": profile},
                 "settings": settings}));
             // `--way`: a connection's way as if asked for, again and again (to look at it)
             if args.iter().any(|a| a == "--way") {
@@ -1322,6 +1333,40 @@ fn serve_window(
             let r = running.lock().unwrap();
             send(
                 json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error), "stat_meta": stat_meta(&g)}),
+            );
+            continue;
+        }
+        if cmd.starts_with("profile_") {
+            let name = v["name"].as_str().unwrap_or("").to_string();
+            let mut g = graph.lock().unwrap();
+            let message = match cmd {
+                "profile_save" => {
+                    profiles.insert(name.clone(), g.clone());
+                    profile = name.clone();
+                    "Saved profile '{name}'"
+                }
+                "profile_load" => {
+                    if !profile.is_empty() {
+                        profiles.insert(profile.clone(), g.clone());
+                    }
+                    *g = profiles[&name].clone();
+                    profile = name.clone();
+                    let r = running.lock().unwrap();
+                    send(json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error),
+                        "stat_meta": stat_meta(&g)}));
+                    "Switched to profile '{name}'"
+                }
+                _ => {
+                    profiles.remove(&name);
+                    if profile == name {
+                        profile.clear();
+                    }
+                    "Deleted profile '{name}'"
+                }
+            };
+            send(json!({"ev": "info", "message": proxydock_core::i18n::tr(message).replace("{name}", &name)}));
+            send(
+                json!({"ev": "profiles", "profiles": {"list": profiles.keys().collect::<Vec<_>>(), "current": profile}}),
             );
             continue;
         }

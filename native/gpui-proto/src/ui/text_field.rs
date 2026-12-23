@@ -322,8 +322,12 @@ impl EntityInputHandler for TextField {
         self.changed(w, cx);
     }
     fn replace_text_in_range(&mut self, r16: Option<Range<usize>>, text: &str, w: &mut Window, cx: &mut Context<Self>) {
+        // (one line: an Enter nobody took is not text)
+        if matches!(text, "\n" | "\r" | "\r\n") {
+            return;
+        }
         let r = r16.map(|r| self.edit.range_from_utf16(&r));
-        self.edit.replace(r, text);
+        self.edit.replace(r, &text.replace(['\r', '\n'], " "));
         self.changed(w, cx);
     }
     fn replace_and_mark_text_in_range(

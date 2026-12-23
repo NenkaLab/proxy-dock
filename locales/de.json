@@ -2556,5 +2556,9 @@
  "Site order": "Nach Region",
  "Lost": "Verloren",
  "Source": "Quelle",
- "Kind": "Art"
+ "Kind": "Art",
+ "There is a profile with this name: saving replaces it": "Ein Profil mit diesem Namen gibt es schon: Speichern ersetzt es",
+ "The board is in no profile yet, and '{name}' takes its place. Undo brings it back.": "Das Brett ist noch in keinem Profil und wird durch „{name}“ ersetzt. Rückgängig holt es zurück.",
+ "Changes are kept in it when you switch to another": "Änderungen werden beim Wechsel zu einem anderen Profil hier gespeichert",
+ "Keep whole boards under a name, such as one for home and one for work, and switch between them in one step": "Ganze Bretter unter einem Namen aufbewahren, etwa eines für zu Hause und eines für die Arbeit, und in einem Schritt wechseln"
 }

@@ -3,13 +3,14 @@
 //! that the app lock holds back) is never shown as done.
 
 use gpui::{
-    Context, EventEmitter, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, prelude::*, px,
+    Context, Entity, EventEmitter, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, prelude::*,
+    px,
 };
 use serde_json::{Value, json};
 
 use proxydock_core::{i18n::tr, log::fmt_size};
 
-use super::{page_title, section};
+use super::{page_title, profiles::ProfilesView, section};
 use crate::{
     layout::columns,
     panel::{link::Sender, state::rate},
@@ -21,6 +22,7 @@ use crate::{
 pub struct HomePage {
     pub home: Home,
     core: Option<Sender>,
+    profiles: Entity<ProfilesView>,
 }
 
 /// A page to go to (a narrow window has no place for these in its bar).
@@ -32,8 +34,8 @@ pub enum Open {
 impl EventEmitter<Open> for HomePage {}
 
 impl HomePage {
-    pub fn new(core: Option<Sender>) -> Self {
-        Self { home: Home::default(), core }
+    pub fn new(core: Option<Sender>, profiles: Entity<ProfilesView>) -> Self {
+        Self { home: Home::default(), core, profiles }
     }
 
     pub fn core_event(&mut self, v: &Value, cx: &mut Context<Self>) {
@@ -220,12 +222,13 @@ impl Render for HomePage {
             )
             .child(section(tr("Proxies"), cx).child(self.cards(cx)))
             .when(!self.home.switches.is_empty(), |d| d.child(section(tr("Switches"), cx).child(self.switches(cx))))
+            .child(self.profiles.clone())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use gpui::TestAppContext;
+    use gpui::{AppContext, TestAppContext};
 
     use super::*;
 
@@ -235,7 +238,10 @@ mod tests {
             let t = Theme::build(Default::default(), cx.window_appearance());
             cx.set_global(t);
         });
-        let (page, cx) = cx.add_window_view(|_, _| HomePage::new(None));
+        let (page, cx) = cx.add_window_view(|_, cx| {
+            let profiles = cx.new(|_| ProfilesView::new(None));
+            HomePage::new(None, profiles)
+        });
         cx.run_until_parked();
         page.update(cx, |p, cx| {
             p.core_event(
