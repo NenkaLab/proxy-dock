@@ -126,6 +126,8 @@ pub struct CanvasPage {
     note: Option<String>,
     /// the user's board comes from the core (the window was started by ProxyDock), not from the file
     from_core: bool,
+    /// whether the core has something to undo, and to redo
+    steps: (bool, bool),
     /// the way to the core: the user's board's edits go there, and it sends the board back
     core: Option<crate::panel::link::Sender>,
     /// what is being renamed and the name field
@@ -184,6 +186,7 @@ impl CanvasPage {
             mine: None,
             note: None,
             from_core: false,
+            steps: (false, false),
             core: None,
             rename: None,
             rename_closing: false,
@@ -340,6 +343,11 @@ impl CanvasPage {
         self.progress = v["progress"].as_str().unwrap_or("").to_string();
     }
 
+    /// Whether the core has a step to undo and to redo (ev "undo", and in its hello).
+    pub fn core_steps(&mut self, v: &serde_json::Value) {
+        self.steps = (v["undo"] == true, v["redo"] == true);
+    }
+
     /// The core's traffic on the links (ev "flow", each second while there is some).
     pub fn core_flow(&mut self, v: &serde_json::Value) {
         if self.source != Source::Mine {
@@ -408,11 +416,11 @@ impl CanvasPage {
     }
 
     fn can_undo(&self) -> bool {
-        self.on_core() || self.board.can_undo()
+        if self.on_core() { self.steps.0 } else { self.board.can_undo() }
     }
 
     fn can_redo(&self) -> bool {
-        self.on_core() || self.board.can_redo()
+        if self.on_core() { self.steps.1 } else { self.board.can_redo() }
     }
 
     /// Reads the user's settings on the background pool and shows them when they come (if still asked for).

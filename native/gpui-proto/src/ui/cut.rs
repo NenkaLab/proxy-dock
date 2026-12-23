@@ -80,7 +80,7 @@ impl RenderOnce for Cut {
                 })
             }))
             .child(measure.absolute().top_0().left_0().size_full())
-            .children(tip)
+            .child(tip)
     }
 }
 

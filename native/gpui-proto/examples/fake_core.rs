@@ -1217,8 +1217,11 @@ fn serve_window(
             let c = canvas(&graph.lock().unwrap(), &running.lock().unwrap());
             let list = cards(&graph.lock().unwrap(), &running.lock().unwrap(), card_error);
             settings["app_on"] = json!(true);
+            // (as the real one: the speed test's choices come inside "conn" at the start)
+            let mut conn = conn_sites(&glob, false);
+            conn["speed"] = speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap())["speed"].take();
             send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c, "cards": list,
-                "conn": conn_sites(&glob, false),
+                "conn": conn,
                 "logs": (0..300).map(|i| log_entry(i, &log_cards(&list))).collect::<Vec<_>>(),
                 "stats": {"": {"up": 3.1e7, "down": 1.4e9, "tcp": 0, "udp": 0}},
                 "history": stat_history(&graph.lock().unwrap()),
@@ -1251,7 +1254,6 @@ fn serve_window(
                     }
                 });
             }
-            send(speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap()));
             // made-up traffic on the links, a message a second (controller.rs `send_flow`): each busy at its own pace,
             // every fourth not at all, all quiet for a few seconds now and then
             {
@@ -1849,6 +1851,7 @@ fn serve_window(
                 done && cmd != "move"
             }
         };
+        send(json!({"ev": "undo", "undo": !undo.is_empty(), "redo": !redo.is_empty()}));
         if changed {
             let r = running.lock().unwrap();
             send(

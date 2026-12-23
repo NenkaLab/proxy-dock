@@ -163,7 +163,7 @@ impl RenderOnce for ButtonGroup {
                     .when(!icon_only, |d| d.child(super::cut(format!("{item_id}-label"), label).focused(focused)));
                 if icon_only {
                     let on_it = (pressed.read(cx).hovered, focused);
-                    el = el.children(super::tooltip::tip(&item_id, name, on_it, false, window, cx));
+                    el = el.child(super::tooltip::tip(&item_id, name, on_it, false, window, cx));
                 }
                 let ripple = Ripple::new(&item_id, &pressed, fg, cx);
                 el = ripple::track(el, pressed);

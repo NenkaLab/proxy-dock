@@ -99,6 +99,12 @@ impl SpeedPage {
         self.core = Some(core);
     }
 
+    /// (servers, bytes, connections)
+    #[cfg(test)]
+    pub fn choices(&self) -> (usize, u64, usize) {
+        (self.test.servers.len(), self.test.bytes, self.test.streams)
+    }
+
     fn send(&self, v: serde_json::Value) {
         if let Some(c) = &self.core {
             c.send(&v);

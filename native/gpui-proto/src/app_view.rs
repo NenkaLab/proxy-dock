@@ -349,6 +349,21 @@ impl AppView {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(s("text")));
                 self.snack(tr("Copied"), false, 4.0, cx);
             }
+            // a text to keep as a file (an editor's button): where is asked
+            "save_file" => {
+                let home = std::env::home_dir().unwrap_or_default();
+                let (path, text) = (cx.prompt_for_new_path(&home, Some(&s("name"))), s("text"));
+                cx.spawn(async move |this, cx| {
+                    let Some(path) = path.await.ok().and_then(Result::ok).flatten() else { return };
+                    let to = path.clone();
+                    let done = cx.background_spawn(async move { std::fs::write(to, text) }).await;
+                    let _ = this.update(cx, |this, cx| match done {
+                        Ok(()) => this.snack(format!("{}\n{}", tr("Saved"), path.display()), false, 4.0, cx),
+                        Err(e) => this.snack(e.to_string(), true, 6.0, cx),
+                    });
+                })
+                .detach();
+            }
             "show_qr" => {
                 if ui::dialog::qr_code(&s("text"), 1.0).is_some() {
                     self.qr = Some((s("title").into(), s("text").into()));
@@ -444,6 +459,12 @@ impl AppView {
                     cx.notify();
                 });
             }
+            "undo" => {
+                self.canvas.update(cx, |p, cx| {
+                    p.core_steps(v);
+                    cx.notify();
+                });
+            }
             _ => {}
         }
     }
@@ -452,6 +473,11 @@ impl AppView {
     fn conn_event(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
         let conn = self.network.read(cx).conn.clone();
         conn.update(cx, |p, cx| p.core_event(v, cx));
+        // (the speed test's choices come along: at the start only so)
+        if v["conn"]["speed"].is_object() {
+            let info = serde_json::json!({"ev": "speed_info", "speed": v["conn"]["speed"]});
+            self.speed.update(cx, |p, cx| p.core_event(&info, cx));
+        }
     }
 
     fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -882,6 +908,11 @@ fn connect_core(
                     canvas
                         .update(cx, |p, cx| {
                             p.core_canvas(&v["canvas"], cx);
+                            // (what it knew before this window came)
+                            if v["ev"] == "hello" {
+                                p.core_latency(&v["latency"]);
+                                p.core_steps(&v);
+                            }
                             // (the minimap as the user left it)
                             if let Some(on) = v["settings"]["values"]["canvas_minimap"].as_bool() {
                                 p.set_minimap(on);
@@ -1012,6 +1043,19 @@ mod tests {
             cx.run_until_parked();
             view.read_with(cx, |v, _| assert_eq!((v.page, v.editor.is_some()), (LOGS_PAGE, dirty)));
         }
+    }
+
+    #[gpui::test]
+    fn the_hello_brings_the_speed_tests_choices(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        let hello = serde_json::json!({"ev": "hello", "conn": {"sites": [], "speed": {"servers": [
+            {"id": "a", "group": "G", "name": "Near"}], "server": "a", "bytes": 5 << 20, "streams": 8, "exits": []}}});
+        view.update(cx, |v, cx| v.conn_event(&hello, cx));
+        view.read_with(cx, |v, cx| assert_eq!(v.speed.read(cx).choices(), (1, 5 << 20, 8)));
     }
 
     #[gpui::test]

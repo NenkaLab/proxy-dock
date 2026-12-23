@@ -2,7 +2,7 @@
 //! rests on its element or the keyboard focus moves there, stays a while after they leave, and goes at once when
 //! another comes, or at a press, a scroll or a key that does something.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
     App, AvailableSpace, Bounds, Context, DispatchPhase, Entity, Global, InteractiveElement, IntoElement,
@@ -17,6 +17,8 @@ use crate::theme::{Theme, shape, typescale};
 const REST: Duration = Duration::from_millis(500);
 /// how long it stays after the pointer or the focus left
 const STAY: Duration = Duration::from_millis(1500);
+/// a pointer that comes and presses faster than this may do both between two frames: the press counts for its coming
+const PRESS: Duration = Duration::from_millis(100);
 /// between it and what it is of
 const GAP: Pixels = px(4.);
 /// between it and the window's edges
@@ -35,6 +37,8 @@ struct Tip {
     over: bool,
     focused: bool,
     stage: Stage,
+    /// when the pointer last pressed there
+    pressed: Option<Instant>,
     /// what comes next, after its time (a new one takes its place)
     next: Option<Task<()>>,
 }
@@ -126,7 +130,12 @@ impl Tip {
             }
             // (back before it was gone)
             (true, Stage::Shown) => self.next = None,
-            (true, _) if self.over => self.after(REST, cx, |t, cx| t.show(cx)),
+            (true, _) if self.over => {
+                let now = cx.background_executor().now();
+                if !self.pressed.is_some_and(|at| now.duration_since(at) < PRESS) {
+                    self.after(REST, cx, |t, cx| t.show(cx));
+                }
+            }
             (true, _) => {}
             (false, Stage::Shown) => self.after(STAY, cx, |t, cx| {
                 t.stage = Stage::Leaving;
@@ -180,7 +189,7 @@ pub fn tip(
     above: bool,
     window: &mut Window,
     cx: &mut App,
-) -> Option<impl IntoElement + use<>> {
+) -> impl IntoElement + use<> {
     Tips::start(cx);
     let key = SharedString::from(format!("{id}-tip"));
     let state: Entity<Tip> = window.use_keyed_state(key.clone(), cx, |_, _| Tip::default());
@@ -192,36 +201,39 @@ pub fn tip(
         window.defer(cx, move |_, cx| state.update(cx, |t, cx| t.turn(focused && !was_focused, cx)));
     }
     let stage = state.read(cx).stage;
-    (over || stage != Stage::Hidden).then(|| {
-        canvas(
-            move |of, window, cx| {
-                if stage == Stage::Hidden {
-                    return;
+    canvas(
+        move |of, window, cx| {
+            if stage == Stage::Hidden {
+                return;
+            }
+            let mut el = div().id(key).child(bubble(text, stage, cx)).into_any_element();
+            let size = el.layout_as_root(AvailableSpace::min_size(), window, cx);
+            let at = place(of, size, window.viewport_size(), above);
+            window.defer_draw(el, at, 10, None);
+        },
+        move |of, _, window, _| {
+            let (a, b) = (state.downgrade(), state.downgrade());
+            window.on_mouse_event(move |e: &MouseDownEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture {
+                    let _ = a.update(cx, |t, cx| {
+                        if of.contains(&e.position) {
+                            t.pressed = Some(cx.background_executor().now());
+                        }
+                        t.hide(cx)
+                    });
                 }
-                let mut el = div().id(key).child(bubble(text, stage, cx)).into_any_element();
-                let size = el.layout_as_root(AvailableSpace::min_size(), window, cx);
-                let at = place(of, size, window.viewport_size(), above);
-                window.defer_draw(el, at, 10, None);
-            },
-            move |_, _, window, _| {
-                let (a, b) = (state.downgrade(), state.downgrade());
-                window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture {
-                        let _ = a.update(cx, Tip::hide);
-                    }
-                });
-                window.on_mouse_event(move |_: &ScrollEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture {
-                        let _ = b.update(cx, Tip::hide);
-                    }
-                });
-            },
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-    })
+            });
+            window.on_mouse_event(move |_: &ScrollEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture {
+                    let _ = b.update(cx, Tip::hide);
+                }
+            });
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 #[cfg(test)]
@@ -316,6 +328,19 @@ mod tests {
         cx.simulate_mouse_move(point(px(60.), px(20.)), None, Default::default());
         wait(100, cx);
         cx.simulate_click(point(px(60.), px(20.)), Default::default());
+        wait(1000, cx);
+        assert_eq!(at(cx), None);
+
+        // it comes and presses before a frame is drawn
+        cx.simulate_mouse_move(point(px(300.), px(300.)), None, Default::default());
+        wait(2000, cx);
+        cx.update(|window, cx| {
+            let position = point(px(60.), px(20.));
+            let moved = gpui::MouseMoveEvent { position, ..Default::default() };
+            window.dispatch_event(gpui::PlatformInput::MouseMove(moved), cx);
+            let press = MouseDownEvent { position, click_count: 1, ..Default::default() };
+            window.dispatch_event(gpui::PlatformInput::MouseDown(press), cx);
+        });
         wait(1000, cx);
         assert_eq!(at(cx), None);
     }

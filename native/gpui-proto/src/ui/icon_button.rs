@@ -150,7 +150,7 @@ impl RenderOnce for IconButton {
                 .track_focus(&focus)
                 .cursor_pointer()
                 .focus_visible(move |s| focus_shown(s, &c, behind, bg, fg))
-                .children(super::tooltip::tip(&self.id, self.label.clone(), on_it, false, window, cx));
+                .child(super::tooltip::tip(&self.id, self.label.clone(), on_it, false, window, cx));
             if let Some(f) = self.on_click {
                 el = el.on_click(f);
             }
