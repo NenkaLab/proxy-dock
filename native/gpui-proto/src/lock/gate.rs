@@ -162,7 +162,7 @@ impl LockGate {
         }
     }
 
-    fn screen(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn screen(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let c = *Theme::colors(cx);
         let shown = !self.leaving;
         // (a low window: a smaller badge, so the button stays in view)
@@ -176,12 +176,14 @@ impl LockGate {
             .gap(px(16.))
             .children(intro(badge, tr("The proxies keep running. Unlock to see and change them"), &c))
             .child(div().w_full().pt(px(8.)).child(self.form.clone()));
+        let scroll = crate::ui::focus::scroll("lock-screen", window, cx);
         let page = div()
             .id("lock-screen")
             .role(Role::Main)
             .aria_label(tr("ProxyDock is locked"))
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&scroll)
             .bg(c.surface)
             .child(div().min_h_full().flex().items_center().justify_center().p(px(pad)).child(motion::appear(
                 column,
@@ -190,11 +192,15 @@ impl LockGate {
                 motion::From::Below(24.),
             )));
         // (under the title bar: the window can still be moved and closed)
-        div().absolute().top(px(48.)).bottom_0().left_0().right_0().when(shown, |d| d.occlude()).child(motion::scrim(
-            page,
-            "lock-fade",
-            shown,
-        ))
+        div()
+            .absolute()
+            .top(px(48.))
+            .bottom_0()
+            .left_0()
+            .right_0()
+            .when(shown, |d| d.occlude())
+            .child(motion::scrim(page, "lock-fade", shown))
+            .when(shown, |d| d.child(crate::ui::scrollbar::over("lock-screen", &scroll)))
     }
 
     fn confirm(&self, admin: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {

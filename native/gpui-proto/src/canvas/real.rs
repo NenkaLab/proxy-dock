@@ -319,28 +319,9 @@ pub fn command(e: &Edit) -> Option<Value> {
     })
 }
 
-/// Reads the settings (PROXYDOCK_PROTO_GRAPH names another file) and builds its canvas, in the settings'
-/// language. Slow work (file, decryption, compile): call it off the UI thread.
-pub fn load() -> Result<Board, String> {
-    use proxydock_core::{
-        config::{self, LoadError},
-        i18n::tr,
-    };
-    let path = std::env::var_os("PROXYDOCK_PROTO_GRAPH")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(proxydock_core::paths::config_path);
-    let loaded = config::load_from(&path).map_err(|e| match e {
-        LoadError::Missing => tr("No settings file ({path})").replace("{path}", &path.display().to_string()),
-        LoadError::Locked => tr("ProxyDock is locked"),
-        LoadError::Unreadable(m) => tr("Could not read the settings: {e}").replace("{e}", &m),
-        LoadError::OldFormat => tr("The settings are in an old format"),
-    })?;
-    proxydock_core::i18n::apply(&Value::Object(loaded.global.clone()));
-    Ok(from_graph(&loaded.graph))
-}
-
 /// A made-up graph like a real one (cards, an IF, a router, a group, a pass-through, the PC), built the way
 /// the user's is, with some traffic on it.
+#[cfg(test)]
 pub fn sample() -> Board {
     // (in this app's language: the user's settings, which would say theirs, could not be read)
     proxydock_core::i18n::apply(&serde_json::json!({"language": "ko"}));
@@ -354,6 +335,7 @@ pub fn sample() -> Board {
 
 /// The canvas of a validated graph, with a card's detail line and whether its traffic reaches a way out (as
 /// the controller's `rebuild`).
+#[cfg(test)]
 pub fn from_graph(g: &serde_json::Map<String, Value>) -> Board {
     let proxies = proxydock_core::graph::compile(g);
     let id = |p: &serde_json::Map<String, Value>| p["id"].as_str().unwrap_or("").to_string();

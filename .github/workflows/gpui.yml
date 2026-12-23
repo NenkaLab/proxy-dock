@@ -99,10 +99,9 @@ jobs:
       - name: The window
         if: runner.os != 'Windows'
         run: |
-          export PROXYDOCK_PROTO_SIZE=900x640
           if [ "$RUNNER_OS" = Linux ]; then
             export DISPLAY=:9
-            Xvfb :9 -screen 0 1000x740x24 &
+            Xvfb :9 -screen 0 1200x860x24 &
             sleep 2
           fi
           ./target/release/examples/fake_core --window --lang ko > window.log 2>&1 &

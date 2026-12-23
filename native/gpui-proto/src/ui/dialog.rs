@@ -213,6 +213,7 @@ impl RenderOnce for Dialog {
                             .children(self.content),
                     ),
             )
+            .child(super::scrollbar::over(format!("{id}-content"), &scroll).behind(c.surface_container_high))
             // (none: the content has its own buttons)
             .when(actions.len() > 0, |d| {
                 d.child(line()).child(

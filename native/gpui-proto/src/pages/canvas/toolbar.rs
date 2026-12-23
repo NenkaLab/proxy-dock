@@ -7,7 +7,7 @@ use gpui::{
 };
 use proxydock_core::i18n::tr;
 
-use super::{CanvasPage, Source, act};
+use super::{CanvasPage, act};
 use crate::{
     theme::{Theme, typescale},
     ui::{IconButton, StyledExt, elevation, icon_button::IconButtonStyle, menu::MenuEntry},
@@ -110,22 +110,6 @@ impl CanvasPage {
                         .disabled(!self.on_core())
                         .on_click(cx.listener(|t, _: &ClickEvent, window, cx| t.toggle_rules(window, cx))),
                 )
-                .child(line())
-                .child(
-                    b("c-mine", "description", "My settings")
-                        .selected(self.source == Source::Mine)
-                        .on_click(does(Self::show_mine)),
-                )
-                .child(
-                    b("c-demo", "account_tree", "Example")
-                        .selected(self.source == Source::Demo)
-                        .on_click(does(|t, _| t.show(Source::Demo))),
-                )
-                .child(
-                    b("c-big", "speed", "Test")
-                        .selected(self.source == Source::Big)
-                        .on_click(does(|t, _| t.show(Source::Big))),
-                )
         } else {
             tools.child(line()).child(b("c-more", "more_vert", "More options").on_click(cx.listener(
                 |t, e: &ClickEvent, window, cx| {
@@ -160,12 +144,6 @@ impl CanvasPage {
         self.board.selected.is_empty() && self.board.selected_links.is_empty()
     }
 
-    /// (each time reads the file again: the settings may have changed)
-    fn show_mine(&mut self, cx: &mut Context<Self>) {
-        self.show(Source::Mine);
-        self.read_mine(cx);
-    }
-
     /// What the folded toolbar has no room for.
     fn more(&self, cx: &mut Context<Self>) -> Vec<MenuEntry> {
         let page = cx.entity().downgrade();
@@ -176,13 +154,7 @@ impl CanvasPage {
             });
             MenuEntry::item(tr(label), run).icon(icon)
         };
-        let (mine, rules) = (page.clone(), page.clone());
-        let read_mine = move |_: &mut Window, cx: &mut gpui::App| {
-            let _ = mine.update(cx, |p, cx| {
-                p.show_mine(cx);
-                cx.notify();
-            });
-        };
+        let rules = page.clone();
         let mut out = vec![
             item("Fit", "unfold_more", |p| p.fit()).shortcut("Ctrl+0"),
             item("Delete", "delete", |p| {
@@ -199,10 +171,6 @@ impl CanvasPage {
             .icon("alt_route")
             .checked(self.testing_rules())
             .disabled(!self.on_core()),
-            MenuEntry::Separator,
-            MenuEntry::item(tr("My settings"), read_mine).icon("description").checked(self.source == Source::Mine),
-            item("Example", "account_tree", |p| p.show(Source::Demo)).checked(self.source == Source::Demo),
-            item("Test", "speed", |p| p.show(Source::Big)).checked(self.source == Source::Big),
         ];
         // (with "Test rules")
         out.splice(6..6, self.look_entries(cx));
@@ -225,7 +193,7 @@ mod tests {
             super::super::bind_keys(cx);
             crate::ui::menu::bind_keys(cx);
         });
-        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::empty(cx));
+        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::new(cx));
         for width in [360., 389., 390., 420., 599., 711., 712., 900.] {
             cx.simulate_resize(size(px(width), px(700.)));
             page.update(cx, |_, cx| cx.notify());
@@ -248,7 +216,7 @@ mod tests {
             super::super::bind_keys(cx);
             crate::ui::menu::bind_keys(cx);
         });
-        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::empty(cx));
+        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::new(cx));
         cx.simulate_resize(size(px(420.), px(700.)));
         for _ in 0..2 {
             page.update(cx, |_, cx| cx.notify());

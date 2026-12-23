@@ -4,7 +4,6 @@
 pub mod canvas;
 pub mod conn;
 pub mod conns;
-pub mod gallery;
 pub mod home;
 pub mod logs;
 pub mod network;
@@ -13,7 +12,6 @@ pub mod routines;
 pub mod settings;
 pub mod speed;
 pub mod stats;
-pub mod theme;
 pub mod welcome;
 
 use gpui::{App, Div, IntoElement, ParentElement, Role, SharedString, Styled, Window, div, prelude::*, px};
@@ -32,7 +30,7 @@ pub fn content_width(window: &Window) -> f32 {
     let w = f32::from(window.viewport_size().width);
     let class = SizeClass::of(w);
     let nav = match class.nav() {
-        NavKind::Bar => 0.0,
+        NavKind::Modal => 0.0,
         NavKind::Rail => 96.0,
         NavKind::ExpandedRail => 240.0,
     };

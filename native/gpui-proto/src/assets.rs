@@ -14,6 +14,7 @@ macro_rules! icons {
 const ICONS: &[(&str, &[u8])] = icons![
     "search",
     "sticky_note",
+    "menu",
     "minimap",
     "home",
     "tune",

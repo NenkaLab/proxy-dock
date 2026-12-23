@@ -25,7 +25,7 @@ use crate::{
         focus, list,
         menu::{ContextMenu, MenuEntry},
         motion::{self, From},
-        scrollbar::scrollbar,
+        scrollbar,
         text_field::TextChanged,
     },
     work::routines::{ACTIONS, CONDS, DAYS, Draft, Field, Routines, action_kind, cond_kind},
@@ -630,7 +630,6 @@ impl RoutinesPage {
 
 impl Render for RoutinesPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let c = *Theme::colors(cx);
         let margin = SizeClass::of(f32::from(window.viewport_size().width)).margin();
         let compact = px(super::content_width(window)) < tall(480., cx);
         self.narrow = compact;
@@ -653,7 +652,7 @@ impl Render for RoutinesPage {
                     from,
                 )),
             ))
-            .child(scrollbar(&c, &scroll, 0.))
+            .child(scrollbar::over(id, &scroll))
             .when_some(self.menu.as_ref(), |d, (menu, at, _)| {
                 d.child(
                     deferred(anchored().position(*at).snap_to_window_with_margin(px(8.)).child(menu.clone()))

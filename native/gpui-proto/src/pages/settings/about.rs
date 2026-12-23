@@ -248,6 +248,7 @@ impl SettingsPage {
                         .pt(px(16.))
                         .child(text),
                 )
+                .child(crate::ui::scrollbar::over("reading-text", &r.scroll))
                 .into_any_element(),
         )
     }

@@ -222,7 +222,7 @@ mod tests {
             crate::ui::menu::bind_keys(cx);
         });
         let (page, cx) = cx.add_window_view(|_, cx| {
-            let mut p = CanvasPage::empty(cx);
+            let mut p = CanvasPage::new(cx);
             p.board = demo();
             p
         });

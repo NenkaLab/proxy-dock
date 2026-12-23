@@ -19,8 +19,8 @@ pub enum SizeClass {
 /// Which navigation component the window shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NavKind {
-    /// A bar at the bottom (phones, very narrow windows).
-    Bar,
+    /// An expanded rail over the content, opened with the title bar's menu button (narrow windows).
+    Modal,
     /// A collapsed rail: icons over labels, 96 wide.
     Rail,
     /// An expanded rail: icon and label side by side.
@@ -40,7 +40,7 @@ impl SizeClass {
 
     pub fn nav(self) -> NavKind {
         match self {
-            Self::Compact => NavKind::Bar,
+            Self::Compact => NavKind::Modal,
             Self::Medium | Self::Expanded => NavKind::Rail,
             Self::Large | Self::ExtraLarge => NavKind::ExpandedRail,
         }
@@ -93,8 +93,8 @@ mod tests {
     }
 
     #[test]
-    fn navigation_moves_from_bar_to_rail() {
-        assert_eq!(SizeClass::Compact.nav(), NavKind::Bar);
+    fn a_narrow_windows_rail_is_behind_its_menu_button() {
+        assert_eq!(SizeClass::Compact.nav(), NavKind::Modal);
         assert_eq!(SizeClass::Medium.nav(), NavKind::Rail);
         assert_eq!(SizeClass::Large.nav(), NavKind::ExpandedRail);
     }

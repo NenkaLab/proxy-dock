@@ -18,8 +18,7 @@ use crate::{
     panel::link::Sender,
     theme::{ColorRoles, Theme, look::tall, shape, state, typescale},
     ui::{
-        Button, ButtonStyle, IconButton, ListItem, SearchBar, StyledExt, TextField, scrollbar::scrollbar,
-        text_field::TextChanged,
+        Button, ButtonStyle, IconButton, ListItem, SearchBar, StyledExt, TextField, scrollbar, text_field::TextChanged,
     },
     work::conns::Conns,
 };
@@ -152,7 +151,7 @@ impl ConnsPage {
                 }
             }))
             .child(div().size_full().rounded(shape::LARGE).overflow_hidden().child(rows))
-            .child(scrollbar(&c, &base, 0.))
+            .child(scrollbar::over("conn-list", &base))
             .when(!empty.is_empty(), |d| {
                 d.child(
                     div()

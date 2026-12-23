@@ -2433,5 +2433,8 @@
  "Chroma": "色度",
  "Not a colour": "無法辨識為顏色",
  "Previous tabs": "前面的分頁",
- "Next tabs": "後面的分頁"
+ "Next tabs": "後面的分頁",
+ "Navigation": "導覽",
+ "Open navigation": "開啟導覽",
+ "Close navigation": "關閉導覽"
 }

@@ -184,7 +184,7 @@ mod tests {
             let t = crate::theme::Theme::build(Default::default(), cx.window_appearance());
             cx.set_global(t);
         });
-        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::empty(cx));
+        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::new(cx));
         let pc = json!({"key": "pc", "kind": 4, "title": "PC"});
         let new = json!({"key": "a", "kind": 0, "title": "New", "x": -2000, "y": 900});
         page.update(cx, |p, cx| p.core_canvas(&json!({"nodes": [pc.clone()], "links": []}), cx));
@@ -208,7 +208,7 @@ mod tests {
 
     #[gpui::test]
     fn an_offer_stays_until_another_comes(cx: &mut TestAppContext) {
-        let page = cx.new(CanvasPage::empty);
+        let page = cx.new(CanvasPage::new);
         page.update(cx, |p, cx| {
             p.core_add_menu(&json!({"inbounds": [["http", "HTTP"]], "outbounds": [["direct", "Direct"]],
                 "templates": [["Local HTTP", "for browsers"]], "snippets": ["a"]}));

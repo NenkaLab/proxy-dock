@@ -48,6 +48,7 @@ pub(super) struct Rules {
     closing: bool,
     /// where the sheet is in the window
     at: Rc<Cell<Option<Bounds<Pixels>>>>,
+    scroll: gpui::ScrollHandle,
 }
 
 /// What the site's box holds, as a host and maybe a port: an address copied from a browser is cut down to them.
@@ -109,7 +110,16 @@ impl CanvasPage {
                 cx.subscribe(&fields[i], |_, f, _: &TextChanged, cx| f.update(cx, |f, _| f.set_supporting(None, false)))
             });
             let (card, answer) = Default::default();
-            self.rules = Some(Rules { fields, _typed, card, answer, folded: false, closing: false, at: Rc::default() });
+            self.rules = Some(Rules {
+                fields,
+                _typed,
+                card,
+                answer,
+                folded: false,
+                closing: false,
+                at: Rc::default(),
+                scroll: Default::default(),
+            });
         }
         if let Some(r) = &mut self.rules {
             r.closing = false;
@@ -232,6 +242,7 @@ impl CanvasPage {
             .w_full()
             .max_h(px((h - BELOW - AROUND).max(LEAST)))
             .overflow_y_scroll()
+            .track_scroll(&r.scroll)
             .flex()
             .flex_col()
             .gap(px(16.))
@@ -324,7 +335,14 @@ impl CanvasPage {
                 .right(px(AROUND))
                 .w(px(WIDTH.min(w - 2.0 * AROUND)))
                 .child(measure)
-                .child(motion::appear(sheet, "rules-in", !r.closing, motion::From::Below(24.0))),
+                .child(motion::appear(sheet, "rules-in", !r.closing, motion::From::Below(24.0)))
+                .when(!r.closing, |d| {
+                    d.child(
+                        crate::ui::scrollbar::over("rules-sheet", &r.scroll)
+                            .behind(c.surface_container_low)
+                            .rounded(shape::LARGE),
+                    )
+                }),
         )
     }
 }
@@ -369,7 +387,7 @@ mod tests {
             cx.set_global(t);
             cx.set_reduce_motion(true);
         });
-        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::empty(cx));
+        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::new(cx));
         cx.simulate_resize(size(px(500.), px(690.)));
         let frames = |cx: &mut gpui::VisualTestContext| {
             for _ in 0..4 {
@@ -408,7 +426,7 @@ mod tests {
             crate::ui::menu::bind_keys(cx);
             super::super::bind_keys(cx);
         });
-        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::empty(cx));
+        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::new(cx));
         page.update_in(cx, |p, window, cx| {
             p.core_cards(&json!([{"id": "a", "name": "A"}]));
             let page = cx.entity();
@@ -438,7 +456,7 @@ mod tests {
             crate::ui::text_field::bind_keys(cx);
             super::super::bind_keys(cx);
         });
-        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::empty(cx));
+        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::new(cx));
         cx.simulate_resize(size(px(1000.), px(800.)));
         let frames = |cx: &mut gpui::VisualTestContext| {
             for _ in 0..4 {

@@ -247,6 +247,7 @@ impl SettingsPage {
             .track_scroll(&self.find.scroll)
             .children(none)
             .child(list(c.surface_container_high, items).scroll(&self.find.scroll));
+        let on_page = docked.is_none();
         // (under the bar's focus ring, not over it)
         let layer = div().absolute().inset_0().when(docked.is_none(), |d| d.top(px(BELOW)));
         let layer = match docked {
@@ -278,7 +279,9 @@ impl SettingsPage {
                 From::Below(24.),
             )),
         };
-        Some(layer.into_any_element())
+        let bar = crate::ui::scrollbar::over("settings-found", &self.find.scroll);
+        let bar = bar.behind(c.surface_container_low).rounded(if on_page { px(0.) } else { shape::MEDIUM });
+        Some(layer.when(shown, |d| d.child(bar)).into_any_element())
     }
 }
 

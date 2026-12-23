@@ -231,7 +231,7 @@ mod tests {
             cx.set_global(t);
             cx.set_reduce_motion(true);
         });
-        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::empty(cx));
+        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::new(cx));
         cx.simulate_resize(size(px(900.), px(700.)));
         page.update(cx, |p, cx| {
             p.attach_core(crate::panel::link::Sender::unheard());

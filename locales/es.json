@@ -2439,5 +2439,8 @@
  "Chroma": "Croma",
  "Not a colour": "No es un color",
  "Previous tabs": "Pestañas anteriores",
- "Next tabs": "Pestañas siguientes"
+ "Next tabs": "Pestañas siguientes",
+ "Navigation": "Navegación",
+ "Open navigation": "Abrir la navegación",
+ "Close navigation": "Cerrar la navegación"
 }

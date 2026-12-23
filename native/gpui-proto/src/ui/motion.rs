@@ -25,6 +25,8 @@ pub enum From {
     Below(f32),
     /// from a little above (menus: they unfold downwards)
     Above(f32),
+    /// from the left, by this much (a modal rail: its width)
+    Left(f32),
     /// from the right, by this much (a side sheet: its width)
     Right(f32),
 }
@@ -39,6 +41,7 @@ impl From {
             From::Above(d) => (0.0, -d * away),
             // (its spring overshoots: a sheet does not come off the edge it is on)
             From::Right(d) => (d * away.max(0.0), 0.0),
+            From::Left(d) => (-d * away.max(0.0), 0.0),
         }
     }
 }

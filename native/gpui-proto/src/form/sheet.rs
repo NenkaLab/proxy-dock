@@ -137,7 +137,13 @@ impl EditorSheet {
         self.core.send(&self.draft.action(action, clipboard));
     }
 
-    fn open_picker(&mut self, field: &str, window: &mut Window, cx: &mut Context<Self>) {
+    #[cfg(test)]
+    pub fn picking(&self) -> bool {
+        self.picker.is_some()
+    }
+
+    /// The program picker for `field`.
+    pub fn open_picker(&mut self, field: &str, window: &mut Window, cx: &mut Context<Self>) {
         let text = self
             .inputs
             .get(field)
@@ -481,7 +487,7 @@ impl Render for EditorSheet {
         let fields: Vec<Field> = self.draft.form.fields.iter().filter(|f| f.visible).cloned().collect();
         let rows: Vec<_> = fields.iter().enumerate().map(|(i, f)| self.field(i, f, window, cx)).collect();
         let width = f32::from(window.viewport_size().width);
-        let whole = crate::layout::SizeClass::of(width).nav() == crate::layout::NavKind::Bar;
+        let whole = crate::layout::SizeClass::of(width).nav() == crate::layout::NavKind::Modal;
         let dirty = self.draft.dirty();
         let title = self.draft.form.title.clone();
         div()
@@ -536,6 +542,7 @@ impl Render for EditorSheet {
                     .track_scroll(&self.scroll)
                     .child(div().flex().flex_col().gap(px(20.)).px(px(24.)).pt(px(12.)).pb(px(24.)).children(rows)),
             )
+            .child(crate::ui::scrollbar::over("editor-fields", &self.scroll).behind(c.surface_container_low))
             .when(!self.draft.errors.is_empty(), |d| {
                 // (rises in again when what is wrong changes)
                 let key = self.draft.errors.join("\n");

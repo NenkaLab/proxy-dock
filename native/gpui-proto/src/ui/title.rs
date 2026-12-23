@@ -79,10 +79,10 @@ pub fn captions(window: &Window, c: &ColorRoles) -> Vec<AnyElement> {
             .hover(move |s| s.bg(hover))
             .child(glyph)
             .when(LINUX, |d| {
-                d.role(Role::Button).aria_label(tr(label)).on_click(move |_, window, _| match area {
+                d.role(Role::Button).aria_label(tr(label)).on_click(move |_, window, cx| match area {
                     WindowControlArea::Min => window.minimize_window(),
                     WindowControlArea::Max => window.zoom_window(),
-                    _ => window.remove_window(),
+                    _ => window.dispatch_action(Box::new(crate::CloseWindow), cx),
                 })
             })
             .into_any_element()

@@ -2406,5 +2406,8 @@
  "Chroma": "クロマ",
  "Not a colour": "色として読み取れません",
  "Previous tabs": "前のタブ",
- "Next tabs": "次のタブ"
+ "Next tabs": "次のタブ",
+ "Navigation": "ナビゲーション",
+ "Open navigation": "ナビゲーションを開く",
+ "Close navigation": "ナビゲーションを閉じる"
 }

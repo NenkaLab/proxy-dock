@@ -262,11 +262,18 @@ impl Render for PickerDialog {
                 .rounded(shape::LARGE)
                 .bg(c.surface_container)
         };
+        let chosen_scroll = crate::ui::focus::scroll("pick-chosen", window, cx);
+        let bar = |id: &'static str, scroll: &gpui::ScrollHandle| {
+            crate::ui::scrollbar::over(id, scroll).behind(c.surface_container).rounded(shape::LARGE)
+        };
         // (files dropped anywhere on it are added; over the rule's list it lights up to say so)
-        let mut top =
-            list("pick-chosen", 200.).border_2().border_color(c.surface_container).drag_over::<ExternalPaths>(
-                move |s, _, _, _| s.border_color(c.primary).bg(c.primary_container.opacity(0.4)),
-            );
+        let mut top = list("pick-chosen", 200.)
+            .track_scroll(&chosen_scroll)
+            .border_2()
+            .border_color(c.surface_container)
+            .drag_over::<ExternalPaths>(move |s, _, _, _| {
+                s.border_color(c.primary).bg(c.primary_container.opacity(0.4))
+            });
         if chosen.is_empty() {
             top =
                 top.child(div().p(px(16.)).type_style(typescale::BODY_MEDIUM).text_color(c.on_surface_variant).child(
@@ -318,10 +325,10 @@ impl Render for PickerDialog {
             .flex_col()
             .gap(px(8.))
             .child(title(format!("{} ({n})", tr("Programs for this rule"))))
-            .child(top)
+            .child(div().relative().flex().flex_col().child(top).child(bar("pick-chosen", &chosen_scroll)))
             .child(title(tr("Running programs")))
             .child(self.search.clone())
-            .child(bottom)
+            .child(div().relative().flex().flex_col().child(bottom).child(bar("pick-running", &scroll)))
             .child(
                 div().flex().items_center().gap(px(8.)).child(
                     Button::new("pick-find", tr("Find a program..."))

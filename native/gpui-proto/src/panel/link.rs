@@ -93,6 +93,14 @@ impl Link {
 pub struct Sender(Arc<Mutex<TcpStream>>);
 
 impl Sender {
+    /// one, and what it says
+    #[cfg(test)]
+    pub fn heard() -> (Self, TcpStream) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let out = TcpStream::connect(l.local_addr().expect("an address")).expect("a connection");
+        (Self(Arc::new(Mutex::new(out))), l.accept().expect("a connection").0)
+    }
+
     /// one that nobody listens to
     #[cfg(test)]
     pub fn unheard() -> Self {

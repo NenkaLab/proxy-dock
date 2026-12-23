@@ -14,7 +14,7 @@ use gpui::{
 use proxydock_core::i18n::tr;
 use serde_json::json;
 
-use super::{CanvasPage, FAR, Source};
+use super::{CanvasPage, FAR};
 use crate::{
     canvas::{
         geom::{P, Rect},
@@ -148,11 +148,8 @@ impl CanvasPage {
         true
     }
 
-    /// The notes over the board (the user's board only).
+    /// The notes over the board.
     pub(super) fn note_views(&self, c: &ColorRoles, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        if self.source != Source::Mine {
-            return Vec::new();
-        }
         let z = self.view.zoom;
         let (w, h) = self.size();
         let screen = Rect::new(0.0, 0.0, w, h);
@@ -264,9 +261,7 @@ impl CanvasPage {
     /// the minimap's map of the board now (None with nothing on it)
     fn map(&self) -> Option<Map> {
         let mut items: Vec<Rect> = self.board.nodes.iter().map(|n| n.rect()).collect();
-        if self.source == Source::Mine {
-            items.extend(self.notes.list.iter().map(Note::rect));
-        }
+        items.extend(self.notes.list.iter().map(Note::rect));
         Map::new(&items, self.view.visible(self.size()))
     }
 
@@ -306,11 +301,7 @@ impl CanvasPage {
         }
         let m = self.map()?;
         let blocks: Vec<Rect> = self.board.nodes.iter().map(|n| m.to_map(&n.rect())).collect();
-        let notes: Vec<Rect> = if self.source == Source::Mine {
-            self.notes.list.iter().map(|n| m.to_map(&n.rect())).collect()
-        } else {
-            Vec::new()
-        };
+        let notes: Vec<Rect> = self.notes.list.iter().map(|n| m.to_map(&n.rect())).collect();
         let view = m.to_map(&self.view.visible(self.size()));
         let (block_c, note_c, view_c) = (c.on_surface_variant.opacity(0.55), c.tertiary, c.primary);
         let corner = self.map_corner();

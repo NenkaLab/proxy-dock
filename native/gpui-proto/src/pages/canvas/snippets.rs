@@ -79,7 +79,7 @@ mod tests {
 
     #[gpui::test]
     fn what_a_snippet_holds_and_what_is_saved(cx: &mut TestAppContext) {
-        let page = cx.new(CanvasPage::empty);
+        let page = cx.new(CanvasPage::new);
         page.update(cx, |p, cx| {
             let node = |key: &str, kind: u8| json!({"key": key, "kind": kind, "title": key, "ins": 1, "outs": 1});
             p.core_canvas(&json!({"nodes": [node("a", 0), node("b", 2), node("pc", 4)], "links": []}), cx);

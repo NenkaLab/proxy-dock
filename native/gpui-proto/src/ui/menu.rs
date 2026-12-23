@@ -29,7 +29,7 @@ use gpui::{
     deferred, div, prelude::*, px,
 };
 
-use super::{Icon, StyledExt, cut, elevation, scrollbar::scrollbar};
+use super::{Icon, StyledExt, cut, elevation, scrollbar};
 use crate::theme::{Theme, look::tall, shape, state, typescale};
 
 actions!(menu, [MenuUp, MenuDown, MenuConfirm, MenuCancel, MenuOpenSub, MenuCloseSub]);
@@ -755,7 +755,7 @@ impl Render for ContextMenu {
             // (measured around the scroll, not in it)
             let sub = div()
                 .child(sub)
-                .child(scrollbar(&c, &self.sub_scroll, f32::from(CORNER)))
+                .child(scrollbar::over("submenu", &self.sub_scroll).behind(c.surface_container_low).rounded(CORNER))
                 .child(canvas(move |b, _, _| sb.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full());
             let key = SharedString::from(format!("submenu-{}-{}", cx.entity_id(), self.sub.unwrap_or(0)));
             deferred(
@@ -781,7 +781,9 @@ impl Render for ContextMenu {
                 }
                 t.dismiss(cx);
             }));
-        let menu = div().child(menu).child(scrollbar(&c, &self.scroll, f32::from(CORNER)));
+        let menu = div()
+            .child(menu)
+            .child(scrollbar::over("menu", &self.scroll).behind(c.surface_container_low).rounded(CORNER));
         // (the submenu beside the unfold, not in it: the unfold's clip would hide it)
         div()
             // (the keys here, over both: the focus is in one or the other)

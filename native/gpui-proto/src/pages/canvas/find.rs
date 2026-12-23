@@ -201,7 +201,7 @@ mod tests {
             crate::ui::text_field::bind_keys(cx);
             super::super::bind_keys(cx);
         });
-        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::empty(cx));
+        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::new(cx));
         cx.simulate_resize(size(px(800.), px(700.)));
         page.update_in(cx, |p, window, cx| {
             let node = |key: &str, title: &str, y: i32| json!({"key": key, "kind": 1, "title": title, "y": y});

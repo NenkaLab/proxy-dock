@@ -48,12 +48,17 @@ use gpui::{
 };
 use gpui_platform::application;
 
-actions!(proxydock, [FocusNext, FocusPrev, Find, SaveNow, Quit]);
+actions!(proxydock, [FocusNext, FocusPrev, Find, SaveNow, Quit, CloseWindow]);
 
 /// Alt+1 … Alt+9: a page, by its place in the navigation.
 #[derive(Clone, PartialEq, Debug, gpui::Action)]
 #[action(namespace = proxydock, no_json)]
 pub struct GoTo(pub usize);
+
+/// A setting for trying the window out, which only debug builds listen to.
+pub fn debug_env(name: &str) -> Option<String> {
+    if cfg!(debug_assertions) { std::env::var(name).ok() } else { None }
+}
 
 /// The keys that work on every page.
 fn bind_keys(cx: &mut App) {
@@ -69,7 +74,11 @@ fn bind_keys(cx: &mut App) {
 }
 
 fn main() {
-    work::metrics::mark_start();
+    if !cfg!(debug_assertions) && std::env::var_os(panel::link::ENV).is_none() {
+        // (the tray starts it, and tells it where the core is)
+        eprintln!("the window is started by ProxyDock");
+        std::process::exit(2);
+    }
     application().with_assets(assets::Assets).run(|cx: &mut App| {
         let theme = theme::Theme::build(theme::ThemeSettings::default(), cx.window_appearance());
         cx.set_global(theme);
@@ -91,18 +100,17 @@ fn main() {
         }
 
         // PROXYDOCK_PROTO_SIZE=WxH opens at that size (to try the size classes)
-        let asked = std::env::var("PROXYDOCK_PROTO_SIZE");
+        let asked = debug_env("PROXYDOCK_PROTO_SIZE");
         // (then where it was last time does not count)
-        let place = asked.is_err();
+        let place = asked.is_none();
         let (w, h) = asked
-            .ok()
             .and_then(|s| s.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))))
             .unwrap_or((1100.0, 760.0));
         let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
-                title: Some("ProxyDock GPUI".into()),
+                title: Some("ProxyDock".into()),
                 appears_transparent: true,
                 // (macOS: its buttons in the middle of our bar's height)
                 traffic_light_position: Some(point(px(18.), px(17.))),
@@ -115,11 +123,15 @@ fn main() {
         };
         cx.open_window(options, move |window, cx| {
             win::WindowLook::init(window, place, cx);
-            window.on_window_should_close(cx, |_, cx| {
-                win::WindowLook::moved(true, cx);
+            let view = cx.new(|cx| app_view::AppView::new(window, cx));
+            let app = view.downgrade();
+            window.on_window_should_close(cx, move |_, cx| {
+                if let Some(app) = app.upgrade() {
+                    app.update(cx, |app, cx| app.closing(cx));
+                }
                 true
             });
-            cx.new(|cx| app_view::AppView::new(window, cx))
+            view
         })
         .detach_and_log_err(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();

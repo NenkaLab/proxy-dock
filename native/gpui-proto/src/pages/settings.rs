@@ -628,6 +628,7 @@ impl Render for SettingsPage {
                             // (room for the bar under the last row)
                             .child(column(groups).pt(px(24.)).pb(px(104.))),
                     )
+                    .child(crate::ui::scrollbar::over("settings-scroll", &self.scroll))
                     .children(found),
             )
             .when_some(self.bar, |d, shown| d.child(self.bar(shown, width < 480., cx)))

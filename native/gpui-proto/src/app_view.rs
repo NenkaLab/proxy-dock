@@ -16,7 +16,6 @@ use crate::{
         MAX_CONTENT,
         canvas::CanvasPage,
         conns::ConnsPage,
-        gallery::GalleryPage,
         home::HomePage,
         logs::LogsPage,
         network::NetworkPage,
@@ -25,19 +24,16 @@ use crate::{
         settings::SettingsPage,
         speed::SpeedPage,
         stats::StatsPage,
-        theme::ThemePage,
         welcome::{Start, Welcome},
     },
     theme::{Theme, look, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation, title},
     win::WindowLook,
-    work::metrics,
 };
 
 pub struct AppView {
     page: usize,
     home: Entity<HomePage>,
-    gallery: Entity<GalleryPage>,
     stats: Entity<StatsPage>,
     conns: Entity<ConnsPage>,
     profiles: Entity<ProfilesView>,
@@ -47,10 +43,8 @@ pub struct AppView {
     /// the two network tests (the speed test is one)
     network: Entity<NetworkPage>,
     logs: Entity<LogsPage>,
-    theme: Entity<ThemePage>,
     settings: Entity<SettingsPage>,
     focus: FocusHandle,
-    first_frame: bool,
     /// the message at the bottom (a new `seq` each), and when it goes
     /// (its number, text, error, shown: false while it leaves)
     snack: Option<(u64, SharedString, bool, bool)>,
@@ -79,8 +73,16 @@ pub struct AppView {
     opacity_focus: FocusHandle,
     /// the core has not said hello yet (whether it is locked is not known: nothing is drawn)
     awaiting_core: bool,
+    /// "Quit with the X button"
+    close_exits: bool,
     /// the first-run guide
     welcome: Entity<Welcome>,
+    /// a narrow window's navigation is over the page: shown, or on its way out; and where the keyboard was before it
+    nav: Option<bool>,
+    nav_from: Option<FocusHandle>,
+    /// it has been given the keyboard
+    nav_in: bool,
+    nav_focus: FocusHandle,
     /// a question is over the pages: the keys for them wait
     asking: bool,
 }
@@ -162,10 +164,8 @@ impl AppView {
         .detach();
         let awaiting_core = core.is_some();
         Self {
-            // PROXYDOCK_PROTO_PAGE=n opens at that page (to try those a narrow window has no place for in its bar);
-            // PROXYDOCK_PAGE is the tray's
-            page: std::env::var("PROXYDOCK_PROTO_PAGE")
-                .ok()
+            // (PROXYDOCK_PROTO_PAGE=n: at that page, for a picture of it); PROXYDOCK_PAGE is the tray's
+            page: crate::debug_env("PROXYDOCK_PROTO_PAGE")
                 .and_then(|n| n.parse().ok())
                 .or_else(|| Some(page_of(std::env::var("PROXYDOCK_PAGE").ok()?.parse().ok()?)))
                 .unwrap_or(0),
@@ -174,15 +174,12 @@ impl AppView {
             routines,
             network,
             logs,
-            gallery: cx.new(GalleryPage::new),
             stats,
             conns: cx.new(|cx| ConnsPage::new(core.clone(), cx)),
             canvas,
             speed,
-            theme: cx.new(|_| ThemePage),
             settings,
             focus,
-            first_frame: true,
             snack: None,
             next_snack: None,
             editor_closing: false,
@@ -199,7 +196,12 @@ impl AppView {
             opacity_from: None,
             opacity_focus: cx.focus_handle(),
             awaiting_core,
+            close_exits: false,
             welcome,
+            nav: None,
+            nav_from: None,
+            nav_in: false,
+            nav_focus: cx.focus_handle(),
             asking: false,
         }
     }
@@ -219,11 +221,23 @@ impl AppView {
             p.show_routines(n, active, cx);
             p.show_vms(vms, cx);
         });
+        if let Some(on) = v["values"]["close_exits"].as_bool() {
+            self.close_exits = on;
+        }
         if let Some(on) = v["values"]["flow_fins"].as_bool() {
             self.canvas.update(cx, |p, cx| {
                 p.set_fins(on);
                 cx.notify();
             });
+        }
+    }
+
+    /// The user closes the window (the core closing it, or Ctrl+Q, is not that): its place is kept, and the whole app
+    /// goes too if the settings say so.
+    pub fn closing(&self, cx: &mut gpui::App) {
+        WindowLook::moved(true, cx);
+        if let Some(core) = self.core.as_ref().filter(|_| self.close_exits) {
+            core.send(&serde_json::json!({"cmd": "quit"}));
         }
     }
 
@@ -276,6 +290,7 @@ impl AppView {
                     });
                     self.editor = Some((e, sub));
                 }
+                (EditorIn::Pick(field), Some((e, _))) => e.update(cx, |e, cx| e.open_picker(&field, window, cx)),
                 (EditorIn::Errors(errors), Some((e, _))) => e.update(cx, |e, cx| e.errors(errors, cx)),
                 // (unsaved changes stay, with the page turned beside or under them)
                 (EditorIn::Leave, Some((e, _))) if !e.read(cx).dirty() => e.update(cx, |e, cx| e.close(window, cx)),
@@ -405,6 +420,10 @@ impl AppView {
                 self.editor_in.push(EditorIn::Form(crate::form::model::parse(v)));
                 cx.notify();
             }
+            "pick_programs" => {
+                self.editor_in.push(EditorIn::Pick(s("key")));
+                cx.notify();
+            }
             "form_errors" => {
                 let errors =
                     v["errors"].as_array().into_iter().flatten().filter_map(|e| e.as_str()).map(String::from).collect();
@@ -509,6 +528,41 @@ impl AppView {
         }
     }
 
+    /// A narrow window's navigation over the page: a press beside it, Escape and its own button close it.
+    fn nav_over(&self, nav: Navigation, shown: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let c = *Theme::colors(cx);
+        let close = ui::IconButton::new("nav-close", "menu", tr("Close navigation"))
+            .on_click(cx.listener(|this, _, window, cx| this.close_nav(window, cx)));
+        let rail = div()
+            .id("nav-rail")
+            .debug_selector(|| "nav-rail".into())
+            .role(Role::Dialog)
+            .aria_label(tr("Navigation"))
+            .occlude()
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .h_full()
+            .child(nav.header(close));
+        div()
+            .id("nav-over")
+            .absolute()
+            .inset_0()
+            .occlude()
+            .on_click(cx.listener(|this, _, window, cx| this.close_nav(window, cx)))
+            .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, window, cx| {
+                if e.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    this.close_nav(window, cx);
+                }
+            }))
+            .child(ui::motion::scrim(div().absolute().inset_0().bg(c.scrim.opacity(0.32)), "nav-scrim", shown))
+            .child(div().absolute().top_0().bottom_0().left_0().child(ui::motion::appear(
+                ui::focus::trap(rail, &self.nav_focus),
+                "nav-in",
+                shown,
+                ui::motion::From::Left(ui::nav::EXPANDED),
+            )))
+    }
+
     fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.qr_closing {
             return;
@@ -609,17 +663,36 @@ impl AppView {
         self.asking || self.awaiting_core || self.lock.read(cx).locked()
     }
 
+    fn open_nav(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.nav_from = window.focused(cx);
+        self.nav = Some(true);
+        self.nav_in = false;
+        cx.notify();
+    }
+
+    fn close_nav(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.nav != Some(true) {
+            return;
+        }
+        self.nav = Some(false);
+        window.focus(&self.nav_from.take().unwrap_or_else(|| self.focus.clone()), cx);
+        self.after_exit(cx, |this| {
+            if this.nav == Some(false) {
+                this.nav = None;
+            }
+        });
+        cx.notify();
+    }
+
     pub fn items() -> Vec<NavItem> {
         [
             ("Home", "home"),
-            ("Components", "tune"),
             ("Statistics", "monitoring"),
             ("Connections", "swap_horiz"),
             ("Canvas", "account_tree"),
             ("Routines", "bolt"),
             ("Network", "speed"),
             ("Logs", "description"),
-            ("Theme", "palette"),
             ("Settings", "settings"),
         ]
         .into_iter()
@@ -630,21 +703,27 @@ impl AppView {
     fn page_view(&self) -> AnyView {
         match self.page {
             0 => self.home.clone().into(),
-            1 => self.gallery.clone().into(),
             STATS_PAGE => self.stats.clone().into(),
             CONNS_PAGE => self.conns.clone().into(),
             CANVAS_PAGE => self.canvas.clone().into(),
             ROUTINES_PAGE => self.routines.clone().into(),
             NETWORK_PAGE => self.network.clone().into(),
             LOGS_PAGE => self.logs.clone().into(),
-            SETTINGS_PAGE => self.settings.clone().into(),
-            _ => self.theme.clone().into(),
+            _ => self.settings.clone().into(),
         }
     }
 
     fn title_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let width = f32::from(window.viewport_size().width);
+        // (a narrow window: the button for the navigation, and the page's name in place of the app's)
+        let narrow = SizeClass::of(width).nav() == NavKind::Modal;
+        let menu = (narrow && !self.awaiting_core && !self.lock.read(cx).locked()).then(|| {
+            let button = ui::IconButton::new("nav-open", "menu", tr("Open navigation"));
+            button.on_click(cx.listener(|this, _, window, cx| this.open_nav(window, cx)))
+        });
+        let name = if menu.is_some() { Self::items()[self.page].label.clone() } else { "ProxyDock".into() };
+        let named = menu.is_some();
         div()
             .id("titlebar")
             .flex()
@@ -653,6 +732,8 @@ impl AppView {
             .h(px(48.))
             .w_full()
             .bg(c.surface)
+            // (as far in as its icon needs to line up with the others)
+            .when_some(menu, |d, b| d.child(div().flex_none().pl(title::start(window) - px(8.)).child(b)))
             .child(
                 title::drag(div().id("drag"), window, cx)
                     .flex()
@@ -661,17 +742,21 @@ impl AppView {
                     .h_full()
                     .items_center()
                     .gap(px(12.))
-                    .pl(title::start(window))
-                    .child(Icon::new("shield").size(px(20.)).color(c.primary))
+                    .map(|d| {
+                        if named {
+                            return d.pl(px(4.));
+                        }
+                        d.pl(title::start(window)).child(Icon::new("shield").size(px(20.)).color(c.primary))
+                    })
                     // (in the narrowest windows the buttons leave no room for a name)
-                    .when(width >= 420., |d| {
+                    .when(named || width >= 420., |d| {
                         d.child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .type_style(typescale::TITLE_SMALL)
                                 .text_color(c.on_surface)
-                                .child(ui::cut("title", "ProxyDock · GPUI")),
+                                .child(ui::cut("title", name)),
                         )
                     }),
             )
@@ -710,10 +795,6 @@ impl Render for AppView {
             self.focus_before = Some(window.focused(cx));
             window.focus(&self.dialog_focus, cx);
         }
-        if self.first_frame {
-            self.first_frame = false;
-            window.on_next_frame(|_, _| eprintln!("first frame: {:.0} ms", metrics::since_start_ms()));
-        }
         self.apply_editor_in(window, cx);
         let c = *Theme::colors(cx);
         let hidden = self.awaiting_core || self.lock.read(cx).locked();
@@ -722,25 +803,13 @@ impl Render for AppView {
         let nav_kind = class.nav();
         let margin = class.margin();
 
-        // (a bar holds five at most: the trial's own pages are left out of it, but for the one open, in the logs' place)
-        let bar = [0, CANVAS_PAGE, NETWORK_PAGE, SETTINGS_PAGE];
-        // (the statistics, the connections and the routines are gone to from the home page: that stays the chosen one)
-        let place = match self.page {
-            STATS_PAGE | CONNS_PAGE | ROUTINES_PAGE if nav_kind == NavKind::Bar => 0,
-            p => p,
-        };
-        let fifth = if bar.contains(&place) { LOGS_PAGE } else { place };
-        let (places, items): (Vec<usize>, Vec<NavItem>) = Self::items()
-            .into_iter()
-            .enumerate()
-            .filter(|(i, _)| nav_kind != NavKind::Bar || bar.contains(i) || *i == fifth)
-            .unzip();
-        let at = places.iter().position(|p| *p == place).unwrap_or(0);
-
-        let nav = Navigation::new(nav_kind, items, at).on_select(cx.listener(move |this, i: &usize, _, cx| {
-            this.page = places[*i];
-            cx.notify();
-        }));
+        let nav = Navigation::new(nav_kind, Self::items(), self.page).on_select(cx.listener(
+            |this, page: &usize, window, cx| {
+                this.page = *page;
+                this.close_nav(window, cx);
+                cx.notify();
+            },
+        ));
 
         // the page fades in, and does not move (M3: between top-level places); keyed by page so each switch replays it
         let page = div().w_full().max_w(px(MAX_CONTENT)).child(self.page_view()).with_spring(
@@ -750,6 +819,8 @@ impl Render for AppView {
         );
         // the canvas fills the space (it pans itself), and the settings, the logs and the connections (what is above their lists stays put); the other pages scroll in a centred column
         let full = matches!(self.page, CONNS_PAGE | CANVAS_PAGE | ROUTINES_PAGE | LOGS_PAGE | SETTINGS_PAGE);
+        // (each page keeps its own place)
+        let scroll = ui::focus::scroll(&format!("content-{}", self.page), window, cx);
         let content = div()
             .id("content")
             .role(Role::Main)
@@ -766,29 +837,43 @@ impl Render for AppView {
             })
             .when(!full, |d| {
                 d.overflow_y_scroll()
+                    .track_scroll(&scroll)
                     .child(div().flex().justify_center().p(px(margin)).pb(px(margin + 24.)).child(page))
             });
 
         // the editor: a side sheet over the content on the right, the whole content on a compact window
-        let content = div().relative().flex().flex_1().min_w(px(0.)).min_h(px(0.)).child(content).when_some(
-            self.editor.as_ref().map(|(e, _)| e.clone()),
-            |d, e| {
+        let content = div()
+            .relative()
+            .flex()
+            .flex_1()
+            .min_w(px(0.))
+            .min_h(px(0.))
+            .child(content)
+            .when(!full, |d| d.child(ui::scrollbar::over(format!("content-{}", self.page), &scroll)))
+            .when_some(self.editor.as_ref().map(|(e, _)| e.clone()), |d, e| {
                 // (it slides in from the right edge, or rises from below when it is the whole content)
                 let w = SHEET_W.min(width - 96.);
                 let from =
-                    if nav_kind == NavKind::Bar { ui::motion::From::Below(48.) } else { ui::motion::From::Right(w) };
+                    if nav_kind == NavKind::Modal { ui::motion::From::Below(48.) } else { ui::motion::From::Right(w) };
                 let sheet = div().absolute().top_0().bottom_0().right_0().child(ui::motion::appear(
                     div().size_full().child(e),
                     "editor-sheet",
                     !self.editor_closing,
                     from,
                 ));
-                d.child(if nav_kind == NavKind::Bar { sheet.left_0() } else { sheet.w(px(w)) })
-            },
-        );
-        let body = match nav_kind {
-            NavKind::Bar => div().flex().flex_col().flex_1().min_h(px(0.)).child(content).child(nav),
-            _ => div().flex().flex_1().min_h(px(0.)).child(nav).child(content),
+                d.child(if nav_kind == NavKind::Modal { sheet.left_0() } else { sheet.w(px(w)) })
+            });
+        let body = div().flex().flex_1().min_h(px(0.));
+        let (body, over) = if nav_kind == NavKind::Modal {
+            // (asked for as it is drawn: a frame earlier there would be nothing to focus)
+            if self.nav == Some(true) && !hidden && !std::mem::replace(&mut self.nav_in, true) {
+                ui::focus::enter(&self.nav_focus, window);
+            }
+            (body.child(content), self.nav.filter(|_| !hidden).map(|shown| self.nav_over(nav, shown, cx)))
+        } else {
+            // (a window made wider while it was open)
+            self.nav = None;
+            (body.child(nav).child(content), None)
         };
 
         let body = if hidden { div().flex_1() } else { body };
@@ -812,12 +897,13 @@ impl Render for AppView {
             || welcome.is_some()
             || consent.is_some()
             || lock_dialog.is_some()
-            || self.qr.is_some();
+            || self.qr.is_some()
+            || over.is_some();
 
         div()
             .id("root")
             .role(Role::Application)
-            .aria_label("ProxyDock GPUI")
+            .aria_label("ProxyDock")
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &crate::Find, window, cx| {
                 if this.editor.is_some() || this.covered(cx) {
@@ -845,12 +931,15 @@ impl Render for AppView {
                 }
             }))
             .on_action(cx.listener(|this, to: &crate::GoTo, _, cx| {
-                // (the trial's own page of components has no number)
-                let page = (0..Self::items().len()).filter(|p| *p != COMPONENTS_PAGE).nth(to.0 - 1);
-                if let Some(page) = page.filter(|_| this.editor.is_none() && !this.covered(cx)) {
+                let page = to.0 - 1;
+                if page < Self::items().len() && this.editor.is_none() && !this.covered(cx) {
                     this.page = page;
                     cx.notify();
                 }
+            }))
+            .on_action(cx.listener(|this, _: &crate::CloseWindow, window, cx| {
+                this.closing(cx);
+                window.remove_window();
             }))
             .on_action(cx.listener(|_, _: &crate::FocusNext, window, cx| window.focus_next(cx)))
             .on_action(cx.listener(|_, _: &crate::FocusPrev, window, cx| window.focus_prev(cx)))
@@ -863,35 +952,21 @@ impl Render for AppView {
             .type_style(typescale::BODY_MEDIUM)
             .child(self.title_bar(window, cx))
             .child(body)
-            // (not over the navigation bar's narrow page)
-            .children((nav_kind != NavKind::Bar).then(|| {
-                // the size class, for checking the breakpoints while resizing
-                div()
-                    .absolute()
-                    .bottom(px(8.))
-                    .right(px(12.))
-                    .px(px(8.))
-                    .py(px(2.))
-                    .rounded_full()
-                    .bg(c.surface_container_highest)
-                    .text_color(c.on_surface_variant)
-                    .type_style(typescale::LABEL_SMALL)
-                    .child(format!("{} · {:.0}px", class.label(), width))
-            }))
             .when_some(self.snack.clone(), |d, (seq, text, error, shown)| {
                 d.child(
                     div()
                         .absolute()
                         .left_0()
                         .right_0()
-                        // (above the navigation bar, and above the canvas's toolbar)
-                        .bottom(px(under + if nav_kind == NavKind::Bar { ui::nav::BAR_HEIGHT } else { 0. }))
+                        // (above the canvas's toolbar)
+                        .bottom(px(under))
                         .child(ui::snackbar::Snackbar::new(seq, text).error(error).shown(shown).on_close(
                             proxydock_core::i18n::tr("Close"),
                             cx.listener(move |this, _: &gpui::ClickEvent, _, cx| this.unsnack(seq, cx)),
                         )),
                 )
             })
+            .children(over)
             .children(lock_dialog)
             .children(question)
             .children(profile)
@@ -1027,20 +1102,21 @@ fn connect_core(
 enum EditorIn {
     Form(crate::form::model::Form),
     Errors(Vec<String>),
+    /// choose programs for this field (a rule for programs was just added)
+    Pick(String),
     Saved,
     /// another page was asked for
     Leave,
 }
 
-/// the network tests' place in the navigation
-const COMPONENTS_PAGE: usize = 1;
-const STATS_PAGE: usize = 2;
-const CONNS_PAGE: usize = 3;
-const CANVAS_PAGE: usize = 4;
-const ROUTINES_PAGE: usize = 5;
-const NETWORK_PAGE: usize = 6;
-const LOGS_PAGE: usize = 7;
-const SETTINGS_PAGE: usize = 9;
+/// the pages, by their place in the navigation (the home page is 0)
+const STATS_PAGE: usize = 1;
+const CONNS_PAGE: usize = 2;
+const CANVAS_PAGE: usize = 3;
+const ROUTINES_PAGE: usize = 4;
+const NETWORK_PAGE: usize = 5;
+const LOGS_PAGE: usize = 6;
+const SETTINGS_PAGE: usize = 7;
 
 /// The page the tray means by the number it gives (the Slint window's pages).
 fn page_of(tray: u64) -> usize {
@@ -1088,6 +1164,51 @@ mod tests {
         view.read_with(cx, |v, _| assert_eq!(now(v), None));
     }
 
+    /// What the window says to the core from here on, once it has been asked to close by its X.
+    fn said_on_closing(exits: bool, cx: &mut TestAppContext) -> String {
+        use std::io::Read;
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        let (core, mut heard) = crate::panel::link::Sender::heard();
+        view.update(cx, |v, cx| {
+            v.core = Some(core);
+            v.core_settings(&serde_json::json!({"values": {"close_exits": exits}}), cx);
+            v.closing(cx);
+            v.core = None;
+        });
+        heard.set_read_timeout(Some(std::time::Duration::from_millis(300))).unwrap();
+        let mut buf = [0; 256];
+        let n = heard.read(&mut buf).unwrap_or(0);
+        String::from_utf8_lossy(&buf[..n]).into_owned()
+    }
+
+    #[gpui::test]
+    fn the_x_quits_the_app_only_when_the_settings_say_so(cx: &mut TestAppContext) {
+        assert_eq!(said_on_closing(true, cx).trim(), r#"{"cmd":"quit"}"#);
+        assert_eq!(said_on_closing(false, cx), "");
+    }
+
+    #[gpui::test]
+    fn a_new_rule_for_programs_opens_the_picker(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        view.update(cx, |v, cx| {
+            v.core = Some(crate::panel::link::Sender::unheard());
+            v.awaiting_core = false;
+            let form = serde_json::json!({"ev": "form", "id": "if", "kind": "router", "title": "IF", "dirty": false, "fields": []});
+            v.core_event(&form, cx);
+            v.core_event(&serde_json::json!({"ev": "pick_programs", "key": "rules.0.match.process_name"}), cx);
+        });
+        cx.run_until_parked();
+        view.read_with(cx, |v, cx| assert!(v.editor.as_ref().unwrap().0.read(cx).picking()));
+    }
+
     #[gpui::test]
     fn the_tray_turns_an_open_window_to_its_page(cx: &mut TestAppContext) {
         cx.update(|cx| {
@@ -1112,7 +1233,13 @@ mod tests {
         });
         let (view, cx) = cx.add_window_view(AppView::new);
         cx.run_until_parked();
-        for (key, page) in [("alt-1", 0), ("alt-2", STATS_PAGE), ("alt-9", SETTINGS_PAGE), ("alt-4", CANVAS_PAGE)] {
+        for (key, page) in [
+            ("alt-1", 0),
+            ("alt-2", STATS_PAGE),
+            ("alt-8", SETTINGS_PAGE),
+            ("alt-9", SETTINGS_PAGE),
+            ("alt-4", CANVAS_PAGE),
+        ] {
             cx.simulate_keystrokes(key);
             cx.run_until_parked();
             view.read_with(cx, |v, _| assert_eq!(v.page, page, "{key}"));
@@ -1127,6 +1254,58 @@ mod tests {
         view.update(cx, |v, _| v.asking = true);
         cx.simulate_keystrokes("alt-1");
         view.read_with(cx, |v, _| assert_eq!(v.page, LOGS_PAGE));
+    }
+
+    #[gpui::test]
+    fn a_narrow_windows_navigation_opens_over_the_page(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            cx.set_reduce_motion(true);
+            crate::bind_keys(cx);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        // (what the core says first)
+        view.update(cx, |v, cx| {
+            v.awaiting_core = false;
+            cx.notify();
+        });
+        cx.simulate_resize(gpui::size(px(400.), px(700.)));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("nav-rail").is_none());
+        let settle = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+            cx.executor().advance_clock(ui::motion::EXIT * 2);
+            cx.run_until_parked();
+        };
+        let (menu, none) = (gpui::point(px(28.), px(24.)), gpui::Modifiers::default());
+        cx.simulate_click(menu, none);
+        settle(cx);
+        let rail = cx.debug_bounds("nav-rail").unwrap();
+        assert_eq!((rail.left(), rail.size.width, rail.size.height), (px(0.), px(240.), px(700.)));
+        // the keyboard is in it, every page is there, and choosing one closes it
+        cx.simulate_keystrokes("tab end enter");
+        // (a press of Enter is done when it is let go)
+        cx.simulate_event(gpui::KeyUpEvent { keystroke: gpui::Keystroke::parse("enter").unwrap() });
+        settle(cx);
+        view.read_with(cx, |v, _| assert_eq!((v.page, v.nav), (SETTINGS_PAGE, None)));
+        // its button, a press beside it and Escape close it, and the page stays
+        for close in [Some(menu), Some(gpui::point(px(380.), px(300.))), None] {
+            cx.simulate_click(menu, none);
+            settle(cx);
+            view.read_with(cx, |v, _| assert_eq!(v.nav, Some(true)));
+            match close {
+                Some(at) => cx.simulate_click(at, none),
+                None => cx.simulate_keystrokes("escape"),
+            }
+            settle(cx);
+            view.read_with(cx, |v, _| assert_eq!((v.page, v.nav), (SETTINGS_PAGE, None), "{close:?}"));
+        }
+        // made wide, it is beside the page again
+        cx.simulate_click(menu, none);
+        cx.simulate_resize(gpui::size(px(900.), px(700.)));
+        settle(cx);
+        view.read_with(cx, |v, _| assert_eq!(v.nav, None));
     }
 
     #[gpui::test]

@@ -2406,5 +2406,8 @@
  "Chroma": "Chroma",
  "Not a colour": "Couleur non valide",
  "Previous tabs": "Onglets précédents",
- "Next tabs": "Onglets suivants"
+ "Next tabs": "Onglets suivants",
+ "Navigation": "Navigation",
+ "Open navigation": "Ouvrir la navigation",
+ "Close navigation": "Fermer la navigation"
 }

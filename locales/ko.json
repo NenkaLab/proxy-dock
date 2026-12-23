@@ -2466,5 +2466,8 @@
  "Chroma": "크로마",
  "Not a colour": "색으로 읽을 수 없어요",
  "Previous tabs": "이전 탭",
- "Next tabs": "다음 탭"
+ "Next tabs": "다음 탭",
+ "Navigation": "탐색",
+ "Open navigation": "탐색 메뉴 열기",
+ "Close navigation": "탐색 메뉴 닫기"
 }

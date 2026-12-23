@@ -100,17 +100,6 @@ const FAR: f32 = 0.3;
 /// how long a connection's way stays lit
 const WAY_FOR: Duration = Duration::from_secs(12);
 
-/// Which board is shown.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Source {
-    /// the user's settings
-    Mine,
-    /// a small made-up board
-    Demo,
-    /// 960 blocks, to measure
-    Big,
-}
-
 pub struct CanvasPage {
     board: Board,
     view: View,
@@ -127,12 +116,8 @@ pub struct CanvasPage {
     flow: Flow,
     fins: bool,
     flowed: Instant,
-    source: Source,
-    /// the user's board as last read (None: not read yet, or it could not be)
-    mine: Option<Board>,
-    /// why the user's board is not shown, or that it is being read
-    note: Option<String>,
-    /// the user's board comes from the core (the window was started by ProxyDock), not from the file
+    /// the board as the core last sent it, and whether it has yet
+    mine: Board,
     from_core: bool,
     /// whether the core has something to undo, and to redo
     steps: (bool, bool),
@@ -169,15 +154,6 @@ pub struct CanvasPage {
     fitted: bool,
     /// the next block that comes is to be seen: the view fits again
     fit_new: bool,
-    // measuring
-    render_ms: f32,
-    paint_ms: f32,
-    frame_ms: f32,
-    last_frame: Instant,
-    frames: u32,
-    fps: u32,
-    fps_since: Instant,
-    shown: usize,
     /// the notes on the user's board, and the minimap
     notes: notes::Notes,
     /// whole boards kept under a name (with the core only)
@@ -186,13 +162,6 @@ pub struct CanvasPage {
 
 impl CanvasPage {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let mut page = Self::empty(cx);
-        page.read_mine(cx);
-        page
-    }
-
-    /// The page before any board is read.
-    fn empty(cx: &mut Context<Self>) -> Self {
         Self {
             board: Board::default(),
             view: View::default(),
@@ -205,9 +174,7 @@ impl CanvasPage {
             flow: Flow::default(),
             fins: true,
             flowed: Instant::now(),
-            source: Source::Mine,
-            mine: None,
-            note: None,
+            mine: Board::default(),
             from_core: false,
             steps: (false, false),
             core: None,
@@ -229,14 +196,6 @@ impl CanvasPage {
             offer: Default::default(),
             fitted: false,
             fit_new: false,
-            render_ms: 0.0,
-            paint_ms: 0.0,
-            frame_ms: 0.0,
-            last_frame: Instant::now(),
-            frames: 0,
-            fps: 0,
-            fps_since: Instant::now(),
-            shown: 0,
             notes: notes::Notes::default(),
             profiles: None,
         }
@@ -253,10 +212,9 @@ impl CanvasPage {
         self.set_notes(canvas, cx);
         let first = !self.from_core;
         self.from_core = true;
-        self.note = None;
-        self.mine = Some(canvas::real::from_json(canvas));
-        if self.source == Source::Mine {
-            let more = self.mine.as_ref().is_some_and(|m| m.nodes.len() > self.board.nodes.len());
+        self.mine = canvas::real::from_json(canvas);
+        {
+            let more = self.mine.nodes.len() > self.board.nodes.len();
             let came = more && std::mem::take(&mut self.fit_new);
             let fitted = self.fitted && !first && !came;
             // (what was selected stays selected: blocks by key, links by their ends)
@@ -274,7 +232,7 @@ impl CanvasPage {
                 .collect();
             let way = self.way.take();
             let (flow, old) = (std::mem::take(&mut self.flow), std::mem::take(&mut self.board));
-            self.show(Source::Mine);
+            self.show();
             // (its links' numbers mean nothing on a board wired otherwise)
             self.way = way.filter(|_| wiring(&old) == wiring(&self.board));
             if let Some(way) = &mut self.way {
@@ -308,8 +266,7 @@ impl CanvasPage {
                 n["state"] = state.into();
             }
         }
-        let shown = (self.source == Source::Mine).then_some(&mut self.board);
-        for n in self.mine.iter_mut().chain(shown).flat_map(|b| &mut b.nodes) {
+        for n in [&mut self.mine, &mut self.board].into_iter().flat_map(|b| &mut b.nodes) {
             if n.key == id {
                 n.status = canvas::real::status(state);
             }
@@ -340,9 +297,6 @@ impl CanvasPage {
 
     /// Lights a way and brings it into view, until another one or `end_way`. False: it is not on the board.
     fn light(&mut self, wires: impl IntoIterator<Item = usize>) -> bool {
-        if self.source != Source::Mine {
-            self.show(Source::Mine);
-        }
         self.ways += 1;
         self.way = Lit::new(wires.into_iter().collect(), &self.board);
         if self.way.is_none() {
@@ -392,9 +346,6 @@ impl CanvasPage {
 
     /// The core's traffic on the links (ev "flow", each second while there is some).
     pub fn core_flow(&mut self, v: &serde_json::Value) {
-        if self.source != Source::Mine {
-            return;
-        }
         let list = |k: &str| -> Vec<f32> {
             v[k].as_array().into_iter().flatten().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect()
         };
@@ -424,7 +375,7 @@ impl CanvasPage {
 
     /// the board shown is the user's, kept by the core: its edits are the core's to do (and to undo)
     fn on_core(&self) -> bool {
-        self.core.is_some() && self.from_core && self.source == Source::Mine
+        self.core.is_some() && self.from_core
     }
 
     /// Passes the board's new edits on to the core (the user's board from the core only; others stay here).
@@ -465,45 +416,9 @@ impl CanvasPage {
         if self.on_core() { self.steps.1 } else { self.board.can_redo() }
     }
 
-    /// Reads the user's settings on the background pool and shows them when they come (if still asked for).
-    fn read_mine(&mut self, cx: &mut Context<Self>) {
-        if self.from_core || std::env::var_os(crate::panel::link::ENV).is_some() {
-            // (the core sends it; until it has, nothing is read)
-            return;
-        }
-        self.note = Some(tr("Reading the settings…"));
-        let job = cx.background_spawn(async { canvas::real::load() });
-        cx.spawn(async move |this, cx| {
-            let result = job.await;
-            this.update(cx, |p, cx| {
-                match result {
-                    Ok(b) => {
-                        p.note = None;
-                        p.mine = Some(b);
-                    }
-                    Err(e) => {
-                        p.note = Some(e);
-                        p.mine = None;
-                    }
-                }
-                if p.source == Source::Mine {
-                    p.show(Source::Mine);
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// Shows a board (the user's falls back to the made-up one when it could not be read).
-    fn show(&mut self, source: Source) {
-        self.source = source;
-        self.board = match source {
-            Source::Mine => self.mine.clone().unwrap_or_else(canvas::real::sample),
-            Source::Demo => canvas::real::sample(),
-            Source::Big => canvas::stress(160),
-        };
+    /// Shows the board the core sent, as new.
+    fn show(&mut self) {
+        self.board = self.mine.clone();
         self.flow = Flow::of(&self.board);
         self.menu = None;
         self.way = None;
@@ -1754,7 +1669,6 @@ impl CanvasPage {
 
 impl Render for CanvasPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t0 = Instant::now();
         let c = *Theme::colors(cx);
         // (edits made by keys, menus and the toolbar go out here, before drawing what they did)
         self.flush();
@@ -1782,35 +1696,16 @@ impl Render for CanvasPage {
         } else {
             Vec::new()
         };
-        self.shown = if self.view.zoom >= FAR { nodes.len() } else { scene.boxes.len() };
-        // (the big board keeps drawing so its frame rate can be read)
-        let animate = scene.flowing || self.source == Source::Big;
+        let animate = scene.flowing;
         let page = cx.entity();
         let cursor = self.cursor();
-        let source = match (self.source, &self.note) {
-            (Source::Mine, Some(note)) => tr("{note}: showing the example").replace("{note}", note),
-            // (with how far the core's latency round is)
-            (Source::Mine, None) if self.from_core && !self.progress.is_empty() => {
-                format!("{} (ProxyDock) · {}", tr("My settings"), self.progress)
-            }
-            (Source::Mine, None) if self.from_core => format!("{} (ProxyDock)", tr("My settings")),
-            (Source::Mine, None) => tr("My settings"),
-            (Source::Demo, _) => tr("Example"),
-            (Source::Big, _) => tr("Test"),
-        };
         let count = |text: &str, n: usize| tr(text).replace("{count}", &n.to_string());
         let size = [count("{count} blocks", self.board.nodes.len()), count("{count} links", self.board.links.len())];
         let name = format!("{}: {}", tr("Canvas"), size.join(", "));
-        // (what follows the counts is the trial's own measuring)
-        let size = size.join(" · ");
-        let info = if self.size().0 < 660.0 {
-            // (one line: the minimap is under it)
-            format!("{source} · {size}")
-        } else {
-            format!(
-                "{source} · {size} · shown {} · build {:.1} ms · paint {:.1} ms · frame {:.1} ms · {} fps",
-                self.shown, self.render_ms, self.paint_ms, self.frame_ms, self.fps
-            )
+        // (with how far the core's latency round is)
+        let info = match self.progress.is_empty() {
+            true => size.join(" · "),
+            false => format!("{} · {}", size.join(" · "), self.progress),
         };
         let surface = div().absolute().top_0().left_0().size_full().child(
             canvas(
@@ -1837,26 +1732,12 @@ impl Render for CanvasPage {
                         window.insert_hitbox(bounds, HitboxBehavior::Normal)
                     }
                 },
-                move |bounds, hitbox: Hitbox, window, cx| {
+                move |bounds, hitbox: Hitbox, window, _| {
                     window.set_cursor_style(cursor, &hitbox);
-                    let tp = Instant::now();
                     paint_scene(bounds, scene, window);
-                    let paint_ms = tp.elapsed().as_secs_f32() * 1000.0;
                     if animate {
                         window.request_animation_frame();
                     }
-                    page.update(cx, |p, _| {
-                        p.paint_ms = paint_ms;
-                        p.frame_ms = p.last_frame.elapsed().as_secs_f32() * 1000.0;
-                        p.last_frame = Instant::now();
-                        p.frames += 1;
-                        let secs = p.fps_since.elapsed().as_secs_f32();
-                        if secs >= 1.0 {
-                            p.fps = (p.frames as f32 / secs).round() as u32;
-                            p.frames = 0;
-                            p.fps_since = Instant::now();
-                        }
-                    });
                     let (pd, pm, pu, ps) = (page.clone(), page.clone(), page.clone(), page.clone());
                     let (hd, hs) = (hitbox.clone(), hitbox);
                     window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
@@ -2002,7 +1883,6 @@ impl Render for CanvasPage {
                     .priority(1),
                 )
             });
-        self.render_ms = t0.elapsed().as_secs_f32() * 1000.0;
         // (the dialog and the tester outside the canvas's keys: typing in them does not move blocks)
         div()
             .relative()
@@ -2036,7 +1916,7 @@ mod tests {
 
     #[gpui::test]
     fn a_cards_news_reaches_its_block(cx: &mut TestAppContext) {
-        let page = cx.new(CanvasPage::empty);
+        let page = cx.new(CanvasPage::new);
         let state = |p: &CanvasPage, key: &str| p.board.nodes.iter().find(|n| n.key == key).map(|n| n.status);
         page.update(cx, |p, cx| {
             let node = |key: &str| json!({"key": key, "kind": 0, "title": key, "card": key, "state": "stopped"});
@@ -2055,7 +1935,7 @@ mod tests {
 
     #[gpui::test]
     fn a_way_stays_only_while_the_board_is_wired_the_same(cx: &mut TestAppContext) {
-        let page = cx.new(CanvasPage::empty);
+        let page = cx.new(CanvasPage::new);
         page.update(cx, |p, cx| {
             let node = |key: &str, kind: u8| json!({"key": key, "kind": kind, "title": key, "ins": 1, "outs": 1});
             let link = |from: &str, to: &str| json!({"from": from, "out": 0, "to": to, "in": 0});
@@ -2080,7 +1960,7 @@ mod tests {
             cx.set_reduce_motion(true);
         });
         for (title, shown) in [("a name far too long for the width that a block has here", true), ("short", false)] {
-            let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::empty(cx));
+            let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::new(cx));
             page.update(cx, |p, cx| {
                 let node = json!({"key": "a", "kind": 1, "title": title, "x": 100, "y": 100, "ins": 1, "outs": 1});
                 p.core_canvas(&json!({"nodes": [node], "links": []}), cx);

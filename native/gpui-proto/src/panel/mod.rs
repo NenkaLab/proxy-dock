@@ -417,6 +417,7 @@ impl Render for PanelView {
                 true,
                 motion::From::Below(24.0),
             ))
+            .child(crate::ui::scrollbar::over("panel-list", &scroll).behind(c.surface_container_low))
             .child(
                 div()
                     .flex()

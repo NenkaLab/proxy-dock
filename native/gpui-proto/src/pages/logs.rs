@@ -19,8 +19,7 @@ use crate::{
     ui::{
         Button, ButtonStyle, Dropdown, IconButton, SearchBar, StyledExt, TextField, focus, focus_ring,
         menu::{ContextMenu, MenuEntry},
-        motion,
-        scrollbar::scrollbar,
+        motion, scrollbar,
         text_field::TextChanged,
     },
     work::logs::{KINDS, Logs, Move},
@@ -342,7 +341,7 @@ impl LogsPage {
             .bg(bg)
             .when(focus::shown(&self.focus, window), |d| d.shadow(focus_ring(&c, c.surface)))
             .child(div().size_full().py(px(8.)).rounded(shape::MEDIUM).overflow_hidden().child(rows))
-            .child(scrollbar(&c, &base, 12.))
+            .child(scrollbar::over("log-list", &base).behind(bg))
             .when(empty, |d| {
                 let text = tr(if self.logs.filtered() { "Nothing matches" } else { "No log lines yet" });
                 d.child(
