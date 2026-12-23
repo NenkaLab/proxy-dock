@@ -2377,5 +2377,15 @@
  "There is a profile with this name: saving replaces it": "同じ名前のプロファイルがあります。保存すると置き換わります",
  "The board is in no profile yet, and '{name}' takes its place. Undo brings it back.": "今のボードはまだどのプロファイルにもなく、「{name}」に置き換わります。元に戻すで戻せます。",
  "Changes are kept in it when you switch to another": "別のプロファイルに切り替えると、変更はここに保存されます",
- "Keep whole boards under a name, such as one for home and one for work, and switch between them in one step": "自宅用と職場用のように、ボード全体に名前を付けて保存し、ワンステップで切り替えられます"
+ "Keep whole boards under a name, such as one for home and one for work, and switch between them in one step": "自宅用と職場用のように、ボード全体に名前を付けて保存し、ワンステップで切り替えられます",
+ "Not": "否定",
+ "not {what}": "{what} でない",
+ "Discard": "破棄",
+ "Discard the changes to this routine?": "このルーチンの変更を破棄しますか？",
+ "Delete the routine '{name}'?": "ルーチン「{name}」を削除しますか？",
+ "From (HH:MM)": "開始 (HH:MM)",
+ "Until (HH:MM)": "終了 (HH:MM)",
+ "None is active": "実行中のルーチンはありません",
+ "Action": "動作",
+ "Empty: any Wi-Fi": "空欄: どの Wi-Fi でも"
 }

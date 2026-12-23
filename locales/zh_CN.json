@@ -2248,5 +2248,15 @@
  "There is a profile with this name: saving replaces it": "已有同名配置方案，保存会将其替换",
  "The board is in no profile yet, and '{name}' takes its place. Undo brings it back.": "当前画板还不在任何配置方案中，将被“{name}”取代。可用撤销恢复。",
  "Changes are kept in it when you switch to another": "切换到其他配置方案时，更改会保存到这里",
- "Keep whole boards under a name, such as one for home and one for work, and switch between them in one step": "为整个画板命名保存（例如家用和工作用），一步即可切换"
+ "Keep whole boards under a name, such as one for home and one for work, and switch between them in one step": "为整个画板命名保存（例如家用和工作用），一步即可切换",
+ "Not": "非",
+ "not {what}": "非 {what}",
+ "Discard": "放弃",
+ "Discard the changes to this routine?": "放弃对此例程的更改？",
+ "Delete the routine '{name}'?": "删除例程“{name}”？",
+ "From (HH:MM)": "开始 (HH:MM)",
+ "Until (HH:MM)": "结束 (HH:MM)",
+ "None is active": "没有正在运行的例程",
+ "Action": "动作",
+ "Empty: any Wi-Fi": "留空：任何 Wi-Fi"
 }

@@ -3,13 +3,13 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::{AnyElement, Context, FocusHandle, IntoElement, ParentElement, Styled, Task, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, FocusHandle, ParentElement, Styled, Task, Window, div, prelude::*};
 use proxydock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::SettingsPage;
 use crate::{
-    ui::{Button, ButtonStyle, IconButton, ListItem, dialog::Dialog, motion},
+    ui::{Button, ButtonStyle, IconButton, ListItem, dialog::question, motion},
     work::settings::{Do, Row},
 };
 
@@ -214,31 +214,9 @@ impl SettingsPage {
     pub fn dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let q = self.question.as_ref()?;
         let page = cx.entity().downgrade();
-        let press = move |yes: bool| {
-            let page = page.clone();
-            move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut gpui::App| {
-                let _ = page.update(cx, |p, cx| p.answer(yes, Some(window), cx));
-            }
-        };
-        let dialog = Dialog::new("settings-ask", q.yes.clone())
-            .shown(!q.closing)
-            .child(div().max_w(px(420.)).child(q.text.clone()))
-            .action(tr("Cancel"), press(false))
-            .action(q.yes.clone(), press(true))
-            .on_dismiss(press(false));
-        Some(
-            div()
-                .absolute()
-                .inset_0()
-                .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, window, cx| {
-                    if e.keystroke.key == "escape" {
-                        cx.stop_propagation();
-                        this.answer(false, Some(window), cx);
-                    }
-                }))
-                .child(dialog)
-                .into_any_element(),
-        )
+        Some(question("settings-ask", q.text.clone(), q.yes.clone(), !q.closing, move |yes, window, cx| {
+            let _ = page.update(cx, |p, cx| p.answer(yes, Some(window), cx));
+        }))
     }
 }
 

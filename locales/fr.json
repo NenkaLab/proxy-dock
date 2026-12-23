@@ -2377,5 +2377,15 @@
  "There is a profile with this name: saving replaces it": "Un profil porte déjà ce nom : l'enregistrement le remplace",
  "The board is in no profile yet, and '{name}' takes its place. Undo brings it back.": "Le tableau n'est encore dans aucun profil et sera remplacé par « {name} ». Annuler le rétablit.",
  "Changes are kept in it when you switch to another": "Les modifications y sont enregistrées quand vous passez à un autre profil",
- "Keep whole boards under a name, such as one for home and one for work, and switch between them in one step": "Gardez des tableaux entiers sous un nom, par exemple un pour la maison et un pour le travail, et passez de l'un à l'autre en une étape"
+ "Keep whole boards under a name, such as one for home and one for work, and switch between them in one step": "Gardez des tableaux entiers sous un nom, par exemple un pour la maison et un pour le travail, et passez de l'un à l'autre en une étape",
+ "Not": "Non",
+ "not {what}": "pas {what}",
+ "Discard": "Abandonner",
+ "Discard the changes to this routine?": "Abandonner les modifications de cette routine ?",
+ "Delete the routine '{name}'?": "Supprimer la routine « {name} » ?",
+ "From (HH:MM)": "De (HH:MM)",
+ "Until (HH:MM)": "À (HH:MM)",
+ "None is active": "Aucune n'est active",
+ "Action": "Action",
+ "Empty: any Wi-Fi": "Vide : n'importe quel Wi-Fi"
 }

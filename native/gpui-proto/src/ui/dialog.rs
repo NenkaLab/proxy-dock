@@ -260,6 +260,38 @@ impl RenderOnce for Dialog {
     }
 }
 
+/// A yes or no over everything: `yes` is its headline and its main button. Escape and a press beside it are a no.
+pub fn question(
+    id: &'static str,
+    text: impl Into<SharedString>,
+    yes: impl Into<SharedString>,
+    shown: bool,
+    answer: impl Fn(bool, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let (yes, answer) = (yes.into(), Rc::new(answer));
+    let press = |yes: bool| {
+        let answer = answer.clone();
+        move |_: &ClickEvent, window: &mut Window, cx: &mut App| answer(yes, window, cx)
+    };
+    let dialog = Dialog::new(id, yes.clone())
+        .shown(shown)
+        .child(div().max_w(px(420.)).child(text.into()))
+        .action(proxydock_core::i18n::tr("Cancel"), press(false))
+        .action(yes, press(true))
+        .on_dismiss(press(false));
+    div()
+        .absolute()
+        .inset_0()
+        .on_key_down(move |e: &gpui::KeyDownEvent, window, cx| {
+            if e.keystroke.key == "escape" {
+                cx.stop_propagation();
+                answer(false, window, cx);
+            }
+        })
+        .child(dialog)
+        .into_any_element()
+}
+
 /// `text` as a QR code `side` px square (dark on white, with its quiet zone), or None when it is too long for one.
 pub fn qr_code(text: &str, side: f32) -> Option<impl IntoElement + use<>> {
     let code = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M).ok()?;

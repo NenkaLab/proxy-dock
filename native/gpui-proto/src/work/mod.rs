@@ -8,6 +8,7 @@ pub mod hotkeys;
 pub mod logs;
 pub mod metrics;
 pub mod profiles;
+pub mod routines;
 pub mod settings;
 pub mod speed;
 pub mod stats;

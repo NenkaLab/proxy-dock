@@ -2404,5 +2404,15 @@
  "There is a profile with this name: saving replaces it": "已有同名設定檔，儲存會將其取代",
  "The board is in no profile yet, and '{name}' takes its place. Undo brings it back.": "目前的畫板還不在任何設定檔中，將被「{name}」取代。可用復原還原。",
  "Changes are kept in it when you switch to another": "切換到其他設定檔時，變更會儲存到這裡",
- "Keep whole boards under a name, such as one for home and one for work, and switch between them in one step": "為整個畫板命名儲存（例如家用和工作用），一步即可切換"
+ "Keep whole boards under a name, such as one for home and one for work, and switch between them in one step": "為整個畫板命名儲存（例如家用和工作用），一步即可切換",
+ "Not": "非",
+ "not {what}": "非 {what}",
+ "Discard": "捨棄",
+ "Discard the changes to this routine?": "要捨棄對此例行程序的變更嗎？",
+ "Delete the routine '{name}'?": "要刪除例行程序「{name}」嗎？",
+ "From (HH:MM)": "開始 (HH:MM)",
+ "Until (HH:MM)": "結束 (HH:MM)",
+ "None is active": "沒有執行中的例行程序",
+ "Action": "動作",
+ "Empty: any Wi-Fi": "留空：任何 Wi-Fi"
 }

@@ -951,6 +951,32 @@ impl FakeLock {
 }
 
 /// The settings as the core sends them (controller.rs `settings_json`), those the page shows.
+/// The routines `list` in the settings, looked at on a made-up office network (nothing is run).
+fn fake_routines(settings: &mut Value, list: Value) {
+    use proxydock_core::{netwatch, routines};
+    let list: Vec<routines::Routine> = serde_json::from_value(list).unwrap();
+    let link = netwatch::Link {
+        kind: netwatch::LinkKind::Wired,
+        alias: "Ethernet".into(),
+        ssid: String::new(),
+        name: "Office".into(),
+        ip: "10.20.3.4".into(),
+        gateway: "10.0.0.1".into(),
+    };
+    let net = netwatch::NetState { links: vec![link] };
+    let active = routines::evaluate(&list, &routines::Now { net: &net, weekday: 2, minute: 600 });
+    let v = &mut settings["values"];
+    v["routines_active"] = list.iter().zip(active).filter(|(_, a)| *a).map(|(r, _)| json!(r.id)).collect();
+    v["routines_problems"] = json!(routines::problems(&list));
+    v["routines"] = json!(list);
+    v["network_now"] = json!(net.label());
+    (v["network_name"], v["network_ip"], v["network_gateway"]) =
+        (json!(net.name()), json!(net.ip()), json!(net.gateway()));
+    v["network_links"] = json!(net.links);
+    v["routine_targets"] = json!({"cards": [{"id": "mixed", "name": "혼합 프록시"}, {"id": "lan", "name": "공유 (LAN)"}],
+        "groups": [{"id": "g", "name": "그룹", "members": [{"id": "t", "name": "도쿄"}, {"id": "o", "name": "오사카"}]}]});
+}
+
 fn fake_settings(lang: &str) -> Value {
     use proxydock_core::i18n::{LANGUAGES, tr};
     // (a folder of its own: "Open folder" makes the one it opens)
@@ -1121,6 +1147,20 @@ fn serve_window(
     if std::env::args().any(|a| a == "--large") {
         settings["values"]["text_size"] = json!(3);
     }
+    fake_routines(
+        &mut settings,
+        json!([
+            {"id": "work", "name": "회사", "on": true, "when": {"all": true, "items": [{"if": "wired"},
+                {"if": "group", "group": {"all": false, "items": [{"if": "gateway", "ip": "10.0.0.1"},
+                    {"if": "range", "cidr": "10.20.0.0/16"}]}}, {"if": "days", "days": 31}]},
+                "then": [{"do": "profile", "name": "회사"}, {"do": "notify", "text": "회사 네트워크"}],
+                "otherwise": [{"do": "profile", "name": "집"}]},
+            {"id": "night", "name": "밤", "on": false, "when": {"all": true, "items": [
+                {"if": "time", "from": "22:00", "to": "06:00"}, {"not": true, "if": "routine", "id": "work"}]},
+                "then": [{"do": "card", "id": "mixed", "start": false}], "otherwise": []},
+            {"id": "bad", "name": "", "on": true, "when": {"all": true, "items": [{"if": "range", "cidr": "10.0"}]},
+                "then": [{"do": "switch", "name": "업무 시간", "on": true}], "otherwise": []}]),
+    );
     settings["hotkeys"] = json!({"app": "Ctrl+Alt+P", "switch": "", "group": "", "switches": ["업무 시간", "IF 2"],
         "groups": [], "switch_index": 0, "group_index": 0, "error": ""});
     let update_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -1334,6 +1374,11 @@ fn serve_window(
             send(
                 json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error), "stat_meta": stat_meta(&g)}),
             );
+            continue;
+        }
+        if cmd == "routines_save" {
+            fake_routines(&mut settings, v["routines"].clone());
+            send(json!({"ev": "settings", "settings": settings}));
             continue;
         }
         if cmd.starts_with("profile_") {

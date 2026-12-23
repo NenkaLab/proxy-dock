@@ -9,6 +9,7 @@ pub mod home;
 pub mod logs;
 pub mod network;
 pub mod profiles;
+pub mod routines;
 pub mod settings;
 pub mod speed;
 pub mod stats;

@@ -14,8 +14,8 @@ use crate::{
     lock::gate::{LockGate, Refused},
     pages::{
         MAX_CONTENT, canvas::CanvasPage, conns::ConnsPage, gallery::GalleryPage, home::HomePage, logs::LogsPage,
-        network::NetworkPage, profiles::ProfilesView, settings::SettingsPage, speed::SpeedPage, stats::StatsPage,
-        theme::ThemePage,
+        network::NetworkPage, profiles::ProfilesView, routines::RoutinesPage, settings::SettingsPage, speed::SpeedPage,
+        stats::StatsPage, theme::ThemePage,
     },
     theme::{Theme, look, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation},
@@ -30,6 +30,7 @@ pub struct AppView {
     stats: Entity<StatsPage>,
     conns: Entity<ConnsPage>,
     profiles: Entity<ProfilesView>,
+    routines: Entity<RoutinesPage>,
     canvas: Entity<CanvasPage>,
     speed: Entity<SpeedPage>,
     /// the two network tests (the speed test is one)
@@ -117,20 +118,25 @@ impl AppView {
         // (its questions are drawn by this view)
         cx.observe(&profiles, |_, _, cx| cx.notify()).detach();
         canvas.update(cx, |p, _| p.attach_profiles(profiles.clone()));
+        let routines = cx.new(|cx| RoutinesPage::new(core.clone(), cx));
+        cx.observe(&routines, |_, _, cx| cx.notify()).detach();
         let home = cx.new(|_| HomePage::new(core.clone(), profiles.clone()));
         cx.subscribe(&home, |this, _, e: &crate::pages::home::Open, cx| {
             this.page = match e {
                 crate::pages::home::Open::Stats => STATS_PAGE,
                 crate::pages::home::Open::Conns => CONNS_PAGE,
+                crate::pages::home::Open::Routines => ROUTINES_PAGE,
             };
             cx.notify();
         })
         .detach();
         let awaiting_core = core.is_some();
         Self {
-            page: 0,
+            // PROXYDOCK_PROTO_PAGE=n opens at that page (to try those a narrow window has no place for in its bar)
+            page: std::env::var("PROXYDOCK_PROTO_PAGE").ok().and_then(|n| n.parse().ok()).unwrap_or(0),
             home,
             profiles,
+            routines,
             network,
             logs,
             gallery: cx.new(GalleryPage::new),
@@ -160,8 +166,17 @@ impl AppView {
         }
     }
 
+    fn core_profiles(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
+        self.profiles.update(cx, |p, cx| p.apply(v, cx));
+        self.routines.update(cx, |p, cx| p.profiles(v, cx));
+    }
+
     fn core_settings(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
         self.settings.update(cx, |p, cx| p.core_settings(v, cx));
+        self.routines.update(cx, |p, cx| p.core_settings(v, cx));
+        let r = &self.routines.read(cx).routines;
+        let (n, active) = (r.list.len(), r.active_names());
+        self.home.update(cx, |p, cx| p.show_routines(n, active, cx));
         if let Some(on) = v["values"]["flow_fins"].as_bool() {
             self.canvas.update(cx, |p, cx| {
                 p.set_fins(on);
@@ -185,6 +200,7 @@ impl AppView {
             self.qr = None;
             self.focus_before = None;
             self.profiles.update(cx, |p, _| p.drop_question());
+            self.routines.update(cx, |p, _| p.drop_question());
             self.settings.update(cx, |p, cx| {
                 p.answer(false, None, cx);
                 p.answer_consent(false, None, cx);
@@ -338,7 +354,7 @@ impl AppView {
                     self.conns.update(cx, |p, _| p.ask());
                 }
             }
-            "profiles" => self.profiles.update(cx, |p, cx| p.apply(&v["profiles"], cx)),
+            "profiles" => self.core_profiles(&v["profiles"], cx),
             "connections" => self.conns.update(cx, |p, cx| p.core_event(v, cx)),
             "usage_series" => self.stats.update(cx, |p, cx| p.core_event(v, cx)),
             // a card started, stopped or failed (the board does not come again for it)
@@ -500,6 +516,7 @@ impl AppView {
             ("Statistics", "monitoring"),
             ("Connections", "swap_horiz"),
             ("Canvas", "account_tree"),
+            ("Routines", "bolt"),
             ("Network", "speed"),
             ("Logs", "description"),
             ("Theme", "palette"),
@@ -517,6 +534,7 @@ impl AppView {
             STATS_PAGE => self.stats.clone().into(),
             CONNS_PAGE => self.conns.clone().into(),
             CANVAS_PAGE => self.canvas.clone().into(),
+            ROUTINES_PAGE => self.routines.clone().into(),
             NETWORK_PAGE => self.network.clone().into(),
             LOGS_PAGE => self.logs.clone().into(),
             SETTINGS_PAGE => self.settings.clone().into(),
@@ -637,9 +655,9 @@ impl Render for AppView {
 
         // (a bar holds five at most: the trial's own pages are left out of it, but for the one open, in the logs' place)
         let bar = [0, CANVAS_PAGE, NETWORK_PAGE, SETTINGS_PAGE];
-        // (the statistics and the connections are gone to from the home page: that stays the chosen one)
+        // (the statistics, the connections and the routines are gone to from the home page: that stays the chosen one)
         let place = match self.page {
-            STATS_PAGE | CONNS_PAGE if nav_kind == NavKind::Bar => 0,
+            STATS_PAGE | CONNS_PAGE | ROUTINES_PAGE if nav_kind == NavKind::Bar => 0,
             p => p,
         };
         let fifth = if bar.contains(&place) { LOGS_PAGE } else { place };
@@ -662,7 +680,7 @@ impl Render for AppView {
             |d, p| d.opacity(p.0.clamp(0.0, 1.0)),
         );
         // the canvas fills the space (it pans itself), and the settings, the logs and the connections (what is above their lists stays put); the other pages scroll in a centred column
-        let full = matches!(self.page, CONNS_PAGE | CANVAS_PAGE | LOGS_PAGE | SETTINGS_PAGE);
+        let full = matches!(self.page, CONNS_PAGE | CANVAS_PAGE | ROUTINES_PAGE | LOGS_PAGE | SETTINGS_PAGE);
         let content = div()
             .id("content")
             .role(Role::Main)
@@ -709,6 +727,7 @@ impl Render for AppView {
         let update = if hidden { None } else { self.settings.update(cx, |p, cx| p.update_dialog(cx)) };
         let question = if hidden { None } else { self.settings.update(cx, |p, cx| p.dialog(cx)) };
         let profile = if hidden { None } else { self.profiles.update(cx, |p, cx| p.dialog(cx)) };
+        let routine = if hidden { None } else { self.routines.update(cx, |p, cx| p.dialog(cx)) };
         let consent = if hidden { None } else { self.settings.update(cx, |p, cx| p.vm_dialog(cx)) };
         let lock_dialog = if hidden { None } else { lock_page.update(cx, |p, cx| p.dialog(window, cx)) };
 
@@ -771,6 +790,7 @@ impl Render for AppView {
             .children(lock_dialog)
             .children(question)
             .children(profile)
+            .children(routine)
             .children(consent)
             .children(update)
             .child(self.lock.clone())
@@ -843,7 +863,7 @@ fn connect_core(
                     if v["ev"] == "hello" {
                         let _ = this.update(cx, |this, cx| {
                             this.awaiting_core = false;
-                            this.profiles.update(cx, |p, cx| p.apply(&v["profiles"], cx));
+                            this.core_profiles(&v["profiles"], cx);
                             this.settings.update(cx, |p, cx| p.update_event(&v, cx));
                             this.lock_event(&serde_json::json!({"ev": "lock", "lock": v["lock"]}), cx);
                             cx.notify();
@@ -892,9 +912,10 @@ enum EditorIn {
 const STATS_PAGE: usize = 2;
 const CONNS_PAGE: usize = 3;
 const CANVAS_PAGE: usize = 4;
-const NETWORK_PAGE: usize = 5;
-const LOGS_PAGE: usize = 6;
-const SETTINGS_PAGE: usize = 8;
+const ROUTINES_PAGE: usize = 5;
+const NETWORK_PAGE: usize = 6;
+const LOGS_PAGE: usize = 7;
+const SETTINGS_PAGE: usize = 9;
 
 /// the editor sheet's width on a window wide enough to keep the canvas beside it
 const SHEET_W: f32 = 400.0;

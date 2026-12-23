@@ -23,25 +23,51 @@ pub struct HomePage {
     pub home: Home,
     core: Option<Sender>,
     profiles: Entity<ProfilesView>,
+    /// how many routines there are, and those active now
+    routines: (usize, Vec<String>),
 }
 
 /// A page to go to (a narrow window has no place for these in its bar).
 pub enum Open {
     Stats,
     Conns,
+    Routines,
 }
 
 impl EventEmitter<Open> for HomePage {}
 
 impl HomePage {
     pub fn new(core: Option<Sender>, profiles: Entity<ProfilesView>) -> Self {
-        Self { home: Home::default(), core, profiles }
+        Self { home: Home::default(), core, profiles, routines: (0, vec![]) }
     }
 
     pub fn core_event(&mut self, v: &Value, cx: &mut Context<Self>) {
         if self.home.apply(v) {
             cx.notify();
         }
+    }
+
+    pub fn show_routines(&mut self, n: usize, active: Vec<String>, cx: &mut Context<Self>) {
+        let new = (n, active);
+        if self.routines != new {
+            self.routines = new;
+            cx.notify();
+        }
+    }
+
+    fn routines(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let c = *Theme::colors(cx);
+        let (n, active) = &self.routines;
+        let (name, more) = match (n, active.is_empty()) {
+            (0, _) => (tr("Add a routine"), String::new()),
+            (_, true) => (tr("Routines"), tr("None is active")),
+            _ => (tr("Routines"), format!("{}: {}", tr("Active"), active.join(", "))),
+        };
+        let row = ListItem::new("open-routines", name)
+            .leading("bolt")
+            .trailing(Icon::new("chevron_right").size(px(20.)).color(c.on_surface_variant))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(Open::Routines)));
+        list(c.surface_container, [if more.is_empty() { row } else { row.supporting(more) }])
     }
 
     fn send(&self, v: Value) {
@@ -223,6 +249,7 @@ impl Render for HomePage {
             .child(section(tr("Proxies"), cx).child(self.cards(cx)))
             .when(!self.home.switches.is_empty(), |d| d.child(section(tr("Switches"), cx).child(self.switches(cx))))
             .child(self.profiles.clone())
+            .child(section(tr("Routines"), cx).child(self.routines(cx)))
     }
 }
 

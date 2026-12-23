@@ -2437,5 +2437,15 @@
  "There is a profile with this name: saving replaces it": "같은 이름의 프로필이 있습니다. 저장하면 덮어씁니다",
  "The board is in no profile yet, and '{name}' takes its place. Undo brings it back.": "지금 보드는 아직 어느 프로필에도 없고, '{name}'이(가) 그 자리에 들어옵니다. 실행 취소로 되돌릴 수 있습니다.",
  "Changes are kept in it when you switch to another": "다른 프로필로 바꿀 때 바뀐 내용이 여기에 저장됩니다",
- "Keep whole boards under a name, such as one for home and one for work, and switch between them in one step": "집과 회사처럼 보드를 통째로 이름을 붙여 두고, 한 번에 바꿔 쓸 수 있습니다"
+ "Keep whole boards under a name, such as one for home and one for work, and switch between them in one step": "집과 회사처럼 보드를 통째로 이름을 붙여 두고, 한 번에 바꿔 쓸 수 있습니다",
+ "Not": "아님",
+ "not {what}": "{what} 아님",
+ "Discard": "버리기",
+ "Discard the changes to this routine?": "이 루틴의 변경 사항을 버릴까요?",
+ "Delete the routine '{name}'?": "루틴 '{name}'을(를) 삭제할까요?",
+ "From (HH:MM)": "시작 (HH:MM)",
+ "Until (HH:MM)": "끝 (HH:MM)",
+ "None is active": "실행 중인 루틴 없음",
+ "Action": "동작",
+ "Empty: any Wi-Fi": "비우면 아무 Wi-Fi"
 }
