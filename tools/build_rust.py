@@ -17,7 +17,7 @@ with tools/fetch_singbox.py first) and licenses/, then into dist/release-rust, e
 The same names as the Python app's packages. Without --version the version in native/Cargo.toml
 ([workspace.package]) is used.
 
-Afterwards, on a developer's computer (not in CI), native/target is cleaned with tools/clean_target.py when it is
+Afterwards, on a developer's computer (not in CI), native/target and native/ui/target are cleaned with tools/clean_target.py when
 bigger than --clean-over GB (30; 0 = never): old builds of the workspace's own crates and the incremental caches
 pile up to 100 GB and more.
 """
@@ -124,7 +124,8 @@ def run(cmd, **kw):
 def cargo(version):
     say("1/4", f"cargo build --release (version {version})")
     env = dict(os.environ, PROXYDOCK_VERSION=version)
-    run(["cargo", "build", "--release", "-p", "proxydock"], cwd=NATIVE, env=env)
+    bins = [a for b in ("proxydock", "proxydock-ctl", "proxydock-update") for a in ("--bin", b)]
+    run(["cargo", "build", "--release", "-p", "proxydock"] + bins, cwd=NATIVE, env=env)
     # (the window is a workspace of its own, with its own release profile)
     run(["cargo", "build", "--release", "--bin", "proxydock-ui"], cwd=os.path.join(NATIVE, "ui"), env=env)
 
@@ -344,7 +345,7 @@ def main():
 
 
 def clean_after(limit):
-    """tools/clean_target.py when native/target got big (not in CI: its folder is thrown away)"""
+    """tools/clean_target.py when a target folder got big (not in CI: its folder is thrown away)"""
     if limit <= 0 or os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
         return
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

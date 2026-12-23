@@ -13,7 +13,7 @@ about a barrier.
 | macOS (Apple Silicon) | Built and tested automatically, not tried on real machines yet |
 | Linux (x64) | Built and tested automatically, not tried on real machines yet |
 
-The window is built with [Slint](https://slint.dev) with its accessibility support turned on, which exposes the
+The window is built with [GPUI](https://github.com/zed-industries/gpui), whose accessibility support exposes the
 controls to the system's accessibility interface: UI Automation on Windows, NSAccessibility on macOS and AT-SPI on
 Linux.
 

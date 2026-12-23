@@ -2,8 +2,9 @@
 
     python native/tools/rust_licenses.py
 
-Only crates the app actually builds on Windows (normal dependencies of proxydock and proxydock-core), not build
-or dev dependencies. Run it again when the dependencies change.
+Only crates the app actually builds on Windows (normal dependencies of proxydock, proxydock-core and
+proxydock-ui), not build or dev dependencies.
+Run it again when the dependencies change.
 """
 import json
 import os
@@ -14,13 +15,19 @@ NATIVE = os.path.join(ROOT, "native")
 OUT = os.path.join(ROOT, "licenses", "rust-crates.txt")
 
 
-def main():
+# our own, and what only the old Slint window uses (it is not in the releases)
+OURS = ("proxydock", "proxydock-core", "proxydock-ui")
+OLD_WINDOW = ("slint", "slint-node-editor")
+
+
+def crates(workspace):
+    """(name, version, licence, repository) of every crate the workspace's programs are built from"""
     meta = json.loads(subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--filter-platform", "x86_64-pc-windows-msvc"],
-        cwd=NATIVE, capture_output=True, check=True).stdout)
+        cwd=workspace, capture_output=True, check=True).stdout)
     pkgs = {p["id"]: p for p in meta["packages"]}
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-    roots = [p["id"] for p in meta["packages"] if p["name"] in ("proxydock", "proxydock-core") and p["source"] is None]
+    roots = [p["id"] for p in meta["packages"] if p["name"] in OURS and p["source"] is None]
     seen, todo = set(), list(roots)
     while todo:
         i = todo.pop()
@@ -28,10 +35,15 @@ def main():
             continue
         seen.add(i)
         for d in nodes[i]["deps"]:
-            if any(k["kind"] in (None, "normal") for k in d["dep_kinds"]):
+            if pkgs[d["pkg"]]["name"] not in OLD_WINDOW and any(k["kind"] in (None, "normal") for k in d["dep_kinds"]):
                 todo.append(d["pkg"])
-    rows = sorted((pkgs[i]["name"], pkgs[i]["version"], pkgs[i].get("license") or "see the crate", pkgs[i].get("repository") or "")
-                  for i in seen if i not in meta["workspace_members"])
+    return [(pkgs[i]["name"], pkgs[i]["version"], pkgs[i].get("license") or "see the crate", pkgs[i].get("repository") or "")
+                  for i in seen if pkgs[i]["name"] not in OURS]
+
+
+def main():
+    # (two workspaces: the core with the tray, and the window)
+    rows = sorted(set(crates(NATIVE)) | set(crates(os.path.join(NATIVE, "ui"))))
     lines = [
         "ProxyDock (Rust app) is built from these Rust crates, each under the licence shown (SPDX).",
         "Their full texts are in each crate's source (crates.io) and repository.",

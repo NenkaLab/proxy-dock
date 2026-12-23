@@ -4,7 +4,7 @@ name: CI
 # compiled in, but its words cannot break a build.) Run it by hand with `gh workflow run CI`.
 on:
   push:
-    branches: [main]
+    branches: [main, gpui-alpha]
     paths-ignore: ["**.md", "docs/**", "licenses/**", "LICENSE"]
   pull_request:
     paths-ignore: ["**.md", "docs/**", "licenses/**", "LICENSE"]
@@ -41,21 +41,27 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libfontconfig1-dev libfreetype-dev \
-            libxkbcommon-dev libwayland-dev
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev
 
       # (rustup installs the toolchain and components native/rust-toolchain.toml names)
+      # (the window, native/ui, is a workspace of its own)
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: native
+          workspaces: |
+            native
+            native/ui
           cache-on-failure: true
 
       - name: Format
-        working-directory: native
-        run: cargo fmt --check
+        run: (cd native && cargo fmt --check) && (cd native/ui && cargo fmt --check)
 
       - name: Clippy
         working-directory: native
         run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Clippy (window)
+        working-directory: native/ui
+        run: cargo clippy --locked --all-targets -- -D warnings
 
   # the app's tests on every system it builds for, next to its release build (below), once the lints pass
   # (no `name:` with ${{ matrix.name }}: a skipped job shows that text unexpanded; the default name lists
@@ -93,7 +99,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libfontconfig1-dev libfreetype-dev \
-            libxkbcommon-dev libwayland-dev
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -123,6 +129,47 @@ jobs:
         if: always() && runner.os == 'Linux'
         run: df -h /
 
+  # the window's tests, on a runner of their own
+  test-window:
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest }
+          - { name: linux, os: ubuntu-latest }
+          - { name: macos, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: native/ui
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: System packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libfontconfig1-dev libfreetype-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev
+
+      # (GPUI compiles its shaders; Xcode 26 and later bring that compiler only when asked)
+      - name: Metal compiler
+        if: runner.os == 'macOS'
+        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/ui
+          cache-on-failure: true
+
+      - name: Clippy
+        if: runner.os != 'Linux'
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked
+
   # the release build on its own runner, at the same time as the tests (on macOS the two together took over
   # an hour and a half one after the other); it shares no build output with the tests anyway
   release-build:
@@ -147,25 +194,64 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libfontconfig1-dev libfreetype-dev \
-            libxkbcommon-dev libwayland-dev
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev \
+            xvfb imagemagick mesa-vulkan-drivers fonts-noto-cjk
+
+      # (GPUI compiles its shaders; Xcode 26 and later bring that compiler only when asked)
+      - name: Metal compiler
+        if: runner.os == 'macOS'
+        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: native
+          workspaces: |
+            native
+            native/ui
           cache-on-failure: true
 
       - name: Release build
         working-directory: native
-        run: cargo build --release -p proxydock
+        run: cargo build --release -p proxydock --bin proxydock --bin proxydock-ctl --bin proxydock-update
+
+      # (with the made-up core of examples/fake_core.rs, to open it below)
+      - name: Release build (window)
+        working-directory: native/ui
+        run: cargo build --locked --release --bin proxydock-ui --example fake_core
 
       - name: No app lock bypass in the release build
         run: python tools/check_release_bypass.py
+
+      # the window opens, is still there after a while, and a picture of it is kept: nobody here has a Mac or a
+      # Linux desktop (Windows is looked at by hand)
+      - name: The window
+        if: runner.os != 'Windows'
+        working-directory: native/ui
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            export DISPLAY=:9
+            Xvfb :9 -screen 0 1200x860x24 &
+            sleep 2
+          fi
+          ./target/release/examples/fake_core --window --lang ko > window.log 2>&1 &
+          sleep 20
+          if [ "$RUNNER_OS" = Linux ]; then import -window root window.png; else screencapture -x window.png; fi || true
+          cat window.log
+          pgrep -f release/proxydock-ui
+
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os != 'Windows'
+        with:
+          name: window-${{ matrix.name }}
+          path: |
+            native/ui/window.png
+            native/ui/window.log
+          if-no-files-found: warn
 
       - uses: actions/upload-artifact@v7
         with:
           name: proxydock-${{ matrix.name }}
           path: |
             native/target/release/proxydock${{ runner.os == 'Windows' && '.exe' || '' }}
-            native/target/release/proxydock-ui${{ runner.os == 'Windows' && '.exe' || '' }}
+            native/ui/target/release/proxydock-ui${{ runner.os == 'Windows' && '.exe' || '' }}
             native/target/release/proxydock-ctl${{ runner.os == 'Windows' && '.exe' || '' }}
           if-no-files-found: error

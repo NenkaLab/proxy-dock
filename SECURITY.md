@@ -46,7 +46,7 @@ Out of scope, please report these upstream:
 
 - problems in [sing-box](https://github.com/SagerNet/sing-box/security) or
   [Hysteria](https://github.com/apernet/hysteria/security) themselves (ProxyDock bundles them);
-- problems in Slint or other dependencies, unless the way ProxyDock uses them causes the problem.
+- problems in GPUI or other dependencies, unless the way ProxyDock uses them causes the problem.
 
 Things that work as designed are not vulnerabilities, for example: a SOCKS4 card has no password (use it only on
 this PC), a card listening on all addresses can be reached by other devices, and the Direct line shows your real IP

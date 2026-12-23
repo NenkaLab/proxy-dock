@@ -105,7 +105,7 @@ problems: [SECURITY.md](SECURITY.md); accessibility: [ACCESSIBILITY.md](ACCESSIB
 
 ## License
 
-[GPL-3.0](LICENSE). Bundled components (sing-box GPL-3.0, Hysteria MIT, Slint GPL-3.0, Rust crates, fonts OFL-1.1, ...)
+[GPL-3.0](LICENSE). Bundled components (sing-box GPL-3.0, Hysteria MIT, GPUI Apache-2.0, Rust crates, fonts OFL-1.1, ...)
 and their licenses are listed in [`licenses/`](licenses/).
 
 Copyright (C) 2026 NenkaLab

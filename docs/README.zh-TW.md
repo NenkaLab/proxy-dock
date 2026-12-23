@@ -96,7 +96,7 @@
 
 ## 授權
 
-[GPL-3.0](../LICENSE)。內建元件 (sing-box GPL-3.0、Hysteria MIT、Slint GPL-3.0、Rust crate、字型 OFL-1.1 等) 與授權
+[GPL-3.0](../LICENSE)。內建元件 (sing-box GPL-3.0、Hysteria MIT、GPUI Apache-2.0、Rust crate、字型 OFL-1.1 等) 與授權
 見 [`licenses/`](../licenses/)。
 
 Copyright (C) 2026 NenkaLab

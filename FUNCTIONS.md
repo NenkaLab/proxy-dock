@@ -1,6 +1,6 @@
 # ProxyDock 기능 정리
 
-ProxyDock 3(Rust + Slint) 기준입니다. 프록시 엔진은 [sing-box](https://github.com/SagerNet/sing-box)이고, 외부에 연
+ProxyDock 3(Rust + GPUI) 기준입니다. 프록시 엔진은 [sing-box](https://github.com/SagerNet/sing-box)이고, 외부에 연
 Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리스에 들어 있습니다.
 
 이 문서는 세 부분과 부록으로 나뉩니다.
@@ -441,7 +441,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **배포 파일**: Windows 설치기(사용자 설치, 관리자 불필요)와 zip, macOS dmg와 zip(Apple Silicon), Linux
   AppImage와 tar.gz(x64), 회선 직결 VM 이미지(x64, arm64), SHA256SUMS.
 - **빌드 도구**: `tools/build_rust.py`(앱·패키지), `tools/build_bypass_image.py`(VM 이미지, Docker),
-  `tools/fetch_singbox.py`(엔진), `tools/clean_target.py`(`native/target`의 증분 캐시와 옛 빌드 정리). 엔진 테스트는
+  `tools/fetch_singbox.py`(엔진), `tools/clean_target.py`(`native/target`·`native/ui/target`의 증분 캐시와 옛 빌드 정리). 엔진 테스트는
   `PROXYDOCK_TEST_SINGBOX=<sing-box 경로>`로 다른 sing-box(예: 1.15 알파)로 돌릴 수 있음. 자세한 내용은
   [docs/Build.md](docs/Build.md)와 [TESTING.md](TESTING.md)
 
@@ -802,7 +802,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
   - 컨트롤러: 20초마다 감지(알림이 오면 1초 뒤, 3초에 한 번까지), 바뀌면 `run_routines`, 시간 조건이 있으면 매 분
     (`routines_clock`), 저장(`routines_save` {routines} 또는 옛 {text}) 즉시 재평가. settings에 `routines`·`routines_active`·
     `routines_problems`·`routine_targets`(카드·수동 선택 그룹)·`network_links`·`network_gateway`.
-  - 창: 조건은 평탄화한 행(그룹 머리/조건/그룹 끝, path "2.0")으로 그림(Slint는 재귀 컴포넌트가 안 됨).
+  - 창: 조건은 평탄화한 행(그룹 머리/조건/그룹 끝, path "2.0")으로 그림.
 - **설정 통째 가져오기**: `core/src/fullimport.rs`. Clash YAML(proxies는 clash.rs, proxy-groups → 그룹(select/url-test/
   fallback), rule-providers → rule_list, rules → Router 하나(인접한 같은 대상·같은 종류 규칙은 합침), MATCH → 기본, mixed-port
   → 멈춘 Mixed 카드), sing-box JSON(서버는 Clash 형식으로 바꿔 같은 파서, selector/urltest, route.rules/rule_set/final).

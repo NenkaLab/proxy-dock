@@ -4,13 +4,17 @@
 
 ## 자동 테스트
 
-모두 `native/` 폴더에서 실행합니다. GitHub Actions의 CI(`.github/workflows/ci.yml`)는 main push·PR마다 먼저 Linux에서 포맷·clippy를 한 번 돌리고(lint), 통과하면 Windows·Linux·macOS에서 테스트(test, Windows·macOS는 그 OS의 clippy 포함)와 릴리스 빌드(release-build, `proxydock`, `proxydock-ui` 아티팩트)를 따로 동시에 돌립니다. `proxydock-ui`는 테스트용 빌드를 하지 않으므로(`test = false`, 생성된 UI 코드 빌드가 가장 느림) 순수 계산과 그 테스트는 라이브러리의 `app/src/ui_math.rs`에 둡니다. 릴리스(`release.yml`)는 세 OS의 설치본(Windows 설치기·zip, Linux AppImage·tar.gz, macOS dmg·zip)을 만들며, Linux·macOS는 실제 기기에서 아직 확인하지 않아 실패해도 Windows만으로 릴리스됩니다.
+모두 `native/` 폴더에서 실행합니다. GitHub Actions의 CI(`.github/workflows/ci.yml`)는 main push·PR마다 먼저 Linux에서 포맷·clippy를 한 번 돌리고(lint), 통과하면 Windows·Linux·macOS에서 테스트(test, Windows·macOS는 그 OS의 clippy 포함)와 릴리스 빌드(release-build, `proxydock`, `proxydock-ui` 아티팩트)를 따로 동시에 돌립니다. 창(`native/ui`)은 따로 된 workspace라 테스트도 따로 돌리고(test-window), Linux·macOS에서는 릴리스 빌드의 창을 띄워 사진을 남깁니다(`window-<OS>` 아티팩트). 릴리스(`release.yml`)는 세 OS의 설치본(Windows 설치기·zip, Linux AppImage·tar.gz, macOS dmg·zip)을 만들며, Linux·macOS는 실제 기기에서 아직 확인하지 않아 실패해도 Windows만으로 릴리스됩니다.
 
 ```powershell
 python ..\tools\fetch_singbox.py      # sing-box·Hysteria 엔진 (처음 한 번, bin\windows-amd64)
 cargo fmt --check                    # 코드 형식
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace               # 코어·IPC·엔진·매니저·앱 테스트 (엔진 테스트는 실제 sing-box를 띄움)
+cd ui                                # 창: --workspace 없이 같은 것
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
 ```
 
 - 테스트는 실제 설정·레지스트리를 건드리지 않습니다(임시 폴더, `HKCU\Software\ProxyDockTest`).

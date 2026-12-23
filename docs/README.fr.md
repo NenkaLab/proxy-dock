@@ -109,7 +109,7 @@ Plus de détails dans [CONTRIBUTING.md](../CONTRIBUTING.md) ; problèmes de séc
 
 ## Licence
 
-[GPL-3.0](../LICENSE). Les composants inclus (sing-box GPL-3.0, Hysteria MIT, Slint GPL-3.0, crates Rust, polices OFL-1.1, ...)
+[GPL-3.0](../LICENSE). Les composants inclus (sing-box GPL-3.0, Hysteria MIT, GPUI Apache-2.0, crates Rust, polices OFL-1.1, ...)
 et leurs licences sont dans [`licenses/`](../licenses/).
 
 Copyright (C) 2026 NenkaLab

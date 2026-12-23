@@ -102,7 +102,7 @@
 
 ## ライセンス
 
-[GPL-3.0](../LICENSE)。同梱のコンポーネント (sing-box GPL-3.0、Hysteria MIT、Slint GPL-3.0、Rust クレート、フォント OFL-1.1 など) と
+[GPL-3.0](../LICENSE)。同梱のコンポーネント (sing-box GPL-3.0、Hysteria MIT、GPUI Apache-2.0、Rust クレート、フォント OFL-1.1 など) と
 ライセンスは [`licenses/`](../licenses/) にあります。
 
 Copyright (C) 2026 NenkaLab

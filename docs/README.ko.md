@@ -100,7 +100,7 @@
 
 ## 라이선스
 
-[GPL-3.0](../LICENSE). 포함된 구성 요소(sing-box GPL-3.0, Hysteria MIT, Slint GPL-3.0, Rust 크레이트, 글꼴 OFL-1.1 등)와
+[GPL-3.0](../LICENSE). 포함된 구성 요소(sing-box GPL-3.0, Hysteria MIT, GPUI Apache-2.0, Rust 크레이트, 글꼴 OFL-1.1 등)와
 라이선스는 [`licenses/`](../licenses/)에 있습니다.
 
 Copyright (C) 2026 NenkaLab
