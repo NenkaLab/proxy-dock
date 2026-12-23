@@ -9,6 +9,7 @@ use gpui::{
     StrokeOptions, Styled, Window, canvas, div, fill, point, prelude::*, px, size,
 };
 
+use super::curve;
 use crate::{progress_geom as geom, theme::Theme};
 
 const THICK: f32 = 4.0;
@@ -87,12 +88,8 @@ impl RenderOnce for LinearProgress {
                         ..Default::default()
                     }));
                     let middle = bounds.center().y;
-                    for (i, (x, y)) in
-                        geom::wave(p.0, p.1, THICK, shown.height, wavelength, phase).into_iter().enumerate()
-                    {
-                        let at = point(bounds.left() + px(x), middle + px(y));
-                        if i == 0 { path.move_to(at) } else { path.line_to(at) }
-                    }
+                    let wave = geom::wave(p.0, p.1, THICK, shown.height, wavelength, phase);
+                    curve::line(&mut path, point(bounds.left(), middle), &wave, false);
                     if let Ok(path) = path.build() {
                         window.paint_path(path, active);
                     }

@@ -200,7 +200,7 @@ fn layer(state: Entity<Press>, color: Hsla, corners: Corners, unbound: bool) -> 
                     let Some((r, o)) = geom::frame(ms(wave.pressed), wave.released.map(ms)) else { return false };
                     let radius = r * geom::cover_radius(w, h, wave.origin.0, wave.origin.1);
                     let poly = if unbound {
-                        geom::circle(wave.origin, radius, 48)
+                        geom::circle(wave.origin, radius, crate::curve::sides(radius))
                     } else {
                         geom::wave_polygon(w, h, corners, wave.origin, radius)
                     };

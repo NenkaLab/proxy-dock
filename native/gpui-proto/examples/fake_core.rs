@@ -37,6 +37,8 @@ fn main() {
     };
     let mut cmd = std::process::Command::new(&exe);
     cmd.env("PROXYDOCK_IPC", format!("{port} {token}"));
+    // (a settings folder of its own: the window keeps its place there, not in the real app's)
+    cmd.env("PROXYDOCK_HOME", std::env::temp_dir().join("proxydock-gpui-fake"));
     if !window {
         cmd.env("PROXYDOCK_PANEL", "1800 1100"); // a click on a tray icon at the bottom right (physical pixels)
     }

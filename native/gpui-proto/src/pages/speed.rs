@@ -18,10 +18,11 @@ use serde_json::json;
 
 use super::{page_title, section};
 use crate::{
+    curve::{across, heights as smooth},
     layout::{card_width, columns},
     theme::{ColorRoles, Theme, shape, typescale},
     ui::{
-        Button, ButtonGroup, ButtonSize, ButtonStyle, Card, CardStyle, Icon, Select, StyledExt, TextField,
+        Button, ButtonGroup, ButtonSize, ButtonStyle, Card, CardStyle, Icon, Select, StyledExt, TextField, curve,
         dialog::Dialog,
         menu::{ContextMenu, MenuEntry},
         motion,
@@ -129,7 +130,7 @@ impl SpeedPage {
         for (i, pts) in [&self.test.down, &self.test.up].into_iter().enumerate() {
             let top = speed::top(pts.iter().map(|p| p.mbps).fold(0.0, f64::max));
             let norm = speed::line(pts, 1.0, 1.0, top);
-            self.lines[i].aim(speed::resample(&norm, PLACES), now);
+            self.lines[i].aim(smooth(&norm, PLACES), now);
         }
     }
 
@@ -606,26 +607,16 @@ impl SpeedPage {
                                 if heights.len() < 2 {
                                     return;
                                 }
-                                let at = |k: usize| {
-                                    let x = b.origin.x + b.size.width * (k as f32 / (heights.len() - 1) as f32);
-                                    point(x, b.origin.y + b.size.height * heights[k])
-                                };
+                                let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+                                let pts = across(&heights, w, h);
                                 // the area under it, then the line
                                 let mut area = PathBuilder::fill();
-                                area.move_to(point(b.origin.x, b.origin.y + b.size.height));
-                                for k in 0..heights.len() {
-                                    area.line_to(at(k));
-                                }
-                                area.line_to(point(b.origin.x + b.size.width, b.origin.y + b.size.height));
-                                area.close();
+                                curve::area(&mut area, b.origin, &pts, h);
                                 if let Ok(p) = area.build() {
                                     window.paint_path(p, color.opacity(0.12));
                                 }
                                 let mut line = PathBuilder::stroke(px(2.));
-                                line.move_to(at(0));
-                                for k in 1..heights.len() {
-                                    line.line_to(at(k));
-                                }
+                                curve::line(&mut line, b.origin, &pts, false);
                                 if let Ok(p) = line.build() {
                                     window.paint_path(p, color);
                                 }

@@ -22,6 +22,7 @@ use self::{
     state::{History, PanelState, axis_rate, rate},
 };
 use crate::{
+    curve::chart_points,
     lock::{
         form::{Cancelled, LockForm, Send},
         gate,
@@ -33,7 +34,7 @@ use crate::{
         space, typescale,
     },
     ui::{
-        Button, ButtonGroup, ButtonSize, ButtonStyle, Icon, IconButton, ListItem, StyledExt, Switch,
+        Button, ButtonGroup, ButtonSize, ButtonStyle, Icon, IconButton, ListItem, StyledExt, Switch, curve,
         icon_button::IconButtonStyle, motion,
     },
 };
@@ -465,26 +466,17 @@ fn chart(down: Vec<f32>, up: Vec<f32>, down_color: Hsla, up_color: Hsla) -> gpui
         |_, _, _| {},
         move |b: Bounds<gpui::Pixels>, _, window, _| {
             let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
-            let pts = |vals: &[f32]| -> Vec<gpui::Point<gpui::Pixels>> {
-                let step = w / (vals.len().max(2) - 1) as f32;
-                vals.iter()
-                    .enumerate()
-                    .map(|(i, v)| point(b.origin.x + px(i as f32 * step), b.origin.y + px(h - h * v)))
-                    .collect()
-            };
+            let pts = |vals: &[f32]| chart_points(&vals.iter().map(|v| 1.0 - v).collect::<Vec<_>>(), w, h);
             let d = pts(&down);
             if d.len() >= 2 {
                 let mut area = PathBuilder::fill();
-                let mut poly = d.clone();
-                poly.push(point(b.origin.x + px(w), b.origin.y + px(h)));
-                poly.push(point(b.origin.x, b.origin.y + px(h)));
-                area.add_polygon(&poly, true);
+                curve::area(&mut area, b.origin, &d, h);
                 if let Ok(p) = area.build() {
                     window.paint_path(p, down_color.opacity(0.18));
                 }
                 for (line, color, width) in [(d, down_color, 2.0), (pts(&up), up_color, 1.5)] {
                     let mut s = PathBuilder::stroke(px(width));
-                    s.add_polygon(&line, false);
+                    curve::line(&mut s, b.origin, &line, false);
                     if let Ok(p) = s.build() {
                         window.paint_path(p, color);
                     }

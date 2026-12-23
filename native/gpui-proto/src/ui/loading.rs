@@ -4,10 +4,10 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, IntoElement, PathBuilder, Pixels, RenderOnce, Role, SharedString, Styled, Window, canvas, div, point,
-    prelude::*, px,
+    App, IntoElement, PathBuilder, Pixels, RenderOnce, Role, SharedString, Styled, Window, canvas, div, prelude::*, px,
 };
 
+use super::curve;
 use crate::{progress_geom as geom, theme::Theme};
 
 #[derive(IntoElement)]
@@ -53,12 +53,10 @@ impl RenderOnce for LoadingIndicator {
                 }
                 let r = f32::from(bounds.size.width) / 2.0 * 38.0 / 48.0;
                 let middle = bounds.center();
-                let points: Vec<_> = geom::loading(if still { 0.0 } else { ms })
-                    .into_iter()
-                    .map(|(x, y)| point(middle.x + px(x * r), middle.y + px(y * r)))
-                    .collect();
+                let points: Vec<_> =
+                    geom::loading(if still { 0.0 } else { ms }).into_iter().map(|(x, y)| (x * r, y * r)).collect();
                 let mut path = PathBuilder::fill();
-                path.add_polygon(&points, true);
+                curve::line(&mut path, middle, &points, true);
                 if let Ok(path) = path.build() {
                     window.paint_path(path, color);
                 }

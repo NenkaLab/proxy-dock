@@ -7,6 +7,7 @@
 mod app_view;
 mod assets;
 mod canvas;
+mod curve;
 mod form;
 mod layout;
 mod lock;
@@ -17,6 +18,7 @@ mod ripple_geom;
 mod text_edit;
 mod theme;
 mod ui;
+mod win;
 mod work;
 
 use gpui::{
@@ -50,7 +52,10 @@ fn main() {
         }
 
         // PROXYDOCK_PROTO_SIZE=WxH opens at that size (to try the size classes)
-        let (w, h) = std::env::var("PROXYDOCK_PROTO_SIZE")
+        let asked = std::env::var("PROXYDOCK_PROTO_SIZE");
+        // (then where it was last time does not count)
+        let place = asked.is_err();
+        let (w, h) = asked
             .ok()
             .and_then(|s| s.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))))
             .unwrap_or((1100.0, 760.0));
@@ -65,7 +70,15 @@ fn main() {
             window_min_size: Some(size(px(360.), px(480.))),
             ..Default::default()
         };
-        cx.open_window(options, |window, cx| cx.new(|cx| app_view::AppView::new(window, cx))).detach_and_log_err(cx);
+        cx.open_window(options, move |window, cx| {
+            win::WindowLook::init(window, place, cx);
+            window.on_window_should_close(cx, |_, cx| {
+                win::WindowLook::moved(true, cx);
+                true
+            });
+            cx.new(|cx| app_view::AppView::new(window, cx))
+        })
+        .detach_and_log_err(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.activate(true);
     });

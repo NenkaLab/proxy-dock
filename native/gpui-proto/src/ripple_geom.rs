@@ -4,6 +4,8 @@
 
 use std::f32::consts::TAU;
 
+use crate::curve::sides;
+
 /// (x, y) in the control's own coordinates
 pub type Pt = (f32, f32);
 
@@ -151,8 +153,9 @@ fn intersect(p: Pt, q: Pt, a: Pt, b: Pt) -> Pt {
 
 /// The polygon to fill for one wave.
 pub fn wave_polygon(w: f32, h: f32, corners: Corners, origin: Pt, radius: f32) -> Vec<Pt> {
-    let circle = circle(origin, radius, 48);
-    clip_convex(&circle, &rounded_rect(w, h, corners, 8))
+    let circle = circle(origin, radius, sides(radius));
+    let most = corners.0.max(corners.1).max(corners.2).max(corners.3).min(w.min(h) / 2.0);
+    clip_convex(&circle, &rounded_rect(w, h, corners, sides(most) / 4 + 2))
 }
 
 #[cfg(test)]

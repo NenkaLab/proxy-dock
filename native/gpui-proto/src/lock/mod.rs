@@ -3,7 +3,7 @@
 //! screen and the confirmation of a change (`gate`); and setting it up and changing it (`manage`, pure, and
 //! `settings`). The core decides; the window only asks and shows.
 
-mod device;
+pub mod device;
 pub mod form;
 pub mod gate;
 pub mod manage;

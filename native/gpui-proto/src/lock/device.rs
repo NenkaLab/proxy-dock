@@ -66,7 +66,7 @@ pub fn ask(kind: &str, state: &LockState, window: &Window) -> Receiver<Answer> {
 }
 
 /// the window the system's own dialog belongs to (0: none)
-fn owner(window: &Window) -> isize {
+pub fn owner(window: &Window) -> isize {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
         Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(),

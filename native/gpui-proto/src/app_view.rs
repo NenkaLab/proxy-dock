@@ -16,6 +16,7 @@ use crate::{
     },
     theme::{Theme, look, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation},
+    win::WindowLook,
     work::metrics,
 };
 
@@ -50,6 +51,10 @@ pub struct AppView {
     focus_before: Option<Option<FocusHandle>>,
     /// the app lock's layer over the window; while it is locked nothing under it is drawn
     lock: Entity<LockGate>,
+    /// the title bar's opacity popup: shown, or on its way out; and where the keyboard was before it
+    opacity: Option<bool>,
+    opacity_from: Option<FocusHandle>,
+    opacity_focus: FocusHandle,
     /// the core has not said hello yet (whether it is locked is not known: nothing is drawn)
     awaiting_core: bool,
 }
@@ -65,6 +70,8 @@ impl AppView {
             }
         })
         .detach();
+        cx.observe_window_bounds(window, |_, _, cx| WindowLook::moved(false, cx)).detach();
+        cx.observe_global::<WindowLook>(|_, cx| cx.notify()).detach();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let canvas = cx.new(CanvasPage::new);
@@ -114,6 +121,9 @@ impl AppView {
             dialog_focus: cx.focus_handle(),
             focus_before: None,
             lock,
+            opacity: None,
+            opacity_from: None,
+            opacity_focus: cx.focus_handle(),
             awaiting_core,
         }
     }
@@ -337,6 +347,57 @@ impl AppView {
         )
     }
 
+    fn open_opacity(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.opacity = Some(true);
+        self.opacity_from = window.focused(cx);
+        window.focus(&self.opacity_focus, cx);
+        cx.notify();
+    }
+
+    fn close_opacity(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.opacity != Some(true) {
+            return;
+        }
+        self.opacity = Some(false);
+        window.focus(&self.opacity_from.take().unwrap_or_else(|| self.focus.clone()), cx);
+        self.after_exit(cx, |this| this.opacity = this.opacity.filter(|shown| *shown));
+        cx.notify();
+    }
+
+    /// The opacity's slider under the title bar's buttons; a press anywhere else closes it.
+    fn opacity_popup(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        use crate::pages::settings::window::{opacity_slider, opacity_title};
+        let shown = self.opacity?;
+        let c = *Theme::colors(cx);
+        let popup = div()
+            .id("opacity-popup")
+            .role(Role::Group)
+            .aria_label(proxydock_core::i18n::tr("Opacity"))
+            .occlude()
+            .w(px(280.))
+            .p(px(16.))
+            .pb(px(8.))
+            .rounded(crate::theme::shape::LARGE)
+            .bg(c.surface_container)
+            .shadow(ui::elevation(&c, 2))
+            .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, window, cx| {
+                if matches!(e.keystroke.key.as_str(), "escape" | "enter" | "tab") {
+                    cx.stop_propagation();
+                    this.close_opacity(window, cx);
+                }
+            }))
+            .child(opacity_title(cx))
+            .child(opacity_slider("title-opacity", cx).focus(&self.opacity_focus));
+        let popup = ui::motion::appear(popup, "opacity-popup-in", shown, ui::motion::From::Above(8.));
+        let place = div().absolute().top(px(44.)).right(px(16.)).child(popup);
+        Some(div().absolute().inset_0().child(place).when(shown, |d| {
+            d.occlude().on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _: &gpui::MouseDownEvent, window, cx| this.close_opacity(window, cx)),
+            )
+        }))
+    }
+
     fn items() -> Vec<NavItem> {
         [
             ("홈", "home"),
@@ -409,6 +470,22 @@ impl AppView {
                             .child("ProxyDock · GPUI 시험"),
                     ),
             )
+            .when(WindowLook::available(), |d| {
+                let pinned = WindowLook::get(cx).pinned;
+                d.child(
+                    ui::IconButton::new("opacity", "opacity", proxydock_core::i18n::tr("Opacity"))
+                        .on_click(cx.listener(|this, _, window, cx| this.open_opacity(window, cx))),
+                )
+                .child(
+                    ui::IconButton::new(
+                        "pin",
+                        "push_pin",
+                        proxydock_core::i18n::tr(if pinned { "Stop keeping on top" } else { "Keep on top" }),
+                    )
+                    .selected(pinned)
+                    .on_click(move |_, _, cx| WindowLook::set_pinned(!pinned, cx)),
+                )
+            })
             .when(self.lock.read(cx).can_lock(), |d| {
                 let lock = self.lock.clone();
                 d.child(
@@ -575,6 +652,7 @@ impl Render for AppView {
             .children(question)
             .children(update)
             .child(self.lock.clone())
+            .children(self.opacity_popup(cx))
             .when_some(self.qr_dialog(cx), |d, dialog| {
                 d.child(
                     div()
@@ -687,3 +765,29 @@ const SETTINGS_PAGE: usize = 6;
 
 /// the editor sheet's width on a window wide enough to keep the canvas beside it
 const SHEET_W: f32 = 400.0;
+
+#[cfg(test)]
+mod tests {
+    use gpui::TestAppContext;
+
+    use super::*;
+
+    #[gpui::test]
+    fn the_opacity_popup_takes_the_keyboard_and_gives_it_back(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        cx.run_until_parked();
+        view.update_in(cx, |v, window, cx| v.open_opacity(window, cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("left left");
+        cx.update(|_, cx| assert_eq!(WindowLook::get(cx).opacity, 0.9));
+        cx.simulate_keystrokes("escape");
+        view.update_in(cx, |v, window, _| assert!(v.opacity == Some(false) && v.focus.is_focused(window)));
+        cx.executor().advance_clock(ui::motion::EXIT * 2);
+        cx.run_until_parked();
+        view.read_with(cx, |v, _| assert_eq!(v.opacity, None));
+    }
+}

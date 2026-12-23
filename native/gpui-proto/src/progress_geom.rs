@@ -2,7 +2,10 @@
 //! its wave, how both move, and the shapes the loading indicator turns through. `ui/progress.rs` and
 //! `ui/loading.rs` draw them.
 
-use std::f32::consts::{PI, TAU};
+use std::{
+    f32::consts::{PI, TAU},
+    sync::LazyLock,
+};
 
 /// between the active part and the track
 pub const GAP: f32 = 4.0;
@@ -204,11 +207,11 @@ pub fn pieces(width: f32, thick: f32, active: &[Span]) -> (Vec<Span>, Vec<Span>)
     (on, track)
 }
 
-/// The middle line of a wavy part from `from` to `to`: (x, how far below the bar's middle). The round ends are
+/// Points of the middle line (drawn as a spline: twelve a wavelength are plenty) of a wavy part from `from` to `to`: (x, how far below the bar's middle). The round ends are
 /// inside it. The peaks go left as `phase` (in wavelengths) grows.
 pub fn wave(from: f32, to: f32, thick: f32, height: f32, wavelength: f32, phase: f32) -> Vec<(f32, f32)> {
     let (a, b) = (from + thick / 2.0, (to - thick / 2.0).max(from + thick / 2.0 + 0.01));
-    let n = ((b - a) / 2.0).ceil().max(1.0) as usize;
+    let n = ((b - a) / (wavelength / 12.0)).ceil().max(1.0) as usize;
     (0..=n)
         .map(|i| {
             let x = a + (b - a) * i as f32 / n as f32;
@@ -225,6 +228,8 @@ const TURN_MS: f32 = 4666.0;
 /// nothing is shown of a shorter wait
 pub const LOADING_AFTER_MS: f32 = 200.0;
 const POINTS: usize = 180;
+/// times each corner is evened out where a shape is made of arcs and straight lines
+const EVEN: usize = 12;
 const SHAPES: usize = 7;
 
 /// Shape `i`'s edge at angle `a`: its distance from the middle, at most 1. Drawn after the guide's seven: a soft
@@ -267,6 +272,22 @@ fn edge(i: usize, a: f32) -> f32 {
     }
 }
 
+/// Every shape at `POINTS` angles. The pentagon and the pill are arcs meeting straight lines: there the bend would
+/// jump, so it is spread over a few degrees. Drawn as splines, all of them bend without a jump.
+static EDGES: LazyLock<[[f32; POINTS]; SHAPES]> = LazyLock::new(|| {
+    std::array::from_fn(|i| {
+        let mut r: [f32; POINTS] = std::array::from_fn(|n| edge(i, TAU * n as f32 / POINTS as f32));
+        if matches!(i, 2 | 3) {
+            for _ in 0..EVEN {
+                r = std::array::from_fn(|n| (r[(n + POINTS - 1) % POINTS] + 2.0 * r[n] + r[(n + 1) % POINTS]) / 4.0);
+            }
+            let most = r.iter().copied().fold(0.0, f32::max);
+            r = r.map(|r| r / most);
+        }
+        r
+    })
+});
+
 /// How far a spring (damping 0.6, stiffness 200) has got after `ms`; it goes a little past 1 and back.
 fn spring(ms: f32) -> f32 {
     let (t, z, w) = (ms / 1000.0, 0.6_f32, 200.0_f32.sqrt());
@@ -282,7 +303,8 @@ pub fn loading(ms: f32) -> Vec<(f32, f32)> {
     (0..POINTS)
         .map(|n| {
             let a = TAU * n as f32 / POINTS as f32;
-            let r = edge(i, a) + (edge(i + 1, a) - edge(i, a)) * p;
+            let (from, to) = (EDGES[i % SHAPES][n], EDGES[(i + 1) % SHAPES][n]);
+            let r = from + (to - from) * p;
             (r * (a + turn).cos(), r * (a + turn).sin())
         })
         .collect()
@@ -400,6 +422,27 @@ mod tests {
             for n in 0..720 {
                 assert!((r[n] - r[(n + 1) % 720]).abs() < 0.02, "shape {i} jumps at {n}");
             }
+        }
+    }
+
+    #[test]
+    fn waves_and_shapes_bend_without_a_jump() {
+        use crate::curve::{spline, tests::jumps};
+        for ms in [0.0, 200.0, 1300.0, 1400.0, 1950.0, 2100.0, 2600.0] {
+            let p = loading(ms);
+            let (turn, bend) = jumps(p[0], &spline(&p, true), true);
+            assert!(turn < 0.01 && bend < 0.05, "{ms}: {turn} {bend}");
+        }
+        let w = wave(0.0, 200.0, 4.0, 1.0, WAVELENGTH_UNKNOWN, 0.2);
+        let (turn, bend) = jumps(w[0], &spline(&w, false), false);
+        assert!(turn < 0.001 && bend < 0.001, "{turn} {bend}");
+        // and between two points of a shape it changes little: no corner is left (0.4 where an arc met a side)
+        for i in [2, 3] {
+            let r = &EDGES[i];
+            let second = |n: usize| r[(n + 1) % POINTS] - 2.0 * r[n % POINTS] + r[(n + POINTS - 1) % POINTS];
+            let step = (TAU / POINTS as f32).powi(2);
+            let most = (0..POINTS).map(|n| (second(n + 1) - second(n)).abs() / step).fold(0.0, f32::max);
+            assert!(most < 0.6, "shape {i}: {most}");
         }
     }
 

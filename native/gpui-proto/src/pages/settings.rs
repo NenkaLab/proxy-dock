@@ -4,6 +4,7 @@
 mod actions;
 mod remote;
 mod updates;
+pub mod window;
 
 use std::collections::HashMap;
 
@@ -472,7 +473,11 @@ impl Render for SettingsPage {
             self.lock.update(cx, |l, cx| l.groups(cx))
         } else {
             let sections = self.settings.sections(self.tab);
-            sections.into_iter().map(|s| (s.rows.len(), self.group(s, cx))).collect()
+            let mut groups: Vec<_> = sections.into_iter().map(|s| (s.rows.len(), self.group(s, cx))).collect();
+            if self.tab == Tab::Display {
+                groups.extend(self.window_group(cx).map(|g| (3, g)));
+            }
+            groups
         };
         let two = width >= TWO_COLUMNS && groups.len() > 1;
         // two columns: each group goes on the shorter one

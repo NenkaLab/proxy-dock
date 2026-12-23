@@ -552,27 +552,8 @@ pub fn tip(p: &Point, total: u64) -> [String; 4] {
     ]
 }
 
-/// places across a chart its line is kept at while it moves
+/// places across a chart its line (`curve::heights`) is kept at while it moves
 pub const PLACES: usize = 160;
-
-/// `line` (x and y as fractions of the chart, x rising) as its heights at `k` even places across.
-pub fn resample(line: &[(f32, f32)], k: usize) -> Vec<f32> {
-    if line.is_empty() || k == 0 {
-        return vec![];
-    }
-    (0..k)
-        .map(|i| {
-            let x = i as f32 / (k - 1).max(1) as f32;
-            let j = line.iter().position(|p| p.0 >= x).unwrap_or(line.len() - 1);
-            if j == 0 {
-                return line[0].1;
-            }
-            let (a, b) = (line[j - 1], line[j]);
-            let t = if b.0 > a.0 { ((x - a.0) / (b.0 - a.0)).clamp(0.0, 1.0) } else { 1.0 };
-            a.1 + (b.1 - a.1) * t
-        })
-        .collect()
-}
 
 /// A chart's line moving to its new shape (a new point, a new top) over ~250 ms, as the Slint window's.
 #[derive(Clone, Debug, Default)]
@@ -677,8 +658,6 @@ mod tests {
 
     #[test]
     fn a_line_moves_to_its_new_shape_and_settles() {
-        assert_eq!(resample(&[(0.0, 1.0), (1.0, 0.0)], 3), vec![1.0, 0.5, 0.0]);
-        assert_eq!(resample(&[(0.0, 0.2), (0.5, 0.4), (1.0, 0.4)], 5), vec![0.2, 0.3, 0.4, 0.4, 0.4]);
         let t0 = Instant::now();
         let mut m = Morph::default();
         m.aim(vec![1.0, 1.0], t0);

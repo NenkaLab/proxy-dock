@@ -8,3 +8,4 @@ pub mod probe;
 pub mod settings;
 pub mod speed;
 pub mod updates;
+pub mod window_state;
