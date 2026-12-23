@@ -29,8 +29,6 @@ pub mod log;
 pub mod manager;
 pub mod net;
 pub mod netinfo;
-/// a program file's icon and a shortcut's target (the program pickers)
-pub mod progicon;
 pub mod netwatch;
 pub mod pac;
 pub mod paths;
@@ -39,6 +37,8 @@ pub mod platform;
 pub mod presence;
 pub mod probe;
 pub mod profiles;
+/// a program file's icon and a shortcut's target (the program pickers)
+pub mod progicon;
 pub mod py;
 pub mod routines;
 pub mod ruletest;

@@ -14,127 +14,12 @@
 //!       window can be made).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use proxydock::update_window::{self, Shown, Updates};
 use proxydock_core::i18n::tr;
 use proxydock_core::{handoff, selfupdate};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-
-slint::slint! {
-    #[edition = "1.19"]
-    // the update's window: what it is doing and how far it is (no std widgets: it looks the same in any style)
-    export component UpdateWindow inherits Window {
-        in property <bool> dark;
-        in property <string> heading;
-        in property <string> detail;
-        in property <string> step;
-        in property <float> progress;
-        in property <bool> failed;
-        in property <string> window-title: "ProxyDock";
-        title: window-title;
-        width: 400px;
-        height: 156px;
-        no-frame: false;
-        background: dark ? rgb(17, 20, 24) : rgb(248, 249, 255);
-        VerticalLayout {
-            padding: 22px;
-            spacing: 10px;
-            Text {
-                text: heading;
-                font-size: 16px;
-                font-weight: 700;
-                color: dark ? rgb(225, 226, 232) : rgb(25, 28, 32);
-                wrap: word-wrap;
-            }
-            Text {
-                text: detail;
-                font-size: 13px;
-                color: dark ? rgb(195, 199, 207) : rgb(67, 71, 78);
-                wrap: word-wrap;
-                visible: detail != "";
-            }
-            Rectangle {
-                height: 6px;
-                border-radius: 3px;
-                background: dark ? rgb(39, 42, 47) : rgb(230, 232, 238);
-                Rectangle {
-                    x: 0;
-                    width: parent.width * clamp(progress, 0, 1);
-                    height: parent.height;
-                    border-radius: 3px;
-                    background: failed ? (dark ? rgb(255, 180, 171) : rgb(186, 26, 26)) : (dark ? rgb(158, 202, 255) : rgb(0, 97, 164));
-                    animate width { duration: 300ms; easing: ease-out; }
-                }
-            }
-            Text {
-                text: step;
-                font-size: 12px;
-                color: dark ? rgb(195, 199, 207) : rgb(67, 71, 78);
-                wrap: word-wrap;
-            }
-        }
-    }
-}
-
-/// The window, when there is one: each step of the update shown as it comes (from the updater's thread).
-#[derive(Clone, Default)]
-struct Progress(Option<slint::Weak<UpdateWindow>>);
-
-impl Progress {
-    fn set(&self, f: impl FnOnce(&UpdateWindow) + Send + 'static) {
-        if let Some(w) = &self.0 {
-            let _ = w.upgrade_in_event_loop(move |w| f(&w));
-        }
-    }
-
-    fn step(&self, progress: f32, step: String) {
-        self.set(move |w| {
-            w.set_progress(progress);
-            w.set_step(step.into());
-        });
-    }
-
-    fn heading(&self, heading: String, detail: String) {
-        self.set(move |w| {
-            w.set_heading(heading.into());
-            w.set_detail(detail.into());
-        });
-    }
-
-    fn failed(&self, step: String) {
-        self.set(move |w| {
-            w.set_failed(true);
-            w.set_heading(tr("The update did not go through").into());
-            w.set_step(step.into());
-        });
-    }
-}
-
-/// Windows "app mode" is dark (Settings > Personalization > Colors)
-fn apps_dark() -> bool {
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-        let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-        let (key, name) =
-            (wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), wide("AppsUseLightTheme"));
-        let (mut value, mut size) = (1u32, 4u32);
-        let rc = unsafe {
-            RegGetValueW(
-                HKEY_CURRENT_USER,
-                key.as_ptr(),
-                name.as_ptr(),
-                RRF_RT_REG_DWORD,
-                std::ptr::null_mut(),
-                &mut value as *mut u32 as *mut _,
-                &mut size,
-            )
-        };
-        rc == 0 && value == 0
-    }
-    #[cfg(not(windows))]
-    false
-}
 
 /// Run the restart with its window (the update's steps on a thread, the window on this one); without a window
 /// when none can be made.
@@ -145,30 +30,20 @@ fn restart_with_window(args: Vec<String>, app_args: Vec<String>) -> i32 {
     {
         proxydock_core::i18n::apply(&serde_json::Value::Object(l.global));
     }
-    let window = (|| {
-        // (the CPU renderer: a small window, no GPU to set up)
-        slint::BackendSelector::new().backend_name("winit".into()).renderer_name("software".into()).select().ok()?;
-        UpdateWindow::new().ok()
-    })();
-    let Some(window) = window else { return restart_app(&args, app_args, &Progress::default()) };
-    window.set_dark(apps_dark());
-    window.set_window_title(tr("ProxyDock update").into());
-    window.set_heading(tr("Updating ProxyDock…").into());
-    window.set_progress(0.15);
-    let _ = window.show();
-    let progress = Progress(Some(window.as_weak()));
-    let work = std::thread::spawn(move || {
-        let code = restart_app(&args, app_args, &progress);
+    let (a, b) = (args.clone(), app_args.clone());
+    let done = update_window::run(&tr("ProxyDock update"), &tr("Updating ProxyDock…"), 0.15, move |ui| {
+        let code = restart_app(&a, b, &ui);
         // (the last step stays a moment: done, or put back)
-        std::thread::sleep(Duration::from_millis(if code == 0 { 1500 } else { 3000 }));
-        let _ = slint::invoke_from_event_loop(|| {
-            let _ = slint::quit_event_loop();
-        });
+        if cfg!(windows) {
+            std::thread::sleep(Duration::from_millis(if code == 0 { 1500 } else { 3000 }));
+        }
         code
     });
-    // (closing the window does not stop the update: its thread is waited for)
-    let _ = slint::run_event_loop();
-    work.join().unwrap_or(1)
+    match done {
+        Shown::Done(code) => code,
+        Shown::Panicked => 1,
+        Shown::NoWindow => restart_app(&args, app_args, &Updates::default()),
+    }
 }
 
 fn arg(args: &[String], name: &str) -> Option<String> {
@@ -259,7 +134,7 @@ fn start_app(app: &Path, app_args: &[String], package: Option<&Path>) -> std::io
     cmd.spawn()
 }
 
-fn restart_app(args: &[String], app_args: Vec<String>, ui: &Progress) -> i32 {
+fn restart_app(args: &[String], app_args: Vec<String>, ui: &Updates) -> i32 {
     let path = |name: &str| arg(args, name).map(PathBuf::from);
     let (Some(app), Some(config), Some(record)) = (path("--app"), path("--config"), path("--record")) else {
         return 2;
@@ -327,7 +202,7 @@ fn restart_app(args: &[String], app_args: Vec<String>, ui: &Progress) -> i32 {
         return 0;
     }
     // 4. it did not come up: the old files back, the old version started with the engines
-    ui.failed(tr("Putting the previous version back…"));
+    ui.failed(tr("The update did not go through"), tr("Putting the previous version back…"));
     let undone = if args.iter().any(|a| a == "--admin") {
         #[cfg(windows)]
         {

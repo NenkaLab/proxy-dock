@@ -16,3 +16,4 @@ pub mod ipc;
 // (in the core now, shared with the GPUI window)
 pub use proxydock_core::progicon;
 pub mod ui_math;
+pub mod update_window;
