@@ -7,6 +7,7 @@
 mod a11y;
 mod groups;
 mod notes;
+mod rules;
 mod toolbar;
 
 use std::{
@@ -143,8 +144,11 @@ pub struct CanvasPage {
     /// still has to be brought into view, and whether the canvas takes the keyboard when next drawn
     way: Option<Lit>,
     ways: u32,
-    bring: bool,
+    bring: u8,
     take_focus: bool,
+    /// the core's cards (id, name), and the rule tester while it is open
+    cards: Vec<(String, String)>,
+    rules: Option<rules::Rules>,
     fitted: bool,
     // measuring
     render_ms: f32,
@@ -195,8 +199,10 @@ impl CanvasPage {
             progress: String::new(),
             way: None,
             ways: 0,
-            bring: false,
+            bring: 0,
             take_focus: false,
+            cards: Vec::new(),
+            rules: None,
             fitted: false,
             render_ms: 0.0,
             paint_ms: 0.0,
@@ -287,17 +293,10 @@ impl CanvasPage {
     /// Lights the way a connection took (the numbers of its links, ev "route") for a while. False: it is not on
     /// the board.
     pub fn show_way(&mut self, wires: impl IntoIterator<Item = usize>, cx: &mut Context<Self>) -> bool {
-        if self.source != Source::Mine {
-            self.show(Source::Mine);
-        }
-        self.way = Lit::new(wires.into_iter().collect(), &self.board);
-        if self.way.is_none() {
+        if !self.light(wires) {
             return false;
         }
-        self.board.selected.clear();
-        self.board.selected_links.clear();
-        (self.bring, self.take_focus) = (true, true);
-        self.ways += 1;
+        self.take_focus = true;
         let this_one = self.ways;
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(WAY_FOR).await;
@@ -309,6 +308,23 @@ impl CanvasPage {
         })
         .detach();
         cx.notify();
+        true
+    }
+
+    /// Lights a way and brings it into view, until another one or `end_way`. False: it is not on the board.
+    fn light(&mut self, wires: impl IntoIterator<Item = usize>) -> bool {
+        if self.source != Source::Mine {
+            self.show(Source::Mine);
+        }
+        self.ways += 1;
+        self.way = Lit::new(wires.into_iter().collect(), &self.board);
+        if self.way.is_none() {
+            return false;
+        }
+        self.board.selected.clear();
+        self.board.selected_links.clear();
+        // (a frame later: what covers the canvas has its new size by then)
+        self.bring = 2;
         true
     }
 
@@ -324,8 +340,7 @@ impl CanvasPage {
         let Some(way) = &self.way else { return };
         let rects = self.board.nodes.iter().filter(|n| way.nodes().contains(&n.id)).map(Node::rect);
         let Some(r) = rects.reduce(|a, b| a.union(&b)) else { return };
-        let (w, h) = self.size();
-        let (h, s) = ((h - 96.0).max(h / 2.0), self.view.rect_to_screen(&r));
+        let ((w, h), s) = (self.open_part(), self.view.rect_to_screen(&r));
         let seen = s.x >= 0.0 && s.y >= 0.0 && s.x + s.w <= w && s.y + s.h <= h;
         if !seen || self.view.zoom < NEAR {
             self.view = View::fit(&r, (w, h), 48.0);
@@ -644,6 +659,14 @@ impl CanvasPage {
                     )
                     .icon("sticky_note")
                     .disabled(!self.on_core()),
+                    MenuEntry::item(tr("Test rules"), {
+                        let page = page.clone();
+                        move |window: &mut Window, cx: &mut App| {
+                            let _ = page.update(cx, |p, cx| p.open_rules(window, cx));
+                        }
+                    })
+                    .icon("alt_route")
+                    .disabled(!self.on_core()),
                     MenuEntry::Separator,
                     MenuEntry::item(
                         tr("Fit"),
@@ -701,7 +724,9 @@ impl CanvasPage {
                 this.core_canvas(&c, cx);
             }
             // (a question the menu opened has the keyboard)
-            if !this.profiles.as_ref().is_some_and(|p| p.read(cx).asking()) {
+            if let Some(site) = this.rules_from_menu(cx) {
+                window.focus(&site, cx);
+            } else if !this.profiles.as_ref().is_some_and(|p| p.read(cx).asking()) {
                 window.focus(&this.focus, cx);
             }
             cx.notify();
@@ -715,7 +740,7 @@ impl CanvasPage {
 
     fn mouse_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
-        if e.button != MouseButton::Middle {
+        if e.button != MouseButton::Middle && !self.testing_rules() {
             self.end_way(cx);
         }
         if e.button == MouseButton::Right {
@@ -1708,8 +1733,9 @@ impl Render for CanvasPage {
                                 p.fitted = true;
                                 p.fit();
                             }
-                            let bring = std::mem::take(&mut p.bring);
-                            if bring {
+                            let bring = p.bring > 0;
+                            p.bring = p.bring.saturating_sub(1);
+                            if bring && p.bring == 0 {
                                 p.bring_way();
                             }
                             first || bring
@@ -1881,8 +1907,8 @@ impl Render for CanvasPage {
                 )
             });
         self.render_ms = t0.elapsed().as_secs_f32() * 1000.0;
-        // (the rename dialog outside the canvas's keys: typing in it does not move blocks)
-        div().relative().size_full().child(el).children(self.rename_dialog(cx))
+        // (the dialog and the tester outside the canvas's keys: typing in them does not move blocks)
+        div().relative().size_full().child(el).children(self.rules_sheet(cx)).children(self.rename_dialog(cx))
     }
 }
 
@@ -1934,7 +1960,7 @@ mod tests {
             p.core_canvas(&json!({"nodes": nodes, "links": [link("a", "b")]}), cx);
             assert!(!p.show_way([4], cx), "not on the board");
             assert!(p.show_way([0], cx));
-            assert!(p.bring && p.way.as_ref().unwrap().nodes().len() == 2);
+            assert!(p.bring > 0 && p.way.as_ref().unwrap().nodes().len() == 2);
             // (said again, as when a card starts: it goes on)
             p.core_canvas(&json!({"nodes": nodes, "links": [link("a", "b")]}), cx);
             assert!(p.way.is_some());

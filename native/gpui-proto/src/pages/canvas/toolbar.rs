@@ -29,11 +29,11 @@ enum Fold {
 }
 
 impl Fold {
-    /// For a canvas `width` wide (the whole toolbar and its FAB are 627, and 358 with the menu).
+    /// For a canvas `width` wide (the whole toolbar and its FAB are 679, and 358 with the menu).
     fn of(width: f32) -> Self {
         match width {
             w if w < 390.0 => Self::Narrow,
-            w if w < 660.0 => Self::Menu,
+            w if w < 712.0 => Self::Menu,
             _ => Self::Whole,
         }
     }
@@ -104,6 +104,12 @@ impl CanvasPage {
                         .selected(self.notes.minimap)
                         .on_click(does(|t, _| t.toggle_minimap())),
                 )
+                .child(
+                    b("c-rules", "alt_route", "Test rules")
+                        .selected(self.testing_rules())
+                        .disabled(!self.on_core())
+                        .on_click(cx.listener(|t, _: &ClickEvent, window, cx| t.toggle_rules(window, cx))),
+                )
                 .child(line())
                 .child(
                     b("c-mine", "description", "My settings")
@@ -165,7 +171,7 @@ impl CanvasPage {
             });
             MenuEntry::item(tr(label), run).icon(icon)
         };
-        let mine = page.clone();
+        let (mine, rules) = (page.clone(), page.clone());
         let read_mine = move |_: &mut Window, cx: &mut gpui::App| {
             let _ = mine.update(cx, |p, cx| {
                 p.show_mine(cx);
@@ -182,6 +188,12 @@ impl CanvasPage {
             MenuEntry::Separator,
             item("Traffic flow", "monitoring", |p| p.traffic = !p.traffic).checked(self.traffic),
             item("Minimap", "minimap", |p| p.toggle_minimap()).checked(self.notes.minimap),
+            MenuEntry::item(tr("Test rules"), move |window: &mut Window, cx: &mut gpui::App| {
+                let _ = rules.update(cx, |p, cx| p.toggle_rules(window, cx));
+            })
+            .icon("alt_route")
+            .checked(self.testing_rules())
+            .disabled(!self.on_core()),
             MenuEntry::Separator,
             MenuEntry::item(tr("My settings"), read_mine).icon("description").checked(self.source == Source::Mine),
             item("Example", "account_tree", |p| p.show(Source::Demo)).checked(self.source == Source::Demo),
@@ -206,7 +218,7 @@ mod tests {
             crate::ui::menu::bind_keys(cx);
         });
         let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::empty(cx));
-        for width in [360., 389., 390., 420., 599., 659., 660., 900.] {
+        for width in [360., 389., 390., 420., 599., 711., 712., 900.] {
             cx.simulate_resize(size(px(width), px(700.)));
             page.update(cx, |_, cx| cx.notify());
             cx.run_until_parked();
