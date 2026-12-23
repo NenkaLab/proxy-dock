@@ -762,7 +762,9 @@ impl Render for ContextMenu {
                 anchored()
                     .attach(row, Anchor::TopRight)
                     .offset(gpui::point(px(PAD), px(-PAD)))
-                    .child(super::motion::unfold(sub, key, !self.closing, window, cx)),
+                    .snap_to_window_with_margin(px(MARGIN))
+                    // (in a box of its own: the unfold's has the shadow's room around it, which is not to be placed)
+                    .child(div().child(super::motion::unfold(sub, key, !self.closing, window, cx))),
             )
             .priority(2)
         });
@@ -946,5 +948,37 @@ mod tests {
         cx.simulate_keystrokes("right down enter");
         assert_eq!(*ran.borrow(), ["second"]);
         assert!(menu.read_with(cx, |m, _| m.closing));
+    }
+    /// A menu whose right side is by the window's: its submenu has room only on its left.
+    struct AtTheRight(gpui::Entity<super::ContextMenu>);
+
+    impl gpui::Render for AtTheRight {
+        fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+            use gpui::{ParentElement, Styled};
+            gpui::div().size_full().flex().justify_end().child(self.0.clone())
+        }
+    }
+
+    #[gpui::test]
+    fn a_submenu_on_the_left_is_by_its_menu_too(cx: &mut gpui::TestAppContext) {
+        use super::{ContextMenu, PAD, Theme, bind_keys};
+        use gpui::AppContext;
+        cx.update(|cx| {
+            let look = crate::theme::ThemeSettings::default();
+            cx.set_global(Theme::build(look, gpui::WindowAppearance::Dark));
+            cx.set_reduce_motion(true);
+            bind_keys(cx);
+        });
+        let (host, cx) = cx.add_window_view(|window, cx| {
+            let items = vec![MenuEntry::item("first", |_, _| {})];
+            AtTheRight(cx.new(|cx| ContextMenu::new(vec![MenuEntry::submenu("more", items)], window, cx)))
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("down right");
+        cx.run_until_parked();
+        let menu = host.read_with(cx, |h, _| h.0.clone());
+        let (row, sub) = menu.read_with(cx, |m, _| (m.row_bounds.borrow()[&0], m.sub_bounds.get().unwrap()));
+        // (beside the menu, which is PAD wider than its row)
+        assert_eq!(sub.right(), row.left() - px(PAD));
     }
 }

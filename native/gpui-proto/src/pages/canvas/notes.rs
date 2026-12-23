@@ -100,11 +100,6 @@ impl CanvasPage {
         .detach();
     }
 
-    /// A new note at world point `w` (the core makes it and sends the board back).
-    pub(super) fn add_note(&mut self, w: P) {
-        self.send(json!({"cmd": "add", "what": "note", "x": w.0, "y": w.1}));
-    }
-
     fn delete_note(&mut self, id: &str) {
         self.notes.list.retain(|n| n.id != id);
         self.notes.fields.remove(id);

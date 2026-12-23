@@ -913,7 +913,7 @@ fn connect_core(
                             p.core_canvas(&v["canvas"], cx);
                             // (what it knew before this window came)
                             if v["ev"] == "hello" {
-                                p.core_snippets(&v["add_menu"]["snippets"]);
+                                p.core_add_menu(&v["add_menu"]);
                                 p.core_latency(&v["latency"]);
                                 p.core_steps(&v);
                             }

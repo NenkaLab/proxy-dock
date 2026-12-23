@@ -5,6 +5,7 @@
 //! as screen points; the board decides what was hit.
 
 mod a11y;
+mod adding;
 mod groups;
 mod notes;
 mod rules;
@@ -152,6 +153,8 @@ pub struct CanvasPage {
     rules: Option<rules::Rules>,
     /// the saved snippets' names
     snippets: Vec<String>,
+    /// what the core offers to add
+    offer: adding::Offer,
     fitted: bool,
     // measuring
     render_ms: f32,
@@ -207,6 +210,7 @@ impl CanvasPage {
             cards: Vec::new(),
             rules: None,
             snippets: Vec::new(),
+            offer: Default::default(),
             fitted: false,
             render_ms: 0.0,
             paint_ms: 0.0,
@@ -509,12 +513,6 @@ impl CanvasPage {
         self.view.zoom_at(factor, (w / 2.0, h / 2.0));
     }
 
-    fn add_block(&mut self) {
-        let (w, h) = self.size();
-        let at = self.view.to_world((w / 2.0 - 120.0 * self.view.zoom, h / 2.0 - 54.0 * self.view.zoom));
-        self.board.add_at(Kind::Outbound, at);
-    }
-
     /// Brings `r` (world) to the middle of the view.
     fn center(&mut self, r: &Rect) {
         let (w, h) = self.size();
@@ -641,36 +639,14 @@ impl CanvasPage {
                 ]
             }
             Hit::Empty | Hit::Group(_) => {
-                let add = |label: &str, icon: &'static str, kind: Kind| {
-                    MenuEntry::item(
-                        tr(label),
-                        act(page.clone(), move |p| {
-                            p.board.add_at(kind, w);
-                            true
-                        }),
-                    )
-                    .icon(icon)
-                };
-                let mut entries = vec![
-                    MenuEntry::submenu(
-                        tr("Add a block"),
-                        vec![
-                            add("Inbound", "login", Kind::Inbound),
-                            add("IF (one condition: then / else)", "alt_route", Kind::Router),
-                            add("Outbound", "dns", Kind::Outbound),
-                        ],
-                    )
-                    .icon("add"),
-                    // (the core keeps notes: the user's board only)
-                    MenuEntry::item(
-                        tr("Note"),
-                        act(page.clone(), move |p| {
-                            p.add_note(w);
-                            false
-                        }),
-                    )
-                    .icon("sticky_note")
-                    .disabled(!self.on_core()),
+                let mut entries = self.add_entries(w, cx);
+                if !self.on_core() {
+                    // (an example's few blocks in a menu of their own)
+                    entries = vec![MenuEntry::submenu(tr("Add a block"), entries).icon("add")];
+                }
+                entries.push(MenuEntry::Separator);
+                entries.extend(self.snippet_delete_menu(cx).filter(|_| self.on_core()));
+                entries.extend([
                     MenuEntry::item(tr("Test rules"), {
                         let page = page.clone();
                         move |window: &mut Window, cx: &mut App| {
@@ -707,11 +683,7 @@ impl CanvasPage {
                         .icon("redo")
                         .shortcut("Ctrl+Y")
                         .disabled(!self.can_redo()),
-                ];
-                if self.on_core() {
-                    // (after "Add a block")
-                    entries.splice(1..1, self.snippet_menus(w, cx));
-                }
+                ]);
                 if let Some(p) = self.profiles.as_ref().filter(|_| self.on_core()) {
                     entries.push(MenuEntry::Separator);
                     let list = p.update(cx, |p, cx| p.entries(cx));

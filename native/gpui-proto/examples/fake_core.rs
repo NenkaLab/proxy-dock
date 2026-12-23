@@ -179,6 +179,16 @@ fn log_entry(i: usize, cards: &[(String, String)]) -> Value {
     json!({"time": time, "level": level, "message": message, "name": name, "id": id})
 }
 
+/// What can be added to the canvas (controller.rs `add_menu_json`)
+fn add_menu() -> Value {
+    use proxydock_core::{config, edit, graph};
+    let of = |types: &[&str], name: fn(&str) -> String| types.iter().map(|t| json!([t, name(t)])).collect::<Vec<_>>();
+    json!({"inbounds": of(&config::INBOUND_TYPES, edit::inbound_label),
+        "outbounds": of(&config::OUTBOUND_TYPES, graph::outbound_label),
+        "templates": edit::templates().into_iter().map(|(n, d, _, _)| json!([n, d])).collect::<Vec<_>>(),
+        "snippets": []})
+}
+
 /// What the rule tester says (controller.rs `rule_test`), and the links of the way.
 fn rule_test(g: &Graph, v: &Value) -> Value {
     use proxydock_core::{i18n::tr, ruletest};
@@ -682,6 +692,21 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
                 "relay" => {
                     edit::add_relay(g, x, y);
                 }
+                "dns" => {
+                    edit::add_dns(g, x, y);
+                }
+                "wireless" => {
+                    edit::add_wireless(g, x, y);
+                }
+                "template" => {
+                    edit::add_template(g, v["index"].as_u64().unwrap_or(0) as usize);
+                }
+                "link" => match proxydock_core::links::parse(s("text").trim()) {
+                    Ok((fields, name)) => {
+                        edit::add_outbound(g, "", Some(&fields), Some(&name), x, y);
+                    }
+                    Err(_) => return false,
+                },
                 // a canvas note (controller.rs `add_block`)
                 "note" => {
                     let note = json!({"id": proxydock_core::ids::new_id(), "x": x, "y": y, "text": ""});
@@ -1246,7 +1271,7 @@ fn serve_window(
             let mut conn = conn_sites(&glob, false);
             conn["speed"] = speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap())["speed"].take();
             send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c, "cards": list,
-                "conn": conn,
+                "conn": conn, "add_menu": add_menu(),
                 "logs": (0..300).map(|i| log_entry(i, &log_cards(&list))).collect::<Vec<_>>(),
                 "stats": {"": {"up": 3.1e7, "down": 1.4e9, "tcp": 0, "udp": 0}},
                 "history": stat_history(&graph.lock().unwrap()),

@@ -130,10 +130,7 @@ impl CanvasPage {
             tools.child(line()).child(b("c-more", "more_vert", "More options").on_click(cx.listener(
                 |t, e: &ClickEvent, window, cx| {
                     let entries = t.more(cx);
-                    // (above the toolbar, its right side by the button's)
-                    let bottom = t.bounds.map_or(window.viewport_size().height, |b| b.bottom());
-                    let at = point(e.position().x + px(28.), bottom - px(BELOW + HEIGHT + 8.));
-                    t.show_menu(entries, at, Anchor::BottomRight, window, cx);
+                    t.show_above(entries, e, window, cx);
                 },
             )))
         };
@@ -143,12 +140,20 @@ impl CanvasPage {
                     IconButton::new("c-add", "add", tr("Add a block"))
                         .style(IconButtonStyle::Filled)
                         .size(crate::ui::ButtonSize::Medium)
-                        .on_click(does(|t, _| {
-                            t.add_block();
+                        .on_click(cx.listener(|t, e: &ClickEvent, window, cx| {
+                            let entries = t.add_entries(t.add_place(), cx);
+                            t.show_above(entries, e, window, cx);
                         })),
                 ),
             ),
         )
+    }
+
+    /// A menu of a button of the toolbar's: above it, its right side by the button's.
+    fn show_above(&mut self, entries: Vec<MenuEntry>, e: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let bottom = self.bounds.map_or(window.viewport_size().height, |b| b.bottom());
+        let at = point(e.position().x + px(28.), bottom - px(BELOW + HEIGHT + 8.));
+        self.show_menu(entries, at, Anchor::BottomRight, window, cx);
     }
 
     fn nothing_selected(&self) -> bool {
