@@ -7,8 +7,10 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, prelude::*, px,
 };
 
+use proxydock_core::i18n::tr;
+
 use super::{
-    ClickHandler, Icon, StyledExt, Switch,
+    ClickHandler, Icon, LoadingIndicator, StyledExt, Switch,
     focus::{self, Axis, Place, Roving},
     focus_shown, motion,
     ripple::{self, Corners, Ripple, RippleExt},
@@ -62,6 +64,8 @@ pub struct ListItem {
     /// a leading element of its own (a program's icon, a letter avatar) in place of an icon
     leading_element: Option<AnyElement>,
     trailing: Option<AnyElement>,
+    /// something short is waited for: a loading indicator before the trailing element (None: never)
+    waiting: Option<bool>,
     selected: Option<bool>,
     /// the row is a switch: on or not
     toggled: Option<bool>,
@@ -84,6 +88,7 @@ impl ListItem {
             leading: None,
             leading_element: None,
             trailing: None,
+            waiting: None,
             selected: None,
             toggled: None,
             disabled: false,
@@ -107,6 +112,12 @@ impl ListItem {
     }
     pub fn trailing(mut self, el: impl IntoElement) -> Self {
         self.trailing = Some(el.into_any_element());
+        self
+    }
+    /// Whether what the row stands for is being looked up or changed now: a loading indicator grows in before its
+    /// trailing element, and shrinks away after.
+    pub fn waiting(mut self, waiting: bool) -> Self {
+        self.waiting = Some(waiting);
         self
     }
     pub fn wrap(mut self) -> Self {
@@ -226,6 +237,11 @@ impl RenderOnce for ListItem {
                         )
                     }),
             )
+            .when_some(self.waiting, |d, on| {
+                let wait = on.then(|| LoadingIndicator::new(format!("{id}-wait"), tr("Checking…")).size(px(32.)));
+                let slot = div().children(wait);
+                d.child(motion::reveal(slot, SharedString::from(format!("{id}-waiting")), on, px(32.), Some(px(12.))))
+            })
             .when_some(self.trailing, |d, t| d.child(t));
         if let Some(f) = self.on_click {
             let (t, b) = (f32::from(top), f32::from(bottom));

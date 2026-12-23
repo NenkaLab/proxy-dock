@@ -16,7 +16,7 @@ use super::picker::{Picker, Row};
 use crate::{
     theme::{Theme, shape, typescale},
     ui::{
-        Button, ButtonStyle, FilterChip, IconButton, ListItem, StyledExt,
+        Button, ButtonStyle, FilterChip, IconButton, ListItem, LoadingIndicator, StyledExt,
         dialog::Dialog,
         list as segments,
         text_field::{TextChanged, TextField},
@@ -309,6 +309,10 @@ impl Render for PickerDialog {
             )
             .scroll(&scroll),
         );
+        let bottom = bottom.when(self.loading, |d| {
+            let wait = LoadingIndicator::new("pick-loading", tr("Running programs"));
+            d.child(div().flex().justify_center().child(wait))
+        });
         let page = cx.entity().downgrade();
         let act = move |save: bool| {
             let page = page.clone();

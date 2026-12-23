@@ -140,11 +140,12 @@ impl Updates {
         self.news["release"]["asset"].as_str().unwrap_or("").into()
     }
 
-    pub fn progress(done: f64, total: f64) -> (f32, String) {
+    /// How much of it is here (None: not known), and that as text.
+    pub fn progress(done: f64, total: f64) -> (Option<f32>, String) {
         match (done > 0.0, total > 0.0) {
-            (false, _) => (0.0, tr("Starting…")),
-            (true, true) => ((done / total) as f32, format!("{} / {}", mb(done), mb(total))),
-            (true, false) => (0.0, mb(done)),
+            (false, _) => (None, tr("Starting…")),
+            (true, true) => (Some((done / total) as f32), format!("{} / {}", mb(done), mb(total))),
+            (true, false) => (None, mb(done)),
         }
     }
 

@@ -103,11 +103,12 @@ impl SettingsPage {
                 let (part, text) = Updates::progress(*done, *total);
                 Dialog::new("update-getting", tr("Downloading the update"))
                     .child(updates.file())
-                    .child(div().w(px(360.)).max_w_full().child(LinearProgress::new(
-                        "update-progress",
-                        tr("Downloading the update"),
-                        part,
-                    )))
+                    .child(
+                        div()
+                            .w(px(360.))
+                            .max_w_full()
+                            .child(LinearProgress::new("update-progress", tr("Downloading the update"), part).wavy()),
+                    )
                     .child(text)
                     // (a click beside it does not stop it)
                     .action(tr("Cancel"), leave())

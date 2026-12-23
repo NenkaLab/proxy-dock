@@ -43,7 +43,7 @@ impl SettingsPage {
             .icon(what.icon())
             .disabled(!row.enabled)
             .on_click(cx.listener(move |this, _, window, cx| this.run(what, window, cx)));
-        let item = ListItem::new(format!("set-{}", row.key), row.label).wrap().trailing(button);
+        let item = ListItem::new(format!("set-{}", row.key), row.label).wrap().waiting(row.waiting).trailing(button);
         if row.desc.is_empty() { item } else { item.supporting(row.desc) }
     }
 

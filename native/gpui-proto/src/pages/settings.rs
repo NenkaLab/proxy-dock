@@ -199,7 +199,7 @@ impl SettingsPage {
     fn switch(&self, row: Row, cx: &Context<Self>) -> ListItem {
         let on = self.settings.on(&row);
         let page = cx.entity().downgrade();
-        let item = ListItem::new(format!("set-{}", row.key), row.label.clone()).wrap();
+        let item = ListItem::new(format!("set-{}", row.key), row.label.clone()).wrap().waiting(row.waiting);
         let item = if row.desc.is_empty() { item } else { item.supporting(row.desc.clone()) };
         item.switch(on, row.enabled, move |on, _, cx| {
             let on = *on;

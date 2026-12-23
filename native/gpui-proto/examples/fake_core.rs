@@ -830,8 +830,15 @@ fn serve_window(
         // what the settings do at once (controller.rs "firewall", "log_files_delete", "backup_now", "backup",
         // "restore", "restart"): only told here, nothing is written, deleted or restarted
         if cmd == "firewall" {
-            settings["firewall"] = json!(v["on"] == json!(true));
+            // (as the core: not known while it is changed)
+            settings["firewall"] = Value::Null;
             send(json!({"ev": "settings", "settings": settings}));
+            settings["firewall"] = json!(v["on"] == json!(true));
+            let (send, settings) = (send.clone(), settings.clone());
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(3000));
+                send(json!({"ev": "settings", "settings": settings}));
+            });
             continue;
         }
         if cmd == "log_files_delete" {
@@ -899,6 +906,8 @@ fn serve_window(
                     let (send, cancel) = (send.clone(), update_cancel.clone());
                     thread::spawn(move || {
                         let steps = 100u64;
+                        // (connecting: how much there is is not known yet)
+                        thread::sleep(Duration::from_millis(3000));
                         for i in 1..=steps {
                             thread::sleep(Duration::from_millis(100));
                             if cancel.load(Ordering::SeqCst) {

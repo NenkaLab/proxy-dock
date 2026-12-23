@@ -112,6 +112,8 @@ pub struct Row {
     pub desc: String,
     pub kind: Kind,
     pub enabled: bool,
+    /// the core is at it: a loading indicator beside it
+    pub waiting: bool,
 }
 
 pub struct Section {
@@ -261,8 +263,14 @@ impl Settings {
         let errors: Vec<&str> = h["error"].as_str().unwrap_or("").lines().collect();
         let list =
             |k: &str| h[k].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
-        let row =
-            |key, label: &str, desc: &str, kind, enabled| Row { key, label: tr(label), desc: tr(desc), kind, enabled };
+        let row = |key, label: &str, desc: &str, kind, enabled| Row {
+            key,
+            label: tr(label),
+            desc: tr(desc),
+            kind,
+            enabled,
+            waiting: false,
+        };
         let hotkey = |which: &'static str| {
             let keys = h[which].as_str().unwrap_or("").to_string();
             // ("Ctrl+Alt+P: why"; one about no key of these is told at the first)
@@ -349,6 +357,7 @@ impl Settings {
             desc: if desc.is_empty() { String::new() } else { tr(desc) },
             kind,
             enabled: true,
+            waiting: false,
         };
         let section = |title: &str, rows| Section { title: tr(title), rows };
         let list = |k: &str| {
@@ -522,6 +531,7 @@ impl Settings {
                 );
                 found.desc = self.updates.status();
                 found.enabled = !self.updates.busy();
+                found.waiting = self.updates.busy();
                 let updates = vec![
                     row(
                         "check_updates",
@@ -564,6 +574,7 @@ impl Settings {
                     block.enabled = on.is_some();
                     if on.is_none() {
                         block.desc = tr("Checking…");
+                        block.waiting = true;
                     }
                     out.push(section("Windows Firewall", vec![block]));
                 }

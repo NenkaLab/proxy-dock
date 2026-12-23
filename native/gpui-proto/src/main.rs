@@ -12,6 +12,7 @@ mod layout;
 mod lock;
 mod pages;
 mod panel;
+mod progress_geom;
 mod ripple_geom;
 mod text_edit;
 mod theme;
