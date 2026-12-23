@@ -74,7 +74,8 @@ impl RenderOnce for Snackbar {
             .shadow(elevation(&c, 3))
             .text_color(fg)
             .type_style(typescale::BODY_MEDIUM)
-            .child(div().flex_1().py(px(8.)).child(self.text))
+            // (a long one goes on in the next line, the close button stays beside it)
+            .child(div().flex_1().min_w_0().py(px(8.)).debug_selector(|| "snackbar-text".into()).child(self.text))
             .when_some(self.on_close, |d, f| {
                 d.child(
                     div()
@@ -100,5 +101,33 @@ impl RenderOnce for Snackbar {
             self.shown,
             super::motion::From::Below(24.0),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Context, Render, TestAppContext};
+
+    use super::*;
+
+    struct Narrow;
+    impl Render for Narrow {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let text = "Der Weg der Verbindung ist auf der Arbeitsfläche hervorgehoben, und noch etwas mehr Text";
+            div().w(px(360.)).child(Snackbar::new(1, text).on_close("Close", |_, _, _| {}))
+        }
+    }
+
+    #[gpui::test]
+    fn a_long_message_wraps_in_a_narrow_window(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+        });
+        let (_, cx) = cx.add_window_view(|_, _| Narrow);
+        cx.run_until_parked();
+        let text = cx.debug_bounds("snackbar-text").unwrap();
+        assert!(text.right() <= px(360. - 16. - 40.), "{text:?}");
+        assert!(text.size.height > px(50.), "more than one line: {text:?}");
     }
 }

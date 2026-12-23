@@ -9,7 +9,10 @@ mod groups;
 mod notes;
 mod toolbar;
 
-use std::{collections::HashMap, time::Instant};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use gpui::{
     Anchor, App, AppContext, BorderStyle, Bounds, BoxShadow, Context, CursorStyle, DispatchPhase, Entity, FocusHandle,
@@ -27,6 +30,7 @@ use crate::{
         flow::{self, Flow},
         geom::{Bezier, P, Rect, View},
         walk::Way,
+        way::{Lit, wiring},
     },
     curve::Cubic,
     theme::{
@@ -85,6 +89,8 @@ const GRID: f32 = 24.0;
 /// below this zoom the blocks lose their lanes' labels; below FAR they are plain painted boxes
 const NEAR: f32 = 0.5;
 const FAR: f32 = 0.3;
+/// how long a connection's way stays lit
+const WAY_FOR: Duration = Duration::from_secs(12);
 
 /// Which board is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,6 +137,12 @@ pub struct CanvasPage {
     /// how far a round of tests is
     badges: HashMap<String, (String, u8)>,
     progress: String,
+    /// a connection's way shown on the board (counted, so an old one's timer leaves a new one alone), whether it
+    /// still has to be brought into view, and whether the canvas takes the keyboard when next drawn
+    way: Option<Lit>,
+    ways: u32,
+    bring: bool,
+    take_focus: bool,
     fitted: bool,
     // measuring
     render_ms: f32,
@@ -176,6 +188,10 @@ impl CanvasPage {
             pending: None,
             badges: HashMap::new(),
             progress: String::new(),
+            way: None,
+            ways: 0,
+            bring: false,
+            take_focus: false,
             fitted: false,
             render_ms: 0.0,
             paint_ms: 0.0,
@@ -217,8 +233,14 @@ impl CanvasPage {
                 .filter(|l| self.board.selected_links.contains(&l.id))
                 .map(|l| (key_of(&self.board, l.from.0), l.from.1, key_of(&self.board, l.to.0), l.to.1))
                 .collect();
+            let way = self.way.take();
             let (flow, old) = (std::mem::take(&mut self.flow), std::mem::take(&mut self.board));
             self.show(Source::Mine);
+            // (its links' numbers mean nothing on a board wired otherwise)
+            self.way = way.filter(|_| wiring(&old) == wiring(&self.board));
+            if let Some(way) = &mut self.way {
+                way.follow(&self.board);
+            }
             self.flow = flow.moved(&old, &self.board);
             self.fitted = fitted;
             self.board.selected = self.board.nodes.iter().filter(|n| picked.contains(&n.key)).map(|n| n.id).collect();
@@ -254,6 +276,54 @@ impl CanvasPage {
             }
         }
         cx.notify();
+    }
+
+    /// Lights the way a connection took (the numbers of its links, ev "route") for a while. False: it is not on
+    /// the board.
+    pub fn show_way(&mut self, wires: impl IntoIterator<Item = usize>, cx: &mut Context<Self>) -> bool {
+        if self.source != Source::Mine {
+            self.show(Source::Mine);
+        }
+        self.way = Lit::new(wires.into_iter().collect(), &self.board);
+        if self.way.is_none() {
+            return false;
+        }
+        self.board.selected.clear();
+        self.board.selected_links.clear();
+        (self.bring, self.take_focus) = (true, true);
+        self.ways += 1;
+        let this_one = self.ways;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(WAY_FOR).await;
+            let _ = this.update(cx, |p, cx| {
+                if p.ways == this_one {
+                    p.end_way(cx);
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+        true
+    }
+
+    fn end_way(&mut self, cx: &mut Context<Self>) {
+        if let Some(way) = &mut self.way {
+            way.leave();
+            cx.notify();
+        }
+    }
+
+    /// Moves the view so that all of the way shows, over the toolbar, if it does not already.
+    fn bring_way(&mut self) {
+        let Some(way) = &self.way else { return };
+        let rects = self.board.nodes.iter().filter(|n| way.nodes().contains(&n.id)).map(Node::rect);
+        let Some(r) = rects.reduce(|a, b| a.union(&b)) else { return };
+        let (w, h) = self.size();
+        let (h, s) = ((h - 96.0).max(h / 2.0), self.view.rect_to_screen(&r));
+        let seen = s.x >= 0.0 && s.y >= 0.0 && s.x + s.w <= w && s.y + s.h <= h;
+        if !seen || self.view.zoom < NEAR {
+            self.view = View::fit(&r, (w, h), 48.0);
+        }
     }
 
     /// The core's latency / speed badges (ev "latency"); they stay over board changes, by block key.
@@ -379,6 +449,7 @@ impl CanvasPage {
         };
         self.flow = Flow::of(&self.board);
         self.menu = None;
+        self.way = None;
         self.hover = Hit::Empty;
         self.fitted = false;
     }
@@ -620,6 +691,9 @@ impl CanvasPage {
 
     fn mouse_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
+        if e.button != MouseButton::Middle {
+            self.end_way(cx);
+        }
         if e.button == MouseButton::Right {
             self.open_menu(e, window, cx);
             return;
@@ -1113,6 +1187,11 @@ impl CanvasPage {
         let dt = self.flowed.elapsed().as_secs_f32().min(0.1);
         self.flowed = Instant::now();
         let flowing = self.flow.step(dt, self.fins, still) && traffic;
+        let (lighting, over) = self.way.as_mut().map_or((false, false), |w| w.step(dt, still));
+        if over {
+            self.way = None;
+        }
+        let way = self.way.as_ref();
         let mut lens = HashMap::new();
         let mut links = Vec::new();
         let mut fins = Vec::new();
@@ -1133,6 +1212,15 @@ impl CanvasPage {
             } else {
                 (own, (2.0 * z).max(1.0))
             };
+            // (a connection's way is lit, and the other links fade)
+            let (color, width) = match way {
+                Some(w) if w.has(l) => (
+                    crate::ui::motion::blend(color, c.primary, w.amount()),
+                    width + ((4.0 * z).max(2.5) - width).max(0.0) * w.amount(),
+                ),
+                Some(w) => (color.opacity(w.link_rest()), width),
+                None => (color, width),
+            };
             let flow = self.flow.get(l.id).filter(|_| traffic);
             let width = flow.map_or(width, |f| width.max(f.width * z));
             if let Some(f) = flow {
@@ -1140,7 +1228,7 @@ impl CanvasPage {
                 let total = track.len() / z;
                 lens.insert(l.id, total);
                 // coming down in a stronger shade: told apart by the side and by the colour
-                let back = crate::ui::motion::blend(color, c.on_surface, 0.55);
+                let back = crate::ui::motion::blend(color, c.on_surface.opacity(color.a), 0.55);
                 for (way, up) in [(&f.up, true), (&f.down, false)] {
                     if way.out > 0.0 {
                         // (the two ways start half a spacing apart, so they pass between each other)
@@ -1179,7 +1267,8 @@ impl CanvasPage {
                 .map(|(r, n)| {
                     // (far out a block is its fill colour, else its kind's)
                     let k = block_colors(n, c, tints);
-                    (r, if n.fill.is_some() { k.surface } else { k.badge }, self.board.selected.contains(&n.id))
+                    let fill = if n.fill.is_some() { k.surface } else { k.badge };
+                    (r, fill.opacity(self.seen(n.id)), self.board.selected.contains(&n.id))
                 })
                 .collect()
         } else {
@@ -1194,7 +1283,7 @@ impl CanvasPage {
             dots,
             dot_r: (4.0 * z).max(1.5),
             dot_color: c.on_surface,
-            flowing,
+            flowing: flowing || lighting,
             wire,
             wire_color: c.primary,
             boxes,
@@ -1202,6 +1291,11 @@ impl CanvasPage {
             sel_color: c.primary,
             outline: c.outline,
         }
+    }
+
+    /// How much of a block is seen (one off the way that is shown fades).
+    fn seen(&self, id: u32) -> f32 {
+        self.way.as_ref().filter(|w| !w.nodes().contains(&id)).map_or(1.0, Lit::node_rest)
     }
 
     fn node(&self, n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>, speeds: &Speeds) -> gpui::AnyElement {
@@ -1522,6 +1616,9 @@ impl Render for CanvasPage {
         let c = *Theme::colors(cx);
         // (edits made by keys, menus and the toolbar go out here, before drawing what they did)
         self.flush();
+        if std::mem::take(&mut self.take_focus) {
+            window.focus(&self.focus, cx);
+        }
         let tints = self.tints(cx);
         let scene = self.scene(&c, &tints, cx.reduce_motion());
         let (w, h) = self.size();
@@ -1532,7 +1629,13 @@ impl Render for CanvasPage {
                 .nodes
                 .iter()
                 .filter(|n| self.view.rect_to_screen(&n.rect()).inflate(16.0).intersects(&screen))
-                .map(|n| self.node(n, &c, &tints, &speeds).into_any_element())
+                .map(|n| {
+                    let el = self.node(n, &c, &tints, &speeds).into_any_element();
+                    match self.seen(n.id) {
+                        1.0 => el,
+                        seen => div().absolute().inset_0().opacity(seen).child(el).into_any_element(),
+                    }
+                })
                 .collect()
         } else {
             Vec::new()
@@ -1579,7 +1682,11 @@ impl Render for CanvasPage {
                                 p.fitted = true;
                                 p.fit();
                             }
-                            first
+                            let bring = std::mem::take(&mut p.bring);
+                            if bring {
+                                p.bring_way();
+                            }
+                            first || bring
                         });
                         if first {
                             window.request_animation_frame();
@@ -1685,6 +1792,7 @@ impl Render for CanvasPage {
                 if t.board.gesture == Gesture::Idle {
                     t.board.selected.clear();
                     t.board.selected_links.clear();
+                    t.end_way(cx);
                 } else {
                     t.board.cancel();
                 }
@@ -1787,6 +1895,25 @@ mod tests {
             p.core_card(&json!({"id": "a", "state": "error"}), cx);
             assert_eq!(state(p, "a"), Some(Status::Error));
             assert_eq!(p.pending.as_ref().unwrap()["nodes"][0]["state"], "error");
+        });
+    }
+
+    #[gpui::test]
+    fn a_way_stays_only_while_the_board_is_wired_the_same(cx: &mut TestAppContext) {
+        let page = cx.new(CanvasPage::empty);
+        page.update(cx, |p, cx| {
+            let node = |key: &str, kind: u8| json!({"key": key, "kind": kind, "title": key, "ins": 1, "outs": 1});
+            let link = |from: &str, to: &str| json!({"from": from, "out": 0, "to": to, "in": 0});
+            let nodes = json!([node("a", 0), node("b", 1), node("c", 1)]);
+            p.core_canvas(&json!({"nodes": nodes, "links": [link("a", "b")]}), cx);
+            assert!(!p.show_way([4], cx), "not on the board");
+            assert!(p.show_way([0], cx));
+            assert!(p.bring && p.way.as_ref().unwrap().nodes().len() == 2);
+            // (said again, as when a card starts: it goes on)
+            p.core_canvas(&json!({"nodes": nodes, "links": [link("a", "b")]}), cx);
+            assert!(p.way.is_some());
+            p.core_canvas(&json!({"nodes": nodes, "links": [link("a", "c")]}), cx);
+            assert!(p.way.is_none());
         });
     }
 }

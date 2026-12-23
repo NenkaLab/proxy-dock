@@ -32,8 +32,9 @@ pub struct Line {
     pub card: String,
     pub time: String,
     pub level: String,
-    /// "[card] what happened"
-    pub rest: String,
+    /// the card's name, and what happened
+    name: String,
+    pub message: String,
     /// all of it in small letters, for the search
     low: String,
     /// about how wide it is (a CJK letter takes two)
@@ -43,7 +44,19 @@ pub struct Line {
 impl Line {
     /// As it is copied: "[time] LEVEL [card] what happened".
     pub fn text(&self) -> String {
-        format!("[{}] {:<5} {}", self.time, self.level, self.rest)
+        format!("[{}] {:<5} {}", self.time, self.level, self.rest())
+    }
+
+    /// "[card] what happened"
+    pub fn rest(&self) -> String {
+        if self.name.is_empty() { self.message.clone() } else { format!("[{}] {}", self.name, self.message) }
+    }
+
+    /// It tells of a connection through a card ("who -> host:port …", "who UDP session ended …"): the core may know
+    /// the way it took (controller.rs `conn_of_line`).
+    pub fn has_way(&self) -> bool {
+        let udp = || self.message.split_once(" UDP ").is_some_and(|(who, _)| !who.contains(' '));
+        !self.card.is_empty() && (self.message.contains(" -> ") || udp())
     }
 }
 
@@ -100,14 +113,13 @@ impl Logs {
     fn add(&mut self, entries: &[Value]) -> usize {
         for e in entries {
             let s = |k: &str| e[k].as_str().unwrap_or("").to_string();
-            let (name, message) = (s("name"), s("message"));
-            let rest = if name.is_empty() { message } else { format!("[{name}] {message}") };
             let mut line = Line {
                 seq: self.next,
                 card: s("id"),
                 time: s("time"),
                 level: s("level"),
-                rest,
+                name: s("name"),
+                message: s("message"),
                 low: String::new(),
                 wide: 0,
             };
@@ -319,6 +331,9 @@ mod tests {
         l.show_kind(0);
         l.search(" EXAMPLE.com");
         assert_eq!(shown(&l), [1]);
+        // (only a card's connection has a way)
+        let ways: Vec<_> = l.lines.iter().map(Line::has_way).collect();
+        assert_eq!(ways, [false, true, false, true]);
         // a line that comes is asked too; and a card taken away shows all again
         l.apply(&json!({"ev": "log", "entries": [entry("TCP", "a", "nothing"), entry("TCP", "a", "to example.com")]}));
         assert_eq!(shown(&l), [1, 5]);

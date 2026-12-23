@@ -27,6 +27,8 @@ pub struct Group {
     pub standin: Option<u32>,
     pub standin_at: P,
     pub hidden: Vec<(String, f32, f32)>,
+    /// collapsed: the core's numbers of the links inside
+    pub hidden_wires: Vec<usize>,
 }
 
 impl Group {
@@ -40,6 +42,7 @@ impl Group {
             standin: None,
             standin_at: (0.0, 0.0),
             hidden: Vec::new(),
+            hidden_wires: Vec::new(),
         }
     }
 }
@@ -241,7 +244,9 @@ impl Board {
         node.lines = vec![(blocks.to_string(), Tone::Muted)];
         node.fill = color;
         node.fan_out = true;
-        self.links.retain(|l| !(inside(l.from.0) && inside(l.to.0)));
+        let within = |l: &super::board::Link| inside(l.from.0) && inside(l.to.0);
+        let hidden_wires = self.links.iter().filter(|l| within(l)).filter_map(|l| l.wire).collect();
+        self.links.retain(|l| !within(l));
         for l in &mut self.links {
             if let Some(k) = outs.iter().position(|e| *e == l.from) {
                 l.from = (s, k);
@@ -256,6 +261,7 @@ impl Board {
         g.standin = Some(s);
         g.standin_at = (r.x, r.y);
         g.hidden = hidden;
+        g.hidden_wires = hidden_wires;
     }
 }
 

@@ -137,6 +137,9 @@ impl LogsPage {
                 self.logs.select_none();
                 None
             }
+            // the menu, at the line the keys are on
+            "menu" => return self.menu_by_key(window, cx),
+            "f10" if m.shift => return self.menu_by_key(window, cx),
             "up" => Some(Move::Up),
             "down" => Some(Move::Down),
             "home" => Some(Move::Home),
@@ -166,7 +169,7 @@ impl LogsPage {
                 let _ = page.update(cx, f);
             }
         };
-        let entries = vec![
+        let mut entries = vec![
             MenuEntry::item(tr("Copy"), act(|this, cx| this.copy(cx))).icon("content_copy").shortcut("Ctrl+C"),
             MenuEntry::item(
                 tr("Select all"),
@@ -177,6 +180,14 @@ impl LogsPage {
             )
             .shortcut("Ctrl+A"),
         ];
+        // (the core answers with the way, or why there is none: `AppView::core_event` "route")
+        if let (Some(l), Some(core)) = (self.logs.at(i).filter(|l| l.has_way()), self.core.clone()) {
+            let ask = json!({"cmd": "route_of", "id": l.card, "message": l.message});
+            entries.push(MenuEntry::Separator);
+            entries.push(
+                MenuEntry::item(tr("Show its way on the canvas"), move |_, _| core.send(&ask)).icon("account_tree"),
+            );
+        }
         let menu = cx.new(|cx| ContextMenu::new(entries, window, cx));
         let sub = cx.subscribe_in(&menu, window, |this, _, _: &gpui::DismissEvent, window, cx| {
             this.menu = None;
@@ -185,6 +196,17 @@ impl LogsPage {
         });
         self.menu = Some((menu, at, sub));
         cx.notify();
+    }
+
+    fn menu_by_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(i) = self.logs.cursor() else { return };
+        self.scroll.scroll_to_item(i, ScrollStrategy::Nearest);
+        let base = self.scroll.0.borrow().base_handle.clone();
+        let (list, row) = (base.bounds(), row_height(cx));
+        // (under the line; the list may still have to scroll to it: then at its edge)
+        let y = (row * (i + 1) as f32 + base.offset().y).clamp(px(0.), list.size.height);
+        self.open_menu(i, list.origin + point(px(16.), y), window, cx);
+        cx.stop_propagation();
     }
 
     // ---- drawing ----
@@ -270,7 +292,7 @@ impl LogsPage {
                 )
                 .child(div().flex_none().text_color(dim).child(l.time.clone()))
                 .child(div().flex_none().text_color(if on { text } else { tone }).child(format!("{:<5}", l.level)))
-                .child(div().flex_none().text_color(text).child(l.rest.clone())),
+                .child(div().flex_none().text_color(text).child(l.rest())),
         )
     }
 
@@ -465,6 +487,10 @@ mod tests {
         // the right button takes the line under it, and opens the menu
         cx.simulate_mouse_down(at, MouseButton::Right, none);
         assert_eq!(chosen(cx), [195]);
+        page.update(cx, |p, _| assert!(p.menu.take().is_some()));
+        // so does its key
+        cx.update(|window, cx| window.focus(&page.read(cx).focus.clone(), cx));
+        cx.simulate_keystrokes("shift-f10");
         page.read_with(cx, |p, _| assert!(p.menu.is_some()));
     }
 

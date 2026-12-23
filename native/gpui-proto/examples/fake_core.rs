@@ -173,6 +173,22 @@ fn log_entry(i: usize, cards: &[(String, String)]) -> Value {
     json!({"time": time, "level": level, "message": message, "name": name, "id": id})
 }
 
+/// The way of a log line's connection (controller.rs `route_of`): from the card on, one link after another; a failed
+/// one's is not known.
+fn route(c: &Value, id: &str, message: &str) -> Value {
+    let list = c["links"].as_array().cloned().unwrap_or_default();
+    let (mut at, mut links) = (json!(id), Vec::<usize>::new());
+    while !message.contains("reset") {
+        let on: Vec<usize> = (0..list.len()).filter(|i| list[*i]["from"] == at && !links.contains(i)).collect();
+        let Some(i) = on.get(message.len() % on.len().max(1)) else { break };
+        at = list[*i]["to"].clone();
+        links.push(*i);
+    }
+    let gone = "This connection's way is no longer known (only recent connections of running cards are)";
+    let error = if links.is_empty() { proxydock_core::i18n::tr(gone) } else { String::new() };
+    json!({"ev": "route", "links": links, "error": error})
+}
+
 /// the cards (id, name) of the "cards" the window gets
 fn log_cards(cards: &[Value]) -> Vec<(String, String)> {
     let s = |c: &Value, k: &str| c[k].as_str().unwrap_or("").to_string();
@@ -1035,6 +1051,18 @@ fn serve_window(
                 "update": {"status": "", "busy": false, "release": null, "current": "4.0.0", "failure": update_failed.then(
                     || json!({"message": "The new files could not be put in place", "action": "setup"}))},
                 "settings": settings}));
+            // `--way`: a connection's way as if asked for, again and again (to look at it)
+            if args.iter().any(|a| a == "--way") {
+                let (send, way) = (send.clone(), route(&c, list[0]["id"].as_str().unwrap_or(""), ""));
+                thread::spawn(move || {
+                    loop {
+                        thread::sleep(Duration::from_secs(5));
+                        if !send(way.clone()) {
+                            break;
+                        }
+                    }
+                });
+            }
             // a log line or two a second
             {
                 let (send, cards) = (send.clone(), log_cards(&list));
@@ -1167,6 +1195,12 @@ fn serve_window(
             }
             let r = running.lock().unwrap();
             send(json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error)}));
+            continue;
+        }
+        // the way of a log line's connection
+        if cmd == "route_of" {
+            let c = canvas(&graph.lock().unwrap(), &running.lock().unwrap());
+            send(route(&c, v["id"].as_str().unwrap_or(""), v["message"].as_str().unwrap_or("")));
             continue;
         }
         // the connection test (controller.rs `conn_test`, `add_test_site`, "conn_method", "conn_pings")

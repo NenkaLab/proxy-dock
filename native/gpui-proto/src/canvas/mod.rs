@@ -9,6 +9,7 @@ pub mod notes;
 pub mod real;
 pub mod relay;
 pub mod walk;
+pub mod way;
 
 use board::{Board, Kind, Status};
 

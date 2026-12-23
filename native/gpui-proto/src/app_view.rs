@@ -317,6 +317,21 @@ impl AppView {
                 self.speed.update(cx, |p, cx| p.core_card(&v["card"], cx));
                 self.conn_event(v, cx);
             }
+            // the way a log line's connection took: lit on the canvas, which comes forward
+            "route" => {
+                let wires: Vec<_> =
+                    v["links"].as_array().into_iter().flatten().filter_map(|l| Some(l.as_u64()? as usize)).collect();
+                if self.canvas.update(cx, |p, cx| p.show_way(wires, cx)) {
+                    self.page = 3;
+                    self.snack(tr("The connection's way is lit on the canvas"), false, 4.0, cx);
+                } else {
+                    let why = s("error");
+                    let gone =
+                        "This connection's way is no longer known (only recent connections of running cards are)";
+                    self.snack(if why.is_empty() { tr(gone) } else { why }, true, 5.0, cx);
+                }
+                cx.notify();
+            }
             "log" => self.logs.update(cx, |p, cx| p.core_event(v, cx)),
             "conn_sites" | "conn_start" | "conn_result" | "conn_done" => self.conn_event(v, cx),
             "lock" | "lock_confirm" | "lock_error" | "lock_otp" => self.lock_event(v, cx),
