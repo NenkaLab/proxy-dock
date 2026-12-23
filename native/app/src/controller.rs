@@ -235,6 +235,12 @@ impl Handle {
         self.quick.locked().clone()
     }
 
+    /// opens the window on `page` (0: where it starts), or brings the open one to the front and turns it there; also
+    /// with the app locked (the window asks for the lock itself)
+    pub fn open_window(&self, page: u32) {
+        let _ = self.tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.open_window(page))));
+    }
+
     /// close the window only (it keeps its place; the tray and the cards go on)
     pub fn close_window(&self) {
         let _ = self.tx.send(Msg::Work(Box::new(|c: &mut Controller| c.broadcast(&json!({"ev": "close_window"})))));
@@ -2116,6 +2122,14 @@ impl Controller {
                 false
             }
         }
+    }
+
+    fn open_window(&mut self, page: u32) {
+        // (an open window comes to the front and turns to that page)
+        if page != 0 {
+            self.broadcast(&json!({"ev": "go", "page": page}));
+        }
+        (self.hooks.open)(page);
     }
 
     /// where the PC block's guard marker lives (next to the settings)
@@ -4643,14 +4657,7 @@ impl Controller {
             "home_power" => self.home_power(v["on"] == json!(true)),
             "hotkey_set" => self.hotkey_set(v),
             // the status panel's "Open ProxyDock" / "Settings"
-            "open_window" => {
-                let page = v["page"].as_u64().unwrap_or(0) as u32;
-                // (an open window comes to the front and turns to that page)
-                if page != 0 {
-                    self.broadcast(&json!({"ev": "go", "page": page}));
-                }
-                (self.hooks.open)(page);
-            }
+            "open_window" => self.open_window(v["page"].as_u64().unwrap_or(0) as u32),
             // "Restart now" (a new app scale: the window opens again) / the whole app
             "restart" => {
                 let app = v["app"] == json!(true);

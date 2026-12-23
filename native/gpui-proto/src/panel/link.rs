@@ -93,6 +93,13 @@ impl Link {
 pub struct Sender(Arc<Mutex<TcpStream>>);
 
 impl Sender {
+    /// one that nobody listens to
+    #[cfg(test)]
+    pub fn unheard() -> Self {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        Self(Arc::new(Mutex::new(TcpStream::connect(l.local_addr().expect("an address")).expect("a connection"))))
+    }
+
     pub fn send(&self, v: &Value) {
         let mut line = serde_json::to_vec(v).unwrap_or_default();
         line.push(b'\n');

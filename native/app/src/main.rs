@@ -434,8 +434,8 @@ fn wake_first_instance(logs: bool) {
 }
 
 #[cfg(windows)]
-/// The first start: a thread waits for a second start's request and passes it to the tray's thread
-fn listen_for_second_start(main_thread: u32) {
+/// The first start: a thread waits for a second start's request and passes it on
+fn listen_for_second_start() {
     use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, WaitForMultipleObjects};
     let handles: Vec<_> = SHOW_EVENTS
         .iter()
@@ -457,9 +457,10 @@ fn listen_for_second_start(main_thread: u32) {
             }
             // the window, or the log page (page 2)
             let page = if r == 1 { 2 } else { 0 };
-            unsafe {
-                windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(main_thread, WM_SHOW_UI, page, 0)
-            };
+            // (through the core: a window that is open already turns to the page)
+            if let Some(core) = CORE.get() {
+                core.open_window(page);
+            }
         }
     });
 }
@@ -624,7 +625,8 @@ fn menu_entries() -> (Vec<Entry>, Box<dyn Fn(u32)>) {
         ID_OPEN => open_ui(0),
         ID_CLOSE => close_ui(),
         ID_RESTART => restart(false),
-        ID_LOG => open_ui(2),
+        // (through the core: a window that is open already turns to the page)
+        ID_LOG => core.open_window(2),
         ID_STOP_ALL => core.stop_all(),
         ID_QUIT => quit(),
         ID_PC_OFF => core.tray(serde_json::json!({"cmd": "pc_off"})),
@@ -725,7 +727,7 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
         core.warn(&n);
     }
     let _ = CORE.set(core);
-    listen_for_second_start(main_thread);
+    listen_for_second_start();
     listen_for_installer(main_thread);
 
     let _tray = TrayIconBuilder::new()

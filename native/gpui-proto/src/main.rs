@@ -57,7 +57,10 @@ fn main() {
             KeyBinding::new(secondary!("f"), Find, None),
             KeyBinding::new(secondary!("q"), Quit, None),
         ]);
-        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &Quit, cx| {
+            win::WindowLook::moved(true, cx);
+            cx.quit()
+        });
         ui::text_field::bind_keys(cx);
         ui::text_area::bind_keys(cx);
         pages::canvas::bind_keys(cx);

@@ -138,8 +138,13 @@ impl AppView {
         .detach();
         let awaiting_core = core.is_some();
         Self {
-            // PROXYDOCK_PROTO_PAGE=n opens at that page (to try those a narrow window has no place for in its bar)
-            page: std::env::var("PROXYDOCK_PROTO_PAGE").ok().and_then(|n| n.parse().ok()).unwrap_or(0),
+            // PROXYDOCK_PROTO_PAGE=n opens at that page (to try those a narrow window has no place for in its bar);
+            // PROXYDOCK_PAGE is the tray's
+            page: std::env::var("PROXYDOCK_PROTO_PAGE")
+                .ok()
+                .and_then(|n| n.parse().ok())
+                .or_else(|| Some(page_of(std::env::var("PROXYDOCK_PAGE").ok()?.parse().ok()?)))
+                .unwrap_or(0),
             home,
             profiles,
             routines,
@@ -246,6 +251,8 @@ impl AppView {
                     self.editor = Some((e, sub));
                 }
                 (EditorIn::Errors(errors), Some((e, _))) => e.update(cx, |e, cx| e.errors(errors, cx)),
+                // (unsaved changes stay, with the page turned beside or under them)
+                (EditorIn::Leave, Some((e, _))) if !e.read(cx).dirty() => e.update(cx, |e, cx| e.close(window, cx)),
                 (EditorIn::Saved, Some((e, _))) => e.update(cx, |e, cx| e.done(window, cx)),
                 _ => {}
             }
@@ -317,6 +324,12 @@ impl AppView {
                 // (a save may be what went wrong)
                 self.settings.update(cx, |p, _| p.save_refused());
                 self.snack(s("message"), true, 5.0, cx)
+            }
+            // the tray opened this window on a page (it is in front already)
+            "go" => {
+                self.page = page_of(v["page"].as_u64().unwrap_or(0));
+                self.editor_in.push(EditorIn::Leave);
+                cx.notify();
             }
             "restart_needed" => self.snack(s("message"), false, 8.0, cx),
             "warn" => self.snack(s("message"), true, 6.0, cx),
@@ -892,7 +905,11 @@ fn connect_core(
                 break;
             }
         }
-        cx.update(|cx| cx.quit());
+        cx.update(|cx| {
+            // (its place as it is now: closing this way asks nobody)
+            WindowLook::moved(true, cx);
+            cx.quit()
+        });
     })
     .detach();
     Some(sender)
@@ -903,6 +920,8 @@ enum EditorIn {
     Form(crate::form::model::Form),
     Errors(Vec<String>),
     Saved,
+    /// another page was asked for
+    Leave,
 }
 
 /// the network tests' place in the navigation
@@ -913,6 +932,19 @@ const ROUTINES_PAGE: usize = 5;
 const NETWORK_PAGE: usize = 6;
 const LOGS_PAGE: usize = 7;
 const SETTINGS_PAGE: usize = 9;
+
+/// The page the tray means by the number it gives (the Slint window's pages).
+fn page_of(tray: u64) -> usize {
+    match tray {
+        2 => LOGS_PAGE,
+        4 | 7..=9 => SETTINGS_PAGE,
+        5 => STATS_PAGE,
+        6 => NETWORK_PAGE,
+        11 => CONNS_PAGE,
+        12 => ROUTINES_PAGE,
+        _ => 0,
+    }
+}
 
 /// the editor sheet's width on a window wide enough to keep the canvas beside it
 const SHEET_W: f32 = 400.0;
@@ -945,6 +977,41 @@ mod tests {
         cx.executor().advance_clock(ui::motion::EXIT * 2);
         cx.run_until_parked();
         view.read_with(cx, |v, _| assert_eq!(now(v), None));
+    }
+
+    #[gpui::test]
+    fn the_tray_turns_an_open_window_to_its_page(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        for (tray, page) in [(2, LOGS_PAGE), (4, SETTINGS_PAGE), (0, 0)] {
+            view.update(cx, |v, cx| v.core_event(&serde_json::json!({"ev": "go", "page": tray}), cx));
+            cx.run_until_parked();
+            view.read_with(cx, |v, _| assert_eq!(v.page, page));
+        }
+    }
+
+    #[gpui::test]
+    fn another_page_closes_the_editor_unless_it_has_changes(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        view.update(cx, |v, _| v.core = Some(crate::panel::link::Sender::unheard()));
+        for dirty in [false, true] {
+            let form = serde_json::json!({"ev": "form", "id": "a", "kind": "outbound", "dirty": dirty, "fields": []});
+            view.update(cx, |v, cx| v.core_event(&form, cx));
+            cx.run_until_parked();
+            view.read_with(cx, |v, _| assert!(v.editor.is_some() && !v.editor_closing));
+            view.update(cx, |v, cx| v.core_event(&serde_json::json!({"ev": "go", "page": 2}), cx));
+            cx.run_until_parked();
+            cx.executor().advance_clock(ui::motion::EXIT * 2);
+            cx.run_until_parked();
+            view.read_with(cx, |v, _| assert_eq!((v.page, v.editor.is_some()), (LOGS_PAGE, dirty)));
+        }
     }
 
     #[gpui::test]

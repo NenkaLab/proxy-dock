@@ -1080,6 +1080,10 @@ fn tray_switches_and_group_members() {
     ipc::send(&mut s, &json!({"cmd": "open_window", "page": 4})).unwrap();
     assert_eq!(open_rx.recv_timeout(Duration::from_secs(5)), Ok(4));
     expect(&wrx, 5, |v| v["ev"] == "go" && v["page"] == json!(4)).expect("an open window turns to the page");
+    // the tray's "Logs", and a second start with --logs
+    h.open_window(2);
+    assert_eq!(open_rx.recv_timeout(Duration::from_secs(5)), Ok(2));
+    expect(&wrx, 5, |v| v["ev"] == "go" && v["page"] == json!(2)).expect("the tray turns an open window too");
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }

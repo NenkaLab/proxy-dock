@@ -99,6 +99,11 @@ impl EditorSheet {
         &self.draft.form.id
     }
 
+    /// Whether it has changes that are not saved.
+    pub fn dirty(&self) -> bool {
+        self.draft.dirty()
+    }
+
     /// Closes it (the core drops its draft) and gives the focus back.
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.core.send(&Draft::close());
