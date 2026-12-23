@@ -147,7 +147,7 @@ impl SettingsPage {
                 },
             ))
         });
-        let chips = div().flex().flex_wrap().gap(px(8.)).children(chips.collect::<Vec<_>>());
+        let chips = crate::ui::chips(chips);
         div().flex().flex_col().gap(px(8.)).child(chips).child(field).into_any_element()
     }
 

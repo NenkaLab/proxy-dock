@@ -560,13 +560,8 @@ impl Render for AppView {
             cx.notify();
         }));
 
-        // the page fades and rises in (Expressive fade-through); keyed by page so each switch replays it
-        let rise = div().w_full().child(self.page_view()).with_spring(
-            SharedString::from(format!("page-rise-{}", self.page)),
-            SpringAnimation::new(motion::SPATIAL_DEFAULT).to(AnimationPhase(1.0)).from(AnimationPhase(0.0)),
-            |d, p| d.mt(px(24.0 * (1.0 - p.0))),
-        );
-        let page = div().w_full().max_w(px(MAX_CONTENT)).child(rise).with_spring(
+        // the page fades in, and does not move (M3: between top-level places); keyed by page so each switch replays it
+        let page = div().w_full().max_w(px(MAX_CONTENT)).child(self.page_view()).with_spring(
             SharedString::from(format!("page-fade-{}", self.page)),
             SpringAnimation::new(motion::EFFECTS_DEFAULT).to(AnimationPhase(1.0)).from(AnimationPhase(0.0)),
             |d, p| d.opacity(p.0.clamp(0.0, 1.0)),

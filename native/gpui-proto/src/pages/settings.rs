@@ -323,7 +323,7 @@ impl SettingsPage {
             .flex_col()
             .gap(px(8.))
             .child(div().type_style(typescale::TITLE_SMALL).text_color(c.on_surface_variant).child(row.label.clone()))
-            .child(div().flex().flex_wrap().gap(px(8.)).children(chips))
+            .child(crate::ui::chips(chips))
             .children(field)
             .into_any_element()
     }

@@ -27,6 +27,7 @@ use crate::{
     ui::{
         StyledExt,
         dialog::Dialog,
+        focus_shown_inside,
         icon::Icon,
         menu::MenuEntry,
         ripple::{self, Ripple, RippleExt},
@@ -42,7 +43,7 @@ fn colors(color: Option<u32>, selected: bool, c: &ColorRoles, tints: &HashMap<u3
     let tint = color.and_then(|k| tints.get(&k));
     let fill = tint.map_or(c.surface_container_low.opacity(0.6), |t| t.container.opacity(0.28));
     let outline = if selected { c.primary } else { tint.map_or(c.outline_variant, |t| t.accent) };
-    let title = tint.map_or(c.on_surface_variant, |t| t.on_container);
+    let title = tint.map_or(c.on_surface_variant, |t| t.accent);
     (fill, outline, title)
 }
 
@@ -127,6 +128,7 @@ impl CanvasPage {
                     return None;
                 }
                 let g = &self.board.groups[i];
+                let roles = *c;
                 let (_, _, title) = colors(g.color, self.board.selected_group == Some(i), c, tints);
                 // "+ input" / "+ output": a port on that side (close enough to read them)
                 let add = |side: Side, label: String, name: String, window: &mut Window, cx: &mut Context<Self>| {
@@ -150,7 +152,9 @@ impl CanvasPage {
                             .border_color(title.opacity(0.5))
                             .zoomed_type(typescale::LABEL_MEDIUM, z)
                             .cursor_pointer()
+                            .focusable()
                             .tab_stop(true)
+                            .focus_visible(move |s| focus_shown_inside(s, &roles, title.opacity(0.0), title))
                             .child(Icon::new("add").size(px(16.0 * z)).color(title))
                             .child(label)
                             // (a press here is the button's, not the header's drag)

@@ -29,7 +29,7 @@ use gpui::{
     deferred, div, prelude::*, px,
 };
 
-use super::{Icon, StyledExt, elevation, scrollbar::scrollbar};
+use super::{Icon, StyledExt, cut, elevation, scrollbar::scrollbar};
 use crate::theme::{Theme, look::tall, shape, state, typescale};
 
 actions!(menu, [MenuUp, MenuDown, MenuConfirm, MenuCancel, MenuOpenSub, MenuCloseSub]);
@@ -508,7 +508,7 @@ impl ContextMenu {
                 .pl(px(if leads { ROW_PAD + ICON + BETWEEN } else { ROW_PAD }))
                 .type_style(typescale::LABEL_LARGE)
                 .text_color(c.on_surface_variant)
-                .child(div().min_w(px(0.)).truncate().child(label.clone()))
+                .child(cut(format!("menu-{level}-{i}-text"), label.clone()))
                 .into_any_element();
         }
         let (label, icon, shortcut, checked, swatch, disabled, danger, has_sub) = match e {
@@ -607,7 +607,7 @@ impl ContextMenu {
                     }
                 }))
             })
-            .child(div().flex_1().min_w(px(0.)).truncate().child(label))
+            .child(div().flex_1().min_w(px(0.)).child(cut(format!("menu-{level}-{i}-text"), label)))
             .when_some(shortcut, |d, s| {
                 d.child(
                     div()

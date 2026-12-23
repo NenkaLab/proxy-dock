@@ -2,15 +2,40 @@
 //! it is pressed; selected = secondary container with a leading check.
 
 use gpui::{
-    AnimationExt as _, App, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role,
-    SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
+    AnimationExt as _, App, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce,
+    Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
 };
 
 use super::{
-    ClickHandler, Icon, StyledExt, focus_shown,
+    ClickHandler, Icon, StyledExt,
+    focus::{Axis, Roving},
+    focus_shown,
     ripple::{self, Ripple, RippleExt},
 };
 use crate::theme::{Theme, motion, typescale};
+
+/// Chips that belong together, 8 apart over as many lines as they take: one Tab stop, and the arrow keys go through
+/// them.
+pub fn chips(items: impl IntoIterator<Item = FilterChip>) -> Chips {
+    Chips { items: items.into_iter().collect() }
+}
+
+#[derive(IntoElement)]
+pub struct Chips {
+    items: Vec<FilterChip>,
+}
+
+impl RenderOnce for Chips {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let ids: Vec<_> = self.items.iter().map(|c| c.id.clone()).collect();
+        let chosen = self.items.iter().position(|c| c.selected);
+        let roving = Roving::new(&ids, chosen, Axis::Row, window, cx);
+        for (i, chip) in self.items.iter_mut().enumerate() {
+            chip.stop = Some(roving.handle(i));
+        }
+        roving.keys(div().flex().flex_wrap().gap(px(8.)).children(self.items))
+    }
+}
 
 #[derive(IntoElement)]
 pub struct FilterChip {
@@ -19,11 +44,13 @@ pub struct FilterChip {
     selected: bool,
     swatch: Option<Hsla>,
     on_click: Option<ClickHandler>,
+    /// among `chips`: its focus
+    stop: Option<FocusHandle>,
 }
 
 impl FilterChip {
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>, selected: bool) -> Self {
-        Self { id: id.into(), label: label.into(), selected, swatch: None, on_click: None }
+        Self { id: id.into(), label: label.into(), selected, swatch: None, on_click: None, stop: None }
     }
     /// A colour dot before the label (seed choices).
     pub fn swatch(mut self, color: Hsla) -> Self {
@@ -76,8 +103,10 @@ impl RenderOnce for FilterChip {
             .when(!self.selected, |d| d.border_1().border_color(c.outline_variant))
             .text_color(fg)
             .type_style(typescale::LABEL_LARGE)
-            .focusable()
-            .tab_stop(true)
+            .map(|d| match &self.stop {
+                Some(stop) => d.track_focus(stop),
+                None => d.focusable().tab_stop(true),
+            })
             .cursor_pointer()
             .focus_visible(move |s| focus_shown(s, &c, behind, bg, fg))
             // the check grows in when it is selected, and the label moves over

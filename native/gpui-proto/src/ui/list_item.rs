@@ -10,9 +10,9 @@ use gpui::{
 use proxydock_core::i18n::tr;
 
 use super::{
-    ClickHandler, Icon, LoadingIndicator, StyledExt, Switch,
+    ClickHandler, Icon, LoadingIndicator, StyledExt, Switch, cut,
     focus::{self, Axis, Place, Roving},
-    focus_shown,
+    focus_shown_inside,
     mark::Mark,
     motion,
     ripple::{self, Corners, Ripple, RippleExt},
@@ -230,21 +230,15 @@ impl RenderOnce for ListItem {
                     .flex_col()
                     .flex_1()
                     .min_w(px(0.))
-                    .child(
-                        div()
-                            .type_style(typescale::BODY_LARGE)
-                            .text_color(fg)
-                            .when(!self.wrap, |d| d.truncate())
-                            .child(self.headline),
-                    )
+                    .child(div().type_style(typescale::BODY_LARGE).text_color(fg).map(|d| match self.wrap {
+                        true => d.child(self.headline),
+                        false => d.child(cut(format!("{id}-name"), self.headline)),
+                    }))
                     .when_some(self.supporting, |d, s| {
-                        d.child(
-                            div()
-                                .type_style(typescale::BODY_MEDIUM)
-                                .text_color(quiet)
-                                .when(!self.wrap, |d| d.truncate())
-                                .child(s),
-                        )
+                        d.child(div().type_style(typescale::BODY_MEDIUM).text_color(quiet).map(|d| match self.wrap {
+                            true => d.child(s),
+                            false => d.child(cut(format!("{id}-more"), s)),
+                        }))
                     }),
             )
             .when_some(self.waiting, |d, on| {
@@ -262,7 +256,6 @@ impl RenderOnce for ListItem {
         }
         if let Some(f) = self.on_click {
             let (t, b) = (f32::from(top), f32::from(bottom));
-            let behind = c.surface;
             let (stop, place) =
                 self.stop.unwrap_or_else(|| (focus::handle(&id, window, cx).tab_stop(true), Place::default()));
             if let Some(m) = &self.mark {
@@ -272,7 +265,7 @@ impl RenderOnce for ListItem {
                 .track_focus(&stop)
                 .child(canvas(move |b, _, _| place.set(b), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
                 .cursor_pointer()
-                .focus_visible(move |s| focus_shown(s, &c, behind, base, fg))
+                .focus_visible(move |s| focus_shown_inside(s, &c, base, fg))
                 .on_click(f)
                 .ripple(Ripple::new(&id, &pressed, fg, cx).corners(Corners(t, t, b, b)));
             el = ripple::track(el, pressed);

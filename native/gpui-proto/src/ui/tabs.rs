@@ -8,7 +8,7 @@ use gpui::{
 };
 
 use super::{
-    StyledExt,
+    StyledExt, cut,
     focus::{self, Axis, Roving},
     focus_ring_inside, motion as motion_fx,
     ripple::{self, Ripple, RippleExt},
@@ -179,7 +179,7 @@ impl RenderOnce for Tabs {
                 let fg = motion_fx::color(&format!("{id}-fg"), fg, window, cx);
                 let ripple = Ripple::new(&id, &pressed, if sel { c.primary } else { c.on_surface }, cx);
                 let mut el = div()
-                    .id(id)
+                    .id(id.clone())
                     .role(Role::Tab)
                     .aria_label(label.clone())
                     .aria_selected(sel)
@@ -195,7 +195,7 @@ impl RenderOnce for Tabs {
                     .track_focus(&roving.handle(i))
                     .cursor_pointer()
                     .focus_visible(move |s| s.bg(fg.opacity(state::FOCUS)).shadow(focus_ring_inside(&c)))
-                    .child(div().truncate().child(label));
+                    .child(cut(format!("{id}-text"), label));
                 el = ripple::track(el, pressed);
                 if let Some(f) = self.on_select.clone() {
                     el = el.on_click(move |_, w, cx| f(&i, w, cx));

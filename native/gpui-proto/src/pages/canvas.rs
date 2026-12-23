@@ -1052,7 +1052,7 @@ impl CanvasPage {
             .chain(self.board.groups.iter().filter_map(|g| g.color))
             .chain(self.board.links.iter().filter_map(|l| l.color))
         {
-            m.entry(rgb).or_insert_with(|| color::custom(rgb, t.seed, t.dark));
+            m.entry(rgb).or_insert_with(|| color::custom(rgb, t.seed, t.dark, t.settings.contrast));
         }
         m
     }

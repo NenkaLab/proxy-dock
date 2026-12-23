@@ -22,7 +22,7 @@ use crate::{
     layout::{card_width, columns},
     theme::{ColorRoles, Theme, shape, typescale},
     ui::{
-        Button, ButtonGroup, ButtonSize, ButtonStyle, Card, CardStyle, Icon, Select, StyledExt, TextField, curve,
+        Button, ButtonGroup, ButtonSize, ButtonStyle, Card, CardStyle, Icon, Select, StyledExt, TextField, curve, cut,
         dialog::Dialog,
         menu::{ContextMenu, MenuEntry},
         motion,
@@ -789,7 +789,7 @@ impl SpeedPage {
     }
 
     fn history(&self, c: &ColorRoles) -> impl IntoElement + use<> {
-        let row = |cells: [String; 5], head: bool| {
+        let row = |at: usize, cells: [String; 5], head: bool| {
             div()
                 .flex()
                 .gap(px(12.))
@@ -803,18 +803,15 @@ impl SpeedPage {
                         .when(i < 2, |d| d.flex_1())
                         .when(i >= 2, |d| d.w(px(96.)))
                         .min_w(px(0.))
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .whitespace_nowrap()
-                        .child(t)
+                        .child(cut(format!("speed-was-{at}-{i}"), t))
                 }))
         };
         div()
             .flex()
             .flex_col()
-            .child(row([tr("Through"), tr("Server"), tr("Ping"), tr("Download"), tr("Upload")], true))
-            .children(self.test.history.iter().map(|r| {
-                row([r.target.clone(), r.server.clone(), r.ping.clone(), r.down.clone(), r.up.clone()], false)
+            .child(row(0, [tr("Through"), tr("Server"), tr("Ping"), tr("Download"), tr("Upload")], true))
+            .children(self.test.history.iter().enumerate().map(|(i, r)| {
+                row(i + 1, [r.target.clone(), r.server.clone(), r.ping.clone(), r.down.clone(), r.up.clone()], false)
             }))
     }
 }

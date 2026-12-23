@@ -1,7 +1,8 @@
 //! M3 plain tooltip: inverse surface, small corner, body-small text; it fades in with a small rise.
 
 use gpui::{
-    AnyView, App, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, px,
+    AnyView, App, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled,
+    Window, div, px,
 };
 
 use super::StyledExt;
@@ -21,6 +22,7 @@ impl Render for Tooltip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = Theme::colors(cx);
         let tip = div()
+            .debug_selector(|| "tooltip".into())
             .min_w(px(40.))
             .max_w(px(320.))
             .min_h(px(24.))

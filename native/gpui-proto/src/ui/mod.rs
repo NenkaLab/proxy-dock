@@ -7,6 +7,7 @@ pub mod card;
 pub mod checkbox;
 pub mod chip;
 pub mod curve;
+pub mod cut;
 pub mod dialog;
 pub mod field;
 pub mod focus;
@@ -41,7 +42,8 @@ use crate::theme::{ColorRoles, state, tokens::TypeStyle};
 pub use button::{Button, ButtonSize, ButtonStyle};
 pub use card::{Card, CardStyle};
 pub use checkbox::Checkbox;
-pub use chip::FilterChip;
+pub use chip::{FilterChip, chips};
+pub use cut::cut;
 pub use group::ButtonGroup;
 pub use icon::Icon;
 pub use icon_button::IconButton;
@@ -107,6 +109,11 @@ pub fn focus_shown(s: StyleRefinement, c: &ColorRoles, behind: Hsla, base: Hsla,
     s.bg(bg).shadow(focus_ring(c, behind))
 }
 
+/// As `focus_shown`, with the ring inside the edge.
+pub fn focus_shown_inside(s: StyleRefinement, c: &ColorRoles, base: Hsla, content: Hsla) -> StyleRefinement {
+    focus_shown(s, c, base, base, content).shadow(focus_ring_inside(c))
+}
+
 /// The focus ring drawn inside the edge, for an element whose neighbours or parent leave no room around it.
 pub fn focus_ring_inside(c: &ColorRoles) -> Vec<BoxShadow> {
     vec![BoxShadow {
@@ -118,13 +125,16 @@ pub fn focus_ring_inside(c: &ColorRoles) -> Vec<BoxShadow> {
     }]
 }
 
-/// M3 elevation levels 0–3 as key + ambient shadows.
+/// M3 elevation levels 0–5 as key (30%) + ambient (15%) shadows; 4 and 5 are for what is dragged or hovered.
 pub fn elevation(c: &ColorRoles, level: u8) -> Vec<BoxShadow> {
-    let (y, blur, a) = match level {
+    // (y, blur) of the key's, (y, blur, spread) of the ambient's
+    let (key, ambient) = match level {
         0 => return Vec::new(),
-        1 => (1.0, 3.0, 0.15),
-        2 => (2.0, 6.0, 0.15),
-        _ => (4.0, 8.0, 0.15),
+        1 => ((1.0, 2.0), (1.0, 3.0, 1.0)),
+        2 => ((1.0, 2.0), (2.0, 6.0, 2.0)),
+        3 => ((1.0, 3.0), (4.0, 8.0, 3.0)),
+        4 => ((2.0, 3.0), (6.0, 10.0, 4.0)),
+        _ => ((4.0, 4.0), (8.0, 12.0, 6.0)),
     };
     let s = |y: f32, blur: f32, alpha: f32, spread: f32| BoxShadow {
         color: c.shadow.opacity(alpha),
@@ -133,7 +143,7 @@ pub fn elevation(c: &ColorRoles, level: u8) -> Vec<BoxShadow> {
         spread_radius: px(spread),
         inset: false,
     };
-    vec![s(y / 2.0, blur / 2.0, 0.3, 0.0), s(y, blur, a, 1.0)]
+    vec![s(key.0, key.1, 0.3, 0.0), s(ambient.0, ambient.1, 0.15, ambient.2)]
 }
 
 /// Linear interpolation of pixel values (springs drive a 0…1 phase).

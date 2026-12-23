@@ -22,7 +22,7 @@ use crate::{
     },
     theme::{ColorRoles, typescale},
     ui::{
-        StyledExt, TextArea, elevation,
+        StyledExt, TextArea, elevation, focus_shown_inside,
         icon::Icon,
         ripple::{self, Ripple, RippleExt},
         text_field::TextChanged,
@@ -174,6 +174,7 @@ impl CanvasPage {
                 continue;
             }
             let id = n.id.clone();
+            let roles = *c;
             let close_id = SharedString::from(format!("note-x-{id}"));
             let press = ripple::state(&close_id, window, cx);
             let ripple = Ripple::new(&close_id, &press, on, cx).radius(px(13.0 * z));
@@ -182,7 +183,9 @@ impl CanvasPage {
                     .id(close_id)
                     .role(Role::Button)
                     .aria_label(tr("Delete note"))
+                    .focusable()
                     .tab_stop(true)
+                    .focus_visible(move |s| focus_shown_inside(s, &roles, on.opacity(0.0), on))
                     .size(px(26.0 * z))
                     .flex()
                     .items_center()

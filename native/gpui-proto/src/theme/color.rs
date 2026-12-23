@@ -94,19 +94,26 @@ pub fn rgb(hex: u32) -> Rgb {
 /// little toward the seed, then the tones of the colour roles.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Custom {
-    /// links and marks on the surface (tone 40 light, 80 dark)
+    /// links, marks and names on the surface
     pub accent: Hsla,
-    /// content on the accent (tone 100 light, 20 dark)
+    /// content on the accent
     pub on_accent: Hsla,
     pub container: Hsla,
     pub on_container: Hsla,
 }
 
-pub fn custom(color: u32, seed: u32, dark: bool) -> Custom {
+/// `contrast` as in `roles`: standard, medium (from 0.25) or high (from 0.75).
+pub fn custom(color: u32, seed: u32, dark: bool, contrast: f64) -> Custom {
     let h: Hct = material_colors::blend::harmonize(rgb(color), rgb(seed)).into();
     let p = material_colors::palette::TonalPalette::of(h.get_hue(), h.get_chroma());
-    let t = |light: i32, dark_tone: i32| hsla(p.tone(if dark { dark_tone } else { light }));
-    Custom { accent: t(40, 80), on_accent: t(100, 20), container: t(90, 30), on_container: t(10, 90) }
+    let level = if contrast >= 0.75 { 2 } else { usize::from(contrast >= 0.25) };
+    let t = |light: [i32; 3], dark_tones: [i32; 3]| hsla(p.tone(if dark { dark_tones } else { light }[level]));
+    Custom {
+        accent: t([40, 30, 20], [80, 90, 95]),
+        on_accent: t([100, 100, 100], [20, 10, 0]),
+        container: t([90, 40, 30], [30, 60, 80]),
+        on_container: t([30, 100, 100], [90, 0, 0]),
+    }
 }
 
 /// The colour roles of `seed` (0xRRGGBB). `contrast` is -1 (lower) … 0 (standard) … 1 (highest).
@@ -230,13 +237,16 @@ mod tests {
     #[test]
     fn custom_colours_read_on_their_containers_and_the_surface() {
         for color in [0xe5534b, 0x4f8ef7, 0xf2c94c, 0x2ecc71, 0x777777] {
-            for dark in [false, true] {
-                let r = roles(0x6750a4, SchemeVariant::TonalSpot, dark, 0.0);
-                let c = custom(color, 0x6750a4, dark);
-                assert!(contrast_ratio(c.on_container, c.container) >= 4.5, "{color:06x} dark={dark}");
-                assert!(contrast_ratio(c.accent, r.surface) >= 3.0, "{color:06x} dark={dark}");
+            for (dark, contrast) in [false, true].into_iter().flat_map(|d| [0.0, 0.5, 1.0].map(|c| (d, c))) {
+                let r = roles(0x6750a4, SchemeVariant::TonalSpot, dark, contrast);
+                let c = custom(color, 0x6750a4, dark, contrast);
+                let of = format!("{color:06x} dark={dark} contrast={contrast}");
+                let least = if contrast == 1.0 { 7.0 } else { 4.5 };
+                assert!(contrast_ratio(c.on_container, c.container) >= least, "{of}");
+                // (a group's name is in the accent, on the surface)
+                assert!(contrast_ratio(c.accent, r.surface) >= least, "{of}");
                 // (a filled block's icon on its accent badge)
-                assert!(contrast_ratio(c.on_accent, c.accent) >= 4.5, "{color:06x} dark={dark}");
+                assert!(contrast_ratio(c.on_accent, c.accent) >= least, "{of}");
             }
         }
     }

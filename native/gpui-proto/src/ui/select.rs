@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use super::{
-    StyledExt,
+    StyledExt, cut,
     field::{self, FieldExt, Look},
     focus_ring_inside,
     menu::{ContextMenu, MenuEntry},
@@ -95,8 +95,7 @@ impl RenderOnce for Select {
                     .min_w(px(0.))
                     // (under its label)
                     .when(labelled, |d| d.pt(gpui::Rems(2. * field::VALUE_TOP.0 + 1.5 - field::HEIGHT.0)))
-                    .truncate()
-                    .child(self.value),
+                    .child(cut(format!("{}-value", self.id), self.value)),
             )
             // the arrow, turning over while the menu is open
             .child(div().flex_none().size(px(24.)).with_spring(

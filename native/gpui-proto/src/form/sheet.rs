@@ -23,7 +23,7 @@ use crate::{
     panel::link::Sender,
     theme::{ColorRoles, Theme, shape, typescale},
     ui::{
-        Button, ButtonStyle, Icon, StyledExt, elevation,
+        Button, ButtonStyle, Icon, StyledExt, cut, elevation, focus,
         menu::{ContextMenu, MenuEntry},
         select::Select,
         switch::Switch,
@@ -400,9 +400,7 @@ impl EditorSheet {
                                     div()
                                         .type_style(typescale::BODY_SMALL)
                                         .text_color(c.on_surface_variant)
-                                        .overflow_hidden()
-                                        .text_ellipsis()
-                                        .child(line),
+                                        .child(cut(format!("field-{i}-line"), line)),
                                 )
                             }),
                     )
@@ -478,7 +476,8 @@ impl Render for EditorSheet {
             .id("editor-sheet")
             .role(Role::Dialog)
             .aria_label(SharedString::from(title.clone()))
-            .track_focus(&self.focus)
+            // (over all of the content, Tab stays in it as in a dialog)
+            .map(|d| if whole { focus::trap(d, &self.focus) } else { d.track_focus(&self.focus) })
             .occlude()
             .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, window, cx| {
                 if e.keystroke.key == "escape" && this.menu.is_none() && this.picker.is_none() && !this.draft.dirty() {
@@ -507,12 +506,9 @@ impl Render for EditorSheet {
                         div()
                             .flex_1()
                             .min_w(px(0.))
-                            .whitespace_nowrap()
-                            .overflow_hidden()
-                            .text_ellipsis()
                             .type_style(typescale::TITLE_LARGE)
                             .text_color(c.on_surface_variant)
-                            .child(title),
+                            .child(cut("editor-title", title)),
                     )
                     .child(
                         crate::ui::IconButton::new("editor-close", "close", tr("Close"))

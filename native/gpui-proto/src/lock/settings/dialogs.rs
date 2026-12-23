@@ -281,11 +281,9 @@ impl LockSettings {
                         },
                     ))
                 });
-                let chips: Vec<_> = chips.collect();
-                out.child(modes).when(*timed, |d| {
-                    d.child(div().flex().flex_wrap().gap(px(8.)).children(chips))
-                        .child(note(manage::pause_text(manage::pause_minutes(on)), &c))
-                })
+                let row = crate::ui::chips(chips);
+                out.child(modes)
+                    .when(*timed, |d| d.child(row).child(note(manage::pause_text(manage::pause_minutes(on)), &c)))
             }
             Open::Off => out
                 .child(note(tr("Decrypts the settings again. The admin's way is asked again"), &c))

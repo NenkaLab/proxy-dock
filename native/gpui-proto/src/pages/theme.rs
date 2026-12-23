@@ -7,7 +7,7 @@ use super::{page_title, section};
 use crate::{
     layout::{card_width, columns},
     theme::{BRAND_SEED, Mode, SchemeVariant, Seed, Theme, shape, space, system, typescale},
-    ui::{ButtonGroup, FilterChip, StyledExt},
+    ui::{ButtonGroup, FilterChip, StyledExt, chips},
 };
 
 const SEEDS: [(&str, u32); 5] =
@@ -33,7 +33,7 @@ impl Render for ThemePage {
         let narrow = super::content_width(window) < 560.0;
         let accent = system::system_accent();
 
-        let mut seeds = div().flex().flex_wrap().gap(px(8.)).child(
+        let mut seeds = vec![
             FilterChip::new(
                 "seed-sys",
                 if accent.is_some() { "시스템 강조색" } else { "시스템 (없음)" },
@@ -41,9 +41,9 @@ impl Render for ThemePage {
             )
             .swatch(swatch(accent.unwrap_or(BRAND_SEED)))
             .on_click(|_, _, cx| Theme::update(cx, |t| t.seed = Seed::System)),
-        );
+        ];
         for (i, (name, hex)) in SEEDS.into_iter().enumerate() {
-            seeds = seeds.child(
+            seeds.push(
                 FilterChip::new(format!("seed-{i}"), name, s.seed == Seed::Fixed(hex))
                     .swatch(swatch(hex))
                     .on_click(move |_, _, cx| Theme::update(cx, |t| t.seed = Seed::Fixed(hex))),
@@ -109,7 +109,7 @@ impl Render for ThemePage {
             .flex_col()
             .gap(space::XL)
             .child(page_title("테마", cx))
-            .child(section("씨앗 색 (Material You)", cx).child(seeds))
+            .child(section("씨앗 색 (Material You)", cx).child(chips(seeds)))
             .child(section("밝기", cx).child(div().max_w(px(420.)).child(mode)))
             .child(section("색 구성 (scheme variant)", cx).child(div().max_w(px(560.)).child(variant)))
             .child(section("대비", cx).child(div().max_w(px(360.)).child(contrast)))
