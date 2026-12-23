@@ -2,6 +2,7 @@
 //! yet, and which settings each tab shows. The core saves the whole of its values at once (controller.rs
 //! `save_settings`), so what this page does not show goes back as it came.
 
+pub mod bypass;
 pub mod remote;
 
 use proxydock_core::i18n::tr;
@@ -16,13 +17,15 @@ pub enum Tab {
     Display,
     System,
     Remote,
+    /// the VMs past a VPN: applied at once too (`bypass`)
+    Bypass,
     Logs,
     /// the app lock: applied at once, not with these (`lock::settings`)
     Lock,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 6] = [Tab::Proxy, Tab::Display, Tab::System, Tab::Remote, Tab::Logs, Tab::Lock];
+    pub const ALL: [Tab; 7] = [Tab::Proxy, Tab::Display, Tab::System, Tab::Remote, Tab::Bypass, Tab::Logs, Tab::Lock];
 
     pub fn label(self) -> String {
         match self {
@@ -30,6 +33,7 @@ impl Tab {
             Tab::Display => tr("Display"),
             Tab::System => tr("System and startup"),
             Tab::Remote => tr("Remote access"),
+            Tab::Bypass => tr("Direct line"),
             Tab::Logs => tr("Logs and backup"),
             Tab::Lock => tr("App lock"),
         }
@@ -636,7 +640,7 @@ impl Settings {
                 out
             }
             Tab::Remote => self.remote(),
-            Tab::Lock => Vec::new(),
+            Tab::Bypass | Tab::Lock => Vec::new(),
             Tab::Logs => {
                 let text = |k: &str| self.core[k].as_str().unwrap_or("").to_string();
                 let on = |k: &str| self.value(k) == &json!(true);

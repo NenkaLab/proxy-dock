@@ -10,6 +10,9 @@
 //! disconnect, delete, duplicate, add, undo, redo) with the core's own edit functions and sends the canvas back,
 //! and every 3 s starts or stops a card (ev "graph" each time).
 
+#[path = "fake/bypass.rs"]
+mod fake_bypass;
+
 use std::{
     io::{BufRead, BufReader, Write},
     net::TcpListener,
@@ -823,6 +826,7 @@ fn serve_window(
     // the speed test's choices (the settings' speed_*) and whether a run is going
     let mut glob = Graph::new();
     let mut settings = fake_settings(lang);
+    let vms = fake_bypass::new();
     // (--large: the text at its largest)
     if std::env::args().any(|a| a == "--large") {
         settings["values"]["text_size"] = json!(3);
@@ -862,6 +866,7 @@ fn serve_window(
                 v
             }
         };
+        settings["bypass"] = vms.lock().unwrap().clone();
         let cmd = v["cmd"].as_str().unwrap_or("");
         if cmd == "hello" {
             assert_eq!(v["panel"], false);
@@ -952,6 +957,10 @@ fn serve_window(
         }
         if cmd.starts_with("web_ui_") || cmd == "sub_serve_rotate" {
             fake_remote(cmd, &v, &mut settings, &send);
+            continue;
+        }
+        if cmd.starts_with("bypass_") {
+            fake_bypass::command(&v, &vms, &settings, &send);
             continue;
         }
         if cmd == "startup" || cmd == "startup_hidden" {

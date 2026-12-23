@@ -49,6 +49,8 @@ pub struct Dialog {
     content: Vec<AnyElement>,
     /// (label, what it does), the last one the main action
     actions: Vec<(SharedString, Handler)>,
+    /// the main action can be pressed
+    ready: bool,
     on_dismiss: Option<Handler>,
     /// false while it closes (drawn going away; its owner drops it after `motion::EXIT`)
     shown: bool,
@@ -56,7 +58,15 @@ pub struct Dialog {
 
 impl Dialog {
     pub fn new(id: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), title: title.into(), content: vec![], actions: vec![], on_dismiss: None, shown: true }
+        Self {
+            id: id.into(),
+            title: title.into(),
+            content: vec![],
+            actions: vec![],
+            ready: true,
+            on_dismiss: None,
+            shown: true,
+        }
     }
 
     /// `false`: it is closing (fades away in place; buttons and the scrim no longer answer).
@@ -79,6 +89,12 @@ impl Dialog {
         self
     }
 
+    /// Whether the main action (the last one) can be pressed: something is to be agreed to first.
+    pub fn ready(mut self, ready: bool) -> Self {
+        self.ready = ready;
+        self
+    }
+
     /// what a click on the scrim does
     pub fn on_dismiss(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_dismiss = Some(Box::new(f));
@@ -90,8 +106,12 @@ impl RenderOnce for Dialog {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let id = self.id.clone();
+        let (ready, last) = (self.ready, self.actions.len());
         let actions = self.actions.into_iter().enumerate().map(|(i, (label, f))| {
-            Button::new(SharedString::from(format!("{id}-action-{i}")), label).style(ButtonStyle::Text).on_click(f)
+            Button::new(SharedString::from(format!("{id}-action-{i}")), label)
+                .style(ButtonStyle::Text)
+                .disabled(!ready && i + 1 == last)
+                .on_click(f)
         });
         // (56 from the window's edges, less where that would leave it too narrow)
         let view = window.viewport_size();

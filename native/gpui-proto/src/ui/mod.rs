@@ -4,6 +4,7 @@
 
 pub mod button;
 pub mod card;
+pub mod checkbox;
 pub mod chip;
 pub mod curve;
 pub mod dialog;
@@ -37,6 +38,7 @@ use crate::theme::{ColorRoles, state, tokens::TypeStyle};
 
 pub use button::{Button, ButtonSize, ButtonStyle};
 pub use card::{Card, CardStyle};
+pub use checkbox::Checkbox;
 pub use chip::FilterChip;
 pub use group::ButtonGroup;
 pub use icon::Icon;

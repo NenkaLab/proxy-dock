@@ -2,6 +2,7 @@
 //! take it back. What there is and what is changed is `work::settings`; the core keeps and saves it.
 
 mod actions;
+mod bypass;
 mod remote;
 mod updates;
 pub mod window;
@@ -18,7 +19,7 @@ use serde_json::{Value, json};
 use super::{MAX_CONTENT, content_width};
 use crate::{
     layout::{SizeClass, card_width},
-    lock::settings::LockSettings,
+    lock::{form::Send, settings::LockSettings},
     theme::{self, BRAND_SEED, Theme, look::Look, space, system, typescale},
     ui::{
         Button, ButtonStyle, Dropdown, FilterChip, Icon, IconButton, KeyField, ListItem, StyledExt, Tabs, TextField,
@@ -46,7 +47,7 @@ impl gpui::EventEmitter<Tell> for SettingsPage {}
 
 pub struct SettingsPage {
     settings: Settings,
-    core: Option<crate::panel::link::Sender>,
+    core: Option<Send>,
     tab: Tab,
     /// the text boxes by their value's key, made when first shown
     fields: HashMap<&'static str, (Entity<TextField>, Subscription)>,
@@ -58,6 +59,7 @@ pub struct SettingsPage {
     own_colour: bool,
     fonts_asked: bool,
     question: Option<actions::Ask>,
+    vms: bypass::State,
     /// the update's dialog on its way out
     update_leaving: Option<Stage>,
     scroll: ScrollHandle,
@@ -75,27 +77,29 @@ impl SettingsPage {
             own_colour: false,
             fonts_asked: false,
             question: None,
+            vms: Default::default(),
             update_leaving: None,
             scroll: ScrollHandle::new(),
         }
     }
 
     pub fn attach_core(&mut self, core: crate::panel::link::Sender, cx: &mut Context<Self>) {
-        let to_core = core.clone();
-        self.lock.update(cx, |l, cx| l.attach(std::rc::Rc::new(move |v| to_core.send(&v)), cx));
-        self.core = Some(core);
+        let send: Send = std::rc::Rc::new(move |v| core.send(&v));
+        self.lock.update(cx, |l, cx| l.attach(send.clone(), cx));
+        self.core = Some(send);
     }
 
     /// The core's settings (its "hello" and "settings").
     pub fn core_settings(&mut self, v: &Value, cx: &mut Context<Self>) {
         self.settings.read(v);
         self.refill(cx);
+        self.vm_news(cx);
         self.edited(cx);
     }
 
     fn send(&self, v: Value) {
         if let Some(core) = &self.core {
-            core.send(&v);
+            core(v);
         }
     }
 
@@ -177,6 +181,10 @@ impl SettingsPage {
             self.tab = tab;
             if tab == Tab::Display {
                 self.ask_fonts(cx);
+            }
+            if tab == Tab::Bypass {
+                // (a network card may have come or gone)
+                self.send(json!({"cmd": "bypass_refresh"}));
             }
             self.scroll.set_offset(Point::default());
             cx.notify();
@@ -471,6 +479,8 @@ impl Render for SettingsPage {
         // (each group with how much it holds)
         let groups: Vec<(usize, AnyElement)> = if self.tab == Tab::Lock {
             self.lock.update(cx, |l, cx| l.groups(cx))
+        } else if self.tab == Tab::Bypass {
+            self.vm_groups(cx)
         } else {
             let sections = self.settings.sections(self.tab);
             let mut groups: Vec<_> = sections.into_iter().map(|s| (s.rows.len(), self.group(s, cx))).collect();

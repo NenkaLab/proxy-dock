@@ -152,7 +152,10 @@ impl AppView {
         if self.lock.read(cx).locked() {
             self.qr = None;
             self.focus_before = None;
-            self.settings.update(cx, |p, cx| p.answer(false, None, cx));
+            self.settings.update(cx, |p, cx| {
+                p.answer(false, None, cx);
+                p.answer_consent(false, None, cx);
+            });
         }
     }
 
@@ -298,6 +301,7 @@ impl AppView {
             "update" | "update_dialog" | "update_progress" | "update_ready" => {
                 self.settings.update(cx, |p, cx| p.update_event(v, cx));
             }
+            "bypass_consent" => self.settings.update(cx, |p, cx| p.vm_consent(v, cx)),
             "web_cert" | "web_acme" => self.settings.update(cx, |p, cx| p.remote_event(v, cx)),
             "flow" => {
                 self.canvas.update(cx, |p, cx| {
@@ -614,6 +618,7 @@ impl Render for AppView {
         let lock_page = self.settings.read(cx).lock.clone();
         let update = if hidden { None } else { self.settings.update(cx, |p, cx| p.update_dialog(cx)) };
         let question = if hidden { None } else { self.settings.update(cx, |p, cx| p.dialog(cx)) };
+        let consent = if hidden { None } else { self.settings.update(cx, |p, cx| p.vm_dialog(cx)) };
         let lock_dialog = if hidden { None } else { lock_page.update(cx, |p, cx| p.dialog(window, cx)) };
 
         div()
@@ -662,6 +667,7 @@ impl Render for AppView {
             })
             .children(lock_dialog)
             .children(question)
+            .children(consent)
             .children(update)
             .child(self.lock.clone())
             .children(self.opacity_popup(cx))
