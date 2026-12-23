@@ -634,11 +634,12 @@ impl Render for AppView {
             .type_style(typescale::BODY_MEDIUM)
             .child(self.title_bar(window, cx))
             .child(body)
-            .child(
+            // (not over the navigation bar's narrow page)
+            .children((nav_kind != NavKind::Bar).then(|| {
                 // the size class, for checking the breakpoints while resizing
                 div()
                     .absolute()
-                    .bottom(px(if nav_kind == NavKind::Bar { 72. } else { 8. }))
+                    .bottom(px(8.))
                     .right(px(12.))
                     .px(px(8.))
                     .py(px(2.))
@@ -646,8 +647,8 @@ impl Render for AppView {
                     .bg(c.surface_container_highest)
                     .text_color(c.on_surface_variant)
                     .type_style(typescale::LABEL_SMALL)
-                    .child(format!("{} · {:.0}px", class.label(), width)),
-            )
+                    .child(format!("{} · {:.0}px", class.label(), width))
+            }))
             .when_some(self.snack.clone(), |d, (seq, text, error, shown)| {
                 d.child(
                     div()

@@ -7,12 +7,13 @@
 mod a11y;
 mod groups;
 mod notes;
+mod toolbar;
 
 use std::{collections::HashMap, time::Instant};
 
 use gpui::{
-    App, AppContext, BorderStyle, Bounds, BoxShadow, Context, CursorStyle, DispatchPhase, Entity, FocusHandle, Hitbox,
-    HitboxBehavior, Hsla, IntoElement, KeyBinding, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+    Anchor, App, AppContext, BorderStyle, Bounds, BoxShadow, Context, CursorStyle, DispatchPhase, Entity, FocusHandle,
+    Hitbox, HitboxBehavior, Hsla, IntoElement, KeyBinding, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement, PathBuilder, Pixels, Render, Role, ScrollEvent, SharedString, Styled, Subscription,
     WeakEntity, Window, actions, anchored, canvas, deferred, div, point, prelude::*, px, size,
 };
@@ -35,9 +36,8 @@ use crate::{
         shape, state, typescale,
     },
     ui::{
-        IconButton, StyledExt, elevation,
+        StyledExt, elevation,
         icon::Icon,
-        icon_button::IconButtonStyle,
         menu::{ContextMenu, MenuEntry},
     },
 };
@@ -106,6 +106,8 @@ pub struct CanvasPage {
     focus: FocusHandle,
     /// the open right-click menu, where it was opened (window coordinates)
     menu: Option<(Entity<ContextMenu>, gpui::Point<Pixels>, Subscription)>,
+    /// the corner of the menu that is there
+    menu_anchor: Anchor,
     traffic: bool,
     /// what the traffic moves on the links, whether with fins beside them (a setting), and when it last moved
     flow: Flow,
@@ -159,6 +161,7 @@ impl CanvasPage {
             hover: Hit::Empty,
             focus: cx.focus_handle().tab_stop(true),
             menu: None,
+            menu_anchor: Anchor::TopLeft,
             traffic: true,
             flow: Flow::default(),
             fins: true,
@@ -569,6 +572,18 @@ impl CanvasPage {
                 ]
             }
         };
+        self.show_menu(entries, at, Anchor::TopLeft, window, cx);
+    }
+
+    /// Opens a menu with its corner `anchor` at `at` (window coordinates).
+    fn show_menu(
+        &mut self,
+        entries: Vec<MenuEntry>,
+        at: gpui::Point<Pixels>,
+        anchor: Anchor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let menu = cx.new(|cx| ContextMenu::new(entries, window, cx));
         let sub = cx.subscribe_in(&menu, window, |this, _, _: &gpui::DismissEvent, window, cx| {
             this.menu = None;
@@ -580,6 +595,7 @@ impl CanvasPage {
             cx.notify();
         });
         self.menu = Some((menu, at, sub));
+        self.menu_anchor = anchor;
         cx.notify();
     }
 
@@ -1479,121 +1495,6 @@ impl CanvasPage {
                     .children((0..n.outs.len()).map(|i| dot(Side::Out, i)))
             })
     }
-
-    fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let c = *Theme::colors(cx);
-        let b = |id: &'static str, icon: &'static str, label: &'static str| IconButton::new(id, icon, tr(label));
-        // M3 Expressive floating toolbar with its FAB beside it
-        div().absolute().bottom(px(16.)).left_0().right_0().flex().justify_center().child(
-            div()
-                .id("canvas-toolbar")
-                .occlude()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(
-                    div()
-                        .id("canvas-tools")
-                        .role(Role::Toolbar)
-                        .aria_label(tr("Canvas tools"))
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .p(px(8.))
-                        .h(px(64.))
-                        .rounded_full()
-                        .bg(c.surface_container)
-                        .shadow(elevation(&c, 3))
-                        .child(b("c-fit", "unfold_more", "Fit").on_click(cx.listener(|t, _, _, cx| {
-                            t.fit();
-                            cx.notify();
-                        })))
-                        .child(b("c-out", "remove", "Zoom out").on_click(cx.listener(|t, _, _, cx| {
-                            t.zoom_by(1.0 / 1.25);
-                            cx.notify();
-                        })))
-                        .child(
-                            div()
-                                .min_w(px(48.))
-                                .flex()
-                                .justify_center()
-                                .type_style(typescale::LABEL_LARGE)
-                                .text_color(c.on_surface)
-                                .child(format!("{:.0}%", self.view.zoom * 100.0)),
-                        )
-                        .child(b("c-in", "add", "Zoom in").on_click(cx.listener(|t, _, _, cx| {
-                            t.zoom_by(1.25);
-                            cx.notify();
-                        })))
-                        .child(div().w(px(1.)).h(px(24.)).bg(c.outline_variant))
-                        .child(b("c-undo", "undo", "Undo").disabled(!self.can_undo()).on_click(cx.listener(
-                            |t, _, _, cx| {
-                                t.undo();
-                                cx.notify();
-                            },
-                        )))
-                        .child(b("c-redo", "redo", "Redo").disabled(!self.can_redo()).on_click(cx.listener(
-                            |t, _, _, cx| {
-                                t.redo();
-                                cx.notify();
-                            },
-                        )))
-                        .child(
-                            b("c-del", "delete", "Delete")
-                                .disabled(self.board.selected.is_empty() && self.board.selected_links.is_empty())
-                                .on_click(cx.listener(|t, _, _, cx| {
-                                    t.board.delete_selected();
-                                    cx.notify();
-                                })),
-                        )
-                        .child(div().w(px(1.)).h(px(24.)).bg(c.outline_variant))
-                        .child(b("c-traffic", "monitoring", "Traffic flow").selected(self.traffic).on_click(
-                            cx.listener(|t, _, _, cx| {
-                                t.traffic = !t.traffic;
-                                cx.notify();
-                            }),
-                        ))
-                        .child(b("c-map", "minimap", "Minimap").selected(self.notes.minimap).on_click(cx.listener(
-                            |t, _, _, cx| {
-                                t.toggle_minimap();
-                                cx.notify();
-                            },
-                        )))
-                        .child(div().w(px(1.)).h(px(24.)).bg(c.outline_variant))
-                        .child(
-                            b("c-mine", "description", "My settings").selected(self.source == Source::Mine).on_click(
-                                cx.listener(|t, _, _, cx| {
-                                    // (each press reads the file again: the settings may have changed)
-                                    t.show(Source::Mine);
-                                    t.read_mine(cx);
-                                    cx.notify();
-                                }),
-                            ),
-                        )
-                        .child(b("c-demo", "account_tree", "Example").selected(self.source == Source::Demo).on_click(
-                            cx.listener(|t, _, _, cx| {
-                                t.show(Source::Demo);
-                                cx.notify();
-                            }),
-                        ))
-                        .child(b("c-big", "speed", "Test").selected(self.source == Source::Big).on_click(cx.listener(
-                            |t, _, _, cx| {
-                                t.show(Source::Big);
-                                cx.notify();
-                            },
-                        ))),
-                )
-                .child(
-                    IconButton::new("c-add", "add", tr("Add a block"))
-                        .style(IconButtonStyle::Filled)
-                        .size(crate::ui::ButtonSize::Medium)
-                        .on_click(cx.listener(|t, _, _, cx| {
-                            t.add_block();
-                            cx.notify();
-                        })),
-                ),
-        )
-    }
 }
 
 impl Render for CanvasPage {
@@ -1638,10 +1539,15 @@ impl Render for CanvasPage {
         let name = format!("{}: {}", tr("Canvas"), size.join(", "));
         // (what follows the counts is the trial's own measuring)
         let size = size.join(" · ");
-        let info = format!(
-            "{source} · {size} · shown {} · build {:.1} ms · paint {:.1} ms · frame {:.1} ms · {} fps",
-            self.shown, self.render_ms, self.paint_ms, self.frame_ms, self.fps
-        );
+        let info = if self.size().0 < 660.0 {
+            // (one line: the minimap is under it)
+            format!("{source} · {size}")
+        } else {
+            format!(
+                "{source} · {size} · shown {} · build {:.1} ms · paint {:.1} ms · frame {:.1} ms · {} fps",
+                self.shown, self.render_ms, self.paint_ms, self.frame_ms, self.fps
+            )
+        };
         let surface = div().absolute().top_0().left_0().size_full().child(
             canvas(
                 {
@@ -1797,20 +1703,27 @@ impl Render for CanvasPage {
                     .absolute()
                     .top(px(12.))
                     .left(px(12.))
+                    .max_w(px(self.size().0 - 24.0))
                     .px(px(12.))
                     .py(px(6.))
                     .rounded_full()
                     .bg(c.surface_container_high)
                     .type_style(typescale::LABEL_MEDIUM)
                     .text_color(c.on_surface_variant)
-                    .child(info),
+                    .child(crate::ui::cut("canvas-info", info)),
             )
-            .child(self.toolbar(cx))
+            .child(self.toolbar(window, cx))
             .children(self.focus_frame(&c, window))
             .when_some(self.menu.as_ref(), |d, (menu, at, _)| {
                 d.child(
-                    deferred(anchored().position(*at).snap_to_window_with_margin(px(8.)).child(menu.clone()))
-                        .priority(1),
+                    deferred(
+                        anchored()
+                            .anchor(self.menu_anchor)
+                            .position(*at)
+                            .snap_to_window_with_margin(px(8.))
+                            .child(menu.clone()),
+                    )
+                    .priority(1),
                 )
             });
         self.render_ms = t0.elapsed().as_secs_f32() * 1000.0;

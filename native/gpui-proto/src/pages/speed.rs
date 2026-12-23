@@ -408,7 +408,8 @@ impl SpeedPage {
                     .flex_wrap()
                     .items_center()
                     .gap(px(16.))
-                    .child(div().w(px(140.)).child(self.size.clone()))
+                    // (wide enough for its label, and wider alone in its line)
+                    .child(div().flex_1().min_w(px(180.)).max_w(px(240.)).child(self.size.clone()))
                     .child(
                         UNITS
                             .iter()
@@ -423,8 +424,11 @@ impl SpeedPage {
                             })),
                     )
                     .child(
+                        // (in a narrow card the choices go under their name)
                         div()
+                            .max_w_full()
                             .flex()
+                            .flex_wrap()
                             .items_center()
                             .gap(px(8.))
                             .child(
