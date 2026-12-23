@@ -299,6 +299,42 @@ fn sniffing_card_applies_domain_rules_to_ip_connections() {
     }
 }
 
+/// A name is looked up only once a rule needs its address: a rule before that one also takes names that have none.
+#[test]
+fn a_domain_rule_before_an_ip_rule_takes_names_without_an_address() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let dir = temp_dir("noaddress");
+    let port = free_port();
+    let p = card_graph(json!({
+        "inbounds": [{"id": "card1", "name": "s", "target": "r1",
+            "inbound": {"type": "socks5", "host": "127.0.0.1", "port": port}}],
+        "outbounds": [{"id": "out1", "outbound": {"type": "direct"}}, {"id": "out2", "outbound": {"type": "block"}}],
+        "routers": [{"id": "r1", "default": "out1", "rules": [
+            {"id": "x", "name": "Ads", "match": {"domain_suffix": ["ads.invalid"]}, "target": "out2"},
+            {"id": "y", "name": "Here", "match": {"ip_cidr": ["127.0.0.0/8"]}, "target": "out1"}]}],
+    }));
+    let glob = config::validate_global(&json!({}));
+    let (hooks, log, _) = Log::hooks();
+    let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let name = b"x.ads.invalid";
+    s.write_all(&[5, 1, 0]).unwrap();
+    let mut two = [0u8; 2];
+    s.read_exact(&mut two).unwrap();
+    s.write_all(&[&[5, 1, 0, 3, name.len() as u8], &name[..], &[1, 187]].concat()).unwrap();
+    assert!(
+        log.wait_for(|(lv, m)| *lv == Level::Blocked && m.contains("x.ads.invalid") && m.contains("Ads"), 8),
+        "{:?}",
+        log.0.lock().unwrap()
+    );
+    assert_eq!(engine.stats().blocked, 1);
+    engine.stop();
+}
+
 #[test]
 fn client_ip_rule_picks_the_exit() {
     let _serial = serial();

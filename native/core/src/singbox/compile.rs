@@ -1636,14 +1636,16 @@ pub fn route(
         add(with(c, &[("action", json!("resolve"))]), None);
     }
     let routes: Vec<Value> = proxy.get("routes").and_then(Value::as_array).cloned().unwrap_or_default();
-    let needs_ip = routes
-        .iter()
-        .any(|r| r["match"].as_array().into_iter().flatten().any(|m| IP_KEYS.iter().any(|k| m.get(*k).is_some())));
-    if needs_ip {
-        // IP / GeoIP conditions need the destination address (a tunnel then connects to the IP, not the domain)
-        add(resolve.clone(), None);
-    }
-    for r in &routes {
+    let needs_ip =
+        |r: &Value| r["match"].as_array().into_iter().flatten().any(|m| IP_KEYS.iter().any(|k| m.get(*k).is_some()));
+    let first_ip = routes.iter().position(needs_ip);
+    for (i, r) in routes.iter().enumerate() {
+        if first_ip == Some(i) {
+            // IP / GeoIP conditions need the destination address (a tunnel then connects to the IP, not the domain).
+            // Only from the first of them on: a rule before it takes its names without a lookup, also those that
+            // have no address here
+            add(resolve.clone(), None);
+        }
         let mut rule = route_rule(r["match"].as_array().map(Vec::as_slice).unwrap_or(&[]))?;
         if r["outbound"]["type"] == json!("block") {
             for x in block_rules(rule, &r["outbound"]) {

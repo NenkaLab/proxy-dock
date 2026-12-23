@@ -898,10 +898,11 @@ impl Engine {
             .iter()
             .map(|(id, e)| {
                 let way = sbc::way_of_tag(&st.proxy, &e.tag);
+                let rule = rule_text(&st.proxy, way.as_ref(), &e.rule);
                 json!({"id": id, "who": e.who, "target": e.target, "udp": e.udp, "up": e.up, "down": e.down,
                     "rate_up": e.rate.0, "rate_down": e.rate.1, "start": e.start,
                     "exit": way.as_ref().map(|w| w.0.clone()).unwrap_or_default(),
-                    "ruled": way.map(|w| w.1).unwrap_or(false), "process": e.process, "rule": e.rule})
+                    "ruled": way.map(|w| w.1).unwrap_or(false), "process": e.process, "rule": rule})
             })
             .collect()
     }
@@ -1578,6 +1579,19 @@ fn closed(st: &State, e: &Live, shared: &Shared) {
     }
 }
 
+/// What sent a connection its `way`: the router rule's name when only one leads to that exit, else sing-box's words
+/// for its conditions ("ip_cidr=10.0.0.0/8 => route(r0_0)") without the tag, which says nothing to anybody.
+fn rule_text(proxy: &Value, way: Option<&(String, bool)>, raw: &str) -> String {
+    if let Some((block, true)) = way {
+        let routes = proxy["routes"].as_array().into_iter().flatten();
+        let mut names = routes.filter(|r| r["block"] == json!(block)).map(|r| r["name"].as_str().unwrap_or(""));
+        if let (Some(name), None) = (names.next().filter(|n| !n.is_empty()), names.next()) {
+            return name.into();
+        }
+    }
+    raw.split(" => ").next().unwrap_or("").to_string()
+}
+
 /// The outbound tag the route chose for a Clash API connection: the last of its `chains`. sing-box lists the
 /// chain from the outbound that dialled to the one the rule picked (through groups and selectors), so the first
 /// can be an outbound of no block: a Direct block that leaves through a VPN bypass VM is a selector "r0_0" whose
@@ -1655,6 +1669,13 @@ mod tests {
     fn route_tag_is_the_one_the_rule_picked() {
         // a Direct block through a bypass VM (a selector), a group's member, a plain outbound
         assert_eq!(route_tag(&json!({"chains": ["bypass:DirectLink", "r0_0"]})), "r0_0");
+        // the rule that sent it: by name when there is one way there only
+        let route = |name: &str, block: &str| json!({"name": name, "block": block});
+        let p = json!({"routes": [route("Work", "w"), route("A", "x"), route("B", "x"), route("", "y")]});
+        let said =
+            |block: &str, ruled| rule_text(&p, Some(&(block.to_string(), ruled)), "ip_cidr=10.0.0.0/8 => route(r0_0)");
+        assert_eq!((said("w", true).as_str(), said("x", true).as_str()), ("Work", "ip_cidr=10.0.0.0/8"));
+        assert_eq!((said("y", true).as_str(), rule_text(&p, None, "final").as_str()), ("ip_cidr=10.0.0.0/8", "final"));
         assert_eq!(route_tag(&json!({"chains": ["r1_m2", "r1_"]})), "r1_");
         assert_eq!(route_tag(&json!({"chains": ["out0"]})), "out0");
         assert_eq!(route_tag(&json!({})), "");
