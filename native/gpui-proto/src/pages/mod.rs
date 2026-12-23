@@ -5,11 +5,11 @@ pub mod canvas;
 pub mod conn;
 pub mod gallery;
 pub mod home;
-pub mod live;
 pub mod logs;
 pub mod network;
 pub mod settings;
 pub mod speed;
+pub mod stats;
 pub mod theme;
 
 use gpui::{App, Div, IntoElement, ParentElement, Role, SharedString, Styled, Window, div, prelude::*, px};

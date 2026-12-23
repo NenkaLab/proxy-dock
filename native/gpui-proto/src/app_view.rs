@@ -13,8 +13,8 @@ use crate::{
     layout::{NavKind, SizeClass},
     lock::gate::{LockGate, Refused},
     pages::{
-        MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, logs::LogsPage,
-        network::NetworkPage, settings::SettingsPage, speed::SpeedPage, theme::ThemePage,
+        MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, logs::LogsPage, network::NetworkPage,
+        settings::SettingsPage, speed::SpeedPage, stats::StatsPage, theme::ThemePage,
     },
     theme::{Theme, look, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation},
@@ -26,7 +26,7 @@ pub struct AppView {
     page: usize,
     home: Entity<HomePage>,
     gallery: Entity<GalleryPage>,
-    live: Entity<LivePage>,
+    stats: Entity<StatsPage>,
     canvas: Entity<CanvasPage>,
     speed: Entity<SpeedPage>,
     /// the two network tests (the speed test is one)
@@ -108,14 +108,22 @@ impl AppView {
         cx.observe(&lock_page, |_, _, cx| cx.notify()).detach();
         // (locked or open again: what is under it goes or comes back)
         cx.observe(&lock, |_, _, cx| cx.notify()).detach();
+        let stats = cx.new(|_| StatsPage::new(core.clone()));
+        cx.subscribe(&stats, |this, _, e: &crate::pages::settings::Tell, cx| this.core_event(&e.0, cx)).detach();
+        let home = cx.new(|_| HomePage::new(core.clone()));
+        cx.subscribe(&home, |this, _, _: &crate::pages::home::OpenStats, cx| {
+            this.page = STATS_PAGE;
+            cx.notify();
+        })
+        .detach();
         let awaiting_core = core.is_some();
         Self {
             page: 0,
-            home: cx.new(|_| HomePage::new(core.clone())),
+            home,
             network,
             logs,
             gallery: cx.new(GalleryPage::new),
-            live: cx.new(|cx| LivePage::new(None, cx)),
+            stats,
             canvas,
             speed,
             theme: cx.new(|_| ThemePage),
@@ -309,12 +317,17 @@ impl AppView {
                 self.home.update(cx, |p, cx| p.core_event(v, cx));
                 self.core_settings(&v["settings"], cx);
             }
-            "stats" => self.home.update(cx, |p, cx| p.core_event(v, cx)),
+            "stats" => {
+                self.home.update(cx, |p, cx| p.core_event(v, cx));
+                self.stats.update(cx, |p, cx| p.core_event(v, cx));
+            }
+            "usage_series" => self.stats.update(cx, |p, cx| p.core_event(v, cx)),
             // a card started, stopped or failed (the board does not come again for it)
             "card" => {
                 self.home.update(cx, |p, cx| p.core_event(v, cx));
                 self.canvas.update(cx, |p, cx| p.core_card(&v["card"], cx));
                 self.speed.update(cx, |p, cx| p.core_card(&v["card"], cx));
+                self.stats.update(cx, |p, cx| p.core_event(v, cx));
                 self.conn_event(v, cx);
             }
             // the way a log line's connection took: lit on the canvas, which comes forward
@@ -465,7 +478,7 @@ impl AppView {
         [
             ("Home", "home"),
             ("Components", "tune"),
-            ("Live", "monitoring"),
+            ("Statistics", "monitoring"),
             ("Canvas", "account_tree"),
             ("Network", "speed"),
             ("Logs", "description"),
@@ -481,7 +494,7 @@ impl AppView {
         match self.page {
             0 => self.home.clone().into(),
             1 => self.gallery.clone().into(),
-            2 => self.live.clone().into(),
+            STATS_PAGE => self.stats.clone().into(),
             3 => self.canvas.clone().into(),
             NETWORK_PAGE => self.network.clone().into(),
             LOGS_PAGE => self.logs.clone().into(),
@@ -591,12 +604,7 @@ impl Render for AppView {
         }
         if self.first_frame {
             self.first_frame = false;
-            let live = self.live.clone();
-            window.on_next_frame(move |_, cx| {
-                let ms = metrics::since_start_ms();
-                eprintln!("first frame: {ms:.0} ms");
-                live.update(cx, |l, _| l.set_first_frame(ms));
-            });
+            window.on_next_frame(|_, _| eprintln!("first frame: {:.0} ms", metrics::since_start_ms()));
         }
         self.apply_editor_in(window, cx);
         let c = *Theme::colors(cx);
@@ -796,6 +804,7 @@ fn connect_core(
                         this.home.update(cx, |p, cx| p.core_event(&v, cx));
                         this.conn_event(&v, cx);
                         this.logs.update(cx, |p, cx| p.core_event(&v, cx));
+                        this.stats.update(cx, |p, cx| p.core_event(&v, cx));
                     });
                     // (the speed test measures through the running cards too)
                     let _ = speed.update(cx, |p, cx| p.core_canvas(&v["canvas"], cx));
@@ -850,6 +859,7 @@ enum EditorIn {
 }
 
 /// the network tests' place in the navigation
+const STATS_PAGE: usize = 2;
 const NETWORK_PAGE: usize = 4;
 const LOGS_PAGE: usize = 5;
 const SETTINGS_PAGE: usize = 7;

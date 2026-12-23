@@ -359,6 +359,85 @@ fn canvas(g: &Graph, running: &[String]) -> Value {
     c
 }
 
+/// The cards and exits of the graph: [id, name, colour] (controller.rs `stat_meta`).
+fn stat_meta(g: &Graph) -> Value {
+    let of = |k: &str| -> Vec<Value> {
+        let all = g.get(k).and_then(Value::as_array).into_iter().flatten();
+        all.filter(|n| n["outbound"]["type"] != "block")
+            .map(|n| json!([n["id"], n["name"], n["color"].as_str().unwrap_or("")]))
+            .collect()
+    };
+    let cards: Vec<Value> = proxydock_core::graph::compile(g).iter().map(|p| json!([p["id"], p["name"], ""])).collect();
+    json!({"cards": cards, "exits": of("outbounds")})
+}
+
+/// How much of the traffic goes through the `i`th card or exit.
+fn share(i: usize, t: f64) -> f64 {
+    if i > 3 { 0.0 } else { (0.5 / (i + 1) as f64) * (1.0 + 0.6 * (t / (3.0 + i as f64) + i as f64).sin()) }
+}
+
+fn ids(meta: &Value, k: &str) -> Vec<String> {
+    meta[k].as_array().into_iter().flatten().filter_map(|x| x[0].as_str()).map(String::from).collect()
+}
+
+/// This second's traffic (controller.rs `stat_tick`).
+fn stat_point(meta: &Value, up: f64, down: f64, t: f64) -> Value {
+    let mut cards = json!({"": [up, down]});
+    for (i, id) in ids(meta, "cards").iter().enumerate() {
+        cards[id] = json!([up * share(i, t), down * share(i, t)]);
+    }
+    let mut exits = json!({});
+    for (i, id) in ids(meta, "exits").iter().enumerate() {
+        exits[id] = json!((up + down) * share(i, t + 9.0));
+    }
+    json!({"cards": cards, "exits": exits})
+}
+
+/// The minute before the window opened (controller.rs `stat_history_json`).
+fn stat_history(g: &Graph) -> Value {
+    let meta = stat_meta(g);
+    let mut h = json!({"cards": {}, "exits": {}, "meta": meta});
+    for t in -60..0 {
+        let t = t as f64;
+        let p = stat_point(&meta, 2.1e5 * (1.2 + (t / 4.0).sin()), 1.9e6 * (1.2 + (t / 3.0).sin()), t);
+        for k in ["cards", "exits"] {
+            for (id, v) in p[k].as_object().unwrap() {
+                if h[k][id].is_null() {
+                    h[k][id] = json!([]);
+                }
+                h[k][id].as_array_mut().unwrap().push(v.clone());
+            }
+        }
+    }
+    h
+}
+
+/// The traffic over a longer time (controller.rs `usage_series`), busier by day.
+fn usage_series(g: &Graph, v: &Value) -> Value {
+    let (n, secs) = match v["range"].as_str() {
+        Some("day") => (24, 3600.0),
+        Some("month") => (30, 86400.0),
+        _ => (60, 60.0),
+    };
+    let line = |i: usize, most: f64| -> Vec<f64> {
+        (0..n).map(|t| most * secs * share(i, t as f64 * 1.7).max(0.0) * if t % 7 == 6 { 0.1 } else { 1.0 }).collect()
+    };
+    let meta = stat_meta(g);
+    let rows =
+        |k: &str| -> Vec<Value> { ids(&meta, k).iter().enumerate().map(|(i, id)| json!([id, line(i, 9e5)])).collect() };
+    let mut m = match v["mode"].as_u64() {
+        Some(1) => json!({"series": rows("cards")}),
+        Some(2) => json!({"series": rows("exits")}),
+        _ => json!({"up": line(1, 2e5), "down": line(0, 1.4e6)}),
+    };
+    m["ev"] = json!("usage_series");
+    for k in ["range", "mode", "key"] {
+        m[k] = v[k].clone();
+    }
+    (m["today"], m["month"]) = (json!([4.1e8, 6.3e9]), json!([9.6e9, 1.7e11]));
+    m
+}
+
 /// The cards (controller.rs `card_json`). `error`: "lan" could not start.
 fn cards(g: &Graph, running: &[String], error: bool) -> Vec<Value> {
     let card = |p: Graph| {
@@ -1047,6 +1126,7 @@ fn serve_window(
                 "conn": conn_sites(&glob, false),
                 "logs": (0..300).map(|i| log_entry(i, &log_cards(&list))).collect::<Vec<_>>(),
                 "stats": {"": {"up": 3.1e7, "down": 1.4e9, "tcp": 0, "udp": 0}},
+                "history": stat_history(&graph.lock().unwrap()),
                 "lock": lock.as_ref().map_or(json!({}), FakeLock::json),
                 "update": {"status": "", "busy": false, "release": null, "current": "4.0.0", "failure": update_failed.then(
                     || json!({"message": "The new files could not be put in place", "action": "setup"}))},
@@ -1105,7 +1185,7 @@ fn serve_window(
             }
             // the traffic, once a second (controller.rs `tick`)
             {
-                let (send, app_on, running) = (send.clone(), app_on.clone(), running.clone());
+                let (send, app_on, running, graph) = (send.clone(), app_on.clone(), running.clone(), graph.clone());
                 thread::spawn(move || {
                     let (mut up, mut down) = (3.1e7, 1.4e9);
                     for t in 1u32.. {
@@ -1116,9 +1196,16 @@ fn serve_window(
                         let (u, d) = (wave(2.1e5, 4.0), wave(1.9e6, 3.0));
                         (up, down) = (up + u, down + d);
                         let (tcp, udp) = if on { (9 + t % 5, t % 3) } else { (0, 0) };
-                        if !send(json!({"ev": "stats", "point": {"cards": {"": [u, d]}, "exits": {}},
-                            "stats": {"": {"up": up, "down": down, "tcp": tcp, "udp": udp}}}))
-                        {
+                        let meta = stat_meta(&graph.lock().unwrap());
+                        let all = json!({"up": up, "down": down, "tcp": tcp, "udp": udp, "total": 18_240 + t,
+                            "failed": 12, "blocked": 1_305});
+                        let mut stats = json!({"": all});
+                        for (i, id) in ids(&meta, "cards").iter().enumerate() {
+                            let part = |n: f64| (n * share(i, 0.0)).round();
+                            stats[id] = json!({"up": part(up), "down": part(down), "tcp": part(tcp as f64) as u64,
+                                "udp": 0, "total": part(18_240.0) as u64, "failed": i, "blocked": 0});
+                        }
+                        if !send(json!({"ev": "stats", "point": stat_point(&meta, u, d, t as f64), "stats": stats})) {
                             break;
                         }
                     }
@@ -1194,7 +1281,13 @@ fn serve_window(
                 r["switch_on"] = v["on"].clone();
             }
             let r = running.lock().unwrap();
-            send(json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error)}));
+            send(
+                json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error), "stat_meta": stat_meta(&g)}),
+            );
+            continue;
+        }
+        if cmd == "usage_series" {
+            send(usage_series(&graph.lock().unwrap(), &v));
             continue;
         }
         // the way of a log line's connection
@@ -1462,7 +1555,9 @@ fn serve_window(
                 }
                 None => r.push(key),
             }
-            send(json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error)}));
+            send(
+                json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error), "stat_meta": stat_meta(&g)}),
+            );
             continue;
         }
         // the block editor (controller.rs `editor`)
@@ -1613,7 +1708,9 @@ fn serve_window(
         };
         if changed {
             let r = running.lock().unwrap();
-            send(json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error)}));
+            send(
+                json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error), "stat_meta": stat_meta(&g)}),
+            );
             drop(r);
             // (the speed test's exits follow the board)
             send(speed_info(&g, &glob, *speed_busy.lock().unwrap()));

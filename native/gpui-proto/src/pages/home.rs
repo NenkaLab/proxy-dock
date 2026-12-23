@@ -2,7 +2,9 @@
 //! core tells them. A press only asks the core: what is shown changes with its answer, so a change it refuses (or
 //! that the app lock holds back) is never shown as done.
 
-use gpui::{Context, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, prelude::*, px};
+use gpui::{
+    Context, EventEmitter, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, prelude::*, px,
+};
 use serde_json::{Value, json};
 
 use proxydock_core::{i18n::tr, log::fmt_size};
@@ -12,7 +14,7 @@ use crate::{
     layout::columns,
     panel::{link::Sender, state::rate},
     theme::{Theme, space, typescale},
-    ui::{self, Button, ButtonSize, Card, CardStyle, Icon, ListItem, StyledExt, list},
+    ui::{self, Button, ButtonSize, ButtonStyle, Card, CardStyle, Icon, ListItem, StyledExt, list},
     work::home::{CardState, Home},
 };
 
@@ -20,6 +22,10 @@ pub struct HomePage {
     pub home: Home,
     core: Option<Sender>,
 }
+
+/// The statistics were asked for (a narrow window has no place for them in its bar).
+pub struct OpenStats;
+impl EventEmitter<OpenStats> for HomePage {}
 
 impl HomePage {
     pub fn new(core: Option<Sender>) -> Self {
@@ -188,7 +194,16 @@ impl Render for HomePage {
             .gap(space::XL)
             .child(page_title(tr("Home"), cx))
             .child(self.hero(width < 520.0, cx))
-            .child(section(tr("Traffic"), cx).child(self.tiles(width, cx)))
+            .child(
+                section(tr("Traffic"), cx).child(self.tiles(width, cx)).child(
+                    div().flex().child(
+                        Button::new("open-stats", tr("Statistics"))
+                            .icon("monitoring")
+                            .style(ButtonStyle::Text)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OpenStats))),
+                    ),
+                ),
+            )
             .child(section(tr("Proxies"), cx).child(self.cards(cx)))
             .when(!self.home.switches.is_empty(), |d| d.child(section(tr("Switches"), cx).child(self.switches(cx))))
     }

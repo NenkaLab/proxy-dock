@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 /// What keeps its own texts: pages and made-up data that only the trial has.
-const TRIAL: [&str; 4] = ["pages/gallery.rs", "pages/live.rs", "work/log_feed.rs", "canvas/mod.rs"];
+const TRIAL: [&str; 2] = ["pages/gallery.rs", "canvas/mod.rs"];
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).unwrap().flatten() {
