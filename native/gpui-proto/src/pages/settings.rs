@@ -2,6 +2,7 @@
 //! take it back. What there is and what is changed is `work::settings`; the core keeps and saves it.
 
 mod actions;
+mod remote;
 mod updates;
 
 use std::collections::HashMap;
@@ -37,10 +38,10 @@ const TWO_COLUMNS: f32 = 720.0;
 /// the widest one column gets
 const ONE_COLUMN: f32 = 720.0;
 
-/// Something could not be done here: told at the window's bottom.
-pub struct Failed(pub SharedString);
+/// Something for the window to tell or show, as the core's news of the same kind ("error", "show_text", "show_qr").
+pub struct Tell(pub Value);
 
-impl gpui::EventEmitter<Failed> for SettingsPage {}
+impl gpui::EventEmitter<Tell> for SettingsPage {}
 
 pub struct SettingsPage {
     settings: Settings,
@@ -154,6 +155,7 @@ impl SettingsPage {
     /// Sends the changes; a number that is not one is shown instead (it may be on another tab).
     fn apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((tab, key)) = self.settings.invalid() else {
+            self.settings.saving(true);
             self.send(self.settings.save());
             return;
         };
@@ -315,6 +317,14 @@ impl SettingsPage {
                 items.push(self.action(row, what, cx));
                 continue;
             }
+            if let Kind::Address(which) = row.kind {
+                items.push(self.address(row, which, cx));
+                continue;
+            }
+            if let Kind::KeyFile { set } = row.kind {
+                items.push(self.key_file(row, set, cx));
+                continue;
+            }
             if let Kind::Folder(own) = &row.kind {
                 let own = own.clone();
                 items.push(self.folder(row, &own, cx));
@@ -325,6 +335,9 @@ impl SettingsPage {
             }
             out = out.child(match &row.kind {
                 Kind::Colour => self.colours(&row, cx),
+                Kind::Pick(picks) => self.picks(&row, picks, cx),
+                Kind::Secret { clear, .. } => self.secret(&row, *clear, cx),
+                Kind::File => self.file(&row, cx),
                 Kind::Hotkey { which, keys, error } => self.hotkey(&row, which, keys, error, cx),
                 Kind::Target { which, items, now } => {
                     let (which, page) = (*which, cx.entity().downgrade());
@@ -588,6 +601,39 @@ mod tests {
             p.core_settings(&json!({"values": {"timeout": 60, "allowed_domains": "*", "block_private": false}}), cx);
             assert_eq!(p.fields["allowed_domains"].0.read(cx).text(), "*, a.com");
             assert_eq!(p.fields["timeout"].0.read(cx).text(), "60");
+        });
+    }
+
+    #[gpui::test]
+    fn a_dashboard_password_leaves_its_box_once_saved(cx: &mut TestAppContext) {
+        let (page, cx) = page(cx);
+        // (every kind of row is drawn: Let's Encrypt with a token, then files)
+        let mut core = json!({"values": {"web_ui": true, "web_ui_login": true, "web_ui_pass_set": true, "web_ui_tls": 3,
+            "web_ui_acme_challenge": 1, "web_ui_url": "http://x/", "web_ui_key_set": true, "web_ui_host": "0.0.0.0",
+            "web_ui_port": 1, "sub_serve": true, "sub_serve_url": "http://y/", "sub_serve_port": 2}});
+        page.update(cx, |p, cx| {
+            p.core_settings(&core, cx);
+            p.show(Tab::Remote, cx);
+        });
+        cx.run_until_parked();
+        core["values"]["web_ui_tls"] = json!(2);
+        page.update_in(cx, |p, window, cx| {
+            p.core_settings(&core, cx);
+            let field = p.fields["web_ui_password"].0.clone();
+            window.focus(&field.focus_handle(cx), cx);
+        });
+        cx.simulate_input("long enough");
+        let text = |p: &SettingsPage, cx: &gpui::App| p.fields["web_ui_password"].0.read(cx).text().to_string();
+        page.update_in(cx, |p, window, cx| {
+            assert!(p.fields.contains_key("web_ui_cert_file") && p.fields.contains_key("web_ui_acme_cf_token"));
+            // (refused, then news of something else: it stays)
+            p.apply(window, cx);
+            p.save_refused();
+            p.core_settings(&core, cx);
+            assert_eq!(text(p, cx), "long enough");
+            p.apply(window, cx);
+            p.core_settings(&core, cx);
+            assert_eq!((text(p, cx).as_str(), p.settings.changed()), ("", false));
         });
     }
 }

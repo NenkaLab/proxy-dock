@@ -84,10 +84,7 @@ impl AppView {
             cx.new(|cx| LockGate::new(std::rc::Rc::new(move |v| core.iter().for_each(|c| c.send(&v))), home, cx))
         };
         cx.subscribe(&lock, |this, _, e: &Refused, cx| this.snack(e.0.clone(), true, 6.0, cx)).detach();
-        cx.subscribe(&settings, |this, _, e: &crate::pages::settings::Failed, cx| {
-            this.snack(e.0.clone(), true, 5.0, cx)
-        })
-        .detach();
+        cx.subscribe(&settings, |this, _, e: &crate::pages::settings::Tell, cx| this.core_event(&e.0, cx)).detach();
         // (the lock settings' dialogs are drawn by this view, and the page's own question)
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
         let lock_page = settings.read(cx).lock.clone();
@@ -221,7 +218,11 @@ impl AppView {
         let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
         match v["ev"].as_str().unwrap_or("") {
             "info" => self.snack(s("message"), false, 4.0, cx),
-            "error" => self.snack(s("message"), true, 5.0, cx),
+            "error" => {
+                // (a save may be what went wrong)
+                self.settings.update(cx, |p, _| p.save_refused());
+                self.snack(s("message"), true, 5.0, cx)
+            }
             "restart_needed" => self.snack(s("message"), false, 8.0, cx),
             "warn" => self.snack(s("message"), true, 6.0, cx),
             // a short result: a success says what it found, a failure also what failed
@@ -281,6 +282,7 @@ impl AppView {
             "update" | "update_dialog" | "update_progress" | "update_ready" => {
                 self.settings.update(cx, |p, cx| p.update_event(v, cx));
             }
+            "web_cert" | "web_acme" => self.settings.update(cx, |p, cx| p.remote_event(v, cx)),
             "latency" => {
                 self.canvas.update(cx, |p, cx| {
                     p.core_latency(&v["latency"]);

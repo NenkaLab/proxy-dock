@@ -30,7 +30,7 @@ fn start_in(dir: &str) -> PathBuf {
 }
 
 /// The one path a dialog gave, if any.
-fn one_path(options: gpui::PathPromptOptions, cx: &mut Context<SettingsPage>) -> Task<Option<PathBuf>> {
+pub(super) fn one_path(options: gpui::PathPromptOptions, cx: &mut Context<SettingsPage>) -> Task<Option<PathBuf>> {
     let paths = cx.prompt_for_paths(options);
     cx.background_spawn(async move { paths.await.ok()?.ok()??.into_iter().next() })
 }
@@ -77,7 +77,9 @@ impl SettingsPage {
                     let made = made.await;
                     let _ = this.update(cx, |_, cx| match made {
                         Ok(()) => cx.open_with_system(&dir),
-                        Err(e) => cx.emit(super::Failed(format!("{}: {e}", tr("Cannot open the folder")).into())),
+                        Err(e) => cx.emit(super::Tell(json!({
+                            "ev": "error", "message": format!("{}: {e}", tr("Cannot open the folder"))
+                        }))),
                     });
                 })
                 .detach();
@@ -113,6 +115,15 @@ impl SettingsPage {
             Do::SettingsNow => self.send(json!({"cmd": "backup_now", "what": "settings"})),
             Do::CheckUpdate => self.send(json!({"cmd": "update_check"})),
             Do::ShowUpdate => self.show_update(cx),
+            Do::GetCert => self.send(json!({"cmd": "web_ui_acme_issue"})),
+            Do::ReadCert => self.send(json!({"cmd": "web_ui_cert_read", "path": self.settings.cert_to_read()})),
+            Do::SignOutAll => self.ask(
+                tr("Sign out every browser from the dashboard?"),
+                tr("Sign out every device"),
+                json!({"cmd": "web_ui_sign_out_all"}),
+                window.focused(cx),
+                cx,
+            ),
             Do::Restart => self.send(json!({"cmd": "restart", "app": true})),
             Do::DeleteLogs => self.ask(
                 tr("Delete all saved log files? This cannot be undone."),

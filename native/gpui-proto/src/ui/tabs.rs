@@ -44,11 +44,23 @@ fn text_width(text: &SharedString, font: SharedString, window: &Window) -> f32 {
     )
 }
 
-/// How far to scroll (now `at`, showing `view`) for the tab from `start`, `width` wide, to be whole in view with a
-/// part of the next one.
-fn into_view(at: f32, view: f32, start: f32, width: f32) -> f32 {
-    let peek = 32.0_f32.min(((view - width) / 2.).max(0.));
-    at.min(start - peek).max(start + width + peek - view).max(0.)
+/// the space before the first tab while they don't all fit: with it one is cut at the edge, so more are expected
+const INSET: f32 = 52.0;
+
+/// How far to scroll for the tab from `start`, `width` wide, to be in the middle of `view`, as far as `all` goes.
+fn to_middle(view: f32, all: f32, start: f32, width: f32) -> f32 {
+    (start + width / 2. - view / 2.).min(all - view).max(0.)
+}
+
+/// The tabs on their way to the one chosen.
+struct Slide {
+    at: usize,
+    from: f32,
+    to: f32,
+    /// flips between 0 and 1 with each move, and where it was when this one began
+    turn: f32,
+    began: f32,
+    moving: bool,
 }
 
 #[derive(IntoElement)]
@@ -91,17 +103,40 @@ impl RenderOnce for Tabs {
         let widths: Vec<f32> = texts.iter().map(|w| (w + 32.).max(MIN_WIDTH)).collect();
         let start = |i: usize| widths[..i.min(widths.len())].iter().sum::<f32>();
         let scroll = focus::scroll(&self.id, window, cx);
-        if scrolls {
-            // the tab chosen, or the one the arrows came to, is brought into view
+        let view = f32::from(scroll.bounds().size.width);
+        let inset = if scrolls && view > 0. && start(n) > view { INSET } else { 0. };
+        if scrolls && view > 0. {
+            // the tab chosen, or the one the arrows came to, slides to the middle
             let at = (0..n).find(|i| roving.handle(*i).is_focused(window)).unwrap_or(self.selected);
-            let shown = window.use_keyed_state(SharedString::from(format!("{}-shown", self.id)), cx, |_, _| usize::MAX);
-            let view = f32::from(scroll.bounds().size.width);
-            if *shown.read(cx) != at && view > 0. {
-                shown.update(cx, |s, _| *s = at);
-                let to =
-                    into_view(-f32::from(scroll.offset().x), view, start(at), widths.get(at).copied().unwrap_or(0.));
-                scroll.set_offset(point(px(-to), px(0.)));
+            let slide = window.use_keyed_state(SharedString::from(format!("{}-slide", self.id)), cx, |_, _| Slide {
+                at: usize::MAX,
+                from: 0.,
+                to: 0.,
+                turn: 0.,
+                began: 0.,
+                moving: false,
+            });
+            let new = slide.read(cx).at != at;
+            if new {
+                let first = slide.read(cx).at == usize::MAX;
+                let to = to_middle(view, inset + start(n), inset + start(at), widths.get(at).copied().unwrap_or(0.));
+                let from = if first { to } else { -f32::from(scroll.offset().x) };
+                slide.update(cx, |s, _| (s.at, s.from, s.to, s.turn, s.moving) = (at, from, to, 1. - s.turn, true));
             }
+            let turn = slide.read(cx).turn;
+            let now = f32::from(motion_fx::length(&format!("{}-turn", self.id), px(turn * 100.), window, cx)) / 100.;
+            slide.update(cx, |s, _| {
+                if new {
+                    s.began = now;
+                }
+                if s.moving {
+                    let way = s.turn - s.began;
+                    let part = if way.abs() < 0.01 { 1. } else { (now - s.began) / way };
+                    s.moving = (now - s.turn).abs() >= 0.002;
+                    let x = if s.moving { s.from + (s.to - s.from) * part } else { s.to };
+                    scroll.set_offset(point(px(-x), px(0.)));
+                }
+            });
         }
         // the indicator: as wide as the text, at least 24, at most its tab less 2 at each side
         let text_w = texts.get(self.selected).copied().unwrap_or(0.).max(24.);
@@ -172,7 +207,7 @@ impl RenderOnce for Tabs {
             .relative()
             .flex()
             .h_full()
-            .map(|d| if scrolls { d.flex_none().w(px(start(n))) } else { d.w_full() })
+            .map(|d| if scrolls { d.flex_none().ml(px(inset)).w(px(start(n))) } else { d.w_full() })
             .children(tabs)
             .child(indicator);
         roving.keys(
@@ -200,17 +235,15 @@ impl RenderOnce for Tabs {
 
 #[cfg(test)]
 mod tests {
-    use super::into_view;
+    use super::to_middle;
 
     #[test]
-    fn a_tab_comes_whole_into_view() {
-        // (in view already: nothing moves)
-        assert_eq!(into_view(0., 300., 90., 90.), 0.);
-        // past the right edge, then back past the left
-        assert_eq!(into_view(0., 300., 360., 90.), 182.);
-        assert_eq!(into_view(182., 300., 90., 90.), 58.);
-        assert_eq!(into_view(182., 300., 0., 90.), 0.);
-        // wider than the view: from its start
-        assert_eq!(into_view(0., 80., 200., 90.), 210.);
+    fn a_chosen_tab_comes_to_the_middle() {
+        assert_eq!(to_middle(300., 600., 360., 90.), 255.);
+        // not past either end
+        assert_eq!(to_middle(300., 600., 52., 90.), 0.);
+        assert_eq!(to_middle(300., 600., 510., 90.), 300.);
+        // all of them fit: nothing moves
+        assert_eq!(to_middle(700., 600., 510., 90.), 0.);
     }
 }

@@ -2,6 +2,8 @@
 //! yet, and which settings each tab shows. The core saves the whole of its values at once (controller.rs
 //! `save_settings`), so what this page does not show goes back as it came.
 
+pub mod remote;
+
 use proxydock_core::i18n::tr;
 use serde_json::{Map, Value, json};
 
@@ -13,19 +15,21 @@ pub enum Tab {
     Proxy,
     Display,
     System,
+    Remote,
     Logs,
     /// the app lock: applied at once, not with these (`lock::settings`)
     Lock,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 5] = [Tab::Proxy, Tab::Display, Tab::System, Tab::Logs, Tab::Lock];
+    pub const ALL: [Tab; 6] = [Tab::Proxy, Tab::Display, Tab::System, Tab::Remote, Tab::Logs, Tab::Lock];
 
     pub fn label(self) -> String {
         match self {
             Tab::Proxy => tr("Proxy"),
             Tab::Display => tr("Display"),
             Tab::System => tr("System and startup"),
+            Tab::Remote => tr("Remote access"),
             Tab::Logs => tr("Logs and backup"),
             Tab::Lock => tr("App lock"),
         }
@@ -62,6 +66,21 @@ pub enum Kind {
         items: Vec<String>,
         now: usize,
     },
+    /// a text, with the usual values (their names, them) to pick
+    Pick(Vec<(String, &'static str)>),
+    /// a password: at least this long, and what the core is told to forget it (None: nothing to forget)
+    Secret {
+        min: usize,
+        clear: Option<&'static str>,
+    },
+    /// a file's path
+    File,
+    /// an address the core made, shown with what can be done with it
+    Address(remote::Address),
+    /// the dashboard's key file: whether there is one
+    KeyFile {
+        set: bool,
+    },
     /// a switch the core does at once (this command, `on`), not with the others
     Now(bool),
 }
@@ -77,6 +96,9 @@ pub enum Do {
     Restart,
     CheckUpdate,
     ShowUpdate,
+    SignOutAll,
+    GetCert,
+    ReadCert,
 }
 
 impl Do {
@@ -90,6 +112,9 @@ impl Do {
             Do::Restart => "Restart",
             Do::CheckUpdate => "Check now",
             Do::ShowUpdate => "Details",
+            Do::SignOutAll => "Sign out",
+            Do::GetCert => "Get certificate now",
+            Do::ReadCert => "Read certificate",
         }
     }
 
@@ -100,6 +125,9 @@ impl Do {
             Do::Restore => "history",
             Do::Restart | Do::CheckUpdate => "sync",
             Do::ShowUpdate => "info",
+            Do::SignOutAll => "logout",
+            Do::GetCert => "shield",
+            Do::ReadCert => "description",
         }
     }
 }
@@ -128,6 +156,10 @@ pub struct Settings {
     /// the PC's fonts, once they are known
     pub fonts: Fonts,
     pub updates: Updates,
+    /// what "Read certificate" found
+    cert_read: String,
+    /// a save was sent and not answered yet
+    saving: bool,
 }
 
 /// The theme colours to choose from, besides the system's: the app's own first (kept as "").
@@ -167,7 +199,12 @@ impl Settings {
     pub fn read(&mut self, v: &Value) {
         let old = std::mem::replace(&mut self.core, v.clone());
         let new = &self.core["values"];
-        self.edits.retain(|k, e| !same(e, &new[k]) && old["values"][k] == new[k]);
+        let saved = std::mem::take(&mut self.saving);
+        self.edits.retain(|k, e| {
+            // (the core never tells a secret: it has it once a save went through)
+            if Self::is_secret(k) { !saved } else { !same(e, &new[k]) && old["values"][k] == new[k] }
+        });
+        self.cert_read.clear();
     }
 
     pub fn loaded(&self) -> bool {
@@ -190,12 +227,15 @@ impl Settings {
         match self.value(key) {
             Value::String(s) => Some(s.clone()),
             Value::Number(n) => Some(n.to_string()),
+            // (never told, and nothing typed)
+            _ if Self::is_secret(key) && !self.edited(key) => Some(String::new()),
             _ => None,
         }
     }
 
     pub fn set(&mut self, key: &str, value: Value) {
-        if same(&value, &self.core["values"][key]) {
+        let as_it_was = if Self::is_secret(key) { value == json!("") } else { same(&value, &self.core["values"][key]) };
+        if as_it_was {
             self.edits.remove(key);
         } else {
             self.edits.insert(key.into(), value);
@@ -205,7 +245,11 @@ impl Settings {
     /// What was typed in `row`'s field; false: it is not a number in range (it is kept from being applied).
     pub fn typed(&mut self, row: &Row, text: &str) -> bool {
         let Kind::Number { min, max } = row.kind else {
-            let value = if row.kind == Kind::Colour { json!(colour(text)) } else { json!(text) };
+            let value = match row.kind {
+                Kind::Colour => json!(colour(text)),
+                Kind::Secret { min, .. } if !text.is_empty() && text.chars().count() < min => Value::Null,
+                _ => json!(text),
+            };
             let ok = !value.is_null();
             self.set(row.key, value);
             return ok;
@@ -585,6 +629,7 @@ impl Settings {
                 ));
                 out
             }
+            Tab::Remote => self.remote(),
             Tab::Lock => Vec::new(),
             Tab::Logs => {
                 let text = |k: &str| self.core[k].as_str().unwrap_or("").to_string();
