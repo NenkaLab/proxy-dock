@@ -2427,5 +2427,6 @@
  "e.g. {value}": "예: {value}",
  "Delete the VM \"{name}\"? Blocks that use it need another network interface before they work again.": "VM \"{name}\" 항목을 삭제할까요? 이 VM을 고른 블록은 다른 네트워크 인터페이스를 골라야 다시 쓸 수 있습니다.",
  "The settings show here once ProxyDock is connected": "ProxyDock에 연결되면 설정이 여기에 보입니다",
- "Speed": "속도"
+ "Speed": "속도",
+ "No proxy yet: add one on the canvas": "아직 프록시가 없습니다. 캔버스에서 추가하세요"
 }

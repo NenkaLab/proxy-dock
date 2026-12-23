@@ -103,7 +103,7 @@ impl AppView {
         let awaiting_core = core.is_some();
         Self {
             page: 0,
-            home: cx.new(HomePage::new),
+            home: cx.new(|_| HomePage::new(core.clone())),
             gallery: cx.new(GalleryPage::new),
             live: cx.new(|cx| LivePage::new(None, cx)),
             canvas,
@@ -294,7 +294,17 @@ impl AppView {
                     cx.notify();
                 }
             }
-            "settings" => self.core_settings(&v["settings"], cx),
+            "settings" => {
+                self.home.update(cx, |p, cx| p.core_event(v, cx));
+                self.core_settings(&v["settings"], cx);
+            }
+            "stats" => self.home.update(cx, |p, cx| p.core_event(v, cx)),
+            // a card started, stopped or failed (the board does not come again for it)
+            "card" => {
+                self.home.update(cx, |p, cx| p.core_event(v, cx));
+                self.canvas.update(cx, |p, cx| p.core_card(&v["card"], cx));
+                self.speed.update(cx, |p, cx| p.core_card(&v["card"], cx));
+            }
             "lock" | "lock_confirm" | "lock_error" | "lock_otp" => self.lock_event(v, cx),
             "lock_phrase" | "lock_otp_new" | "lock_net" => {
                 let page = self.settings.read(cx).lock.clone();
@@ -738,6 +748,7 @@ fn connect_core(
                     if v.get("language").is_some() {
                         proxydock_core::i18n::apply(&v);
                     }
+                    let _ = this.update(cx, |this, cx| this.home.update(cx, |p, cx| p.core_event(&v, cx)));
                     // (the speed test measures through the running cards too)
                     let _ = speed.update(cx, |p, cx| p.core_canvas(&v["canvas"], cx));
                     if v["settings"]["values"].is_object() {

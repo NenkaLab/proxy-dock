@@ -2400,5 +2400,6 @@
  "e.g. {value}": "p. ej. {value}",
  "Delete the VM \"{name}\"? Blocks that use it need another network interface before they work again.": "¿Eliminar la VM \"{name}\"? Los bloques que la usan necesitarán otra interfaz de red para volver a funcionar.",
  "The settings show here once ProxyDock is connected": "La configuración aparece aquí cuando ProxyDock está conectado",
- "Speed": "Velocidad"
+ "Speed": "Velocidad",
+ "No proxy yet: add one on the canvas": "Aún no hay ningún proxy: añada uno en el lienzo"
 }

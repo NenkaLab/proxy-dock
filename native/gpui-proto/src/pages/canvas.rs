@@ -239,6 +239,23 @@ impl CanvasPage {
         }
     }
 
+    /// One card started, stopped or failed (ev "card"): its block shows it, also on a board that waits for a drag.
+    pub fn core_card(&mut self, card: &serde_json::Value, cx: &mut Context<Self>) {
+        let (id, state) = (card["id"].as_str().unwrap_or(""), card["state"].as_str().unwrap_or(""));
+        for n in self.pending.iter_mut().filter_map(|c| c["nodes"].as_array_mut()).flatten() {
+            if n["key"] == id {
+                n["state"] = state.into();
+            }
+        }
+        let shown = (self.source == Source::Mine).then_some(&mut self.board);
+        for n in self.mine.iter_mut().chain(shown).flat_map(|b| &mut b.nodes) {
+            if n.key == id {
+                n.status = canvas::real::status(state);
+            }
+        }
+        cx.notify();
+    }
+
     /// The core's latency / speed badges (ev "latency"); they stay over board changes, by block key.
     pub fn core_latency(&mut self, v: &serde_json::Value) {
         self.badges = v["badges"]
@@ -1744,4 +1761,32 @@ impl CanvasPage {
 /// The page entity as the app view holds it.
 pub fn new(cx: &mut App) -> Entity<CanvasPage> {
     cx.new(CanvasPage::new)
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::TestAppContext;
+    use serde_json::json;
+
+    use super::*;
+    use crate::canvas::board::Status;
+
+    #[gpui::test]
+    fn a_cards_news_reaches_its_block(cx: &mut TestAppContext) {
+        let page = cx.new(CanvasPage::empty);
+        let state = |p: &CanvasPage, key: &str| p.board.nodes.iter().find(|n| n.key == key).map(|n| n.status);
+        page.update(cx, |p, cx| {
+            let node = |key: &str| json!({"key": key, "kind": 0, "title": key, "card": key, "state": "stopped"});
+            let board = json!({"nodes": [node("a"), node("b")], "links": []});
+            p.core_canvas(&board, cx);
+            assert_eq!(state(p, "a"), Some(Status::Stopped));
+            p.core_card(&json!({"id": "a", "state": "running"}), cx);
+            assert_eq!((state(p, "a"), state(p, "b")), (Some(Status::Running), Some(Status::Stopped)));
+            // (a board that waits for a drag to end is brought up to date too)
+            p.pending = Some(board);
+            p.core_card(&json!({"id": "a", "state": "error"}), cx);
+            assert_eq!(state(p, "a"), Some(Status::Error));
+            assert_eq!(p.pending.as_ref().unwrap()["nodes"][0]["state"], "error");
+        });
+    }
 }

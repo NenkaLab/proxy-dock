@@ -223,8 +223,30 @@ fn canvas(g: &Graph, running: &[String]) -> Value {
     for n in c["nodes"].as_array_mut().into_iter().flatten() {
         let key = n["key"].as_str().unwrap_or("").to_string();
         n["menu"] = proxydock_core::edit::block_menu(g, &key);
+        if let Some((_, r)) =
+            proxydock_core::graph::find(g, &key).filter(|(k, r)| *k == "router" && r["switch"] == json!(true))
+        {
+            n["switch"] = json!(r["switch_on"] == json!(true));
+            let to = r.as_object().and_then(|r| proxydock_core::canvas::switch_exit(g, r));
+            n["switch_to"] = json!(to.unwrap_or_else(|| proxydock_core::i18n::tr("not connected")));
+        }
     }
     c
+}
+
+/// The cards (controller.rs `card_json`). `error`: "lan" could not start.
+fn cards(g: &Graph, running: &[String], error: bool) -> Vec<Value> {
+    let card = |p: Graph| {
+        let p = Value::Object(p);
+        let id = p["id"].as_str().unwrap_or("").to_string();
+        let (state, why) = match (running.contains(&id), error && id == "lan") {
+            (true, _) => ("running", String::new()),
+            (_, true) => ("error", "127.0.0.1:1080: the address is already in use by another program".into()),
+            _ => ("stopped", String::new()),
+        };
+        json!({"id": id, "name": p["name"], "summary": proxydock_core::manager::summary(&p), "state": state, "error": why})
+    };
+    proxydock_core::graph::compile(g).into_iter().map(card).collect()
 }
 
 /// The editor's form for `node` (controller.rs `send_form`): its fields, whether it differs from `base`.
@@ -823,7 +845,16 @@ fn serve_window(
     if std::env::args().any(|a| a == "--programs") {
         raw["routers"][1]["rules"][0]["match"] = json!({"process_name": ["chrome.exe", "C:\\Games\\game.exe"]});
     }
+    // (a switch block, for the home page)
+    raw["routers"].as_array_mut().unwrap().push(
+        json!({"id": "work", "name": "업무 시간", "style": "if", "switch": true,
+        "switch_on": true, "rules": [{"id": "w1", "match": {}, "target": "tokyo"}], "default": "direct",
+        "pos": [380, -300]}),
+    );
     let graph = Arc::new(Mutex::new(proxydock_core::graph::validate(&raw)));
+    // (--card-error: a card that could not start)
+    let card_error = std::env::args().any(|a| a == "--card-error");
+    let app_on = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let (mut undo, mut redo): (Vec<Graph>, Vec<Graph>) = (vec![], vec![]);
     let running = Arc::new(Mutex::new(vec!["mixed".to_string()]));
     // the open editor's block: (its id, its kind, the block as opened, the draft)
@@ -883,7 +914,10 @@ fn serve_window(
                 .and_then(|i| args.get(i + 1))
                 .map(|id| json!({"cmd": "edit_open", "id": id}));
             let c = canvas(&graph.lock().unwrap(), &running.lock().unwrap());
-            send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c,
+            let list = cards(&graph.lock().unwrap(), &running.lock().unwrap(), card_error);
+            settings["app_on"] = json!(true);
+            send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c, "cards": list,
+                "stats": {"": {"up": 3.1e7, "down": 1.4e9, "tcp": 0, "udp": 0}},
                 "lock": lock.as_ref().map_or(json!({}), FakeLock::json),
                 "update": {"status": "", "busy": false, "release": null, "current": "4.0.0", "failure": update_failed.then(
                     || json!({"message": "The new files could not be put in place", "action": "setup"}))},
@@ -916,12 +950,36 @@ fn serve_window(
                     }
                 });
             }
-            // a card starts and stops: the canvas comes again
+            // the traffic, once a second (controller.rs `tick`)
+            {
+                let (send, app_on, running) = (send.clone(), app_on.clone(), running.clone());
+                thread::spawn(move || {
+                    let (mut up, mut down) = (3.1e7, 1.4e9);
+                    for t in 1u32.. {
+                        thread::sleep(Duration::from_secs(1));
+                        let on =
+                            app_on.load(std::sync::atomic::Ordering::SeqCst) && !running.lock().unwrap().is_empty();
+                        let wave = |most: f64, pace: f64| if on { most * (1.2 + (t as f64 / pace).sin()) } else { 0.0 };
+                        let (u, d) = (wave(2.1e5, 4.0), wave(1.9e6, 3.0));
+                        (up, down) = (up + u, down + d);
+                        let (tcp, udp) = if on { (9 + t % 5, t % 3) } else { (0, 0) };
+                        if !send(json!({"ev": "stats", "point": {"cards": {"": [u, d]}, "exits": {}},
+                            "stats": {"": {"up": up, "down": down, "tcp": tcp, "udp": udp}}}))
+                        {
+                            break;
+                        }
+                    }
+                });
+            }
+            // a card starts and stops by itself: only that is told, as the real core does
             let (send, graph, running) = (send.clone(), graph.clone(), running.clone());
             thread::spawn(move || {
                 loop {
                     thread::sleep(Duration::from_secs(3));
-                    let c = {
+                    if card_error {
+                        break;
+                    }
+                    let list = {
                         let mut r = running.lock().unwrap();
                         match r.iter().position(|x| x == "lan") {
                             Some(i) => {
@@ -929,13 +987,61 @@ fn serve_window(
                             }
                             None => r.push("lan".into()),
                         }
-                        canvas(&graph.lock().unwrap(), &r)
+                        r.clone()
                     };
-                    if !send(json!({"ev": "graph", "canvas": c})) {
+                    // (the graph is never locked while `running` is: elsewhere it goes first)
+                    let list = cards(&graph.lock().unwrap(), &list, false);
+                    let Some(card) = list.into_iter().find(|c| c["id"] == "lan") else { break };
+                    if !send(json!({"ev": "card", "card": card})) {
                         break;
                     }
                 }
             });
+            continue;
+        }
+        // the home page: ProxyDock's own switch, a card's, a switch block's
+        if cmd == "home_power" {
+            let on = v["on"] == json!(true);
+            app_on.store(on, std::sync::atomic::Ordering::SeqCst);
+            settings["app_on"] = json!(on);
+            send(json!({"ev": "settings", "settings": settings}));
+            continue;
+        }
+        if cmd == "start" || cmd == "stop" {
+            let id = v["id"].as_str().unwrap_or("").to_string();
+            running.lock().unwrap().retain(|r| *r != id);
+            let find =
+                |r: &[String]| cards(&graph.lock().unwrap(), r, card_error).into_iter().find(|c| c["id"] == json!(id));
+            let now = running.lock().unwrap().clone();
+            let Some(mut card) = find(&now) else { continue };
+            if cmd == "start" {
+                card["state"] = json!("starting");
+            }
+            send(json!({"ev": "card", "card": card}));
+            if cmd == "start" {
+                // (one that cannot start fails again)
+                let fails = card_error && id == "lan";
+                if !fails {
+                    running.lock().unwrap().push(id.clone());
+                }
+                let now = running.lock().unwrap().clone();
+                let card = find(&now);
+                let send = send.clone();
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_millis(1500));
+                    send(json!({"ev": "card", "card": card}));
+                });
+            }
+            continue;
+        }
+        if cmd == "set_switch" {
+            let mut g = graph.lock().unwrap();
+            let r = g.get_mut("routers").and_then(Value::as_array_mut);
+            if let Some(r) = r.and_then(|a| a.iter_mut().find(|r| r["id"] == v["id"])) {
+                r["switch_on"] = v["on"].clone();
+            }
+            let r = running.lock().unwrap();
+            send(json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error)}));
             continue;
         }
         // the minimap on or off (kept with the settings)
@@ -1149,6 +1255,7 @@ fn serve_window(
         // Run / Stop from a card's menu
         if cmd == "node_action" && v["action"] == "toggle" {
             let key = v["key"].as_str().unwrap_or("").to_string();
+            let g = graph.lock().unwrap();
             let mut r = running.lock().unwrap();
             match r.iter().position(|x| *x == key) {
                 Some(i) => {
@@ -1156,8 +1263,7 @@ fn serve_window(
                 }
                 None => r.push(key),
             }
-            let c = canvas(&graph.lock().unwrap(), &r);
-            send(json!({"ev": "graph", "canvas": c}));
+            send(json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error)}));
             continue;
         }
         // the block editor (controller.rs `editor`)
@@ -1307,8 +1413,9 @@ fn serve_window(
             }
         };
         if changed {
-            let c = canvas(&g, &running.lock().unwrap());
-            send(json!({"ev": "graph", "canvas": c}));
+            let r = running.lock().unwrap();
+            send(json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error)}));
+            drop(r);
             // (the speed test's exits follow the board)
             send(speed_info(&g, &glob, *speed_busy.lock().unwrap()));
         }

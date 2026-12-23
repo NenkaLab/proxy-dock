@@ -203,12 +203,7 @@ impl Render for PanelView {
         let c = *Theme::colors(cx);
         let st = &self.state;
         let (on, locked) = (st.app_on, st.locked);
-        let mut status = tr("{running} of {total} proxies running")
-            .replace("{running}", &st.running.to_string())
-            .replace("{total}", &st.total.to_string());
-        if st.errors > 0 {
-            status += &format!(" · {}", tr("{n} with errors").replace("{n}", &st.errors.to_string()));
-        }
+        let status = crate::work::home::status(st.running, st.total, st.errors);
 
         let header = div()
             .flex()

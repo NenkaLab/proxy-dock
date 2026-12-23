@@ -152,6 +152,13 @@ pub fn elevation(c: &ColorRoles, level: u8) -> Vec<BoxShadow> {
     vec![s(key.0, key.1, 0.3, 0.0), s(ambient.0, ambient.1, 0.15, ambient.2)]
 }
 
+/// Cards side by side in `cols` columns of one width (`layout::columns` says how many), rows as high as their
+/// highest. A grid, not wrapped cards of a computed width: those are rounded to whole pixels, and three of them
+/// can come out wider than the row, which sends the last one to the next line.
+pub fn tiles(cols: usize, gap: Pixels) -> gpui::Div {
+    gpui::div().w_full().grid().grid_cols(cols.max(1) as u16).gap(gap)
+}
+
 /// Linear interpolation of pixel values (springs drive a 0…1 phase).
 pub fn lerp_px(a: Pixels, b: Pixels, t: f32) -> Pixels {
     a + (b - a) * t

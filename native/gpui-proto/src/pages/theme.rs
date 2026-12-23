@@ -7,7 +7,7 @@ use proxydock_core::i18n::tr;
 
 use super::{page_title, section};
 use crate::{
-    layout::{card_width, columns},
+    layout::columns,
     theme::{BRAND_SEED, Mode, SchemeVariant, Seed, Theme, shape, space, system, typescale},
     ui::{ButtonGroup, FilterChip, StyledExt, chips},
 };
@@ -108,7 +108,6 @@ impl Render for ThemePage {
         ];
         let width = super::content_width(window);
         let cols = columns(width, 180.0, 12.0, 5);
-        let w = card_width(width, cols, 12.0);
 
         div()
             .flex()
@@ -119,10 +118,9 @@ impl Render for ThemePage {
             .child(section(tr("Brightness"), cx).child(div().max_w(px(420.)).child(mode)))
             .child(section(tr("Colour scheme"), cx).child(div().max_w(px(560.)).child(variant)))
             .child(section(tr("Contrast"), cx).child(div().max_w(px(360.)).child(contrast)))
-            .child(section(tr("Colour roles"), cx).child(div().flex().flex_wrap().gap(px(12.)).children(
+            .child(section(tr("Colour roles"), cx).child(crate::ui::tiles(cols, px(12.)).children(
                 roles.into_iter().map(|(name, bg, fg)| {
                     div()
-                        .w(px(w))
                         .h(px(72.))
                         .p(px(12.))
                         .rounded(shape::MEDIUM)

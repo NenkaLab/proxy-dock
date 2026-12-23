@@ -19,7 +19,7 @@ use serde_json::json;
 use super::{page_title, section};
 use crate::{
     curve::{across, heights as smooth},
-    layout::{card_width, columns},
+    layout::columns,
     theme::{ColorRoles, Theme, shape, typescale},
     ui::{
         Button, ButtonGroup, ButtonSize, ButtonStyle, Card, CardStyle, Icon, Select, StyledExt, TextField, curve, cut,
@@ -86,6 +86,12 @@ impl SpeedPage {
     /// The canvas message came: its running cards can be measured through.
     pub fn core_canvas(&mut self, canvas: &serde_json::Value, cx: &mut Context<Self>) {
         self.test.set_running(canvas);
+        cx.notify();
+    }
+
+    /// One card started or stopped: it can be measured through, or no longer.
+    pub fn core_card(&mut self, card: &serde_json::Value, cx: &mut Context<Self>) {
+        self.test.set_card(card);
         cx.notify();
     }
 
@@ -715,7 +721,6 @@ impl SpeedPage {
     fn results(&self, width: f32, c: &ColorRoles) -> impl IntoElement + use<> {
         let gap = 16.0;
         let cols = columns(width, 220.0, gap, 3);
-        let w = card_width(width, cols, gap);
         let cards = self.test.cards.iter().enumerate().map(|(i, card)| {
             let (bg, fg) = if card.failed {
                 (c.error_container, c.on_error_container)
@@ -725,7 +730,6 @@ impl SpeedPage {
             motion::appear(
                 Card::new(CardStyle::Filled)
                     .bg(bg)
-                    .w(px(w))
                     .p(px(16.))
                     .flex()
                     .flex_col()
@@ -785,20 +789,17 @@ impl SpeedPage {
                         .child(self.test.phases_text.clone()),
                 )
         });
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .child(div().flex().flex_wrap().gap(px(gap)).children(cards))
-            .children(bar)
-            .when(!self.test.server_text.is_empty(), |d| {
+        div().flex().flex_col().gap(px(16.)).child(crate::ui::tiles(cols, px(gap)).children(cards)).children(bar).when(
+            !self.test.server_text.is_empty(),
+            |d| {
                 d.child(
                     div()
                         .type_style(typescale::BODY_SMALL)
                         .text_color(c.on_surface_variant)
                         .child(self.test.server_text.clone()),
                 )
-            })
+            },
+        )
     }
 
     fn history(&self, c: &ColorRoles) -> impl IntoElement + use<> {

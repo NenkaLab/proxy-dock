@@ -262,6 +262,20 @@ impl SpeedTest {
         self.keep_target();
     }
 
+    /// One card's news (ev "card"): it can be measured through while it runs.
+    pub fn set_card(&mut self, card: &Value) {
+        let target = format!("card:{}", card["id"].as_str().unwrap_or(""));
+        let at = self.running.iter().position(|(t, _)| *t == target);
+        match (at, card["state"] == "running") {
+            (None, true) => self.running.push((target, card["name"].as_str().unwrap_or("").into())),
+            (Some(i), false) => {
+                self.running.remove(i);
+            }
+            _ => return,
+        }
+        self.keep_target();
+    }
+
     /// What it can measure through, as the menu names them: the running cards, then the exits.
     pub fn targets(&self) -> Vec<(String, String)> {
         let cards = self.running.iter().map(|(t, n)| (t.clone(), format!("{} · {n}", tr("Card"))));
@@ -686,5 +700,11 @@ mod tests {
         // (gone: the first one)
         s.apply(&json!({"ev": "speed_info", "speed": {"exits": []}}), t0);
         assert_eq!(s.target.as_deref(), Some("card:c1"));
+        // (one starts, the other stops)
+        s.set_card(&json!({"id": "c2", "name": "LAN", "state": "running"}));
+        s.set_card(&json!({"id": "c2", "name": "LAN", "state": "running"}));
+        s.set_card(&json!({"id": "c1", "name": "Mixed", "state": "stopped"}));
+        assert_eq!(s.running, vec![("card:c2".to_string(), "LAN".to_string())]);
+        assert_eq!(s.target.as_deref(), Some("card:c2"));
     }
 }

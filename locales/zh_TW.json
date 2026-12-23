@@ -2394,5 +2394,6 @@
  "e.g. {value}": "例如：{value}",
  "Delete the VM \"{name}\"? Blocks that use it need another network interface before they work again.": "要刪除虛擬機「{name}」嗎？使用它的區塊需要另選網路介面才能繼續使用。",
  "The settings show here once ProxyDock is connected": "連線到 ProxyDock 後，設定會顯示在這裡",
- "Speed": "速度"
+ "Speed": "速度",
+ "No proxy yet: add one on the canvas": "還沒有代理:請在畫布上新增"
 }

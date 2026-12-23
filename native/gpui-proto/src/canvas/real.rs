@@ -141,6 +141,16 @@ fn groups(b: &mut Board, rows: &Value) {
     }
 }
 
+/// A card's state as the core names it.
+pub fn status(state: &str) -> Status {
+    match state {
+        "running" | "starting" => Status::Running,
+        "stopped" => Status::Stopped,
+        "error" => Status::Error,
+        _ => Status::Unknown,
+    }
+}
+
 /// The canvas the core sends the window (ev "hello" / "graph", `canvas::to_json` plus the window's extras) as
 /// a board, each card with its running state.
 pub fn from_json(c: &Value) -> Board {
@@ -203,12 +213,7 @@ pub fn from_json(c: &Value) -> Board {
     }
     let mut b = board(&v);
     for n in &mut b.nodes {
-        n.status = match states.get(&n.key).map(String::as_str) {
-            Some("running" | "starting") => Status::Running,
-            Some("stopped") => Status::Stopped,
-            Some("error") => Status::Error,
-            _ => Status::Unknown,
-        };
+        n.status = status(states.get(&n.key).map_or("", String::as_str));
         n.menu = menus.remove(&n.key);
     }
     fills(&mut b, &c["fills"]);

@@ -10,7 +10,7 @@ use gpui::{
 
 use super::{page_title, section};
 use crate::{
-    layout::{card_width, columns},
+    layout::columns,
     theme::{Theme, look::Look, space, typescale},
     ui::{ButtonGroup, Card, CardStyle, StyledExt, Switch},
     work::{
@@ -101,7 +101,6 @@ impl Render for LivePage {
         let width = super::content_width(window);
         let gap = 16.0;
         let cols = columns(width, 160.0, gap, 4);
-        let tile_w = card_width(width, cols, gap);
         let stats = [
             ("받은 줄/초", format!("{}", self.per_sec)),
             ("그린 횟수/초", format!("{}", self.renders_per_sec)),
@@ -110,7 +109,6 @@ impl Render for LivePage {
         ];
         let stat = |label: &'static str, value: String| {
             Card::new(CardStyle::Filled)
-                .w(px(tile_w))
                 .p(px(16.))
                 .flex()
                 .flex_col()
@@ -167,7 +165,7 @@ impl Render for LivePage {
             .flex_col()
             .gap(space::XL)
             .child(page_title("실시간 로그", cx))
-            .child(div().flex().flex_wrap().gap(px(gap)).children(stats.into_iter().map(|(l, v)| stat(l, v))))
+            .child(crate::ui::tiles(cols, px(gap)).children(stats.into_iter().map(|(l, v)| stat(l, v))))
             .child(
                 section("다른 스레드에서 만드는 로그", cx).child(div().max_w(px(560.)).child(group)).child(
                     div()
