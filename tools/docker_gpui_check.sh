@@ -1,5 +1,5 @@
 #!/bin/sh
-# Checks the GPUI trial (native/gpui-proto) for the other systems in Docker, from Windows:
+# Checks the window (native/ui) for the other systems in Docker, from Windows:
 #     docker run --rm -v "<repo>:/src" -v proxydock-cargo:/usr/local/cargo/registry \
 #         -v proxydock-gpui-target:/target -e CARGO_TARGET_DIR=/target rust:bookworm sh /src/tools/docker_gpui_check.sh
 # Linux: clippy and the tests. macOS: clippy only (its types and lints): C code and the shaders are replaced by empty
@@ -11,7 +11,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends pkg-config libfontconfig1-dev libfreetype-dev libxkbcommon-dev \
     libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev >/dev/null
-cd /src/native/gpui-proto
+cd /src/native/ui
 
 cargo clippy --all-targets -- -D warnings
 cargo test

@@ -1,4 +1,4 @@
-//! Made-up direct line VMs for the trial's settings (controller.rs `bypass_command`): nothing is made, started or
+//! Made-up direct line VMs for the window's settings (controller.rs `bypass_command`): nothing is made, started or
 //! asked of Hyper-V.
 
 use std::{

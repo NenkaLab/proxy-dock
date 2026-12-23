@@ -1,12 +1,12 @@
-name: GPUI trial
+name: Window
 
-# The trial of the GPUI window (native/gpui-proto, branch gpui-alpha), on every system. It is a workspace of its own,
+# The GPUI window (native/ui, branch gpui-alpha), on every system. It is a workspace of its own,
 # so CI (ci.yml) does not build it. Besides the lints and the tests it opens the window with the made-up core of
 # examples/fake_core.rs and keeps a picture of it: nobody here has a Mac or a Linux desktop.
 on:
   push:
     branches: [gpui-alpha]
-    paths: ["native/gpui-proto/**", "native/core/**", "native/app/ui/icons/**", "native/rust-toolchain.toml", "locales/**", "fonts/**", ".github/workflows/gpui.yml"]
+    paths: ["native/ui/**", "native/core/**", "native/app/ui/icons/**", "native/rust-toolchain.toml", "locales/**", "fonts/**", ".github/workflows/gpui.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -24,7 +24,7 @@ env:
 defaults:
   run:
     shell: bash
-    working-directory: native/gpui-proto
+    working-directory: native/ui
 
 jobs:
   # the lints and tests, and the release build, each on a runner of its own
@@ -52,7 +52,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: native/gpui-proto
+          workspaces: native/ui
           cache-on-failure: true
 
       - name: Format
@@ -89,11 +89,11 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: native/gpui-proto
+          workspaces: native/ui
           cache-on-failure: true
 
       - name: Release build
-        run: cargo build --locked --release --bin proxydock-gpui-proto --example fake_core
+        run: cargo build --locked --release --bin proxydock-ui --example fake_core
 
       # (the window must still be there after a while; Windows is looked at by hand)
       - name: The window
@@ -108,21 +108,21 @@ jobs:
           sleep 20
           if [ "$RUNNER_OS" = Linux ]; then import -window root window.png; else screencapture -x window.png; fi || true
           cat window.log
-          pgrep -f proxydock-gpui-proto
+          pgrep -f release/proxydock-ui
 
       - uses: actions/upload-artifact@v7
         if: always() && runner.os != 'Windows'
         with:
           name: window-${{ runner.os }}
           path: |
-            native/gpui-proto/window.png
-            native/gpui-proto/window.log
+            native/ui/window.png
+            native/ui/window.log
           if-no-files-found: warn
 
       - uses: actions/upload-artifact@v7
         with:
-          name: gpui-trial-${{ runner.os }}
+          name: window-exe-${{ runner.os }}
           path: |
-            native/gpui-proto/target/release/proxydock-gpui-proto${{ runner.os == 'Windows' && '.exe' || '' }}
-            native/gpui-proto/target/release/examples/fake_core${{ runner.os == 'Windows' && '.exe' || '' }}
+            native/ui/target/release/proxydock-ui${{ runner.os == 'Windows' && '.exe' || '' }}
+            native/ui/target/release/examples/fake_core${{ runner.os == 'Windows' && '.exe' || '' }}
           if-no-files-found: error

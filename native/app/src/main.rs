@@ -143,10 +143,13 @@ fn open_ui(page: u32) {
 
 /// proxydock-ui with the way back to the core and the app's scale
 fn ui_command(core: &Handle) -> std::process::Command {
-    // (gpui-alpha: PROXYDOCK_UI_EXE names another window program to try, such as the GPUI trial's exe; it speaks
-    // the same protocol)
+    let name = format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX);
+    let exe = std::env::current_exe().unwrap().with_file_name(&name);
+    // (developing: the window built in ../ui, or another one that speaks the same protocol)
+    #[cfg(debug_assertions)]
     let exe = std::env::var_os("PROXYDOCK_UI_EXE").map(std::path::PathBuf::from).unwrap_or_else(|| {
-        std::env::current_exe().unwrap().with_file_name(format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX))
+        let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/target/debug").join(&name);
+        if built.exists() { built } else { exe }
     });
     let mut cmd = std::process::Command::new(exe);
     cmd.env(proxydock::ipc::ENV, core.ipc_env());
@@ -190,8 +193,8 @@ fn toggle_panel(x: i32, y: i32) {
         return;
     }
     let mut cmd = ui_command(core);
-    // (gpui-alpha: PROXYDOCK_PANEL_EXE names another panel program to try, such as the GPUI trial's exe; it
-    // speaks the same protocol)
+    // (developing: another panel program that speaks the same protocol)
+    #[cfg(debug_assertions)]
     if let Some(exe) = std::env::var_os("PROXYDOCK_PANEL_EXE") {
         let mut alt = std::process::Command::new(exe);
         alt.envs(cmd.get_envs().filter_map(|(k, v)| Some((k, v?))));

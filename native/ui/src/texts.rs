@@ -3,8 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-/// What keeps its own texts: pages and made-up data that only the trial has.
-const TRIAL: [&str; 2] = ["pages/gallery.rs", "canvas/mod.rs"];
+/// What keeps its own texts: made-up data for the tests.
+const MADE_UP: [&str; 1] = ["canvas/mod.rs"];
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).unwrap().flatten() {
@@ -57,7 +57,7 @@ fn string(s: &str) -> String {
 fn no_text_is_written_in_one_language() {
     let mut found = Vec::new();
     for (path, code) in code() {
-        if TRIAL.contains(&path.as_str()) || path == "texts.rs" {
+        if MADE_UP.contains(&path.as_str()) || path == "texts.rs" {
             continue;
         }
         for line in code.lines() {

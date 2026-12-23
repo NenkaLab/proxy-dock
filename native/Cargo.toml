@@ -1,7 +1,8 @@
 # ProxyDock in Rust (replacing the Python/PySide6 app step by step; the Python app stays until this one has
 # every feature). Crates:
 #   core  - settings, block graph, sing-box config, engine processes (no GUI)
-#   app   - proxydock.exe (tray + core process, no GUI toolkit) and proxydock-ui.exe (the Slint window)
+#   app   - proxydock.exe (tray + core process, no GUI toolkit), its command line and updater
+# The window, proxydock-ui.exe, is a workspace of its own: ui
 [workspace]
 members = ["core", "app"]
 resolver = "3"

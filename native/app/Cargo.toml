@@ -1,6 +1,6 @@
 [package]
 name = "proxydock"
-description = "ProxyDock: tray + core process and the Slint window"
+description = "ProxyDock: tray + core process"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,7 +12,8 @@ name = "proxydock"
 path = "src/main.rs"
 
 [[bin]]
-name = "proxydock-ui"
+# the old Slint window, to compare with (the app's is ../ui; this one is not in the releases)
+name = "proxydock-ui-slint"
 path = "src/bin/proxydock-ui.rs"
 # its build for tests was the slowest step of CI (the generated UI code, built a second time): its pure parts
 # and their tests are in the library (src/ui_math.rs)

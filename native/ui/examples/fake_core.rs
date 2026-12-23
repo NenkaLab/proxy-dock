@@ -1,4 +1,4 @@
-//! A stand-in for the core process, to try the GPUI status panel without running ProxyDock: listens on
+//! A stand-in for the core process, to try the status panel without running ProxyDock: listens on
 //! 127.0.0.1, starts the panel (this crate's exe, same profile) with PROXYDOCK_IPC / PROXYDOCK_PANEL as the tray
 //! does, answers its hello like controller.rs `panel_hello`, sends a "panel" event a second with moving rates,
 //! and prints and applies the commands the panel sends.
@@ -33,7 +33,7 @@ fn main() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let token = "fake-token";
-    // --exe <path>: another panel program (the Slint one, proxydock-ui.exe, to compare)
+    // --exe <path>: another panel program (the old one, proxydock-ui-slint.exe, to compare)
     let exe = match args.iter().position(|a| a == "--exe").and_then(|i| args.get(i + 1)) {
         Some(p) => std::path::PathBuf::from(p),
         None => std::env::current_exe()
@@ -42,7 +42,7 @@ fn main() {
             .unwrap()
             .parent()
             .unwrap()
-            .join(format!("proxydock-gpui-proto{}", std::env::consts::EXE_SUFFIX)),
+            .join(format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX)),
     };
     let mut cmd = std::process::Command::new(&exe);
     cmd.env("PROXYDOCK_IPC", format!("{port} {token}"));

@@ -1,7 +1,7 @@
-//! ProxyDock GPUI trial. See Cargo.toml for what it tries.
+//! proxydock-ui: the ProxyDock window, or the tray's status panel. Started by proxydock (the tray and the core).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-// the design tokens and component options are a full set; the trial pages do not use all of them yet
+// the design tokens and component options are a full set; the pages do not use all of them
 #![allow(dead_code)]
 
 /// The keys of a shortcut with the system's own modifier: Cmd on macOS, Ctrl elsewhere.

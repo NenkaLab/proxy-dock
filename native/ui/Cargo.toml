@@ -1,11 +1,10 @@
-# ProxyDock GPUI trial (gpui-alpha branch): a small app that tries what the GPUI window needs before the real
-# move from Slint - Material 3 Expressive theme from a seed (dynamic colour), a responsive layout (window size
-# classes), our own M3 components with spring motion, Korean IME text input, screen reader roles, background
-# work on other threads feeding the UI, and the cost (start-up time, memory).
-# Its own workspace: the main one (core + app) and its CI are untouched until the trial is accepted.
+# proxydock-ui.exe: the ProxyDock window and the tray's status panel (GPUI, Material 3 Expressive). proxydock.exe
+# (../app) starts it while it is wanted.
+# Its own workspace: a release profile belongs to a workspace, and the window's is not the core's (below).
 [package]
-name = "proxydock-gpui-proto"
-version = "0.1.0"
+name = "proxydock-ui"
+# (the app's version is the core's, ../Cargo.toml: the window is told it)
+version = "0.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
@@ -41,6 +40,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging",
     "Win32_UI_ColorSystem",
 ] }
+
+[target.'cfg(windows)'.build-dependencies]
+# the exe file's icon (app.rc)
+embed-resource = "3"
 
 # windows without a screen, for tests that press keys
 [dev-dependencies]
