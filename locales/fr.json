@@ -2396,5 +2396,7 @@
  "None saved yet": "Aucun enregistré",
  "Right-click blocks to save them": "Clic droit sur des blocs pour enregistrer",
  "Previous result": "Résultat précédent",
- "Next result": "Résultat suivant"
+ "Next result": "Résultat suivant",
+ "Line colour": "Couleur des liens",
+ "Colour of each output": "Couleur par sortie"
 }

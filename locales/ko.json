@@ -2456,5 +2456,7 @@
  "None saved yet": "아직 저장한 것이 없음",
  "Right-click blocks to save them": "블록을 오른쪽 클릭해 저장하세요",
  "Previous result": "이전 결과",
- "Next result": "다음 결과"
+ "Next result": "다음 결과",
+ "Line colour": "선 색",
+ "Colour of each output": "출력별 선 색"
 }

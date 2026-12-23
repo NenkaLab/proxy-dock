@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::{
     board::{Board, CoreMenu, Edit, End, Kind, MenuItem, Side, Status, Tone},
     groups::{Group, GroupOp},
+    lines::{Card, Out},
 };
 
 /// "#rrggbb" -> 0xRRGGBB ("" or anything else: None)
@@ -56,6 +57,9 @@ pub fn board(v: &View) -> Board {
         node.key = n.key.clone();
         node.status = Status::Unknown;
         node.color = hex(&n.swatch).or_else(|| hex(&n.color));
+        node.own_color = hex(&n.color);
+        let out = |(key, own, now): &(String, String, String)| Out { key: key.clone(), own: hex(own), now: hex(now) };
+        node.out_colors = n.out_colors.iter().map(out).collect();
         node.lines = n.lines.iter().map(|(t, k)| (t.clone(), tone(*k))).collect();
         // a group's members all leave from its one output
         // a pass-through wired inside (not a DNS block or a wireless half: those have a detail)
@@ -162,9 +166,14 @@ pub fn from_json(c: &Value) -> Board {
     let mut v = View::default();
     let mut states: HashMap<String, String> = HashMap::new();
     let mut menus: HashMap<String, CoreMenu> = HashMap::new();
+    let mut cards: HashMap<String, Card> = HashMap::new();
     for n in c["nodes"].as_array().into_iter().flatten() {
         let key = str_(n, "key");
         states.insert(key.clone(), str_(n, "state"));
+        if let Some(autostart) = n["autostart"].as_bool() {
+            let auto_restart = n["auto_restart"] == Value::Bool(true);
+            cards.insert(key.clone(), Card { id: key.clone(), autostart, auto_restart });
+        }
         if let Some(m) = menu(&n["menu"]) {
             menus.insert(key.clone(), m);
         }
@@ -196,7 +205,9 @@ pub fn from_json(c: &Value) -> Board {
                 .map(|l| (l[0].as_str().unwrap_or("").to_string(), l[1].as_i64().unwrap_or(0) as i32))
                 .collect(),
             swatch: str_(n, "swatch"),
-            out_colors: vec![],
+            out_colors: (n["out_colors"].as_array().into_iter().flatten())
+                .map(|c| [0, 1, 2].map(|i| c[i].as_str().unwrap_or("").to_string()).into())
+                .collect(),
             switch: n["switch"].as_bool(),
             conds: vec![],
         });
@@ -215,6 +226,7 @@ pub fn from_json(c: &Value) -> Board {
     for n in &mut b.nodes {
         n.status = status(states.get(&n.key).map_or("", String::as_str));
         n.menu = menus.remove(&n.key);
+        n.card = cards.remove(&n.key);
     }
     fills(&mut b, &c["fills"]);
     groups(&mut b, &c["groups"]);
@@ -246,6 +258,14 @@ pub fn command(e: &Edit) -> Option<Value> {
         Edit::Action { key, action } => json!({"cmd": "node_action", "key": key, "action": action}),
         Edit::Fill { keys, color } => {
             json!({"cmd": "fill", "keys": keys, "color": color.map(|c| format!("#{c:06x}")).unwrap_or_default()})
+        }
+        Edit::LineColor { key, out, color } => {
+            let mut v =
+                json!({"cmd": "color", "key": key, "color": color.map(|c| format!("#{c:06x}")).unwrap_or_default()});
+            if let Some(out) = out {
+                v["out"] = json!(out);
+            }
+            v
         }
         Edit::MakeGroup(keys) => json!({"cmd": "group", "keys": keys}),
         Edit::GroupAdd { group, key } => json!({"cmd": "group_add", "id": group, "key": key}),

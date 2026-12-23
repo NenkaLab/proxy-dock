@@ -8,6 +8,7 @@ mod a11y;
 mod adding;
 mod find;
 mod groups;
+mod lines;
 mod notes;
 mod rules;
 mod snippets;
@@ -92,8 +93,8 @@ pub fn bind_keys(cx: &mut App) {
 
 /// grid spacing in world units
 const GRID: f32 = 24.0;
-/// below this zoom the blocks lose their lanes' labels; below FAR they are plain painted boxes
-const NEAR: f32 = 0.5;
+use board::NEAR;
+/// below this the blocks are plain painted boxes
 const FAR: f32 = 0.3;
 /// how long a connection's way stays lit
 const WAY_FOR: Duration = Duration::from_secs(12);
@@ -580,7 +581,8 @@ impl CanvasPage {
             Hit::Node(id)
             | Hit::Fold(id)
             | Hit::Pin(board::Pin { node: id, .. })
-            | Hit::Dot(board::Pin { node: id, .. }) => {
+            | Hit::Dot(board::Pin { node: id, .. })
+            | Hit::OutDot(board::Pin { node: id, .. }) => {
                 if !self.board.selected.contains(&id) {
                     self.board.selected = [id].into();
                 }
@@ -589,8 +591,7 @@ impl CanvasPage {
                 if let Some(n) = self.board.node(id).filter(|n| n.menu.is_some() && self.on_core()) {
                     let m = n.menu.as_ref().expect("filtered");
                     let tail = m.tail;
-                    let mut entries =
-                        core_menu(id, m, n.status == Status::Running, n.fill, self.board.selected.len(), page.clone());
+                    let mut entries = core_menu(n, m, self.board.selected.len(), at, page.clone());
                     if tail {
                         // (between Duplicate and Delete)
                         entries.insert(entries.len() - 1, self.snippet_entry(cx));
@@ -821,6 +822,16 @@ impl CanvasPage {
                 return;
             }
         }
+        // an output's colour dot: its palette
+        if e.button == MouseButton::Left
+            && self.on_core()
+            && let Hit::OutDot(p) = self.board.hit(self.view.to_world(self.local(e.position)), self.view.zoom)
+        {
+            self.board.selected = [p.node].into();
+            self.board.selected_links.clear();
+            self.open_out_colors(p.node, p.lane, e.position, window, cx);
+            return;
+        }
         let button = match e.button {
             MouseButton::Left => board::Button::Left,
             MouseButton::Middle => board::Button::Middle,
@@ -883,7 +894,7 @@ impl CanvasPage {
             (Gesture::Wire { .. } | Gesture::Lane { .. }, _) | (_, Hit::Pin(_)) => CursorStyle::Crosshair,
             (_, Hit::Dot(p)) if p.side == Side::In => CursorStyle::Crosshair,
             (_, Hit::Link(_) | Hit::Group(_)) => CursorStyle::OpenHand,
-            (_, Hit::Fold(_)) => CursorStyle::PointingHand,
+            (_, Hit::Fold(_) | Hit::OutDot(_)) => CursorStyle::PointingHand,
             _ => CursorStyle::Arrow,
         }
     }
@@ -928,14 +939,14 @@ fn action_icon(action: &str) -> Option<&'static str> {
 /// A block's right-click menu as the core sent it: its actions go back to the core (`node_action`), which
 /// sends the board back; colour, duplicate and delete work on the selection here and pass on as edits.
 fn core_menu(
-    id: u32,
+    n: &Node,
     m: &board::CoreMenu,
-    running: bool,
-    fill: Option<u32>,
     selected: usize,
+    at: gpui::Point<Pixels>,
     page: WeakEntity<CanvasPage>,
 ) -> Vec<MenuEntry> {
     use proxydock_core::i18n::tr;
+    let (id, running, fill) = (n.id, n.status == Status::Running, n.fill);
     let core = |action: String| act(page.clone(), move |p| p.board.act(id, &action));
     let mut out = vec![];
     for e in &m.head {
@@ -990,6 +1001,16 @@ fn core_menu(
             }
         };
         out.push(item);
+        if e.action == "toggle" {
+            out.extend(lines::card_entries(n, &page));
+        }
+        if e.action == "fill" {
+            out.extend(lines::entries(n, at, &page));
+        }
+    }
+    // (a block without a fill of its own: a group's port)
+    if !m.head.iter().any(|e| e.action == "fill") {
+        out.extend(lines::entries(n, at, &page));
     }
     if !m.sub.is_empty() {
         // a group's members (the one in use checked), or the lanes to remove
@@ -1268,7 +1289,7 @@ impl CanvasPage {
             .board
             .nodes
             .iter()
-            .flat_map(|n| [n.fill, n.color])
+            .flat_map(|n| [n.fill, n.color].into_iter().chain(n.out_colors.iter().map(|o| o.now)))
             .flatten()
             .chain(self.board.groups.iter().filter_map(|g| g.color))
             .chain(self.board.links.iter().filter_map(|l| l.color))
@@ -1489,6 +1510,8 @@ impl CanvasPage {
                         .text_color(k.title)
                         .child(text("title", &n.title, true)),
                 )
+                .when(!n.out_colors.is_empty() && near, |d| d.child(div().flex_none().w(px(16.0 * z))))
+                .when(near, |d| d.children(self.out_dots(n, c, k.text, tints)))
                 .children((0..n.ins.len()).map(|i| pin(Side::In, i)))
                 .children((0..n.outs.len()).map(|i| pin(Side::Out, i)))
                 .into_any_element();
@@ -1625,11 +1648,17 @@ impl CanvasPage {
                         .zoomed_type(typescale::LABEL_MEDIUM, z)
                         .text_color(k.text)
                         .child(n.ins.get(i).cloned().unwrap_or_default())
-                        .child(n.outs.get(i).cloned().unwrap_or_default())
+                        .child(
+                            div()
+                                // (its colour dot is after it)
+                                .when(!n.inner && n.out_dot(i).is_some(), |d| d.pr(px(24.0 * z)))
+                                .child(n.outs.get(i).cloned().unwrap_or_default()),
+                        )
                 }))
             })
             // (folded: its wiring only shown)
             .when((n.inner || (n.folded && !n.wires.is_empty())) && near, |d| d.child(self.inside(n, c, k.text)))
+            .when(near, |d| d.children(self.out_dots(n, c, k.text, tints)))
             .children((0..n.ins.len()).map(|i| pin(Side::In, i)))
             .children((0..n.outs.len()).map(|i| pin(Side::Out, i)))
             .into_any_element()

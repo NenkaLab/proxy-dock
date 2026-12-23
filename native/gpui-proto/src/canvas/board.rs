@@ -24,6 +24,8 @@ pub const LINE: f32 = 18.0;
 pub const MAX_LINES: usize = 3;
 /// a pass-through's inner dots: this far in from its sides
 pub const INSET: f32 = 64.0;
+/// below this zoom the blocks lose their lanes' labels
+pub const NEAR: f32 = 0.5;
 /// a group's port: a chip with its name (as the Slint canvas's), its one lane level with the name
 pub const PORT_W: f32 = 180.0;
 pub const PORT_PAD: f32 = 4.0;
@@ -100,6 +102,11 @@ pub struct Node {
     pub port: Option<Side>,
     /// a pass-through folded to its small block (its wiring only shown; the header's button opens it)
     pub folded: bool,
+    /// the colour its links leave in as the user set it (`color` is what is drawn), and its outputs'
+    pub own_color: Option<u32>,
+    pub out_colors: Vec<super::lines::Out>,
+    /// a card's options (None: no card)
+    pub card: Option<super::lines::Card>,
 }
 
 /// One entry of a block's menu from the core: what it does (sent back as `node_action`) and what it reads.
@@ -214,6 +221,8 @@ pub enum Hit {
     Node(u32),
     /// a pass-through's fold button
     Fold(u32),
+    /// the dot with an output's link colour (`lines`)
+    OutDot(Pin),
     Link(u32),
     /// a canvas group's header (by its index in `Board::groups`)
     Group(usize),
@@ -311,6 +320,12 @@ pub enum Edit {
         keys: Vec<String>,
         color: Option<u32>,
     },
+    /// the colour a block's links leave in, or only its output `out`'s (None: automatic)
+    LineColor {
+        key: String,
+        out: Option<String>,
+        color: Option<u32>,
+    },
     /// a canvas group around these blocks
     MakeGroup(Vec<String>),
     /// a block dropped onto a group's box
@@ -392,6 +407,9 @@ impl Board {
             menu: None,
             port: None,
             folded: false,
+            own_color: None,
+            out_colors: Vec::new(),
+            card: None,
         });
         id
     }
@@ -453,6 +471,11 @@ impl Board {
             }
             if let Some(lane) = lanes(Side::In, n.ins.len()) {
                 return Hit::Pin(Pin { node: n.id, side: Side::In, lane });
+            }
+            if zoom >= NEAR
+                && let Some(lane) = n.out_dot_at(w)
+            {
+                return Hit::OutDot(Pin { node: n.id, side: Side::Out, lane });
             }
             if n.inner {
                 let dots = |side: Side, count: usize| {
@@ -536,7 +559,7 @@ impl Board {
                 Hit::Dot(p) if p.side == Side::In => {
                     Gesture::Lane { node: p.node, input: p.lane, to: w, over: None, moved: false }
                 }
-                Hit::Dot(p) => {
+                Hit::Dot(p) | Hit::OutDot(p) => {
                     self.selected = BTreeSet::from([p.node]);
                     self.selected_links.clear();
                     Gesture::Move { last: w, moved: false }
@@ -581,7 +604,7 @@ impl Board {
                 let (node, input) = (*node, *input);
                 let start = self.node(node).map(|n| view.to_screen(n.dot(Side::In, input)));
                 let over = match self.hit(w, view.zoom) {
-                    Hit::Dot(p) if p.node == node && p.side == Side::Out => Some(p.lane),
+                    Hit::Dot(p) | Hit::OutDot(p) if p.node == node && p.side == Side::Out => Some(p.lane),
                     _ => None,
                 };
                 if let Gesture::Lane { to, over: o, moved, .. } = &mut self.gesture {

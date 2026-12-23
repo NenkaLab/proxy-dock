@@ -2267,5 +2267,7 @@
  "None saved yet": "尚未保存任何内容",
  "Right-click blocks to save them": "右键点击块即可保存",
  "Previous result": "上一个结果",
- "Next result": "下一个结果"
+ "Next result": "下一个结果",
+ "Line colour": "连线颜色",
+ "Colour of each output": "各输出的连线颜色"
 }

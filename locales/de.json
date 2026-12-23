@@ -2579,5 +2579,7 @@
  "None saved yet": "Noch keine gespeichert",
  "Right-click blocks to save them": "Rechtsklick auf Blöcke zum Speichern",
  "Previous result": "Vorheriges Ergebnis",
- "Next result": "Nächstes Ergebnis"
+ "Next result": "Nächstes Ergebnis",
+ "Line colour": "Linienfarbe",
+ "Colour of each output": "Linienfarbe je Ausgang"
 }

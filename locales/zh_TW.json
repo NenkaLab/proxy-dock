@@ -2423,5 +2423,7 @@
  "None saved yet": "尚未儲存任何項目",
  "Right-click blocks to save them": "在區塊上按右鍵即可儲存",
  "Previous result": "上一個結果",
- "Next result": "下一個結果"
+ "Next result": "下一個結果",
+ "Line colour": "連線顏色",
+ "Colour of each output": "各輸出的連線顏色"
 }

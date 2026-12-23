@@ -5,6 +5,7 @@ pub mod board;
 pub mod flow;
 pub mod geom;
 pub mod groups;
+pub mod lines;
 pub mod notes;
 pub mod real;
 pub mod relay;

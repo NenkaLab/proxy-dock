@@ -2429,5 +2429,7 @@
  "None saved yet": "Aún no hay ninguno",
  "Right-click blocks to save them": "Clic derecho en bloques para guardarlos",
  "Previous result": "Resultado anterior",
- "Next result": "Resultado siguiente"
+ "Next result": "Resultado siguiente",
+ "Line colour": "Color de los enlaces",
+ "Colour of each output": "Color por salida"
 }
