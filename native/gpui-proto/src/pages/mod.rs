@@ -6,6 +6,7 @@ pub mod conn;
 pub mod gallery;
 pub mod home;
 pub mod live;
+pub mod logs;
 pub mod network;
 pub mod settings;
 pub mod speed;

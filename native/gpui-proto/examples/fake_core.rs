@@ -150,6 +150,35 @@ fn main() {
 
 type Graph = serde_json::Map<String, Value>;
 
+/// Made-up log line `i` (controller.rs `entry_json`): the app's own first, then what the cards do.
+fn log_entry(i: usize, cards: &[(String, String)]) -> Value {
+    let time = format!("{:02}:{:02}:{:02}", 9 + i / 3600 % 12, i / 60 % 60, i % 60);
+    let from = format!("127.0.0.1:{}", 50000 + i % 9000);
+    let site =
+        ["example.com", "www.google.com", "github.com", "static.a-rather-long-name-for-one-site.example.net"][i % 4];
+    let (level, message) = match i % 12 {
+        _ if i < 2 || cards.is_empty() => ("INFO", "ProxyDock 4.0.0".to_string()),
+        3 => ("UDP", format!("{from} -> 1.1.1.1:53 UDP")),
+        5 => ("BLOCK", format!("{from} -> ads.example.net:443 blocked by a rule")),
+        7 => ("FAIL", format!("{from} -> {site}:443 connection reset by peer")),
+        8 => ("SET", "The settings were saved".into()),
+        9 => ("WARN", "The certificate runs out in 12 days".into()),
+        10 if i % 24 == 10 => ("AUTH", format!("{from} wrong user name or password")),
+        11 if i % 48 == 11 => ("ERROR", "The port is already in use".into()),
+        k if k % 2 == 0 => ("TCP", format!("{from} -> {site}:443")),
+        _ => ("TCP", format!("{from} -> {site}:443 closed · normal close · ↑ 1.2 KB ↓ 38.4 KB · 1.8s")),
+    };
+    let own = matches!(level, "INFO" | "SET");
+    let (id, name) = if own { Default::default() } else { cards[i / 3 % cards.len()].clone() };
+    json!({"time": time, "level": level, "message": message, "name": name, "id": id})
+}
+
+/// the cards (id, name) of the "cards" the window gets
+fn log_cards(cards: &[Value]) -> Vec<(String, String)> {
+    let s = |c: &Value, k: &str| c[k].as_str().unwrap_or("").to_string();
+    cards.iter().map(|c| (s(c, "id"), s(c, "name"))).collect()
+}
+
 /// The connection test's sites and choices (controller.rs `conn_sites_json`).
 fn conn_sites(glob: &Graph, busy: bool) -> Value {
     let sites: Vec<Value> =
@@ -1000,11 +1029,24 @@ fn serve_window(
             settings["app_on"] = json!(true);
             send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c, "cards": list,
                 "conn": conn_sites(&glob, false),
+                "logs": (0..300).map(|i| log_entry(i, &log_cards(&list))).collect::<Vec<_>>(),
                 "stats": {"": {"up": 3.1e7, "down": 1.4e9, "tcp": 0, "udp": 0}},
                 "lock": lock.as_ref().map_or(json!({}), FakeLock::json),
                 "update": {"status": "", "busy": false, "release": null, "current": "4.0.0", "failure": update_failed.then(
                     || json!({"message": "The new files could not be put in place", "action": "setup"}))},
                 "settings": settings}));
+            // a log line or two a second
+            {
+                let (send, cards) = (send.clone(), log_cards(&list));
+                thread::spawn(move || {
+                    for i in 300.. {
+                        thread::sleep(Duration::from_millis(700));
+                        if !send(json!({"ev": "log", "entries": [log_entry(i, &cards)]})) {
+                            break;
+                        }
+                    }
+                });
+            }
             send(speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap()));
             // made-up traffic on the links, a message a second (controller.rs `send_flow`): each busy at its own pace,
             // every fourth not at all, all quiet for a few seconds now and then

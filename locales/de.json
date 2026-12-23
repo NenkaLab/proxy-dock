@@ -2554,5 +2554,7 @@
  "Network": "Netzwerk",
  "Sort by": "Sortieren nach",
  "Site order": "Nach Region",
- "Lost": "Verloren"
+ "Lost": "Verloren",
+ "Source": "Quelle",
+ "Kind": "Art"
 }

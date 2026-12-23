@@ -2371,5 +2371,7 @@
  "Network": "ネットワーク",
  "Sort by": "並べ替え",
  "Site order": "地域別",
- "Lost": "損失"
+ "Lost": "損失",
+ "Source": "対象",
+ "Kind": "種類"
 }

@@ -13,8 +13,8 @@ use crate::{
     layout::{NavKind, SizeClass},
     lock::gate::{LockGate, Refused},
     pages::{
-        MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, network::NetworkPage,
-        settings::SettingsPage, speed::SpeedPage, theme::ThemePage,
+        MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, logs::LogsPage,
+        network::NetworkPage, settings::SettingsPage, speed::SpeedPage, theme::ThemePage,
     },
     theme::{Theme, look, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation},
@@ -31,6 +31,7 @@ pub struct AppView {
     speed: Entity<SpeedPage>,
     /// the two network tests (the speed test is one)
     network: Entity<NetworkPage>,
+    logs: Entity<LogsPage>,
     theme: Entity<ThemePage>,
     settings: Entity<SettingsPage>,
     focus: FocusHandle,
@@ -81,6 +82,8 @@ impl AppView {
         let canvas = cx.new(CanvasPage::new);
         let speed = cx.new(SpeedPage::new);
         let network = cx.new(|cx| NetworkPage::new(speed.clone(), cx));
+        let logs = cx.new(LogsPage::new);
+        cx.subscribe(&logs, |this, _, e: &crate::pages::settings::Tell, cx| this.core_event(&e.0, cx)).detach();
         let core = connect_core(canvas.downgrade(), speed.downgrade(), cx);
         cx.subscribe(&speed, |this, _, _: &crate::pages::speed::Copied, cx| {
             this.snack(proxydock_core::i18n::tr("Copied"), false, 4.0, cx)
@@ -91,6 +94,7 @@ impl AppView {
             settings.update(cx, |p, cx| p.attach_core(core.clone(), cx));
             speed.update(cx, |p, _| p.attach_core(core.clone()));
             network.read(cx).conn.clone().update(cx, |p, _| p.attach_core(core.clone()));
+            logs.update(cx, |p, _| p.attach_core(core.clone()));
         }
         let lock = {
             let (core, home) = (core.clone(), focus.clone());
@@ -109,6 +113,7 @@ impl AppView {
             page: 0,
             home: cx.new(|_| HomePage::new(core.clone())),
             network,
+            logs,
             gallery: cx.new(GalleryPage::new),
             live: cx.new(|cx| LivePage::new(None, cx)),
             canvas,
@@ -312,6 +317,7 @@ impl AppView {
                 self.speed.update(cx, |p, cx| p.core_card(&v["card"], cx));
                 self.conn_event(v, cx);
             }
+            "log" => self.logs.update(cx, |p, cx| p.core_event(v, cx)),
             "conn_sites" | "conn_start" | "conn_result" | "conn_done" => self.conn_event(v, cx),
             "lock" | "lock_confirm" | "lock_error" | "lock_otp" => self.lock_event(v, cx),
             "lock_phrase" | "lock_otp_new" | "lock_net" => {
@@ -447,6 +453,7 @@ impl AppView {
             ("Live", "monitoring"),
             ("Canvas", "account_tree"),
             ("Network", "speed"),
+            ("Logs", "description"),
             ("Theme", "palette"),
             ("Settings", "settings"),
         ]
@@ -462,6 +469,7 @@ impl AppView {
             2 => self.live.clone().into(),
             3 => self.canvas.clone().into(),
             NETWORK_PAGE => self.network.clone().into(),
+            LOGS_PAGE => self.logs.clone().into(),
             SETTINGS_PAGE => self.settings.clone().into(),
             _ => self.theme.clone().into(),
         }
@@ -583,11 +591,13 @@ impl Render for AppView {
         let nav_kind = class.nav();
         let margin = class.margin();
 
-        // (a bar holds five at most: the trial's own pages are left out of it, but for the one open)
+        // (a bar holds five at most: the trial's own pages are left out of it, but for the one open, in the logs' place)
+        let bar = [0, 3, NETWORK_PAGE, SETTINGS_PAGE];
+        let fifth = if bar.contains(&self.page) { LOGS_PAGE } else { self.page };
         let (places, items): (Vec<usize>, Vec<NavItem>) = Self::items()
             .into_iter()
             .enumerate()
-            .filter(|(i, _)| nav_kind != NavKind::Bar || [0, 3, NETWORK_PAGE, SETTINGS_PAGE, self.page].contains(i))
+            .filter(|(i, _)| nav_kind != NavKind::Bar || bar.contains(i) || *i == fifth)
             .unzip();
         let at = places.iter().position(|p| *p == self.page).unwrap_or(0);
 
@@ -602,8 +612,8 @@ impl Render for AppView {
             SpringAnimation::new(motion::EFFECTS_DEFAULT).to(AnimationPhase(1.0)).from(AnimationPhase(0.0)),
             |d, p| d.opacity(p.0.clamp(0.0, 1.0)),
         );
-        // the canvas fills the space (it pans itself), and the settings (their tabs and bar stay put); the other pages scroll in a centred column
-        let full = matches!(self.page, 3 | SETTINGS_PAGE);
+        // the canvas fills the space (it pans itself), and the settings and the logs (what is above their lists stays put); the other pages scroll in a centred column
+        let full = matches!(self.page, 3 | LOGS_PAGE | SETTINGS_PAGE);
         let content = div()
             .id("content")
             .role(Role::Main)
@@ -658,8 +668,13 @@ impl Render for AppView {
             .aria_label("ProxyDock GPUI")
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &crate::Find, window, cx| {
-                if this.page == SETTINGS_PAGE && this.editor.is_none() && !this.lock.read(cx).locked() {
-                    this.settings.update(cx, |p, cx| p.search(window, cx));
+                if this.editor.is_some() || this.lock.read(cx).locked() {
+                    return;
+                }
+                match this.page {
+                    SETTINGS_PAGE => this.settings.update(cx, |p, cx| p.search(window, cx)),
+                    LOGS_PAGE => this.logs.update(cx, |p, cx| p.search(window, cx)),
+                    _ => {}
                 }
             }))
             .on_action(cx.listener(|_, _: &crate::FocusNext, window, cx| window.focus_next(cx)))
@@ -765,6 +780,7 @@ fn connect_core(
                     let _ = this.update(cx, |this, cx| {
                         this.home.update(cx, |p, cx| p.core_event(&v, cx));
                         this.conn_event(&v, cx);
+                        this.logs.update(cx, |p, cx| p.core_event(&v, cx));
                     });
                     // (the speed test measures through the running cards too)
                     let _ = speed.update(cx, |p, cx| p.core_canvas(&v["canvas"], cx));
@@ -820,7 +836,8 @@ enum EditorIn {
 
 /// the network tests' place in the navigation
 const NETWORK_PAGE: usize = 4;
-const SETTINGS_PAGE: usize = 6;
+const LOGS_PAGE: usize = 5;
+const SETTINGS_PAGE: usize = 7;
 
 /// the editor sheet's width on a window wide enough to keep the canvas beside it
 const SHEET_W: f32 = 400.0;

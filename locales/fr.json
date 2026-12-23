@@ -2371,5 +2371,7 @@
  "Network": "Réseau",
  "Sort by": "Trier par",
  "Site order": "Par région",
- "Lost": "Perdu"
+ "Lost": "Perdu",
+ "Source": "Source",
+ "Kind": "Type"
 }

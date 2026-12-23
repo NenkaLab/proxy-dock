@@ -5,6 +5,7 @@ pub mod conn;
 pub mod home;
 pub mod hotkeys;
 pub mod log_feed;
+pub mod logs;
 pub mod metrics;
 pub mod settings;
 pub mod speed;

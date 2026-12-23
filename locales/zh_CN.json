@@ -2242,5 +2242,7 @@
  "Network": "网络",
  "Sort by": "排序方式",
  "Site order": "按地区",
- "Lost": "丢失"
+ "Lost": "丢失",
+ "Source": "来源",
+ "Kind": "类型"
 }

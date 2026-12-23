@@ -123,7 +123,8 @@ impl RenderOnce for Navigation {
                             // (a label too long for the line goes on under its middle)
                             div()
                                 .max_w_full()
-                                .px(px(4.))
+                                // (five long words in large text need all of a narrow bar)
+                                .px(px(if kind == NavKind::Bar { 1. } else { 4. }))
                                 .text_center()
                                 .type_style(if sel {
                                     typescale::LABEL_MEDIUM.emphasized()

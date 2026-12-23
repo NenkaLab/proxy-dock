@@ -2398,5 +2398,7 @@
  "Network": "網路",
  "Sort by": "排序方式",
  "Site order": "依地區",
- "Lost": "遺失"
+ "Lost": "遺失",
+ "Source": "來源",
+ "Kind": "類型"
 }

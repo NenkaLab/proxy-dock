@@ -2404,5 +2404,7 @@
  "Network": "Red",
  "Sort by": "Ordenar por",
  "Site order": "Por región",
- "Lost": "Perdido"
+ "Lost": "Perdido",
+ "Source": "Origen",
+ "Kind": "Tipo"
 }

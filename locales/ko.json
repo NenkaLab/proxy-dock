@@ -2431,5 +2431,7 @@
  "Network": "네트워크",
  "Sort by": "정렬",
  "Site order": "구분별",
- "Lost": "손실"
+ "Lost": "손실",
+ "Source": "대상",
+ "Kind": "종류"
 }
