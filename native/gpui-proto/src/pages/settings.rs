@@ -1,6 +1,7 @@
 //! Settings: a tab for each kind, its groups in one or two columns, and a floating bar to apply what was changed or
 //! take it back. What there is and what is changed is `work::settings`; the core keeps and saves it.
 
+mod about;
 mod actions;
 mod bypass;
 mod find;
@@ -31,6 +32,7 @@ use crate::{
         text_field::TextChanged,
     },
     work::{
+        about::About,
         hotkeys::{self, Held, Pressed},
         settings::{COLOURS, Kind, Row, Section, Settings, Tab},
         updates::Stage,
@@ -68,6 +70,9 @@ pub struct SettingsPage {
     /// the update's dialog on its way out
     update_leaving: Option<Stage>,
     scroll: ScrollHandle,
+    about: About,
+    /// the how-to or a licence is read, in the settings' place
+    reading: Option<about::Reading>,
 }
 
 impl SettingsPage {
@@ -86,6 +91,8 @@ impl SettingsPage {
             find: find::State::new(cx),
             update_leaving: None,
             scroll: ScrollHandle::new(),
+            about: About::default(),
+            reading: None,
         }
     }
 
@@ -102,6 +109,12 @@ impl SettingsPage {
         self.vm_news(cx);
         self.found(cx);
         self.edited(cx);
+    }
+
+    /// The core's "about" (also in its "hello").
+    pub fn core_about(&mut self, v: &Value, cx: &mut Context<Self>) {
+        self.about.read(v);
+        cx.notify();
     }
 
     /// A dialog of the settings is over the page.
@@ -198,6 +211,7 @@ impl SettingsPage {
     }
 
     pub fn show(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.reading = None;
         if self.tab != tab {
             self.tab = tab;
             if tab == Tab::Display {
@@ -495,6 +509,9 @@ impl Render for SettingsPage {
                     .into_any_element(),
             ]);
         }
+        if let Some(page) = self.reading_page(width, window, cx) {
+            return div().size_full().child(page);
+        }
 
         let mut tabs = Tabs::new("settings-tabs", tr("Settings"), self.tab as usize)
             .on_select(cx.listener(|this, i: &usize, _, cx| this.show(Tab::ALL[*i], cx)));
@@ -507,6 +524,8 @@ impl Render for SettingsPage {
             self.lock.update(cx, |l, cx| l.groups(window, cx))
         } else if self.tab == Tab::Bypass {
             self.vm_groups(window, cx)
+        } else if self.tab == Tab::About {
+            self.about_groups(cx)
         } else {
             let sections = self.settings.sections(self.tab);
             let mut groups: Vec<_> = sections.into_iter().map(|s| (s.rows.len(), self.group(s, window, cx))).collect();

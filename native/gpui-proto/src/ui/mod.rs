@@ -24,6 +24,7 @@ pub mod motion;
 pub mod nav;
 pub mod press_drag;
 pub mod progress;
+pub mod rich_text;
 pub mod ripple;
 pub mod scrollbar;
 pub mod search_bar;

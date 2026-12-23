@@ -13,9 +13,20 @@ use crate::{
     layout::{NavKind, SizeClass},
     lock::gate::{LockGate, Refused},
     pages::{
-        MAX_CONTENT, canvas::CanvasPage, conns::ConnsPage, gallery::GalleryPage, home::HomePage, logs::LogsPage,
-        network::NetworkPage, profiles::ProfilesView, routines::RoutinesPage, settings::SettingsPage, speed::SpeedPage,
-        stats::StatsPage, theme::ThemePage,
+        MAX_CONTENT,
+        canvas::CanvasPage,
+        conns::ConnsPage,
+        gallery::GalleryPage,
+        home::HomePage,
+        logs::LogsPage,
+        network::NetworkPage,
+        profiles::ProfilesView,
+        routines::RoutinesPage,
+        settings::SettingsPage,
+        speed::SpeedPage,
+        stats::StatsPage,
+        theme::ThemePage,
+        welcome::{Start, Welcome},
     },
     theme::{Theme, look, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation, title},
@@ -68,6 +79,8 @@ pub struct AppView {
     opacity_focus: FocusHandle,
     /// the core has not said hello yet (whether it is locked is not known: nothing is drawn)
     awaiting_core: bool,
+    /// the first-run guide
+    welcome: Entity<Welcome>,
     /// a question is over the pages: the keys for them wait
     asking: bool,
 }
@@ -124,6 +137,15 @@ impl AppView {
         canvas.update(cx, |p, _| p.attach_profiles(profiles.clone()));
         let routines = cx.new(|cx| RoutinesPage::new(core.clone(), cx));
         cx.observe(&routines, |_, _, cx| cx.notify()).detach();
+        let welcome = cx.new(|_| Welcome::default());
+        cx.observe(&welcome, |_, _, cx| cx.notify()).detach();
+        cx.subscribe_in(&welcome, window, |this, _, start: &Start, window, cx| {
+            this.canvas.update(cx, |p, cx| p.start_with(*start, cx));
+            this.page = CANVAS_PAGE;
+            window.focus(&this.focus, cx);
+            cx.notify();
+        })
+        .detach();
         let home = cx.new(|_| HomePage::new(core.clone(), profiles.clone()));
         cx.subscribe(&home, |this, _, e: &crate::pages::home::Open, cx| {
             this.page = match e {
@@ -177,6 +199,7 @@ impl AppView {
             opacity_from: None,
             opacity_focus: cx.focus_handle(),
             awaiting_core,
+            welcome,
             asking: false,
         }
     }
@@ -448,6 +471,7 @@ impl AppView {
             "update" | "update_dialog" | "update_progress" | "update_ready" => {
                 self.settings.update(cx, |p, cx| p.update_event(v, cx));
             }
+            "about" => self.settings.update(cx, |p, cx| p.core_about(&v["about"], cx)),
             "bypass_consent" => self.settings.update(cx, |p, cx| p.vm_consent(v, cx)),
             "web_cert" | "web_acme" => self.settings.update(cx, |p, cx| p.remote_event(v, cx)),
             "flow" => {
@@ -773,6 +797,7 @@ impl Render for AppView {
         let question = if hidden { None } else { self.settings.update(cx, |p, cx| p.dialog(cx)) };
         let profile = if hidden { None } else { self.profiles.update(cx, |p, cx| p.dialog(cx)) };
         let routine = if hidden { None } else { self.routines.update(cx, |p, cx| p.dialog(cx)) };
+        let welcome = if hidden { None } else { self.welcome.update(cx, |w, cx| w.dialog(cx)) };
         let consent = if hidden { None } else { self.settings.update(cx, |p, cx| p.vm_dialog(cx)) };
         let lock_dialog = if hidden { None } else { lock_page.update(cx, |p, cx| p.dialog(window, cx)) };
 
@@ -783,7 +808,11 @@ impl Render for AppView {
             _ => 24.,
         };
         let asked = [update.is_some(), question.is_some(), profile.is_some(), routine.is_some()];
-        self.asking = asked.contains(&true) || consent.is_some() || lock_dialog.is_some() || self.qr.is_some();
+        self.asking = asked.contains(&true)
+            || welcome.is_some()
+            || consent.is_some()
+            || lock_dialog.is_some()
+            || self.qr.is_some();
 
         div()
             .id("root")
@@ -869,6 +898,7 @@ impl Render for AppView {
             .children(routine)
             .children(consent)
             .children(update)
+            .children(welcome)
             .child(self.lock.clone())
             .children(self.opacity_popup(cx))
             .when_some(self.qr_dialog(cx), |d, dialog| {
@@ -941,7 +971,11 @@ fn connect_core(
                         let _ = this.update(cx, |this, cx| {
                             this.awaiting_core = false;
                             this.core_profiles(&v["profiles"], cx);
-                            this.settings.update(cx, |p, cx| p.update_event(&v, cx));
+                            this.settings.update(cx, |p, cx| {
+                                p.update_event(&v, cx);
+                                p.core_about(&v["about"], cx);
+                            });
+                            this.welcome.update(cx, |w, cx| w.due(v["welcome"] == true, cx));
                             this.lock_event(&serde_json::json!({"ev": "lock", "lock": v["lock"]}), cx);
                             cx.notify();
                         });
@@ -1093,6 +1127,30 @@ mod tests {
         view.update(cx, |v, _| v.asking = true);
         cx.simulate_keystrokes("alt-1");
         view.read_with(cx, |v, _| assert_eq!(v.page, LOGS_PAGE));
+    }
+
+    #[gpui::test]
+    fn the_first_run_guide_leads_to_the_canvas(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            cx.set_reduce_motion(true);
+            crate::bind_keys(cx);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        view.update(cx, |v, cx| v.welcome.update(cx, |w, cx| w.due(true, cx)));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+        // (the keys for pages wait for it)
+        cx.simulate_keystrokes("alt-2");
+        view.read_with(cx, |v, _| assert!(v.page == 0 && v.asking));
+        cx.simulate_keystrokes("escape");
+        cx.executor().advance_clock(ui::motion::EXIT * 2);
+        cx.run_until_parked();
+        view.read_with(cx, |v, _| assert_eq!((v.page, v.asking), (CANVAS_PAGE, false)));
+        cx.simulate_keystrokes("alt-2");
+        view.read_with(cx, |v, _| assert_eq!(v.page, STATS_PAGE));
     }
 
     #[gpui::test]

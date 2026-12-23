@@ -14,6 +14,7 @@ pub mod settings;
 pub mod speed;
 pub mod stats;
 pub mod theme;
+pub mod welcome;
 
 use gpui::{App, Div, IntoElement, ParentElement, Role, SharedString, Styled, Window, div, prelude::*, px};
 

@@ -74,6 +74,7 @@ impl SettingsPage {
         if !self.settings.loaded() || self.asks(cx) {
             return;
         }
+        self.reading = None;
         self.find.shut = false;
         window.focus(&self.find.field.focus_handle(cx), cx);
         cx.notify();
@@ -88,6 +89,7 @@ impl SettingsPage {
             let mut all = self.settings.all();
             all.extend(self.window_finds());
             all.extend(self.lock.read(cx).finds());
+            all.extend(self.about_finds());
             all.sort_by_key(|h| h.tab as usize);
             self.find.hits = find(&typed, &all);
         }

@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::{CanvasPage, act};
 use crate::{
     canvas::{board::Kind, geom::P},
+    pages::welcome::Start,
     ui::menu::MenuEntry,
 };
 
@@ -116,6 +117,25 @@ impl CanvasPage {
         out
     }
 
+    /// Starts the way chosen in the first-run guide, whose answer the core keeps.
+    pub fn start_with(&mut self, start: Start, cx: &mut Context<Self>) {
+        self.send(json!({"cmd": "welcome_done"}));
+        // (on a board that was empty)
+        self.fit_new = !matches!(start, Start::Look | Start::Skip);
+        let w = self.add_place();
+        match start {
+            Start::Local => self.send(json!({"cmd": "add", "what": "template", "index": 0})),
+            Start::Link => {
+                let text = cx.read_from_clipboard().and_then(|i| i.text()).unwrap_or_default();
+                self.add_link(&text, w);
+            }
+            Start::Subscription => {
+                self.send(json!({"cmd": "add", "what": "outbound", "type": "subscription", "x": w.0, "y": w.1}))
+            }
+            Start::Look | Start::Skip => {}
+        }
+    }
+
     fn add_link(&self, text: &str, w: P) {
         self.send(json!({"cmd": "add", "what": "link", "type": "", "text": text, "x": w.0, "y": w.1}));
     }
@@ -157,6 +177,34 @@ mod tests {
     use gpui::TestAppContext;
 
     use super::*;
+
+    #[gpui::test]
+    fn what_the_first_run_guide_adds_is_in_view(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = crate::theme::Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+        });
+        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::empty(cx));
+        let pc = json!({"key": "pc", "kind": 4, "title": "PC"});
+        let new = json!({"key": "a", "kind": 0, "title": "New", "x": -2000, "y": 900});
+        page.update(cx, |p, cx| p.core_canvas(&json!({"nodes": [pc.clone()], "links": []}), cx));
+        cx.run_until_parked();
+        page.update(cx, |p, cx| {
+            p.start_with(Start::Local, cx);
+            // (the same board first: it waits on)
+            p.core_canvas(&json!({"nodes": [pc.clone()], "links": []}), cx);
+            p.core_canvas(&json!({"nodes": [pc, new], "links": []}), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        page.read_with(cx, |p, _| {
+            let (w, h) = p.size();
+            for n in &p.board.nodes {
+                let r = p.view.rect_to_screen(&n.rect());
+                assert!(r.x >= 0.0 && r.y >= 0.0 && r.x + r.w <= w && r.y + r.h <= h, "{r:?}");
+            }
+        });
+    }
 
     #[gpui::test]
     fn an_offer_stays_until_another_comes(cx: &mut TestAppContext) {

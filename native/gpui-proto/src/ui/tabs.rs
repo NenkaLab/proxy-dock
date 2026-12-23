@@ -105,6 +105,10 @@ impl RenderOnce for Tabs {
         let scroll = focus::scroll(&self.id, window, cx);
         let view = f32::from(scroll.bounds().size.width);
         let inset = if scrolls && view > 0. && start(n) > view { INSET } else { 0. };
+        if scrolls && view <= 0. {
+            // (how much of them fits is known once they are laid out)
+            window.request_animation_frame();
+        }
         if scrolls && view > 0. {
             // the tab chosen, or the one the arrows came to, slides to the middle
             let at = (0..n).find(|i| roving.handle(*i).is_focused(window)).unwrap_or(self.selected);
@@ -180,6 +184,7 @@ impl RenderOnce for Tabs {
                 let ripple = Ripple::new(&id, &pressed, if sel { c.primary } else { c.on_surface }, cx);
                 let mut el = div()
                     .id(id.clone())
+                    .debug_selector(|| id.to_string())
                     .role(Role::Tab)
                     .aria_label(label.clone())
                     .aria_selected(sel)
@@ -207,7 +212,7 @@ impl RenderOnce for Tabs {
             .relative()
             .flex()
             .h_full()
-            .map(|d| if scrolls { d.flex_none().ml(px(inset)).w(px(start(n))) } else { d.w_full() })
+            .map(|d| if scrolls { d.flex_none().w(px(start(n))) } else { d.w_full() })
             .children(tabs)
             .child(indicator);
         roving.keys(
@@ -227,7 +232,13 @@ impl RenderOnce for Tabs {
                         .size_full()
                         .flex()
                         .when(scrolls, |d| d.overflow_x_scroll().track_scroll(&scroll))
-                        .child(row),
+                        // (the space before is part of what scrolls; a margin would not be)
+                        .map(|d| match scrolls {
+                            true => d.child(
+                                div().flex_none().flex().h_full().w(px(inset + start(n))).pl(px(inset)).child(row),
+                            ),
+                            false => d.child(row),
+                        }),
                 ),
         )
     }
@@ -235,7 +246,37 @@ impl RenderOnce for Tabs {
 
 #[cfg(test)]
 mod tests {
-    use super::to_middle;
+    use gpui::{Context, IntoElement, ParentElement, Render, Styled, TestAppContext, Window, div, px};
+
+    use super::{Tabs, to_middle};
+    use crate::theme::Theme;
+
+    struct Many(usize);
+    impl Render for Many {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let tabs = (0..8).fold(Tabs::new("t", "Tabs", self.0), |t, i| t.item(format!("Tab {i}")));
+            div().w(px(300.)).child(tabs)
+        }
+    }
+
+    #[gpui::test]
+    fn the_last_of_many_is_whole(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(|_, _| Many(0));
+        for _ in 0..3 {
+            view.update(cx, |v, cx| {
+                v.0 = 7;
+                cx.notify();
+            });
+            cx.run_until_parked();
+        }
+        let last = cx.debug_bounds("t-7").unwrap();
+        assert!((f32::from(last.right()) - 300.).abs() < 1., "{last:?}");
+    }
 
     #[test]
     fn a_chosen_tab_comes_to_the_middle() {

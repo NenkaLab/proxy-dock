@@ -163,6 +163,8 @@ pub struct CanvasPage {
     /// what the core offers to add
     offer: adding::Offer,
     fitted: bool,
+    /// the next block that comes is to be seen: the view fits again
+    fit_new: bool,
     // measuring
     render_ms: f32,
     paint_ms: f32,
@@ -221,6 +223,7 @@ impl CanvasPage {
             snippets: Vec::new(),
             offer: Default::default(),
             fitted: false,
+            fit_new: false,
             render_ms: 0.0,
             paint_ms: 0.0,
             frame_ms: 0.0,
@@ -248,7 +251,9 @@ impl CanvasPage {
         self.note = None;
         self.mine = Some(canvas::real::from_json(canvas));
         if self.source == Source::Mine {
-            let fitted = self.fitted && !first;
+            let more = self.mine.as_ref().is_some_and(|m| m.nodes.len() > self.board.nodes.len());
+            let came = more && std::mem::take(&mut self.fit_new);
+            let fitted = self.fitted && !first && !came;
             // (what was selected stays selected: blocks by key, links by their ends)
             let keys = |b: &Board, ids: &std::collections::BTreeSet<u32>| -> Vec<String> {
                 b.nodes.iter().filter(|n| ids.contains(&n.id) && !n.key.is_empty()).map(|n| n.key.clone()).collect()
