@@ -15,7 +15,7 @@ ProxyDock is a desktop app that runs several proxies and tunnels side by side. O
 
 - On the **Canvas**, add an inbound block (for example SOCKS5) and an outbound block (for example Shadowsocks).
 - Drag from the inbound's output pin to the outbound's input pin. Double-click a block to edit it.
-- Start the card with the **Run** check on the inbound block, or by clicking it in the tray menu. The card shows Starting / Running / Error (with the reason).
+- Start the card by right-clicking its inbound block → **Run**, with its switch on Home, or by clicking it in the tray menu. The card shows Starting / Running / Error (with the reason).
 - **Check connection** in the editor tests the current, unsaved settings: it connects to an HTTPS site and checks that the inbound port can be opened.
 - If you have a server link, paste it into the editor or add a block straight from the clipboard (see share links in the **Block types** tab).
 
@@ -29,7 +29,7 @@ ProxyDock is a desktop app that runs several proxies and tunnels side by side. O
 
 ## Use it for the whole PC
 
-Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Windows system proxy while it runs. The original setting is backed up and restored when you turn it off, quit, or after a crash. If ProxyDock is killed or crashes, a small guard puts it back at once, without waiting for the next start; a proxy setting you changed in the meantime is left as it is. You can also press **Restore previous** in the PC bar of the list page. macOS (networksetup) and Linux (GNOME, KDE) work too.
+Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Windows system proxy while it runs. The original setting is backed up and restored when you turn it off, quit, or after a crash. If ProxyDock is killed or crashes, a small guard puts it back at once, without waiting for the next start; a proxy setting you changed in the meantime is left as it is. You can also press **Restore previous** in the right-click menu of the canvas's PC block. macOS (networksetup) and Linux (GNOME, KDE) work too.
 
 ## Use it on phones and other PCs
 
@@ -40,12 +40,12 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 ## Home and the app-wide switch
 
 - Home has a big **app-wide switch (kill switch)**. Off, every running card keeps its port open but refuses all connections and cuts the open ones. On again, traffic flows at once without a restart. Each card keeps its own on / off state, and the setting survives a restart.
-- You see running and failed cards, live download and upload speed with totals, and the state of the Direct line VMs.
+- Below it you see live download and upload with totals and a 60-second graph, every proxy with its own on / off switch (and why one failed), the IF switches, the state of the Direct line VMs, your profiles and the active routines.
 - The same switch is in the tray menu and the tray status window.
 
 ## Tray and closing
 
-- X hides the window and the proxies keep running in the tray. Quit from the tray menu (what X does can be changed in the settings).
+- X hides the window and the proxies keep running in the tray. Quit from the tray menu, or turn on **Quit with the X button** (Settings > Display) to quit with X.
 - **Left-click** the tray icon for the status window: the app-wide switch, running proxies, current speed, connection counts and a 60-second graph. The Switches tab flips IF switches and the Groups tab changes the member of a group you pick yourself.
 - The **right-click** menu has Open window, Log, the card list (click to run / stop), Stop all, IF switches, group members, Turn off PC proxy, Restart and Quit.
 - Starting the app a second time shows the window that is already open. Start with `--hidden` for the tray only.
@@ -54,13 +54,13 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 
 ## Link and edit
 
-- Add blocks of each kind from the top menu. Drag a block's output pin to another block's input pin to link them.
-- Double-click a block to edit, wheel to zoom, Shift+wheel or a horizontal gesture to pan.
+- Add blocks with the **+** button of the toolbar, or by right-clicking an empty spot. Drag a block's output pin to another block's input pin to link them.
+- Double-click a block to edit, use the wheel to zoom, and drag with the middle mouse button to pan. Drag over an empty spot to select several blocks.
 - Right-click menu of a block: edit, rename, duplicate, delete, copy address/link for clients, use as the PC proxy, choose group member, IF switch, block colour and more.
 - **Snippets**: select blocks, then More options → **Save as snippet**. The empty canvas's menu → Snippets puts a copy where you clicked, any number of times (new names and ports, the links among them kept). Passwords and keys are not kept: type them again. They are stored in snippets.json beside the settings.
 - **Test rules** (the empty canvas's menu, or More options): choose a card and type a site or address (and a port, program, client address). It names the rule that takes it, or the default way, and lights that way on the canvas. Rules with GeoIP / GeoSite are named but not checked; a site name is not looked up for IP rules.
 - **Schedules**: a card (start / stop at), an IF switch (turn on / off at) and a hand-picked group (members by time, e.g. `08:00 Work, 18:00 Home`) have a Schedule section in their editor: every day, weekdays or the weekend, by this PC's clock, while ProxyDock runs.
-- A block shows an info line, port names, chips (Run / Start with the app / Restart automatically) and a latency badge.
+- A block shows its state, an info line, port names and a latency badge. **Run**, **Start with the app** and **Restart automatically** are in its right-click menu.
 
 ## Working with lines
 
@@ -68,7 +68,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 - The end nearer to where you grabbed moves, so grabbing close to the output end lets you move it to another output.
 - Drop it on an empty spot to cut the line. A plain click selects it.
 - Lines get thicker with the traffic per second and dots flow along lines that carry traffic. A line to Block shows a pulse for each blocked connection.
-- Right-click a connection line in the log → **Show path on the canvas** to highlight the path that connection took.
+- Right-click a connection line in the log → **Show its way on the canvas** to highlight the path that connection took.
 
 ## Group blocks
 
@@ -89,10 +89,11 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 |---|---|
 | Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) | Undo / redo |
 | F2 · Ctrl+D · Delete | Rename · duplicate · delete |
-| ← → | The block before / after along the links |
-| ↑ ↓ | The block above / below (or another branch after ← →) |
+| ← → ↑ ↓ | Move the selected blocks |
+| Ctrl+← → ↑ ↓ | The block before / after along the links, or above / below |
+| Enter · Shift+F10 · Ctrl+G | Edit · open the menu · group |
 | Ctrl+0 | Fit the view |
-| Shift+wheel | Pan sideways |
+| Drag with the middle button | Pan |
 | Grab a line and drag | Move only that line to another pin (cut it on an empty spot) |
 
 # Block types
@@ -189,7 +190,7 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 ## IF
 
 - One condition splits traffic into **then / else**.
-- In **manual switch** mode there is no condition: switched on, everything goes to then; off, to else. This makes a handy kill switch. Flip it on the block, on the list card, or from the tray menu and status window.
+- In **manual switch** mode there is no condition: switched on, everything goes to then; off, to else. This makes a handy kill switch. Flip it on the block, on Home, or from the tray menu and status window.
 
 ## Group
 
@@ -226,7 +227,7 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 - Colours by level, filter by card and level, search (Ctrl+F), copy and clear.
 - Selecting lines: click, Shift or Ctrl+click, drag, Shift+↑↓, Home / End, Ctrl+A. Ctrl+C or right-click [Copy] copies only the chosen lines, or all visible lines when nothing is chosen. Esc clears the selection.
 - Connection start and end are logged (bytes and time at the end), and a blocked connection says why: outside the allow list, private network, blocked IP, own port, router rule, ProxyDock off.
-- Right-click a connection line → **Show path on the canvas** to see its path on the canvas.
+- Right-click a connection line → **Show its way on the canvas** to see its path on the canvas.
 
 ## Log files and the event log
 
@@ -263,7 +264,7 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Usage over time** (Statistics): besides the live minute, the graph shows the last hour, day or 30 days, and the totals for today and this month; they are kept across restarts (`usage.json`). A card can have a **monthly limit** (GB, in its editor): reaching it notifies you, or notifies and stops the card.
 
-- **Connections** page (Alt+5): every running card's open connections, refreshed each second: where each goes, its rate, the card, client, program, exit and rule that matched, the amount and age. Filter by any word, close one connection or all shown.
+- **Connections** page (Alt+3): every running card's open connections, refreshed each second: where each goes, its rate, the card, client, program, exit and rule that matched, the amount and age. Filter by any word, close one connection or all shown.
 
 - **Rule lists** (router condition "Rule list (URL or file)"): a web address or a file of a sing-box rule-set (.srs or .json), a Clash rule-provider, an AdGuard / Adblock list or a hosts file. ProxyDock converts it to a rule-set; a web list is refreshed daily (the last copy keeps working offline), a file is read again at each start.
 
@@ -273,7 +274,7 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Profiles** (empty canvas right-click → Profiles): keep whole boards under names, such as Home and Work, and switch in one step; the board you leave is saved into its profile first and the new board's autostart cards start. `proxydock-ctl profile <name>` switches too.
 
-- **Routines** (its own page, Alt+8): what to do when the network, the time or another routine says so, and what to do when that stops. Each routine is a card with a name. **When**: all of its conditions hold, or any one of them: a wired network is connected, a Wi-Fi is (any, or one by name), a network's name, this PC's address is in a range (such as `10.20.0.0/16`), the gateway is an address, no network at all, a time of day (`22:00`–`06:00` goes over midnight), weekdays, or another routine is active; any condition can be turned round (**Not**), and conditions can be put in groups of their own, two steps deep ("wired and the office gateway, or the office Wi-Fi"). A routine can instead be **Any other network**: active while no other routine is. **Then**: load a profile, turn a switch on or off, turn ProxyDock on or off, start or stop a card, pick a hand-picked group's member, show a notification, or run another routine's actions. **Otherwise** (optional): what to do when the routine stops being active. **This network** fills in the network this PC is on now; the arrows set the order (the first profile wins); a routine can be switched off without deleting it, and stops without its Otherwise. A routine that is active has a coloured border; what is wrong with one is written at the top. ProxyDock looks at every connection (wired, Wi-Fi; TUN and virtual adapters left out) every 20 seconds and at the time every minute, on Windows, macOS and Linux alike.
+- **Routines** (its own page, Alt+5): what to do when the network, the time or another routine says so, and what to do when that stops. Each routine is a card with a name. **When**: all of its conditions hold, or any one of them: a wired network is connected, a Wi-Fi is (any, or one by name), a network's name, this PC's address is in a range (such as `10.20.0.0/16`), the gateway is an address, no network at all, a time of day (`22:00`–`06:00` goes over midnight), weekdays, or another routine is active; any condition can be turned round (**Not**), and conditions can be put in groups of their own, two steps deep ("wired and the office gateway, or the office Wi-Fi"). A routine can instead be **Any other network**: active while no other routine is. **Then**: load a profile, turn a switch on or off, turn ProxyDock on or off, start or stop a card, pick a hand-picked group's member, show a notification, or run another routine's actions. **Otherwise** (optional): what to do when the routine stops being active. **This network** fills in the network this PC is on now; the arrows set the order (the first profile wins); a routine can be switched off without deleting it, and stops without its Otherwise. A routine that is active has a coloured border; what is wrong with one is written at the top. ProxyDock looks at every connection (wired, Wi-Fi; TUN and virtual adapters left out) every 20 seconds and at the time every minute, on Windows, macOS and Linux alike.
 
 - **Import a whole config** (canvas menu → Import a Clash / sing-box config..., or `proxydock-ctl import <file>`): a Clash / mihomo YAML or a sing-box JSON becomes blocks: its servers, its proxy groups as groups, its rules as one Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) and a stopped Mixed card on its port. What has no block (AND/OR rules, providers) is listed in the log.
 
@@ -290,15 +291,15 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 ## The settings page
 
-Settings is a list of categories: General / System and startup / Proxy / Remote access / Proxy engine / Logs and backup / Updates / Direct line. Below them are How to use (this help), About and Licenses. A feature that is turned on and off as a whole (exit watch, web dashboard, sign-in, subscription, automatic backups) is one card with its switch at the top; its settings appear under it only while it is on. Settings few people change are folded under **Advanced**; it opens by itself when one of them is not at its default. When you change something, an apply bar appears at the bottom: [Apply] or Ctrl+S saves, cancel reverts. If you try to leave for another page without applying, the bar shakes, turns red and the page stays.
+Settings has a tab for each category: Proxy / Display / System and startup / Remote access / Direct line / Logs and backup / App lock / About. How to use (this help) and the licences are under About. The settings of a feature that is turned on and off as a whole (web dashboard, sign-in, subscription, automatic backups) appear under its switch only while it is on. When you change something, a bar appears at the bottom: [Apply] or Ctrl+S saves, [Revert] undoes it. You can look at another page first: the changes wait until you apply or revert them.
 
-The search box over the settings (Ctrl+F) finds a setting by any word of its name or description, in every tab. Each result says which tab it is in; Enter or a click goes there, opens the Advanced fold it is in and lights the row for a moment. A setting inside a feature that is off lights the feature's card instead: turn it on to see the setting. Up and Down move through the results, Escape closes them.
+The search box over the settings (Ctrl+F) finds a setting by any word of its name or description, in every tab. Each result says where it is; Enter or a click goes there and lights the row for a moment. A setting inside a feature that is off leads to that feature's switch: turn it on to see the setting. Up and Down move through the results, Escape closes them.
 
-## General
+## Display
 
-Language (8), **Technical terms** (networking words such as inbound, outbound and router as tools and documents write them, instead of plain words), theme (system / light / dark), theme colour (app default / system accent / preset / custom), text size, app scale and what the X button does. Under **Advanced**: log text size and flow fins. Window look (transparency) and the UI and log fonts are folded in a card of their own.
+Language (8), **Technical terms** (networking words such as inbound, outbound and router as tools and documents write them, instead of plain words), theme (system / light / dark), theme colour (app default / system accent / preset / custom), text size, flow fins and **Quit with the X button**. The window's opacity, the UI and log fonts and the log font size are here too.
 
-## System
+## System and startup
 
 - **Start at login** and **hide the start notice** (on Windows it starts with `--hidden`).
 - **Run as administrator** (Windows): from the next start a single elevated copy opens through UAC. If you refuse UAC it keeps running without administrator rights and the log gets a warning.
@@ -308,7 +309,7 @@ Language (8), **Technical terms** (networking words such as inbound, outbound an
 
 ## Proxy
 
-- **Allowed domains** (`*` = all, `*.example.com` = including subdomains), **block private network** (private IPs, localhost) and **idle timeout**. Under **Advanced**: **log connections** and **log close details**.
+- **Allowed domains** (`*` = all, `*.example.com` = including subdomains), **block private network** (private IPs, localhost) and **idle timeout**. Also **log connections** and **log close details**.
 - **DNS server** (several separated by commas) and **DNS through the outbound**.
 - Each card can override them with its local settings in the editor.
 - **Watch exits**, with the minutes between checks.
@@ -319,24 +320,24 @@ The **web dashboard** (port, the address it listens on, its address, HTTPS), **s
 
 ## Proxy engine
 
-Shows the version of the bundled sing-box. **Use the latest sing-box** (experimental) downloads the newest version in the background.
+The version of the bundled sing-box is under **About**. **Use the latest sing-box** (experimental, in **System and startup**) downloads the newest version in the background.
 
 ## Logs and backup
 
 - **Logs**: save to file, the log folder, hide addresses in saved logs, the saved log size and deleting it, and **Back up now** with the time of the last log backup.
-- **Manual backup**: saves all blocks, cards and settings to one file (JSON); [Open] restores it. Restoring asks first, and Ctrl+Z brings the blocks back. A file that is not a ProxyDock settings file gives "Not a ProxyDock settings file" and changes nothing.
+- **Manual backup**: saves all blocks, cards and settings to one file (JSON), with the passwords as they are, so store it carefully; **Restore from a backup** brings it back. Restoring asks first, and Ctrl+Z brings the blocks back. A file that is not a ProxyDock settings file gives "Not a ProxyDock settings file" and changes nothing.
 - **Back up the settings automatically**: saves your settings by itself at the interval you set, in the folder you set; older backups can be deleted after the period you set.
 - **Back up the logs every day**: packs each day's logs into one tar.xz; set how long to keep them (days, months, years) and older backups are deleted automatically.
-- Backup files are **locked with DPAPI** by default (they open only for this Windows user account), so passwords do not leave in plain text. For a backup you want to use on another PC, turn on **Restorable on other PCs**. The file then holds the passwords as they are, so store it carefully.
+- Automatic backups of the settings are **locked with DPAPI** by default (they open only for this Windows user account), so passwords do not leave in plain text. For a backup you want to use on another PC, turn on **Restorable on other PCs**. The file then holds the passwords as they are, so store it carefully.
 - When you restore on another PC, the passwords are encrypted again on that PC.
 
-## Updates
+## Updates (System and startup)
 
 **Check for updates at start** (once a day, sends only the app version) and a **Check now** button. A new version is downloaded for this PC, verified with SHA256SUMS and installed. This works only from an installed copy, and the installer closes a running ProxyDock before changing files. If it runs as administrator, you are asked whether to quit it.
 
 ## Title bar
 
-Windows 11 uses a custom one-line title bar (Windows 10 keeps the normal title bar). Hover over the title bar to get an **opacity slider** that makes the window see-through, and a **pin** button keeps the window always on top. The window position is remembered, and in a narrow window buttons keep only their icons.
+On Windows 11 ProxyDock draws its own title bar (Windows 10 keeps the normal one). The **opacity** button opens a slider that makes the window see-through, and the **pin** button keeps the window always on top. With the app lock on there is also a button that locks at once. The window position is remembered. In a narrow window the list of pages folds away: open it with the **menu** button at the top left.
 
 ## Security features
 
@@ -347,13 +348,13 @@ Windows 11 uses a custom one-line title bar (Windows 10 keeps the normal title b
 
 ## App lock
 
-Settings > **App lock and security** encrypts all the settings (proxies, profiles, automatic backups, certificate keys) and asks for a way to unlock when ProxyDock opens and before a setting changes. The proxies keep running while it is locked; the tray panel hides its switches until it is unlocked (in the panel itself or in the window), and the command line and web dashboard can only read.
+Settings > **App lock** encrypts all the settings (proxies, profiles, automatic backups, certificate keys) and asks for a way to unlock when ProxyDock opens and before a setting changes. The proxies keep running while it is locked; the tray panel hides its switches until it is unlocked (in the panel itself or in the window), and the command line and web dashboard can only read.
 
 - **Ways to unlock**: a password (at least 8 characters), a PIN (6 to 12 digits, only on this PC and account), a **Key file** (any file of 16 bytes or more, or a new one made with **Make a key file...**; keep it on a USB stick, say), **Windows Hello** (face, fingerprint or the Windows PIN; shown where Hello is set up) or **This OS account** (no typing; for opening at sign-in). Any one of them opens it.
 - **Touch ID** (Mac) and **Fingerprint** (Linux, through fprintd: a finger enrolled with `fprintd-enroll` and a Secret Service keyring) take the place of Windows Hello there. The system checks the finger, then ProxyDock takes a key kept in the login Keychain / keyring, so it works only on this computer and account. The finger check is the app's own: it keeps out someone at your unlocked session, not a program already running as you (like the PIN).
 - **Names**: give a way a name when adding it (**Name (optional)**) or later with its pencil button, so two of the same kind (two passwords, a work and a home security key) can be told apart. The lock screen shows the way it will use as a row with its icon, name and kind; click it to choose another. The recovery phrase comes last.
-- **Pause the lock**: the title bar's lock button locks at once; the pause button stops the automatic locks (idle, screen lock, sleep, opening the window) **until you turn them back on**, or **for a time**: tick one or more lengths (5 min to 2 wk) and they add up, at most 30 days. Changing settings still asks, and the pause itself is confirmed like a settings change (by the admin with the admin lock on). Restarting ProxyDock keeps the pause; restarting the computer or signing out ends it (until then the data key is kept under this OS account, bound to this boot). Locking by hand ends it too.
-- **Tray and order**: the tray panel has its own unlock. Unlocking there opens only the tray (its switches, groups, menu and hotkeys); the window still asks. Unlocking the window opens the tray too, and any lock (by hand, idle, the screen locking) locks both. Settings changes are never confirmed from the tray. Press **Change order** above the list, then drag the ways by the handle on their left (or use the up and down arrows that take the place of their buttons) to change their order; **Done** ends it: the first is the one the lock screen shows first. **Tray unlock** picks the way the panel shows first (the first in the list, unless another is chosen); the others are a click away there too.
+- **Pause the lock**: the title bar's lock button locks at once; **Pause the lock** in Settings > App lock stops the automatic locks (idle, screen lock, sleep, opening the window) **until you turn them back on**, or **for a time**: tick one or more lengths (5 min to 2 wk) and they add up, at most 30 days. Changing settings still asks, and the pause itself is confirmed like a settings change (by the admin with the admin lock on). Restarting ProxyDock keeps the pause; restarting the computer or signing out ends it (until then the data key is kept under this OS account, bound to this boot). Locking by hand ends it too.
+- **Tray and order**: the tray panel has its own unlock. Unlocking there opens only the tray (its switches, groups, menu and hotkeys); the window still asks. Unlocking the window opens the tray too, and any lock (by hand, idle, the screen locking) locks both. Settings changes are never confirmed from the tray. Press **Change order** above the list, then use the up and down arrows beside the ways to change their order; **Done** ends it: the first is the one the lock screen shows first. **Tray unlock** picks the way the panel shows first (the first in the list, unless another is chosen); the others are a click away there too.
 - **Trusted network**: opens the data by itself while the PC is on a network that meets every condition given: gateway MAC, IP range, Wi-Fi name, DNS suffix. **Use this network** fills them from the network now. Like **This OS account** it only starts the proxies; the window still asks. Anyone on that network can fake these conditions, so use it where a locked window is enough (an office PC that should not ask at every boot).
 - **Two-step code**: **Set up** shows a QR code for an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...); type its code to turn it on. After a way to unlock, the 6-digit code is asked too, at every unlock or only to confirm changes. A wrong code counts like a wrong password. The recovery phrase opens without it, in case the phone is lost.
 - **Security keys** (Windows): a **Security key (FIDO2)** (a YubiKey 5, SoloKey, Titan... with `hmac-secret`; Windows asks for two touches when adding it, one at unlock) or a **YubiKey (challenge-response)** (slot 2 set to HMAC-SHA1 challenge-response in YubiKey Manager first; KeePassXC uses the same). The key answers a fixed question with a secret only it can make, so like a key file it opens the settings on another PC too. Keep another way: a lost key cannot be replaced. Not on macOS and Linux yet.
@@ -422,17 +423,16 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 
 | Key | Action |
 |---|---|
-| Alt+1 to 9 (or Ctrl+1 to 9, Cmd on macOS) | Home · Canvas · Proxies · Stats · Connections · Network test · Log · Routines · Settings |
+| Alt+1 to 8 | Home · Statistics · Connections · Canvas · Routines · Network test · Logs · Settings |
 | Ctrl+S | Apply settings / save in the editor |
 | Esc | Close confirm, consent, program picker, update windows and toasts; clear the log selection |
-| Ctrl+F | Go to the log search box |
+| Ctrl+F | Search on the Canvas, Connections, Logs and Settings pages |
 | Ctrl+C | Copy the selected log lines |
 | Ctrl+Z / Ctrl+Y | Canvas undo / redo |
 | F2 · Ctrl+D · Delete | Rename · duplicate · delete |
 | Ctrl+0 | Fit the canvas view |
 | Tab / Shift+Tab | Next / previous control (focus ring only with the keyboard) |
 | Space / Enter | Press the focused control |
-| Mouse back / forward | Go back / forward a page (Windows) |
 
 ## Command line and settings location
 
