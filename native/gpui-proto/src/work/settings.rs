@@ -5,6 +5,7 @@
 use proxydock_core::i18n::tr;
 use serde_json::{Map, Value, json};
 
+use super::updates::Updates;
 use crate::theme::{look, system::Fonts};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +50,18 @@ pub enum Kind {
     Folder(String),
     /// a button for something done at once
     Do(Do),
+    /// a global hotkey, kept at once: which ("app", "switch", "group"), its keys and what is wrong with them
+    Hotkey {
+        which: &'static str,
+        keys: String,
+        error: String,
+    },
+    /// what a hotkey acts on, kept at once: which, the choices and the chosen one
+    Target {
+        which: &'static str,
+        items: Vec<String>,
+        now: usize,
+    },
     /// a switch the core does at once (this command, `on`), not with the others
     Now(bool),
 }
@@ -62,6 +75,8 @@ pub enum Do {
     Backup,
     Restore,
     Restart,
+    CheckUpdate,
+    ShowUpdate,
 }
 
 impl Do {
@@ -73,6 +88,8 @@ impl Do {
             Do::Backup => "Save",
             Do::Restore => "Restore",
             Do::Restart => "Restart",
+            Do::CheckUpdate => "Check now",
+            Do::ShowUpdate => "Details",
         }
     }
 
@@ -81,7 +98,8 @@ impl Do {
             Do::DeleteLogs => "delete",
             Do::LogsNow | Do::SettingsNow | Do::Backup => "save",
             Do::Restore => "history",
-            Do::Restart => "sync",
+            Do::Restart | Do::CheckUpdate => "sync",
+            Do::ShowUpdate => "info",
         }
     }
 }
@@ -107,6 +125,7 @@ pub struct Settings {
     edits: Map<String, Value>,
     /// the PC's fonts, once they are known
     pub fonts: Fonts,
+    pub updates: Updates,
 }
 
 /// The theme colours to choose from, besides the system's: the app's own first (kept as "").
@@ -234,6 +253,74 @@ impl Settings {
             *v = self.core["values"][key].clone();
         }
         json!({"cmd": "settings_save", "values": values})
+    }
+
+    /// The global hotkeys and what they act on.
+    fn hotkeys(&self) -> Vec<Row> {
+        let h = &self.core["hotkeys"];
+        let errors: Vec<&str> = h["error"].as_str().unwrap_or("").lines().collect();
+        let list =
+            |k: &str| h[k].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
+        let row =
+            |key, label: &str, desc: &str, kind, enabled| Row { key, label: tr(label), desc: tr(desc), kind, enabled };
+        let hotkey = |which: &'static str| {
+            let keys = h[which].as_str().unwrap_or("").to_string();
+            // ("Ctrl+Alt+P: why"; one about no key of these is told at the first)
+            let own = |e: &&&str| !keys.is_empty() && e.starts_with(&format!("{keys}: "));
+            let of_a_key = |e: &str| {
+                ["app", "switch", "group"]
+                    .iter()
+                    .filter_map(|w| h[*w].as_str())
+                    .any(|k| e.starts_with(&format!("{k}: ")))
+            };
+            let any = |e: &&&str| which == "app" && !of_a_key(e);
+            let error = errors.iter().find(own).or(errors.iter().find(any)).map(|e| e.to_string());
+            Kind::Hotkey { which, keys, error: error.unwrap_or_default() }
+        };
+        let mut rows = vec![row(
+            "hotkey_app",
+            "Turn ProxyDock on or off",
+            "Click the field and press the keys, e.g. Ctrl+Alt+P. They work in any program while ProxyDock runs. Backspace clears, Esc cancels",
+            hotkey("app"),
+            true,
+        )];
+        for (key, target, which, id, items, now, label, desc, none) in [
+            (
+                "hotkey_switch",
+                "hotkey_switch_id",
+                "switch",
+                "switch_id",
+                "switches",
+                "switch_index",
+                "Flip an IF switch",
+                "Turns the chosen IF block's switch on or off",
+                "No IF block is in switch mode",
+            ),
+            (
+                "hotkey_group",
+                "hotkey_group_id",
+                "group",
+                "group_id",
+                "groups",
+                "group_index",
+                "Next member of a group",
+                "The chosen hand-picked group uses its next member",
+                "No group picks its member by hand",
+            ),
+        ] {
+            let items: Vec<String> = list(items);
+            let any = !items.is_empty();
+            rows.push(row(key, label, if any { desc } else { none }, hotkey(which), any));
+            if any {
+                let now = h[now].as_u64().unwrap_or(0) as usize;
+                let label = if which == "group" { "Group" } else { "IF" };
+                rows.push(Row {
+                    desc: String::new(),
+                    ..row(target, label, "", Kind::Target { which: id, items, now }, true)
+                });
+            }
+        }
+        rows
     }
 
     /// The settings' backup folder now.
@@ -427,12 +514,24 @@ impl Settings {
                         ],
                     ));
                 }
-                let mut app = vec![row(
-                    "check_updates",
-                    "Check for updates at startup",
-                    "Asks GitHub for the latest release at most once a day. Only the app version is sent (as the User-Agent).",
-                    Kind::Switch,
-                )];
+                let mut found = row(
+                    "update",
+                    "Check for updates",
+                    "",
+                    Kind::Do(if self.updates.has_release() { Do::ShowUpdate } else { Do::CheckUpdate }),
+                );
+                found.desc = self.updates.status();
+                found.enabled = !self.updates.busy();
+                let updates = vec![
+                    row(
+                        "check_updates",
+                        "Check for updates at startup",
+                        "Asks GitHub for the latest release at most once a day. Only the app version is sent (as the User-Agent).",
+                        Kind::Switch,
+                    ),
+                    found,
+                ];
+                let mut app = Vec::new();
                 if self.core["windows"] == json!(true) {
                     app.insert(
                         0,
@@ -451,6 +550,8 @@ impl Settings {
                     Kind::Do(Do::Restart),
                 ));
                 out.push(section("General", app));
+                out.push(section("Updates", updates));
+                out.push(section("Hotkeys", self.hotkeys()));
                 if self.core["windows"] == json!(true) {
                     // (none: it is being looked up or changed)
                     let on = self.core["firewall"].as_bool();
@@ -649,6 +750,22 @@ mod tests {
     }
 
     #[test]
+    fn a_hotkey_says_what_is_wrong_with_it() {
+        let mut s = from_core();
+        s.core["hotkeys"] = json!({"app": "Ctrl+Alt+P", "switch": "F9", "group": "", "switches": ["IF 1"],
+            "groups": [], "switch_index": 0, "error": "F9: used"});
+        let error = |s: &Settings, key| match row(s, Tab::System, key).kind {
+            Kind::Hotkey { error, .. } => error,
+            k => panic!("{k:?}"),
+        };
+        assert_eq!((error(&s, "hotkey_app"), error(&s, "hotkey_switch")), (String::new(), "F9: used".into()));
+        assert!(s.row(Tab::System, "hotkey_switch_id").is_some() && s.row(Tab::System, "hotkey_group_id").is_none());
+        assert!(!row(&s, Tab::System, "hotkey_group").enabled);
+        s.core["hotkeys"]["error"] = json!("Not here: x");
+        assert_eq!(error(&s, "hotkey_app"), "Not here: x");
+    }
+
+    #[test]
     fn the_firewall_waits_until_it_is_known() {
         let mut s = from_core();
         s.core["windows"] = json!(true);
@@ -684,6 +801,7 @@ mod tests {
         // (the pages take the Slint window's texts: a changed one would show in English)
         let mut s = from_core();
         s.core["windows"] = json!(true);
+        s.core["hotkeys"] = json!({"groups": ["g"]});
         for k in ["log_backup", "settings_backup"] {
             s.core["values"][k] = json!(true);
         }

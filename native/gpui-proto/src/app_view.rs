@@ -278,6 +278,9 @@ impl AppView {
                 let page = self.settings.read(cx).lock.clone();
                 page.update(cx, |p, cx| p.core_event(v, cx));
             }
+            "update" | "update_dialog" | "update_progress" | "update_ready" => {
+                self.settings.update(cx, |p, cx| p.update_event(v, cx));
+            }
             "latency" => {
                 self.canvas.update(cx, |p, cx| {
                     p.core_latency(&v["latency"]);
@@ -518,6 +521,7 @@ impl Render for AppView {
 
         let body = if hidden { div().flex_1() } else { body };
         let lock_page = self.settings.read(cx).lock.clone();
+        let update = if hidden { None } else { self.settings.update(cx, |p, cx| p.update_dialog(cx)) };
         let question = if hidden { None } else { self.settings.update(cx, |p, cx| p.dialog(cx)) };
         let lock_dialog = if hidden { None } else { lock_page.update(cx, |p, cx| p.dialog(window, cx)) };
 
@@ -567,6 +571,7 @@ impl Render for AppView {
             })
             .children(lock_dialog)
             .children(question)
+            .children(update)
             .child(self.lock.clone())
             .when_some(self.qr_dialog(cx), |d, dialog| {
                 d.child(
@@ -630,6 +635,7 @@ fn connect_core(
                     if v["ev"] == "hello" {
                         let _ = this.update(cx, |this, cx| {
                             this.awaiting_core = false;
+                            this.settings.update(cx, |p, cx| p.update_event(&v, cx));
                             this.lock_event(&serde_json::json!({"ev": "lock", "lock": v["lock"]}), cx);
                             cx.notify();
                         });

@@ -2,6 +2,7 @@
 //! take it back. What there is and what is changed is `work::settings`; the core keeps and saves it.
 
 mod actions;
+mod updates;
 
 use std::collections::HashMap;
 
@@ -18,12 +19,17 @@ use crate::{
     lock::settings::LockSettings,
     theme::{self, BRAND_SEED, Theme, look::Look, space, system, typescale},
     ui::{
-        Button, ButtonStyle, Dropdown, FilterChip, Icon, ListItem, StyledExt, Tabs, TextField, elevation,
+        Button, ButtonStyle, Dropdown, FilterChip, Icon, IconButton, KeyField, ListItem, StyledExt, Tabs, TextField,
+        elevation, field,
         list_item::list,
         motion::{self, From},
         text_field::TextChanged,
     },
-    work::settings::{COLOURS, Kind, Row, Section, Settings, Tab},
+    work::{
+        hotkeys::{self, Held, Pressed},
+        settings::{COLOURS, Kind, Row, Section, Settings, Tab},
+        updates::Stage,
+    },
 };
 
 /// from this width the groups stand in two columns
@@ -50,6 +56,8 @@ pub struct SettingsPage {
     own_colour: bool,
     fonts_asked: bool,
     question: Option<actions::Ask>,
+    /// the update's dialog on its way out
+    update_leaving: Option<Stage>,
     scroll: ScrollHandle,
 }
 
@@ -65,6 +73,7 @@ impl SettingsPage {
             own_colour: false,
             fonts_asked: false,
             question: None,
+            update_leaving: None,
             scroll: ScrollHandle::new(),
         }
     }
@@ -204,6 +213,37 @@ impl SettingsPage {
         })
     }
 
+    /// A hotkey's box, with a button that clears it.
+    fn hotkey(&self, row: &Row, which: &'static str, keys: &str, error: &str, cx: &Context<Self>) -> AnyElement {
+        let page = cx.entity().downgrade();
+        let help = if error.is_empty() { row.desc.clone() } else { error.to_string() };
+        let field = KeyField::new(
+            format!("set-{}", row.key),
+            row.label.clone(),
+            if keys.is_empty() { tr("Not set") } else { keys.to_string() },
+        )
+        .waiting(tr("Press the keys…"))
+        .supporting(help, !error.is_empty())
+        .disabled(!row.enabled)
+        .on_keys(move |k, _, cx| {
+            let m = k.modifiers;
+            let held = Held { ctrl: m.control, alt: m.alt, shift: m.shift, system: m.platform };
+            let Pressed::Key(key) = hotkeys::pressed(&k.key, held) else { return false };
+            let _ = page.update(cx, |p, _| p.send(json!({"cmd": "hotkey_set", "which": which, "key": key})));
+            true
+        });
+        let clear = (!keys.is_empty()).then(|| {
+            div().flex_none().h(field::HEIGHT).flex().items_center().child(
+                IconButton::new(format!("clear-{}", row.key), "close", format!("{}: {}", tr("Clear"), row.label))
+                    .on_click(cx.listener(move |this, _, _, _| {
+                        this.send(json!({"cmd": "hotkey_set", "which": which, "key": ""}))
+                    })),
+            )
+        });
+        let field = div().flex_1().min_w(px(0.)).child(field);
+        div().flex().items_start().gap(px(8.)).child(field).children(clear).into_any_element()
+    }
+
     /// The theme colour's choices, and the box for one of the user's own.
     fn colours(&mut self, row: &Row, cx: &mut Context<Self>) -> AnyElement {
         let c = *Theme::colors(cx);
@@ -285,6 +325,17 @@ impl SettingsPage {
             }
             out = out.child(match &row.kind {
                 Kind::Colour => self.colours(&row, cx),
+                Kind::Hotkey { which, keys, error } => self.hotkey(&row, which, keys, error, cx),
+                Kind::Target { which, items, now } => {
+                    let (which, page) = (*which, cx.entity().downgrade());
+                    Dropdown::new(format!("set-{}", row.key), row.label.clone(), items, *now)
+                        .on_pick(move |i, _, cx| {
+                            let _ = page.update(cx, |p, _| {
+                                p.send(json!({"cmd": "hotkey_set", "which": which, "index": i}));
+                            });
+                        })
+                        .into_any_element()
+                }
                 Kind::Font(items) => {
                     let name = self.settings.value(row.key).as_str().unwrap_or("");
                     let now = if name.is_empty() { 0 } else { items.iter().position(|f| f == name).unwrap_or(0) };

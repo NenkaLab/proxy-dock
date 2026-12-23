@@ -729,6 +729,11 @@ fn serve_window(
     if std::env::args().any(|a| a == "--large") {
         settings["values"]["text_size"] = json!(3);
     }
+    settings["hotkeys"] = json!({"app": "Ctrl+Alt+P", "switch": "", "group": "", "switches": ["업무 시간", "IF 2"],
+        "groups": [], "switch_index": 0, "group_index": 0, "error": ""});
+    let update_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // (--update-failed: the last update did not go through)
+    let update_failed = std::env::args().any(|a| a == "--update-failed");
     let speed_busy = Arc::new(Mutex::new(false));
     let mut lines = BufReader::new(stream).lines();
     // (a change that waited for its confirmation, done now)
@@ -765,6 +770,8 @@ fn serve_window(
             let c = canvas(&graph.lock().unwrap(), &running.lock().unwrap());
             send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c,
                 "lock": lock.as_ref().map_or(json!({}), FakeLock::json),
+                "update": {"status": "", "busy": false, "release": null, "current": "4.0.0", "failure": update_failed.then(
+                    || json!({"message": "The new files could not be put in place", "action": "setup"}))},
                 "settings": settings}));
             send(speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap()));
             // a card starts and stops: the canvas comes again
@@ -835,6 +842,83 @@ fn serve_window(
         }
         if ["backup_now", "backup", "restore", "restart"].contains(&cmd) {
             send(json!({"ev": "info", "message": format!("{cmd}: {} {}", v["what"], v["path"])}));
+            continue;
+        }
+        // the hotkeys (controller.rs `hotkey_set`): kept, not registered; F9 is "taken"
+        if cmd == "hotkey_set" {
+            let which = v["which"].as_str().unwrap_or("");
+            let h = &mut settings["hotkeys"];
+            match which.strip_suffix("_id") {
+                Some(w) => h[format!("{w}_index")] = v["index"].clone(),
+                None => {
+                    for other in ["app", "switch", "group"] {
+                        if h[other] == v["key"] {
+                            h[other] = json!("");
+                        }
+                    }
+                    h[which] = v["key"].clone();
+                }
+            }
+            let taken = ["app", "switch", "group"].iter().any(|k| h[k] == "F9");
+            let why = proxydock_core::i18n::tr("used by another program or by Windows");
+            h["error"] = json!(if taken { format!("F9: {why}") } else { String::new() });
+            send(json!({"ev": "settings", "settings": settings}));
+            continue;
+        }
+        // a made-up update (controller.rs `check_update` and on): nothing is looked up, downloaded or installed
+        if let Some(what) = cmd.strip_prefix("update_") {
+            use std::sync::atomic::Ordering;
+            let news = |busy: bool, found: bool| {
+                let release = found.then(|| {
+                    json!({"version": "4.1.0", "asset": "ProxyDock-4.1.0-windows-x64.zip", "size": 48_234_496,
+                    "url": "", "notes": "## New\n- **Hotkeys** for the switches and groups\n- Text size and fonts\n\n## Fixed\n- The window keeps its place on `two displays`"})
+                });
+                let status = match (busy, found) {
+                    (true, false) => proxydock_core::i18n::tr("Checking for updates…"),
+                    (_, true) => {
+                        proxydock_core::i18n::tr("Version {version} is available").replace("{version}", "4.1.0")
+                    }
+                    _ => String::new(),
+                };
+                json!({"ev": "update", "update": {"status": status, "busy": busy, "release": release,
+                    "current": "4.0.0", "failure": null}})
+            };
+            match what {
+                "check" => {
+                    send(news(true, false));
+                    let send = send.clone();
+                    thread::spawn(move || {
+                        thread::sleep(Duration::from_millis(1200));
+                        send(news(false, true));
+                        send(json!({"ev": "update_dialog"}));
+                    });
+                }
+                "download" | "fallback" => {
+                    update_cancel.store(false, Ordering::SeqCst);
+                    send(news(true, true));
+                    let (send, cancel) = (send.clone(), update_cancel.clone());
+                    thread::spawn(move || {
+                        let steps = 100u64;
+                        for i in 1..=steps {
+                            thread::sleep(Duration::from_millis(100));
+                            if cancel.load(Ordering::SeqCst) {
+                                break;
+                            }
+                            send(json!({"ev": "update_progress", "done": 48_234_496 * i / steps, "total": 48_234_496}));
+                        }
+                        let path = if cancel.load(Ordering::SeqCst) { "" } else { "C:/fake/ProxyDock-4.1.0.zip" };
+                        send(news(false, true));
+                        send(json!({"ev": "update_ready", "path": path}));
+                    });
+                }
+                "cancel" => update_cancel.store(true, Ordering::SeqCst),
+                "failure_seen" => {
+                    send(news(false, false));
+                }
+                _ => {
+                    send(json!({"ev": "info", "message": format!("{cmd}: {}", v["path"])}));
+                }
+            }
             continue;
         }
         // the speed test (controller.rs `test_speed` / `speed_command`): its choices, and a made-up run

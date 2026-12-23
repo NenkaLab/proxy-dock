@@ -111,6 +111,8 @@ impl SettingsPage {
         match what {
             Do::LogsNow => self.send(json!({"cmd": "backup_now", "what": "logs"})),
             Do::SettingsNow => self.send(json!({"cmd": "backup_now", "what": "settings"})),
+            Do::CheckUpdate => self.send(json!({"cmd": "update_check"})),
+            Do::ShowUpdate => self.show_update(cx),
             Do::Restart => self.send(json!({"cmd": "restart", "app": true})),
             Do::DeleteLogs => self.ask(
                 tr("Delete all saved log files? This cannot be undone."),
