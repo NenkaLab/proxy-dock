@@ -1353,6 +1353,16 @@ impl CanvasPage {
                 .border(px((2.0 * z).max(1.0)))
                 .border_color(if hot || on { c.primary } else { c.outline })
         };
+        // a text on one line; under the pointer, one that is cut is whole in a tooltip (measured only there: a board
+        // has hundreds)
+        let over = self.hover == Hit::Node(n.id) && self.board.gesture == Gesture::Idle;
+        let text = |which: &str, text: &str, above: bool| {
+            if !over {
+                return div().min_w(px(0.)).truncate().child(text.to_string()).into_any_element();
+            }
+            let cut = crate::ui::cut(format!("block-{}-{which}", n.id), text.to_string());
+            if above { cut.above() } else { cut }.into_any_element()
+        };
         let mut shadows: Vec<BoxShadow> = elevation(c, if selected { 3 } else { 1 });
         if selected {
             shadows.push(BoxShadow {
@@ -1385,10 +1395,7 @@ impl CanvasPage {
                         .min_w(px(0.))
                         .zoomed_type(typescale::LABEL_LARGE, z)
                         .text_color(k.title)
-                        .whitespace_nowrap()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .child(n.title.clone()),
+                        .child(text("title", &n.title, true)),
                 )
                 .children((0..n.ins.len()).map(|i| pin(Side::In, i)))
                 .children((0..n.outs.len()).map(|i| pin(Side::Out, i)))
@@ -1433,16 +1440,14 @@ impl CanvasPage {
                                 div()
                                     .zoomed_type(typescale::TITLE_SMALL.emphasized(), z)
                                     .text_color(k.title)
-                                    .whitespace_nowrap()
-                                    .child(n.title.clone()),
+                                    .child(text("title", &n.title, true)),
                             )
                             .when(near, |d| {
                                 d.child(
                                     div()
                                         .zoomed_type(typescale::BODY_SMALL, z)
                                         .text_color(k.text)
-                                        .whitespace_nowrap()
-                                        .child(n.detail.clone()),
+                                        .child(text("detail", &n.detail, false)),
                                 )
                             }),
                     )
@@ -1490,17 +1495,14 @@ impl CanvasPage {
             )
             // info lines under the title (the Slint canvas's: where it goes, who uses it, warnings)
             .when(near, |d| {
-                d.children(n.lines.iter().take(board::MAX_LINES).map(|(text, tone)| {
+                d.children(n.lines.iter().take(board::MAX_LINES).enumerate().map(|(i, (line, tone))| {
                     div()
                         .h(px(board::LINE * z))
                         .px(px(16.0 * z))
                         .zoomed_type(typescale::BODY_SMALL, z)
                         .figures()
                         .text_color(tone_color(*tone, c, k.text))
-                        .whitespace_nowrap()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .child(text.clone())
+                        .child(text(&format!("line-{i}"), line, false))
                 }))
             })
             // how fast traffic passes it (faded while there is none)
@@ -1931,5 +1933,41 @@ mod tests {
             p.core_canvas(&json!({"nodes": nodes, "links": [link("a", "c")]}), cx);
             assert!(p.way.is_none());
         });
+    }
+
+    #[gpui::test]
+    fn a_cut_name_is_whole_in_a_tooltip(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            cx.set_reduce_motion(true);
+        });
+        for (title, shown) in [("a name far too long for the width that a block has here", true), ("short", false)] {
+            let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::empty(cx));
+            page.update(cx, |p, cx| {
+                let node = json!({"key": "a", "kind": 1, "title": title, "x": 100, "y": 100, "ins": 1, "outs": 1});
+                p.core_canvas(&json!({"nodes": [node], "links": []}), cx);
+            });
+            let frames = |cx: &mut gpui::VisualTestContext| {
+                for _ in 0..4 {
+                    cx.run_until_parked();
+                    cx.update(|window, cx| window.simulate_next_frame(cx));
+                }
+                cx.run_until_parked();
+            };
+            frames(cx);
+            // (on its name: right of the kind's icon)
+            let at = page.read_with(cx, |p, _| {
+                let r = p.view.rect_to_screen(&p.board.nodes[0].rect());
+                let z = p.view.zoom;
+                p.bounds.unwrap().origin + point(px(r.x + 80. * z), px(r.y + 20. * z))
+            });
+            cx.simulate_mouse_move(at, None, Default::default());
+            frames(cx);
+            cx.simulate_mouse_move(at + point(px(2.), px(0.)), None, Default::default());
+            cx.executor().advance_clock(std::time::Duration::from_secs(1));
+            frames(cx);
+            assert_eq!(cx.debug_bounds("tooltip").is_some(), shown, "{title}");
+        }
     }
 }

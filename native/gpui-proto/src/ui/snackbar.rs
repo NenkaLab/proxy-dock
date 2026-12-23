@@ -2,14 +2,16 @@
 //! rising in, with a close button. It does not take the focus; screen readers hear it as a status (an error as
 //! an alert). How long it stays is its owner's to decide.
 
+use std::rc::Rc;
+
 use gpui::{
     App, ClickEvent, IntoElement, ParentElement, RenderOnce, Role, SharedString, Styled, Window, div, prelude::*, px,
 };
 
-use super::{Icon, StyledExt, elevation};
+use super::{Icon, StyledExt, elevation, focus_ring_inside};
 use crate::theme::{Theme, shape, state, typescale};
 
-type CloseHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type CloseHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 #[derive(IntoElement)]
 pub struct Snackbar {
@@ -46,7 +48,7 @@ impl Snackbar {
         f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.close_label = label.into();
-        self.on_close = Some(Box::new(f));
+        self.on_close = Some(Rc::new(f));
         self
     }
 }
@@ -77,7 +79,15 @@ impl RenderOnce for Snackbar {
             // (a long one goes on in the next line, the close button stays beside it)
             .child(div().flex_1().min_w_0().py(px(8.)).debug_selector(|| "snackbar-text".into()).child(self.text))
             .when_some(self.on_close, |d, f| {
-                d.child(
+                let close = f.clone();
+                // (the focus is in it: Escape closes it)
+                d.on_key_down(move |e: &gpui::KeyDownEvent, window, cx| {
+                    if e.keystroke.key == "escape" {
+                        cx.stop_propagation();
+                        close(&ClickEvent::default(), window, cx);
+                    }
+                })
+                .child(
                     div()
                         .id(SharedString::from(format!("snackbar-close-{}", self.seq)))
                         .role(Role::Button)
@@ -91,7 +101,13 @@ impl RenderOnce for Snackbar {
                         .cursor_pointer()
                         .hover(|s| s.bg(fg.opacity(state::HOVER)))
                         .active(|s| s.bg(fg.opacity(state::PRESSED)))
-                        .on_click(f)
+                        .focusable()
+                        .tab_stop(true)
+                        .focus_visible(move |s| {
+                            let ring = focus_ring_inside(&c).into_iter().map(|r| gpui::BoxShadow { color: fg, ..r });
+                            s.bg(fg.opacity(state::FOCUS)).shadow(ring.collect())
+                        })
+                        .on_click(move |e, window, cx| f(e, window, cx))
                         .child(Icon::new("close").color(fg)),
                 )
             });

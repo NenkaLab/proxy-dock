@@ -16,9 +16,9 @@ use super::{page_title, profiles::ProfilesView, section};
 use crate::{
     layout::columns,
     panel::{link::Sender, state::rate},
-    theme::{Theme, space, typescale},
+    theme::{ColorRoles, Theme, space, typescale},
     ui::{
-        self, Button, ButtonSize, ButtonStyle, Card, CardStyle, Icon, ListItem, StyledExt,
+        self, Button, ButtonSize, Card, CardStyle, Icon, ListItem, StyledExt,
         chart::{chart, down_up},
         list,
     },
@@ -39,6 +39,7 @@ pub struct HomePage {
 }
 
 /// A page to go to (a narrow window has no place for these in its bar).
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Open {
     Stats,
     Conns,
@@ -48,6 +49,11 @@ pub enum Open {
 }
 
 impl EventEmitter<Open> for HomePage {}
+
+/// The mark of a card that leads to a page.
+fn more_there(c: &ColorRoles) -> impl IntoElement + use<> {
+    Icon::new("chevron_right").size(px(20.)).color(c.on_surface_variant)
+}
 
 impl HomePage {
     pub fn new(core: Option<Sender>, profiles: Entity<ProfilesView>) -> Self {
@@ -122,7 +128,7 @@ impl HomePage {
         let title = tr("Throughput (last 60 s)");
         let peak = tr("max {fmt_rate}").replace("{fmt_rate}", &rate(h.peak()));
         let names = [tr("Download"), tr("Upload")];
-        let spoken = format!("{}: {}, {}: {}, {peak}", names[0], rate(h.down), names[1], rate(h.up));
+        let spoken = format!("{title}, {}: {}, {}: {}, {peak}", names[0], rate(h.down), names[1], rate(h.up));
         let legend = names.into_iter().zip(colors).map(|(name, color)| {
             div()
                 .flex()
@@ -134,6 +140,7 @@ impl HomePage {
         let quiet = |d: gpui::Div| d.type_style(typescale::BODY_MEDIUM).figures().text_color(c.on_surface_variant);
         let plot = chart(h.lines().into_iter().zip(colors), top(h.peak()), 1, c.outline_variant, true, Rc::default());
         Card::new(CardStyle::Outlined)
+            .on_click("home-graph", spoken, cx.listener(|_, _, _, cx| cx.emit(Open::Stats)))
             .w_full()
             .p(px(16.))
             .flex()
@@ -142,22 +149,22 @@ impl HomePage {
             .child(
                 quiet(div())
                     .flex()
-                    .flex_wrap()
-                    .justify_between()
-                    .gap_x(px(16.))
-                    .child(div().type_style(typescale::LABEL_LARGE).child(title.clone()))
-                    .child(peak),
+                    .items_center()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_wrap()
+                            .justify_between()
+                            .gap_x(px(16.))
+                            .child(div().type_style(typescale::LABEL_LARGE).child(title))
+                            .child(peak),
+                    )
+                    .child(more_there(&c)),
             )
-            .child(
-                div()
-                    .id("home-graph")
-                    .role(gpui::Role::Figure)
-                    .aria_label(title)
-                    .aria_description(spoken)
-                    .w_full()
-                    .h(px(96.))
-                    .child(plot.size_full()),
-            )
+            .child(div().w_full().h(px(96.)).child(plot.size_full()))
             .child(quiet(div()).type_style(typescale::LABEL_MEDIUM).flex().flex_wrap().gap_x(px(16.)).children(legend))
     }
 
@@ -230,40 +237,60 @@ impl HomePage {
         // (a figure and its unit stay on one line)
         let total = |b: f64| tr("total {fmt_size}").replace("{fmt_size}", &fmt_size(b).replace(' ', "\u{a0}"));
         let tiles = [
-            ("arrow_downward", "Download", rate(h.down), total(h.down_total)),
-            ("arrow_upward", "Upload", rate(h.up), total(h.up_total)),
-            ("devices", "Connections", (h.tcp + h.udp).to_string(), format!("TCP {} · UDP {}", h.tcp, h.udp)),
+            ("arrow_downward", "Download", rate(h.down), total(h.down_total), Open::Stats),
+            ("arrow_upward", "Upload", rate(h.up), total(h.up_total), Open::Stats),
+            (
+                "devices",
+                "Connections",
+                (h.tcp + h.udp).to_string(),
+                format!("TCP {} · UDP {}", h.tcp, h.udp),
+                Open::Conns,
+            ),
         ];
         let cols = columns(width, 200.0, 16.0, 3);
         // (one under the other, each is a row with its figure at the end: the cards stay within reach)
         let row = cols == 1;
-        ui::tiles(cols, px(if row { 8. } else { 16. })).children(tiles.into_iter().map(|(icon, label, value, more)| {
-            let badge = div()
-                .size(px(40.))
-                .flex_none()
-                .rounded_full()
-                .bg(c.secondary_container)
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(Icon::new(icon).color(c.on_secondary_container));
-            let label = div().type_style(typescale::LABEL_LARGE).text_color(c.on_surface_variant).child(tr(label));
-            let value = div()
-                .flex_none()
-                .type_style(if row { typescale::TITLE_LARGE } else { typescale::HEADLINE_SMALL }.emphasized())
-                .figures()
-                .text_color(c.on_surface)
-                .child(value);
-            let more = div().type_style(typescale::BODY_MEDIUM).figures().text_color(c.on_surface_variant).child(more);
-            let card = Card::new(CardStyle::Outlined).p(px(16.)).flex().gap(px(12.));
-            if row {
-                let texts = div().flex_1().min_w_0().flex().flex_col().child(label).child(more);
-                card.items_center().child(badge).child(texts).child(value)
-            } else {
-                let head = div().flex().items_center().gap(px(12.)).child(badge).child(label);
-                card.flex_col().child(head).child(value).child(more)
-            }
-        }))
+        ui::tiles(cols, px(if row { 8. } else { 16. })).children(tiles.into_iter().map(
+            |(icon, label, value, more, to)| {
+                let spoken = format!("{}, {value}, {more}", tr(label));
+                let badge = div()
+                    .size(px(40.))
+                    .flex_none()
+                    .rounded_full()
+                    .bg(c.secondary_container)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(Icon::new(icon).color(c.on_secondary_container));
+                let id = SharedString::from(format!("home-{label}"));
+                let label = div()
+                    .flex_1()
+                    .min_w_0()
+                    .type_style(typescale::LABEL_LARGE)
+                    .text_color(c.on_surface_variant)
+                    .child(tr(label));
+                let value = div()
+                    .flex_none()
+                    .type_style(if row { typescale::TITLE_LARGE } else { typescale::HEADLINE_SMALL }.emphasized())
+                    .figures()
+                    .text_color(c.on_surface)
+                    .child(value);
+                let more =
+                    div().type_style(typescale::BODY_MEDIUM).figures().text_color(c.on_surface_variant).child(more);
+                let card = Card::new(CardStyle::Outlined).p(px(16.)).flex().gap(px(12.)).on_click(
+                    id,
+                    spoken,
+                    cx.listener(move |_, _, _, cx| cx.emit(to)),
+                );
+                if row {
+                    let texts = div().flex_1().min_w_0().flex().flex_col().child(label).child(more);
+                    card.items_center().child(badge).child(texts).child(value).child(more_there(&c))
+                } else {
+                    let head = div().flex().items_center().gap(px(12.)).child(badge).child(label).child(more_there(&c));
+                    card.flex_col().child(head).child(value).child(more)
+                }
+            },
+        ))
     }
 
     fn cards(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -332,26 +359,7 @@ impl Render for HomePage {
             .gap(space::XL)
             .child(page_title(tr("Home"), cx))
             .child(self.hero(width < 520.0, cx))
-            .child(
-                section(tr("Traffic"), cx).child(self.tiles(width, cx)).child(self.graph(cx)).child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(8.))
-                        .child(
-                            Button::new("open-stats", tr("Statistics"))
-                                .icon("monitoring")
-                                .style(ButtonStyle::Text)
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(Open::Stats))),
-                        )
-                        .child(
-                            Button::new("open-conns", tr("Connections"))
-                                .icon("swap_horiz")
-                                .style(ButtonStyle::Text)
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(Open::Conns))),
-                        ),
-                ),
-            )
+            .child(section(tr("Traffic"), cx).child(self.tiles(width, cx)).child(self.graph(cx)))
             .child(section(tr("Proxies"), cx).child(self.cards(cx)))
             .when(!self.home.switches.is_empty(), |d| d.child(section(tr("Switches"), cx).child(self.switches(cx))))
             .children(self.vms(cx))

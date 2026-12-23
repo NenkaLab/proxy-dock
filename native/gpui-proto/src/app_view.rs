@@ -43,6 +43,8 @@ pub struct AppView {
     /// the message at the bottom (a new `seq` each), and when it goes
     /// (its number, text, error, shown: false while it leaves)
     snack: Option<(u64, SharedString, bool, bool)>,
+    /// the message that comes when that one is gone: its text, whether it is an error, its seconds
+    next_snack: Option<(SharedString, bool, f32)>,
     /// the editor and the QR dialog are leaving (drawn going away for `motion::EXIT`, then dropped)
     editor_closing: bool,
     qr_closing: bool,
@@ -153,6 +155,7 @@ impl AppView {
             focus,
             first_frame: true,
             snack: None,
+            next_snack: None,
             editor_closing: false,
             qr_closing: false,
             snack_seq: 0,
@@ -261,11 +264,22 @@ impl AppView {
         .detach();
     }
 
-    /// Shows `text` at the bottom for `secs` (a newer message replaces it).
+    /// Shows `text` at the bottom for `secs`. One at a time: the one there leaves first, then the newest comes.
     fn snack(&mut self, text: impl Into<SharedString>, error: bool, secs: f32, cx: &mut Context<Self>) {
+        let new = (text.into(), error, secs);
+        match self.snack.as_ref().map(|s| s.0) {
+            Some(seq) => {
+                self.next_snack = Some(new);
+                self.unsnack(seq, cx);
+            }
+            None => self.raise(new, cx),
+        }
+    }
+
+    fn raise(&mut self, (text, error, secs): (SharedString, bool, f32), cx: &mut Context<Self>) {
         self.snack_seq += 1;
         let seq = self.snack_seq;
-        self.snack = Some((seq, text.into(), error, true));
+        self.snack = Some((seq, text, error, true));
         cx.notify();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_secs_f32(secs)).await;
@@ -274,17 +288,22 @@ impl AppView {
         .detach();
     }
 
-    /// The snackbar `seq` leaves (if it is still the one shown).
+    /// The snackbar `seq` leaves (if it is still the one shown), and the one that waits comes.
     fn unsnack(&mut self, seq: u64, cx: &mut Context<Self>) {
-        if let Some(s) = self.snack.as_mut().filter(|s| s.0 == seq && s.3) {
-            s.3 = false;
-            cx.notify();
-            self.after_exit(cx, move |this| {
-                if this.snack.as_ref().is_some_and(|s| s.0 == seq) {
-                    this.snack = None;
+        let Some(s) = self.snack.as_mut().filter(|s| s.0 == seq && s.3) else { return };
+        s.3 = false;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(ui::motion::EXIT).await;
+            let _ = this.update(cx, |this, cx| {
+                this.snack = None;
+                if let Some(next) = this.next_snack.take() {
+                    this.raise(next, cx);
                 }
+                cx.notify();
             });
-        }
+        })
+        .detach();
     }
 
     /// What the core tells the window besides the canvas (controller.rs's `ev`s, as the Slint window shows them):
@@ -933,6 +952,30 @@ mod tests {
     use gpui::TestAppContext;
 
     use super::*;
+
+    #[gpui::test]
+    fn one_message_leaves_before_the_newest_comes(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        let now = |v: &AppView| v.snack.as_ref().map(|s| (s.1.to_string(), s.3));
+        view.update(cx, |v, cx| {
+            v.snack("one", false, 4.0, cx);
+            v.snack("two", false, 4.0, cx);
+            v.snack("three", false, 4.0, cx);
+            assert_eq!(now(v), Some(("one".into(), false)));
+        });
+        cx.executor().advance_clock(ui::motion::EXIT * 2);
+        cx.run_until_parked();
+        view.read_with(cx, |v, _| assert_eq!(now(v), Some(("three".into(), true))));
+        cx.executor().advance_clock(std::time::Duration::from_secs(5));
+        cx.run_until_parked();
+        cx.executor().advance_clock(ui::motion::EXIT * 2);
+        cx.run_until_parked();
+        view.read_with(cx, |v, _| assert_eq!(now(v), None));
+    }
 
     #[gpui::test]
     fn the_opacity_popup_takes_the_keyboard_and_gives_it_back(cx: &mut TestAppContext) {
