@@ -26,7 +26,7 @@ fn ours(window: &Window) -> bool {
 
 /// Where the bar's content starts: after macOS's buttons, which are gone in full screen.
 pub fn start(window: &Window) -> Pixels {
-    px(if MAC && !window.is_fullscreen() { 84. } else { 16. })
+    px(if MAC && !window.is_fullscreen() { 92. } else { 16. })
 }
 
 /// Makes `el` the part of the bar the window is moved by; a double click zooms it, a right click opens its menu.
