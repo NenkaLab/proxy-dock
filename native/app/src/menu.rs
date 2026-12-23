@@ -6,16 +6,12 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tiny_skia::{Color, FillRule, Paint, Path, PathBuilder, Pixmap, Transform};
 use windows_sys::Win32::{
-    Foundation::*,
-    Graphics::Gdi::*,
-    System::LibraryLoader::GetModuleHandleW,
-    System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW},
-    UI::HiDpi::GetDpiForWindow,
-    UI::Input::KeyboardAndMouse::*,
-    UI::WindowsAndMessaging::*,
+    Foundation::*, Graphics::Gdi::*, System::LibraryLoader::GetModuleHandleW, UI::HiDpi::GetDpiForWindow,
+    UI::Input::KeyboardAndMouse::*, UI::WindowsAndMessaging::*,
 };
 
 pub use crate::Entry;
+use proxydock::layered::{self, apps_dark};
 
 // sizes in logical px (scaled by the monitor DPI)
 const WIDTH: f32 = 200.0;
@@ -67,26 +63,6 @@ thread_local! {
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
-/// Windows "app mode" (Settings > Personalization > Colors)
-fn apps_dark() -> bool {
-    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-    let name = wide("AppsUseLightTheme");
-    let mut value: u32 = 1;
-    let mut size = 4u32;
-    let rc = unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            key.as_ptr(),
-            name.as_ptr(),
-            RRF_RT_REG_DWORD,
-            std::ptr::null_mut(),
-            &mut value as *mut u32 as *mut _,
-            &mut size,
-        )
-    };
-    rc == 0 && value == 0
 }
 
 fn load_font() -> Option<FontVec> {
@@ -302,51 +278,7 @@ fn render(st: &State) {
             }
         }
     }
-    upload(st.hwnd, &pm);
-}
-
-/// premultiplied RGBA pixmap -> layered window
-fn upload(hwnd: HWND, pm: &Pixmap) {
-    let (w, h) = (pm.width() as i32, pm.height() as i32);
-    unsafe {
-        let screen = GetDC(std::ptr::null_mut());
-        let mem = CreateCompatibleDC(screen);
-        let mut bmi: BITMAPINFO = std::mem::zeroed();
-        bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
-        bmi.bmiHeader.biWidth = w;
-        bmi.bmiHeader.biHeight = -h; // top-down
-        bmi.bmiHeader.biPlanes = 1;
-        bmi.bmiHeader.biBitCount = 32;
-        bmi.bmiHeader.biCompression = BI_RGB;
-        let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
-        let dib = CreateDIBSection(mem, &bmi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
-        if !dib.is_null() && !bits.is_null() {
-            let dst = std::slice::from_raw_parts_mut(bits as *mut u8, (w * h * 4) as usize);
-            for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(pm.data().as_chunks::<4>().0) {
-                d[0] = s[2];
-                d[1] = s[1];
-                d[2] = s[0];
-                d[3] = s[3];
-            }
-            let old = SelectObject(mem, dib);
-            let mut rc: RECT = std::mem::zeroed();
-            GetWindowRect(hwnd, &mut rc);
-            let pos = POINT { x: rc.left, y: rc.top };
-            let size = SIZE { cx: w, cy: h };
-            let src = POINT { x: 0, y: 0 };
-            let blend = BLENDFUNCTION {
-                BlendOp: AC_SRC_OVER as u8,
-                BlendFlags: 0,
-                SourceConstantAlpha: 255,
-                AlphaFormat: AC_SRC_ALPHA as u8,
-            };
-            UpdateLayeredWindow(hwnd, screen, &pos, &size, mem, &src, 0, &blend, ULW_ALPHA);
-            SelectObject(mem, old);
-            DeleteObject(dib);
-        }
-        DeleteDC(mem);
-        ReleaseDC(std::ptr::null_mut(), screen);
-    }
+    unsafe { layered::show(st.hwnd, &pm, 255) };
 }
 
 fn hit(st: &State, y_px: i32) -> Option<usize> {

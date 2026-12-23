@@ -2348,14 +2348,12 @@
  "Could not watch the system proxy: {e}": "無法監視系統代理：{e}",
  "ProxyDock update": "ProxyDock 更新",
  "Updating ProxyDock…": "正在更新 ProxyDock…",
- "Updating ProxyDock to {version}…": "正在將 ProxyDock 更新至 {version}…",
  "Waiting for the previous version to close…": "正在等待舊版本關閉…",
  "{n} running proxies keep running": "執行中的 {n} 個代理會繼續運作",
  "{k} of {n} running proxies keep running; the others restart briefly": "執行中的 {n} 個代理中有 {k} 個繼續運作,其餘會短暫重新啟動",
  "Starting the new version…": "正在啟動新版本…",
  "Waiting for the new version to be ready…": "正在等待新版本就緒…",
  "Updated ProxyDock to {version}": "已將 ProxyDock 更新至 {version}",
- "{n} files replaced": "已替換 {n} 個檔案",
  "Putting the previous version back…": "正在還原舊版本…",
  "The previous version was put back": "已還原舊版本",
  "{n} proxies stopped with an error": "{n} 個代理因錯誤停止",
@@ -2417,5 +2415,9 @@
  "Empty: any Wi-Fi": "留空：任何 Wi-Fi",
  "Minimize": "最小化",
  "Maximize": "最大化",
- "Restore size": "還原大小"
+ "Restore size": "還原大小",
+ "Checking the files…": "正在檢查檔案…",
+ "Copying {file}…": "正在複製 {file}…",
+ "Cancel update": "取消更新",
+ "The update was cancelled": "已取消更新"
 }

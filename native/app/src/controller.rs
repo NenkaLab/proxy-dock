@@ -2587,6 +2587,8 @@ impl Controller {
         let tx = self.tx.clone();
         self.app_log(Level::Info, &tr("Installing the update {version}…").replace("{version}", &version));
         self.update.installing = true;
+        // (for the updater's window)
+        let (lang, running) = (proxydock_core::i18n::current(), self.manager.running_ids().len().to_string());
         std::thread::spawn(move || {
             let record = config.with_file_name("update-swap.json");
             let swapped = (|| -> Result<bool, String> {
@@ -2607,18 +2609,33 @@ impl Controller {
                     &record.display().to_string(),
                     "--version",
                     &version,
+                    "--window",
+                    "--lang",
+                    &lang,
+                    "--running",
+                    &running,
                 ]
                 .map(String::from)
                 .to_vec();
                 let admin = update::under_program_files(&app_dir) && !proxydock_core::manager::is_admin();
+                // (done once the record is there: the updater's window stays until the next one shows)
                 #[cfg(windows)]
                 let code = if admin {
-                    proxydock_core::singbox::helper::runas_wait(&updater, &args)?
+                    proxydock_core::singbox::helper::runas_wait_or(&updater, &args, || record.exists())?
                 } else {
                     let mut c = std::process::Command::new(&updater);
                     use std::os::windows::process::CommandExt;
                     c.args(&args).creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-                    c.status().map_err(|e| e.to_string())?.code().unwrap_or(1) as u32
+                    let mut child = c.spawn().map_err(|e| e.to_string())?;
+                    loop {
+                        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
+                            break s.code().unwrap_or(1) as u32;
+                        }
+                        if record.exists() {
+                            break 0;
+                        }
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
                 };
                 // (Windows only: elsewhere an update installs the usual way)
                 #[cfg(not(windows))]
@@ -2645,6 +2662,15 @@ impl Controller {
         use proxydock_core::{handoff, selfupdate};
         let admin = match swapped {
             Ok(a) => a,
+            Err(e) if e == selfupdate::CANCELLED => {
+                // (by the user, in the updater's window: the downloaded release stays for another try)
+                self.app_log(Level::Info, &tr("The update was cancelled"));
+                self.update.installing = false;
+                let _ = std::fs::remove_file(&record);
+                let _ = std::fs::remove_dir_all(selfupdate::staging_dir(&self.config_path));
+                self.send_update();
+                return;
+            }
             Err(e) => {
                 self.app_log(Level::Error, &tr("Update failed: {e}").replace("{e}", &e));
                 let m = tr("The new files could not be put in place ({e}). Nothing was changed.").replace("{e}", &e);
@@ -2652,6 +2678,7 @@ impl Controller {
                 return;
             }
         };
+        let running = self.manager.running_ids().len();
         let package = self.hand_over();
         let mut args: Vec<String> = vec![
             "--restart-app".into(),
@@ -2673,6 +2700,7 @@ impl Controller {
         if admin {
             args.push("--admin".into());
         }
+        args.extend(["--lang".into(), proxydock_core::i18n::current(), "--running".into(), running.to_string()]);
         args.push("--".into());
         args.extend(app_args(std::env::args().skip(1).collect()));
         let mut cmd = std::process::Command::new(app_dir.join(selfupdate::UPDATER));

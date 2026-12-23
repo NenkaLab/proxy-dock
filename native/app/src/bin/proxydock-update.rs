@@ -1,12 +1,15 @@
 //! proxydock-update.exe: the in-place update of a Windows install, without stopping the running cards.
 //!
 //!   proxydock-update --swap --staging <dir> --app <dir> --record <file> --version <x.y.z>
+//!                    [--window] [--lang <code>] [--running <n>]
 //!       put the changed files of the unpacked release in place (the app runs it from the release, before it quits;
-//!       elevated for an install in Program Files) and write what it did into the record
+//!       elevated for an install in Program Files) and write what it did into the record. --window: shown in a
+//!       window, where it can be cancelled; it stays until --restart-app shows its own (the app goes on as soon as
+//!       the record is there)
 //!   proxydock-update --rollback --app <dir> --record <file>
 //!       put back what the record says was swapped
 //!   proxydock-update --restart-app --protocol <n> --app <dir> --config <file> --record <file> --pid <pid>
-//!                    [--package <file>] [--admin] -- <ProxyDock's arguments>
+//!                    [--package <file>] [--admin] [--lang <code>] [--running <n>] -- <ProxyDock's arguments>
 //!       (the new version's updater, from the program folder) take the cards' engines over from the quitting app,
 //!       wait until it has ended, start the new version with them and check that it comes up; if it does not, put
 //!       the old files back and start the old version with the engines instead. The report goes into
@@ -14,28 +17,91 @@
 //!       window can be made).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use proxydock::update_window::{self, Shown, Updates};
+use proxydock::update_window::{self, Button, Shown, Updates};
 use proxydock_core::i18n::tr;
 use proxydock_core::{handoff, selfupdate};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// Run the restart with its window (the update's steps on a thread, the window on this one); without a window
-/// when none can be made.
-fn restart_with_window(args: Vec<String>, app_args: Vec<String>) -> i32 {
-    // the app's language (from its settings: an older app does not say it)
-    if let Some(config) = arg(&args, "--config")
+/// the bar's part for the files; the rest is the restart
+const FILES: f32 = 0.7;
+
+/// The app's language: as it says, else from its settings (an older app does not say it).
+fn language(args: &[String]) {
+    if let Some(code) = arg(args, "--lang") {
+        proxydock_core::i18n::apply(&json!({"language": code}));
+    } else if let Some(config) = arg(args, "--config")
         && let Ok(l) = proxydock_core::config::load_from(Path::new(&config))
     {
         proxydock_core::i18n::apply(&serde_json::Value::Object(l.global));
     }
+}
+
+/// "{n} running proxies keep running" (as many as the app says; empty: none)
+fn running_text(args: &[String]) -> String {
+    match arg(args, "--running").and_then(|n| n.parse::<usize>().ok()) {
+        None | Some(0) => String::new(),
+        Some(n) => tr("{n} running proxies keep running").replace("{n}", &n.to_string()),
+    }
+}
+
+/// `--swap`, in a window when it is asked for and one can be made.
+fn swap(args: &[String], staging: PathBuf, app: PathBuf, record: PathBuf, version: String) -> i32 {
+    let quiet = |staging: &Path, app: &Path, record: &Path, version: &str| {
+        selfupdate::swap_and_record(staging, app, version, record, &mut |_| true).map_or(1, |_| 0)
+    };
+    if !args.iter().any(|a| a == "--window") {
+        return quiet(&staging, &app, &record, &version);
+    }
+    language(args);
+    let info = running_text(args);
+    let (s, a, r, v) = (staging.clone(), app.clone(), record.clone(), version.clone());
+    let done = update_window::run(&tr("ProxyDock update"), 0.0, move |ui| {
+        ui.step(0.0, tr("Checking the files…"));
+        ui.info(info);
+        ui.button(Button::Cancel);
+        let result = selfupdate::swap_and_record(&s, &a, &v, &r, &mut |at| {
+            ui.files(at.done, at.all);
+            // (once all are in place it is too late: the app goes on)
+            let cancelled = if at.file.is_some() { ui.cancelled() } else { ui.past_cancelling() };
+            let step = match at.file {
+                _ if cancelled => tr("Putting the previous version back…"),
+                Some(f) => {
+                    let text = |path: &str| tr("Copying {file}…").replace("{file}", path);
+                    // (about as many letters as there is room for)
+                    text(&update_window::short_path(f, |p| text(p).chars().count() <= 46))
+                }
+                None => tr("Waiting for the previous version to close…"),
+            };
+            ui.step(FILES * at.part, step);
+            !cancelled
+        });
+        if result.is_err() {
+            return 1;
+        }
+        ui.wait_for_next(Duration::from_secs(20));
+        0
+    });
+    match done {
+        Shown::Done(code) => code,
+        Shown::Panicked => 1,
+        Shown::NoWindow => quiet(&staging, &app, &record, &version),
+    }
+}
+
+/// Run the restart with its window (the update's steps on a thread, the window on this one); without a window
+/// when none can be made.
+fn restart_with_window(args: Vec<String>, app_args: Vec<String>) -> i32 {
+    language(&args);
     let (a, b) = (args.clone(), app_args.clone());
-    let done = update_window::run(&tr("ProxyDock update"), &tr("Updating ProxyDock…"), 0.15, move |ui| {
+    let done = update_window::run(&tr("ProxyDock update"), FILES, move |ui| {
+        ui.info(running_text(&a));
         let code = restart_app(&a, b, &ui);
         // (the last step stays a moment: done, or put back)
         if cfg!(windows) {
-            std::thread::sleep(Duration::from_millis(if code == 0 { 1500 } else { 3000 }));
+            ui.button(Button::Close);
+            std::thread::sleep(Duration::from_millis(if code == 0 { 1500 } else { 4000 }));
         }
         code
     });
@@ -58,7 +124,7 @@ fn main() {
     let path = |name: &str| arg(args, name).map(PathBuf::from);
     let code = if args.iter().any(|a| a == "--swap") {
         match (path("--staging"), path("--app"), path("--record"), arg(args, "--version")) {
-            (Some(s), Some(a), Some(r), Some(v)) => selfupdate::swap_and_record(&s, &a, &v, &r).map_or(1, |_| 0),
+            (Some(s), Some(a), Some(r), Some(v)) => swap(args, s, a, r, v),
             _ => 2,
         }
     } else if args.iter().any(|a| a == "--rollback") {
@@ -147,9 +213,8 @@ fn restart_app(args: &[String], app_args: Vec<String>, ui: &Updates) -> i32 {
         let _ = std::fs::write(selfupdate::result_path(&config), v.to_string());
     };
     let rec = selfupdate::Record::load(&record).unwrap_or_default();
-    let replaced = tr("{n} files replaced").replace("{n}", &rec.files.len().to_string());
-    ui.heading(tr("Updating ProxyDock to {version}…").replace("{version}", &rec.version), String::new());
-    ui.step(0.3, tr("Waiting for the previous version to close…"));
+    ui.files(rec.files.len(), rec.files.len());
+    ui.step(FILES, tr("Waiting for the previous version to close…"));
     // 1. the engines, from the app that is quitting (it waits for this, then ends)
     if let Some(p) = path("--package") {
         let _ = handoff::receive(&p);
@@ -161,7 +226,7 @@ fn restart_app(args: &[String], app_args: Vec<String>, ui: &Updates) -> i32 {
     let engines: Vec<PathBuf> = selfupdate::engine_files(&rec.files).iter().map(|f| app.join(f)).collect();
     handoff::discard_using(&engines);
     let (running, kept) = (handoff::running().len(), handoff::held());
-    let detail = if running == 0 {
+    let info = if running == 0 {
         String::new()
     } else if kept >= running {
         tr("{n} running proxies keep running").replace("{n}", &running.to_string())
@@ -170,8 +235,8 @@ fn restart_app(args: &[String], app_args: Vec<String>, ui: &Updates) -> i32 {
             .replace("{k}", &kept.to_string())
             .replace("{n}", &running.to_string())
     };
-    ui.heading(tr("Updating ProxyDock to {version}…").replace("{version}", &rec.version), detail);
-    ui.step(0.55, tr("Starting the new version…"));
+    ui.info(info);
+    ui.step(0.8, tr("Starting the new version…"));
     // 3. the new version, with the engines
     let package_path = handoff::package_path(&config);
     #[cfg(windows)]
@@ -181,7 +246,7 @@ fn restart_app(args: &[String], app_args: Vec<String>, ui: &Updates) -> i32 {
     let started = start_app(&app, &app_args, package.as_ref().map(|_| package_path.as_path()));
     let ok = match started {
         Ok(mut child) => {
-            ui.step(0.75, tr("Waiting for the new version to be ready…"));
+            ui.step(0.9, tr("Waiting for the new version to be ready…"));
             let taken = package.is_none() || handoff::wait_taken(&package_path, Duration::from_secs(20));
             if taken && came_up(&config, &mut child, Duration::from_secs(60)) {
                 true
@@ -194,8 +259,7 @@ fn restart_app(args: &[String], app_args: Vec<String>, ui: &Updates) -> i32 {
         Err(_) => false,
     };
     if ok {
-        ui.heading(tr("Updated ProxyDock to {version}").replace("{version}", &rec.version), String::new());
-        ui.step(1.0, replaced);
+        ui.step(1.0, tr("Updated ProxyDock to {version}").replace("{version}", &rec.version));
         report(json!({"ok": true, "version": rec.version, "files": rec.files.len()}));
         let _ = std::fs::remove_dir_all(selfupdate::staging_dir(&config));
         let _ = std::fs::remove_file(&record);

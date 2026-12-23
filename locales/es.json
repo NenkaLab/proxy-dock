@@ -2354,14 +2354,12 @@
  "Could not watch the system proxy: {e}": "No se puede vigilar el proxy del sistema: {e}",
  "ProxyDock update": "Actualización de ProxyDock",
  "Updating ProxyDock…": "Actualizando ProxyDock…",
- "Updating ProxyDock to {version}…": "Actualizando ProxyDock a {version}…",
  "Waiting for the previous version to close…": "Esperando a que se cierre la versión anterior…",
  "{n} running proxies keep running": "{n} proxies en marcha siguen funcionando",
  "{k} of {n} running proxies keep running; the others restart briefly": "{k} de {n} proxies en marcha siguen funcionando; los demás se reinician un momento",
  "Starting the new version…": "Iniciando la nueva versión…",
  "Waiting for the new version to be ready…": "Esperando a que la nueva versión esté lista…",
  "Updated ProxyDock to {version}": "ProxyDock se actualizó a {version}",
- "{n} files replaced": "{n} archivos reemplazados",
  "Putting the previous version back…": "Restaurando la versión anterior…",
  "The previous version was put back": "Se restauró la versión anterior",
  "{n} proxies stopped with an error": "{n} proxies se detuvieron por un error",
@@ -2423,5 +2421,9 @@
  "Empty: any Wi-Fi": "Vacío: cualquier Wi-Fi",
  "Minimize": "Minimizar",
  "Maximize": "Maximizar",
- "Restore size": "Restaurar tamaño"
+ "Restore size": "Restaurar tamaño",
+ "Checking the files…": "Comprobando los archivos…",
+ "Copying {file}…": "Copiando {file}…",
+ "Cancel update": "Cancelar la actualización",
+ "The update was cancelled": "Se canceló la actualización"
 }

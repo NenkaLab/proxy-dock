@@ -2321,14 +2321,12 @@
  "Could not watch the system proxy: {e}": "システムプロキシを見張れません: {e}",
  "ProxyDock update": "ProxyDock のアップデート",
  "Updating ProxyDock…": "ProxyDock をアップデートしています…",
- "Updating ProxyDock to {version}…": "ProxyDock {version} にアップデートしています…",
  "Waiting for the previous version to close…": "以前のバージョンの終了を待っています…",
  "{n} running proxies keep running": "実行中のプロキシ {n} 個は動き続けます",
  "{k} of {n} running proxies keep running; the others restart briefly": "実行中のプロキシ {n} 個のうち {k} 個は動き続け、残りは一時的に再起動します",
  "Starting the new version…": "新しいバージョンを起動しています…",
  "Waiting for the new version to be ready…": "新しいバージョンの準備を待っています…",
  "Updated ProxyDock to {version}": "ProxyDock {version} にアップデートしました",
- "{n} files replaced": "{n} 個のファイルを置き換えました",
  "Putting the previous version back…": "以前のバージョンに戻しています…",
  "The previous version was put back": "以前のバージョンに戻しました",
  "{n} proxies stopped with an error": "{n} 個のプロキシがエラーで停止しました",
@@ -2390,5 +2388,9 @@
  "Empty: any Wi-Fi": "空欄: どの Wi-Fi でも",
  "Minimize": "最小化",
  "Maximize": "最大化",
- "Restore size": "元のサイズに戻す"
+ "Restore size": "元のサイズに戻す",
+ "Checking the files…": "ファイルを確認しています…",
+ "Copying {file}…": "{file} をコピーしています…",
+ "Cancel update": "アップデートをキャンセル",
+ "The update was cancelled": "アップデートをキャンセルしました"
 }
