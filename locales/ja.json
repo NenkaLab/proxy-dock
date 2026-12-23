@@ -2367,6 +2367,9 @@
  "e.g. {value}": "例: {value}",
  "Delete the VM \"{name}\"? Blocks that use it need another network interface before they work again.": "VM「{name}」を削除しますか？このVMを使うブロックは、別のネットワークインターフェースを選ぶまで使えません。",
  "The settings show here once ProxyDock is connected": "ProxyDock に接続すると、ここに設定が表示されます",
- "Speed": "速度",
- "No proxy yet: add one on the canvas": "プロキシはまだありません。キャンバスで追加してください"
+ "No proxy yet: add one on the canvas": "プロキシはまだありません。キャンバスで追加してください",
+ "Network": "ネットワーク",
+ "Sort by": "並べ替え",
+ "Site order": "地域別",
+ "Lost": "損失"
 }

@@ -2,9 +2,11 @@
 //! without touching the others.
 
 pub mod canvas;
+pub mod conn;
 pub mod gallery;
 pub mod home;
 pub mod live;
+pub mod network;
 pub mod settings;
 pub mod speed;
 pub mod theme;

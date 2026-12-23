@@ -16,7 +16,7 @@ use gpui::{
 use proxydock_core::i18n::tr;
 use serde_json::json;
 
-use super::{page_title, section};
+use super::section;
 use crate::{
     curve::{across, heights as smooth},
     layout::columns,
@@ -844,7 +844,6 @@ impl Render for SpeedPage {
             .flex()
             .flex_col()
             .gap(px(24.))
-            .child(page_title(tr("Speed test"), cx))
             .child(self.controls(wide, cx))
             .child(self.figure(&c))
             .child(

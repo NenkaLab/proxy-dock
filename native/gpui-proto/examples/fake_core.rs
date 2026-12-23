@@ -150,6 +150,86 @@ fn main() {
 
 type Graph = serde_json::Map<String, Value>;
 
+/// The connection test's sites and choices (controller.rs `conn_sites_json`).
+fn conn_sites(glob: &Graph, busy: bool) -> Value {
+    let sites: Vec<Value> =
+        proxydock_core::probe::test_sites(glob).into_iter().map(|(g, n, h, a)| json!([g, n, h, a])).collect();
+    json!({"sites": sites, "running": busy, "workers": 6, "cooldown": 15, "timeout": 8,
+        "method": glob.get("test_method").cloned().unwrap_or(json!("auto")),
+        "pings": glob.get("test_pings").cloned().unwrap_or(json!(5))})
+}
+
+/// A made-up connection test, paced like a real one (six at a time): every tenth site fails, one loses its pings.
+fn fake_conn(send: &dyn Fn(Value) -> bool, name: &str, glob: &Graph, busy: &Mutex<bool>) {
+    use proxydock_core::{i18n::tr, probe};
+    let n = probe::test_sites(glob).len();
+    let pings = glob.get("test_pings").and_then(Value::as_i64).unwrap_or(5);
+    send(json!({"ev": "conn_start", "name": name, "total": n}));
+    let one = |i: usize, again: bool| {
+        let (k, lane) = (i as f64, (i / 6) as f64);
+        let ok = i % 10 != 7;
+        let slow = 1.0 + (k * 1.7).sin().abs() * 2.0;
+        let mut res = Graph::new();
+        for (key, v) in [
+            ("tcp_ms", 0.6),
+            ("connect_ms", 45.0 * slow),
+            ("tls_ms", 90.0 * slow),
+            ("sent_ms", 91.0 * slow),
+            ("first_byte_ms", 140.0 * slow),
+            ("total_ms", 152.0 * slow),
+        ] {
+            if ok || matches!(key, "tcp_ms" | "connect_ms") {
+                res.insert(key.into(), json!(v));
+            }
+        }
+        if ok {
+            res.extend(
+                json!({"ok": true, "status": if i % 9 == 4 { "403" } else { "200" }, "method": "HEAD",
+                "tls": "TLSv1.3", "issuer": "Example CA", "server": "nginx"})
+                .as_object()
+                .unwrap()
+                .clone(),
+            );
+        } else {
+            res.extend(
+                json!({"ok": false, "error": "connection reset by peer", "total_ms": 900.0})
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            );
+        }
+        let (text, conn, total, good) = probe::site_result(&res);
+        let at = |k: &str| res.get(k).cloned().unwrap_or(Value::Null);
+        let stats = match (again, i) {
+            (false, _) => Value::Null,
+            (_, 3) => json!({"samples": [], "lost": pings}),
+            _ => json!({"median": 31.0 * slow, "jitter": 1.4 * slow, "lost": 0}),
+        };
+        send(json!({"ev": "conn_result", "row": i, "result": [text, conn, total, good], "tip": probe::site_tip(&res),
+            "again": again, "pings": stats, "timing": {"start": lane * 210.0 + (i % 6) as f64 * 9.0, "tcp": at("tcp_ms"),
+                "connect": at("connect_ms"), "tls": at("tls_ms"), "sent": at("sent_ms"),
+                "first_byte": at("first_byte_ms"), "total": at("total_ms")}}));
+        ok
+    };
+    let mut good = vec![];
+    for i in 0..n {
+        thread::sleep(Duration::from_millis(60));
+        if one(i, false) {
+            good.push(i);
+        }
+    }
+    if pings > 0 {
+        for i in &good {
+            thread::sleep(Duration::from_millis(40));
+            one(*i, true);
+        }
+    }
+    *busy.lock().unwrap() = false;
+    let text =
+        tr("Succeeded {len} / {len2}").replace("{len}", &good.len().to_string()).replace("{len2}", &n.to_string());
+    send(json!({"ev": "conn_done", "error": "", "summary": text}));
+}
+
 /// The speed test's choices (controller.rs `speed_json`): the servers, the chosen one, size, connections, exits.
 fn speed_info(g: &Graph, glob: &Graph, busy: bool) -> Value {
     use proxydock_core::{i18n::tr, speedtest};
@@ -861,6 +941,7 @@ fn serve_window(
     let mut draft: Option<(String, String, Value, Value)> = None;
     // the speed test's choices (the settings' speed_*) and whether a run is going
     let mut glob = Graph::new();
+    glob.insert("test_sites".into(), json!(["example.com"]));
     let mut settings = fake_settings(lang);
     let vms = fake_bypass::new();
     // (--large: the text at its largest)
@@ -873,6 +954,7 @@ fn serve_window(
     // (--update-failed: the last update did not go through)
     let update_failed = std::env::args().any(|a| a == "--update-failed");
     let speed_busy = Arc::new(Mutex::new(false));
+    let conn_busy = Arc::new(Mutex::new(false));
     let mut lines = BufReader::new(stream).lines();
     // (a change that waited for its confirmation, done now)
     let mut confirmed: Option<Value> = None;
@@ -917,6 +999,7 @@ fn serve_window(
             let list = cards(&graph.lock().unwrap(), &running.lock().unwrap(), card_error);
             settings["app_on"] = json!(true);
             send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c, "cards": list,
+                "conn": conn_sites(&glob, false),
                 "stats": {"": {"up": 3.1e7, "down": 1.4e9, "tcp": 0, "udp": 0}},
                 "lock": lock.as_ref().map_or(json!({}), FakeLock::json),
                 "update": {"status": "", "busy": false, "release": null, "current": "4.0.0", "failure": update_failed.then(
@@ -1042,6 +1125,46 @@ fn serve_window(
             }
             let r = running.lock().unwrap();
             send(json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error)}));
+            continue;
+        }
+        // the connection test (controller.rs `conn_test`, `add_test_site`, "conn_method", "conn_pings")
+        if matches!(cmd, "conn_test" | "conn_method" | "conn_pings" | "test_site_add" | "test_site_remove") {
+            let mut busy = conn_busy.lock().unwrap();
+            if *busy {
+                continue;
+            }
+            let mut own = glob.get("test_sites").and_then(Value::as_array).cloned().unwrap_or_default();
+            match cmd {
+                "conn_test" => {
+                    let id = v["id"].as_str().unwrap_or("");
+                    let name = proxydock_core::graph::find(&graph.lock().unwrap(), id)
+                        .and_then(|(_, n)| n["name"].as_str().map(String::from))
+                        .unwrap_or_default();
+                    *busy = true;
+                    let (send, busy, glob) = (send.clone(), conn_busy.clone(), glob.clone());
+                    thread::spawn(move || fake_conn(&send, &name, &glob, &busy));
+                    continue;
+                }
+                "conn_method" => {
+                    glob.insert("test_method".into(), v["method"].clone());
+                }
+                "conn_pings" => {
+                    glob.insert("test_pings".into(), v["pings"].clone());
+                }
+                "test_site_add" => match proxydock_core::config::test_site_host(v["text"].as_str().unwrap_or("")) {
+                    Some(host) => own.push(json!(host)),
+                    None => {
+                        send(
+                            json!({"ev": "error", "message": format!("{}: {}", proxydock_core::i18n::tr("Cannot add"),
+                            proxydock_core::i18n::tr("Enter a site name like example.com"))}),
+                        );
+                        continue;
+                    }
+                },
+                _ => own.retain(|h| *h != v["host"]),
+            }
+            glob.insert("test_sites".into(), Value::Array(own));
+            send(json!({"ev": "conn_sites", "conn": conn_sites(&glob, false)}));
             continue;
         }
         // the minimap on or off (kept with the settings)

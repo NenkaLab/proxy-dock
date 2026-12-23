@@ -13,8 +13,8 @@ use crate::{
     layout::{NavKind, SizeClass},
     lock::gate::{LockGate, Refused},
     pages::{
-        MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, settings::SettingsPage,
-        speed::SpeedPage, theme::ThemePage,
+        MAX_CONTENT, canvas::CanvasPage, gallery::GalleryPage, home::HomePage, live::LivePage, network::NetworkPage,
+        settings::SettingsPage, speed::SpeedPage, theme::ThemePage,
     },
     theme::{Theme, look, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation},
@@ -29,6 +29,8 @@ pub struct AppView {
     live: Entity<LivePage>,
     canvas: Entity<CanvasPage>,
     speed: Entity<SpeedPage>,
+    /// the two network tests (the speed test is one)
+    network: Entity<NetworkPage>,
     theme: Entity<ThemePage>,
     settings: Entity<SettingsPage>,
     focus: FocusHandle,
@@ -78,6 +80,7 @@ impl AppView {
         window.focus(&focus, cx);
         let canvas = cx.new(CanvasPage::new);
         let speed = cx.new(SpeedPage::new);
+        let network = cx.new(|cx| NetworkPage::new(speed.clone(), cx));
         let core = connect_core(canvas.downgrade(), speed.downgrade(), cx);
         cx.subscribe(&speed, |this, _, _: &crate::pages::speed::Copied, cx| {
             this.snack(proxydock_core::i18n::tr("Copied"), false, 4.0, cx)
@@ -87,6 +90,7 @@ impl AppView {
         if let Some(core) = &core {
             settings.update(cx, |p, cx| p.attach_core(core.clone(), cx));
             speed.update(cx, |p, _| p.attach_core(core.clone()));
+            network.read(cx).conn.clone().update(cx, |p, _| p.attach_core(core.clone()));
         }
         let lock = {
             let (core, home) = (core.clone(), focus.clone());
@@ -104,6 +108,7 @@ impl AppView {
         Self {
             page: 0,
             home: cx.new(|_| HomePage::new(core.clone())),
+            network,
             gallery: cx.new(GalleryPage::new),
             live: cx.new(|cx| LivePage::new(None, cx)),
             canvas,
@@ -290,7 +295,8 @@ impl AppView {
             // the speed test: its choices and a run's progress; started from a block's menu here, it comes forward
             "speed_info" | "speed_open" | "speed_start" | "speed_progress" | "speed_result" => {
                 if self.speed.update(cx, |p, cx| p.core_event(v, cx)) {
-                    self.page = SPEED_PAGE;
+                    self.page = NETWORK_PAGE;
+                    self.network.update(cx, |p, cx| p.show_speed(cx));
                     cx.notify();
                 }
             }
@@ -304,7 +310,9 @@ impl AppView {
                 self.home.update(cx, |p, cx| p.core_event(v, cx));
                 self.canvas.update(cx, |p, cx| p.core_card(&v["card"], cx));
                 self.speed.update(cx, |p, cx| p.core_card(&v["card"], cx));
+                self.conn_event(v, cx);
             }
+            "conn_sites" | "conn_start" | "conn_result" | "conn_done" => self.conn_event(v, cx),
             "lock" | "lock_confirm" | "lock_error" | "lock_otp" => self.lock_event(v, cx),
             "lock_phrase" | "lock_otp_new" | "lock_net" => {
                 let page = self.settings.read(cx).lock.clone();
@@ -329,6 +337,12 @@ impl AppView {
             }
             _ => {}
         }
+    }
+
+    /// The connection test's news (and the cards it can go through).
+    fn conn_event(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
+        let conn = self.network.read(cx).conn.clone();
+        conn.update(cx, |p, cx| p.core_event(v, cx));
     }
 
     fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -432,7 +446,7 @@ impl AppView {
             ("Components", "tune"),
             ("Live", "monitoring"),
             ("Canvas", "account_tree"),
-            ("Speed", "speed"),
+            ("Network", "speed"),
             ("Theme", "palette"),
             ("Settings", "settings"),
         ]
@@ -447,7 +461,7 @@ impl AppView {
             1 => self.gallery.clone().into(),
             2 => self.live.clone().into(),
             3 => self.canvas.clone().into(),
-            SPEED_PAGE => self.speed.clone().into(),
+            NETWORK_PAGE => self.network.clone().into(),
             SETTINGS_PAGE => self.settings.clone().into(),
             _ => self.theme.clone().into(),
         }
@@ -573,7 +587,7 @@ impl Render for AppView {
         let (places, items): (Vec<usize>, Vec<NavItem>) = Self::items()
             .into_iter()
             .enumerate()
-            .filter(|(i, _)| nav_kind != NavKind::Bar || [0, 3, SPEED_PAGE, SETTINGS_PAGE, self.page].contains(i))
+            .filter(|(i, _)| nav_kind != NavKind::Bar || [0, 3, NETWORK_PAGE, SETTINGS_PAGE, self.page].contains(i))
             .unzip();
         let at = places.iter().position(|p| *p == self.page).unwrap_or(0);
 
@@ -748,7 +762,10 @@ fn connect_core(
                     if v.get("language").is_some() {
                         proxydock_core::i18n::apply(&v);
                     }
-                    let _ = this.update(cx, |this, cx| this.home.update(cx, |p, cx| p.core_event(&v, cx)));
+                    let _ = this.update(cx, |this, cx| {
+                        this.home.update(cx, |p, cx| p.core_event(&v, cx));
+                        this.conn_event(&v, cx);
+                    });
                     // (the speed test measures through the running cards too)
                     let _ = speed.update(cx, |p, cx| p.core_canvas(&v["canvas"], cx));
                     if v["settings"]["values"].is_object() {
@@ -801,8 +818,8 @@ enum EditorIn {
     Saved,
 }
 
-/// the speed test's place in the navigation
-const SPEED_PAGE: usize = 4;
+/// the network tests' place in the navigation
+const NETWORK_PAGE: usize = 4;
 const SETTINGS_PAGE: usize = 6;
 
 /// the editor sheet's width on a window wide enough to keep the canvas beside it
