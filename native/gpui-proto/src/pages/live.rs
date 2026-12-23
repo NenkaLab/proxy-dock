@@ -116,7 +116,13 @@ impl Render for LivePage {
                 .flex_col()
                 .gap(px(4.))
                 .child(div().type_style(typescale::LABEL_MEDIUM).text_color(c.on_surface_variant).child(label))
-                .child(div().type_style(typescale::TITLE_LARGE.emphasized()).text_color(c.on_surface).child(value))
+                .child(
+                    div()
+                        .type_style(typescale::TITLE_LARGE.emphasized())
+                        .figures()
+                        .text_color(c.on_surface)
+                        .child(value),
+                )
         };
 
         let mut group =
@@ -174,9 +180,11 @@ impl Render for LivePage {
                                 cx.notify();
                             },
                         )))
-                        .child(div().type_style(typescale::BODY_MEDIUM).text_color(c.on_surface_variant).child(
-                            format!("끝 따라가기 · 보관 {} / {RING}줄 · 누적 {}줄", self.ring.len(), self.total),
-                        )),
+                        .child(
+                            div().type_style(typescale::BODY_MEDIUM).figures().text_color(c.on_surface_variant).child(
+                                format!("끝 따라가기 · 보관 {} / {RING}줄 · 누적 {}줄", self.ring.len(), self.total),
+                            ),
+                        ),
                 ),
             )
             .child(

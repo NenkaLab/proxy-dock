@@ -70,6 +70,12 @@ pub trait StyledExt: Styled + Sized {
         self.text_size(em(t.size)).line_height(em(t.line())).font_weight(t.weight)
     }
 
+    /// Every digit as wide as the others: for a number that changes while it is looked at, so that what is around it
+    /// stays where it is. (Pretendard's own digits are not; a font without the feature has them so anyway.)
+    fn figures(self) -> Self {
+        self.font_features(gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])))
+    }
+
     /// A step of the type scale at `zoom`, whatever the chosen text size: on the canvas, whose blocks have the
     /// sizes the core gives them (made for the lower lines).
     fn zoomed_type(self, t: TypeStyle, zoom: f32) -> Self {

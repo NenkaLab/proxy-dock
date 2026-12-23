@@ -1330,6 +1330,7 @@ impl CanvasPage {
                                 .bg(bg)
                                 .text_color(fg)
                                 .zoomed_type(typescale::LABEL_SMALL, z)
+                                .figures()
                                 .whitespace_nowrap()
                                 .child(text.clone()),
                             &format!("badge-{}", n.key),
@@ -1367,6 +1368,7 @@ impl CanvasPage {
                         .h(px(board::LINE * z))
                         .px(px(16.0 * z))
                         .zoomed_type(typescale::BODY_SMALL, z)
+                        .figures()
                         .text_color(tone_color(*tone, c, k.text))
                         .whitespace_nowrap()
                         .overflow_hidden()
@@ -1709,6 +1711,7 @@ impl Render for CanvasPage {
                     .rounded_full()
                     .bg(c.surface_container_high)
                     .type_style(typescale::LABEL_MEDIUM)
+                    .figures()
                     .text_color(c.on_surface_variant)
                     .child(crate::ui::cut("canvas-info", info)),
             )

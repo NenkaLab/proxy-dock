@@ -130,7 +130,13 @@ impl Render for HomePage {
                         .child(Icon::new(icon).color(c.on_secondary_container)),
                 )
                 .child(div().type_style(typescale::LABEL_LARGE).text_color(c.on_surface_variant).child(tr(label)))
-                .child(div().type_style(typescale::HEADLINE_SMALL.emphasized()).text_color(c.on_surface).child(value))
+                .child(
+                    div()
+                        .type_style(typescale::HEADLINE_SMALL.emphasized())
+                        .figures()
+                        .text_color(c.on_surface)
+                        .child(value),
+                )
         }));
 
         let done = self.done();
@@ -178,6 +184,7 @@ impl Render for HomePage {
                                 .gap(px(8.))
                                 .text_color(color)
                                 .type_style(typescale::LABEL_LARGE)
+                                .figures()
                                 .child(text)
                                 .child(Icon::new(icon).size(px(20.)).color(color)),
                         )

@@ -513,7 +513,7 @@ impl SpeedPage {
             .flex_col()
             .gap(px(12.))
             .child(div().flex().flex_wrap().gap(px(8.)).children(steps))
-            // (no figure before the first run)
+            // (no figure before the first run; while one goes on it is only rewritten, and a new step's rises in)
             .when(started, |d| {
                 d.child(
                     div()
@@ -523,10 +523,11 @@ impl SpeedPage {
                         .child(motion::changed(
                             div()
                                 .type_style(typescale::DISPLAY_LARGE.emphasized())
+                                .figures()
                                 .text_color(c.on_surface)
                                 .child(now.value.clone()),
                             "speed-now",
-                            &now.value,
+                            &if self.test.busy { step.to_string() } else { now.value.clone() },
                         ))
                         .child(
                             div()
@@ -537,7 +538,13 @@ impl SpeedPage {
                         ),
                 )
             })
-            .child(div().type_style(typescale::BODY_MEDIUM).text_color(c.on_surface_variant).child(now.sub.clone()))
+            .child(
+                div()
+                    .type_style(typescale::BODY_MEDIUM)
+                    .figures()
+                    .text_color(c.on_surface_variant)
+                    .child(now.sub.clone()),
+            )
     }
 
     /// A direction's chart: its line morphing to its points, the top's figure, the point under the pointer.
@@ -571,6 +578,7 @@ impl SpeedPage {
                     .child(
                         div()
                             .type_style(typescale::LABEL_MEDIUM)
+                            .figures()
                             .text_color(c.on_surface_variant)
                             .child(if pts.is_empty() { String::new() } else { speed::mbps(top) }),
                     ),
@@ -691,6 +699,7 @@ impl SpeedPage {
                     .bg(c.inverse_surface)
                     .text_color(c.inverse_on_surface)
                     .type_style(typescale::BODY_SMALL)
+                    .figures()
                     .whitespace_nowrap()
                     .child(div().type_style(typescale::LABEL_LARGE).child(lines[1].clone()))
                     .children(
@@ -801,6 +810,7 @@ impl SpeedPage {
                 .border_b_1()
                 .border_color(c.outline_variant)
                 .type_style(if head { typescale::LABEL_MEDIUM } else { typescale::BODY_MEDIUM })
+                .figures()
                 .text_color(if head { c.on_surface_variant } else { c.on_surface })
                 .children(cells.into_iter().enumerate().map(|(i, t)| {
                     div()

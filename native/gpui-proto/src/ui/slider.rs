@@ -213,6 +213,7 @@ impl RenderOnce for Slider {
                     .bg(c.inverse_surface)
                     .text_color(c.inverse_on_surface)
                     .type_style(typescale::LABEL_LARGE)
+                    .figures()
                     .whitespace_nowrap()
                     .child(self.text.clone()),
             )

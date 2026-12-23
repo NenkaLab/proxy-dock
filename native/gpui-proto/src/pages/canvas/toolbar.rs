@@ -75,6 +75,7 @@ impl CanvasPage {
                         .flex()
                         .justify_center()
                         .type_style(typescale::LABEL_LARGE)
+                        .figures()
                         .text_color(c.on_surface)
                         .child(format!("{:.0}%", self.view.zoom * 100.0)),
                 )

@@ -441,7 +441,12 @@ impl Render for TextField {
             )
             .when_some(self.supporting.clone(), |d, s| {
                 d.child(
-                    div().px(px(field::PAD)).type_style(typescale::BODY_SMALL).text_color(look.supporting(&c)).child(s),
+                    div()
+                        .px(px(field::PAD))
+                        .type_style(typescale::BODY_SMALL)
+                        .figures()
+                        .text_color(look.supporting(&c))
+                        .child(s),
                 )
             })
     }

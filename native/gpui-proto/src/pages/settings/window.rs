@@ -31,7 +31,7 @@ pub fn opacity_title(cx: &App) -> impl IntoElement {
         .justify_between()
         .text_color(c.on_surface)
         .child(div().type_style(typescale::BODY_LARGE).child(tr("Opacity")))
-        .child(div().type_style(typescale::LABEL_LARGE).child(format!("{percent}%")))
+        .child(div().type_style(typescale::LABEL_LARGE).figures().child(format!("{percent}%")))
 }
 
 impl SettingsPage {

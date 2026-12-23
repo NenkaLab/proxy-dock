@@ -109,7 +109,7 @@ impl SettingsPage {
                             .max_w_full()
                             .child(LinearProgress::new("update-progress", tr("Downloading the update"), part).wavy()),
                     )
-                    .child(text)
+                    .child(div().figures().child(text))
                     // (a click beside it does not stop it)
                     .action(tr("Cancel"), leave())
             }

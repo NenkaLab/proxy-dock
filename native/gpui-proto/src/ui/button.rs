@@ -254,9 +254,9 @@ impl RenderOnce for Button {
                     Some(px(m.gap)),
                 ))
                 .child(super::motion::changed(
-                    div().whitespace_nowrap().child(self.label.clone()),
+                    div().whitespace_nowrap().figures().child(self.label.clone()),
                     &format!("{}-label", self.id),
-                    &self.label,
+                    &super::motion::words(&self.label),
                 ))
             });
 

@@ -103,6 +103,12 @@ pub fn changed<E: Styled + IntoElement + 'static>(el: E, id: &str, key: &str) ->
     )
 }
 
+/// `text` without its numbers, as the key for `changed`: one that counts (seconds left) does not rise in again with
+/// each of them.
+pub fn words(text: &str) -> String {
+    text.chars().filter(|c| !c.is_ascii_digit()).collect()
+}
+
 /// How far to the side something refused is at `t` (0..1) of its shake: three swings that die down.
 pub fn shake_offset(t: f32) -> f32 {
     SHAKE * (t * 3.0 * std::f32::consts::TAU).sin() * (1.0 - t).powi(2)
@@ -295,6 +301,12 @@ pub fn unfold<E: Styled + ParentElement + IntoElement + 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_count_is_the_same_text() {
+        assert_eq!(words("Test again (10s)"), words("Test again (9s)"));
+        assert_ne!(words("Test again (1s)"), words("Test again"));
+    }
 
     #[test]
     fn an_unfold_opens_with_its_shadow_room_and_no_further() {

@@ -247,6 +247,7 @@ impl Render for PanelView {
                     .child(
                         div()
                             .type_style(typescale::BODY_MEDIUM)
+                            .figures()
                             .text_color(if st.errors > 0 { c.error } else { c.on_surface_variant })
                             .child(status),
                     ),
@@ -273,11 +274,12 @@ impl Render for PanelView {
                     .flex()
                     .justify_between()
                     .type_style(typescale::LABEL_SMALL)
+                    .figures()
                     .text_color(c.on_surface_variant)
                     .child(tr("Last 60 seconds"))
                     .child(axis_rate(top)),
             )
-            .child(div().type_style(typescale::BODY_SMALL).text_color(c.on_surface_variant).child(format!(
+            .child(div().type_style(typescale::BODY_SMALL).figures().text_color(c.on_surface_variant).child(format!(
                 "{} · TCP {} · UDP {}",
                 tr("Connections"),
                 st.tcp,
@@ -452,7 +454,9 @@ fn rate_box(
             .flex()
             .flex_col()
             .child(div().type_style(typescale::LABEL_MEDIUM).text_color(c.on_surface_variant).child(label))
-            .child(div().type_style(typescale::TITLE_MEDIUM.emphasized()).text_color(c.on_surface).child(value)),
+            .child(
+                div().type_style(typescale::TITLE_MEDIUM.emphasized()).figures().text_color(c.on_surface).child(value),
+            ),
     )
 }
 
