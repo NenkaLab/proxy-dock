@@ -2458,5 +2458,11 @@
  "Previous result": "이전 결과",
  "Next result": "다음 결과",
  "Line colour": "선 색",
- "Colour of each output": "출력별 선 색"
+ "Colour of each output": "출력별 선 색",
+ "Colour space": "색 공간",
+ "Hue": "색상",
+ "Saturation": "채도",
+ "Lightness": "밝기",
+ "Chroma": "크로마",
+ "Not a colour": "색으로 읽을 수 없어요"
 }

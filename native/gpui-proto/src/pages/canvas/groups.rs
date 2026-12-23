@@ -9,7 +9,7 @@ use gpui::{
 };
 use proxydock_core::i18n::tr;
 
-use super::{CanvasPage, FAR, PALETTE, act};
+use super::{CanvasPage, FAR, act, lines};
 pub(super) use crate::canvas::relay::Renaming;
 
 /// What the rename dialog renames: a group (by its index), or a port or a lane (by its key for the core).
@@ -22,6 +22,7 @@ use crate::{
         board::Side,
         geom::Rect,
         groups::{GroupOp, HEAD},
+        lines::Colored,
     },
     theme::{ColorRoles, color::Custom, typescale},
     ui::{
@@ -53,16 +54,14 @@ pub(super) fn menu(
     key: &str,
     collapsed: bool,
     color: Option<u32>,
+    on_core: bool,
     page: WeakEntity<CanvasPage>,
 ) -> Vec<MenuEntry> {
     let op = |op: GroupOp| act(page.clone(), move |p| p.board.group_op(i, op.clone()));
-    let colours = std::iter::once(MenuEntry::item(tr("Default"), op(GroupOp::Color(None))).checked(color.is_none()))
-        .chain(PALETTE.iter().map(|&(rgb, name)| {
-            MenuEntry::item(tr(name), op(GroupOp::Color(Some(rgb))))
-                .swatch(gpui::rgb(rgb).into())
-                .checked(color == Some(rgb))
-        }))
-        .collect();
+    // (any other colour is the core's to keep)
+    let of = Colored::Group(key.to_string());
+    let custom = on_core.then(|| lines::custom("Colour", move |_| Some(of.clone()), &page));
+    let colours = lines::choices("Default", color, |c| op(GroupOp::Color(c)), custom);
     let rename = {
         let page = page.clone();
         move |window: &mut Window, cx: &mut gpui::App| {

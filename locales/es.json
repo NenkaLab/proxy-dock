@@ -2431,5 +2431,11 @@
  "Previous result": "Resultado anterior",
  "Next result": "Resultado siguiente",
  "Line colour": "Color de los enlaces",
- "Colour of each output": "Color por salida"
+ "Colour of each output": "Color por salida",
+ "Colour space": "Espacio de color",
+ "Hue": "Tono",
+ "Saturation": "Saturación",
+ "Lightness": "Luminosidad",
+ "Chroma": "Croma",
+ "Not a colour": "No es un color"
 }

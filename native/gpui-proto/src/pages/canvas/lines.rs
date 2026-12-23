@@ -1,7 +1,8 @@
 //! Link colours and a card's options on the canvas: the dots by the outputs, their palette, the rows in a block's menu.
 
 use gpui::{
-    Anchor, Context, Hsla, IntoElement, ParentElement, Pixels, Styled, WeakEntity, Window, div, prelude::*, px,
+    Anchor, App, AppContext, Context, Focusable, Hsla, IntoElement, ParentElement, Pixels, Styled, WeakEntity, Window,
+    div, prelude::*, px,
 };
 use proxydock_core::i18n::tr;
 use serde_json::json;
@@ -9,9 +10,15 @@ use std::collections::HashMap;
 
 use super::{CanvasPage, PALETTE, act};
 use crate::{
-    canvas::board::{Hit, Kind, Node, Pin, Side},
+    canvas::{
+        board::{Hit, Kind, Node, Pin, Side},
+        lines::Colored,
+    },
     theme::{ColorRoles, color::Custom, state},
-    ui::menu::MenuEntry,
+    ui::{
+        color_picker::{ColorEvent, ColorPicker},
+        menu::MenuEntry,
+    },
 };
 
 /// the dot, and what lights up around it under the pointer (world)
@@ -27,11 +34,53 @@ fn palette(
     page: &WeakEntity<CanvasPage>,
 ) -> Vec<MenuEntry> {
     let pick = |c: Option<u32>| act(page.clone(), move |p| p.board.line_color(id, lane, c));
-    std::iter::once(MenuEntry::item(tr(follow), pick(None)).checked(own.is_none()))
-        .chain(PALETTE.iter().map(|&(rgb, name)| {
-            MenuEntry::item(tr(name), pick(Some(rgb))).swatch(gpui::rgb(rgb).into()).checked(own == Some(rgb))
-        }))
-        .collect()
+    let of = move |p: &CanvasPage| {
+        let n = p.board.node(id)?;
+        let out = match lane {
+            Some(i) => Some(n.out_colors.get(i)?.key.clone()),
+            None => None,
+        };
+        Some(Colored::Line { key: n.key.clone(), out })
+    };
+    choices(follow, own, pick, Some(custom("Line colour", of, page)))
+}
+
+/// A colour's choices: none of its own (`follow`), the named ones, and any other (`custom`).
+pub(super) fn choices<A: Fn(&mut Window, &mut App) + 'static>(
+    follow: &str,
+    own: Option<u32>,
+    pick: impl Fn(Option<u32>) -> A,
+    custom: Option<impl Fn(&mut Window, &mut App) + 'static>,
+) -> Vec<MenuEntry> {
+    let named = PALETTE.iter().map(|&(rgb, name)| {
+        MenuEntry::item(tr(name), pick(Some(rgb))).swatch(gpui::rgb(rgb).into()).checked(own == Some(rgb))
+    });
+    let mut out: Vec<_> =
+        std::iter::once(MenuEntry::item(tr(follow), pick(None)).checked(own.is_none())).chain(named).collect();
+    if let Some(open) = custom {
+        let item = MenuEntry::item(tr("Custom colour…"), open);
+        out.push(match own.filter(|c| PALETTE.iter().all(|(rgb, _)| rgb != c)) {
+            Some(c) => item.swatch(gpui::rgb(c).into()).checked(true),
+            None => item.icon("tune"),
+        });
+    }
+    out
+}
+
+/// Opens the colour picker for `of`.
+pub(super) fn custom<F: Fn(&CanvasPage) -> Option<Colored> + 'static>(
+    title: &'static str,
+    of: F,
+    page: &WeakEntity<CanvasPage>,
+) -> impl Fn(&mut Window, &mut App) + use<F> {
+    let page = page.clone();
+    move |window, cx| {
+        let _ = page.update(cx, |p, cx| {
+            if let Some(of) = of(p) {
+                p.open_color_picker(title, of, window, cx);
+            }
+        });
+    }
 }
 
 /// Output `lane`'s colours. A router's follow the block's own; an IF's, a pass-through's and a port's what comes in.
@@ -91,6 +140,26 @@ pub(super) fn card_entries(n: &Node, page: &WeakEntity<CanvasPage>) -> Vec<MenuE
 }
 
 impl CanvasPage {
+    fn open_color_picker(&mut self, title: &str, of: Colored, window: &mut Window, cx: &mut Context<Self>) {
+        let now = self.board.stored(&of).or_else(|| self.board.followed(&of)).unwrap_or_default();
+        let back = self.focus.clone();
+        let dialog = cx.new(|cx| ColorPicker::new(tr(title), &now, back, window, cx));
+        let sub = cx.subscribe(&dialog, move |this, _, e: &ColorEvent, cx| {
+            match e {
+                ColorEvent::Picked(color) => {
+                    this.board.paint(of.clone(), color.clone());
+                    this.flush();
+                }
+                ColorEvent::Gone => this.picking = None,
+            }
+            cx.notify();
+        });
+        let field = dialog.focus_handle(cx);
+        self.take_keys(field, window, cx);
+        self.picking = Some((dialog, sub));
+        cx.notify();
+    }
+
     pub(super) fn open_out_colors(
         &mut self,
         id: u32,
@@ -184,7 +253,7 @@ mod tests {
             assert!(p.menu.is_some());
             assert_eq!(p.board.gesture, crate::canvas::board::Gesture::Idle, "the block is not held");
             let page = WeakEntity::new_invalid();
-            assert_eq!(out_palette(&p.board.nodes[0], 1, &page).len(), 11);
+            assert_eq!(out_palette(&p.board.nodes[0], 1, &page).len(), 12);
             // its own links' colour, and its outputs'
             assert_eq!(entries(&p.board.nodes[0], at, &page).len(), 2);
             let options = card_entries(&p.board.nodes[1], &page);

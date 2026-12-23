@@ -388,6 +388,10 @@ fn canvas(g: &Graph, running: &[String]) -> Value {
     for n in c["nodes"].as_array_mut().into_iter().flatten() {
         let key = n["key"].as_str().unwrap_or("").to_string();
         n["menu"] = proxydock_core::edit::block_menu(g, &key);
+        if let Some((_, b)) = proxydock_core::graph::find(g, &key).filter(|(k, _)| *k == "inbound") {
+            n["autostart"] = json!(b["autostart"] == json!(true));
+            n["auto_restart"] = json!(b["auto_restart"] == json!(true));
+        }
         if let Some((_, r)) =
             proxydock_core::graph::find(g, &key).filter(|(k, r)| *k == "router" && r["switch"] == json!(true))
         {
@@ -666,6 +670,20 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
         "rename" if edit::port_of(g, &s("key")).is_some() => return edit::set_port_name(g, &s("key"), &s("name")),
         "rename" if s("key").starts_with("group:") => {
             return edit::rename_group(g, &s("key")["group:".len()..], &s("name"));
+        }
+        // a block's links' colour, or one output's; a card's options
+        "color" => {
+            let (key, color) = (s("key"), s("color"));
+            return match v["out"].as_str() {
+                Some(out) => proxydock_core::colors::set_output_color(g, &key, out, &color),
+                None => proxydock_core::colors::set_color(g, &key, &color),
+            };
+        }
+        "set_flag" => {
+            let id = s("id");
+            let cards = g.get_mut("inbounds").and_then(Value::as_array_mut).into_iter().flatten();
+            let Some(card) = cards.into_iter().find(|c| c["id"] == json!(id)) else { return false };
+            card[s("key").as_str()] = v["on"].clone();
         }
         "fill" => {
             let keys: Vec<&str> = v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();

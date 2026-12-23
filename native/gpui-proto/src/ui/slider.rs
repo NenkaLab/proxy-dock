@@ -1,11 +1,11 @@
 //! M3 Expressive slider (XS, the standard one): a value between two ends, set by pressing or dragging along the
 //! track, or with the arrows, Home and End. The handle narrows while held and its value shows above it.
 
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
 use gpui::{
-    App, Bounds, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window,
+    App, Bounds, Hsla, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement,
+    Pixels, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window,
     accesskit::{Action, ActionData},
     canvas, div,
     prelude::*,
@@ -80,6 +80,8 @@ pub struct Slider {
     range: Range,
     focus: Option<gpui::FocusHandle>,
     on_change: Option<ChangeHandler>,
+    picture: Option<Arc<RenderImage>>,
+    behind: Option<Hsla>,
 }
 
 impl Slider {
@@ -91,7 +93,17 @@ impl Slider {
         text: impl Into<SharedString>,
     ) -> Self {
         let range = Range { min: 0.0, max: 1.0, step: 0.01 };
-        Self { id: id.into(), label: label.into(), value, text: text.into(), range, focus: None, on_change: None }
+        Self {
+            id: id.into(),
+            label: label.into(),
+            value,
+            text: text.into(),
+            range,
+            focus: None,
+            on_change: None,
+            picture: None,
+            behind: None,
+        }
     }
     pub fn range(mut self, min: f32, max: f32, step: f32) -> Self {
         self.range = Range { min, max, step };
@@ -105,6 +117,18 @@ impl Slider {
     /// Its focus is `focus` (for what opens it to give it the keyboard).
     pub fn focus(mut self, focus: &gpui::FocusHandle) -> Self {
         self.focus = Some(focus.clone());
+        self
+    }
+
+    /// A picture as its track, for what each place on it gives (a colour).
+    pub fn track(mut self, picture: Arc<RenderImage>) -> Self {
+        self.picture = Some(picture);
+        self
+    }
+
+    /// What it sits on, when that is not the window's surface.
+    pub fn on(mut self, behind: Hsla) -> Self {
+        self.behind = Some(behind);
         self
     }
 }
@@ -162,6 +186,7 @@ impl RenderOnce for Slider {
             .absolute()
             .size_full()
         };
+        let behind = self.behind.unwrap_or(c.surface);
         // (each side: from its end to the gap by the handle, whose middle is `part` of the way in `inner`)
         let off = px(GAP + HANDLE_WIDTH / 2.0);
         let end = px(-HANDLE_WIDTH / 2.0);
@@ -189,7 +214,30 @@ impl RenderOnce for Slider {
                     .rounded_full()
                     .bg(c.on_secondary_container),
             );
-        let behind = c.surface;
+        // (a picture along the whole track: what each place on it gives; the gaps by the handle cut out of it)
+        let (active, rest) = match self.picture {
+            Some(p) => (
+                side().left(end).right(end).child(
+                    // (painted by hand: an image keeps its own shape)
+                    canvas(
+                        |_, _, _| {},
+                        move |b, _, window, _| {
+                            let _ = window.paint_image(b, b, gpui::Corners::all(px(OUTER)), p, 0, false);
+                        },
+                    )
+                    .size_full(),
+                ),
+                div()
+                    .absolute()
+                    .top(px((HANDLE - TRACK) / 2.0))
+                    .h(px(TRACK))
+                    .left(relative(part))
+                    .ml(-off)
+                    .w(off * 2.0)
+                    .bg(behind),
+            ),
+            None => (active, rest),
+        };
         let handle = div()
             .absolute()
             .top_0()

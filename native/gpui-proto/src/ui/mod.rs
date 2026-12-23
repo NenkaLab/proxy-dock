@@ -7,6 +7,7 @@ pub mod card;
 pub mod chart;
 pub mod checkbox;
 pub mod chip;
+pub mod color_picker;
 pub mod curve;
 pub mod cut;
 pub mod dialog;
@@ -65,6 +66,15 @@ pub use text_field::TextField;
 /// The keys that go a word on in a text: Option on macOS, Ctrl elsewhere.
 pub const WORD_LEFT: &str = if cfg!(target_os = "macos") { "alt-left" } else { "ctrl-left" };
 pub const WORD_RIGHT: &str = if cfg!(target_os = "macos") { "alt-right" } else { "ctrl-right" };
+
+/// An RGBA picture (straight alpha) as a GPUI image (which keeps BGRA).
+pub fn pixels(w: u32, h: u32, mut px: Vec<u8>) -> Option<std::sync::Arc<gpui::RenderImage>> {
+    for p in px.as_chunks_mut::<4>().0 {
+        p.swap(0, 2);
+    }
+    let buf = image::RgbaImage::from_raw(w, h, px)?;
+    Some(std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buf)])))
+}
 
 /// Click handler type the components take.
 pub type ClickHandler = Box<dyn Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static>;

@@ -2398,5 +2398,11 @@
  "Previous result": "Résultat précédent",
  "Next result": "Résultat suivant",
  "Line colour": "Couleur des liens",
- "Colour of each output": "Couleur par sortie"
+ "Colour of each output": "Couleur par sortie",
+ "Colour space": "Espace colorimétrique",
+ "Hue": "Teinte",
+ "Saturation": "Saturation",
+ "Lightness": "Luminosité",
+ "Chroma": "Chroma",
+ "Not a colour": "Couleur non valide"
 }

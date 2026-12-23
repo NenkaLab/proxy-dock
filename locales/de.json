@@ -2581,5 +2581,11 @@
  "Previous result": "Vorheriges Ergebnis",
  "Next result": "Nächstes Ergebnis",
  "Line colour": "Linienfarbe",
- "Colour of each output": "Linienfarbe je Ausgang"
+ "Colour of each output": "Linienfarbe je Ausgang",
+ "Colour space": "Farbraum",
+ "Hue": "Farbton",
+ "Saturation": "Sättigung",
+ "Lightness": "Helligkeit",
+ "Chroma": "Buntheit",
+ "Not a colour": "Keine gültige Farbe"
 }

@@ -9,13 +9,12 @@ use serde_json::{Value, json};
 use super::{
     board::{Board, CoreMenu, Edit, End, Kind, MenuItem, Side, Status, Tone},
     groups::{Group, GroupOp},
-    lines::{Card, Out},
+    lines::{Card, Colored, Out},
 };
 
-/// "#rrggbb" -> 0xRRGGBB ("" or anything else: None)
+/// "#rrggbb" or "oklch(…)" -> 0xRRGGBB ("" or anything else: None)
 pub fn hex(s: &str) -> Option<u32> {
-    let h = s.strip_prefix('#')?;
-    (h.len() == 6).then(|| u32::from_str_radix(h, 16).ok()).flatten()
+    crate::theme::hex(s)
 }
 
 fn kind(k: i32) -> Kind {
@@ -155,6 +154,26 @@ pub fn status(state: &str) -> Status {
     }
 }
 
+/// The colours of one's own beyond sRGB, as they are kept (the board has the nearest it can draw).
+fn wide(c: &Value) -> HashMap<Colored, String> {
+    let list = |v: &'_ Value| v.as_array().cloned().unwrap_or_default();
+    let s = |v: &Value| v.as_str().unwrap_or("").to_string();
+    let mut all = vec![];
+    for n in list(&c["nodes"]) {
+        all.push((Colored::Line { key: s(&n["key"]), out: None }, s(&n["color"])));
+        for o in list(&n["out_colors"]) {
+            all.push((Colored::Line { key: s(&n["key"]), out: Some(s(&o[0])) }, s(&o[1])));
+        }
+    }
+    for (key, v) in c["fills"].as_object().into_iter().flatten() {
+        all.push((Colored::Fill(vec![key.clone()]), s(v)));
+    }
+    for g in list(&c["groups"]) {
+        all.push((Colored::Group(s(&g["id"])), s(&g["color"])));
+    }
+    all.into_iter().filter(|(_, v)| v.starts_with("oklch(")).collect()
+}
+
 /// The canvas the core sends the window (ev "hello" / "graph", `canvas::to_json` plus the window's extras) as
 /// a board, each card with its running state.
 pub fn from_json(c: &Value) -> Board {
@@ -230,6 +249,7 @@ pub fn from_json(c: &Value) -> Board {
     }
     fills(&mut b, &c["fills"]);
     groups(&mut b, &c["groups"]);
+    b.wide = wide(c);
     b
 }
 
@@ -267,6 +287,12 @@ pub fn command(e: &Edit) -> Option<Value> {
             }
             v
         }
+        Edit::Paint { of, color } => match of {
+            Colored::Fill(keys) => json!({"cmd": "fill", "keys": keys, "color": color}),
+            Colored::Line { key, out: None } => json!({"cmd": "color", "key": key, "color": color}),
+            Colored::Line { key, out: Some(out) } => json!({"cmd": "color", "key": key, "out": out, "color": color}),
+            Colored::Group(id) => json!({"cmd": "group_color", "id": id, "color": color}),
+        },
         Edit::MakeGroup(keys) => json!({"cmd": "group", "keys": keys}),
         Edit::GroupAdd { group, key } => json!({"cmd": "group_add", "id": group, "key": key}),
         Edit::Group { group, op } => match op {

@@ -2269,5 +2269,11 @@
  "Previous result": "上一个结果",
  "Next result": "下一个结果",
  "Line colour": "连线颜色",
- "Colour of each output": "各输出的连线颜色"
+ "Colour of each output": "各输出的连线颜色",
+ "Colour space": "颜色空间",
+ "Hue": "色相",
+ "Saturation": "饱和度",
+ "Lightness": "明度",
+ "Chroma": "色度",
+ "Not a colour": "无法识别为颜色"
 }

@@ -326,6 +326,11 @@ pub enum Edit {
         out: Option<String>,
         color: Option<u32>,
     },
+    /// any colour, as the core keeps it ("#rrggbb" or "oklch(…)")
+    Paint {
+        of: super::lines::Colored,
+        color: String,
+    },
     /// a canvas group around these blocks
     MakeGroup(Vec<String>),
     /// a block dropped onto a group's box
@@ -348,6 +353,8 @@ pub struct Board {
     pub selected: BTreeSet<u32>,
     pub selected_links: BTreeSet<u32>,
     pub gesture: Gesture,
+    /// the colours of one's own that are beyond sRGB, as the core keeps them (`Board::stored`)
+    pub wide: std::collections::HashMap<super::lines::Colored, String>,
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
     next_id: u32,
@@ -369,6 +376,7 @@ impl Default for Board {
             selected: BTreeSet::new(),
             selected_links: BTreeSet::new(),
             gesture: Gesture::Idle,
+            wide: Default::default(),
             undo: Vec::new(),
             redo: Vec::new(),
             next_id: 1,

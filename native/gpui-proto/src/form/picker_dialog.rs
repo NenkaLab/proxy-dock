@@ -99,8 +99,8 @@ impl PickerDialog {
         let read = cx.background_executor().spawn(async move {
             todo.into_iter()
                 .map(|path| {
-                    let img =
-                        proxydock_core::progicon::exe_icon(&path, size).and_then(|(w, h, px)| icon_image(w, h, px));
+                    let img = proxydock_core::progicon::exe_icon(&path, size)
+                        .and_then(|(w, h, px)| crate::ui::pixels(w, h, px));
                     (path.to_lowercase(), img)
                 })
                 .collect::<Vec<_>>()
@@ -232,15 +232,6 @@ impl PickerDialog {
 /// An elevated window gets no drops from Explorer (Windows keeps them from a normal-level process): it says so.
 fn no_drop() -> bool {
     cfg!(windows) && proxydock_core::manager::is_admin()
-}
-
-/// An icon's RGBA (straight alpha) as a GPUI image (which keeps BGRA).
-fn icon_image(w: u32, h: u32, mut px: Vec<u8>) -> Option<Arc<RenderImage>> {
-    for p in px.as_chunks_mut::<4>().0 {
-        p.swap(0, 2);
-    }
-    let buf = image::RgbaImage::from_raw(w, h, px)?;
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])))
 }
 
 /// where a program runs from (and how many places more), or that it does not run now

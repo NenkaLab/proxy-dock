@@ -2425,5 +2425,11 @@
  "Previous result": "上一個結果",
  "Next result": "下一個結果",
  "Line colour": "連線顏色",
- "Colour of each output": "各輸出的連線顏色"
+ "Colour of each output": "各輸出的連線顏色",
+ "Colour space": "色彩空間",
+ "Hue": "色相",
+ "Saturation": "飽和度",
+ "Lightness": "明度",
+ "Chroma": "色度",
+ "Not a colour": "無法辨識為顏色"
 }

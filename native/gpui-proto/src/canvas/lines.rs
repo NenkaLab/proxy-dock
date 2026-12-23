@@ -22,6 +22,17 @@ pub struct Out {
     pub now: Option<u32>,
 }
 
+/// What a colour is chosen for.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Colored {
+    /// these blocks' fill
+    Fill(Vec<String>),
+    /// a block's links, or its output `out`'s
+    Line { key: String, out: Option<String> },
+    /// a group, by the core's id
+    Group(String),
+}
+
 /// A card's options that need no restart.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card {
@@ -50,6 +61,46 @@ impl Node {
 }
 
 impl Board {
+    /// The colour `of` has of its own, as the core keeps it (beyond sRGB: more than the board's 0xRRGGBB says).
+    pub fn stored(&self, of: &Colored) -> Option<String> {
+        if let Some(wide) = self.wide.get(of) {
+            return Some(wide.clone());
+        }
+        let node = |key: &str| self.nodes.iter().find(|n| n.key == key);
+        let now = match of {
+            // (several: the first's)
+            Colored::Fill(keys) => {
+                let one = Colored::Fill(vec![keys.first()?.clone()]);
+                if keys.len() > 1 {
+                    return self.stored(&one);
+                }
+                node(&keys[0])?.fill
+            }
+            Colored::Line { key, out: None } => node(key)?.own_color,
+            Colored::Line { key, out: Some(out) } => node(key)?.out_colors.iter().find(|o| o.key == *out)?.own,
+            Colored::Group(id) => self.groups.iter().find(|g| g.key == *id)?.color,
+        };
+        now.map(|c| format!("#{c:06x}"))
+    }
+
+    /// The colour `of` is drawn in while it has none of its own (a fill has none then).
+    pub fn followed(&self, of: &Colored) -> Option<String> {
+        let Colored::Line { key, out } = of else { return None };
+        let n = self.nodes.iter().find(|n| n.key == *key)?;
+        let now = match out {
+            Some(out) => n.out_colors.iter().find(|o| o.key == *out)?.now,
+            None => n.color,
+        };
+        now.map(|c| format!("#{c:06x}"))
+    }
+
+    /// Gives `of` any colour, as the core keeps it. (The core sends the board back with it.)
+    pub fn paint(&mut self, of: Colored, color: String) {
+        if self.stored(&of).as_ref() != Some(&color) {
+            self.edits.push(Edit::Paint { of, color });
+        }
+    }
+
     /// The links of block `id` leave in `color` (None: automatic), or only those of its output `lane`. The core
     /// works out every link's colour and sends the board back.
     pub fn line_color(&mut self, id: u32, lane: Option<usize>, color: Option<u32>) -> bool {
@@ -89,6 +140,13 @@ mod tests {
         assert!(!b.line_color(r, Some(1), None), "it follows already");
         assert!(b.line_color(r, Some(1), Some(0xe5534b)) && b.line_color(r, None, Some(0x57ab5a)));
         let line = |out: Option<&str>, c| Edit::LineColor { key: "r".into(), out: out.map(Into::into), color: Some(c) };
+        // (any colour, beyond sRGB too)
+        let of = Colored::Line { key: "r".into(), out: Some("x".into()) };
+        assert_eq!(b.stored(&of), None);
+        b.nodes[0].out_colors[0].own = Some(0xffffff);
+        assert_eq!(b.stored(&of).as_deref(), Some("#ffffff"));
+        b.wide.insert(of.clone(), "oklch(0.9 0.3 140)".into());
+        assert_eq!(b.stored(&of).as_deref(), Some("oklch(0.9 0.3 140)"));
         assert_eq!(b.take_edits(), [line(Some("default"), 0xe5534b), line(None, 0x57ab5a)]);
     }
 }

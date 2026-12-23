@@ -12,7 +12,7 @@ pub mod window;
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, Context, Entity, Focusable, IntoElement, ParentElement, Point, Render, Role, ScrollHandle,
+    AnyElement, AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Point, Render, Role, ScrollHandle,
     SharedString, Styled, Subscription, Window, div, prelude::*, px,
 };
 use proxydock_core::i18n::tr;
@@ -25,6 +25,7 @@ use crate::{
     theme::{self, BRAND_SEED, Theme, look::Look, space, system, typescale},
     ui::{
         Button, ButtonStyle, Dropdown, FilterChip, Icon, IconButton, KeyField, ListItem, StyledExt, Tabs, TextField,
+        color_picker::{ColorEvent, ColorPicker},
         elevation, field,
         list_item::list,
         mark,
@@ -63,6 +64,7 @@ pub struct SettingsPage {
     bar: Option<bool>,
     /// a theme colour of one's own is being entered
     own_colour: bool,
+    picking: Option<(Entity<ColorPicker>, Subscription)>,
     fonts_asked: bool,
     question: Option<actions::Ask>,
     vms: bypass::State,
@@ -85,6 +87,7 @@ impl SettingsPage {
             lock: cx.new(LockSettings::new),
             bar: None,
             own_colour: false,
+            picking: None,
             fonts_asked: false,
             question: None,
             vms: Default::default(),
@@ -335,7 +338,14 @@ impl SettingsPage {
                 f.set_label(row.label.clone());
                 f.set_supporting(Some("#rrggbb".into()), wrong);
             });
-            field
+            let pick = IconButton::new("own-colour-pick", "palette", tr("Custom colour…"))
+                .on_click(cx.listener(|this, _, window, cx| this.pick_colour(window, cx)));
+            div()
+                .flex()
+                .items_start()
+                .gap(px(8.))
+                .child(div().flex_1().min_w(px(0.)).child(field))
+                .child(div().flex_none().h(field::height()).flex().items_center().child(pick))
         });
         div()
             .id(SharedString::from(format!("set-{key}")))
@@ -348,6 +358,33 @@ impl SettingsPage {
             .child(crate::ui::chips(chips))
             .children(field)
             .into_any_element()
+    }
+
+    /// The colour picker for the theme's colour.
+    fn pick_colour(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((field, _)) = self.fields.get("theme_color") else { return };
+        let field = field.clone();
+        let back = field.focus_handle(cx);
+        // (the box has the colour there is, also before one of the user's own is set)
+        let now = field.read(cx).text().to_string();
+        let dialog = cx.new(|cx| ColorPicker::new(tr("Theme colour"), &now, back, window, cx));
+        let sub = cx.subscribe(&dialog, move |this, _, e: &ColorEvent, cx| {
+            match e {
+                ColorEvent::Picked(color) => {
+                    // (one of the named ones too: it was chosen here)
+                    this.own_colour = true;
+                    field.update(cx, |f, cx| f.set_text(color, cx));
+                    this.settings.set("theme_color", json!(color));
+                    this.edited(cx);
+                }
+                ColorEvent::Gone => this.picking = None,
+            }
+            cx.notify();
+        });
+        let keys = dialog.focus_handle(cx);
+        window.focus(&keys, cx);
+        self.picking = Some((dialog, sub));
+        cx.notify();
     }
 
     fn group(&mut self, section: Section, window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -594,6 +631,7 @@ impl Render for SettingsPage {
                     .children(found),
             )
             .when_some(self.bar, |d, shown| d.child(self.bar(shown, width < 480., cx)))
+            .children(self.picking.as_ref().map(|(p, _)| p.clone()))
     }
 }
 

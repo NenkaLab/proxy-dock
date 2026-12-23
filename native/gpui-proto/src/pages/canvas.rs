@@ -94,6 +94,7 @@ pub fn bind_keys(cx: &mut App) {
 /// grid spacing in world units
 const GRID: f32 = 24.0;
 use board::NEAR;
+use canvas::lines::Colored;
 /// below this the blocks are plain painted boxes
 const FAR: f32 = 0.3;
 /// how long a connection's way stays lit
@@ -140,6 +141,8 @@ pub struct CanvasPage {
     /// what is being renamed and the name field
     rename: Option<(groups::RenameTarget, Entity<crate::ui::text_field::TextField>)>,
     rename_closing: bool,
+    /// a colour being chosen (`lines`)
+    picking: Option<(Entity<crate::ui::color_picker::ColorPicker>, gpui::Subscription)>,
     /// a canvas from the core that came during a gesture or with a menu open (applied when they end)
     pending: Option<serde_json::Value>,
     /// the core's badges on blocks by key (latency or speed: text, tone 0 busy / 1 good / 2 slow / 3 failed), and
@@ -210,6 +213,7 @@ impl CanvasPage {
             core: None,
             rename: None,
             rename_closing: false,
+            picking: None,
             pending: None,
             badges: HashMap::new(),
             progress: String::new(),
@@ -576,7 +580,7 @@ impl CanvasPage {
                     None => self.board.select_group(i, false),
                 }
                 self.board.selected_group = Some(i);
-                groups::menu(i, &key, collapsed, color, page.clone())
+                groups::menu(i, &key, collapsed, color, self.on_core(), page.clone())
             }
             Hit::Node(id)
             | Hit::Fold(id)
@@ -964,13 +968,12 @@ fn core_menu(
             }),
             "fill" => {
                 let pick = |color: Option<u32>| act(page.clone(), move |p| p.board.fill_selected(color));
-                let colours = std::iter::once(MenuEntry::item(tr("Default"), pick(None)).checked(fill.is_none()))
-                    .chain(PALETTE.iter().map(|&(rgb, name)| {
-                        MenuEntry::item(tr(name), pick(Some(rgb)))
-                            .swatch(gpui::rgb(rgb).into())
-                            .checked(fill == Some(rgb))
-                    }))
-                    .collect();
+                let of = |p: &CanvasPage| {
+                    let chosen = p.board.nodes.iter().filter(|n| p.board.selected.contains(&n.id) && !n.key.is_empty());
+                    let keys: Vec<_> = chosen.map(|n| n.key.clone()).collect();
+                    (!keys.is_empty()).then_some(Colored::Fill(keys))
+                };
+                let colours = lines::choices("Default", fill, pick, Some(lines::custom("Block colour", of, &page)));
                 MenuEntry::submenu(e.title.clone(), colours).icon("palette")
             }
             // a group's port
@@ -2008,6 +2011,7 @@ impl Render for CanvasPage {
             .children(self.find_bar(cx))
             .children(self.rules_sheet(cx))
             .children(self.rename_dialog(cx))
+            .children(self.picking.as_ref().map(|(p, _)| p.clone()))
     }
 }
 
