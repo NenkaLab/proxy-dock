@@ -79,13 +79,8 @@ pub fn set_target(g: &mut Obj, iid: &str, tid: Option<&str>) -> Result<(), Strin
             let ty = graph::find(g, t)
                 .and_then(|(_, n)| n["inbound"]["type"].as_str().map(String::from))
                 .unwrap_or_default();
-            if ty == "tun" {
-                return cannot(&tr("A TUN card takes traffic from apps; another inbound cannot relay into it"));
-            }
-            if ty == "wireguard" {
-                return cannot(&tr(
-                    "A WireGuard server takes traffic from devices; another inbound cannot relay into it",
-                ));
+            if let Some(why) = graph::no_relay(&ty) {
+                return cannot(&why);
             }
         }
     }
@@ -844,7 +839,13 @@ pub fn inbound_label(t: &str) -> String {
         "mixed" => "SOCKS5 + HTTP".into(),
         "shadowsocks" => "Shadowsocks".into(),
         "hysteria2" => "Hysteria2".into(),
+        "vless" => "VLESS".into(),
+        "vmess" => "VMess".into(),
+        "trojan" => "Trojan".into(),
+        "tuic" => "TUIC".into(),
+        "anytls" => "AnyTLS".into(),
         "wireguard" => "WireGuard".into(),
+        "openvpn" => "OpenVPN".into(),
         "forward" => tr("Port forward"),
         "tun" => "TUN".into(),
         "dns" => tr("DNS server"),
@@ -862,6 +863,7 @@ fn default_port(t: &str) -> i64 {
         "https" | "hysteria2" | "vless" | "vmess" | "trojan" | "tuic" | "anytls" => 8443,
         "shadowsocks" => 8388,
         "wireguard" => 51820,
+        "openvpn" => 1194,
         "forward" => 2222,
         "tun" => 30300,
         "dns" => 53,
@@ -876,15 +878,23 @@ fn push(g: &mut Obj, list: &str, n: crate::graph::Obj) -> String {
 }
 
 /// A new inbound block of type `t` at x, y, not connected (Python `canvas.add_inbound`): servers open to the LAN
-/// (Shadowsocks, Hysteria2, WireGuard), the others local, on the first free port from the type's usual one.
+/// (Shadowsocks, Hysteria2, WireGuard, OpenVPN), the others local, on the first free port from the type's usual one.
 pub fn add_inbound(g: &mut Obj, t: &str, x: f64, y: f64) -> String {
     let used: std::collections::HashSet<i64> =
         arr(g, "inbounds").iter().filter_map(|n| n["inbound"]["port"].as_i64()).collect();
     let port = (default_port(t)..).find(|p| !used.contains(p)).unwrap();
-    let host = if matches!(t, "shadowsocks" | "hysteria2" | "wireguard" | "dns") { "0.0.0.0" } else { "127.0.0.1" };
+    let host = if matches!(t, "shadowsocks" | "hysteria2" | "wireguard" | "openvpn" | "dns") {
+        "0.0.0.0"
+    } else {
+        "127.0.0.1"
+    };
     let name = unique_name(g, &inbound_label(t));
+    // a VPN from outside reaches the internet, and this network only once its owner allows it
+    // (and devices connect by IP address: domain rules need the site names)
+    let overrides = if t == "openvpn" { json!({"block_private": true}) } else { json!({}) };
     let n = graph::validate_inbound_node(&json!({
-        "id": crate::ids::new_id(), "name": name, "inbound": {"type": t, "host": host, "port": port}, "pos": [x, y],
+        "id": crate::ids::new_id(), "name": name, "inbound": {"type": t, "host": host, "port": port, "sniff": t == "openvpn"}, "pos": [x, y],
+        "overrides": overrides,
     }));
     push(g, "inbounds", n)
 }
@@ -1225,7 +1235,9 @@ fn own_menu(g: &Obj, key: &str) -> Value {
         "inbound" => {
             head.push(item("toggle", String::new()));
             head.push(item("copy", tr("Copy address/link for clients")));
-            head.push(item("qr", tr("QR code for clients")));
+            if b["inbound"]["type"] != json!("openvpn") {
+                head.push(item("qr", tr("QR code for clients")));
+            }
             if crate::pac::pac_url(&b["inbound"]).is_some()
                 && crate::pac::PAC_TYPES.contains(&b["inbound"]["type"].as_str().unwrap_or(""))
             {

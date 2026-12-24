@@ -69,7 +69,11 @@ pub fn take(g: &Obj, keys: &[&str], name: &str) -> Option<Value> {
                     m.retain(|x| x.as_str().is_some_and(|s| inside.contains(s)));
                 }
                 for k in crate::secret::SECRET_FIELDS {
-                    if n["outbound"].get(k).is_some() {
+                    if k == "ss_plugin_opts" {
+                        // (the host and the rest are no secret)
+                        let opts = n["outbound"][k].as_str().map(crate::transport::plugin_opts_without_password);
+                        n["outbound"][k] = json!(opts.unwrap_or_default());
+                    } else if n["outbound"].get(k).is_some() {
                         n["outbound"][k] = if k == "wg_peers" || k == "sub_servers" { json!([]) } else { json!("") };
                     }
                 }
@@ -212,7 +216,8 @@ mod tests {
             "inbounds": [{"id": "a", "name": "A", "inbound": {"type": "socks5", "port": 1080, "password": "pw"},
                           "target": "r", "pos": [100, 100], "autostart": true}],
             "outbounds": [
-                {"id": "s", "name": "S", "outbound": {"type": "shadowsocks", "host": "h", "port": 1, "ss_password": "k"},
+                {"id": "s", "name": "S", "outbound": {"type": "shadowsocks", "host": "h", "port": 1, "ss_password": "k",
+                    "ss_plugin": "shadow-tls", "ss_plugin_opts": "host=h.example; Password=stls;version=3"},
                  "via": "x", "pos": [400, 150]},
                 {"id": "x", "name": "X", "outbound": {"type": "direct"}, "pos": [700, 0]},
             ],
@@ -227,6 +232,7 @@ mod tests {
         assert_eq!(sg["routers"][0]["default"], Value::Null);
         assert_eq!(sg["outbounds"][0]["via"], Value::Null);
         assert_eq!(sg["outbounds"][0]["outbound"]["ss_password"], "");
+        assert_eq!(sg["outbounds"][0]["outbound"]["ss_plugin_opts"], "host=h.example;version=3");
         assert_eq!(sg["inbounds"][0]["inbound"]["password"], "");
         assert_eq!(sg["inbounds"][0]["pos"], json!([0.0, 0.0]));
         assert_eq!(sg["outbounds"][0]["pos"], json!([300.0, 50.0]));
@@ -247,6 +253,20 @@ mod tests {
         let again = graph::validate(&Value::Object(g.clone()));
         assert_eq!(again["inbounds"].as_array().unwrap().len(), 2);
         assert!(take(&g, &["pc"], "x").is_none());
+    }
+
+    /// a server card's sign-in and key stay out of the snippets file, which is plain text
+    #[test]
+    fn a_server_cards_secrets_are_emptied() {
+        let g = graph::validate(&json!({"inbounds": [{"id": "a", "name": "A", "inbound": {"type": "vless",
+            "port": 8443, "srv_uuid": "id", "srv_password": "pw", "reality_private_key": "key",
+            "reality_short_id": "ab12"}}]}));
+        let snip = take(&g, &["a"], "My").unwrap();
+        let ib = &snip["graph"]["inbounds"][0]["inbound"];
+        for k in ["srv_uuid", "srv_password", "reality_private_key"] {
+            assert_eq!(ib[k], "", "{k}");
+        }
+        assert_eq!(ib["reality_short_id"], "ab12");
     }
 
     #[test]

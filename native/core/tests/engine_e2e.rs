@@ -1473,11 +1473,11 @@ fn rule_list_from_a_file() {
 }
 
 /// One server card (`ib`, on 127.0.0.1) and a SOCKS5 client card whose outbound is read from the server card's
-/// share link: Ok when a relayed connection through both worked.
+/// share link, then one linked to the server card's block: Ok when a relayed connection through both worked each way.
 fn server_card_roundtrip(name: &str, mut ib: Value, cert_dir: &std::path::Path) -> Result<(), String> {
     let dir = temp_dir(&format!("srv-{name}"));
-    let udp = ib["type"] == "tuic";
-    let (sport, cport, echo) = (if udp { free_udp_port() } else { free_port() }, free_port(), echo_server());
+    let udp = ib["type"] == "tuic" || ib["type"] == "hysteria2";
+    let (sport, echo) = (if udp { free_udp_port() } else { free_port() }, echo_server());
     ib["host"] = json!("127.0.0.1");
     ib["port"] = json!(sport);
     let server = card(ib.clone(), json!({"type": "direct"}));
@@ -1491,27 +1491,78 @@ fn server_card_roundtrip(name: &str, mut ib: Value, cert_dir: &std::path::Path) 
         Engine::start(&server, &glob, &e, h1).map_err(|x| format!("server {x:?} {:?}", l1.0.lock().unwrap()))?;
     let link = proxydock_core::links::client_url(&json!({"name": name, "inbound": server["inbound"]}), "127.0.0.1");
     let (ob, _) = proxydock_core::links::parse(&link).map_err(|x| format!("{link}: {x}"))?;
-    let client = card_graph(json!({
-        "inbounds": [{"id": "card2", "name": "c", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": cport}, "target": "o"}],
-        "outbounds": [{"id": "o", "outbound": ob}],
-    }));
-    let (h2, l2, _) = Log::hooks();
-    let mut c = Engine::start(&client, &glob, &env(&dir), h2).map_err(|x| format!("client {x:?}"))?;
-    let r = (|| -> Result<(), String> {
-        let mut st = socks5_noauth(cport, echo).map_err(|x| x.to_string())?;
-        st.write_all(b"hi").map_err(|x| x.to_string())?;
-        let mut got = [0u8; 8];
-        st.read_exact(&mut got).map_err(|x| x.to_string())?;
-        (&got == b"echo: hi").then_some(()).ok_or("wrong reply".into())
-    })();
-    let r = r
-        .map_err(|x| format!("{x}\nlink {link}\nserver {:?}\nclient {:?}", l1.0.lock().unwrap(), l2.0.lock().unwrap()));
-    c.stop();
+    let mut r = Ok(());
+    for target in ["o", "card1"] {
+        let cport = free_port();
+        let client = card_graph(json!({
+            "inbounds": [
+                {"id": "card2", "name": "c", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": cport}, "target": target},
+                {"id": "card1", "name": "s", "inbound": server["inbound"], "target": "d"},
+            ],
+            "outbounds": [{"id": "o", "outbound": ob}, {"id": "d", "outbound": {"type": "direct"}}],
+        }));
+        let (h2, l2, _) = Log::hooks();
+        let mut c = match Engine::start(&client, &glob, &env(&dir), h2) {
+            Ok(c) => c,
+            Err(x) => {
+                r = Err(format!("client to {target}: {x:?}"));
+                break;
+            }
+        };
+        let one = (|| -> Result<(), String> {
+            let mut st = socks5_noauth(cport, echo).map_err(|x| x.to_string())?;
+            st.write_all(b"hi").map_err(|x| x.to_string())?;
+            let mut got = [0u8; 8];
+            st.read_exact(&mut got).map_err(|x| x.to_string())?;
+            (&got == b"echo: hi").then_some(()).ok_or("wrong reply".into())
+        })();
+        c.stop();
+        if let Err(x) = one {
+            let (l1, l2) = (l1.0.lock().unwrap(), l2.0.lock().unwrap());
+            r = Err(format!("to {target}: {x}\nlink {link}\nserver {l1:?}\nclient {l2:?}"));
+            break;
+        }
+    }
     s.stop();
     r
 }
 
-/// VLESS (TLS, REALITY), VMess, Trojan, TUIC and AnyTLS server cards, each used through its own share link
+/// The connection test of a TUN or WireGuard card, which is no proxy to connect to: its stand-in follows the card's
+/// rules to its exits (here one that lets through and Block).
+#[test]
+fn a_test_through_a_card_that_is_no_proxy() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let (open, shut) = (echo_server(), echo_server());
+    for t in ["tun", "wireguard"] {
+        let p = card_graph(json!({
+            "inbounds": [{"id": "card1", "name": "c", "inbound": {"type": t, "port": 51820}, "target": "r"}],
+            "routers": [{"id": "r", "rules": [{"id": "x", "match": {"port": [open.to_string()]}, "target": "d"}], "default": "b"}],
+            "outbounds": [{"id": "d", "outbound": {"type": "direct"}}, {"id": "b", "outbound": {"type": "block"}}],
+        }));
+        let port = free_port();
+        let bridge = proxydock_core::probe::bridge_for(&p, port).unwrap();
+        let (hooks, log, _) = Log::hooks();
+        let glob = config::validate_global(&json!({}));
+        let mut e = Engine::start(&bridge, &glob, &env(&temp_dir(&format!("standin-{t}"))), hooks).expect("start");
+        let mut got = [0u8; 8];
+        let mut talk = |to: u16| -> std::io::Result<[u8; 8]> {
+            let mut s = socks5_noauth(port, to)?;
+            s.write_all(b"hi")?;
+            s.read_exact(&mut got)?;
+            Ok(got)
+        };
+        assert_eq!(talk(open).unwrap_or_else(|x| panic!("{t}: {x} {:?}", log.0.lock().unwrap())), *b"echo: hi");
+        assert!(talk(shut).is_err(), "{t}: went past the card's rules");
+        e.stop();
+    }
+}
+
+/// VLESS (TLS, REALITY, none), VMess, Trojan, TUIC, AnyTLS and Hysteria2 (obfs) server cards, each used through its own
+/// share link and by another card linked to it
 #[test]
 fn server_cards_through_their_links() {
     let _serial = serial();
@@ -1538,7 +1589,9 @@ fn server_cards_through_their_links() {
             "reality_private_key": private, "reality_public_key": public, "reality_short_id": "ab12",
             "reality_handshake": format!("localhost:{site_port}")}),
         ),
+        ("vless-none", json!({"type": "vless", "srv_uuid": uuid, "srv_security": "none"})),
         ("vmess", json!({"type": "vmess", "srv_uuid": uuid, "srv_security": "tls"})),
+        ("hysteria2-obfs", json!({"type": "hysteria2", "hy2_password": "pw-hy2", "hy2_obfs_password": "pw-obfs"})),
         ("trojan", json!({"type": "trojan", "srv_password": "pw-trojan"})),
         ("tuic", json!({"type": "tuic", "srv_uuid": uuid, "srv_password": "pw-tuic"})),
         ("anytls", json!({"type": "anytls", "srv_password": "pw-any"})),
@@ -1947,4 +2000,152 @@ fn the_rule_test_knows_what_the_card_would() {
     assert_eq!((o.block.as_deref(), o.by), (Some("names"), Some(("geosite".into(), "google".into()))));
     assert_eq!(ask(&p, "114.114.114.114").block.as_deref(), Some("far"));
     assert_eq!(ask(&p, "8.8.8.8").block.as_deref(), Some("d"));
+}
+
+/// a SOCKS5 server that reaches every address, each an echo ("echo: hi"): the internet behind a card's exit
+fn echo_internet() -> u16 {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in l.incoming().flatten() {
+            std::thread::spawn(move || -> std::io::Result<()> {
+                let mut s = s;
+                let mut hello = [0u8; 2];
+                s.read_exact(&mut hello)?;
+                s.read_exact(&mut vec![0u8; hello[1] as usize])?;
+                s.write_all(&[5, 0])?;
+                let mut head = [0u8; 4];
+                s.read_exact(&mut head)?;
+                s.read_exact(&mut vec![0u8; if head[3] == 4 { 18 } else { 6 }])?; // (an address and a port)
+                s.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0])?;
+                let mut buf = [0u8; 4096];
+                loop {
+                    let n = s.read(&mut buf)?;
+                    if n == 0 {
+                        return Ok(());
+                    }
+                    s.write_all(&[b"echo: ", &buf[..n]].concat())?;
+                }
+            });
+        }
+    });
+    port
+}
+
+/// a device's sing-box, connected with the .ovpn file's own certificates: SOCKS5 on `port` into the tunnel
+struct Device(std::process::Child, u16);
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Device {
+    fn connect(dir: &std::path::Path, name: &str, conf: &str) -> Device {
+        let block = |tag: &str| -> Vec<String> {
+            let text = conf.split(&format!("<{tag}>\n")).nth(1).unwrap().split(&format!("\n</{tag}>")).next().unwrap();
+            text.lines().map(String::from).collect()
+        };
+        let word = |line: &str, n: usize| {
+            conf.lines().find(|l| l.starts_with(line)).and_then(|l| l.split(' ').nth(n)).unwrap().to_string()
+        };
+        let port = free_port();
+        let c = json!({
+            "log": {"level": "error"},
+            "inbounds": [{"type": "socks", "listen": "127.0.0.1", "listen_port": port}],
+            "endpoints": [{"type": "openvpn-client", "tag": "vpn", "server": word("remote ", 1),
+                "server_port": word("remote ", 2).parse::<u16>().unwrap(), "network": word("proto ", 1),
+                "tls": {"server_name": word("verify-x509-name", 1), "server_name_type": "name",
+                    "certificate": block("ca"), "client_certificate": block("cert"), "client_key": block("key"),
+                    "control_wrap": {"type": "tls_crypt", "key": block("tls-crypt")}}}],
+            "route": {"final": "vpn"},
+        });
+        let path = dir.join(format!("{name}.json"));
+        std::fs::write(&path, c.to_string()).unwrap();
+        let mut cmd = std::process::Command::new(exe().unwrap());
+        cmd.args(["run", "-c"]).arg(&path);
+        cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        Device(cmd.spawn().unwrap(), port)
+    }
+
+    /// whether `ip` echoes through the tunnel, asked until it does or `secs` are over
+    fn reaches(&self, ip: &str, secs: u64) -> bool {
+        let to = match ip.parse().unwrap() {
+            std::net::IpAddr::V4(a) => [&[5, 1, 0, 1][..], &a.octets(), &[0, 80]].concat(),
+            std::net::IpAddr::V6(a) => [&[5, 1, 0, 4][..], &a.octets(), &[0, 80]].concat(),
+        };
+        let once = || -> std::io::Result<bool> {
+            let mut s = TcpStream::connect(("127.0.0.1", self.1))?;
+            s.set_read_timeout(Some(Duration::from_secs(3)))?;
+            s.write_all(&[5, 1, 0])?;
+            s.read_exact(&mut [0u8; 2])?;
+            s.write_all(&to)?;
+            let mut rep = [0u8; 4];
+            s.read_exact(&mut rep)?;
+            s.read_exact(&mut vec![0u8; if rep[3] == 4 { 18 } else { 6 }])?;
+            Ok(rep[1] == 0 && echoes(&mut s))
+        };
+        let until = Instant::now() + Duration::from_secs(secs);
+        loop {
+            if once().unwrap_or(false) {
+                return true;
+            }
+            if Instant::now() > until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+/// An OpenVPN server card, over UDP and TCP: a device connects with its .ovpn file, the Router decides where its
+/// traffic goes, and a device removed from the card is refused (its certificate is still a valid one). The devices'
+/// IPv6 follows the same rules when the card allows it (here: over UDP), else it is refused.
+#[test]
+fn openvpn_server_card_takes_its_devices_and_follows_rules() {
+    use proxydock_core::ovpn;
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let internet = echo_internet();
+    for (net, ipv6) in [("udp", "allow"), ("tcp", "refuse")] {
+        let dir = temp_dir(&format!("ovpn-{net}"));
+        let mut ib = json!({"type": "openvpn", "host": "127.0.0.1", "port": free_port(), "ovpn_network": net, "ovpn_ipv6": ipv6,
+            "ovpn_pki": ovpn::new_pki().unwrap()});
+        let (phone, lost) = (ovpn::new_device(&ib, "phone").unwrap(), ovpn::new_device(&ib, "lost").unwrap());
+        ib["ovpn_peers"] = json!(json!([phone]).to_string());
+        let p = card_graph(json!({
+            "inbounds": [{"id": "card1", "name": "vpn", "target": "r1", "inbound": ib}],
+            "outbounds": [{"id": "out1", "outbound": {"type": "socks5", "host": "127.0.0.1", "port": internet}},
+                {"id": "out2", "outbound": {"type": "block"}}],
+            "routers": [{"id": "r1", "rules": [{"id": "x", "name": "no", "match": {"ip_cidr": ["192.0.2.9/32", "2001:db8::9/128"]}, "target": "out2"}], "default": "out1"}],
+        }));
+        assert!(
+            proxydock_core::checks::check_proxy(&p, &[]).is_empty(),
+            "{:?}",
+            proxydock_core::checks::check_proxy(&p, &[])
+        );
+        let glob = config::validate_global(&json!({}));
+        let (hooks, log, died) = Log::hooks();
+        let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+        let conf = |d: &Value| ovpn::client_conf(&p["inbound"], d, "127.0.0.1");
+        let good = Device::connect(&dir, "phone", &conf(&phone));
+        assert!(good.reaches("192.0.2.1", 15), "{net}: {:?}", log.0.lock().unwrap());
+        assert!(!good.reaches("192.0.2.9", 0), "{net}: the rule blocks this address");
+        assert_eq!(good.reaches("2001:db8::1", if ipv6 == "allow" { 5 } else { 0 }), ipv6 == "allow", "{net}");
+        assert!(!good.reaches("2001:db8::9", 0), "{net}: the rule blocks this address");
+        let has = |lv: Level, text: &str| log.wait_for(|(l, m)| *l == lv && m.contains(text), 5);
+        assert!(has(Level::Tcp, "10.77.0.2:") && has(Level::Tcp, "-> 192.0.2.1:80"), "{:?}", log.0.lock().unwrap());
+        assert!(engine.stats().blocked > 0, "a refused connection is counted: {:?}", engine.stats());
+        let gone = Device::connect(&dir, "lost", &conf(&lost));
+        assert!(!gone.reaches("192.0.2.1", 5), "{net}: a removed device got in");
+        assert!(good.reaches("192.0.2.1", 5), "{net}: the other device is still connected");
+        drop((good, gone));
+        engine.stop();
+        assert!(died.lock().unwrap().is_empty());
+    }
 }

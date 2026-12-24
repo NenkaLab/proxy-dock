@@ -14,21 +14,33 @@ mod key;
 pub use key::{forget_named, named as named_secret};
 
 /// Fields saved encrypted (subscription URLs carry tokens, the server list has passwords).
-pub const SECRET_FIELDS: [&str; 12] = [
+pub const SECRET_FIELDS: [&str; 18] = [
     "password",
     // (VLESS, VMess and TUIC sign in with it: a password by another name)
     "uuid",
+    // (the same of a VLESS, VMess, Trojan, TUIC or AnyTLS server card, and REALITY's key)
+    "srv_uuid",
+    "srv_password",
+    "reality_private_key",
     "ss_password",
+    // (ShadowTLS has its password in there)
+    "ss_plugin_opts",
     "hy2_password",
     "hy2_obfs_password",
     "wg_private_key",
     "wg_preshared_key",
     "wg_peers",
+    "ovpn_pki",
+    "ovpn_peers",
     "sub_url",
     "sub_servers",
     "ssh_private_key",
     "ssh_key_passphrase",
 ];
+
+/// The global settings saved encrypted: the secret paths of the dashboard's and the subscription's addresses (who
+/// knows the address gets in)
+pub const GLOBAL_SECRET_FIELDS: [&str; 2] = ["web_ui_secret", "sub_serve_secret"];
 
 /// What the field's encrypted copy is called in the file
 #[cfg(windows)]
@@ -96,11 +108,16 @@ pub struct Undecryptable {
 /// Saved dict -> plain dict. Returns (dict, legacy, failures); legacy = a secret was stored unencrypted (the file
 /// should be saved again so it gets encrypted).
 pub fn unseal(d: &Value) -> (Value, bool, Vec<Undecryptable>) {
+    unseal_fields(d, &SECRET_FIELDS)
+}
+
+/// [`unseal`] for other fields than a block's
+pub fn unseal_fields(d: &Value, fields: &[&str]) -> (Value, bool, Vec<Undecryptable>) {
     let Value::Object(map) = d else { return (d.clone(), false, vec![]) };
     let mut out = map.clone();
     let mut legacy = false;
     let mut failed = vec![];
-    for k in SECRET_FIELDS {
+    for k in fields {
         // (the other system's copy cannot be read here: it counts as undecryptable)
         let other = if cfg!(windows) { "_sealed" } else { "_dpapi" };
         let foreign = out.shift_remove(&format!("{k}{other}"));
@@ -117,7 +134,7 @@ pub fn unseal(d: &Value) -> (Value, bool, Vec<Undecryptable>) {
                 }
             },
             _ => {
-                if out.get(k).is_some_and(truthy) {
+                if out.get(*k).is_some_and(truthy) {
                     legacy = true;
                 }
             }
@@ -128,9 +145,14 @@ pub fn unseal(d: &Value) -> (Value, bool, Vec<Undecryptable>) {
 
 /// Plain dict -> dict to save: the secret fields become `<field>_dpapi` (Windows) / `<field>_sealed`.
 pub fn seal(d: &Map<String, Value>) -> Result<Map<String, Value>, DpapiError> {
+    seal_fields(d, &SECRET_FIELDS)
+}
+
+/// [`seal`] for other fields than a block's
+pub fn seal_fields(d: &Map<String, Value>, fields: &[&str]) -> Result<Map<String, Value>, DpapiError> {
     let mut out = d.clone();
-    for k in SECRET_FIELDS {
-        if let Some(v) = out.shift_remove(k) {
+    for k in fields {
+        if let Some(v) = out.shift_remove(*k) {
             let plain = v.as_str().unwrap_or("");
             let enc = if plain.is_empty() { String::new() } else { protect(plain)? };
             out.insert(format!("{k}{SUFFIX}"), Value::String(enc));

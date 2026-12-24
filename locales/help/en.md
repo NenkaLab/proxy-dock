@@ -33,7 +33,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 
 ## Use it on phones and other PCs
 
-- For Shadowsocks, Hysteria2 and WireGuard server inbounds, right-click → copy the link and put it in the app on the phone or other PC. For WireGuard you save or copy a `.conf` per device.
+- For Shadowsocks, Hysteria2 and WireGuard server inbounds, right-click → copy the link and put it in the app on the phone or other PC. For WireGuard you save or copy a `.conf` per device. For an OpenVPN server you save a `.ovpn` per device in the editor and open it in the OpenVPN app. A new OpenVPN card lets devices reach the internet but not your local network: turn off **Block private network destinations** in the card's local settings to allow it.
 - Set the inbound address to `0.0.0.0` to let other PCs connect. Always turn on user authentication and check your firewall. An open proxy without authentication gets a warning in the log.
 - To reach it from the internet, forward the port (UDP for WireGuard and Hysteria2) on your router to this PC.
 
@@ -110,6 +110,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 | Shadowsocks server | 2022 (blake3) and AEAD ciphers, password generator, share link |
 | Hysteria2 server | Password, Salamander obfuscation, speed limit per client. When open to the network it also uses the official Hysteria2 core and ProxyDock's auth server (blocking, per-IP limits) |
 | WireGuard server | Server key, add devices (key and address automatic), save or copy a `.conf` per device. Set the tunnel network and the address devices connect to |
+| OpenVPN server | UDP or TCP. Add devices (each with its own certificate), save or copy a `.ovpn` per device for the OpenVPN app; a removed device can no longer connect. Set the tunnel network and the address devices connect to. Answers the devices' DNS itself (with the PC's DNS or the linked DNS block). The devices' IPv6 is refused, not leaked; choose **Allow** when the exit has IPv6 |
 | Port forward | TCP / UDP / both, to an address:port you choose |
 | DNS server | A DNS server for other devices or this PC (UDP and TCP, port 53 by default). Answers from the linked DNS block's servers, rules and records, otherwise from the PC's DNS |
 | TUN | All apps' traffic. Stack mixed / system / gvisor, strict route, Fake-IP DNS, program rules |
@@ -248,6 +249,7 @@ The tabs at the top pick the **connection test** or the **speed test**.
 - The **connection test** tries 56 default sites (32 countries and regions) and your own sites (up to 30), six at a time. It is the quickest way to see that a card or exit really gets out.
   - Rows are in waterfall order by default. Each bar is split into proxy (this PC's proxy connection), connect (through the exit to the site), TLS, waiting (from the request to the first byte) and response; hover a bar for each step's time.
   - **Latency** is a new connection to its first byte, **ping** is a request on a connection already open to its answer (the median of the pings per site), and **jitter** is how much the pings vary. ICMP ping does not cross a proxy, so a small HTTPS request stands for it.
+  - A TUN, WireGuard or OpenVPN card is tested by its way out (its rules, exit and DNS), not by the tunnel itself. A port forward or DNS server card cannot be tested.
 - The **speed test** measures ping, latency, download and upload through a running card or an exit.
   - Pick a server (automatic = the nearest, or one by region and country), or add your own with **Add server** (`{bytes}` in the download address becomes the size).
   - Choose the size each way (1 KB to 1 GB, 20 MB by default) and the connections at once. A small size shows the latency more than the speed; over 100 MB each connection sends it in parts of about 100 MB.

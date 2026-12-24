@@ -31,6 +31,11 @@
   "easy": "Une sortie Blocage refuse toutes les connexions, il n'y a donc rien à vérifier.",
   "prof": "Un outbound Blocage refuse toutes les connexions, il n'y a donc rien à vérifier."
  },
+ "A DNS server card only answers lookups, so sites cannot be tested through it": "Une carte serveur DNS ne répond qu'aux requêtes de noms ; impossible de tester des sites par elle",
+ "A DNS server card only answers lookups; another inbound cannot relay into it": {
+  "easy": "Une carte serveur DNS ne répond qu'aux requêtes de noms ; une autre entrée ne peut pas y relayer",
+  "prof": "Une carte serveur DNS ne répond qu'aux requêtes de noms ; un autre inbound ne peut pas y relayer"
+ },
  "A TUN card captures apps on this PC directly; there is no address for clients": "Une carte TUN capture directement les applications de ce PC ; il n'y a pas d'adresse pour les clients",
  "A TUN card needs ProxyDock to run as root": "Une carte TUN nécessite d'exécuter ProxyDock en root",
  "A TUN card takes traffic from apps; another inbound cannot relay into it": {
@@ -52,6 +57,11 @@
  "A pass-through lane can only go to an outbound block, a router or another pass-through": {
   "easy": "Une voie de passe-plat ne peut aller que vers un bloc sortant, un routeur ou un autre passe-plat",
   "prof": "Une voie de relais ne peut aller que vers un bloc outbound, un routeur ou un autre relais"
+ },
+ "A port forward only reaches its one address, so sites cannot be tested through it": "Une redirection de port n'atteint que son adresse ; impossible de tester des sites par elle",
+ "A port forward sends everything to one address; another inbound cannot relay into it": {
+  "easy": "Une redirection de port envoie tout à une seule adresse ; une autre entrée ne peut pas y relayer",
+  "prof": "Une redirection de port envoie tout à une seule adresse ; un autre inbound ne peut pas y relayer"
  },
  "A router rule can only go to an outbound block, another router or a pass-through": {
   "easy": "Une règle de routeur ne peut aller que vers un bloc sortant, un autre routeur ou un passe-plat",
@@ -89,10 +99,16 @@
  "All": "Tout",
  "All (app + all proxies)": "Tout (application + tous les proxys)",
  "All problems": "Tous les problèmes",
+ "Allow": "Autoriser",
  "Allowed IPs": "IP autorisées",
  "Allowed domains": "Domaines autorisés",
  "Already in the list": "Déjà dans la liste",
  "Also stops traffic that tries to go around the TUN. Can break IPv6 on Windows; leave off unless needed": "Bloque aussi le trafic qui tente de contourner le TUN. Peut casser l'IPv6 sous Windows ; à n'activer qu'en cas de besoin",
+ "An OpenVPN config is too long for a QR code. Save the device's .ovpn file in the editor and open it on the device": "Une configuration OpenVPN est trop longue pour un QR code. Enregistrez le fichier .ovpn de l'appareil dans l'éditeur et ouvrez-le sur l'appareil",
+ "An OpenVPN server takes traffic from devices; another inbound cannot relay into it": {
+  "easy": "Un serveur OpenVPN reçoit le trafic des appareils ; une autre entrée ne peut pas y relayer",
+  "prof": "Un serveur OpenVPN reçoit le trafic des appareils ; un autre inbound ne peut pas y relayer"
+ },
  "Another TUN card is already running; only one can run at a time": "Une autre carte TUN est déjà en marche ; une seule à la fois",
  "Another program (or another running proxy) is already using this port.": "Un autre programme (ou un autre proxy en cours d'exécution) utilise déjà ce port.",
  "Anyone on the same network can use this proxy. Turning on user authentication is recommended.": "Toute personne du même réseau peut utiliser ce proxy. Il est recommandé d'activer l'authentification.",
@@ -179,6 +195,7 @@
   "prof": "Se connecter à ce serveur en passant par un autre bloc outbound (ex. un tunnel à travers le proxy de l'entreprise). Modifiable aussi sur le canevas."
  },
  "Connected · {note}": "Connecté · {note}",
+ "Connected, but the way to an exit is cut - {why}": "Connecté, mais le chemin vers une sortie est coupé - {why}",
  "Connecting…": "Connexion…",
  "Connection check ": "Vérification de connexion ",
  "Connection failures": "Échecs de connexion",
@@ -235,6 +252,7 @@
  "Detect from server": "Détecter depuis le serveur",
  "Device {n}": "Appareil {n}",
  "Devices": "Appareils",
+ "Devices get addresses from this network, in the order they connect": "Les appareils reçoivent des adresses de ce réseau, dans l'ordre de leur connexion",
  "Devices get addresses from this network. The second box is the address devices use to reach this PC (empty = this PC's LAN IP; for the internet use your public IP or DDNS name and forward the UDP port on the router)": "Les appareils reçoivent des adresses de ce réseau. Le second champ est l'adresse que les appareils utilisent pour joindre ce PC (vide = IP LAN de ce PC ; pour Internet, indiquez l'IP publique ou un nom DDNS et redirigez le port UDP sur le routeur)",
  "Direct = connect straight from this PC. The others go through another proxy/server": "Direct = connexion directe depuis ce PC. Les autres passent par un autre proxy/serveur",
  "Direct from this PC": "Directement depuis ce PC",
@@ -255,9 +273,11 @@
  "Downloads the newest sing-box release from GitHub (checked once a day, SHA-256 verified) and runs it instead of the bundled version. Pre-releases can have bugs or change behaviour. Certificate pinning needs sing-box 1.15 or later.": "Télécharge la version la plus récente de sing-box depuis GitHub (vérifiée une fois par jour, SHA-256 contrôlé) et l'exécute à la place de la version fournie. Les préversions peuvent contenir des bogues ou changer de comportement. L'épinglage de certificat nécessite sing-box 1.15 ou plus récent.",
  "Duplicate": "Dupliquer",
  "Each member is measured by loading this address through it": "Chaque membre est mesuré en chargeant cette adresse à travers lui",
+ "Each phone or PC gets its own certificate. Save its .ovpn file and open it in the OpenVPN app on that device. The file is the key to this VPN: do not share it. A removed device can no longer connect": "Chaque téléphone ou PC reçoit son propre certificat. Enregistrez son fichier .ovpn et ouvrez-le dans l'application OpenVPN de l'appareil. Ce fichier est la clé de ce VPN : ne le partagez pas. Un appareil supprimé ne peut plus se connecter",
  "Each phone or PC gets its own key. Copy or save its config and import it in the WireGuard app on that device": "Chaque téléphone ou PC reçoit sa propre clé. Copiez ou enregistrez sa configuration et importez-la dans l'application WireGuard de l'appareil",
  "Edit": "Modifier",
  "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where ProxyDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine": "Vide = le DNS du PC. Sinon 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// ou h3://. Utilisé là où ProxyDock résout lui-même les noms (Direct, règles IP, TUN). Nécessite le moteur sing-box",
+ "Empty = this PC's LAN IP. For the internet use your public IP or DDNS name and forward the port on the router": "Vide = IP LAN de ce PC. Pour Internet, indiquez l'IP publique ou un nom DDNS et redirigez le port sur le routeur",
  "Empty rule": "Règle vide",
  "Encryption · alterId": "Chiffrement · alterId",
  "Engine": "Moteur",
@@ -365,6 +385,7 @@
   "prof": "IF : choisissez où va « then »"
  },
  "IP / range": "IP / plage",
+ "IPv6 of the devices": "IPv6 des appareils",
  "Idle timeout (s)": "Délai d'inactivité (s)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "S'il s'arrête tout seul ou ne démarre pas (moteur arrêté, port occupé), réessayer après 3 s, puis de moins en moins souvent, jusqu'à une fois par minute",
  "If set, only a certificate with this fingerprint is accepted": "Si renseignée, seul un certificat avec cette empreinte est accepté",
@@ -487,6 +508,10 @@
  "Open folder": "Ouvrir le dossier",
  "Open the release page": "Ouvrir la page de la version",
  "Open window": "Ouvrir la fenêtre",
+ "OpenVPN server: add at least one device": "Serveur OpenVPN : ajoutez au moins un appareil",
+ "OpenVPN server: its keys are missing. Open the card's editor and save it": "Serveur OpenVPN : ses clés sont absentes. Ouvrez l'éditeur de la carte et enregistrez",
+ "OpenVPN server: the certificate of '{name}' cannot be read. Remove the device and add it again": "Serveur OpenVPN : le certificat de « {name} » est illisible. Supprimez l'appareil et ajoutez-le de nouveau",
+ "OpenVPN server: the tunnel network must be like 10.77.0.1/24 (/16 to /29)": "Serveur OpenVPN : le réseau du tunnel doit être de la forme 10.77.0.1/24 (/16 à /29)",
  "Orange": "Orange",
  "Outbound": "Sortie",
  "Outbound OK · {site} replied {value} · connect {ms} · total {ms2}": {
@@ -584,7 +609,9 @@
  "Redo": "Rétablir",
  "Redone": "Rétabli",
  "Refresh the list": "Actualiser la liste",
+ "Refuse": "Refuser",
  "Refuse connections to loopback and private IPs": "Refuser les connexions vers le loopback et les IP privées",
+ "Refuse: sites open over IPv4, and no IPv6 leaves the device outside the VPN. Allow: sites are reached over IPv6 too. Allow it only when the exit has IPv6 (Direct: this PC's internet), or sites may not open": "Refuser : les sites s'ouvrent en IPv4 et aucun IPv6 ne quitte l'appareil hors du VPN. Autoriser : les sites sont aussi joints en IPv6. À n'autoriser que si la sortie a l'IPv6 (Direct : l'Internet de ce PC), sinon des sites peuvent ne pas s'ouvrir",
  "Refuses connections to loopback, private and link-local addresses": "Refuse les connexions vers les adresses loopback, privées et link-local",
  "Refuses every connection (use it as a router target)": "Refuse toutes les connexions (à utiliser comme cible de routeur)",
  "Releases": "Versions",
@@ -632,6 +659,7 @@
  "Same as the block": "Comme le bloc",
  "Save": "Enregistrer",
  "Save .conf": "Enregistrer .conf",
+ "Save .ovpn": "Enregistrer .ovpn",
  "Save failed": "Échec de l'enregistrement",
  "Save to file": "Enregistrer dans un fichier",
  "Saved": "Enregistré",
@@ -790,6 +818,7 @@
  "Tunnel network · address for devices": "Réseau du tunnel · adresse pour les appareils",
  "Turn off for servers with self-signed certificates (pinning the fingerprint is recommended)": "À désactiver pour les serveurs à certificat auto-signé (épingler l'empreinte est recommandé)",
  "Type": "Type",
+ "UDP is faster. TCP gets through networks that block UDP. Devices need a new .ovpn file after a change here, of the port or of the address": "UDP est plus rapide. TCP passe par les réseaux qui bloquent UDP. Après un changement ici, du port ou de l'adresse, les appareils ont besoin d'un nouveau fichier .ovpn",
  "UI font": "Police de l'interface",
  "UK": "Royaume-Uni",
  "USA": "États-Unis",
@@ -898,6 +927,8 @@
   "easy": "entrée",
   "prof": "inbound"
  },
+ "its input '{lane}' leads to no output": "l'entrée '{lane}' ne mène à aucune sortie",
+ "its output '{output}' is not connected": "sortie '{output}' non connectée",
  "max {fmt_rate}": "max {fmt_rate}",
  "members": "membres",
  "mixed (recommended)": "mixed (recommandé)",
@@ -909,6 +940,7 @@
  "not a rule-set file": "ce n'est pas un fichier rule-set",
  "not connected": "non connecté",
  "not used": "non utilisé",
+ "nothing is connected after it": "rien n'est connecté après",
  "off": "éteint",
  "on": "allumé",
  "out": "sortie",
@@ -926,6 +958,7 @@
  "sing-box did not start in time": "sing-box n'a pas démarré à temps",
  "sing-box exited (code {code})": "sing-box s'est arrêté (code {code})",
  "sing-box was not found": "sing-box introuvable",
+ "stops at '{name}'": "s'arrête à '{name}'",
  "succeeded": "réussie",
  "the chosen network interface does not exist (renamed or removed?)": "l'interface réseau choisie n'existe pas (renommée ou supprimée ?)",
  "the chosen network interface may be disconnected": "l'interface réseau choisie est peut-être déconnectée",

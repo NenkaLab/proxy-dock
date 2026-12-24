@@ -73,7 +73,7 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
 - **설정 파일**: `%APPDATA%\ProxyDock`(Windows), `~/Library/Application Support/ProxyDock`(macOS),
   `~/.config/ProxyDock`(Linux). 환경 변수 `PROXYDOCK_HOME`으로 다른 폴더를 쓰면 포터블로 쓰거나 따로 하나 더 띄울 수
   있습니다. 2.x(Python 앱)의 설정을 그대로 읽습니다.
-- **비밀값 암호화**: 비밀번호·키·구독 주소는 암호화해 저장합니다. Windows는 DPAPI, macOS는 로그인 키체인의 키,
+- **비밀값 암호화**: 비밀번호·키·구독 주소와 웹 대시보드·기기용 구독의 비밀 경로는 설정과 프로필에 암호화해 저장합니다. Windows는 DPAPI, macOS는 로그인 키체인의 키,
   Linux는 Secret Service(GNOME 키링·KWallet, `secret-tool`)의 키를 씁니다. 키를 둘 곳이 없는 Linux(키링 없는 세션)와
   `PROXYDOCK_HOME`에서는 설정 폴더의 `secret.key`(사용자만 읽기)를 씁니다. 이때는 `config.json`만 복사해서는 비밀번호가
   새지 않는 정도입니다.
@@ -96,6 +96,7 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
 | TUIC 서버 | v5, TLS |
 | AnyTLS 서버 | TLS. 비밀번호 자동 생성 |
 | WireGuard 서버 | 서버 키 생성, 기기 추가(키·주소 자동), 기기별 `.conf` 저장·복사·QR 코드 |
+| OpenVPN 서버 | UDP 또는 TCP, 기본 포트 1194. 기기마다 인증서를 만들고 `.ovpn`을 저장·복사(공식 OpenVPN 앱). 삭제한 기기는 옛 파일로도 접속 불가. 핸드셰이크는 tls-crypt로 감싸고 데이터는 AES-GCM / ChaCha20-Poly1305. 기기의 DNS는 카드가 답함(PC의 DNS 또는 DNS 블록, 차단 출구의 이름 차단 포함). 기기의 IPv6: 거부(기본, 터널로 받아 막으므로 새지 않음) / 허용(출구에 IPv6가 있을 때). 새 카드는 내부망 차단·사이트 이름 알아내기가 켜져 있음. 관리자 권한 불필요 |
 | 포트 포워딩 | TCP / UDP / 둘 다, 지정한 주소:포트로 전달 (프록시 설정이 없는 SSH·원격 데스크톱 등) |
 | DNS 서버 | 다른 기기(또는 이 PC)용 DNS 서버(UDP·TCP, 기본 포트 53). 이어 둔 DNS 블록의 서버·규칙·레코드로 답하고, 없으면 PC의 DNS로 답함. 차단한 조회도 로그·카운트에 남음 |
 | TUN | 모든 앱의 트래픽. 스택 mixed / system / gvisor, strict route, Fake-IP DNS, 프로그램 규칙. 관리자 권한(필요할 때만 UAC / pkexec / macOS 암호) **(실환경 미시험)** |
@@ -469,8 +470,8 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 
 ## 15. 휴대폰·다른 PC와 함께 쓰기
 
-- **이 PC를 프록시·VPN 서버로**: Shadowsocks, Hysteria2, VLESS(REALITY), VMess, Trojan, TUIC, AnyTLS, WireGuard 서버
-  받는 쪽을 만들고 공유 링크·QR 코드·WireGuard `.conf`로 휴대폰 앱에 넣습니다(2·11장).
+- **이 PC를 프록시·VPN 서버로**: Shadowsocks, Hysteria2, VLESS(REALITY), VMess, Trojan, TUIC, AnyTLS, WireGuard, OpenVPN
+  서버 받는 쪽을 만들고 공유 링크·QR 코드·WireGuard `.conf`·OpenVPN `.ovpn`으로 휴대폰 앱에 넣습니다(2·11장).
 - **한 주소로 전부**: 다른 기기용 구독을 켜면 휴대폰 앱에 구독 주소 하나만 넣어 실행 중인 서버 카드를 모두 받습니다(12장).
 - **LAN 기기에 프록시 열기**: 받는 쪽 주소를 `0.0.0.0`으로 하고 반드시 인증을 켭니다. 인터넷에서 들어오게 하려면 공유기에서
   포트를 이 PC로 전달합니다(WireGuard·Hysteria2는 UDP). 인증 실패 차단과 IP당 제한이 걸립니다(6장).
@@ -632,6 +633,9 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **블록 편집기**: 받는 쪽·내보내는 쪽·Router·IF·그룹·DNS·패스스루 편집, 로컬 설정(카드별 덮어쓰기), 키·UUID·비밀번호
   생성, WireGuard 기기 관리, 공유 링크 붙여넣기, 파일 찾아보기, 연결 확인, SNI 서버에서 감지, 스케줄, 월 한도, 경고 표시
   (예: 회선 직결의 실제 IP, sing-box 엔진이 필요한 항목). Ctrl+S로 저장합니다.
+- **비밀 칸의 보기/숨기기**: 비밀번호·암호 키·개인 키를 입력하는 칸(편집기, 앱 잠금, 설정, 단계별 만들기) 끝에 눈 버튼이
+  있습니다. 처음에는 점으로 가려져 있고, 칸이 화면에서 사라지면(닫기, 다른 화면, 앱 잠금) 다시 가려집니다. 보이는 동안에도
+  복사와 잘라내기는 되지 않습니다.
 - **Router 편집기**: 간편(조건마다 한 줄, 프로그램 선택기, 템플릿) / 고급(전체 항목).
 
 ## 24. 통계·연결·네트워크 테스트·로그 페이지
@@ -796,7 +800,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **첫 실행 안내·단계별 만들기**: hello의 `welcome`(설정 `welcome_done`이 false이고 inbounds·outbounds·routers가 비었을 때).
   `core/src/wizard.rs`가 블록을 만들고 검사, 컨트롤러 명령 `wizard_info`·`wizard_make`, 이벤트 `wizard`(refused / made / failed /
   checked).
-- **프로필**: `core/src/profiles.rs`(`profiles/<slug>-<hash>.json` = {name, graph}), 설정 `profile`(지금 이름). 명령
+- **프로필**: `core/src/profiles.rs`(`profiles/<slug>-<hash>.json` = {name, graph}, 비밀값은 `config.json`처럼 암호화), 설정 `profile`(지금 이름). 명령
   profile_save/load/delete, 전환 때 떠나는 보드를 자기 프로필에 먼저 저장, autostart 카드 시작.
 - **루틴**: 설정 `routines`(JSON 목록, `core/src/routines.rs`): 루틴마다 id·이름·켜짐·`fallback`(그 밖의 모든 네트워크)·
   `when`(그룹: `all` AND/OR + 조건 목록, 조건은 `not` 가능, 종류 wired / wifi(이름, 비면 아무 Wi-Fi) / network / range /

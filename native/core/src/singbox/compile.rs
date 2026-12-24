@@ -320,6 +320,42 @@ pub fn wg_peers(ib: &Value) -> Vec<Value> {
     }
 }
 
+/// An OpenVPN server card, as a sing-box endpoint (its own network stack: no administrator rights)
+fn openvpn_server(ib: &Value) -> R<Value> {
+    use crate::ovpn;
+    let missing = |k: &str| BuildError::Missing(k.into());
+    let pki = ovpn::pki(ib).ok_or_else(|| missing("ovpn_pki"))?;
+    let address = ovpn::address(ib).ok_or_else(|| missing("ovpn_address"))?;
+    let lines = |k: &str| json!(st(&pki[k]).lines().collect::<Vec<_>>());
+    // only the devices in the list: an empty list would let in every certificate the authority ever signed
+    let known: Vec<String> = ovpn::devices(ib).iter().filter_map(|d| ovpn::fingerprint(st(&d["cert"]))).collect();
+    if known.is_empty() {
+        return Err(missing("ovpn_peers"));
+    }
+    // (the card answers their lookups, see `route`: its own address in the tunnel is the one they ask)
+    let dns = address.split('/').next();
+    Ok(obj(vec![
+        ("type", json!("openvpn-server")),
+        ("tag", json!(IN_TAG)),
+        ("listen", json!(listen(st(get(ib, "host")?)))),
+        ("listen_port", get(ib, "port")?.clone()),
+        ("network", json!(ovpn::network(ib))),
+        ("address", json!([address, ovpn::V6_NETWORK])),
+        (
+            "tls",
+            json!({"certificate": lines("cert"), "key": lines("key"), "client_certificate": lines("ca"),
+                "peer_fingerprint": known, "control_wrap": {"type": "tls_crypt", "key": lines("tls_crypt")}}),
+        ),
+        (
+            "push",
+            json!({"redirect_gateway": true, "redirect_gateway_flags": ["def1", "ipv6"], "dns": [dns],
+                "ping_interval": "25s", "ping_restart": "120s"}),
+        ),
+        ("ping_interval", json!("25s")),
+        ("ping_restart", json!("240s")),
+    ]))
+}
+
 /// The card's inbound. cert: (certificate path, key path) for https / hysteria2.
 pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
     let t = st(get(ib, "type")?);
@@ -346,6 +382,9 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
             ("peers", Value::Array(peers)),
         ]));
     }
+    if t == "openvpn" {
+        return openvpn_server(ib);
+    }
     if t == "tun" {
         return Ok(obj(vec![
             ("type", json!("tun")),
@@ -365,7 +404,17 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
             ("listen_port", get(ib, "port")?.clone()),
         ])
     };
-    let users = || -> R<Value> { Ok(json!([{"username": get(ib, "username")?, "password": get(ib, "password")?}])) };
+    // A server's sign-in, never an empty one: sing-box would run the server and let in whoever sends an empty one too.
+    // It is empty when the saved one could not be decrypted, on another PC.
+    let not_empty = |v: String, why: &str| -> R<Value> {
+        if v.is_empty() { Err(BuildError::Unsupported(tr(why))) } else { Ok(json!(v)) }
+    };
+    let filled = |k: &str, why: &str| -> R<Value> { not_empty(st(get(ib, k)?).to_string(), why) };
+    let users = || -> R<Value> {
+        let password =
+            filled("password", "Enter a username and password to enable authentication (255 bytes max each)")?;
+        Ok(json!([{"username": get(ib, "username")?, "password": password}]))
+    };
     match t {
         // a DNS server: every query that comes is answered by the DNS section (route: hijack-dns)
         "dns" => Ok(obj(base("direct")?)),
@@ -408,7 +457,8 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
         }
         "hysteria2" => {
             let mut d = base("hysteria2")?;
-            d.push(("users", json!([{"password": get(ib, "hy2_password")?}])));
+            let password = filled("hy2_password", "The Hysteria2 password must be at least 8 characters")?;
+            d.push(("users", json!([{"password": password}])));
             d.push(("tls", cert_tls()?));
             if let Some(p) = opt(ib, "hy2_obfs_password") {
                 d.push(("obfs", json!({"type": "salamander", "password": p})));
@@ -423,8 +473,10 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
         }
         "vless" | "vmess" | "trojan" | "tuic" | "anytls" => {
             let mut d = base(t)?;
-            let uuid = || -> R<Value> { Ok(json!(strip(st(get(ib, "srv_uuid")?)))) };
-            let password = || -> R<Value> { Ok(get(ib, "srv_password")?.clone()) };
+            let uuid = || -> R<Value> {
+                not_empty(strip(st(get(ib, "srv_uuid")?)), "Server: the user UUID is not valid (click 'Generate')")
+            };
+            let password = || filled("srv_password", "Server: enter a password (or click 'Generate')");
             let sec = ib.get("srv_security").and_then(Value::as_str).unwrap_or("tls");
             let user = match t {
                 "vless" => {
@@ -1175,6 +1227,11 @@ pub fn dns_reasons(proxy: &Value, cfg: &Value) -> Vec<Option<Reason>> {
     dns_full(proxy, cfg).2
 }
 
+/// whether a card answers the lookups of the apps or devices behind it (they reach it as plain port 53 traffic)
+fn answers_dns(ib: &Value) -> bool {
+    matches!(ib["type"].as_str(), Some("tun" | "openvpn"))
+}
+
 /// (dns section, the server for real lookups, what each DNS rule blocks)
 fn dns_full(proxy: &Value, cfg: &Value) -> (Option<Value>, Option<String>, Vec<Option<Reason>>) {
     if proxy["dns"].is_object() {
@@ -1186,7 +1243,7 @@ fn dns_full(proxy: &Value, cfg: &Value) -> (Option<Value>, Option<String>, Vec<O
     let tun = ib["type"] == json!("tun");
     let fakeip = tun && ib.get("tun_fakeip").is_some_and(truthy);
     // (a DNS server card answers with the PC's DNS when nothing else is set)
-    if spec.is_empty() && !tun && ib["type"] != json!("dns") {
+    if spec.is_empty() && !answers_dns(ib) && ib["type"] != json!("dns") {
         return (None, None, vec![]);
     }
     let mut servers = vec![json!({"type": "local", "tag": LOCAL_DNS})];
@@ -1212,7 +1269,7 @@ fn dns_full(proxy: &Value, cfg: &Value) -> (Option<Value>, Option<String>, Vec<O
     }
     let mut conf = json!({"servers": servers, "final": real});
     // a Block exit that answers lookups: first (before Fake-IP and the race), as dns_reasons counts them
-    let blocks = if tun { dns_blocks(proxy) } else { vec![] };
+    let blocks = if answers_dns(ib) { dns_blocks(proxy) } else { vec![] };
     let reasons: Vec<Option<Reason>> = blocks.iter().map(|(_, r)| Some(r.clone())).collect();
     let mut rules: Vec<Value> = blocks.into_iter().map(|(x, _)| x).collect();
     if fakeip {
@@ -1380,7 +1437,7 @@ fn block_dns(proxy: &Value) -> (Value, String, Vec<Option<Reason>>) {
     let mut servers = vec![json!({"type": "local", "tag": LOCAL_DNS})];
     servers.extend(usable.iter().map(|(_, v)| v.clone()));
     let mut rules: Vec<(Value, Option<Reason>)> = record_rules(d).into_iter().map(|x| (x, None)).collect();
-    if tun {
+    if answers_dns(ib) {
         rules.extend(dns_blocks(proxy).into_iter().map(|(x, r)| (x, Some(r))));
     }
     for r in d["rules"].as_array().into_iter().flatten() {
@@ -1669,6 +1726,16 @@ pub fn route(
         rules.push(rule);
         reasons.push(reason);
     };
+    if ib["type"] == json!("openvpn") {
+        // the devices' DNS (any server they ask): answered here, so names work whatever DNS this PC may reach
+        add(json!({"port": 53, "action": "hijack-dns"}), None);
+        if !crate::ovpn::ipv6(ib) {
+            // IPv6 comes into the tunnel only so that it does not leave the device beside the VPN. Refused at once
+            // (before the sniffing accepts it), and names are answered with IPv4 addresses (see `build`): the way out
+            // may have no IPv6, and a device whose connection was accepted does not try IPv4 instead
+            add(json!({"ip_version": 6, "action": "reject"}), None);
+        }
+    }
     if tun || ib.get("sniff").is_some_and(truthy) {
         // apps connect by IP: sniff for the domain so domain rules work
         add(json!({"action": "sniff"}), None);
@@ -1928,15 +1995,15 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
     }
     let mut endpoints: Vec<Value> = obs.iter().filter(|o| o["type"] == json!("wireguard")).cloned().collect();
     let ib_conf = inbound(&proxy["inbound"], env.cert)?;
-    let ib_is_wg = ib_conf["type"] == json!("wireguard");
-    if ib_is_wg {
+    let ib_is_endpoint = matches!(ib_conf["type"].as_str(), Some("wireguard" | "openvpn-server"));
+    if ib_is_endpoint {
         endpoints.insert(0, ib_conf.clone());
     }
     let mut plain: Vec<Value> = obs.into_iter().filter(|o| o["type"] != json!("wireguard")).collect();
     if plain.is_empty() {
         plain.push(json!({"type": "direct", "tag": "direct"}));
     }
-    let mut inbounds = if ib_is_wg { vec![] } else { vec![ib_conf] };
+    let mut inbounds = if ib_is_endpoint { vec![] } else { vec![ib_conf] };
     if let Some(ia) = ip_auto {
         let users: Vec<Value> = auto_exits.iter().map(|e| json!({"username": e.user, "password": ia.secret})).collect();
         inbounds.push(json!({"type": "socks", "tag": PROBE_TAG, "listen": "127.0.0.1", "listen_port": ia.probe_port,
@@ -1958,7 +2025,10 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
     if !endpoints.is_empty() {
         conf["endpoints"] = Value::Array(endpoints);
     }
-    if let Some(d) = dns_conf {
+    if let Some(mut d) = dns_conf {
+        if proxy["inbound"]["type"] == json!("openvpn") && !crate::ovpn::ipv6(&proxy["inbound"]) {
+            d["strategy"] = json!("ipv4_only"); // (`route` refuses its devices' IPv6)
+        }
         conf["dns"] = d;
     }
     Ok((conf, reasons))
@@ -2011,6 +2081,30 @@ mod shadowtls_and_hysteria1_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_without_its_secret_does_not_start() {
+        for (t, field) in [
+            ("vless", "srv_uuid"),
+            ("vmess", "srv_uuid"),
+            ("tuic", "srv_uuid"),
+            ("tuic", "srv_password"),
+            ("trojan", "srv_password"),
+            ("anytls", "srv_password"),
+            ("hysteria2", "hy2_password"),
+            ("socks5", "password"),
+            ("http", "password"),
+            ("https", "password"),
+            ("mixed", "password"),
+        ] {
+            let mut ib = json!({"type": t, "host": "0.0.0.0", "port": 8443, "srv_security": "tls",
+                "srv_uuid": "0b5b8d9e-1234-4567-89ab-0123456789ab", "srv_password": "pw",
+                "hy2_password": "hy2 password", "auth_enabled": true, "username": "u", "password": "pw"});
+            assert!(inbound(&ib, Some(("c", "k"))).is_ok(), "{t}");
+            ib[field] = json!("");
+            assert!(matches!(inbound(&ib, Some(("c", "k"))), Err(BuildError::Unsupported(_))), "{t} without {field}");
+        }
+    }
 
     #[test]
     fn programs_match_case_blind() {
@@ -2211,6 +2305,53 @@ mod tests {
         // not a TUN card: no lookups to answer
         let p = json!({"inbound": {"type": "socks5"}, "routes": [], "outbound": block("nxdomain")});
         assert!(dns_reasons(&p, &json!({})).is_empty());
+    }
+
+    #[test]
+    fn openvpn_server_card() {
+        use crate::{graph, ovpn};
+        let mut g = graph::empty();
+        let id = crate::edit::add_inbound(&mut g, "openvpn", 0.0, 0.0);
+        let exit = crate::edit::add_outbound(&mut g, "direct", None, None, 0.0, 0.0);
+        crate::edit::set_target(&mut g, &id, Some(&exit)).unwrap();
+        let ib = &mut g["inbounds"][0]["inbound"];
+        assert_eq!((&ib["host"], &ib["port"], &ib["sniff"]), (&json!("0.0.0.0"), &json!(1194), &json!(true)));
+        ib["ovpn_pki"] = json!(ovpn::new_pki().unwrap());
+        let env = BuildEnv {
+            bans_path: "bans.json",
+            api_port: 1,
+            api_secret: "s",
+            cert: None,
+            rulesets: &[],
+            exclude_paths: &[],
+            app_switch: None,
+            bypass: &[],
+            ip_auto: None,
+        };
+        let cfg = |g: &crate::graph::Obj| {
+            let p = Value::Object(graph::compile(g).remove(0));
+            let cfg = crate::config::resolve(&p, &crate::config::global_defaults());
+            build(&p, &Value::Object(cfg), &env)
+        };
+        assert!(cfg(&g).is_err(), "no devices: never a server that takes every certificate");
+        let d = ovpn::new_device(&g["inbounds"][0]["inbound"], "phone").unwrap();
+        g["inbounds"][0]["inbound"]["ovpn_peers"] = json!(json!([d]).to_string());
+        let (c, reasons) = cfg(&g).unwrap();
+        let e = &c["endpoints"][0];
+        assert_eq!((&e["type"], c["inbounds"].as_array().unwrap().len()), (&json!("openvpn-server"), 0));
+        assert_eq!(e["tls"]["peer_fingerprint"], json!([ovpn::fingerprint(st(&d["cert"])).unwrap()]));
+        assert_eq!(e["push"]["dns"], json!(["10.77.0.1"]));
+        // names answered here with IPv4, IPv6 refused, both before the sniffing; a new card keeps devices off the LAN
+        let rules = c["route"]["rules"].as_array().unwrap();
+        assert_eq!(rules[0], json!({"port": 53, "action": "hijack-dns"}));
+        assert_eq!(rules[1], json!({"ip_version": 6, "action": "reject"}));
+        assert_eq!(rules[2], json!({"action": "sniff"}));
+        assert_eq!(c["dns"]["strategy"], json!("ipv4_only"));
+        assert!(reasons.iter().flatten().any(|r| matches!(r, Reason::Private)));
+        g["inbounds"][0]["inbound"]["ovpn_ipv6"] = json!("allow");
+        let (c, _) = cfg(&g).unwrap();
+        assert_eq!(c["route"]["rules"][1], json!({"action": "sniff"}), "IPv6 goes on to the card's rules");
+        assert_ne!(c["dns"]["strategy"], json!("ipv4_only"));
     }
 
     #[test]

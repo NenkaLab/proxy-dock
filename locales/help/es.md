@@ -33,7 +33,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 
 ## Usarlo en móviles y otros PC
 
-- En entradas de servidor Shadowsocks, Hysteria2 y WireGuard, clic derecho → copia el enlace y ponlo en la aplicación del móvil o del otro PC. Con WireGuard guardas o copias un `.conf` por dispositivo.
+- En entradas de servidor Shadowsocks, Hysteria2 y WireGuard, clic derecho → copia el enlace y ponlo en la aplicación del móvil o del otro PC. Con WireGuard guardas o copias un `.conf` por dispositivo. En un servidor OpenVPN guardas en el editor un `.ovpn` por dispositivo y lo abres en la aplicación OpenVPN. Una tarjeta OpenVPN nueva da a los dispositivos acceso a internet, pero no a tu red local: para permitirlo, desactiva **Bloquear destinos de red privada** en los ajustes locales de la tarjeta.
 - Con la dirección `0.0.0.0` otros PC pueden conectarse. Activa siempre la autenticación de usuario y revisa el cortafuegos. Un proxy abierto sin autenticación genera un aviso en el registro.
 - Para acceder desde internet, redirige el puerto (UDP en WireGuard y Hysteria2) en tu router hacia este PC.
 
@@ -110,6 +110,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 | Servidor Shadowsocks | Cifrados 2022 (blake3) y AEAD, generador de contraseña, enlace para compartir |
 | Servidor Hysteria2 | Contraseña, ofuscación Salamander, límite de velocidad por cliente. Abierto a la red, usa además el núcleo oficial de Hysteria2 y el servidor de autenticación de ProxyDock (bloqueo, límites por IP) |
 | Servidor WireGuard | Clave del servidor, añadir dispositivos (clave y dirección automáticas), guardar o copiar un `.conf` por dispositivo. Define la red del túnel y la dirección a la que se conectan los dispositivos |
+| Servidor OpenVPN | UDP o TCP. Añadir dispositivos (cada uno con su certificado), guardar o copiar un `.ovpn` por dispositivo para la aplicación OpenVPN; un dispositivo quitado ya no puede conectarse. Define la red del túnel y la dirección a la que se conectan los dispositivos. Responde él mismo al DNS de los dispositivos (con el DNS del PC o el bloque DNS enlazado). El IPv6 de los dispositivos se rechaza y no se filtra; elige **Permitir** si la salida tiene IPv6 |
 | Reenvío de puerto | TCP / UDP / ambos, a una dirección:puerto que elijas |
 | Servidor DNS | Un servidor DNS para otros dispositivos o este PC (UDP y TCP, puerto 53 por defecto). Responde con los servidores, reglas y registros del bloque DNS enlazado y, si no, con el DNS del PC |
 | TUN | Tráfico de todas las aplicaciones. Pila mixed / system / gvisor, strict route, DNS Fake-IP, reglas por programa |
@@ -248,6 +249,7 @@ Las pestañas de arriba eligen la **prueba de conexión** o la **prueba de veloc
 - La **prueba de conexión** prueba 56 sitios predeterminados (32 países y regiones) y tus propios sitios (hasta 30), seis a la vez. Es la forma más rápida de ver que una tarjeta o una salida realmente sale.
   - Las filas van en orden de cascada por defecto. Cada barra se divide en proxy (la conexión al proxy de este PC), conexión (por la salida hasta el sitio), TLS, espera (de la petición al primer byte) y respuesta; pasa el ratón por una barra para ver el tiempo de cada paso.
   - La **latencia** es una conexión nueva hasta su primer byte, el **ping** es una petición en una conexión ya abierta hasta su respuesta (la mediana de los pings de cada sitio) y el **jitter** es cuánto varían los pings. El ping ICMP no atraviesa un proxy, así que una pequeña petición HTTPS lo sustituye.
+  - De una tarjeta TUN, WireGuard u OpenVPN se prueba el camino hacia fuera (reglas, salida, DNS), no el túnel en sí. Un reenvío de puerto o una tarjeta de servidor DNS no se puede probar.
 - La **prueba de velocidad** mide ping, latencia, bajada y subida a través de una tarjeta en ejecución o una salida.
   - Elige un servidor (automático = el más cercano, o uno por región y país) o añade el tuyo con **Añadir servidor** (`{bytes}` en la dirección de bajada se sustituye por el tamaño).
   - Elige la cantidad en cada sentido (de 1 KB a 1 GB, 20 MB por defecto) y las conexiones simultáneas. Una cantidad pequeña muestra más la latencia que la velocidad; por encima de 100 MB cada conexión la envía en partes de unos 100 MB.

@@ -18,7 +18,7 @@ use crate::{
     panel::{link::Sender, state::rate},
     theme::{ColorRoles, Theme, space, typescale},
     ui::{
-        self, Button, ButtonSize, ButtonStyle, Card, CardStyle, Icon, ListItem, StyledExt,
+        self, Button, ButtonSize, ButtonStyle, Card, CardStyle, Icon, ListItem, RowAction, StyledExt,
         chart::{Axes, chart, cross, down_up, legend},
         list,
     },
@@ -334,12 +334,12 @@ impl HomePage {
     }
 
     /// What is done with all proxies: stopping those that run (there is nothing to press while none does), a new one.
-    fn proxy_buttons(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+    fn proxy_buttons(&self, cx: &mut Context<Self>) -> Vec<RowAction> {
         if self.home.cards.is_empty() {
-            return None;
+            return Vec::new();
         }
         let new = self.new_proxy(ButtonStyle::Text, cx);
-        Some(div().flex().gap(px(8.)).children(self.stop_all(cx)).child(new).into_any_element())
+        self.stop_all(cx).into_iter().chain([new]).map(RowAction::from).collect()
     }
 
     fn stop_all(&self, cx: &mut Context<Self>) -> Option<Button> {

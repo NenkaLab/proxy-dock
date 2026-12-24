@@ -758,7 +758,7 @@ pub fn check_inbound(p: &Value, running: bool) -> (bool, String) {
     if running {
         return (true, tr("Running on {host_port}").replace("{host_port}", &crate::net::host_port(host, port)));
     }
-    let (ok, msg) = check_port(host, port.clamp(0, 65535) as u16, matches!(it, "hysteria2" | "tuic"));
+    let (ok, msg) = check_port(host, port.clamp(0, 65535) as u16, crate::checks::udp_only(ib));
     if !ok {
         return (false, tr("Port {port}: {msg}").replace("{port}", &port.to_string()).replace("{msg}", &msg));
     }
@@ -985,13 +985,34 @@ pub fn test_sites(glob: &Map<String, Value>) -> Vec<(String, String, String, boo
     out
 }
 
-/// The temporary SOCKS5 card on 127.0.0.1:`port` that leads to the card under test (Python `bridge_for`)
-pub fn bridge_for(proxy: &Value, port: u16) -> Value {
+/// The temporary SOCKS5 card on 127.0.0.1:`port` that leads to the card under test (Python `bridge_for`), or why
+/// that card cannot be tested
+pub fn bridge_for(proxy: &Value, port: u16) -> Result<Value, String> {
     bridge_as(proxy, port, BRIDGE_ID)
 }
 
 /// the same with another id (the speed test's, which may run while the connection test does)
-pub fn bridge_as(proxy: &Value, port: u16, id: &str) -> Value {
+pub fn bridge_as(proxy: &Value, port: u16, id: &str) -> Result<Value, String> {
+    match proxy["inbound"]["type"].as_str().unwrap_or("") {
+        "forward" => {
+            return Err(tr("A port forward only reaches its one address, so sites cannot be tested through it"));
+        }
+        "dns" => return Err(tr("A DNS server card only answers lookups, so sites cannot be tested through it")),
+        // no proxy to connect to: a card with the same way out (its rules, exit, DNS and local settings) stands in
+        "tun" | "wireguard" | "openvpn" => {
+            let mut p = proxy.clone();
+            let ib = json!({"type": "socks5", "host": "127.0.0.1", "port": port});
+            p["inbound"] = Value::Object(crate::config::validate_inbound(&ib));
+            p["id"] = json!(id);
+            p["name"] = json!(tr("Network test"));
+            p["overrides"]["log_connections"] = json!(false);
+            p["overrides"]["log_close"] = json!(false);
+            // (the switches as they stand now are in "routes" and "outbound" already)
+            p.as_object_mut().unwrap().remove("live");
+            return Ok(p);
+        }
+        _ => {}
+    }
     let ob = crate::graph::chain_outbound(&proxy["inbound"]);
     let mut p = crate::config::validate_proxy(&json!({
         "id": id, "name": tr("Network test"),
@@ -1004,7 +1025,7 @@ pub fn bridge_as(proxy: &Value, port: u16, id: &str) -> Value {
         ov.insert("log_connections".into(), json!(false));
         ov.insert("log_close".into(), json!(false));
     }
-    Value::Object(p)
+    Ok(Value::Object(p))
 }
 
 /// A free loopback port (for a temporary card)

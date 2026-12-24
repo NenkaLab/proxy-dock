@@ -1918,7 +1918,13 @@ impl Controller {
                 self.send_to(n, &json!({"ev": "warn", "message": tr("Start the card first")}));
                 return;
             }
-            (probe::bridge_as(&proxy, port, SPEED_ID), name_of(&proxy), None)
+            match probe::bridge_as(&proxy, port, SPEED_ID) {
+                Ok(bridge) => (bridge, name_of(&proxy), None),
+                Err(why) => {
+                    self.send_to(n, &json!({"ev": "warn", "message": why}));
+                    return;
+                }
+            }
         } else {
             return;
         };
@@ -2852,6 +2858,48 @@ impl Controller {
         self.broadcast(&msg);
     }
 
+    /// Secrets of the board that could not be decrypted (another user's or PC's) are empty now: said in the log
+    fn warn_undecryptable(&mut self, notes: &config::LoadNotes) {
+        for (id, failed) in &notes.undecryptable {
+            // (the card's name when there is one, else its id)
+            let name = self.proxy(id).map(name_of).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
+            let msg = tr("Could not decrypt the saved {field} of '{name}': enter it again")
+                .replace("{field}", &failed.field)
+                .replace("{name}", &name);
+            self.app_log(Level::Warn, &msg);
+        }
+    }
+
+    /// The dashboard or the subscription is on but its secret path is gone (it could not be decrypted: the settings
+    /// of another PC). Nothing is served without one, so a new one is made. Returns whether one was.
+    fn renew_lost_addresses(&mut self) -> bool {
+        let mut renewed = false;
+        for (on, key, bytes, text) in [
+            ("web_ui", "web_ui_secret", 16, "Web dashboard: a new address was made; the old one no longer works"),
+            (
+                "sub_serve",
+                "sub_serve_secret",
+                12,
+                "Subscription for other devices: a new address was made; the old one no longer works",
+            ),
+        ] {
+            if self.glob[on] == json!(true) && self.glob[key].as_str().unwrap_or("").is_empty() {
+                self.glob.insert(key.into(), json!(proxydock_core::util::random_hex(bytes)));
+                self.app_log(Level::Setting, &tr(text));
+                renewed = true;
+            }
+        }
+        renewed
+    }
+
+    /// an address for the log, which may be a plain file: without its secret path
+    fn address_for_log(&self, url: &str, key: &str) -> String {
+        match self.glob[key].as_str() {
+            Some(secret) if !secret.is_empty() => url.replace(secret, "…"),
+            _ => url.to_string(),
+        }
+    }
+
     /// settings file -> global settings and the compiled cards; then the autostart cards start
     fn load(&mut self) {
         if !self.lock_start() {
@@ -2867,19 +2915,20 @@ impl Controller {
                 );
                 self.graph = graph::validate(&Value::Object(l.graph));
                 self.can_save = true;
-                for (id, failed) in &l.notes.undecryptable {
-                    // (the card's name when there is one, else its id)
-                    let name = self.proxy(id).map(name_of).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
-                    let msg = tr("Could not decrypt the saved {field} of '{name}': enter it again")
-                        .replace("{field}", &failed.field)
-                        .replace("{name}", &name);
-                    self.app_log(Level::Warn, &msg);
-                }
+                self.warn_undecryptable(&l.notes);
                 let to_file = self.glob["log_to_file"] == json!(true);
                 self.apply_file_logging(to_file);
-                if l.notes.needs_save {
+                if self.renew_lost_addresses() || l.notes.needs_save {
                     // plain-text passwords of an older version: saved sealed right away (as the Python app does)
                     self.save();
+                }
+                // (the same for the profiles)
+                let failed = proxydock_core::profiles::seal_plain(&proxydock_core::profiles::dir_of(&self.config_path));
+                if failed > 0 {
+                    self.app_log(
+                        Level::Warn,
+                        &tr("{n} profiles or key files could not be encrypted").replace("{n}", &failed.to_string()),
+                    );
                 }
             }
             Err(config::LoadError::Missing) => {
@@ -3396,6 +3445,7 @@ impl Controller {
             pc.extend(live);
         }
         let old = std::mem::replace(&mut self.glob, config::validate_global(&Value::Object(l.global)));
+        self.renew_lost_addresses();
         *self.shared_glob.locked() = self.glob.clone();
         self.graph = g;
         // (the backup's current profile comes with it)
@@ -3573,7 +3623,7 @@ impl Controller {
             self.notice(client, true, &title, &tr("This proxy is running on this port."));
             return;
         }
-        let (ok, msg) = proxydock_core::probe::check_port(&host, port, ib["type"] == json!("hysteria2"));
+        let (ok, msg) = proxydock_core::probe::check_port(&host, port, proxydock_core::checks::udp_only(ib));
         let title =
             tr("Port {port} ").replace("{port}", &port.to_string()) + &tr(if ok { "available" } else { "unavailable" });
         self.notice(client, ok, &title, &msg);
@@ -3920,10 +3970,13 @@ impl Controller {
                 tr("Saved profile '{name}'").replace("{name}", &name)
             }
             "profile_load" => {
-                let loaded = profiles::load(&dir, &name)
+                let (loaded, notes) = profiles::load_noted(&dir, &name)
                     .ok_or_else(|| tr("There is no profile '{name}'").replace("{name}", &name))?;
-                if !current.is_empty() && current != name {
-                    let _ = profiles::save(&dir, &current, &graph);
+                if !current.is_empty()
+                    && current != name
+                    && let Err(e) = profiles::save(&dir, &current, &graph)
+                {
+                    self.app_log(Level::Warn, &format!("{}: {e}", tr("Could not save the profile")));
                 }
                 self.graph = graph::validate(&loaded);
                 self.glob.insert("profile".into(), json!(name));
@@ -3931,6 +3984,7 @@ impl Controller {
                 self.switched_from = (current != name).then_some(current);
                 self.graph_changed();
                 self.switched_from = None;
+                self.warn_undecryptable(&notes);
                 for p in self.proxies.clone() {
                     let id = p["id"].as_str().unwrap_or("");
                     if p["autostart"] == json!(true)
@@ -4619,7 +4673,8 @@ impl Controller {
                     .proxy(id)
                     .map(|p| proxydock_core::links::client_url(p, &proxydock_core::wg::local_lan_ip()))
                     .unwrap_or_default();
-                let tun = self.proxy(id).is_some_and(|p| p["inbound"]["type"] == "tun");
+                let is = |t: &str| self.proxy(id).is_some_and(|p| p["inbound"]["type"] == t);
+                let (tun, ovpn) = (is("tun"), is("openvpn"));
                 let msg = if url.is_empty() {
                     let why = if tun {
                         tr("A TUN card captures apps on this PC directly; there is no address for clients")
@@ -4627,6 +4682,8 @@ impl Controller {
                         tr("Nothing to copy")
                     };
                     json!({"ev": "error", "message": why})
+                } else if v["qr"] == json!(true) && ovpn {
+                    json!({"ev": "error", "message": tr("An OpenVPN config is too long for a QR code. Save the device's .ovpn file in the editor and open it on the device")})
                 } else if v["qr"] == json!(true) {
                     let title = self.proxy(id).and_then(|p| p["name"].as_str()).unwrap_or("").to_string();
                     json!({"ev": "show_qr", "title": title, "text": url})
@@ -4736,7 +4793,11 @@ impl Controller {
                 }
                 (self.hooks.restart)(app);
             }
-            "conn_test" => self.conn_test(id),
+            "conn_test" => {
+                if let Err(why) = self.conn_test(id) {
+                    self.send_to(n, &json!({"ev": "warn", "message": why}));
+                }
+            }
             "speed_test" => self.test_speed(n, v["target"].as_str().unwrap_or("").to_string()),
             // the speed test's choices and the user's servers (kept in the settings)
             "speed_settings" | "conn_pings" | "speed_server_add" | "speed_server_remove" => {
@@ -5303,15 +5364,18 @@ impl Controller {
     }
 
     /// "Start test": a temporary SOCKS5 bridge to the running card, then every site over HTTPS through it, 6 at
-    /// a time; each result as it comes (Python `ConnTestInterface._start` / `_on_result` / `_on_done`)
-    fn conn_test(&mut self, id: &str) {
+    /// a time; each result as it comes (Python `ConnTestInterface._start` / `_on_result` / `_on_done`). Err: why that
+    /// card cannot be tested.
+    fn conn_test(&mut self, id: &str) -> Result<(), String> {
         if self.conn_running {
-            return;
+            return Ok(());
         }
-        let Some(proxy) = self.proxy(id).cloned() else { return };
+        let Some(proxy) = self.proxy(id).cloned() else { return Ok(()) };
         if self.manager.state(id) != State::Running {
-            return;
+            return Ok(());
         }
+        let port = proxydock_core::probe::free_local_port();
+        let bridge = proxydock_core::probe::bridge_for(&proxy, port)?;
         let hosts: Vec<String> =
             proxydock_core::probe::test_sites(&self.glob).into_iter().map(|(_, _, h, _)| h).collect();
         self.conn_running = true;
@@ -5330,11 +5394,7 @@ impl Controller {
         let pings = self.glob["test_pings"].as_i64().unwrap_or(5).max(0) as usize;
         std::thread::spawn(move || {
             use proxydock_core::{probe, speedtest};
-            let port = probe::free_local_port();
-            let started = remote
-                .start(&probe::bridge_for(&proxy, port), &glob)
-                .recv_timeout(Duration::from_secs(15))
-                .unwrap_or(false);
+            let started = remote.start(&bridge, &glob).recv_timeout(Duration::from_secs(15)).unwrap_or(false);
             let mut err = String::new();
             if started {
                 // the exit's first connection (its handshake, a QUIC session) is not the first site's to pay
@@ -5405,6 +5465,7 @@ impl Controller {
             let _ = remote.stop(probe::BRIDGE_ID).recv_timeout(Duration::from_secs(5));
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.on_conn_done(err))));
         });
+        Ok(())
     }
 
     /// a site's result; `again`: the same result once more with its pings (the second pass)
@@ -5558,10 +5619,8 @@ impl Controller {
             Ok(s) => {
                 self.subserve = Some(s);
                 self.update_subserve();
-                self.app_log(
-                    Level::Setting,
-                    &tr("Subscription for other devices: {url}").replace("{url}", &self.subserve_url()),
-                );
+                let url = self.address_for_log(&self.subserve_url(), "sub_serve_secret");
+                self.app_log(Level::Setting, &tr("Subscription for other devices: {url}").replace("{url}", &url));
             }
             Err(e) => {
                 let msg = format!(

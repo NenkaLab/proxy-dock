@@ -1170,8 +1170,111 @@ pub fn chain_outbound(ib: &Value) -> Value {
     }
     if t == "hysteria2" {
         ob["hy2_password"] = ib["hy2_password"].clone();
+        ob["hy2_obfs_password"] = ib["hy2_obfs_password"].clone();
+    }
+    if ["vless", "vmess", "tuic"].contains(&t) {
+        ob["uuid"] = ib["srv_uuid"].clone();
+    }
+    if ["trojan", "tuic", "anytls"].contains(&t) {
+        ob["password"] = ib["srv_password"].clone();
+    }
+    if ["vless", "vmess"].contains(&t) {
+        ob["security"] = ib["srv_security"].clone();
+    }
+    if t == "vless" && ib["srv_security"] != json!("none") {
+        ob["vless_flow"] = ib["srv_flow"].clone();
+    }
+    if t == "vless" && ib["srv_security"] == json!("reality") {
+        let site = ib["reality_handshake"].as_str().unwrap_or("").trim();
+        ob["sni"] = json!(site.rsplit_once(':').map_or(site, |(h, _)| h));
+        ob["reality_public_key"] = ib["reality_public_key"].clone();
+        ob["reality_short_id"] = ib["reality_short_id"].clone();
     }
     ob
+}
+
+/// Why no other inbound can relay into one of type `t` (None: it can).
+pub fn no_relay(t: &str) -> Option<String> {
+    Some(match t {
+        "tun" => tr("A TUN card takes traffic from apps; another inbound cannot relay into it"),
+        "wireguard" => tr("A WireGuard server takes traffic from devices; another inbound cannot relay into it"),
+        "openvpn" => tr("An OpenVPN server takes traffic from devices; another inbound cannot relay into it"),
+        "forward" => tr("A port forward sends everything to one address; another inbound cannot relay into it"),
+        "dns" => tr("A DNS server card only answers lookups; another inbound cannot relay into it"),
+        _ => return None,
+    })
+}
+
+/// Where the way from a card's target `tid` ends before it comes to an exit, on the board with its pass-through
+/// lanes: ("stops at '<block>'", what is missing there). None: it comes to one, or the card has no link.
+pub fn loose_end(g: &Obj, tid: Option<&str>) -> Option<(String, String)> {
+    let name = |n: &Value, k: &str| n[k].as_str().unwrap_or("").to_string();
+    // a lane's own name, else its number
+    let lane = |l: &Value, k: usize| {
+        let own = l["id"].as_str().and_then(|id| g.get("lane_names")?.get(id)?.as_str());
+        own.map_or_else(|| (k + 1).to_string(), String::from)
+    };
+    let no_output = |output: &str| tr("its output '{output}' is not connected").replace("{output}", output);
+    let mut cur = tid?.to_string();
+    let mut seen = HashSet::new();
+    while seen.insert(cur.clone()) {
+        let relay = list(g, "relays")
+            .iter()
+            .find_map(|r| Some((r, r["inputs"].as_array()?.iter().position(|i| i["id"].as_str() == Some(&cur))?)));
+        // the block it is at (its canvas key and name), where it goes on from there, and what is missing if nowhere
+        let (key, block, next, missing) = if let Some((r, i)) = relay {
+            let (input, outs) = (&r["inputs"][i], r["outputs"].as_array()?);
+            let id = name(r, "id");
+            match outs.iter().position(|o| o["id"] == input["out"]) {
+                None => {
+                    let missing = tr("its input '{lane}' leads to no output").replace("{lane}", &lane(input, i));
+                    (id, name(r, "name"), None, missing)
+                }
+                Some(k) => {
+                    let missing = if outs.len() > 1 {
+                        no_output(&lane(&outs[k], k))
+                    } else {
+                        tr("nothing is connected after it")
+                    };
+                    let next = outs[k]["target"].as_str();
+                    if r["wireless"] == json!(true) {
+                        (format!("{id}/out"), name(r, "name_out"), next, missing)
+                    } else {
+                        (id, name(r, "name"), next, missing)
+                    }
+                }
+            }
+        } else {
+            match find(g, &cur)? {
+                ("router", r) => {
+                    let on = r["switch"] == json!(true) && r["switch_on"] == json!(true);
+                    let output = match r["style"].as_str() {
+                        Some("if") => tr(if on { "then" } else { "else" }),
+                        _ => tr("Default"),
+                    };
+                    let next = if on { &r["rules"][0]["target"] } else { &r["default"] };
+                    (cur.clone(), name(r, "name"), next.as_str(), no_output(&output))
+                }
+                ("inbound", t) => {
+                    (cur.clone(), name(t, "name"), None, no_relay(t["inbound"]["type"].as_str().unwrap_or(""))?)
+                }
+                _ => return None,
+            }
+        };
+        let Some(next) = next else {
+            // (a collapsed group hides the block: the group is named with it)
+            let has = |v: &Value| v.as_array().is_some_and(|a| a.iter().any(|x| x.as_str() == Some(&key)));
+            let group = list(g, "groups")
+                .iter()
+                .find(|x| has(&x["members"]) || has(&x["ports"]["in"]) || has(&x["ports"]["out"]))
+                .map(|x| name(x, "name"))
+                .filter(|n| !n.is_empty());
+            let place = group.map_or(block.clone(), |group| format!("{group} › {block}"));
+            return Some((tr("stops at '{name}'").replace("{name}", &place), missing));
+        };
+        cur = next.to_string();
+    }
+    None
 }
 
 /// One flattened router rule: every condition set on the way (all must match), the outbound block, the name.
@@ -1377,7 +1480,8 @@ fn for_card(conds: &mut [Value], card: &str) -> bool {
 }
 
 /// Runtime proxies, one per inbound block (Python `graph.compile`): the inbound, the resolved outbound (via
-/// chain, group members), router routes, overrides. "unlinked" = nothing to send to: cannot start.
+/// chain, group members), router routes, overrides. "unlinked" = nothing to send to: cannot start ("cut": where its
+/// way ends, if it has a link; `loose_end`).
 pub fn compile(graph: &Obj) -> Vec<Obj> {
     let g = without_relays(graph);
     let mut out = vec![];
@@ -1409,11 +1513,11 @@ pub fn compile(graph: &Obj) -> Vec<Obj> {
                 exit_id = t["id"].clone();
                 resolve_outbound(&g, t["id"].as_str().unwrap())
             }
-            Some(("inbound", t)) if !["tun", "wireguard"].contains(&t["inbound"]["type"].as_str().unwrap_or("")) => {
+            Some(("inbound", t)) if no_relay(t["inbound"]["type"].as_str().unwrap_or("")).is_none() => {
                 chain_outbound(&t["inbound"])
             }
             _ => {
-                // nothing to send to (a TUN card cannot be relayed into); a DNS server card sends nothing on
+                // nothing to send to (or a card that takes no relay); a DNS server card sends nothing on
                 linked = dns_card;
                 json!({"type": "direct"})
             }
@@ -1429,6 +1533,9 @@ pub fn compile(graph: &Obj) -> Vec<Obj> {
         p.insert("exit".into(), exit_id);
         p.insert("target_name".into(), json!(target_label(&g, n)));
         p.insert("unlinked".into(), json!(!linked));
+        if !linked && let Some((at, missing)) = own.and_then(|x| loose_end(graph, x["target"].as_str())) {
+            p.insert("cut".into(), json!([at, missing]));
+        }
         if let Some(d) = dns {
             p.insert("dns".into(), d);
         }

@@ -29,7 +29,7 @@ Guía: [la wiki](https://github.com/NenkaLab/proxy-dock/wiki) (inglés, coreano,
 
 ## Funciones
 
-- **Unir bloques en un lienzo**: entradas (SOCKS5, HTTP, Mixed, servidor Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS, TUN, ...)
+- **Unir bloques en un lienzo**: entradas (SOCKS5, HTTP, Mixed, servidor Shadowsocks / Hysteria2 / WireGuard / OpenVPN / VLESS / VMess / Trojan / TUIC / AnyTLS, TUN, ...)
   con salidas (Directo, proxy superior, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, SSH, suscripciones)
 - **Enrutamiento**: repartir el tráfico por dominio, IP, programa, país, lista de reglas, IP del cliente o la tarjeta por la que entró, y probar una dirección en el probador de reglas; un interruptor IF sirve de kill switch; los
   grupos usan el servidor más rápido o cambian si uno falla

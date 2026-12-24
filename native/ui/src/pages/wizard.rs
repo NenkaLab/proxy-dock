@@ -62,6 +62,7 @@ impl Fields {
             _changes: vec![],
         };
         secret(&f.pass, cx);
+        secret(&f.lan_pass, cx);
         f.lan_user.update(cx, |f, cx| f.set_text("proxy", cx));
         let changes = f.all().map(|e| cx.subscribe(e, |this, _, _: &TextChanged, cx| this.typed_in(cx)));
         Self { _changes: changes.into(), ..f }

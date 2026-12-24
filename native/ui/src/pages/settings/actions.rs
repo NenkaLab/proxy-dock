@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::{AnyElement, Context, FocusHandle, ParentElement, Styled, Task, Window, div, prelude::*};
+use gpui::{AnyElement, AppContext, Context, FocusHandle, Task, Window};
 use proxydock_core::i18n::tr;
 use serde_json::{Value, json};
 
@@ -47,7 +47,7 @@ impl SettingsPage {
             .mark(self.find.mark(row.key))
             .wrap()
             .waiting(row.waiting)
-            .trailing(button);
+            .actions([button]);
         if row.desc.is_empty() { item } else { item.supporting(row.desc) }
     }
 
@@ -60,61 +60,56 @@ impl SettingsPage {
         let button = |what: &str, icon, label: &str| {
             IconButton::new(format!("folder-{what}-{key}"), icon, format!("{}: {}", tr(label), row.label))
         };
-        let buttons = div()
-            .flex()
-            .flex_none()
-            .when(!chosen.is_empty(), |d| {
-                d.child(button("own", "undo", "Back to the default folder").on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        this.settings.set(key, json!(""));
-                        this.edited(cx);
-                    },
-                )))
-            })
-            .child(button("open", "folder_open", "Open folder").on_click(cx.listener(move |_, _, _, cx| {
-                let dir = PathBuf::from(&open);
-                let made = cx.background_spawn({
-                    let dir = dir.clone();
-                    async move { std::fs::create_dir_all(&dir) }
+        let own = (!chosen.is_empty()).then(|| {
+            button("own", "undo", "Back to the default folder").on_click(cx.listener(move |this, _, _, cx| {
+                this.settings.set(key, json!(""));
+                this.edited(cx);
+            }))
+        });
+        let open = button("open", "folder_open", "Open folder").on_click(cx.listener(move |_, _, _, cx| {
+            let dir = PathBuf::from(&open);
+            let made = cx.background_spawn({
+                let dir = dir.clone();
+                async move { std::fs::create_dir_all(&dir) }
+            });
+            cx.spawn(async move |this, cx| {
+                let made = made.await;
+                let _ = this.update(cx, |_, cx| match made {
+                    Ok(()) => cx.open_with_system(&dir),
+                    Err(e) => cx.emit(super::Tell(json!({
+                        "ev": "error", "message": format!("{}: {e}", tr("Cannot open the folder"))
+                    }))),
                 });
-                cx.spawn(async move |this, cx| {
-                    let made = made.await;
-                    let _ = this.update(cx, |_, cx| match made {
-                        Ok(()) => cx.open_with_system(&dir),
-                        Err(e) => cx.emit(super::Tell(json!({
-                            "ev": "error", "message": format!("{}: {e}", tr("Cannot open the folder"))
-                        }))),
-                    });
-                })
-                .detach();
-            })))
-            .child(button("change", "edit", "Change").on_click(cx.listener(move |_, _, _, cx| {
-                let path = one_path(
-                    gpui::PathPromptOptions {
-                        files: false,
-                        directories: true,
-                        multiple: false,
-                        prompt: Some(tr("Choose a folder").into()),
-                    },
-                    cx,
-                );
-                let now = start.clone();
-                cx.spawn(async move |this, cx| {
-                    let Some(path) = path.await.map(|p| p.to_string_lossy().into_owned()) else { return };
-                    let _ = this.update(cx, |this, cx| {
-                        if path != now {
-                            this.settings.set(key, json!(path));
-                            this.edited(cx);
-                        }
-                    });
-                })
-                .detach();
-            })));
+            })
+            .detach();
+        }));
+        let change = button("change", "edit", "Change").on_click(cx.listener(move |_, _, _, cx| {
+            let path = one_path(
+                gpui::PathPromptOptions {
+                    files: false,
+                    directories: true,
+                    multiple: false,
+                    prompt: Some(tr("Choose a folder").into()),
+                },
+                cx,
+            );
+            let now = start.clone();
+            cx.spawn(async move |this, cx| {
+                let Some(path) = path.await.map(|p| p.to_string_lossy().into_owned()) else { return };
+                let _ = this.update(cx, |this, cx| {
+                    if path != now {
+                        this.settings.set(key, json!(path));
+                        this.edited(cx);
+                    }
+                });
+            })
+            .detach();
+        }));
         ListItem::new(format!("set-{key}"), row.label.clone())
             .mark(self.find.mark(key))
             .wrap()
             .supporting(dir)
-            .trailing(buttons)
+            .actions(own.into_iter().chain([open, change]))
     }
 
     fn run(&mut self, what: Do, window: &mut Window, cx: &mut Context<Self>) {

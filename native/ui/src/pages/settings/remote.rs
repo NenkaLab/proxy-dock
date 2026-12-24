@@ -2,13 +2,13 @@
 
 use std::path::PathBuf;
 
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, px};
 use proxydock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::{SettingsPage, Tell, actions::one_path};
 use crate::{
-    ui::{Button, ButtonStyle, FilterChip, IconButton, ListItem, field},
+    ui::{Button, ButtonStyle, FilterChip, IconButton, ListItem, RowAction, field},
     work::settings::{Row, remote::Address},
 };
 
@@ -25,26 +25,23 @@ impl SettingsPage {
             IconButton::new(format!("{what}-{}", row.key), icon, format!("{}: {}", tr(label), which.title()))
         };
         let (copied, shown) = (row.desc.clone(), row.desc.clone());
-        let buttons = div()
-            .flex()
-            .flex_none()
-            .child(button("copy", "content_copy", "Copy").on_click(cx.listener(move |_, _, _, cx| {
-                cx.emit(Tell(json!({"ev": "show_text", "text": copied})));
-            })))
-            .when(which == Address::Dashboard, |d| {
-                d.child(button("qr", "smartphone", "QR code").on_click(cx.listener(move |_, _, _, cx| {
-                    cx.emit(Tell(json!({"ev": "show_qr", "title": which.title(), "text": shown})));
-                })))
-            })
-            .child(button("new", "sync", "New address").on_click(cx.listener(move |this, _, window, cx| {
-                let (text, command) = which.renew();
-                this.ask(text, tr("New address"), command, window.focused(cx), cx);
-            })));
+        let copy = button("copy", "content_copy", "Copy").on_click(cx.listener(move |_, _, _, cx| {
+            cx.emit(Tell(json!({"ev": "show_text", "text": copied})));
+        }));
+        let qr = (which == Address::Dashboard).then(|| {
+            button("qr", "qr_code", "QR code").on_click(cx.listener(move |_, _, _, cx| {
+                cx.emit(Tell(json!({"ev": "show_qr", "title": which.title(), "text": shown})));
+            }))
+        });
+        let new = button("new", "sync", "New address").on_click(cx.listener(move |this, _, window, cx| {
+            let (text, command) = which.renew();
+            this.ask(text, tr("New address"), command, window.focused(cx), cx);
+        }));
         ListItem::new(format!("set-{}", row.key), row.label.clone())
             .mark(self.find.mark(row.key))
             .wrap()
             .supporting(row.desc.clone())
-            .trailing(buttons)
+            .actions([Some(copy), qr, Some(new)].into_iter().flatten())
     }
 
     /// The key file: one is made (saved where the user says), or the one there is stops working.
@@ -62,18 +59,12 @@ impl SettingsPage {
                 .detach();
             }),
         );
-        let buttons = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(8.))
-            .child(make)
-            .when(set, |d| d.child(self.clear_button("key", &row.label, cx)));
+        let clear = set.then(|| self.clear_button("key", &row.label, cx));
         ListItem::new(format!("set-{}", row.key), row.label)
             .mark(self.find.mark(row.key))
             .wrap()
             .supporting(row.desc)
-            .trailing(buttons)
+            .actions([Some(RowAction::from(make)), clear.map(RowAction::from)].into_iter().flatten())
     }
 
     /// Takes the password or the key file (`what`) away, once asked.

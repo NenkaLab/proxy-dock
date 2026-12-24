@@ -33,7 +33,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 
 ## Auf Handys und anderen PCs verwenden
 
-- Bei Eingängen als Shadowsocks-, Hysteria2- oder WireGuard-Server: Rechtsklick → Link kopieren und in der App auf dem Handy oder PC eintragen. Bei WireGuard speicherst oder kopierst du je Gerät eine `.conf`.
+- Bei Eingängen als Shadowsocks-, Hysteria2- oder WireGuard-Server: Rechtsklick → Link kopieren und in der App auf dem Handy oder PC eintragen. Bei WireGuard speicherst oder kopierst du je Gerät eine `.conf`. Bei einem OpenVPN-Server speicherst du im Editor je Gerät eine `.ovpn` und öffnest sie in der OpenVPN-App. Eine neue OpenVPN-Karte lässt Geräte ins Internet, aber nicht in dein lokales Netz: Zum Erlauben **Ziele in privaten Netzen blockieren** in den lokalen Einstellungen der Karte ausschalten.
 - Mit der Adresse `0.0.0.0` können andere PCs zugreifen. Schalte immer die Benutzer-Authentifizierung ein und prüfe die Firewall. Ein offener Proxy ohne Authentifizierung erzeugt eine Warnung im Protokoll.
 - Für Zugriff aus dem Internet leitest du den Port (UDP bei WireGuard und Hysteria2) im Router auf diesen PC weiter.
 
@@ -110,6 +110,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 | Shadowsocks-Server | 2022 (blake3) und AEAD-Chiffren, Passwort-Generator, Teilen-Link |
 | Hysteria2-Server | Passwort, Salamander-Verschleierung, Tempolimit je Client. Bei Öffnung nach außen nutzt er zusätzlich den offiziellen Hysteria2-Core und ProxyDocks Auth-Server (Sperren, Limits je IP) |
 | WireGuard-Server | Serverschlüssel, Geräte hinzufügen (Schlüssel und Adresse automatisch), je Gerät `.conf` speichern oder kopieren. Tunnelnetz und die Adresse, unter der Geräte verbinden, festlegen |
+| OpenVPN-Server | UDP oder TCP. Geräte hinzufügen (jedes mit eigenem Zertifikat), je Gerät eine `.ovpn` für die OpenVPN-App speichern oder kopieren; ein entferntes Gerät kann sich nicht mehr verbinden. Tunnelnetz und die Adresse, unter der Geräte verbinden, festlegen. Beantwortet das DNS der Geräte selbst (mit dem DNS des PCs oder dem verbundenen DNS-Block). Das IPv6 der Geräte wird abgelehnt und läuft nicht am VPN vorbei; mit **Erlauben** geht es durch, wenn der Ausgang IPv6 hat |
 | Portweiterleitung | TCP / UDP / beides, an eine gewählte Adresse:Port |
 | DNS-Server | Ein DNS-Server für andere Geräte oder diesen PC (UDP und TCP, standardmäßig Port 53). Antwortet aus Servern, Regeln und Einträgen des verbundenen DNS-Blocks, sonst aus dem DNS des PCs |
 | TUN | Verkehr aller Apps. Stack mixed / system / gvisor, Strict Route, Fake-IP-DNS, Programmregeln |
@@ -248,6 +249,7 @@ Die Reiter oben wählen den **Verbindungstest** oder den **Geschwindigkeitstest*
 - Der **Verbindungstest** prüft 56 Standardseiten (32 Länder und Regionen) und deine eigenen Seiten (bis zu 30), sechs gleichzeitig. Es ist der schnellste Weg zu sehen, dass eine Karte oder ein Ausgang wirklich hinauskommt.
   - Die Zeilen stehen standardmäßig in Wasserfall-Reihenfolge. Jeder Balken teilt sich in Proxy (die Proxyverbindung dieses PCs), Verbinden (über den Ausgang zur Seite), TLS, Warten (von der Anfrage bis zum ersten Byte) und Antwort; mit der Maus über dem Balken siehst du die Zeit jedes Schritts.
   - **Latenz** ist eine neue Verbindung bis zu ihrem ersten Byte, **Ping** eine Anfrage auf einer schon offenen Verbindung bis zur Antwort (der Median der Pings je Seite) und **Jitter**, wie stark die Pings schwanken. ICMP-Ping geht nicht durch einen Proxy, daher steht eine kleine HTTPS-Anfrage dafür.
+  - Bei einer TUN-, WireGuard- oder OpenVPN-Karte wird der Weg nach draußen geprüft (Regeln, Ausgang, DNS), nicht der Tunnel selbst. Eine Portweiterleitung oder DNS-Server-Karte lässt sich nicht testen.
 - Der **Geschwindigkeitstest** misst Ping, Latenz, Download und Upload über eine laufende Karte oder einen Ausgang.
   - Wähle einen Server (automatisch = der nächste, oder einer nach Region und Land) oder füge mit **Server hinzufügen** einen eigenen hinzu (`{bytes}` in der Download-Adresse wird zur Größe).
   - Wähle die Menge je Richtung (1 KB bis 1 GB, standardmäßig 20 MB) und die gleichzeitigen Verbindungen. Eine kleine Menge zeigt eher die Latenz als die Geschwindigkeit; über 100 MB sendet jede Verbindung sie in Teilen von etwa 100 MB.

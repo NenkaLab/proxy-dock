@@ -274,7 +274,7 @@ pub fn match_summary(m: &Value, limit: usize) -> String {
     if text.chars().count() <= limit { text } else { text.chars().take(limit - 1).collect::<String>() + "…" }
 }
 
-fn inbound_lines(b: &Obj, unlinked: bool) -> Vec<(String, i32)> {
+fn inbound_lines(g: &Obj, b: &Obj, unlinked: bool) -> Vec<(String, i32)> {
     let ib = b.get("inbound").and_then(Value::as_object).cloned().unwrap_or_default();
     let t = s(&ib, "type");
     let port = ib.get("port").and_then(Value::as_i64).unwrap_or(0);
@@ -285,11 +285,16 @@ fn inbound_lines(b: &Obj, unlinked: bool) -> Vec<(String, i32)> {
             if s(&ib, "tun_stack").is_empty() { "mixed" } else { s(&ib, "tun_stack") }
         ),
         "wireguard" => format!("UDP {port}"),
+        "openvpn" => format!("{} {port}", if s(&ib, "ovpn_network") == "tcp" { "TCP" } else { "UDP" }),
         _ => crate::net::host_port(s(&ib, "host"), port),
     };
     let mut lines = vec![(format!("{} · {where_}", crate::edit::inbound_label(t)), NORMAL)];
     if unlinked {
-        lines.push((tr("not connected"), WARN));
+        // (with a link: where the way behind it ends, as "not connected" is not what the canvas shows)
+        match crate::graph::loose_end(g, b.get("target").and_then(Value::as_str)) {
+            Some((at, missing)) => lines.extend([(at, WARN), (missing, WARN)]),
+            None => lines.push((tr("not connected"), WARN)),
+        }
     }
     lines
 }
@@ -389,7 +394,7 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
         let mut n = node(id, 0, s(b, "name"), summary(id), pos(b.get("pos")));
         n.color = s(b, "color").into();
         n.card = id.into();
-        n.lines = inbound_lines(b, unlinked(id));
+        n.lines = inbound_lines(g, b, unlinked(id));
         n.out_labels = vec![tr("Connect to")];
         v.nodes.push(n);
     }

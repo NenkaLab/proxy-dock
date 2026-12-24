@@ -569,7 +569,7 @@ fn server_link(t: &str, ib: &Value, host: &str, port: i64, name: &str) -> String
     }
 }
 
-/// The address or link to put into a client app for card `p` (empty for a TUN card or a WireGuard server
+/// The address or link to put into a client app for card `p` (empty for a TUN card or a WireGuard / OpenVPN server
 /// without devices). A card open to every address (0.0.0.0 / ::) is reached at `lan_ip`.
 pub fn client_url(p: &Value, lan_ip: &str) -> String {
     let ib = &p["inbound"];
@@ -594,6 +594,10 @@ pub fn client_url(p: &Value, lan_ip: &str) -> String {
                 None => String::new(),
             }
         }
+        "openvpn" => match crate::ovpn::devices(ib).first() {
+            Some(d) => crate::ovpn::client_conf(ib, d, &crate::ovpn::endpoint(ib, lan_ip)),
+            None => String::new(),
+        },
         "shadowsocks" => ss_link(host, port, s("ss_method"), s("ss_password"), name),
         "hysteria2" => {
             hy2_link(host, port, s("hy2_password"), "", s("tls_cert").is_empty(), name, s("hy2_obfs_password"))

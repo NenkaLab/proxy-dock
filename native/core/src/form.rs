@@ -419,6 +419,7 @@ fn inbound_types() -> Kind {
         ("tuic", "TUIC".into()),
         ("anytls", "AnyTLS".into()),
         ("wireguard", "WireGuard".into()),
+        ("openvpn", "OpenVPN".into()),
         ("forward", tr("Port forward")),
         ("tun", "TUN".into()),
         ("dns", tr("DNS server")),
@@ -606,6 +607,61 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     }
     b.push(field("wg_new_name", "Add device", "", Kind::Text, json!(""), wg));
     b.push(field("wgdev.add", "Add", "", Kind::Button, json!(null), wg));
+    // OpenVPN server: transport, network, devices
+    let ovpn = it == "openvpn";
+    b.add(
+        "ovpn_network",
+        "Transport",
+        "UDP is faster. TCP gets through networks that block UDP. Devices need a new .ovpn file after a change here, of the port or of the address",
+        choice(&[("udp", "UDP".into()), ("tcp", "TCP".into())]),
+        ovpn,
+    );
+    b.add(
+        "ovpn_address",
+        "Tunnel network · address for devices",
+        "Devices get addresses from this network, in the order they connect",
+        Kind::Text,
+        ovpn,
+    );
+    b.add(
+        "ovpn_endpoint",
+        "",
+        "Empty = this PC's LAN IP. For the internet use your public IP or DDNS name and forward the port on the router",
+        Kind::Text,
+        ovpn,
+    );
+    b.add(
+        "ovpn_ipv6",
+        "IPv6 of the devices",
+        "Refuse: sites open over IPv4, and no IPv6 leaves the device outside the VPN. Allow: sites are reached over IPv6 too. Allow it only when the exit has IPv6 (Direct: this PC's internet), or sites may not open",
+        choice(&[("refuse", tr("Refuse")), ("allow", tr("Allow"))]),
+        ovpn,
+    );
+    b.push(field(
+        "",
+        "Devices",
+        "Each phone or PC gets its own certificate. Save its .ovpn file and open it in the OpenVPN app on that device. The file is the key to this VPN: do not share it. A removed device can no longer connect",
+        Kind::Heading,
+        json!(null),
+        ovpn,
+    ));
+    for (i, d) in crate::ovpn::devices(ib).iter().enumerate() {
+        b.push(Field {
+            key: format!("ovdev.{i}"),
+            label: s(d, "name").to_string(),
+            desc: String::new(),
+            kind: Kind::Item(vec![
+                (format!("ovdev.save.{i}"), tr("Save .ovpn")),
+                (format!("ovdev.conf.{i}"), tr("Copy config")),
+                (format!("ovdev.del.{i}"), tr("Remove")),
+            ]),
+            value: json!(""),
+            visible: ovpn,
+            rerender: false,
+        });
+    }
+    b.push(field("ov_new_name", "Add device", "", Kind::Text, json!(""), ovpn));
+    b.push(field("ovdev.add", "Add", "", Kind::Button, json!(null), ovpn));
     // accounts and secrets
     b.add("auth_enabled", "User authentication", "", Kind::Bool, can_auth).rerender = true;
     b.add("username", "Account", "", Kind::Text, can_auth && auth);
@@ -2260,6 +2316,11 @@ pub fn on_open(kind: &str, node: &mut Value) {
             }
         }
         Some("wireguard") if s(ib, "wg_private_key").is_empty() => ib["wg_private_key"] = json!(crate::wg::keypair().0),
+        // (devices of an authority that is gone could not connect any more)
+        Some("openvpn") if crate::ovpn::pki(ib).is_none() => {
+            ib["ovpn_pki"] = json!(crate::ovpn::new_pki().unwrap_or_default());
+            ib["ovpn_peers"] = json!("");
+        }
         _ => {}
     }
 }
@@ -2314,6 +2375,20 @@ fn py_strip(t: &str) -> String {
     crate::py::strip(t).to_string()
 }
 
+/// the name typed for a new device, else "Device 3"
+fn device_name(values: &Map<String, Value>, key: &str, have: usize) -> String {
+    let typed = crate::py::head(values.get(key).and_then(Value::as_str).unwrap_or("").trim(), 40);
+    if typed.is_empty() { tr("Device {n}").replace("{n}", &(have + 1).to_string()) } else { typed }
+}
+
+/// a device's name as a file name (Python `_wgi_save`: only letters, digits, - and _)
+fn device_file(dev: &Value) -> String {
+    let name = dev.get("name").map_or_else(String::new, crate::singbox::compile::py_str);
+    let safe: String =
+        name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+    if safe.is_empty() { "device".to_string() } else { safe }
+}
+
 /// A button of the editor (`action` = the button field's key), on the draft with the typed values already in.
 pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String, Value>) -> Result<Acted, String> {
     let mut n = node.clone();
@@ -2350,13 +2425,7 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
                 return Err(tr("WireGuard server: the tunnel address must be like 10.66.0.1/24"));
             };
             let (private, public) = crate::wg::keypair();
-            let typed_name =
-                crate::py::head(values.get("wg_new_name").and_then(Value::as_str).unwrap_or("").trim(), 40);
-            let name = if typed_name.is_empty() {
-                tr("Device {n}").replace("{n}", &(devs.len() + 1).to_string())
-            } else {
-                typed_name
-            };
+            let name = device_name(values, "wg_new_name", devs.len());
             devs.push(json!({"name": name, "private_key": private, "public_key": public, "address": addr}));
             n["inbound"]["wg_peers"] = json!(serde_json::to_string(&devs).unwrap());
         }
@@ -2390,12 +2459,31 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
                 "" => crate::wg::local_lan_ip(),
                 e => e.to_string(),
             };
-            // (Python `_wgi_save`: the device name with only letters, digits, - and _)
-            let name = p.get("name").map_or_else(String::new, crate::singbox::compile::py_str);
-            let safe: String =
-                name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
-            let safe = if safe.is_empty() { "device".to_string() } else { safe };
-            save = Some((format!("{safe}.conf"), crate::wg::client_conf(&n["inbound"], p, &endpoint)));
+            save = Some((format!("{}.conf", device_file(p)), crate::wg::client_conf(&n["inbound"], p, &endpoint)));
+        }
+        ["ovdev", "add"] => {
+            let mut devs = crate::ovpn::devices(&n["inbound"]);
+            devs.push(crate::ovpn::new_device(&n["inbound"], &device_name(values, "ov_new_name", devs.len()))?);
+            n["inbound"]["ovpn_peers"] = json!(serde_json::to_string(&devs).unwrap());
+        }
+        ["ovdev", "del", i] => {
+            let mut devs = crate::ovpn::devices(&n["inbound"]);
+            if let Some(i) = idx(i).filter(|i| *i < devs.len()) {
+                devs.remove(i);
+            }
+            n["inbound"]["ovpn_peers"] =
+                json!(if devs.is_empty() { String::new() } else { serde_json::to_string(&devs).unwrap() });
+        }
+        ["ovdev", which @ ("conf" | "save"), i] => {
+            let devs = crate::ovpn::devices(&n["inbound"]);
+            let Some(d) = idx(i).and_then(|i| devs.get(i)) else { return Err(String::new()) };
+            let host = crate::ovpn::endpoint(&n["inbound"], &crate::wg::local_lan_ip());
+            let text = crate::ovpn::client_conf(&n["inbound"], d, &host);
+            if *which == "save" {
+                save = Some((format!("{}.ovpn", device_file(d)), text));
+            } else {
+                show = Some((s(d, "name").to_string(), text));
+            }
         }
         ["wg", "import"] => {
             let text = values.get("conf_text").and_then(Value::as_str).unwrap_or("");
@@ -2726,20 +2814,12 @@ fn errors_for(g: &Obj, kind: &str, node: &Value, for_check: bool) -> Vec<String>
         "inbound" => {
             let mut errs = vec![];
             if let Some(t) = node["target"].as_str() {
-                match graph::find(&g2, t).map(|(_, n)| s(&n["inbound"], "type").to_string()).as_deref() {
-                    Some("tun") => {
-                        errs.push(tr("A TUN card takes traffic from apps; another inbound cannot relay into it"))
-                    }
-                    Some("wireguard") => errs.push(tr(
-                        "A WireGuard server takes traffic from devices; another inbound cannot relay into it",
-                    )),
-                    _ => {}
-                }
+                errs.extend(graph::find(&g2, t).and_then(|(_, n)| graph::no_relay(s(&n["inbound"], "type"))));
             }
             let compiled: Vec<Value> = graph::compile(&g2).into_iter().map(Value::Object).collect();
             let Some(p) = compiled.iter().find(|p| p["id"] == node["id"]) else { return errs };
             let others: Vec<Value> = compiled.iter().filter(|o| o["id"] != node["id"]).cloned().collect();
-            let unlinked = crate::checks::unlinked_error();
+            let unlinked = crate::checks::unlinked_error(p);
             // an unconnected inbound can be saved, it just cannot start
             errs.extend(
                 crate::checks::check_proxy(p, &others)
@@ -2896,6 +2976,29 @@ mod tests {
         }
     }
 
+    /// What the editor hides as a password is saved encrypted too: a new field of that kind belongs in
+    /// `SECRET_FIELDS`
+    #[test]
+    fn hidden_fields_are_saved_sealed() {
+        let g = g();
+        let glob = crate::config::validate_global(&json!({}));
+        let mut seen = std::collections::HashSet::new();
+        for (kind, id, types) in
+            [("inbound", "a", &crate::config::INBOUND_TYPES[..]), ("outbound", "d", &crate::config::OUTBOUND_TYPES[..])]
+        {
+            for t in types {
+                let mut n = node(&g, id);
+                n[kind]["type"] = json!(t);
+                for f in form(&g, &glob, kind, &n).into_iter().filter(|f| matches!(f.kind, Kind::Secret)) {
+                    let name = f.key.rsplit('.').next().unwrap().to_string();
+                    assert!(crate::secret::SECRET_FIELDS.contains(&name.as_str()), "{t}: {} is saved as it is", f.key);
+                    seen.insert(name);
+                }
+            }
+        }
+        assert!(seen.contains("srv_password") && seen.contains("ssh_key_passphrase"), "{seen:?}");
+    }
+
     #[test]
     fn cards_targets_and_overrides() {
         let g = g();
@@ -2955,6 +3058,22 @@ mod tests {
         assert!(errors(&g, "inbound", &n).iter().all(|e| !e.contains("WireGuard")), "{:?}", errors(&g, "inbound", &n));
         let n = act(&g, "inbound", &n, "wgdev.del.0", &Map::new()).unwrap().node;
         assert_eq!(peers(&n["inbound"]).len(), 1);
+        // an OpenVPN server: keys on open, a certificate per device, and its file
+        let mut o = apply("inbound", &node(&g, "a"), &vals(&[("inbound.type", json!("openvpn"))]));
+        assert!(errors(&g, "inbound", &o).iter().any(|e| e.contains("OpenVPN")), "no keys and no devices yet");
+        on_open("inbound", &mut o);
+        let keys = o["inbound"]["ovpn_pki"].clone();
+        let o = act(&g, "inbound", &o, "ovdev.add", &vals(&[("ov_new_name", json!("내 폰/1"))])).unwrap().node;
+        let mut o = act(&g, "inbound", &o, "ovdev.add", &Map::new()).unwrap().node;
+        on_open("inbound", &mut o);
+        assert_eq!(o["inbound"]["ovpn_pki"], keys, "opened again: the same keys");
+        assert!(errors(&g, "inbound", &o).iter().all(|e| !e.contains("OpenVPN")), "{:?}", errors(&g, "inbound", &o));
+        let (file, text) = act(&g, "inbound", &o, "ovdev.save.0", &Map::new()).unwrap().save.unwrap();
+        assert_eq!(file, "내_폰_1.ovpn");
+        assert_eq!(act(&g, "inbound", &o, "ovdev.conf.0", &Map::new()).unwrap().show.unwrap().1, text);
+        assert_ne!(act(&g, "inbound", &o, "ovdev.conf.1", &Map::new()).unwrap().show.unwrap().1, text);
+        let o = act(&g, "inbound", &o, "ovdev.del.0", &Map::new()).unwrap().node;
+        assert_eq!(crate::ovpn::devices(&o["inbound"]).len(), 1);
         // 2022 key of the right length
         let ss = apply(
             "inbound",

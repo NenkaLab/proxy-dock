@@ -28,8 +28,8 @@ pub const OVERRIDABLE: [&str; 8] = [
 pub const MAX_DNS_EXTRA: usize = 4;
 pub const VMESS_CIPHERS: [&str; 5] = ["auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"];
 /// ("dns", a DNS server for other devices, and "mixed", SOCKS5 and HTTP on one port: Rust app only)
-/// (vless, vmess, trojan, tuic and anytls: servers for other devices, Rust app only)
-pub const INBOUND_TYPES: [&str; 16] = [
+/// (vless, vmess, trojan, tuic, anytls and openvpn: servers for other devices, Rust app only)
+pub const INBOUND_TYPES: [&str; 17] = [
     "socks5",
     "socks4",
     "http",
@@ -43,6 +43,7 @@ pub const INBOUND_TYPES: [&str; 16] = [
     "tuic",
     "anytls",
     "wireguard",
+    "openvpn",
     "forward",
     "tun",
     "dns",
@@ -165,6 +166,10 @@ pub fn inbound_defaults() -> Map<String, Value> {
         "hy2_obfs_password": "", "hy2_up_mbps": 0, "hy2_down_mbps": 0, "tun_stack": "mixed",
         "tun_strict_route": false, "tun_fakeip": false, "wg_private_key": "", "wg_address": "10.66.0.1/24",
         "wg_peers": "", "wg_endpoint": "", "wg_mtu": 1408, "fwd_host": "", "fwd_port": 0, "fwd_network": "tcp",
+        // an OpenVPN server: its certificates and its devices (JSON texts, ovpn.rs), the tunnel network
+        "ovpn_network": "udp", "ovpn_address": "10.77.0.1/24", "ovpn_endpoint": "",
+        "ovpn_ipv6": "refuse",
+        "ovpn_pki": "", "ovpn_peers": "",
         "sniff": false,
         // a VLESS / VMess / Trojan / TUIC / AnyTLS server: its user, its protection (VLESS, VMess) and REALITY's
         // keys, short id and the real site whose handshake it borrows
@@ -701,7 +706,10 @@ pub fn parse(text: &str) -> Result<Loaded, LoadError> {
     let raw: Value = serde_json::from_str(text).map_err(|e| LoadError::Unreadable(e.to_string()))?;
     let empty = Map::new();
     let raw = raw.as_object().unwrap_or(&empty);
-    let global = validate_global(raw.get("global").unwrap_or(&Value::Null));
+    // (a secret address that cannot be decrypted is empty: a new one is made when it is needed)
+    let (global, plain_global, _) =
+        secret::unseal_fields(raw.get("global").unwrap_or(&Value::Null), &secret::GLOBAL_SECRET_FIELDS);
+    let global = validate_global(&global);
     if raw.get("version").and_then(Value::as_i64).unwrap_or(2) < 3 {
         // settings v2: one inbound + outbound per proxy (Python `load`)
         let mut notes = LoadNotes { needs_save: true, from_v2: true, ..Default::default() };
@@ -719,7 +727,8 @@ pub fn parse(text: &str) -> Result<Loaded, LoadError> {
         return Ok(Loaded { global, graph: crate::graph::from_proxies(&proxies), notes });
     }
     let mut graph = raw.get("graph").and_then(Value::as_object).cloned().unwrap_or_default();
-    let mut notes = LoadNotes::default();
+    let mut notes = unseal_graph(&mut graph);
+    notes.needs_save |= plain_global;
     for (key, field) in [("inbounds", "inbound"), ("outbounds", "outbound")] {
         let items: Vec<Value> = graph
             .get(key)
@@ -730,11 +739,8 @@ pub fn parse(text: &str) -> Result<Loaded, LoadError> {
             .into_iter()
             .map(|mut item| {
                 let node = item.as_object_mut().unwrap();
-                let id = node.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-                let (plain, legacy, failed) = secret::unseal(node.get(field).unwrap_or(&Value::Null));
-                notes.needs_save |= legacy;
-                notes.undecryptable.extend(failed.into_iter().map(|f| (id.clone(), f)));
-                let settings = if field == "inbound" { validate_inbound(&plain) } else { validate_outbound(&plain) };
+                let raw = node.get(field).unwrap_or(&Value::Null);
+                let settings = if field == "inbound" { validate_inbound(raw) } else { validate_outbound(raw) };
                 node.insert(field.into(), Value::Object(settings));
                 item
             })
@@ -798,6 +804,93 @@ pub fn load_from(path: &std::path::Path) -> Result<Loaded, LoadError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SRV_UUID: &str = "0b5b8d9e-1234-4567-89ab-0123456789ab";
+    const REALITY_KEY: &str = "UuMBgl7MXTPx9inmQp2UC7Jcnwc6XYbwDNebonM-FCc";
+
+    /// a card of every type that signs its clients in with the `srv_` fields
+    fn server_cards() -> Map<String, Value> {
+        let cards: Vec<Value> = ["vless", "vmess", "trojan", "tuic", "anytls"]
+            .iter()
+            .map(|t| {
+                json!({"id": t, "name": t, "inbound": {"type": t, "port": 8443, "srv_uuid": SRV_UUID,
+                    "srv_password": "비밀 srv", "srv_security": "reality", "reality_private_key": REALITY_KEY,
+                    "reality_public_key": "a public key", "reality_short_id": "ab12"}})
+            })
+            .collect();
+        obj(json!({"inbounds": cards, "outbounds": []}))
+    }
+
+    fn assert_server_secrets(l: &Loaded) {
+        let cards = l.graph["inbounds"].as_array().unwrap();
+        assert_eq!(cards.len(), 5);
+        for c in cards {
+            assert_eq!(c["inbound"]["srv_uuid"], json!(SRV_UUID));
+            assert_eq!(c["inbound"]["srv_password"], json!("비밀 srv"));
+            assert_eq!(c["inbound"]["reality_private_key"], json!(REALITY_KEY));
+            assert_eq!(c["inbound"]["reality_public_key"], json!("a public key"));
+        }
+    }
+
+    #[test]
+    fn server_secrets_are_saved_sealed() {
+        let text = save_text(&global_defaults(), &server_cards()).unwrap();
+        for secret in [SRV_UUID, "비밀 srv", REALITY_KEY] {
+            assert!(!text.contains(secret), "{secret} is in the settings file as it is");
+        }
+        let l = parse(&text).unwrap();
+        assert!(!l.notes.needs_save && l.notes.undecryptable.is_empty());
+        assert_server_secrets(&l);
+    }
+
+    /// Settings of a version that saved them as they are (up to 4.0.0): nothing lost, sealed by the next save
+    #[test]
+    fn plain_server_secrets_are_read_and_sealed_by_the_next_save() {
+        let old = json!({"version": 3, "global": {}, "graph": server_cards()}).to_string();
+        assert!(old.contains(SRV_UUID) && old.contains("비밀 srv") && old.contains(REALITY_KEY));
+        let l = parse(&old).unwrap();
+        assert!(l.notes.needs_save, "saved again right after loading");
+        assert_server_secrets(&l);
+        let text = save_text(&l.global, &l.graph).unwrap();
+        for secret in [SRV_UUID, "비밀 srv", REALITY_KEY] {
+            assert!(!text.contains(secret), "{secret} is in the settings file as it is");
+        }
+        let l = parse(&text).unwrap();
+        assert!(!l.notes.needs_save);
+        assert_server_secrets(&l);
+    }
+
+    #[test]
+    fn secret_addresses_and_plugin_passwords_are_saved_sealed() {
+        let glob = validate_global(&json!({"web_ui_secret": "webpath123", "sub_serve_secret": "subpath123"}));
+        let graph = obj(json!({"outbounds": [{"id": "o", "outbound": {"type": "shadowsocks", "host": "h.example",
+            "ss_plugin": "shadow-tls", "ss_plugin_opts": "host=x.example;password=stls;version=3"}}]}));
+        let plain = |t: &str| ["webpath123", "subpath123", "stls"].iter().any(|s| t.contains(s));
+        let same = |l: &Loaded| {
+            assert_eq!(l.global["web_ui_secret"], "webpath123");
+            assert_eq!(l.global["sub_serve_secret"], "subpath123");
+            let ob = &l.graph["outbounds"][0]["outbound"];
+            assert_eq!(ob["ss_plugin_opts"], "host=x.example;password=stls;version=3");
+        };
+        // the plain file of an older version, or a plain backup
+        let old = backup_text(&glob, &graph);
+        assert!(plain(&old));
+        let l = parse(&old).unwrap();
+        assert!(l.notes.needs_save);
+        same(&l);
+        let text = save_text(&l.global, &l.graph).unwrap();
+        assert!(!plain(&text));
+        let l = parse(&text).unwrap();
+        assert!(!l.notes.needs_save && l.notes.undecryptable.is_empty());
+        same(&l);
+        // plain addresses alone are a reason to save again
+        assert!(parse(&backup_text(&glob, &Map::new())).unwrap().notes.needs_save);
+        // sealed on another PC: empty, and no reason to refuse the file
+        let sealed = if cfg!(windows) { "web_ui_secret_dpapi" } else { "web_ui_secret_sealed" };
+        let l = parse(&json!({"version": 3, "global": {sealed: "AAAA"}, "graph": {}}).to_string()).unwrap();
+        assert!(l.global["web_ui_secret"] == "" && l.notes.undecryptable.is_empty());
+    }
+
     #[test]
     fn a_backup_reads_back_with_its_passwords() {
         let glob = validate_global(&json!({"language": "ko"}));
@@ -1016,24 +1109,44 @@ pub enum SaveError {
 /// what the app lock binds the settings file's encryption to
 pub const LOCK_WHAT: &str = "config";
 
+/// a graph's blocks that have settings, and which: inbounds and outbounds
+const SETTINGS_OF: [(&str, &str); 2] = [("inbounds", "inbound"), ("outbounds", "outbound")];
+
+/// The secrets of every inbound and outbound block sealed. Ones sealed already stay as they are.
+pub fn seal_graph(graph: &mut Map<String, Value>) -> Result<(), SaveError> {
+    for (key, field) in SETTINGS_OF {
+        for item in graph.get_mut(key).and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(Value::Object(settings)) = item.get_mut(field) {
+                *settings = secret::seal(settings).map_err(|e| SaveError::Seal(format!("{e:?}")))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The other way: the secrets as they are, and what was found (`needs_save`: some were not sealed).
+pub fn unseal_graph(graph: &mut Map<String, Value>) -> LoadNotes {
+    let mut notes = LoadNotes::default();
+    for (key, field) in SETTINGS_OF {
+        for item in graph.get_mut(key).and_then(Value::as_array_mut).into_iter().flatten() {
+            let id = item.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+            let Some(settings) = item.get_mut(field) else { continue };
+            let (plain, legacy, failed) = secret::unseal(settings);
+            *settings = plain;
+            notes.needs_save |= legacy;
+            notes.undecryptable.extend(failed.into_iter().map(|f| (id.clone(), f)));
+        }
+    }
+    notes
+}
+
 /// The settings file's contents for global settings and a (validated) graph: secrets of every inbound and
-/// outbound block sealed (Python `config.save`).
+/// outbound block and of the global settings sealed (Python `config.save`).
 pub fn save_text(glob: &Map<String, Value>, graph: &Map<String, Value>) -> Result<String, SaveError> {
     let mut g = graph.clone();
-    for (key, field) in [("inbounds", "inbound"), ("outbounds", "outbound")] {
-        let Some(items) = g.get(key).and_then(Value::as_array).cloned() else { continue };
-        let mut sealed = vec![];
-        for mut item in items {
-            if let Some(node) = item.as_object_mut()
-                && let Some(Value::Object(settings)) = node.get(field)
-            {
-                let s = secret::seal(settings).map_err(|e| SaveError::Seal(format!("{e:?}")))?;
-                node.insert(field.into(), Value::Object(s));
-            }
-            sealed.push(item);
-        }
-        g.insert(key.into(), Value::Array(sealed));
-    }
+    seal_graph(&mut g)?;
+    let glob =
+        secret::seal_fields(glob, &secret::GLOBAL_SECRET_FIELDS).map_err(|e| SaveError::Seal(format!("{e:?}")))?;
     let data = json!({"version": 3, "global": glob, "graph": g});
     let text = py_json(&data);
     // (the app lock: the whole file encrypted with the data key)

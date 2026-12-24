@@ -1749,6 +1749,9 @@ fn subscription_for_other_devices() {
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
     let url = hello["settings"]["values"]["sub_serve_url"].as_str().unwrap().to_string();
     assert!(url.ends_with(&format!(":{port}/s3cret")), "{url}");
+    assert!(!std::fs::read_to_string(&path).unwrap().contains("s3cret"), "saved sealed");
+    let logs = hello["logs"].to_string();
+    assert!(logs.contains(&format!(":{port}/…")) && !logs.contains("s3cret"), "not in the log: {logs}");
     let get = |p: &str| {
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         write!(s, "GET {p} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
@@ -1759,6 +1762,23 @@ fn subscription_for_other_devices() {
     assert!(get("/s3cret").starts_with("HTTP/1.1 200"));
     assert!(get("/s3cret/clash").contains("proxies: []"));
     assert!(get("/other").starts_with("HTTP/1.1 404"));
+    h.quit(Duration::from_secs(10));
+
+    // its secret cannot be decrypted (the settings of another PC): a new address, kept
+    let sealed = if cfg!(windows) { "sub_serve_secret_dpapi" } else { "sub_serve_secret_sealed" };
+    let mut settings = settings;
+    settings["global"].as_object_mut().unwrap().remove("sub_serve_secret");
+    settings["global"][sealed] = json!("AAAA");
+    // (another port: this process may still be closing the first one)
+    settings["global"]["sub_serve_port"] = json!(free_port());
+    std::fs::write(&path, settings.to_string()).unwrap();
+    let h = controller::spawn(path.clone()).unwrap();
+    let (_w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let url = hello["settings"]["values"]["sub_serve_url"].as_str().unwrap().to_string();
+    let made = url.rsplit('/').next().unwrap().to_string();
+    assert_eq!(made.len(), 24, "{url} {}", hello["logs"]);
+    assert_eq!(proxydock_core::config::load_from(&path).unwrap().global["sub_serve_secret"], json!(made));
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
@@ -1998,9 +2018,25 @@ fn profiles_switch_boards() {
         "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
     std::fs::write(&path, settings.to_string()).unwrap();
     proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    // (a profile of an older version, its password as it is)
+    let dir = proxydock_core::profiles::dir_of(&path);
+    proxydock_core::profiles::save(&dir, "Old", &json!({})).unwrap();
+    let old = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+    let board = json!({"inbounds": [{"id": "s1", "name": "server", "target": "o", "inbound": {"type": "trojan", "port": free_port(), "srv_password": "plainsecret"}}],
+        "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]});
+    std::fs::write(&old, json!({"name": "Old", "graph": board}).to_string()).unwrap();
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    assert!(!std::fs::read_to_string(&old).unwrap().contains("plainsecret"), "sealed at the start");
+    ipc::send(&mut w, &json!({"cmd": "profile_load", "name": "Old"})).unwrap();
+    expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "Old").expect("switched");
+    let l = proxydock_core::config::load_from(&path).unwrap();
+    assert_eq!(l.graph["inbounds"][0]["inbound"]["srv_password"], "plainsecret");
+    ipc::send(&mut w, &json!({"cmd": "undo"})).unwrap();
+    expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "").expect("back");
+    ipc::send(&mut w, &json!({"cmd": "profile_delete", "name": "Old"})).unwrap();
+    expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["list"] == json!([])).expect("deleted");
     ipc::send(&mut w, &json!({"cmd": "profile_save", "name": "Work"})).unwrap();
     expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "Work").expect("saved");
     ipc::send(&mut w, &json!({"cmd": "add", "what": "template", "index": 1})).unwrap();
@@ -2761,7 +2797,8 @@ fn app_lock_locks_confirms_and_opens() {
         "version": 3,
         "global": {"language": "en", "singbox_path": home.join("missing.exe").display().to_string()},
         "graph": {
-            "inbounds": [{"id": "c1", "name": "secretcard", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port(), "auth_enabled": true, "username": "u", "password": "hunter22"}, "target": "d"}],
+            "inbounds": [{"id": "c1", "name": "secretcard", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port(), "auth_enabled": true, "username": "u", "password": "hunter22"}, "target": "d"},
+                {"id": "c2", "name": "server", "inbound": {"type": "trojan", "host": "127.0.0.1", "port": free_port(), "srv_password": "srvsecret"}, "target": "d"}],
             "outbounds": [{"id": "d", "name": "Direct", "outbound": {"type": "direct"}}],
         },
     });
@@ -2774,6 +2811,9 @@ fn app_lock_locks_confirms_and_opens() {
     let (mut w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
     assert_eq!(hello["lock"]["enabled"], false);
+    // (the hand-written plain secrets are saved sealed right after loading)
+    let no_secrets = |text: &str| !text.contains("hunter22") && !text.contains("srvsecret");
+    assert!(no_secrets(&std::fs::read_to_string(&path).unwrap()));
 
     // on: a short password is refused, then the recovery phrase is shown once
     let policy = json!({"lock_on_open": false, "idle_minutes": 0, "lock_on_os_lock": false, "grace_minutes": 0,
@@ -2792,7 +2832,7 @@ fn app_lock_locks_confirms_and_opens() {
     let phrase = expect(&rx, 5, |v| v["ev"] == "lock_phrase").expect("phrase")["phrase"].as_str().unwrap().to_string();
     assert_eq!(phrase.split(' ').count(), 12);
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(proxydock_core::lock::is_sealed(&text) && !text.contains("secretcard") && !text.contains("hunter22"));
+    assert!(proxydock_core::lock::is_sealed(&text) && !text.contains("secretcard") && no_secrets(&text));
     let profile = std::fs::read_dir(proxydock_core::profiles::dir_of(&path)).unwrap().next().unwrap().unwrap().path();
     assert!(!std::fs::read_to_string(profile).unwrap().contains("profilesecret"));
 
@@ -2903,7 +2943,10 @@ fn app_lock_locks_confirms_and_opens() {
     // off: an admin's way again; the files are plain again
     ipc::send(&mut w, &json!({"cmd": "lock_disable", "kind": "password", "text": "correct horse"})).unwrap();
     assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["enabled"] == false).is_some());
-    assert!(std::fs::read_to_string(&path).unwrap().contains("renamed"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("renamed") && no_secrets(&text), "plain again, but for the secrets");
+    let l = proxydock_core::config::load_from(&path).unwrap();
+    assert_eq!(l.graph["inbounds"][1]["inbound"]["srv_password"], "srvsecret");
     assert!(!proxydock_core::lock::enabled_in(&home));
     assert_eq!(
         proxydock_core::profiles::load(&proxydock_core::profiles::dir_of(&path), "Work").unwrap()["x"],

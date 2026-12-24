@@ -28,6 +28,11 @@
  "127.0.0.1 = this PC only, 0.0.0.0 = allow other PCs (check authentication and firewall)": "127.0.0.1 = この PC のみ、0.0.0.0 = 他の PC も許可 (認証・ファイアウォールを確認)",
  "2022 ciphers use a base64 key - click 'Generate' after changing the cipher": "2022 方式は base64 鍵 - 方式を変えたら「生成」",
  "A Block outbound refuses every connection, so there is nothing to check.": "ブロックはすべての接続を拒否するため、確認することはありません。",
+ "A DNS server card only answers lookups, so sites cannot be tested through it": "DNS サーバーカードは名前の問い合わせにだけ答えるため、このカードではサイトをテストできません",
+ "A DNS server card only answers lookups; another inbound cannot relay into it": {
+  "easy": "DNS サーバーカードは名前の問い合わせにだけ答えます。別の受信側から中継することはできません",
+  "prof": "DNS サーバーカードは名前の問い合わせにだけ答えます。別のインバウンドからリレーすることはできません"
+ },
  "A TUN card captures apps on this PC directly; there is no address for clients": "TUN カードはこの PC のアプリを直接捕まえるため、クライアントに入れるアドレスはありません",
  "A TUN card needs ProxyDock to run as root": "TUN カードには ProxyDock を root で実行する必要があります",
  "A TUN card takes traffic from apps; another inbound cannot relay into it": {
@@ -49,6 +54,11 @@
  "A pass-through lane can only go to an outbound block, a router or another pass-through": {
   "easy": "パススルーのレーンは送信側ブロック、ルーター、別のパススルーにのみ接続できます",
   "prof": "パススルーのレーンはアウトバウンドブロック、ルーター、別のパススルーにのみ接続できます"
+ },
+ "A port forward only reaches its one address, so sites cannot be tested through it": "ポート転送は決まった 1 つのアドレスにしかつながらないため、このカードではサイトをテストできません",
+ "A port forward sends everything to one address; another inbound cannot relay into it": {
+  "easy": "ポート転送はすべての接続を決まった 1 つのアドレスへ送ります。別の受信側から中継することはできません",
+  "prof": "ポート転送はすべての接続を決まった 1 つのアドレスへ送ります。別のインバウンドからリレーすることはできません"
  },
  "A router rule can only go to an outbound block, another router or a pass-through": {
   "easy": "ルーターのルールは送信側ブロック、別のルーター、パススルーにのみ接続できます",
@@ -86,10 +96,16 @@
  "All": "すべて",
  "All (app + all proxies)": "すべて (アプリ + 全プロキシ)",
  "All problems": "問題すべて",
+ "Allow": "許可",
  "Allowed IPs": "許可 IP",
  "Allowed domains": "許可ドメイン",
  "Already in the list": "すでに一覧にあります",
  "Also stops traffic that tries to go around the TUN. Can break IPv6 on Windows; leave off unless needed": "TUN を迂回しようとする通信も止めます。Windows では IPv6 が使えなくなることがあるため、必要なときだけオンにしてください",
+ "An OpenVPN config is too long for a QR code. Save the device's .ovpn file in the editor and open it on the device": "OpenVPN の設定は長すぎて QR コードにできません。編集画面でデバイスの .ovpn ファイルを保存し、そのデバイスで開いてください",
+ "An OpenVPN server takes traffic from devices; another inbound cannot relay into it": {
+  "easy": "OpenVPN サーバーはデバイスからの通信を受けます。別の受信側から中継することはできません",
+  "prof": "OpenVPN サーバーはデバイスからの通信を受けます。別のインバウンドからリレーすることはできません"
+ },
  "Another TUN card is already running; only one can run at a time": "別の TUN カードがすでに動いています。同時に 1 つだけです",
  "Another program (or another running proxy) is already using this port.": "別のプログラム (または実行中の別のプロキシ) がこのポートを使用しています。",
  "Anyone on the same network can use this proxy. Turning on user authentication is recommended.": "同じネットワークの誰でもこのプロキシを使えます。ユーザー認証をオンにすることをおすすめします。",
@@ -185,6 +201,7 @@
   "prof": "このサーバーに別のアウトバウンドブロックを経由して接続します (例: 会社のプロキシ越しのトンネル)。キャンバスでも変更できます。"
  },
  "Connected · {note}": "接続済み · {note}",
+ "Connected, but the way to an exit is cut - {why}": "接続されていますが、出口までの経路が途切れています - {why}",
  "Connecting…": "接続中…",
  "Connection check ": "接続確認 ",
  "Connection failures": "接続失敗",
@@ -241,6 +258,7 @@
  "Detect from server": "サーバーから検出",
  "Device {n}": "デバイス {n}",
  "Devices": "デバイス",
+ "Devices get addresses from this network, in the order they connect": "デバイスは接続した順にこのネットワークからアドレスを受け取ります",
  "Devices get addresses from this network. The second box is the address devices use to reach this PC (empty = this PC's LAN IP; for the internet use your public IP or DDNS name and forward the UDP port on the router)": "デバイスはこのネットワークからアドレスを受け取ります。2 つ目の欄はデバイスがこの PC に接続するアドレスです (空欄 = この PC の LAN IP。インターネット経由ならグローバル IP か DDNS 名を入れ、ルーターで UDP ポートを転送してください)",
  "Direct = connect straight from this PC. The others go through another proxy/server": "Direct = この PC から直接接続。それ以外は別のプロキシ/サーバーを経由します",
  "Direct from this PC": "この PC から直接接続",
@@ -261,9 +279,11 @@
  "Downloads the newest sing-box release from GitHub (checked once a day, SHA-256 verified) and runs it instead of the bundled version. Pre-releases can have bugs or change behaviour. Certificate pinning needs sing-box 1.15 or later.": "GitHub から最新の sing-box リリースをダウンロードし（1 日 1 回確認、SHA-256 で検証）、同梱版の代わりに実行します。プレリリースには不具合や動作の変更がある場合があります。証明書のピン留めには sing-box 1.15 以降が必要です。",
  "Duplicate": "複製",
  "Each member is measured by loading this address through it": "各メンバー経由でこのアドレスを読み込んで測定します",
+ "Each phone or PC gets its own certificate. Save its .ovpn file and open it in the OpenVPN app on that device. The file is the key to this VPN: do not share it. A removed device can no longer connect": "スマホや PC ごとに証明書が作られます。.ovpn ファイルを保存し、そのデバイスの OpenVPN アプリで開いてください。このファイルは VPN の鍵です。他の人に渡さないでください。削除したデバイスは接続できなくなります",
  "Each phone or PC gets its own key. Copy or save its config and import it in the WireGuard app on that device": "スマホや PC ごとに鍵が作られます。設定をコピーまたは保存し、そのデバイスの WireGuard アプリで読み込んでください",
  "Edit": "編集",
  "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where ProxyDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine": "空欄 = PC の DNS。ほかに 1.1.1.1 (UDP)、tcp://、tls:// (DoT)、https://…/dns-query (DoH)、quic://、h3://。ProxyDock 自身が名前を調べる場所 (Direct、IP ルール、TUN) で使います。sing-box エンジンが必要です",
+ "Empty = this PC's LAN IP. For the internet use your public IP or DDNS name and forward the port on the router": "空欄 = この PC の LAN IP。インターネット経由ならグローバル IP か DDNS 名を入れ、ルーターでポートを転送してください",
  "Empty rule": "空のルール",
  "Encryption · alterId": "暗号 · alterId",
  "Engine": "エンジン",
@@ -371,6 +391,7 @@
   "prof": "IF: 「then」の送り先を選んでください"
  },
  "IP / range": "IP / 範囲",
+ "IPv6 of the devices": "デバイスの IPv6",
  "Idle timeout (s)": "アイドルタイムアウト (秒)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "勝手に止まったり起動に失敗したりしたら (エンジン終了、ポート使用中)、3 秒後に再試行し、間隔を広げながら最大 1 分ごとに試します",
  "If set, only a certificate with this fingerprint is accepted": "入力するとこのフィンガープリントの証明書のみ許可します",
@@ -505,6 +526,10 @@
  "Open folder": "フォルダーを開く",
  "Open the release page": "リリース ページを開く",
  "Open window": "ウィンドウを開く",
+ "OpenVPN server: add at least one device": "OpenVPN サーバー: デバイスを 1 つ以上追加してください",
+ "OpenVPN server: its keys are missing. Open the card's editor and save it": "OpenVPN サーバー: 鍵がありません。カードの編集画面を開いて保存してください",
+ "OpenVPN server: the certificate of '{name}' cannot be read. Remove the device and add it again": "OpenVPN サーバー: '{name}' の証明書を読み取れません。デバイスを削除して追加し直してください",
+ "OpenVPN server: the tunnel network must be like 10.77.0.1/24 (/16 to /29)": "OpenVPN サーバー: トンネルネットワークは 10.77.0.1/24 のような形式にしてください (/16～/29)",
  "Orange": "オレンジ",
  "Outbound": {
   "easy": "送信側",
@@ -596,7 +621,12 @@
  "Redo": "やり直す",
  "Redone": "やり直しました",
  "Refresh the list": "一覧を更新",
+ "Refuse": "拒否",
  "Refuse connections to loopback and private IPs": "ループバック・プライベート IP への接続を拒否",
+ "Refuse: sites open over IPv4, and no IPv6 leaves the device outside the VPN. Allow: sites are reached over IPv6 too. Allow it only when the exit has IPv6 (Direct: this PC's internet), or sites may not open": {
+  "easy": "拒否: サイトは IPv4 で開き、デバイスの IPv6 が VPN の外に漏れません。許可: IPv6 でも接続します。送信側に IPv6 があるときだけ許可してください (直接接続はこの PC のインターネット)。ないとサイトが開かないことがあります",
+  "prof": "拒否: サイトは IPv4 で開き、デバイスの IPv6 が VPN の外に漏れません。許可: IPv6 でも接続します。アウトバウンドに IPv6 があるときだけ許可してください (直接接続はこの PC のインターネット)。ないとサイトが開かないことがあります"
+ },
  "Refuses connections to loopback, private and link-local addresses": "ループバック・プライベート IP・リンクローカルアドレスへの接続を拒否します",
  "Refuses every connection (use it as a router target)": "すべての接続を拒否します (Router の送り先に使います)",
  "Releases": "リリース",
@@ -647,6 +677,7 @@
  "Same as the block": "ブロックの色に合わせる",
  "Save": "保存",
  "Save .conf": ".conf を保存",
+ "Save .ovpn": ".ovpn を保存",
  "Save failed": "保存に失敗",
  "Save to file": "ファイルに保存",
  "Saved": "保存しました",
@@ -802,6 +833,7 @@
  "Tunnel network · address for devices": "トンネルネットワーク · デバイスの接続先",
  "Turn off for servers with self-signed certificates (pinning the fingerprint is recommended)": "自己署名証明書のサーバーならオフにしてください (セキュリティのためフィンガープリントの固定を推奨)",
  "Type": "方式",
+ "UDP is faster. TCP gets through networks that block UDP. Devices need a new .ovpn file after a change here, of the port or of the address": "UDP のほうが高速です。TCP は UDP を遮断するネットワークでも使えます。この設定、ポート、アドレスを変えたら、デバイスごとに新しい .ovpn ファイルが必要です",
  "UI font": "UI フォント",
  "UK": "イギリス",
  "USA": "アメリカ",
@@ -907,6 +939,8 @@
   "easy": "受信側",
   "prof": "インバウンド"
  },
+ "its input '{lane}' leads to no output": "入力 '{lane}' がどの出力にもつながっていません",
+ "its output '{output}' is not connected": "出力 '{output}' が未接続",
  "max {fmt_rate}": "最大 {fmt_rate}",
  "members": "メンバー",
  "mixed (recommended)": "mixed (推奨)",
@@ -921,6 +955,7 @@
  "not a rule-set file": "rule-set ファイルではありません",
  "not connected": "未接続",
  "not used": "未使用",
+ "nothing is connected after it": "その先に接続がありません",
  "off": "オフにしました",
  "on": "オンにしました",
  "out": "出力",
@@ -947,6 +982,7 @@
  "sing-box did not start in time": "sing-box が時間内に起動しませんでした",
  "sing-box exited (code {code})": "sing-box が終了しました (コード {code})",
  "sing-box was not found": "sing-box が見つかりません",
+ "stops at '{name}'": "'{name}' で途切れています",
  "succeeded": "成功",
  "the chosen network interface does not exist (renamed or removed?)": "選んだネットワークインターフェースがありません (名前の変更または削除?)",
  "the chosen network interface may be disconnected": "選んだネットワークインターフェースが切断されている可能性があります",
