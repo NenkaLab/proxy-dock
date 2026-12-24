@@ -1243,6 +1243,11 @@ fn serve_window(
         settings["values"]["theme"] = json!(1);
     }
     let vms = fake_bypass::new();
+    // (--color <#rrggbb>: the theme's colour)
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(color) = args.iter().position(|a| a == "--color").and_then(|i| args.get(i + 1)) {
+        settings["values"]["theme_color"] = json!(color);
+    }
     // (--large: the text at its largest)
     if std::env::args().any(|a| a == "--large") {
         settings["values"]["text_size"] = json!(3);

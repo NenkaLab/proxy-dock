@@ -116,6 +116,29 @@ pub fn custom(color: u32, seed: u32, dark: bool, contrast: f64) -> Custom {
     }
 }
 
+/// The colours of a graph's own lines. They are the same in every theme, not taken from its seed: lines are told
+/// apart by them, and two roles of one seed can be nearly the same colour. Checked against the surfaces of tinted
+/// themes, for eyes that do not see red or green too.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Series {
+    pub down: Hsla,
+    pub up: Hsla,
+    pub ping: Hsla,
+    pub jitter: Hsla,
+}
+
+/// `contrast` as in `roles`: from 0.25 the lines stand out more.
+pub fn series(dark: bool, contrast: f64) -> Series {
+    let [down, up, ping, jitter] = match (dark, contrast >= 0.25) {
+        (false, false) => [0x1a5fd0, 0xc2410c, 0x007a55, 0xa21caf],
+        (false, true) => [0x0b3f9e, 0x9a2f00, 0x005c3f, 0x7d1088],
+        (true, false) => [0x5b9bff, 0xf07a2b, 0x12a594, 0xd66be0],
+        (true, true) => [0x8ab8ff, 0xff9a4d, 0x3fd0b8, 0xeb96f2],
+    }
+    .map(|hex| hsla(rgb(hex)));
+    Series { down, up, ping, jitter }
+}
+
 /// The colour roles of `seed` (0xRRGGBB). `contrast` is -1 (lower) … 0 (standard) … 1 (highest).
 pub fn roles(seed: u32, variant: SchemeVariant, dark: bool, contrast: f64) -> ColorRoles {
     let source: Hct = rgb(seed).into();
@@ -247,6 +270,25 @@ mod tests {
                 assert!(contrast_ratio(c.accent, r.surface) >= least, "{of}");
                 // (a filled block's icon on its accent badge)
                 assert!(contrast_ratio(c.on_accent, c.accent) >= least, "{of}");
+            }
+        }
+    }
+
+    #[test]
+    fn graph_lines_stand_out_in_every_theme() {
+        // (0 to 180: how far round the colour circle two are)
+        let apart = |a: Hsla, b: Hsla| ((a.h - b.h).abs() * 360.0).min(360.0 - (a.h - b.h).abs() * 360.0);
+        for (dark, contrast) in [false, true].into_iter().flat_map(|d| [0.0, 0.5, 1.0].map(|c| (d, c))) {
+            let s = series(dark, contrast);
+            assert!(apart(s.down, s.up) > 120.0 && apart(s.ping, s.jitter) > 100.0, "dark={dark} {contrast}");
+            for (seed, variant) in SEEDS.into_iter().flat_map(|s| SchemeVariant::ALL.map(|v| (s, v))) {
+                let r = roles(seed, variant, dark, contrast);
+                for behind in [r.surface, r.surface_container, r.surface_container_high, r.surface_container_highest] {
+                    for line in [s.down, s.up, s.ping, s.jitter] {
+                        let ratio = contrast_ratio(line, behind);
+                        assert!(ratio >= 3.0, "{seed:06x} {variant:?} dark={dark} {contrast}: {ratio}");
+                    }
+                }
             }
         }
     }

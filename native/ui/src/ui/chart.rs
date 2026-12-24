@@ -18,17 +18,16 @@ use crate::{
 /// What came down and what went up, as lines on the page's surface.
 pub fn down_up<T>(cx: &Context<T>) -> [Hsla; 2] {
     let t = Theme::get(cx);
-    // (the theme's tertiary is too like its primary for two lines that cross)
-    [Theme::colors(cx).primary, color::custom(0xe3008c, t.seed, t.dark, t.settings.contrast).accent]
+    let s = color::series(t.dark, t.settings.contrast);
+    [s.down, s.up]
 }
 
 /// The ping and its jitter, on the speed test's cards (none of `down_up`).
 pub fn ping_jitter(cx: &App) -> [Hsla; 2] {
     let t = Theme::get(cx);
-    [PING, JITTER].map(|hue| color::custom(hue, t.seed, t.dark, t.settings.contrast).accent)
+    let s = color::series(t.dark, t.settings.contrast);
+    [s.ping, s.jitter]
 }
-const PING: u32 = 0x00897b;
-const JITTER: u32 = 0xef6c00;
 
 /// The lines of a chart's grid and what stands at each: how far up from its floor, how far along from its start
 /// (0 to 1). The first line up is its floor.
