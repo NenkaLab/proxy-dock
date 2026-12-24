@@ -2,7 +2,7 @@
  "pc": {
   "pos": [
    -330,
-   20
+   170
   ],
   "inbound": "browser"
  },
@@ -19,7 +19,7 @@
    "color": "#4f8ef7",
    "pos": [
     0,
-    0
+    180
    ]
   },
   {
@@ -34,7 +34,7 @@
    "color": "#e8912d",
    "pos": [
     0,
-    250
+    -60
    ]
   },
   {
@@ -49,7 +49,7 @@
    "color": "#a368e0",
    "pos": [
     0,
-    500
+    470
    ]
   }
  ],
@@ -58,16 +58,6 @@
    "id": "split",
    "name": "Split",
    "rules": [
-    {
-     "id": "s1",
-     "name": "Office",
-     "match": {
-      "domain_suffix": [
-       "office.example"
-      ]
-     },
-     "target": "office"
-    },
     {
      "id": "s2",
      "name": "Ads",
@@ -87,12 +77,22 @@
       ]
      },
      "target": "direct"
+    },
+    {
+     "id": "s1",
+     "name": "Office",
+     "match": {
+      "domain_suffix": [
+       "office.example"
+      ]
+     },
+     "target": "office"
     }
    ],
    "default": "fastest",
    "pos": [
     340,
-    -60
+    190
    ]
   },
   {
@@ -111,7 +111,7 @@
    "default": "block",
    "pos": [
     340,
-    250
+    -40
    ]
   },
   {
@@ -132,7 +132,7 @@
    "default": "office",
    "pos": [
     340,
-    500
+    490
    ]
   }
  ],
@@ -151,8 +151,8 @@
    ],
    "color": "#2ecc71",
    "pos": [
-    730,
-    -80
+    870,
+    -40
    ]
   },
   {
@@ -164,8 +164,8 @@
     "port": 443
    },
    "pos": [
-    1100,
-    -160
+    1240,
+    -230
    ]
   },
   {
@@ -177,8 +177,8 @@
     "port": 443
    },
    "pos": [
-    1170,
-    30
+    1300,
+    -40
    ]
   },
   {
@@ -191,8 +191,8 @@
     "ss_password": "sample"
    },
    "pos": [
-    1170,
-    220
+    1300,
+    150
    ]
   },
   {
@@ -202,8 +202,8 @@
     "type": "block"
    },
    "pos": [
-    730,
-    200
+    870,
+    148
    ]
   },
   {
@@ -213,8 +213,8 @@
     "type": "direct"
    },
    "pos": [
-    730,
-    390
+    870,
+    335
    ]
   },
   {
@@ -226,8 +226,8 @@
     "port": 3128
    },
    "pos": [
-    730,
-    580
+    870,
+    522
    ]
   }
  ],
@@ -247,9 +247,81 @@
  "notes": [
   {
    "id": "n1",
-   "x": 1100,
-   "y": 480,
+   "x": 1300,
+   "y": 440,
    "text": "Phone: Korean sites go straight out, the rest through the office."
   }
- ]
+ ],
+ "line_shape": "square",
+ "lines": {
+  "pc>browser": {
+   "shape": "curve"
+  },
+  "browser>split": {
+   "shape": "straight"
+  },
+  "apps>kill": {
+   "shape": "straight"
+  },
+  "Phone>home": {
+   "shape": "straight"
+  },
+  "fastest>tokyo": {
+   "shape": "curve"
+  },
+  "fastest>seoul": {
+   "shape": "curve"
+  },
+  "fastest>frankfurt": {
+   "shape": "curve"
+  },
+  "split/default>fastest": {
+   "points": [
+    [
+     660,
+     420
+    ]
+   ]
+  },
+  "kill/default>block": {
+   "points": [
+    [
+     740,
+     126
+    ]
+   ]
+  },
+  "split/s2>block": {
+   "points": [
+    [
+     740,
+     324
+    ]
+   ]
+  },
+  "split/s3>direct": {
+   "points": [
+    [
+     780,
+     356
+    ]
+   ]
+  },
+  "home/h1>direct": {
+   "points": [
+    [
+     780,
+     624
+    ]
+   ]
+  },
+  "split/s1>office": {
+   "points": [
+    [
+     700,
+     388
+    ]
+   ]
+  }
+ }
 }
