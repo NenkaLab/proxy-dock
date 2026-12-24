@@ -79,13 +79,8 @@ pub fn set_target(g: &mut Obj, iid: &str, tid: Option<&str>) -> Result<(), Strin
             let ty = graph::find(g, t)
                 .and_then(|(_, n)| n["inbound"]["type"].as_str().map(String::from))
                 .unwrap_or_default();
-            if ty == "tun" {
-                return cannot(&tr("A TUN card takes traffic from apps; another inbound cannot relay into it"));
-            }
-            if ty == "wireguard" {
-                return cannot(&tr(
-                    "A WireGuard server takes traffic from devices; another inbound cannot relay into it",
-                ));
+            if let Some(why) = graph::no_relay(&ty) {
+                return cannot(&why);
             }
         }
     }
@@ -844,6 +839,11 @@ pub fn inbound_label(t: &str) -> String {
         "mixed" => "SOCKS5 + HTTP".into(),
         "shadowsocks" => "Shadowsocks".into(),
         "hysteria2" => "Hysteria2".into(),
+        "vless" => "VLESS".into(),
+        "vmess" => "VMess".into(),
+        "trojan" => "Trojan".into(),
+        "tuic" => "TUIC".into(),
+        "anytls" => "AnyTLS".into(),
         "wireguard" => "WireGuard".into(),
         "forward" => tr("Port forward"),
         "tun" => "TUN".into(),

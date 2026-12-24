@@ -31,6 +31,10 @@
   "easy": "Una salida Bloquear rechaza todas las conexiones, así que no hay nada que comprobar.",
   "prof": "Un outbound Bloquear rechaza todas las conexiones, así que no hay nada que comprobar."
  },
+ "A DNS server card only answers lookups; another inbound cannot relay into it": {
+  "easy": "Una tarjeta de servidor DNS solo responde consultas de nombres; otra entrada no puede retransmitir hacia ella",
+  "prof": "Una tarjeta de servidor DNS solo responde consultas de nombres; otro inbound no puede hacer relay hacia ella"
+ },
  "A TUN card captures apps on this PC directly; there is no address for clients": "Una tarjeta TUN captura directamente las apps de este PC; no hay dirección para clientes",
  "A TUN card needs ProxyDock to run as root": "Una tarjeta TUN necesita ejecutar ProxyDock como root",
  "A TUN card takes traffic from apps; another inbound cannot relay into it": {
@@ -52,6 +56,10 @@
  "A pass-through lane can only go to an outbound block, a router or another pass-through": {
   "easy": "Un carril de paso directo solo puede ir a un bloque de salida, un router u otro paso directo",
   "prof": "Un carril de relay solo puede ir a un bloque outbound, un router u otro relay"
+ },
+ "A port forward sends everything to one address; another inbound cannot relay into it": {
+  "easy": "Un reenvío de puerto envía todo a una sola dirección; otra entrada no puede retransmitir hacia él",
+  "prof": "Un reenvío de puerto envía todo a una sola dirección; otro inbound no puede hacer relay hacia él"
  },
  "A router rule can only go to an outbound block, another router or a pass-through": {
   "easy": "Una regla de router solo puede ir a un bloque de salida, otro router o un paso directo",
@@ -185,6 +193,7 @@
   "prof": "Conectar a este servidor a través de otro bloque outbound (p. ej. un túnel a través del proxy de la empresa). También se puede cambiar en el lienzo."
  },
  "Connected · {note}": "Conectado · {note}",
+ "Connected, but the way to an exit is cut - {why}": "Conectado, pero el camino hacia una salida está cortado - {why}",
  "Connecting…": "Conectando…",
  "Connection check ": "Comprobación de conexión ",
  "Connection failures": "Fallos de conexión",
@@ -928,6 +937,8 @@
   "easy": "entrada",
   "prof": "inbound"
  },
+ "its input '{lane}' leads to no output": "la entrada '{lane}' no lleva a ninguna salida",
+ "its output '{output}' is not connected": "salida '{output}' sin conectar",
  "max {fmt_rate}": "máx. {fmt_rate}",
  "members": "miembros",
  "mixed (recommended)": "mixed (recomendado)",
@@ -939,6 +950,7 @@
  "not a rule-set file": "no es un archivo rule-set",
  "not connected": "sin conectar",
  "not used": "sin usar",
+ "nothing is connected after it": "no hay nada conectado después",
  "off": "apagado",
  "on": "encendido",
  "out": "salida",
@@ -962,6 +974,7 @@
  "sing-box did not start in time": "sing-box no se inició a tiempo",
  "sing-box exited (code {code})": "sing-box se cerró (código {code})",
  "sing-box was not found": "No se encontró sing-box",
+ "stops at '{name}'": "termina en '{name}'",
  "succeeded": "correcta",
  "the chosen network interface does not exist (renamed or removed?)": "la interfaz de red elegida no existe (¿renombrada o eliminada?)",
  "the chosen network interface may be disconnected": "puede que la interfaz de red elegida esté desconectada",

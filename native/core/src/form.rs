@@ -2726,20 +2726,12 @@ fn errors_for(g: &Obj, kind: &str, node: &Value, for_check: bool) -> Vec<String>
         "inbound" => {
             let mut errs = vec![];
             if let Some(t) = node["target"].as_str() {
-                match graph::find(&g2, t).map(|(_, n)| s(&n["inbound"], "type").to_string()).as_deref() {
-                    Some("tun") => {
-                        errs.push(tr("A TUN card takes traffic from apps; another inbound cannot relay into it"))
-                    }
-                    Some("wireguard") => errs.push(tr(
-                        "A WireGuard server takes traffic from devices; another inbound cannot relay into it",
-                    )),
-                    _ => {}
-                }
+                errs.extend(graph::find(&g2, t).and_then(|(_, n)| graph::no_relay(s(&n["inbound"], "type"))));
             }
             let compiled: Vec<Value> = graph::compile(&g2).into_iter().map(Value::Object).collect();
             let Some(p) = compiled.iter().find(|p| p["id"] == node["id"]) else { return errs };
             let others: Vec<Value> = compiled.iter().filter(|o| o["id"] != node["id"]).cloned().collect();
-            let unlinked = crate::checks::unlinked_error();
+            let unlinked = crate::checks::unlinked_error(p);
             // an unconnected inbound can be saved, it just cannot start
             errs.extend(
                 crate::checks::check_proxy(p, &others)

@@ -37,6 +37,10 @@
   "easy": "Ein Block-Ausgang lehnt jede Verbindung ab, es gibt also nichts zu prüfen.",
   "prof": "Ein Block-Outbound lehnt jede Verbindung ab, es gibt also nichts zu prüfen."
  },
+ "A DNS server card only answers lookups; another inbound cannot relay into it": {
+  "easy": "Eine DNS-Server-Karte beantwortet nur Namensabfragen; ein anderer Eingang kann nicht dorthin weiterleiten",
+  "prof": "Eine DNS-Server-Karte beantwortet nur Namensabfragen; ein anderer Inbound kann nicht dorthin weiterleiten"
+ },
  "A TUN card captures apps on this PC directly; there is no address for clients": "Eine TUN-Karte erfasst Apps auf diesem PC direkt; es gibt keine Adresse für Clients",
  "A TUN card needs ProxyDock to run as root": "Eine TUN-Karte braucht ProxyDock mit Root-Rechten",
  "A TUN card takes traffic from apps; another inbound cannot relay into it": {
@@ -58,6 +62,10 @@
  "A pass-through lane can only go to an outbound block, a router or another pass-through": {
   "easy": "Eine Durchleitungsspur kann nur zu einem Ausgangsblock, einem Router oder einer anderen Durchleitung führen",
   "prof": "Eine Relay-Spur kann nur zu einem Outbound-Block, einem Router oder einem anderen Relay führen"
+ },
+ "A port forward sends everything to one address; another inbound cannot relay into it": {
+  "easy": "Eine Portweiterleitung schickt alles an eine feste Adresse; ein anderer Eingang kann nicht dorthin weiterleiten",
+  "prof": "Eine Portweiterleitung schickt alles an eine feste Adresse; ein anderer Inbound kann nicht dorthin weiterleiten"
  },
  "A router rule can only go to an outbound block, another router or a pass-through": {
   "easy": "Eine Router-Regel kann nur zu einem Ausgangsblock, einem anderen Router oder einer Durchleitung führen",
@@ -209,6 +217,7 @@
   "prof": "Über einen anderen Outbound-Block mit diesem Server verbinden (z. B. ein Tunnel durch den Firmen-Proxy). Auch auf der Fläche änderbar."
  },
  "Connected · {note}": "Verbunden · {note}",
+ "Connected, but the way to an exit is cut - {why}": "Verbunden, aber der Weg zu einem Ausgang ist unterbrochen - {why}",
  "Connecting…": "Verbinde…",
  "Connection check ": "Verbindungsprüfung ",
  "Connection failures": "Verbindungsfehler",
@@ -1024,6 +1033,8 @@
   "easy": "Eingang",
   "prof": "Inbound"
  },
+ "its input '{lane}' leads to no output": "Eingang '{lane}' führt zu keinem Ausgang",
+ "its output '{output}' is not connected": "Ausgang '{output}' nicht verbunden",
  "max {fmt_rate}": "max. {fmt_rate}",
  "members": "Mitglieder",
  "mixed (recommended)": "mixed (empfohlen)",
@@ -1035,6 +1046,7 @@
  "not a rule-set file": "keine Rule-Set-Datei",
  "not connected": "nicht verbunden",
  "not used": "nicht verwendet",
+ "nothing is connected after it": "danach ist nichts verbunden",
  "off": "ausgeschaltet",
  "on": "eingeschaltet",
  "out": "aus",
@@ -1052,6 +1064,7 @@
  "sing-box did not start in time": "sing-box ist nicht rechtzeitig gestartet",
  "sing-box exited (code {code})": "sing-box wurde beendet (Code {code})",
  "sing-box was not found": "sing-box wurde nicht gefunden",
+ "stops at '{name}'": "endet bei '{name}'",
  "succeeded": "erfolgreich",
  "the chosen network interface does not exist (renamed or removed?)": "die gewählte Netzwerkschnittstelle existiert nicht (umbenannt oder entfernt?)",
  "the chosen network interface may be disconnected": "die gewählte Netzwerkschnittstelle ist möglicherweise nicht verbunden",

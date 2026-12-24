@@ -28,6 +28,10 @@
  "127.0.0.1 = this PC only, 0.0.0.0 = allow other PCs (check authentication and firewall)": "127.0.0.1 = 僅這台電腦，0.0.0.0 = 允許其他電腦 (請檢查驗證和防火牆)",
  "2022 ciphers use a base64 key - click 'Generate' after changing the cipher": "2022 方式使用 base64 金鑰 - 變更方式後請按「產生」",
  "A Block outbound refuses every connection, so there is nothing to check.": "封鎖區塊會拒絕所有連線，因此不需要檢查。",
+ "A DNS server card only answers lookups; another inbound cannot relay into it": {
+  "easy": "DNS 伺服器卡片只回答網域名稱查詢，其他傳入端不能中繼到它",
+  "prof": "DNS 伺服器卡片只回答網域名稱查詢，其他入站不能中繼到它"
+ },
  "A TUN card captures apps on this PC directly; there is no address for clients": "TUN 卡片直接擷取這台電腦的應用程式，沒有給用戶端用的位址",
  "A TUN card needs ProxyDock to run as root": "TUN 卡片需要以 root 身分執行 ProxyDock",
  "A TUN card takes traffic from apps; another inbound cannot relay into it": {
@@ -43,6 +47,10 @@
  "A pass-through lane can only go to an outbound block, a router or another pass-through": {
   "easy": "直通通道只能連接到出站區塊、路由器或其他直通",
   "prof": "透通通道只能連接到出站區塊、路由器或其他透通"
+ },
+ "A port forward sends everything to one address; another inbound cannot relay into it": {
+  "easy": "連接埠轉送會把所有連線送往一個固定位址，其他傳入端不能中繼到它",
+  "prof": "連接埠轉送會把所有連線送往一個固定位址，其他入站不能中繼到它"
  },
  "A router rule can only go to an outbound block, another router or a pass-through": {
   "easy": "路由規則只能連接到出站區塊、其他路由器或直通",
@@ -170,6 +178,7 @@
   "prof": "經由另一個出站區塊連線至此伺服器 (例如穿過公司代理的隧道)。也可以在畫布上變更。"
  },
  "Connected · {note}": "已連線 · {note}",
+ "Connected, but the way to an exit is cut - {why}": "已連線，但到出口的路徑中斷 - {why}",
  "Connecting…": "正在連線…",
  "Connection check ": "檢查連線 ",
  "Connection failures": "連線失敗",
@@ -925,6 +934,8 @@
   "easy": "接收端",
   "prof": "入站"
  },
+ "its input '{lane}' leads to no output": "輸入 '{lane}' 未接到任何輸出",
+ "its output '{output}' is not connected": "輸出 '{output}' 未連線",
  "max {fmt_rate}": "最高 {fmt_rate}",
  "members": "成員",
  "mixed (recommended)": "mixed (建議)",
@@ -936,6 +947,7 @@
  "not a rule-set file": "不是 rule-set 檔案",
  "not connected": "未連線",
  "not used": "未使用",
+ "nothing is connected after it": "其後沒有連線",
  "off": "關閉",
  "on": "開啟",
  "out": "輸出",
@@ -953,6 +965,7 @@
  "sing-box did not start in time": "sing-box 未能及時啟動",
  "sing-box exited (code {code})": "sing-box 已結束 (代碼 {code})",
  "sing-box was not found": "找不到 sing-box",
+ "stops at '{name}'": "在 '{name}' 處中斷",
  "succeeded": "成功",
  "the chosen network interface does not exist (renamed or removed?)": "所選的網路介面不存在 (已重新命名或移除?)",
  "the chosen network interface may be disconnected": "所選的網路介面可能未連線",
