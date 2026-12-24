@@ -42,7 +42,7 @@ fn udp_dns(port: u16) -> String {
 
 fn main() {
     let adapter = std::env::var("ROUTEDOCK_BYPASS_ADAPTER").unwrap_or_else(|_| "Wi-Fi".into());
-    let tmp = std::env::temp_dir().join(format!("proxydock-bypass-e2e-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("routedock-bypass-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
     // SAFETY: set before any thread starts
     unsafe {

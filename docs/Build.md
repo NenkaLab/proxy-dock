@@ -87,9 +87,9 @@ Alpine `linux-virt` kernel with a busybox initramfs and the musl build of sing-b
 `bin/linux-<arch>-musl`) on a read-only squashfs.
 
 - **x64** (Windows Hyper-V, bridged to a physical card through an External switch): a disk with GRUB on an EFI
-  partition -> `dist/bypass/proxydock-bypass-x64.vhdx` and `proxydock-bypass-x64.zip`.
+  partition -> `dist/bypass/routedock-bypass-x64.vhdx` and `routedock-bypass-x64.zip`.
 - **arm64** (macOS Virtualization.framework on Apple Silicon, which boots Linux itself): the uncompressed kernel
-  Image, the initramfs and the squashfs -> `dist/bypass/proxydock-bypass-arm64.zip`. The app bundle is signed
+  Image, the initramfs and the squashfs -> `dist/bypass/routedock-bypass-arm64.zip`. The app bundle is signed
   (ad hoc) with the `com.apple.security.virtualization` entitlement (`tools/build_rust.py`). Not tried on a Mac
   yet; the guest itself boots in QEMU (`qemu-system-aarch64 -M virt`).
 - **Linux** needs no image: the helper makes a network namespace with a macvlan (Wi-Fi: ipvlan) copy of the card

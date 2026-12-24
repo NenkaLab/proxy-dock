@@ -39,9 +39,9 @@ pub const CONTROL_PORT: u32 = 20548;
 pub const DATA_PORT: u32 = 20549;
 /// the guest of this RouteDock's release (`tools/build_bypass_image.py`): Windows a Hyper-V disk in a zip, macOS
 /// (Apple silicon) kernel + initramfs + squashfs in a zip; Linux needs none
-pub const IMAGE_NAME: &str = "proxydock-bypass-x64.vhdx";
+pub const IMAGE_NAME: &str = "routedock-bypass-x64.vhdx";
 pub const IMAGE_ZIP: &str =
-    if cfg!(target_os = "macos") { "proxydock-bypass-arm64.zip" } else { "proxydock-bypass-x64.zip" };
+    if cfg!(target_os = "macos") { "routedock-bypass-arm64.zip" } else { "routedock-bypass-x64.zip" };
 
 /// the instance an `interface` value names: "" = the shared VM, None = not a bypass
 pub fn instance_of(iface: &str) -> Option<String> {

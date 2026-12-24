@@ -5402,7 +5402,7 @@ dependencies = [
 
 [[package]]
 name = "routedock-core"
-version = "4.1.0-rn"
+version = "4.1.1"
 dependencies = [
  "argon2",
  "base64 0.22.1",

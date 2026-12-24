@@ -33,7 +33,7 @@ cp /lib/modules/$KV/modules.builtin /lib/modules/$KV/modules.builtin.modinfo /li
 depmod -b $R "$KV"
 install -m 755 /agent/pd-agent $R/sbin/pd-agent
 install -m 755 /guest/image/init $R/init
-echo "proxydock-bypass" > $R/etc/hostname
+echo "routedock-bypass" > $R/etc/hostname
 (cd $R && find . | cpio -o -H newc 2> /dev/null | gzip -9) > /tmp/initrd
 
 mkdir -p /tmp/sq

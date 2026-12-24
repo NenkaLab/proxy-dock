@@ -286,7 +286,7 @@ fn dhcp_client(ns: &str) -> Result<Child, String> {
             .map_err(|e| e.to_string())
     };
     if let Some(p) = which("udhcpc") {
-        return spawn(&p, &["-f", "-i", "eth0", "-x", "hostname:proxydock-bypass"]);
+        return spawn(&p, &["-f", "-i", "eth0", "-x", "hostname:routedock-bypass"]);
     }
     if let Some(p) = which("busybox") {
         return spawn(&p, &["udhcpc", "-f", "-i", "eth0"]);

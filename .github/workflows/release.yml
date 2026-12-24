@@ -134,10 +134,10 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: proxydock-bypass
+          name: routedock-bypass
           path: |
-            dist/bypass/proxydock-bypass-*.zip
-            dist/bypass/proxydock-bypass-*.zip.sha256
+            dist/bypass/routedock-bypass-*.zip
+            dist/bypass/routedock-bypass-*.zip.sha256
           retention-days: 1
           if-no-files-found: error
 

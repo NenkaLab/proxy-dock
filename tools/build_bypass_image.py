@@ -3,9 +3,9 @@
     python tools/build_bypass_image.py [--arch x64|arm64] [--test]
 
   x64    Windows Hyper-V: a disk image (GRUB on an EFI partition, kernel, initramfs, squashfs with sing-box)
-         -> dist/bypass/proxydock-bypass-x64.vhdx and proxydock-bypass-x64.zip (the release file)
+         -> dist/bypass/routedock-bypass-x64.vhdx and routedock-bypass-x64.zip (the release file)
   arm64  macOS Virtualization.framework (Apple silicon), which boots Linux itself: the uncompressed kernel Image,
-         the initramfs and the squashfs -> dist/bypass/proxydock-bypass-arm64.zip (vmlinux, initrd, opt.sqfs)
+         the initramfs and the squashfs -> dist/bypass/routedock-bypass-arm64.zip (vmlinux, initrd, opt.sqfs)
 
 Steps, each in a throwaway container:
   1. pd-agent (native/bypass-guest) built statically with musl in rust:alpine (--test runs its tests first)
@@ -95,7 +95,7 @@ def main():
     os.makedirs(os.path.join(work, "agent"))
 
     # cargo's download cache and build folder survive between builds (one build folder per architecture)
-    volumes = ["proxydock-bypass-cargo:/usr/local/cargo/registry", f"proxydock-bypass-target-{a.arch}:/target"]
+    volumes = ["routedock-bypass-cargo:/usr/local/cargo/registry", f"routedock-bypass-target-{a.arch}:/target"]
     cargo = "cargo test --release --locked && " if a.test else ""
     docker(RUST, arch["platform"], [f"{GUEST}:/src", f"{os.path.join(work, 'agent')}:/out", *volumes],
            f"cd /src && {cargo}cargo build --release --locked && cp /target/release/pd-agent /out/",
@@ -105,11 +105,11 @@ def main():
                                       f"{singbox_dir}:/singbox:ro", f"{work}:/out"], "sh /guest/image/build.sh")
 
     os.makedirs(OUT, exist_ok=True)
-    zip_name = f"proxydock-bypass-{a.arch}.zip"
+    zip_name = f"routedock-bypass-{a.arch}.zip"
     zip_path = os.path.join(OUT, zip_name)
     files = {}
     if a.arch == "x64":
-        name = f"proxydock-bypass-{a.arch}.vhdx"
+        name = f"routedock-bypass-{a.arch}.vhdx"
         docker(ALPINE, arch["platform"], [f"{work}:/work", f"{OUT}:/out"],
                "apk add --no-cache qemu-img > /dev/null && "
                f"rm -f /out/{name} && "

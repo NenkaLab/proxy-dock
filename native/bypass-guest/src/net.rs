@@ -91,7 +91,7 @@ impl Net {
                 // no server; the default script sets the address, the default route and resolv.conf
                 let c = Command::new("udhcpc")
                     .args(["-f", "-S", "-i", IFACE, "-T", "3", "-A", "5", "-s", DHCP_SCRIPT])
-                    .args(["-x", "hostname:proxydock-bypass"])
+                    .args(["-x", "hostname:routedock-bypass"])
                     .stdout(Stdio::null())
                     .spawn()
                     .map_err(|e| format!("cannot start udhcpc: {e}"))?;
