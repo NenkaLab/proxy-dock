@@ -117,8 +117,8 @@ impl Card {
         let (mut h, mut d) = (std::ptr::null_mut(), std::ptr::null());
         buf.clear();
         match (self.api.next_ex)(self.p, &mut h, &mut d) {
-            1 => {
-                // SAFETY: valid until the next call; copied here
+            1 if !h.is_null() && !d.is_null() => {
+                // SAFETY: a frame came, so both are set, and valid until the next call; copied here
                 buf.extend_from_slice(unsafe { std::slice::from_raw_parts(d, (*h).caplen as usize) });
                 Ok(buf.len())
             }
