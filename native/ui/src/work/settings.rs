@@ -103,6 +103,8 @@ pub enum Do {
     Backup,
     Restore,
     Restart,
+    /// take away the firewall rules that shut other devices out
+    AllowFirewall,
     CheckUpdate,
     ShowUpdate,
     SignOutAll,
@@ -119,6 +121,7 @@ impl Do {
             Do::Backup => "Save",
             Do::Restore => "Restore",
             Do::Restart => "Restart",
+            Do::AllowFirewall => "Allow",
             Do::CheckUpdate => "Check now",
             Do::ShowUpdate => "Details",
             Do::SignOutAll => "Sign out",
@@ -135,7 +138,7 @@ impl Do {
             Do::Restart | Do::CheckUpdate => "sync",
             Do::ShowUpdate => "info",
             Do::SignOutAll => "logout",
-            Do::GetCert => "shield",
+            Do::GetCert | Do::AllowFirewall => "shield",
             Do::ReadCert => "description",
         }
     }
@@ -636,7 +639,24 @@ impl Settings {
                         block.desc = tr("Checking…");
                         block.waiting = true;
                     }
-                    out.push(section("Windows Firewall", vec![block]));
+                    let mut rows = vec![block];
+                    let shut = &self.core["firewall_shut"];
+                    if let Some(names) = shut["names"].as_str() {
+                        let mut allow = row(
+                            "firewall_allow",
+                            "Windows Firewall blocks other devices",
+                            "",
+                            Kind::Do(Do::AllowFirewall),
+                        );
+                        allow.desc = tr(
+                            "They cannot connect to: {names}. Windows adds such a rule when its permission prompt is closed or refused. Allow removes it (needs administrator rights).",
+                        )
+                        .replace("{names}", names);
+                        allow.waiting = shut["busy"] == json!(true);
+                        allow.enabled = !allow.waiting;
+                        rows.insert(0, allow);
+                    }
+                    out.push(section("Windows Firewall", rows));
                 }
                 use proxydock_core::singbox::latest;
                 out.push(section(
@@ -845,6 +865,13 @@ mod tests {
         s.core["firewall"] = json!(true);
         let r = row(&s, Tab::System, "firewall");
         assert!(r.enabled && s.on(&r));
+        // a rule of Windows' own: said first, with the way out
+        assert!(s.row(Tab::System, "firewall_allow").is_none());
+        s.core["firewall_shut"] = json!({"names": "Phone VPN", "busy": false});
+        let r = row(&s, Tab::System, "firewall_allow");
+        assert!(r.enabled && r.desc.contains("Phone VPN") && r.kind == Kind::Do(Do::AllowFirewall));
+        s.core["firewall_shut"]["busy"] = json!(true);
+        assert!(!row(&s, Tab::System, "firewall_allow").enabled);
     }
 
     #[test]

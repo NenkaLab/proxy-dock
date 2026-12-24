@@ -14,6 +14,7 @@ pub mod config;
 pub mod dashcert;
 pub mod dns;
 pub mod edit;
+pub mod firewall;
 pub mod form;
 pub mod fullimport;
 pub mod graph;

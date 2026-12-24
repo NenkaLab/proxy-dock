@@ -307,7 +307,7 @@ Langue (8), **Termes techniques** (les mots réseau comme inbound, outbound et r
 - **Exécuter en tant qu'administrateur** (Windows) : dès le prochain démarrage, une seule copie élevée s'ouvre via UAC. Si vous refusez UAC, il continue sans droits d'administrateur et le journal reçoit un avertissement.
 - **Raccourcis** : fonctionnent dans tout programme tant que ProxyDock tourne : allumer ou éteindre ProxyDock, basculer un interrupteur IF, passer un groupe choisi à la main à son membre suivant. Cliquez sur le champ et appuyez sur les touches (Ctrl, Alt ou Win avec une touche ; F1–F24 seules). Une touche déjà prise par un autre programme s’affiche en rouge. Sous Linux, X11 seulement.
 - **Ligne de commande** : `proxydock-ctl` (à côté de ProxyDock) pilote l’application en cours depuis un terminal ou un script : `proxydock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Les noms ignorent la casse. Code de sortie 0 = fait, 1 = non fait, 3 = ProxyDock ne tourne pas.
-- **Pare-feu Windows**, bloquer l'accès externe : active ou désactive une règle qui bloque les connexions d'autres PC vers ProxyDock, sing-box et Hysteria (UAC). Le même PC (127.0.0.1) fonctionne toujours.
+- **Pare-feu Windows**, bloquer l'accès externe : active ou désactive une règle qui bloque les connexions d'autres PC vers ProxyDock, sing-box et Hysteria (UAC). Le même PC (127.0.0.1) fonctionne toujours. Si une règle créée par Windows quand sa demande d'autorisation a été fermée ou refusée empêche les autres appareils d'entrer, la carte, le journal et cette page l'indiquent, et **Autoriser** la supprime (UAC).
 
 ## Proxy
 
@@ -410,7 +410,7 @@ Même quand un VPN, TUN ou une autre application tient tout le réseau du PC, r�
 |---|---|
 | Une carte ne démarre pas | Lisez la raison de l'erreur sur la carte et utilisez **Vérifier la disponibilité** pour voir si le port est déjà utilisé. Avec le redémarrage automatique désactivé, elle échoue une fois et s'arrête. Le journal d'événements garde la raison |
 | Ça se connecte mais aucun site ne s'ouvre | L'interrupteur général de l'accueil est-il éteint (le journal dit « Bloqué (ProxyDock éteint) ») ? Vérifiez les domaines autorisés, bloquer le réseau privé et les règles du Router |
-| Les autres PC ne peuvent pas se connecter | L'adresse est-elle `0.0.0.0` et non `127.0.0.1` ? « Bloquer l'accès externe » du pare-feu Windows est-il activé ? Le routeur redirige-t-il le port ? |
+| Les autres PC ne peuvent pas se connecter | L'adresse est-elle `0.0.0.0` et non `127.0.0.1` ? « Bloquer l'accès externe » du pare-feu Windows est-il activé ? La carte indique-t-elle « Le pare-feu Windows bloque les autres appareils » (clic droit > Autoriser dans le pare-feu Windows) ? Le routeur redirige-t-il le port ? |
 | Erreur de nom de serveur ou de certificat | Vérifiez le SNI dans l'éditeur et appuyez sur **Détecter depuis le serveur**. Pour un serveur autosigné, épinglez l'empreinte |
 | Un abonnement ne charge aucun serveur | Changez Récupérer comme en Clash ou v2rayN. Les entrées non prises en charge sont ignorées |
 | Une chaîne affiche une erreur | Hysteria et Hysteria2 ne peuvent pas passer par une autre sortie ; WireGuard et TUIC ne peuvent pas passer par HTTP, SOCKS4 ou Direct |

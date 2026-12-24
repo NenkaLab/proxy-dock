@@ -10,7 +10,7 @@ use super::*;
 use proxydock_core::lock::{self, Keys, Kind, Policy, Secret, UnlockError, Vault};
 
 /// commands the window sends that change settings: confirmed first
-const CHANGE_CMDS: [&str; 45] = [
+const CHANGE_CMDS: [&str; 46] = [
     "wizard_make",
     "settings_save",
     "routines_save",
@@ -52,6 +52,7 @@ const CHANGE_CMDS: [&str; 45] = [
     "startup",
     "startup_hidden",
     "firewall",
+    "firewall_allow",
     "update_install",
     "update_download",
     "pc_restore",

@@ -307,7 +307,7 @@ Language (8), **Technical terms** (networking words such as inbound, outbound an
 - **Run as administrator** (Windows): from the next start a single elevated copy opens through UAC. If you refuse UAC it keeps running without administrator rights and the log gets a warning.
 - **Hotkeys**: keys that work in any program while ProxyDock runs: turn ProxyDock on or off, flip an IF switch, move a hand-picked group to its next member. Click the field and press the keys (Ctrl, Alt or Win with a key; F1–F24 alone). A key another program already holds is shown in red. On Linux they need X11.
 - **Command line**: `proxydock-ctl` (next to ProxyDock) controls the running app from a terminal or script: `proxydock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Names are matched in any case. Exit code 0 = done, 1 = not done, 3 = ProxyDock is not running.
-- **Windows firewall** block external access: turns a rule on or off that blocks connections from other PCs into ProxyDock, sing-box and Hysteria (UAC). The same PC (127.0.0.1) still works.
+- **Windows firewall** block external access: turns a rule on or off that blocks connections from other PCs into ProxyDock, sing-box and Hysteria (UAC). The same PC (127.0.0.1) still works. When a rule that Windows made because its permission prompt was closed or refused shuts other devices out, the card, the log and this page say so, and **Allow** removes it (UAC).
 
 ## Proxy
 
@@ -410,7 +410,7 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 |---|---|
 | A card does not start | Read the error reason on the card and use **Check availability** to see whether the port is already in use. With automatic restart off it fails once and stops. The event log keeps the reason |
 | It connects but no site opens | Is the app-wide switch on Home off (the log says "Blocked (ProxyDock off)")? Check allowed domains, block private network and the Router rules |
-| Other PCs cannot connect | Is the address `0.0.0.0` and not `127.0.0.1`? Is the Windows firewall's block external access on? Is the router forwarding the port? |
+| Other PCs cannot connect | Is the address `0.0.0.0` and not `127.0.0.1`? Is the Windows firewall's block external access on? Does the card say "Windows Firewall blocks other devices" (right-click > Allow in Windows Firewall)? Is the router forwarding the port? |
 | Server name or certificate error | Check the SNI in the editor and press **Detect from server**. For a self-signed server pin the fingerprint |
 | A subscription loads no servers | Change Fetch as to Clash or v2rayN. Entries it does not support are skipped |
 | A chain shows an error | Hysteria and Hysteria2 cannot go through another exit; WireGuard and TUIC cannot go through HTTP, SOCKS4 or Direct |

@@ -124,7 +124,7 @@ pub fn uses_certificate_pin(proxy: &serde_json::Value) -> bool {
     })
 }
 
-fn is_loopback_host(host: &str) -> bool {
+pub fn is_loopback_host(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || guard::is_loopback_ip(host)
 }
 

@@ -127,6 +127,7 @@ impl SettingsPage {
                 window.focused(cx),
                 cx,
             ),
+            Do::AllowFirewall => self.send(json!({"cmd": "firewall_allow"})),
             Do::Restart => self.send(json!({"cmd": "restart", "app": true})),
             Do::DeleteLogs => self.ask(
                 tr("Delete all saved log files? This cannot be undone."),

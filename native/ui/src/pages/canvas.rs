@@ -867,6 +867,7 @@ fn action_icon(action: &str) -> Option<&'static str> {
         "edit" => "edit",
         "copy" | "duplicate" => "content_copy",
         "pac" => "description",
+        "firewall.allow" => "shield",
         "pc" => "devices",
         "pc.restore" => "history",
         "pc.off" => "power_settings_new",

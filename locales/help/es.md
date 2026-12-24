@@ -307,7 +307,7 @@ Idioma (8), **Términos técnicos** (palabras de red como inbound, outbound y ro
 - **Ejecutar como administrador** (Windows): desde el próximo inicio se abre una única copia elevada mediante UAC. Si rechazas UAC, sigue funcionando sin derechos de administrador y el registro recibe un aviso.
 - **Atajos de teclado**: funcionan en cualquier programa mientras ProxyDock está abierto: encender o apagar ProxyDock, cambiar un interruptor IF, pasar un grupo elegido a mano a su siguiente miembro. Haz clic en el campo y pulsa las teclas (Ctrl, Alt o Win con una tecla; F1–F24 solas). Una tecla que ya usa otro programa se muestra en rojo. En Linux, solo con X11.
 - **Línea de comandos**: `proxydock-ctl` (junto a ProxyDock) controla la app en ejecución desde una terminal o un script: `proxydock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Los nombres no distinguen mayúsculas. Código de salida 0 = hecho, 1 = no hecho, 3 = ProxyDock no está en ejecución.
-- **Cortafuegos de Windows**, bloquear acceso externo: activa o desactiva una regla que bloquea las conexiones de otros PC hacia ProxyDock, sing-box y Hysteria (UAC). El mismo PC (127.0.0.1) sigue funcionando.
+- **Cortafuegos de Windows**, bloquear acceso externo: activa o desactiva una regla que bloquea las conexiones de otros PC hacia ProxyDock, sing-box y Hysteria (UAC). El mismo PC (127.0.0.1) sigue funcionando. Si una regla que Windows creó al cerrar o rechazar su aviso de permiso deja fuera a otros dispositivos, lo indican la tarjeta, el registro y esta página, y **Permitir** la quita (UAC).
 
 ## Proxy
 
@@ -410,7 +410,7 @@ Aunque una VPN, TUN u otra aplicación retenga toda la red del PC, poner la **In
 |---|---|
 | Una tarjeta no arranca | Lee el motivo del error en la tarjeta y usa **Comprobar disponibilidad** para ver si el puerto ya está en uso. Con el reinicio automático desactivado falla una vez y se detiene. El registro de eventos guarda el motivo |
 | Conecta pero no se abre ningún sitio | ¿Está apagado el interruptor general de Inicio (el registro dice «Bloqueado (ProxyDock apagado)»)? Revisa dominios permitidos, bloquear red privada y las reglas del Router |
-| Otros PC no pueden conectar | ¿La dirección es `0.0.0.0` y no `127.0.0.1`? ¿Está activado «bloquear acceso externo» del cortafuegos de Windows? ¿Redirige el router el puerto? |
+| Otros PC no pueden conectar | ¿La dirección es `0.0.0.0` y no `127.0.0.1`? ¿Está activado «bloquear acceso externo» del cortafuegos de Windows? ¿Dice la tarjeta «El firewall de Windows bloquea otros dispositivos» (clic derecho > Permitir en el firewall de Windows)? ¿Redirige el router el puerto? |
 | Error de nombre de servidor o de certificado | Revisa el SNI en el editor y pulsa **Detectar desde el servidor**. Con un servidor autofirmado, fija la huella |
 | Una suscripción no carga servidores | Cambia Descargar como a Clash o v2rayN. Las entradas no admitidas se omiten |
 | Una cadena muestra un error | Hysteria y Hysteria2 no pueden pasar por otra salida; WireGuard y TUIC no pueden pasar por HTTP, SOCKS4 ni Direct |

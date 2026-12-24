@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 mod applock;
+mod firewall;
 mod webdash;
 mod wizard;
 
@@ -394,6 +395,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         bypass_health_rev: 0,
         panel_point: Value::Null,
         fw_busy: false,
+        fw: Default::default(),
         engines: None,
         update: UpdateState { next_check: Some(Instant::now() + UPDATE_FIRST), ..Default::default() },
         engine_text: String::new(),
@@ -546,6 +548,8 @@ struct Controller {
     /// the last second's rates, for the status panel
     panel_point: Value,
     fw_busy: bool,
+    /// the firewall rules that shut other devices out
+    fw: firewall::Firewall,
     /// the About page's engines: [name, program, version] (None while they are being asked)
     engines: Option<Vec<Value>>,
     update: UpdateState,
@@ -864,6 +868,7 @@ impl Controller {
             "startup_supported": proxydock_core::platform::startup_supported(),
             "startup": {"registered": proxydock_core::platform::startup_state().0, "hidden": proxydock_core::platform::startup_state().1},
             "firewall": self.firewall,
+            "firewall_shut": self.firewall_json(),
             "log_dir": self.log_dir().display().to_string(),
             "data_dir": self.data_dir().display().to_string(),
             "default_log_dir": self.data_dir().join("logs").display().to_string(),
@@ -3143,6 +3148,7 @@ impl Controller {
             if let Some((_, b)) = graph::find(&self.graph, &key).filter(|(k, _)| *k == "inbound") {
                 n["autostart"] = json!(b["autostart"] == json!(true));
                 n["auto_restart"] = json!(b["auto_restart"] == json!(true));
+                self.firewall_on_block(&key, n);
             }
             // an IF in switch mode: its switch (the list page shows it on the block's card)
             if let Some((_, r)) = graph::find(&self.graph, &key)
@@ -4188,6 +4194,10 @@ impl Controller {
                 self.on_command(n, &json!({"cmd": "copy_client", "id": bid, "qr": action == "qr"}));
                 return;
             }
+            "firewall.allow" => {
+                self.firewall_allow(Some(&bid));
+                return;
+            }
             "pc" => {
                 self.edit("connect", &json!({"from": "pc", "out": 0, "to": bid, "in": 0}));
                 return;
@@ -4780,6 +4790,7 @@ impl Controller {
             | "select_member" => self.platform_command(v),
             "bypass_refresh" | "bypass_keep" | "bypass_add" | "bypass_set" | "bypass_prepare" | "bypass_remove"
             | "bypass_enable" | "bypass_auto" | "bypass_check" | "bypass_bandwidth" => self.bypass_command(v),
+            "firewall_allow" => self.firewall_allow(None),
             "home_power" => self.home_power(v["on"] == json!(true)),
             "hotkey_set" => self.hotkey_set(v),
             // the status panel's "Open ProxyDock" / "Settings"
@@ -5931,6 +5942,7 @@ impl Controller {
         self.update_webui();
         self.acme_tick();
         self.watch_network();
+        self.firewall_tick();
         self.routines_clock();
         self.usage_minute();
 

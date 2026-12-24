@@ -307,7 +307,7 @@ Sprache (8), **Fachbegriffe** (Netzwerkwörter wie Inbound, Outbound und Router 
 - **Als Administrator ausführen** (Windows): Ab dem nächsten Start öffnet sich über UAC genau eine erhöhte Kopie. Lehnst du UAC ab, läuft es ohne Administratorrechte weiter, und das Protokoll bekommt eine Warnung.
 - **Tastenkürzel**: wirken in jedem Programm, solange ProxyDock läuft: ProxyDock ein- oder ausschalten, einen IF-Schalter umlegen, eine von Hand gewählte Gruppe zum nächsten Mitglied wechseln. Feld anklicken und Tasten drücken (Strg, Alt oder Win mit einer Taste; F1–F24 auch allein). Eine Taste, die ein anderes Programm schon belegt, wird rot gemeldet. Unter Linux nur mit X11.
 - **Befehlszeile**: `proxydock-ctl` (neben ProxyDock) steuert die laufende App aus einem Terminal oder Skript: `proxydock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Namen ohne Rücksicht auf Groß-/Kleinschreibung. Exit-Code 0 = erledigt, 1 = nicht erledigt, 3 = ProxyDock läuft nicht.
-- **Windows-Firewall**, Zugriff von außen blockieren: Schaltet eine Regel ein oder aus, die Verbindungen anderer PCs zu ProxyDock, sing-box und Hysteria blockiert (UAC). Derselbe PC (127.0.0.1) funktioniert weiter.
+- **Windows-Firewall**, Zugriff von außen blockieren: Schaltet eine Regel ein oder aus, die Verbindungen anderer PCs zu ProxyDock, sing-box und Hysteria blockiert (UAC). Derselbe PC (127.0.0.1) funktioniert weiter. Sperrt eine Regel andere Geräte aus, die Windows beim Schließen oder Ablehnen seiner Nachfrage angelegt hat, steht das auf der Karte, im Protokoll und auf dieser Seite; **Erlauben** entfernt sie (UAC).
 
 ## Proxy
 
@@ -410,7 +410,7 @@ Selbst wenn ein VPN, TUN oder eine andere App das gesamte Netz des PCs hält, sc
 |---|---|
 | Eine Karte startet nicht | Lies den Fehlergrund an der Karte und prüfe mit **Verfügbarkeit prüfen**, ob der Port schon belegt ist. Bei ausgeschaltetem automatischem Neustart scheitert sie einmal und stoppt. Das Ereignisprotokoll hält den Grund fest |
 | Es verbindet, aber keine Seite öffnet sich | Ist der App-Hauptschalter auf der Startseite aus (das Protokoll sagt „Blockiert (ProxyDock aus)“)? Prüfe erlaubte Domains, privates Netz blockieren und die Router-Regeln |
-| Andere PCs können nicht verbinden | Lautet die Adresse `0.0.0.0` und nicht `127.0.0.1`? Ist in der Windows-Firewall „Zugriff von außen blockieren“ an? Leitet der Router den Port weiter? |
+| Andere PCs können nicht verbinden | Lautet die Adresse `0.0.0.0` und nicht `127.0.0.1`? Ist in der Windows-Firewall „Zugriff von außen blockieren“ an? Steht auf der Karte „Windows-Firewall blockiert andere Geräte“ (Rechtsklick > In der Windows-Firewall erlauben)? Leitet der Router den Port weiter? |
 | Fehler bei Servername oder Zertifikat | Prüfe die SNI im Editor und drücke **Vom Server erkennen**. Bei einem selbstsignierten Server heftest du den Fingerabdruck an |
 | Ein Abo lädt keine Server | Stelle „Abrufen als“ auf Clash oder v2rayN. Nicht unterstützte Einträge werden übersprungen |
 | Eine Kette zeigt einen Fehler | Hysteria und Hysteria2 können nicht über einen anderen Ausgang laufen; WireGuard und TUIC nicht über HTTP, SOCKS4 oder Direct |

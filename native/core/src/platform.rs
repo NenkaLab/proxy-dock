@@ -828,7 +828,12 @@ pub fn firewall_commands(block: bool, programs: &[PathBuf]) -> Result<String, St
 /// Ask for administrator rights (UAC), add or remove the rule and wait for it (Python `firewall_apply`). The rule
 /// covers every program that accepts connections: this app and the sing-box / Hysteria programs it runs.
 pub fn firewall_apply(block: bool, programs: &[PathBuf]) -> Result<String, String> {
-    let cmds = firewall_commands(block, programs)?;
+    run_elevated(&firewall_commands(block, programs)?)
+        .map(|()| tr(if block { "Added the external block rule" } else { "Removed the external block rule" }))
+}
+
+/// Ask for administrator rights (UAC), run `cmds` in cmd.exe and wait for it (at most half a minute)
+pub(crate) fn run_elevated(cmds: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::Foundation::{CloseHandle, GetLastError};
@@ -852,7 +857,7 @@ pub fn firewall_apply(block: bool, programs: &[PathBuf]) -> Result<String, Strin
             });
         }
         if info.hProcess.is_null() {
-            return Ok(tr("Request sent"));
+            return Ok(());
         }
         let mut code = 1u32;
         unsafe {
@@ -863,11 +868,11 @@ pub fn firewall_apply(block: bool, programs: &[PathBuf]) -> Result<String, Strin
         if code != 0 {
             return Err(tr("netsh failed (exit code {value})").replace("{value}", &code.to_string()));
         }
-        Ok(tr(if block { "Added the external block rule" } else { "Removed the external block rule" }))
+        Ok(())
     }
     #[cfg(not(windows))]
     {
-        let _ = (block, cmds);
+        let _ = cmds;
         Err(tr("Windows only for now"))
     }
 }

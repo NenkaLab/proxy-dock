@@ -97,7 +97,7 @@ pub fn udp_only(ib: &Value) -> bool {
     transports(ib) == ["udp"]
 }
 
-fn transports(ib: &Value) -> Vec<&'static str> {
+pub fn transports(ib: &Value) -> Vec<&'static str> {
     match s(ib, "type") {
         "forward" => match s(ib, "fwd_network") {
             "both" => vec!["tcp", "udp"],
