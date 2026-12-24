@@ -789,8 +789,10 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **스니펫**: `snippets::take`(바깥 연결 끊고 비밀값 비움, `snippets.json`), `snippets::insert`(새 id·빈 포트·안 겹치는 이름,
   내부 연결 유지).
 - **캔버스 메모·검색·미니맵**: 그래프 `notes`([{id,x,y,text}], `graph::clean_note`), 명령 `add` what=note / `note`
-  op=move|text|delete(이동·글은 저장만). 검색 `canvas_search`(제목·줄 단어 모두). 미니맵은 노드 에디터 내장 Minimap(설정
-  `canvas_minimap`, 0.5초마다 갱신, 접힌 그룹은 대리 블록 하나로).
+  op=move|text|delete(이동·글은 저장만). 검색은 창에서(`native/ui/src/pages/canvas/find.rs`의 `found`: 이름·내용에 단어가
+  모두 있는 블록, 왼쪽 위부터). 미니맵은 창이 직접 그림(`native/ui/src/pages/canvas/notes.rs`의 `minimap_view`, 배율·좌표는
+  `native/ui/src/canvas/notes.rs`의 `Map`). 캔버스와 함께 다시 그리고 그룹·선·블록·메모·보이는 범위를 표시, 접힌 그룹은
+  대리 블록 하나로. 켜짐은 설정 `canvas_minimap`.
 - **첫 실행 안내·단계별 만들기**: hello의 `welcome`(설정 `welcome_done`이 false이고 inbounds·outbounds·routers가 비었을 때).
   `core/src/wizard.rs`가 블록을 만들고 검사, 컨트롤러 명령 `wizard_info`·`wizard_make`, 이벤트 `wizard`(refused / made / failed /
   checked).
