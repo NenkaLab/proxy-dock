@@ -2149,3 +2149,68 @@ fn openvpn_server_card_takes_its_devices_and_follows_rules() {
         assert!(died.lock().unwrap().is_empty());
     }
 }
+
+/// A WireGuard server card answers its devices' lookups itself, whichever server they ask (its own address in new
+/// configs, 1.1.1.1 in older ones), by the card's DNS block; the rest of the traffic goes on to its exit.
+#[test]
+fn wireguard_server_card_answers_its_devices_names() {
+    use proxydock_core::wg;
+    let _serial = serial();
+    let Some(exe) = exe() else {
+        eprintln!("sing-box not found: skipped");
+        return;
+    };
+    let dir = temp_dir("wgdns");
+    let (listen, internet) = (free_udp_port(), echo_internet());
+    let mut g = serde_json::to_value(dns_block_graph(free_port(), free_port(), fake_dns("real.test"))).unwrap();
+    let (private, public) = wg::keypair();
+    let peer = json!({"name": "phone", "private_key": private, "public_key": public, "address": "10.66.0.2/32"});
+    g["inbounds"][0]["inbound"] = json!({"type": "wireguard", "host": "0.0.0.0", "port": listen,
+        "wg_private_key": wg::keypair().0, "wg_peers": json!([peer]).to_string()});
+    g["outbounds"][0]["outbound"] = json!({"type": "socks5", "host": "127.0.0.1", "port": internet});
+    let p = card_graph(g);
+    let (hooks, log, _) = Log::hooks();
+    let mut engine = Engine::start(&p, &config::validate_global(&json!({})), &env(&dir), hooks).expect("start");
+
+    // the device, by its .conf file: its lookups (as its system sends them) come in at `ports`
+    let conf = wg::client_conf(&p["inbound"], &peer, "127.0.0.1");
+    let of = |k: &str| {
+        conf.lines().find_map(|l| l.strip_prefix(&format!("{k} = "))).unwrap_or_else(|| panic!("{k}")).to_string()
+    };
+    assert_eq!(of("DNS"), "10.66.0.1");
+    let ports = [free_udp_port(), free_udp_port()];
+    let socks = free_port();
+    let ask = |port: u16, server: &str| {
+        json!({"type": "direct", "listen": "127.0.0.1", "listen_port": port, "network": "udp",
+            "override_address": server, "override_port": 53})
+    };
+    let c = json!({
+        "log": {"level": "error"},
+        "inbounds": [ask(ports[0], &of("DNS")), ask(ports[1], "1.1.1.1"),
+            {"type": "socks", "listen": "127.0.0.1", "listen_port": socks}],
+        "endpoints": [{"type": "wireguard", "tag": "vpn", "address": [of("Address")], "private_key": of("PrivateKey"),
+            "peers": [{"address": "127.0.0.1", "port": listen, "public_key": of("PublicKey"),
+                "allowed_ips": [of("AllowedIPs")]}]}],
+        "route": {"final": "vpn"},
+    });
+    let path = dir.join("phone.json");
+    std::fs::write(&path, c.to_string()).unwrap();
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(["run", "-c"]).arg(&path).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    let phone = Device(cmd.spawn().unwrap(), socks);
+
+    assert!(phone.reaches("192.0.2.1", 15), "{:?}", log.0.lock().unwrap());
+    let localhost = Some(std::net::Ipv4Addr::LOCALHOST);
+    for port in ports {
+        assert_eq!(dns_query(port, "nas.test"), (0, localhost), "{:?}", log.0.lock().unwrap());
+        assert_eq!(dns_query(port, "real.test"), (0, localhost));
+        assert_eq!(dns_query(port, "x.ads.test").0, 3, "NXDOMAIN");
+    }
+    assert!(
+        log.wait_for(|(lv, m)| *lv == Level::Blocked && m.contains("x.ads.test"), 5),
+        "{:?}",
+        log.0.lock().unwrap()
+    );
+    drop(phone);
+    engine.stop();
+}

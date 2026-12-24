@@ -85,20 +85,27 @@ pub fn local_lan_ip() -> String {
         .unwrap_or_else(|_| "127.0.0.1".into())
 }
 
-/// the WireGuard config of one device of a ProxyDock WireGuard server
+/// the server's own address in the tunnel
+pub fn tunnel_ip(ib: &Value) -> Option<IpAddr> {
+    crate::py::ip_interface(crate::py::strip(ib["wg_address"].as_str().unwrap_or(""))).map(|(ip, _)| ip)
+}
+
+/// The WireGuard config of one device of a ProxyDock WireGuard server. Its DNS is the server's own address in the
+/// tunnel: the card answers the lookups (as it does those of older configs, which ask 1.1.1.1).
 pub fn client_conf(ib: &Value, peer: &Value, endpoint_host: &str) -> String {
     let mtu = ib["wg_mtu"].as_i64().filter(|m| *m != 0).unwrap_or(1408);
+    let ip = tunnel_ip(ib).unwrap_or(IpAddr::from([10, 66, 0, 1]));
     [
         "[Interface]".to_string(),
         format!("PrivateKey = {}", peer["private_key"].as_str().unwrap_or("")),
         format!("Address = {}", peer["address"].as_str().unwrap_or("")),
-        "DNS = 1.1.1.1".into(),
+        format!("DNS = {ip}"),
         format!("MTU = {mtu}"),
         String::new(),
         "[Peer]".into(),
         format!("PublicKey = {}", public_of(ib["wg_private_key"].as_str().unwrap_or(""))),
         format!("Endpoint = {}", crate::net::host_port(endpoint_host, ib["port"].as_i64().unwrap_or(0))),
-        "AllowedIPs = 0.0.0.0/0".into(),
+        format!("AllowedIPs = {}", if ip.is_ipv6() { "::/0" } else { "0.0.0.0/0" }),
         "PersistentKeepalive = 25".into(),
     ]
     .join("\n")

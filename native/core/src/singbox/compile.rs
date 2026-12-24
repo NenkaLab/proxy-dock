@@ -1229,7 +1229,7 @@ pub fn dns_reasons(proxy: &Value, cfg: &Value) -> Vec<Option<Reason>> {
 
 /// whether a card answers the lookups of the apps or devices behind it (they reach it as plain port 53 traffic)
 fn answers_dns(ib: &Value) -> bool {
-    matches!(ib["type"].as_str(), Some("tun" | "openvpn"))
+    matches!(ib["type"].as_str(), Some("tun" | "openvpn" | "wireguard"))
 }
 
 /// (dns section, the server for real lookups, what each DNS rule blocks)
@@ -1726,10 +1726,10 @@ pub fn route(
         rules.push(rule);
         reasons.push(reason);
     };
-    if ib["type"] == json!("openvpn") {
+    if matches!(ib["type"].as_str(), Some("openvpn" | "wireguard")) {
         // the devices' DNS (any server they ask): answered here, so names work whatever DNS this PC may reach
         add(json!({"port": 53, "action": "hijack-dns"}), None);
-        if !crate::ovpn::ipv6(ib) {
+        if ib["type"] == json!("openvpn") && !crate::ovpn::ipv6(ib) {
             // IPv6 comes into the tunnel only so that it does not leave the device beside the VPN. Refused at once
             // (before the sniffing accepts it), and names are answered with IPv4 addresses (see `build`): the way out
             // may have no IPv6, and a device whose connection was accepted does not try IPv4 instead
@@ -2026,8 +2026,15 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
         conf["endpoints"] = Value::Array(endpoints);
     }
     if let Some(mut d) = dns_conf {
-        if proxy["inbound"]["type"] == json!("openvpn") && !crate::ovpn::ipv6(&proxy["inbound"]) {
-            d["strategy"] = json!("ipv4_only"); // (`route` refuses its devices' IPv6)
+        let ib = &proxy["inbound"];
+        let ipv4_only = match st(&ib["type"]) {
+            "openvpn" => !crate::ovpn::ipv6(ib), // (`route` refuses its devices' IPv6)
+            // an IPv4 tunnel: a device would reach an IPv6 address beside it, not through it
+            "wireguard" => !crate::wg::tunnel_ip(ib).is_some_and(|ip| ip.is_ipv6()),
+            _ => false,
+        };
+        if ipv4_only {
+            d["strategy"] = json!("ipv4_only");
         }
         conf["dns"] = d;
     }
@@ -2352,6 +2359,32 @@ mod tests {
         let (c, _) = cfg(&g).unwrap();
         assert_eq!(c["route"]["rules"][1], json!({"action": "sniff"}), "IPv6 goes on to the card's rules");
         assert_ne!(c["dns"]["strategy"], json!("ipv4_only"));
+    }
+
+    #[test]
+    fn wireguard_server_card_answers_names() {
+        let build = |address: &str| {
+            let ib = crate::config::validate_inbound(&json!({"type": "wireguard", "host": "0.0.0.0", "port": 51820,
+                "sniff": true, "wg_address": address, "wg_private_key": crate::wg::keypair().0}));
+            let p = json!({"id": "w", "inbound": ib, "outbound": {"type": "direct"}, "routes": []});
+            let cfg = Value::Object(crate::config::resolve(&p, &crate::config::global_defaults()));
+            let env = BuildEnv {
+                bans_path: "bans.json",
+                api_port: 1,
+                api_secret: "s",
+                cert: None,
+                rulesets: &[],
+                exclude_paths: &[],
+                app_switch: None,
+                bypass: &[],
+                ip_auto: None,
+            };
+            build(&p, &cfg, &env).unwrap().0
+        };
+        let c = build("10.66.0.1/24");
+        assert_eq!(c["route"]["rules"][0], json!({"port": 53, "action": "hijack-dns"}));
+        assert_eq!((&c["dns"]["final"], &c["dns"]["strategy"]), (&json!(LOCAL_DNS), &json!("ipv4_only")));
+        assert_ne!(build("fd00::1/64")["dns"]["strategy"], json!("ipv4_only"));
     }
 
     #[test]
