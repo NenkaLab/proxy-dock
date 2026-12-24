@@ -627,9 +627,24 @@ fn unpack_folder(zip: &Path, to: &Path) -> Result<(), String> {
     let mut archive = zip::ZipArchive::new(std::fs::File::open(zip).map_err(text)?).map_err(|e| e.to_string())?;
     archive.extract(&tmp).map_err(|e| e.to_string())?;
     if to.is_dir() {
-        std::fs::remove_dir_all(to).map_err(text)?;
+        patiently(|| std::fs::remove_dir_all(to)).map_err(text)?;
     }
-    std::fs::rename(&tmp, to).map_err(text)
+    patiently(|| std::fs::rename(&tmp, to)).map_err(text)
+}
+
+/// `f`, again for up to 5 seconds while Windows refuses it: a virus scanner may have a file open that was just written.
+#[cfg(windows)]
+fn patiently(f: impl Fn() -> std::io::Result<()>) -> std::io::Result<()> {
+    let until = Instant::now() + Duration::from_secs(5);
+    loop {
+        match f() {
+            // (access denied, or a sharing violation)
+            Err(e) if matches!(e.raw_os_error(), Some(5 | 32)) && Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(100))
+            }
+            r => return r,
+        }
+    }
 }
 
 /// this system's guest is unpacked in `dir`
@@ -736,6 +751,15 @@ mod tests {
         unpack_folder(&zip, &to).unwrap();
         assert_eq!(std::fs::read(to.join("share/x.bin")).unwrap(), b"new");
         assert!(!to.join("old.txt").exists());
-        std::fs::remove_dir_all(dir).unwrap();
+        // (another program looks at a file in it for a moment)
+        let open = std::fs::File::open(to.join("share/x.bin")).unwrap();
+        assert!(std::fs::rename(&to, dir.join("other")).is_err());
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(open);
+        });
+        patiently(|| std::fs::rename(&to, dir.join("other"))).unwrap();
+        t.join().unwrap();
+        patiently(|| std::fs::remove_dir_all(&dir)).unwrap();
     }
 }
