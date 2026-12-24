@@ -103,6 +103,11 @@ impl WindowLook {
         Self::follow(cx);
     }
 
+    pub fn set_log_wrap(on: bool, cx: &mut App) {
+        Self::change(cx, |s| s.log_wrap = on);
+        Self::keep(json!({"log_wrap": on}), cx);
+    }
+
     fn change(cx: &mut App, f: impl FnOnce(&mut Saved)) -> isize {
         let look = cx.default_global::<Self>();
         f(&mut look.saved);

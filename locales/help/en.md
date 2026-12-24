@@ -72,10 +72,10 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 
 ## Group blocks
 
-- Select several blocks and group them to give them a name and a colour. Collapsed, a group becomes one proxy block (expand button or double-click).
+- Select several blocks and group them to give them a name and a colour. Collapsed, a group becomes one proxy block (expand button or double-click). The fold button in its header folds it again.
 - Add ports with **Add input port / Add output port** in the group header. Grouping creates a port for each line that crosses the border. A port is a one-lane pass-through, so it costs nothing at run time.
 - Right-click a group box or a collapsed group for rename, colour, collapse / expand, settings (port order, delete) and ungroup. Ungrouping keeps the lines that passed through the ports connected.
-- Overlapping blocks: the selected one comes to the top. Selecting a block in a group brings the whole group up.
+- Overlapping blocks: the selected one comes to the top. Selecting a block in a group brings the whole group up. Blocks a group's box covers show through it blurred and dimmed; click one to bring it forward.
 
 ## Colours and info
 
@@ -224,7 +224,7 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 
 ## Log
 
-- Colours by level, filter by card and level, search (Ctrl+F), copy and clear.
+- Colours by level, filter by card and level, search (Ctrl+F), copy and clear. Long lines scroll sideways (bar at the bottom, ←→); **Wrap long lines** folds them beside the time and level instead, and the choice is kept.
 - Selecting lines: click, Shift or Ctrl+click, drag, Shift+↑↓, Home / End, Ctrl+A. Ctrl+C or right-click [Copy] copies only the chosen lines, or all visible lines when nothing is chosen. Esc clears the selection.
 - Connection start and end are logged (bytes and time at the end), and a blocked connection says why: outside the allow list, private network, blocked IP, own port, router rule, ProxyDock off.
 - Right-click a connection line → **Show its way on the canvas** to see its path on the canvas.
@@ -251,7 +251,7 @@ The tabs at the top pick the **connection test** or the **speed test**.
 - The **speed test** measures ping, latency, download and upload through a running card or an exit.
   - Pick a server (automatic = the nearest, or one by region and country), or add your own with **Add server** (`{bytes}` in the download address becomes the size).
   - Choose the size each way (1 KB to 1 GB, 20 MB by default) and the connections at once. A small size shows the latency more than the speed; over 100 MB each connection sends it in parts of about 100 MB.
-  - The download and the upload each get a chart across its whole width: points squeeze to the left as they come. Hover a chart for that moment's time, speed, how much had gone and the ping under load.
+  - The download and the upload each get a chart across its whole width: points squeeze to the left as they come. Speeds stand at the side and seconds underneath; below, over the same seconds, are the ping and jitter while it ran. Hover a chart for that moment's time, speed, ping, jitter and how much had gone.
   - Pings keep going during the download and upload, so **ping under load** shows how much the delay grows when the line is full (bufferbloat).
 
 ## Latency
@@ -270,7 +270,7 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Canvas notes, search and minimap** (empty canvas right-click): "Add a note" puts free text on the board (move it by its top strip); Ctrl+F finds blocks by name or text and goes to each match with Enter; "Minimap" shows the whole board in the corner, click it to go there.
 
-- **First-run guide**: on an empty board ProxyDock offers a way to start: a local SOCKS5 proxy, a server from a copied share link, a subscription, or exploring the canvas yourself.
+- **A new proxy, step by step**: opens from the guide on an empty board, from the proxies on Home, and from **New proxy, step by step...** in the canvas menu. Choose who uses it, where it goes out, and its name and port; ProxyDock makes it, starts it and checks the connection. From the guide you can also explore the canvas yourself.
 
 - **Profiles** (empty canvas right-click → Profiles): keep whole boards under names, such as Home and Work, and switch in one step; the board you leave is saved into its profile first and the new board's autostart cards start. `proxydock-ctl profile <name>` switches too.
 

@@ -29,6 +29,8 @@ pub struct Group {
     pub hidden: Vec<(String, f32, f32)>,
     /// collapsed: the core's numbers of the links inside
     pub hidden_wires: Vec<usize>,
+    /// its ports in the order its settings give them, inputs and outputs
+    pub ports: [Vec<u32>; 2],
 }
 
 impl Group {
@@ -43,6 +45,7 @@ impl Group {
             standin_at: (0.0, 0.0),
             hidden: Vec::new(),
             hidden_wires: Vec::new(),
+            ports: Default::default(),
         }
     }
 }
@@ -116,13 +119,6 @@ impl Board {
         let g = self.groups.get(i).filter(|g| !g.collapsed)?;
         let r = g.members.iter().filter_map(|&id| self.node(id)).map(Node::rect).reduce(|a, b| a.union(&b))?;
         Some(Rect::new(r.x - PAD, r.y - PAD - HEAD, r.w + 2.0 * PAD, r.h + 2.0 * PAD + HEAD))
-    }
-
-    /// the group whose header is at `w` (world), the last drawn first
-    pub fn group_header_at(&self, w: P) -> Option<usize> {
-        (0..self.groups.len())
-            .rev()
-            .find(|&i| self.group_rect(i).is_some_and(|r| Rect::new(r.x, r.y, r.w, HEAD).contains(w)))
     }
 
     /// the group block `node` is in (or stands in for)
@@ -219,8 +215,8 @@ impl Board {
         let inside = |id: u32| members.contains(&id);
         let title = |b: &Board, id: u32| b.node(id).map(|n| n.title.clone()).unwrap_or_default();
         // its lanes: the block lanes inside that links cross the edge to / from
-        let mut ins: Vec<(u32, usize)> = vec![];
-        let mut outs: Vec<(u32, usize)> = vec![];
+        // (its ports first, in their order, one that is not wired too)
+        let [mut ins, mut outs] = g.ports.clone().map(|p| p.into_iter().map(|id| (id, 0)).collect::<Vec<_>>());
         for l in &self.links {
             match (inside(l.from.0), inside(l.to.0)) {
                 (true, false) if !outs.contains(&l.from) => outs.push(l.from),
@@ -244,6 +240,7 @@ impl Board {
         node.lines = vec![(blocks.to_string(), Tone::Muted)];
         node.fill = color;
         node.fan_out = true;
+        node.status = super::board::Status::Unknown;
         let within = |l: &super::board::Link| inside(l.from.0) && inside(l.to.0);
         let hidden_wires = self.links.iter().filter(|l| within(l)).filter_map(|l| l.wire).collect();
         self.links.retain(|l| !within(l));
@@ -367,6 +364,24 @@ mod tests {
         b.selected = [s].into();
         b.delete_selected();
         assert_eq!(b.take_edits(), vec![Edit::Group { group: "g".into(), op: GroupOp::Delete }]);
+    }
+
+    #[test]
+    fn a_collapsed_groups_ports_are_in_the_order_its_settings_give() {
+        for turned in [false, true] {
+            let (mut b, [card, a, ..]) = grouped();
+            let p = b.add(Kind::Pass, "P", "", (300.0, 0.0), &["1"], &["1"]);
+            let q = b.add(Kind::Pass, "Q", "", (300.0, 60.0), &["1"], &["1"]);
+            b.groups[0].members.extend([p, q]);
+            b.groups[0].ports[0] = if turned { vec![q, p] } else { vec![p, q] };
+            b.connect((card, 0), (p, 0));
+            b.connect((p, 0), (a, 0));
+            b.collapse(0, "2 blocks");
+            let n = b.node(b.groups[0].standin.unwrap()).unwrap();
+            assert_eq!(n.ins, if turned { ["Q", "P"] } else { ["P", "Q"] }, "one that is not wired too");
+            let lane = usize::from(turned);
+            assert!(b.links.iter().any(|l| l.from == (card, 0) && l.to == (n.id, lane)));
+        }
     }
 
     #[test]

@@ -1821,6 +1821,56 @@ fn first_run_guide() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// the step-by-step maker: refused with a reason, then made, run and its exit asked; the guide is answered by it
+#[test]
+fn proxy_step_by_step() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-wizard-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    let folder = if cfg!(windows) { "windows-amd64" } else { "linux-amd64" };
+    let engine = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../bin")
+        .join(folder)
+        .join(proxydock_core::singbox::EXE)
+        .canonicalize()
+        .unwrap_or_default();
+    let engine = engine.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+    let settings = json!({"version": 3, "global": {"singbox_path": engine}, "graph": {}});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    ipc::send(&mut w, &json!({"cmd": "wizard_info"})).unwrap();
+    let info = expect(&rx, 10, |v| v["ev"] == "wizard_info").expect("info");
+    assert!(info["port"].as_i64().unwrap() >= 7890 && info["exits"] == json!([]), "{info}");
+    let port = free_port();
+    let make = |host: &str| {
+        json!({"cmd": "wizard_make", "use": "app", "name": "Step", "port": port,
+        "exit": {"kind": "server", "type": "socks5", "host": host, "port": free_port()}})
+    };
+    ipc::send(&mut w, &make("")).unwrap();
+    let no = expect(&rx, 5, |v| v["ev"] == "wizard").expect("refused");
+    assert!(no["stage"] == "refused" && !no["error"].as_str().unwrap().is_empty(), "{no}");
+    assert!(h.cards().is_empty());
+    ipc::send(&mut w, &make("127.0.0.1")).unwrap();
+    let made = expect(&rx, 5, |v| v["ev"] == "wizard").expect("made");
+    assert_eq!((&made["stage"], &made["address"]["port"]), (&json!("made"), &json!(port)), "{made}");
+    let end = expect(&rx, 60, |v| v["ev"] == "wizard").expect("how it went");
+    assert_eq!(end["id"], made["id"]);
+    // (nothing listens there: the card runs, its exit does not answer. Without the engine it cannot start)
+    let stage = if engine.is_empty() { "failed" } else { "checked" };
+    assert_eq!(end["stage"], json!(stage), "{end}");
+    assert_ne!(end["ok"], json!(true));
+    let (_w2, rx2) = connect(&h, &h.token);
+    let hello = expect(&rx2, 5, |v| v["ev"] == "hello").expect("hello");
+    assert_eq!(hello["welcome"], json!(false));
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 /// profiles: the board saved under names, switched (the other board comes back), listed and deleted
 #[test]
 fn profiles_switch_boards() {

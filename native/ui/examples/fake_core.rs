@@ -3,7 +3,7 @@
 //! does, answers its hello like controller.rs `panel_hello`, sends a "panel" event a second with moving rates,
 //! and prints and applies the commands the panel sends.
 //!
-//!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--locked] [--confirm] [--lock-on] [--otp] [--large] [--edit <block>] [--programs] [--exe path\to\panel.exe]
+//!     cargo run --example fake_core [-- --lang ko|ja|en] [--dark] [--light] [--locked] [--confirm] [--lock-on] [--otp] [--large] [--edit <block>] [--programs] [--exe path\to\panel.exe]
 //!
 //! With --window it starts the window instead (as the tray's "Open"): answers its hello with the canvas of
 //! `sample-graph.json` built by the core as controller.rs does, does the window's canvas edits (move, connect,
@@ -22,6 +22,18 @@ use std::{
 };
 
 use serde_json::{Value, json};
+
+/// The board with two of its ways out in a group with two input ports.
+fn grouped(mut g: Graph) -> Graph {
+    use proxydock_core::edit;
+    let gid = edit::group_blocks(&mut g, &["tokyo", "work"]).unwrap();
+    for (y, name) in [(-180.0, "첫째 포트"), (-120.0, "둘째 포트")] {
+        let id = edit::add_group_port(&mut g, &gid, "in", 380.0, y).unwrap();
+        let relays = g["relays"].as_array_mut().unwrap();
+        relays.iter_mut().find(|r| r["id"] == json!(id)).unwrap()["name"] = json!(name);
+    }
+    g
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -135,7 +147,7 @@ fn main() {
                     .map(|i| json!([3e5 + 1e5 * (i as f64 / 3.0).sin(), 1.2e6 + 4e5 * (i as f64 / 5.0).cos()]))
                     .collect();
                 send(json!({"ev": "hello", "language": lang, "tech_terms": false,
-                    "settings": {"values": {"theme": if dark { 2 } else { 0 }, "theme_color": "system",
+                    "settings": {"values": {"theme": if dark { 2 } else if args.iter().any(|a| a == "--light") { 1 } else { 0 }, "theme_color": "system",
                         "text_size": if args.iter().any(|a| a == "--large") { 3 } else { 0 }}},
                     "state": *s, "history": history, "lock": lock.as_ref().map_or(json!({}), FakeLock::json)}));
             }
@@ -357,7 +369,8 @@ fn fake_speed(send: &dyn Fn(Value) -> bool, target: &str, name: &str, bytes: u64
             let m = peak * (1.0 - (-6.0 * t).exp()) * (1.0 + 0.08 * (i as f64 * 1.7).sin());
             sum += m;
             send(json!({"ev": "speed_progress", "stage": stage, "secs": 0.25 * i as f64, "mbps": m,
-                "bytes": (bytes as f64 * t) as u64, "ping": 40.0 + 25.0 * t, "server": ""}));
+                "bytes": (bytes as f64 * t) as u64, "ping": 40.0 + 25.0 * t + 9.0 * (i as f64 * 2.3).sin(),
+                "jitter": if i > 1 { json!(6.0 + 3.0 * (i as f64 * 0.9).cos()) } else { Value::Null }, "server": ""}));
             thread::sleep(tick);
         }
         sum / n as f64
@@ -1191,6 +1204,16 @@ fn serve_window(
         "switch_on": true, "rules": [{"id": "w1", "match": {}, "target": "tokyo"}], "default": "direct",
         "pos": [380, -300]}),
     );
+    // (--grouped: a group with ports, lying over blocks that are not in it)
+    if std::env::args().any(|a| a == "--grouped") {
+        let g = proxydock_core::graph::validate(&raw);
+        raw = Value::Object(grouped(g));
+    }
+    // (--empty: nothing on the board yet, with the first-run guide)
+    let empty = std::env::args().any(|a| a == "--empty");
+    if empty {
+        raw = json!({});
+    }
     let graph = Arc::new(Mutex::new(proxydock_core::graph::validate(&raw)));
     // (--card-error: a card that could not start)
     let card_error = std::env::args().any(|a| a == "--card-error");
@@ -1216,6 +1239,9 @@ fn serve_window(
     let mut glob = Graph::new();
     glob.insert("test_sites".into(), json!(["example.com"]));
     let mut settings = fake_settings(lang);
+    if std::env::args().any(|a| a == "--light") {
+        settings["values"]["theme"] = json!(1);
+    }
     let vms = fake_bypass::new();
     // (--large: the text at its largest)
     if std::env::args().any(|a| a == "--large") {
@@ -1288,7 +1314,8 @@ fn serve_window(
             // (as the real one: the speed test's choices come inside "conn" at the start)
             let mut conn = conn_sites(&glob, false);
             conn["speed"] = speed_info(&graph.lock().unwrap(), &glob, *speed_busy.lock().unwrap())["speed"].take();
-            send(json!({"ev": "hello", "language": lang, "tech_terms": false, "canvas": c, "cards": list,
+            send(
+                json!({"ev": "hello", "language": lang, "welcome": empty, "tech_terms": false, "canvas": c, "cards": list,
                 "conn": conn, "add_menu": add_menu(),
                 "logs": (0..300).map(|i| log_entry(i, &log_cards(&list))).collect::<Vec<_>>(),
                 "stats": {"": {"up": 3.1e7, "down": 1.4e9, "tcp": 0, "udp": 0}},
@@ -1297,7 +1324,8 @@ fn serve_window(
                 "update": {"status": "", "busy": false, "release": null, "current": "4.0.0", "failure": update_failed.then(
                     || json!({"message": "The new files could not be put in place", "action": "setup"}))},
                 "profiles": {"list": profiles.keys().collect::<Vec<_>>(), "current": profile},
-                "settings": settings}));
+                "settings": settings}),
+            );
             // `--way`: a connection's way as if asked for, again and again (to look at it)
             if args.iter().any(|a| a == "--way") {
                 let (send, way) = (send.clone(), route(&c, list[0]["id"].as_str().unwrap_or(""), ""));
@@ -1411,6 +1439,12 @@ fn serve_window(
             app_on.store(on, std::sync::atomic::Ordering::SeqCst);
             settings["app_on"] = json!(on);
             send(json!({"ev": "settings", "settings": settings}));
+            continue;
+        }
+        if cmd == "wizard_info" {
+            let g = graph.lock().unwrap();
+            send(json!({"ev": "wizard_info", "port": proxydock_core::wizard::port(&g, |_| true),
+                "exits": proxydock_core::wizard::exits(&g), "pc": "", "pc_can": true, "password": "7f3a9c21b0"}));
             continue;
         }
         if cmd == "start" || cmd == "stop" {
@@ -1915,6 +1949,7 @@ fn serve_window(
         }
         let mut g = graph.lock().unwrap();
         let before = proxydock_core::graph::canvas_keys(&g);
+        let mut made: Option<Result<String, String>> = None;
         let changed = match cmd {
             "undo" | "redo" => {
                 let (from, to) = if cmd == "undo" { (&mut undo, &mut redo) } else { (&mut redo, &mut undo) };
@@ -1925,6 +1960,21 @@ fn serve_window(
                     }
                     None => false,
                 }
+            }
+            "wizard_make" => {
+                let before = g.clone();
+                let mut servers = Graph::new();
+                servers.insert("sub_servers".into(), json!(r#"[{"name": "A", "outbound": {"type": "trojan", "host": "a.example", "port": 443, "password": "x"}}]"#));
+                let r = proxydock_core::wizard::make(&mut g, &v, Some(&servers));
+                match &r {
+                    Ok(_) => undo.push(before),
+                    Err(e) => {
+                        send(json!({"ev": "wizard", "stage": "refused", "error": e}));
+                    }
+                }
+                let ok = r.is_ok();
+                made = Some(r);
+                ok
             }
             _ => {
                 let before = g.clone();
@@ -1953,6 +2003,28 @@ fn serve_window(
             drop(r);
             // (the speed test's exits follow the board)
             send(speed_info(&g, &glob, *speed_busy.lock().unwrap()));
+        }
+        // (the maker's steps: made, then it runs and is checked, as controller/wizard.rs)
+        if let (true, Some(Ok(id))) = (changed, &made) {
+            running.lock().unwrap().push(id.clone());
+            let r = running.lock().unwrap().clone();
+            let list: Vec<Value> = proxydock_core::graph::compile(&g).into_iter().map(Value::Object).collect();
+            let card = list.iter().find(|p| p["id"] == json!(id)).cloned().unwrap_or_default();
+            let address = proxydock_core::wizard::address(&card, "192.168.0.7");
+            send(json!({"ev": "wizard", "stage": "made", "id": id, "address": address}));
+            send(json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error)}));
+            let (send, id) = (send.clone(), id.clone());
+            // (--wizard-bad: no site answers through it)
+            let ok = !std::env::args().any(|a| a == "--wizard-bad");
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(2500));
+                let text = if ok {
+                    "출구 정상 · www.google.com 응답 204 · 연결 41 ms · 전체 96 ms"
+                } else {
+                    "출구 실패 · 시간 초과"
+                };
+                send(json!({"ev": "wizard", "stage": "checked", "id": id, "ok": ok, "text": text}));
+            });
         }
         // (as the real core: a new router / IF, or a server other than Direct, opens in the editor)
         let opens =

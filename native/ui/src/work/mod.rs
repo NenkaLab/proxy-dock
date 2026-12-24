@@ -12,5 +12,7 @@ pub mod routines;
 pub mod settings;
 pub mod speed;
 pub mod stats;
+pub mod text_select;
 pub mod updates;
 pub mod window_state;
+pub mod wizard;

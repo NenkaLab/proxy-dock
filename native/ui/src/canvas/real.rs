@@ -67,6 +67,7 @@ pub fn board(v: &View) -> Board {
         node.inner = n.kind == 3 && n.detail.is_empty() && n.open;
         node.wires = n.wires.clone();
         node.routed = n.routed;
+        node.switch = n.switch;
         node.fan_out = v.links.iter().filter(|l| l.from == n.key).count() > 1
             && v.links.iter().filter(|l| l.from == n.key).all(|l| l.out == 0);
         ids.insert(&n.key, id);
@@ -136,7 +137,9 @@ fn groups(b: &mut Board, rows: &Value) {
         }
         let s = |k: &str| r[k].as_str().unwrap_or("");
         let collapsed = r["collapsed"] == Value::Bool(true);
-        b.groups.push(Group::new(s("id"), s("name"), hex(s("color")), members, collapsed));
+        let mut group = Group::new(s("id"), s("name"), hex(s("color")), members, collapsed);
+        group.ports = [keys(&r["ports"]["in"]), keys(&r["ports"]["out"])];
+        b.groups.push(group);
         if collapsed {
             let i = b.groups.len() - 1;
             b.collapse(i, &proxydock_core::i18n::tr("{count} blocks").replace("{count}", &blocks.to_string()));
@@ -276,6 +279,7 @@ pub fn command(e: &Edit) -> Option<Value> {
         Edit::LaneMap { key, input, out } => json!({"cmd": "lane_map", "id": key, "in": input, "out": out}),
         Edit::Rename { key, name } => json!({"cmd": "rename", "key": key, "name": name}),
         Edit::Action { key, action } => json!({"cmd": "node_action", "key": key, "action": action}),
+        Edit::Switch { key, on } => json!({"cmd": "set_switch", "id": key, "on": on}),
         Edit::Fill { keys, color } => {
             json!({"cmd": "fill", "keys": keys, "color": color.map(|c| format!("#{c:06x}")).unwrap_or_default()})
         }

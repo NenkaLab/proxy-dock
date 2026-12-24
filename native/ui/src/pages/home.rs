@@ -2,11 +2,11 @@
 //! core tells them. A press only asks the core: what is shown changes with its answer, so a change it refuses (or
 //! that the app lock holds back) is never shown as done.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    Context, Entity, EventEmitter, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, prelude::*,
-    px,
+    Bounds, Context, Entity, EventEmitter, IntoElement, MouseMoveEvent, ParentElement, Pixels, Render, SharedString,
+    Styled, Window, div, prelude::*, px,
 };
 use serde_json::{Value, json};
 
@@ -19,13 +19,13 @@ use crate::{
     theme::{ColorRoles, Theme, space, typescale},
     ui::{
         self, Button, ButtonSize, ButtonStyle, Card, CardStyle, Icon, ListItem, StyledExt,
-        chart::{chart, down_up},
+        chart::{Axes, chart, cross, down_up, legend},
         list,
     },
     work::{
         home::{CardState, Home},
         settings::bypass::{Tone, Vms},
-        stats::top,
+        stats::{ago, axis, times, top},
     },
 };
 
@@ -36,6 +36,9 @@ pub struct HomePage {
     /// how many routines there are, and those active now
     routines: (usize, Vec<String>),
     vms: Vms,
+    /// where the graph is, and the second under the pointer
+    chart: Rc<Cell<Option<Bounds<Pixels>>>>,
+    hover: Option<usize>,
 }
 
 /// A page to go to (a narrow window has no place for these in its bar).
@@ -46,6 +49,8 @@ pub enum Open {
     Routines,
     /// the settings of the direct line VMs
     Vms,
+    /// the steps of a new proxy
+    NewProxy,
 }
 
 impl EventEmitter<Open> for HomePage {}
@@ -57,7 +62,15 @@ fn more_there(c: &ColorRoles) -> impl IntoElement + use<> {
 
 impl HomePage {
     pub fn new(core: Option<Sender>, profiles: Entity<ProfilesView>) -> Self {
-        Self { home: Home::default(), core, profiles, routines: (0, vec![]), vms: Vms::default() }
+        Self {
+            home: Home::default(),
+            core,
+            profiles,
+            routines: (0, vec![]),
+            vms: Vms::default(),
+            chart: Rc::default(),
+            hover: None,
+        }
     }
 
     pub fn core_event(&mut self, v: &Value, cx: &mut Context<Self>) {
@@ -129,16 +142,36 @@ impl HomePage {
         let peak = tr("max {fmt_rate}").replace("{fmt_rate}", &rate(h.peak()));
         let names = [tr("Download"), tr("Upload")];
         let spoken = format!("{title}, {}: {}, {}: {}, {peak}", names[0], rate(h.down), names[1], rate(h.up));
-        let legend = names.into_iter().zip(colors).map(|(name, color)| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(div().flex_none().size(px(8.)).rounded_full().bg(color))
-                .child(name)
-        });
         let quiet = |d: gpui::Div| d.type_style(typescale::BODY_MEDIUM).figures().text_color(c.on_surface_variant);
-        let plot = chart(h.lines().into_iter().zip(colors), top(h.peak()), 1, c.outline_variant, true, Rc::default());
+        let (lines, n, top) = (h.lines(), h.minute.len(), top(h.peak()));
+        let axes = Axes::even(top, 4, |v| if n == 0 { String::new() } else { axis(v) }).along(times(n, 0));
+        let tip = self.hover.filter(|i| *i < n && n > 1).map(|i| {
+            let row = |k: usize| (Some(colors[k]), names[k].clone(), rate(lines[k][i]));
+            cross(i as f32 / (n - 1) as f32, ago(n - 1 - i, 0), vec![row(0), row(1)], &c)
+        });
+        let legend = legend(names.clone().into_iter().zip(colors).map(|(name, color)| (name, color, false)), &c);
+        let plot = chart(lines.into_iter().zip(colors), top, &axes, c.outline_variant, true, self.chart.clone());
+        let plot = div()
+            .id("home-chart")
+            .debug_selector(|| "home-chart".into())
+            .relative()
+            .size_full()
+            .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, _, cx| {
+                let Some(b) = this.chart.get().filter(|_| n > 1) else { return };
+                let part = ((e.position.x - b.origin.x) / b.size.width).clamp(0., 1.);
+                let at = Some((part * (n - 1) as f32).round() as usize);
+                if this.hover != at {
+                    this.hover = at;
+                    cx.notify();
+                }
+            }))
+            .on_hover(cx.listener(|this, on: &bool, _, cx| {
+                if !on && this.hover.take().is_some() {
+                    cx.notify();
+                }
+            }))
+            .child(plot.size_full())
+            .children(tip);
         Card::new(CardStyle::Outlined)
             .on_click("home-graph", spoken, cx.listener(|_, _, _, cx| cx.emit(Open::Stats)))
             .w_full()
@@ -164,8 +197,8 @@ impl HomePage {
                     )
                     .child(more_there(&c)),
             )
-            .child(div().w_full().h(px(96.)).child(plot.size_full()))
-            .child(quiet(div()).type_style(typescale::LABEL_MEDIUM).flex().flex_wrap().gap_x(px(16.)).children(legend))
+            .child(axes.around(plot, 128., None, cx))
+            .child(legend)
     }
 
     fn routines(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -293,14 +326,28 @@ impl HomePage {
         ))
     }
 
-    /// Stops every proxy that runs (there is nothing to press while none does).
-    fn stop_all(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+    /// A proxy made step by step.
+    fn new_proxy(&self, style: ButtonStyle, cx: &mut Context<Self>) -> Button {
+        Button::new("new-proxy", tr("New proxy")).style(style).icon("add").on_click(cx.listener(|_, _, _, cx| {
+            cx.emit(Open::NewProxy);
+        }))
+    }
+
+    /// What is done with all proxies: stopping those that run (there is nothing to press while none does), a new one.
+    fn proxy_buttons(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        if self.home.cards.is_empty() {
+            return None;
+        }
+        let new = self.new_proxy(ButtonStyle::Text, cx);
+        Some(div().flex().gap(px(8.)).children(self.stop_all(cx)).child(new).into_any_element())
+    }
+
+    fn stop_all(&self, cx: &mut Context<Self>) -> Option<Button> {
         self.home.cards.iter().any(|c| c.state.on()).then(|| {
             Button::new("stop-all", tr("Stop all"))
                 .style(ButtonStyle::Text)
                 .icon("stop_circle")
                 .on_click(cx.listener(|this, _, _, _| this.send(json!({"cmd": "stop_all"}))))
-                .into_any_element()
         })
     }
 
@@ -308,9 +355,14 @@ impl HomePage {
         let c = *Theme::colors(cx);
         if self.home.cards.is_empty() {
             return div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(12.))
                 .type_style(typescale::BODY_MEDIUM)
                 .text_color(c.on_surface_variant)
-                .child(tr("No proxy yet: add one on the canvas"))
+                .child(tr("No proxy yet: make one here, or add blocks on the canvas"))
+                .child(self.new_proxy(ButtonStyle::Filled, cx))
                 .into_any_element();
         }
         list(
@@ -371,7 +423,7 @@ impl Render for HomePage {
             .child(page_title(tr("Home"), cx))
             .child(self.hero(width < 520.0, cx))
             .child(section(tr("Traffic"), cx).child(self.tiles(width, cx)).child(self.graph(cx)))
-            .child(super::section_with(tr("Proxies"), self.stop_all(cx), cx).child(self.cards(cx)))
+            .child(super::section_with(tr("Proxies"), self.proxy_buttons(cx), cx).child(self.cards(cx)))
             .when(!self.home.switches.is_empty(), |d| d.child(section(tr("Switches"), cx).child(self.switches(cx))))
             .children(self.vms(cx))
             .child(self.profiles.clone())

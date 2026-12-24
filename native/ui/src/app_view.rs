@@ -25,6 +25,7 @@ use crate::{
         speed::SpeedPage,
         stats::StatsPage,
         welcome::{Start, Welcome},
+        wizard::{WizardEvent, WizardView},
     },
     theme::{Theme, look, motion, typescale},
     ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation, title},
@@ -77,6 +78,7 @@ pub struct AppView {
     close_exits: bool,
     /// the first-run guide
     welcome: Entity<Welcome>,
+    wizard: Entity<WizardView>,
     /// a narrow window's navigation is over the page: shown, or on its way out; and where the keyboard was before it
     nav: Option<bool>,
     nav_from: Option<FocusHandle>,
@@ -142,15 +144,44 @@ impl AppView {
         let welcome = cx.new(|_| Welcome::default());
         cx.observe(&welcome, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&welcome, window, |this, _, start: &Start, window, cx| {
-            this.canvas.update(cx, |p, cx| p.start_with(*start, cx));
-            this.page = CANVAS_PAGE;
             window.focus(&this.focus, cx);
+            match start {
+                // (answered once one is made)
+                Start::Steps => this.wizard.update(cx, |w, cx| w.open(window, cx)),
+                Start::Look | Start::Skip => {
+                    this.canvas.update(cx, |p, _| p.welcomed());
+                    this.page = CANVAS_PAGE;
+                }
+            }
             cx.notify();
         })
         .detach();
+        let wizard = cx.new(|_| WizardView::new(core.clone()));
+        cx.observe(&wizard, |_, _, cx| cx.notify()).detach();
+        cx.subscribe_in(&wizard, window, |this, _, e: &WizardEvent, window, cx| {
+            match e {
+                WizardEvent::Made => this.canvas.update(cx, |p, _| p.show_new()),
+                WizardEvent::Say(text) => this.snack(text.clone(), false, 4.0, cx),
+                WizardEvent::Show(id) => {
+                    this.page = CANVAS_PAGE;
+                    window.focus(&this.focus, cx);
+                    this.canvas.update(cx, |p, cx| {
+                        p.go_to(id);
+                        cx.notify();
+                    });
+                }
+            }
+            cx.notify();
+        })
+        .detach();
+        cx.subscribe_in(&canvas, window, |this, _, _: &crate::pages::canvas::NewProxy, window, cx| {
+            this.wizard.update(cx, |w, cx| w.open(window, cx));
+        })
+        .detach();
         let home = cx.new(|_| HomePage::new(core.clone(), profiles.clone()));
-        cx.subscribe(&home, |this, _, e: &crate::pages::home::Open, cx| {
+        cx.subscribe_in(&home, window, |this, _, e: &crate::pages::home::Open, window, cx| {
             this.page = match e {
+                crate::pages::home::Open::NewProxy => return this.wizard.update(cx, |w, cx| w.open(window, cx)),
                 crate::pages::home::Open::Stats => STATS_PAGE,
                 crate::pages::home::Open::Conns => CONNS_PAGE,
                 crate::pages::home::Open::Routines => ROUTINES_PAGE,
@@ -198,6 +229,7 @@ impl AppView {
             awaiting_core,
             close_exits: false,
             welcome,
+            wizard,
             nav: None,
             nav_from: None,
             nav_in: false,
@@ -405,6 +437,7 @@ impl AppView {
                 })
                 .detach();
             }
+            "wizard" | "wizard_info" => self.wizard.update(cx, |w, cx| w.core_event(v, cx)),
             "show_qr" => {
                 if ui::dialog::qr_code(&s("text"), 1.0).is_some() {
                     self.qr = Some((s("title").into(), s("text").into()));
@@ -883,6 +916,7 @@ impl Render for AppView {
         let profile = if hidden { None } else { self.profiles.update(cx, |p, cx| p.dialog(cx)) };
         let routine = if hidden { None } else { self.routines.update(cx, |p, cx| p.dialog(cx)) };
         let welcome = if hidden { None } else { self.welcome.update(cx, |w, cx| w.dialog(cx)) };
+        let wizard = if hidden { None } else { self.wizard.update(cx, |w, cx| w.dialog(cx)) };
         let consent = if hidden { None } else { self.settings.update(cx, |p, cx| p.vm_dialog(cx)) };
         let lock_dialog = if hidden { None } else { lock_page.update(cx, |p, cx| p.dialog(window, cx)) };
 
@@ -895,6 +929,7 @@ impl Render for AppView {
         let asked = [update.is_some(), question.is_some(), profile.is_some(), routine.is_some()];
         self.asking = asked.contains(&true)
             || welcome.is_some()
+            || wizard.is_some()
             || consent.is_some()
             || lock_dialog.is_some()
             || self.qr.is_some()
@@ -966,6 +1001,7 @@ impl Render for AppView {
                         )),
                 )
             })
+            .children(wizard)
             .children(over)
             .children(lock_dialog)
             .children(question)
@@ -1278,7 +1314,8 @@ mod tests {
             cx.executor().advance_clock(ui::motion::EXIT * 2);
             cx.run_until_parked();
         };
-        let (menu, none) = (gpui::point(px(28.), px(24.)), gpui::Modifiers::default());
+        let start = cx.update(|window, _| title::start(window));
+        let (menu, none) = (gpui::point(start + px(12.), px(24.)), gpui::Modifiers::default());
         cx.simulate_click(menu, none);
         settle(cx);
         let rail = cx.debug_bounds("nav-rail").unwrap();
@@ -1330,6 +1367,62 @@ mod tests {
         view.read_with(cx, |v, _| assert_eq!((v.page, v.asking), (CANVAS_PAGE, false)));
         cx.simulate_keystrokes("alt-2");
         view.read_with(cx, |v, _| assert_eq!(v.page, STATS_PAGE));
+    }
+
+    #[gpui::test]
+    fn a_proxy_is_made_step_by_step(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            cx.set_reduce_motion(true);
+            crate::bind_keys(cx);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        cx.simulate_resize(gpui::size(px(900.), px(900.)));
+        view.update(cx, |v, cx| {
+            v.awaiting_core = false;
+            v.home.update(cx, |_, cx| cx.emit(crate::pages::home::Open::NewProxy));
+        });
+        let settle = |cx: &mut gpui::VisualTestContext| {
+            cx.run_until_parked();
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+            cx.run_until_parked();
+        };
+        let press = |keys: &str, cx: &mut gpui::VisualTestContext| {
+            cx.simulate_keystrokes(keys);
+            cx.simulate_event(gpui::KeyUpEvent { keystroke: gpui::Keystroke::parse("enter").unwrap() });
+            settle(cx);
+        };
+        settle(cx);
+        view.read_with(cx, |v, _| assert!(v.asking && v.page == 0));
+        view.update(cx, |v, cx| {
+            let info = serde_json::json!({"ev": "wizard_info", "port": 7891, "exits": [], "pc": "", "pc_can": true, "password": "x"});
+            v.core_event(&info, cx)
+        });
+        // the first choice has the keyboard; the buttons come after the list
+        press("tab tab enter", cx);
+        // each step starts in its own content: the share link's row, then its field
+        press("down down enter", cx);
+        view.read_with(cx, |v, cx| assert!(v.wizard.read(cx).at(crate::work::wizard::Step::Exit)));
+        press("up enter", cx);
+        cx.simulate_keystrokes("tab");
+        cx.simulate_input("trojan://pw@a.example:443#T");
+        settle(cx);
+        // Enter in a field goes on
+        press("enter", cx);
+        view.read_with(cx, |v, cx| assert!(v.wizard.read(cx).at(crate::work::wizard::Step::Name)));
+        press("enter", cx);
+        view.read_with(cx, |v, cx| assert!(v.wizard.read(cx).at(crate::work::wizard::Step::Making)));
+        view.update(cx, |v, cx| {
+            let made = serde_json::json!({"ev": "wizard", "stage": "made", "id": "a", "address": {"host": "127.0.0.1", "port": 7891}});
+            v.core_event(&made, cx)
+        });
+        settle(cx);
+        view.read_with(cx, |v, cx| assert!(v.wizard.read(cx).at(crate::work::wizard::Step::Done)));
+        cx.simulate_keystrokes("escape");
+        cx.executor().advance_clock(ui::motion::EXIT * 2);
+        settle(cx);
+        view.read_with(cx, |v, _| assert!(!v.asking));
     }
 
     #[gpui::test]

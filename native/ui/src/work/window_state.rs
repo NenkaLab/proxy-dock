@@ -32,11 +32,13 @@ pub struct Saved {
     /// LEAST to 1
     pub opacity: f32,
     pub opaque_hover: bool,
+    /// long log lines are wrapped (else scrolled sideways)
+    pub log_wrap: bool,
 }
 
 impl Default for Saved {
     fn default() -> Self {
-        Self { place: None, pinned: false, opacity: 1.0, opaque_hover: false }
+        Self { place: None, pinned: false, opacity: 1.0, opaque_hover: false, log_wrap: false }
     }
 }
 
@@ -61,6 +63,7 @@ pub fn read(text: &str) -> Saved {
         pinned: on("pinned"),
         opacity: opacity(v["opacity"].as_f64().unwrap_or(1.0) as f32),
         opaque_hover: on("opaque_hover"),
+        log_wrap: on("log_wrap"),
     }
 }
 
@@ -96,8 +99,12 @@ mod tests {
         let place = Place { left: -1200, top: 40, right: 0, bottom: 800, maximized: true };
         let mut changes = place.json().as_object().unwrap().clone();
         changes.insert("pinned".into(), json!(true));
+        changes.insert("log_wrap".into(), json!(true));
         let new = write(old, &changes);
-        assert_eq!(read(&new), Saved { place: Some(place), pinned: true, opacity: 0.8, opaque_hover: false });
+        assert_eq!(
+            read(&new),
+            Saved { place: Some(place), pinned: true, opacity: 0.8, opaque_hover: false, log_wrap: true }
+        );
         let v: Value = serde_json::from_str(&new).unwrap();
         assert_eq!((&v["geometry"], &v["rust"]["other"]), (&json!("AbC="), &json!("x")));
     }

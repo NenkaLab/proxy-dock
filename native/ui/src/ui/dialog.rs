@@ -36,6 +36,7 @@ fn buttons_shown(p: f32) -> f32 {
 #[derive(Default)]
 struct Kept {
     entered: bool,
+    page: usize,
     /// its height when nothing holds it back, and whether its content is too long for it (read while unfolded)
     height: Rc<Cell<Option<f32>>>,
     overflows: bool,
@@ -52,6 +53,8 @@ pub struct Dialog {
     /// the main action can be pressed
     ready: bool,
     on_dismiss: Option<Handler>,
+    /// which of its pages is shown (a dialog of several steps)
+    page: usize,
     /// false while it closes (drawn going away; its owner drops it after `motion::EXIT`)
     shown: bool,
 }
@@ -65,6 +68,7 @@ impl Dialog {
             actions: vec![],
             ready: true,
             on_dismiss: None,
+            page: 0,
             shown: true,
         }
     }
@@ -72,6 +76,12 @@ impl Dialog {
     /// `false`: it is closing (fades away in place; buttons and the scrim no longer answer).
     pub fn shown(mut self, shown: bool) -> Self {
         self.shown = shown;
+        self
+    }
+
+    /// A dialog of several steps shows page `n`: another one starts at its top, with the keyboard in it.
+    pub fn page(mut self, n: usize) -> Self {
+        self.page = n;
         self
     }
 
@@ -135,6 +145,12 @@ impl RenderOnce for Dialog {
         if !kept.read(cx).entered {
             kept.update(cx, |k, _| k.entered = true);
             focus::enter(&keys, window);
+        }
+        let page = self.page;
+        if kept.read(cx).page != page {
+            kept.update(cx, |k, _| k.page = page);
+            scroll.set_offset(gpui::Point::default());
+            focus::enter_page(&keys, window);
         }
         let (height, folded, overflows) = {
             let k = kept.read(cx);
@@ -201,7 +217,7 @@ impl RenderOnce for Dialog {
                     .mx(px(-8.))
                     .overflow_y_scroll()
                     .track_scroll(&scroll)
-                    .child(
+                    .child(motion::changed(
                         div()
                             .px(px(8.))
                             .py(px(if overflows { 8. } else { 0. }))
@@ -211,7 +227,9 @@ impl RenderOnce for Dialog {
                             .type_style(typescale::BODY_MEDIUM)
                             .text_color(c.on_surface_variant)
                             .children(self.content),
-                    ),
+                        &format!("{id}-page"),
+                        &page.to_string(),
+                    )),
             )
             .child(super::scrollbar::over(format!("{id}-content"), &scroll).behind(c.surface_container_high))
             // (none: the content has its own buttons)

@@ -5,6 +5,7 @@ pub mod canvas;
 pub mod conn;
 pub mod conns;
 pub mod home;
+mod log_lines;
 pub mod logs;
 pub mod network;
 pub mod profiles;
@@ -13,6 +14,7 @@ pub mod settings;
 pub mod speed;
 pub mod stats;
 pub mod welcome;
+pub mod wizard;
 
 use gpui::{App, Div, IntoElement, ParentElement, Role, SharedString, Styled, Window, div, prelude::*, px};
 

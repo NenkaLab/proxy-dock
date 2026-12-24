@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 use super::{CanvasPage, act};
 use crate::{
     canvas::{board::Kind, geom::P},
-    pages::welcome::Start,
     ui::menu::MenuEntry,
 };
 
@@ -27,6 +26,11 @@ pub(super) struct Offer {
 pub(super) fn short(name: &str) -> String {
     name.split(['(', '（']).next().unwrap_or(name).trim().to_string()
 }
+
+/// A proxy is to be made step by step (`pages::wizard`, the window's).
+pub struct NewProxy;
+
+impl gpui::EventEmitter<NewProxy> for CanvasPage {}
 
 impl CanvasPage {
     /// What the core offers to add (hello's "add_menu", with the saved snippets).
@@ -101,8 +105,13 @@ impl CanvasPage {
             MenuEntry::submenu(tr("Add outbound"), outbounds).icon("dns"),
             MenuEntry::submenu(tr("Add router"), routers).icon("alt_route"),
         ];
+        let steps = page.clone();
+        let steps = MenuEntry::item(tr("New proxy, step by step..."), move |_, cx| {
+            let _ = steps.update(cx, |_, cx| cx.emit(NewProxy));
+        });
+        out.insert(0, steps.icon("add"));
         if !ready.is_empty() {
-            out.push(MenuEntry::submenu(tr("New proxy"), ready).icon("add"));
+            out.push(MenuEntry::submenu(tr("New proxy"), ready).icon("bolt"));
         }
         out.push(MenuEntry::Separator);
         out.push(self.snippets_menu(w, cx));
@@ -117,23 +126,14 @@ impl CanvasPage {
         out
     }
 
-    /// Starts the way chosen in the first-run guide, whose answer the core keeps.
-    pub fn start_with(&mut self, start: Start, cx: &mut Context<Self>) {
+    /// The next block that comes is brought into view (a proxy made elsewhere in the window).
+    pub fn show_new(&mut self) {
+        self.fit_new = true;
+    }
+
+    /// The first-run guide was answered: the core keeps that.
+    pub fn welcomed(&self) {
         self.send(json!({"cmd": "welcome_done"}));
-        // (on a board that was empty)
-        self.fit_new = !matches!(start, Start::Look | Start::Skip);
-        let w = self.add_place();
-        match start {
-            Start::Local => self.send(json!({"cmd": "add", "what": "template", "index": 0})),
-            Start::Link => {
-                let text = cx.read_from_clipboard().and_then(|i| i.text()).unwrap_or_default();
-                self.add_link(&text, w);
-            }
-            Start::Subscription => {
-                self.send(json!({"cmd": "add", "what": "outbound", "type": "subscription", "x": w.0, "y": w.1}))
-            }
-            Start::Look | Start::Skip => {}
-        }
     }
 
     fn add_link(&self, text: &str, w: P) {
@@ -190,7 +190,7 @@ mod tests {
         page.update(cx, |p, cx| p.core_canvas(&json!({"nodes": [pc.clone()], "links": []}), cx));
         cx.run_until_parked();
         page.update(cx, |p, cx| {
-            p.start_with(Start::Local, cx);
+            p.show_new();
             // (the same board first: it waits on)
             p.core_canvas(&json!({"nodes": [pc.clone()], "links": []}), cx);
             p.core_canvas(&json!({"nodes": [pc, new], "links": []}), cx);

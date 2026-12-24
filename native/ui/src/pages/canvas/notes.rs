@@ -19,6 +19,7 @@ use crate::{
     canvas::{
         geom::{P, Rect},
         notes::{self, MAP_H, MAP_W, Map, NOTE_H, NOTE_W, Note},
+        stack::Layer,
     },
     theme::{ColorRoles, typescale},
     ui::{
@@ -149,7 +150,14 @@ impl CanvasPage {
     }
 
     /// The notes over the board.
-    pub(super) fn note_views(&self, c: &ColorRoles, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The notes, each with the open group whose box it lies on.
+    pub(super) fn note_views(
+        &self,
+        c: &ColorRoles,
+        stack: &[Layer],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<(Option<usize>, AnyElement)> {
         let z = self.view.zoom;
         let (w, h) = self.size();
         let screen = Rect::new(0.0, 0.0, w, h);
@@ -160,6 +168,9 @@ impl CanvasPage {
                 Some((id, _, by)) if *id == n.id => *by,
                 _ => (0.0, 0.0),
             };
+            let (x, y) = (n.x + NOTE_W / 2.0 + by.0 / z, n.y + NOTE_H / 2.0 + by.1 / z);
+            let mut open = stack.iter().rev().filter_map(|l| l.group);
+            let on_group = open.find(|&g| self.board.group_rect(g).is_some_and(|r| r.contains((x, y))));
             let r = self.view.rect_to_screen(&n.rect());
             let r = Rect::new(r.x + by.0, r.y + by.1, r.w, r.h);
             if !r.inflate(200.0 * z).intersects(&screen) {
@@ -230,7 +241,8 @@ impl CanvasPage {
                     .text_color(on)
                     .child(f.clone())
             });
-            out.push(
+            out.push((
+                on_group,
                 div()
                     .id(SharedString::from(format!("note-{id}")))
                     .role(Role::Note)
@@ -251,7 +263,7 @@ impl CanvasPage {
                     .child(strip)
                     .children(body)
                     .into_any_element(),
-            );
+            ));
         }
         out
     }

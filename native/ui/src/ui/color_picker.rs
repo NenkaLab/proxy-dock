@@ -517,7 +517,7 @@ mod tests {
         };
         assert_eq!((text(cx, 0), text(cx, 1)), ("#4f8ef7".into(), "79, 142, 247".into()));
         // typed: the others follow, what is typed stays
-        cx.simulate_keystrokes("ctrl-a");
+        cx.simulate_keystrokes("secondary-a");
         cx.simulate_input("ff");
         p.read_with(cx, |p, _| assert_eq!(p.wrong, Some(0)));
         cx.simulate_keystrokes("enter");

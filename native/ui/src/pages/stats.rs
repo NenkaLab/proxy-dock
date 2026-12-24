@@ -18,10 +18,10 @@ use super::{page_title, settings::Tell};
 use crate::{
     layout::columns,
     panel::link::Sender,
-    theme::{ColorRoles, Theme, color, look::tall, shape, space, typescale},
+    theme::{ColorRoles, Theme, color, look::tall, space, typescale},
     ui::{
         self, ButtonGroup, Card, CardStyle, Dropdown, StyledExt,
-        chart::{chart, down_up},
+        chart::{Axes, chart, cross, down_up, legend},
         icon_button::IconButton,
         menu::{ContextMenu, MenuEntry},
     },
@@ -215,21 +215,7 @@ impl StatsPage {
                 )))
         };
         let colors = self.colors(cx);
-        let legend = div().flex().flex_wrap().gap_x(px(16.)).gap_y(px(4.)).children(s.lines.iter().zip(&colors).map(
-            |(l, color)| {
-                let dot = div().flex_none().size(px(8.)).rounded_full().bg(*color);
-                let name = div().min_w_0().truncate().child(l.name.clone());
-                div()
-                    .max_w_full()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .type_style(typescale::LABEL_MEDIUM)
-                    .text_color(c.on_surface_variant)
-                    .child(dot)
-                    .child(name)
-            },
-        ));
+        let legend = legend(s.lines.iter().zip(&colors).map(|(l, color)| (l.name.clone(), *color, false)), c);
         let peak = tr("max {fmt_rate}").replace("{fmt_rate}", &stats::rate(s.peak()));
         Card::new(CardStyle::Filled)
             .w_full()
@@ -268,18 +254,10 @@ impl StatsPage {
     fn chart(&self, colors: Vec<Hsla>, h: f32, c: &ColorRoles, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let s = &self.stats;
         let (n, top) = (s.points(), stats::top(s.peak()));
-        let label = tall(16., cx);
-        let small = |d: gpui::Div| d.type_style(typescale::LABEL_SMALL).figures().text_color(c.on_surface_variant);
-        // each grid line's rate, level with it
-        let axis = small(div()).flex_none().flex().flex_col().justify_between().items_end().h(px(h) + label).children(
-            (0..5).rev().map(|i| {
-                let text = if n == 0 { String::new() } else { stats::axis(top * i as f64 / 4.) };
-                div().h(label).flex().items_center().whitespace_nowrap().child(text)
-            }),
-        );
         let hover = self.hover.filter(|i| *i < n);
         let lines = s.lines.iter().map(|l| l.values.clone()).zip(colors);
-        let paint = chart(lines, top, 4, c.outline_variant, s.mode == 0, self.chart.clone());
+        let axes = Axes::even(top, 4, |v| if n == 0 { String::new() } else { stats::axis(v) }).along(s.times());
+        let paint = chart(lines, top, &axes, c.outline_variant, s.mode == 0, self.chart.clone());
         let spoken: Vec<String> = s
             .lines
             .iter()
@@ -327,17 +305,7 @@ impl StatsPage {
                 )
             })
             .when_some(hover, |d, i| d.child(self.tip(i, n, c, cx)));
-        let ends = small(div())
-            .flex()
-            .justify_between()
-            .pt(px(4.))
-            .when(n > 1, |d| d.child(div().child(s.ago(0))).child(div().child(s.ago(n - 1))));
-        div()
-            .w_full()
-            .flex()
-            .gap(px(8.))
-            .child(axis)
-            .child(div().flex_1().min_w_0().pt(label / 2.).child(graph).child(ends))
+        axes.around(graph, h, None, cx)
     }
 
     /// The point under the pointer: a line there, and what each line of the graph was then.
@@ -345,43 +313,9 @@ impl StatsPage {
         let x = if n < 2 { 1. } else { i as f32 / (n - 1) as f32 };
         let rows = self.stats.lines.iter().zip(self.colors(cx)).filter_map(|(l, color)| {
             let v = (i + l.values.len()).checked_sub(n).and_then(|j| l.values.get(j))?;
-            // (a light ring: the graph's colours are for the page's surface, not for this one)
-            let dot =
-                div().size(px(10.)).flex_none().rounded_full().bg(color).border_1().border_color(c.inverse_on_surface);
-            Some(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(dot)
-                    .child(div().flex_1().min_w_0().truncate().child(l.name.clone()))
-                    .child(div().flex_none().child(stats::rate(*v))),
-            )
+            Some((Some(color), l.name.clone(), stats::rate(*v)))
         });
-        let tip = div()
-            .absolute()
-            .top(px(8.))
-            .map(|d| {
-                if x > 0.5 {
-                    d.right(gpui::relative(1. - x)).mr(px(12.))
-                } else {
-                    d.left(gpui::relative(x)).ml(px(12.))
-                }
-            })
-            .max_w(px(260.))
-            .p(px(8.))
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .rounded(shape::EXTRA_SMALL)
-            .bg(c.inverse_surface)
-            .text_color(c.inverse_on_surface)
-            .type_style(typescale::BODY_SMALL)
-            .figures()
-            .child(div().type_style(typescale::LABEL_LARGE).child(self.stats.ago(i)))
-            .children(rows);
-        let line = div().absolute().top_0().bottom_0().left(gpui::relative(x)).w(px(1.)).bg(c.outline);
-        div().absolute().inset_0().child(line).child(tip)
+        cross(x, self.stats.ago(i), rows.collect(), c)
     }
 
     fn sums(&self, c: &ColorRoles) -> impl IntoElement + use<> {

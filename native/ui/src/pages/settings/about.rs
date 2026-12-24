@@ -3,24 +3,26 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, FocusHandle, IntoElement, ListAlignment, ListOffset, ListState, ParentElement, Role,
-    SharedString, Styled, Window, div, list as rows, prelude::*, px,
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, IntoElement, ListAlignment, ListOffset, ListState,
+    ParentElement, Role, SharedString, Styled, Window, div, list as rows, prelude::*, px,
 };
 use proxydock_core::i18n::tr;
 
-use super::SettingsPage;
+use super::{MAX_CONTENT, SettingsPage};
 use crate::{
     layout::SizeClass,
     theme::{Theme, look::Look, shape, typescale},
-    ui::{IconButton, ListItem, StyledExt, Tabs, focus_ring_inside, list_item::list, rich_text::rich_text},
+    ui::{
+        IconButton, ListItem, StyledExt, Tabs, focus_ring_inside,
+        list_item::list,
+        select_text::{TextSelection, area, rich_text},
+    },
     work::{
-        about::{Block, how_to, licenses, links},
+        about::{Block, Span, how_to, licenses, links},
         settings::{Tab, find::Hit},
     },
 };
 
-/// the widest a line of text gets
-const LINE: f32 = 720.0;
 /// under this a table's cells stand under each other
 const TABLE: f32 = 520.0;
 /// how far an arrow key moves the text
@@ -33,6 +35,8 @@ pub(super) struct Reading {
     chapters: Vec<(SharedString, Rc<Vec<Block>>)>,
     at: usize,
     scroll: ListState,
+    /// what of the chapter is selected
+    selection: Entity<TextSelection>,
     focus: FocusHandle,
     /// what had the keyboard before
     back: Option<FocusHandle>,
@@ -135,7 +139,10 @@ impl SettingsPage {
         let (focus, back) = (cx.focus_handle(), window.focused(cx));
         window.focus(&focus, cx);
         let scroll = ListState::new(chapters.first().map_or(0, |c| c.1.len()), ListAlignment::Top, px(400.));
-        self.reading = Some(Reading { title, chapters, at: 0, scroll, focus, back });
+        let blocks = chapters.first().map_or(&[][..], |c| &c.1);
+        let selection = cx.new(|_| TextSelection::new(texts(blocks), scroll.clone(), focus.clone()));
+        cx.observe(&selection, |_, _, cx| cx.notify()).detach();
+        self.reading = Some(Reading { title, chapters, at: 0, scroll, selection, focus, back });
         cx.notify();
     }
 
@@ -153,12 +160,17 @@ impl SettingsPage {
         if let Some(r) = self.reading.as_mut().filter(|r| r.at != i && i < r.chapters.len()) {
             r.at = i;
             r.scroll.reset(r.chapters[i].1.len());
+            let new = TextSelection::new(texts(&r.chapters[i].1), r.scroll.clone(), r.focus.clone());
+            r.selection.update(cx, |s, _| *s = new);
             cx.notify();
         }
     }
 
     fn reading_key(&mut self, e: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(r) = &self.reading else { return };
+        if r.selection.update(cx, |s, cx| s.key(e, window, cx)) {
+            return cx.stop_propagation();
+        }
         let page = r.scroll.viewport_bounds().size.height * 0.9;
         let text = r.focus.is_focused(window);
         match e.keystroke.key.as_str() {
@@ -181,7 +193,7 @@ impl SettingsPage {
         let c = *Theme::colors(cx);
         let margin = SizeClass::of(f32::from(window.viewport_size().width)).margin();
         let column = |el: gpui::Div| {
-            div().w_full().flex().justify_center().px(px(margin)).child(el.w_full().min_w_0().max_w(px(LINE)))
+            div().w_full().flex().justify_center().px(px(margin)).child(el.w_full().min_w_0().max_w(px(MAX_CONTENT)))
         };
         let head = div()
             .flex()
@@ -212,20 +224,22 @@ impl SettingsPage {
             r.chapters.iter().fold(tabs, |t, (name, _)| t.item(name.clone()))
         });
         let blocks = r.chapters[r.at].1.clone();
-        let (n, narrow) = (blocks.len(), width.min(LINE) < TABLE);
+        let (n, narrow) = (blocks.len(), width < TABLE);
+        let selection = r.selection.clone();
         let text = rows(r.scroll.clone(), move |i, _, cx| {
             let last = if i + 1 == n { 32. } else { 0. };
-            let el = block(i, &blocks[i], narrow, cx);
+            let el = block(i, &blocks[i], narrow, &selection, cx);
             div()
                 .w_full()
                 .flex()
                 .justify_center()
                 .px(px(margin))
                 .pb(px(last))
-                .child(div().w_full().min_w_0().max_w(px(LINE)).child(el))
+                .child(div().w_full().min_w_0().max_w(px(MAX_CONTENT)).child(el))
                 .into_any_element()
         })
         .size_full();
+        let text = area(&r.selection, div().size_full().child(text), cx);
         Some(
             div()
                 .size_full()
@@ -254,39 +268,51 @@ impl SettingsPage {
     }
 }
 
+/// The text of each block's parts, as `block` draws them.
+fn texts(blocks: &[Block]) -> Vec<Vec<String>> {
+    let of = |spans: &Vec<Span>| spans.iter().map(|s| s.text.as_str()).collect::<String>();
+    let text = |b: &Block| match b {
+        Block::Heading(t) | Block::Plain(t) => vec![t.clone()],
+        Block::Text(spans) | Block::Point(_, spans) => vec![of(spans)],
+        Block::Row { cells, .. } => cells.iter().map(of).collect(),
+    };
+    blocks.iter().map(text).collect()
+}
+
 /// One block of what is read, with the space over it.
-fn block(i: usize, b: &Block, narrow: bool, cx: &App) -> AnyElement {
+fn block(i: usize, b: &Block, narrow: bool, selection: &Entity<TextSelection>, cx: &App) -> AnyElement {
     let c = *Theme::colors(cx);
-    let id = |k: usize| SharedString::from(format!("read-{i}-{k}"));
+    let part = |k: usize, spans: &[Span]| rich_text(selection, i, k, spans, cx);
+    let plain = |text: &String| part(0, &[Span { text: text.clone(), ..Default::default() }]);
     let body = || div().type_style(typescale::BODY_LARGE).text_color(c.on_surface);
     match b {
         Block::Heading(text) => div()
-            .id(id(0))
+            .id(SharedString::from(format!("read-{i}")))
             .role(Role::Heading)
             .aria_level(2)
             .aria_label(text.clone())
             .pt(px(if i == 0 { 0. } else { 32. }))
             .type_style(typescale::TITLE_LARGE.emphasized())
             .text_color(c.primary)
-            .child(text.clone())
+            .child(plain(text))
             .into_any_element(),
-        Block::Text(spans) => body().pt(px(12.)).child(rich_text(id(0), spans, cx)).into_any_element(),
+        Block::Text(spans) => body().pt(px(12.)).child(part(0, spans)).into_any_element(),
         Block::Point(depth, spans) => body()
             .pt(px(8.))
             .pl(px(*depth as f32 * 24.))
             .flex()
             .child(div().flex_none().w(px(24.)).text_color(c.on_surface_variant).child("•"))
-            .child(div().flex_1().min_w_0().child(rich_text(id(0), spans, cx)))
+            .child(div().flex_1().min_w_0().child(part(0, spans)))
             .into_any_element(),
         Block::Row { cells, head } => {
-            let cell = |(k, spans): (usize, &Vec<crate::work::about::Span>)| {
+            let cell = |(k, spans): (usize, &Vec<Span>)| {
                 let first = k == 0;
                 div()
                     .min_w_0()
                     .when(!narrow && first, |d| d.flex_none().w(px(208.)))
                     .when(!narrow && !first, |d| d.flex_1())
                     .when(first || *head, |d| d.text_color(c.on_surface))
-                    .child(rich_text(id(k), spans, cx))
+                    .child(part(k, spans))
             };
             div()
                 .when(*head, |d| d.pt(px(16.)))
@@ -309,8 +335,7 @@ fn block(i: usize, b: &Block, narrow: bool, cx: &App) -> AnyElement {
             .type_style(typescale::BODY_MEDIUM)
             .font_family(Look::get(cx).mono())
             .text_color(c.on_surface)
-            // (an empty line is as high as another)
-            .child(if line.is_empty() { " ".to_string() } else { line.clone() })
+            .child(plain(line))
             .into_any_element(),
     }
 }
@@ -360,5 +385,51 @@ mod tests {
         page.update_in(cx, |p, window, cx| p.read_license(1, window, cx));
         cx.run_until_parked();
         assert_eq!(top(cx), Some((0, 0)));
+    }
+
+    #[gpui::test]
+    fn what_is_read_is_selected_and_copied(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            crate::ui::menu::bind_keys(cx);
+        });
+        let (page, cx) = cx.add_window_view(|_, cx| SettingsPage::new(cx));
+        cx.simulate_resize(size(px(700.), px(500.)));
+        page.update_in(cx, |p, window, cx| {
+            p.core_settings(&json!({"values": {"timeout": 300}}), cx);
+            let lines = (0..200).map(|i| Block::Plain(format!("line {i}"))).collect();
+            p.show(Tab::About, cx);
+            p.read("Text".into(), vec![("".into(), Rc::new(lines))], window, cx);
+        });
+        cx.run_until_parked();
+        let copied = |cx: &mut gpui::VisualTestContext| {
+            page.read_with(cx, |p, cx| p.reading.as_ref().unwrap().selection.read(cx).selected.copy())
+        };
+        let (text, none) = (cx.debug_bounds("reading-text").unwrap(), gpui::Modifiers::default());
+        let (left, press) = (gpui::MouseButton::Left, gpui::point(px(30.), text.top() + px(20.)));
+        // from the first line down, out of the window: it scrolls on for as long as the button is held
+        cx.simulate_mouse_down(press, left, none);
+        assert_eq!(copied(cx), None);
+        cx.simulate_mouse_move(gpui::point(px(400.), text.top() + px(60.)), Some(left), none);
+        assert!(copied(cx).unwrap().starts_with("line 0\nline 1"), "{:?}", copied(cx));
+        cx.simulate_mouse_move(gpui::point(px(400.), text.bottom() + px(200.)), Some(left), none);
+        let before = copied(cx).unwrap().lines().count();
+        for _ in 0..40 {
+            cx.executor().advance_clock(std::time::Duration::from_millis(16));
+            cx.run_until_parked();
+        }
+        let after = copied(cx).unwrap().lines().count();
+        assert!(after > before + 20, "{before} {after}");
+        cx.simulate_mouse_up(gpui::point(px(400.), text.bottom() + px(200.)), left, none);
+        cx.simulate_mouse_move(press, None, none);
+        assert_eq!(copied(cx).unwrap().lines().count(), after);
+        // all of it, onto the clipboard
+        cx.simulate_keystrokes("secondary-a secondary-c");
+        let all = cx.read_from_clipboard().unwrap().text().unwrap();
+        assert_eq!((all.lines().count(), all.lines().last()), (200, Some("line 199")));
+        cx.simulate_mouse_down(press, gpui::MouseButton::Right, none);
+        cx.run_until_parked();
+        assert_eq!(copied(cx).unwrap().lines().count(), 200);
     }
 }

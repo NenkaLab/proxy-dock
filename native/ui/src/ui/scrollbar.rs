@@ -3,7 +3,7 @@
 //! `scrollbar::over(id, &handle)` is put beside the scrolling element, after it in the same (positioned) parent, and
 //! finds its place from the handle. The bar is a thin line until the pointer comes to it; then it widens and can be
 //! dragged, and a press beside its thumb goes there. The wheel goes on to what is under it. At an edge the content
-//! goes on past, it fades into the colour `behind` it.
+//! goes on past, it fades into the colour `behind` it. `.sideways()` is the same for what scrolls to the side.
 
 use gpui::{
     App, Bounds, DispatchPhase, Hitbox, HitboxBehavior, Hsla, IntoElement, ListState, MouseButton, MouseDownEvent,
@@ -68,16 +68,19 @@ impl Scrolls {
     }
 
     /// (how much does not show, how far it is scrolled)
-    fn place(&self) -> (f32, f32) {
+    fn place(&self, sideways: bool) -> (f32, f32) {
         let (max, at) = match self {
+            Self::Handle(h) if sideways => (h.max_offset().x, h.offset().x),
             Self::Handle(h) => (h.max_offset().y, h.offset().y),
+            Self::List(_) if sideways => return (0., 0.),
             Self::List(l) => (l.max_offset_for_scrollbar().y, l.scroll_px_offset_for_scrollbar().y),
         };
         (f32::from(max), -f32::from(at))
     }
 
-    fn go(&self, at: f32) {
+    fn go(&self, at: f32, sideways: bool) {
         match self {
+            Self::Handle(h) if sideways => h.set_offset(point(px(-at), h.offset().y)),
             Self::Handle(h) => h.set_offset(point(h.offset().x, px(-at))),
             Self::List(l) => l.set_offset_from_scrollbar(point(px(0.), px(-at))),
         }
@@ -105,11 +108,12 @@ pub struct Over {
     behind: Option<Hsla>,
     radius: Pixels,
     bar: bool,
+    sideways: bool,
 }
 
 /// The scrollbar and the edge protection of `what`, on the window's own surface unless `behind` says otherwise.
 pub fn over(id: impl Into<SharedString>, what: impl Into<Scrolls>) -> Over {
-    Over { id: id.into(), what: what.into(), behind: None, radius: px(0.), bar: true }
+    Over { id: id.into(), what: what.into(), behind: None, radius: px(0.), bar: true, sideways: false }
 }
 
 impl Over {
@@ -122,6 +126,12 @@ impl Over {
     /// The edge protection alone (what is so short that a bar beside it reads as a line of the layout: a rail).
     pub fn edges_only(mut self) -> Self {
         self.bar = false;
+        self
+    }
+
+    /// For what scrolls to the side: the bar is at its foot, short of the other one's corner.
+    pub fn sideways(mut self) -> Self {
+        self.sideways = true;
         self
     }
 
@@ -141,30 +151,43 @@ impl RenderOnce for Over {
         let wide = motion::length(&format!("{}-bar", self.id), px(if used { WIDE } else { THIN }), window, cx);
         let color = if used { c.on_surface_variant } else { c.outline };
         let color = motion::color(&format!("{}-bar", self.id), color, window, cx);
-        let (radius, what, bar) = (self.radius, self.what, self.bar);
+        let (radius, what, bar, sideways) = (self.radius, self.what, self.bar, self.sideways);
         // the bar keeps off the corners
         let inset = f32::from(radius).max(GAP);
         let laid = what.clone();
         let place = move |what: &Scrolls| {
             let b = what.bounds();
-            let (view, (hidden, at)) = (f32::from(b.size.height), what.place());
-            let track = view - 2. * inset;
+            let (view, corner) = if sideways { (b.size.width, REACH) } else { (b.size.height, 0.) };
+            let (view, (hidden, at)) = (f32::from(view), what.place(sideways));
+            let track = view - 2. * inset - corner;
             (b, track, hidden, thumb(track, view, hidden, at))
         };
         canvas(
             move |_, window, _| -> Option<Hitbox> {
                 let (b, _, _, thumb) = place(&laid);
                 thumb?;
-                let strip = Bounds::new(point(b.right() - px(REACH), b.top()), size(px(REACH), b.size.height));
+                let strip = if sideways {
+                    Bounds::new(point(b.left(), b.bottom() - px(REACH)), size(b.size.width - px(REACH), px(REACH)))
+                } else {
+                    Bounds::new(point(b.right() - px(REACH), b.top()), size(px(REACH), b.size.height))
+                };
                 bar.then(|| window.insert_hitbox(strip, HitboxBehavior::BlockMouseExceptScroll))
             },
             move |_, hitbox, window, _| {
                 let (b, track, hidden, thumb) = place(&what);
                 let Some((start, len)) = thumb else { return };
-                let (_, at) = what.place();
+                let (_, at) = what.place(sideways);
                 // the edges: more of the colour the further there is to go
-                let fade = FADE.min(f32::from(b.size.height) / 4.);
-                for (angle, left, top) in [(180., at, b.top()), (0., hidden - at, b.bottom() - px(fade))] {
+                let fade = FADE.min(f32::from(if sideways { b.size.width } else { b.size.height }) / 4.);
+                let edges = if sideways {
+                    let far = point(b.right() - px(fade), b.top());
+                    [(90., at, b.origin), (270., hidden - at, far)]
+                } else {
+                    let far = point(b.left(), b.bottom() - px(fade));
+                    [(180., at, b.origin), (0., hidden - at, far)]
+                };
+                let part_size = if sideways { size(px(fade), b.size.height) } else { size(b.size.width, px(fade)) };
+                for (angle, left, from) in edges {
                     let part = (left / FADE).clamp(0., 1.);
                     if part <= 0. {
                         continue;
@@ -175,29 +198,38 @@ impl RenderOnce for Over {
                         linear_color_stop(behind.opacity(0.), 1.),
                     );
                     let mut corners = gpui::Corners::default();
-                    if angle == 0. {
-                        (corners.bottom_left, corners.bottom_right) = (radius, radius);
-                    } else {
-                        (corners.top_left, corners.top_right) = (radius, radius);
-                    }
-                    let at = Bounds::new(point(b.left(), top), size(b.size.width, px(fade)));
-                    window.paint_quad(fill(at, paint).corner_radii(corners));
+                    let [one, other] = match angle as i32 {
+                        0 => [&mut corners.bottom_left, &mut corners.bottom_right],
+                        90 => [&mut corners.top_left, &mut corners.bottom_left],
+                        270 => [&mut corners.top_right, &mut corners.bottom_right],
+                        _ => [&mut corners.top_left, &mut corners.top_right],
+                    };
+                    (*one, *other) = (radius, radius);
+                    window.paint_quad(fill(Bounds::new(from, part_size), paint).corner_radii(corners));
                 }
                 let Some(hitbox) = hitbox else { return };
-                let at = point(b.right() - px(GAP) - wide, b.top() + px(inset + start));
-                window.paint_quad(fill(Bounds::new(at, size(wide, px(len))), color).corner_radii(wide / 2.));
+                let thumb = if sideways {
+                    let at = point(b.left() + px(inset + start), b.bottom() - px(GAP) - wide);
+                    Bounds::new(at, size(px(len), wide))
+                } else {
+                    let at = point(b.right() - px(GAP) - wide, b.top() + px(inset + start));
+                    Bounds::new(at, size(wide, px(len)))
+                };
+                window.paint_quad(fill(thumb, color).corner_radii(wide / 2.));
 
-                let top = f32::from(b.top()) + inset;
+                let along = move |p: gpui::Point<Pixels>| {
+                    f32::from(if sideways { p.x - b.left() } else { p.y - b.top() }) - inset
+                };
                 let (bar, go, over) = (state.clone(), what.clone(), hitbox.clone());
                 window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
                     if phase != DispatchPhase::Bubble || e.button != MouseButton::Left || !over.is_hovered(window) {
                         return;
                     }
                     // (beside the thumb: its middle comes to the pointer)
-                    let y = f32::from(e.position.y) - top;
+                    let y = along(e.position);
                     let grab = if (start..start + len).contains(&y) { y - start } else { len / 2. };
                     go.held(true);
-                    go.go(scrolled(track, hidden, y - grab, len));
+                    go.go(scrolled(track, hidden, y - grab, len), sideways);
                     bar.update(cx, |b, cx| {
                         b.held = Some(grab);
                         cx.notify();
@@ -212,7 +244,7 @@ impl RenderOnce for Over {
                     }
                     let on = over.is_hovered(window);
                     if let Some(grab) = bar.read(cx).held {
-                        go.go(scrolled(track, hidden, f32::from(e.position.y) - top - grab, len));
+                        go.go(scrolled(track, hidden, along(e.position) - grab, len), sideways);
                         bar.update(cx, |_, cx| cx.notify());
                         // (nothing else is under the pointer while the thumb is held)
                         cx.stop_propagation();

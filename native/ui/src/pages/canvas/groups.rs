@@ -23,6 +23,7 @@ use crate::{
         geom::Rect,
         groups::{GroupOp, HEAD},
         lines::Colored,
+        stack::Layer,
     },
     theme::{ColorRoles, color::Custom, typescale},
     ui::{
@@ -36,13 +37,18 @@ use crate::{
     },
 };
 
-/// a group's box on screen: where, its fill, its outline and how thick
-pub(super) type GroupBox = (Rect, Hsla, Hsla, f32);
+/// how much of a header's right end its buttons take (world)
+const BUTTONS: f32 = 260.0;
 
-/// a group's colours: its fill (faint) and outline; the theme's when it has none
-fn colors(color: Option<u32>, selected: bool, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> (Hsla, Hsla, Hsla) {
+/// a group's colours: its tint (faint, none of its own: none), its outline and its title; the theme's when it has none
+pub(super) fn colors(
+    color: Option<u32>,
+    selected: bool,
+    c: &ColorRoles,
+    tints: &HashMap<u32, Custom>,
+) -> (Hsla, Hsla, Hsla) {
     let tint = color.and_then(|k| tints.get(&k));
-    let fill = tint.map_or(c.surface_container_low.opacity(0.6), |t| t.container.opacity(0.28));
+    let fill = tint.map_or(gpui::transparent_black(), |t| t.container.opacity(0.28));
     let outline = if selected { c.primary } else { tint.map_or(c.outline_variant, |t| t.accent) };
     let title = tint.map_or(c.on_surface_variant, |t| t.accent);
     (fill, outline, title)
@@ -89,122 +95,146 @@ pub(super) fn menu(
 }
 
 impl CanvasPage {
-    /// The open groups' boxes on screen (painted under the links).
-    pub(super) fn group_boxes(&self, c: &ColorRoles, tints: &HashMap<u32, Custom>, screen: &Rect) -> Vec<GroupBox> {
-        let z = self.view.zoom;
-        (0..self.board.groups.len())
-            .filter_map(|i| {
-                let r = self.view.rect_to_screen(&self.board.group_rect(i)?);
-                r.intersects(screen).then(|| {
-                    let g = &self.board.groups[i];
-                    let sel = self.board.selected_group == Some(i);
-                    let (fill, outline, _) = colors(g.color, sel, c, tints);
-                    (r, fill, outline, if sel { 2.0 } else { (1.5 * z).max(1.0) })
-                })
-            })
-            .collect()
+    /// Whether nothing lies over the right end of the header of the group at level `k`, where its buttons are.
+    pub(super) fn head_clear(&self, stack: &[Layer], k: usize) -> bool {
+        let Some(r) = stack[k].group.and_then(|g| self.board.group_rect(g)) else { return false };
+        let w = r.w.min(BUTTONS);
+        let end = Rect::new(r.x + r.w - w, r.y, w, HEAD);
+        let over = |l: &Layer| {
+            l.group.and_then(|g| self.board.group_rect(g)).is_some_and(|r| r.intersects(&end))
+                || l.nodes.iter().filter_map(|&id| self.board.node(id)).any(|n| n.rect().intersects(&end))
+        };
+        !stack[k + 1..].iter().any(over)
     }
 
-    /// The open groups' headers: a handle, the name (pressed: the board moves the group; the menu on it).
-    pub(super) fn group_heads(
+    /// Open group `i`'s header: a handle, the name (pressed: the board moves the group; the menu on it), and its
+    /// buttons while nothing lies over them (`clear`).
+    pub(super) fn group_head(
         &self,
+        i: usize,
+        clear: bool,
         c: &ColorRoles,
         tints: &HashMap<u32, Custom>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    ) -> Option<AnyElement> {
         let z = self.view.zoom;
-        if z < FAR {
-            return Vec::new();
-        }
         let (w, h) = self.size();
-        let screen = Rect::new(0.0, 0.0, w, h);
+        let r = self.view.rect_to_screen(&self.board.group_rect(i)?);
+        if z < FAR || !r.intersects(&Rect::new(0.0, 0.0, w, h)) {
+            return None;
+        }
         let near = z >= super::NEAR;
-        (0..self.board.groups.len())
-            .filter_map(|i| {
-                let r = self.view.rect_to_screen(&self.board.group_rect(i)?);
-                if !r.intersects(&screen) {
-                    return None;
-                }
-                let g = &self.board.groups[i];
-                let roles = *c;
-                let (_, _, title) = colors(g.color, self.board.selected_group == Some(i), c, tints);
-                // "+ input" / "+ output": a port on that side (close enough to read them)
-                let add = |side: Side, label: String, name: String, window: &mut Window, cx: &mut Context<Self>| {
-                    let id = SharedString::from(format!("group-{}-port-{side:?}", g.key));
-                    let press = ripple::state(&id, window, cx);
-                    let r = Ripple::new(&id, &press, title, cx).radius(px(14.0 * z));
-                    ripple::track(
-                        div()
-                            .id(id)
-                            .role(Role::Button)
-                            .aria_label(SharedString::from(name))
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .gap(px(4.0 * z))
-                            .h(px(28.0 * z))
-                            .pl(px(8.0 * z))
-                            .pr(px(12.0 * z))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(title.opacity(0.5))
-                            .zoomed_type(typescale::LABEL_MEDIUM, z)
-                            .cursor_pointer()
-                            .focusable()
-                            .tab_stop(true)
-                            .focus_visible(move |s| focus_shown_inside(s, &roles, title.opacity(0.0), title))
-                            .child(Icon::new("add").size(px(16.0 * z)).color(title))
-                            .child(label)
-                            // (a press here is the button's, not the header's drag)
-                            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if this.board.add_port(i, side) {
-                                    this.flush();
-                                    cx.notify();
-                                }
-                            })),
-                        press,
-                    )
-                    .ripple(r)
-                };
-                let buttons = near.then(|| {
-                    [
-                        add(Side::In, tr("Input"), tr("Add input port"), window, cx),
-                        add(Side::Out, tr("Output"), tr("Add output port"), window, cx),
-                    ]
-                });
-                Some(
+        let g = &self.board.groups[i];
+        let roles = *c;
+        let (_, _, title) = colors(g.color, self.board.selected_group == Some(i), c, tints);
+        // "+ input" / "+ output": a port on that side (close enough to read them)
+        let add = |side: Side, label: String, name: String, window: &mut Window, cx: &mut Context<Self>| {
+            let id = SharedString::from(format!("group-{}-port-{side:?}", g.key));
+            let press = ripple::state(&id, window, cx);
+            let r = Ripple::new(&id, &press, title, cx).radius(px(14.0 * z));
+            ripple::track(
+                div()
+                    .id(id)
+                    .role(Role::Button)
+                    .aria_label(SharedString::from(name))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(4.0 * z))
+                    .h(px(28.0 * z))
+                    .pl(px(8.0 * z))
+                    .pr(px(12.0 * z))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(title.opacity(0.5))
+                    .zoomed_type(typescale::LABEL_MEDIUM, z)
+                    .cursor_pointer()
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(move |s| focus_shown_inside(s, &roles, title.opacity(0.0), title))
+                    .child(Icon::new("add").size(px(16.0 * z)).color(title))
+                    .child(label)
+                    // (a press here is the button's, not the header's drag)
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.board.add_port(i, side) {
+                            this.flush();
+                            cx.notify();
+                        }
+                    })),
+                press,
+            )
+            .ripple(r)
+        };
+        let fold = |window: &mut Window, cx: &mut Context<Self>| {
+            let id = SharedString::from(format!("group-{}-fold", g.key));
+            let press = ripple::state(&id, window, cx);
+            let r = Ripple::new(&id, &press, title, cx).radius(px(14.0 * z));
+            ripple::track(
+                div()
+                    .id(id)
+                    .role(Role::Button)
+                    .aria_label(tr("Collapse"))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(28.0 * z))
+                    .rounded_full()
+                    .cursor_pointer()
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(move |s| focus_shown_inside(s, &roles, title.opacity(0.0), title))
+                    .child(Icon::new("unfold_less").size(px(20.0 * z)).color(title))
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.board.group_op(i, GroupOp::Collapse(true)) {
+                            this.flush();
+                            cx.notify();
+                        }
+                    })),
+                press,
+            )
+            .ripple(r)
+        };
+        let fold = clear.then(|| fold(window, cx));
+        let buttons = (near && clear).then(|| {
+            [
+                add(Side::In, tr("Input"), tr("Add input port"), window, cx),
+                add(Side::Out, tr("Output"), tr("Add output port"), window, cx),
+            ]
+        });
+        Some(
+            div()
+                .id(SharedString::from(format!("group-{}", g.key)))
+                .role(Role::Group)
+                .aria_label(SharedString::from(g.name.clone()))
+                .absolute()
+                .left(px(r.x))
+                .top(px(r.y))
+                .w(px(r.w))
+                .h(px(HEAD * z))
+                .flex()
+                .items_center()
+                .gap(px(8.0 * z))
+                .px(px(12.0 * z))
+                .zoomed_type(typescale::TITLE_SMALL, z)
+                .text_color(title)
+                .child(Icon::new("drag_indicator").size(px(20.0 * z)).color(title))
+                .child(
                     div()
-                        .id(SharedString::from(format!("group-{}", g.key)))
-                        .role(Role::Group)
-                        .aria_label(SharedString::from(g.name.clone()))
-                        .absolute()
-                        .left(px(r.x))
-                        .top(px(r.y))
-                        .w(px(r.w))
-                        .h(px(HEAD * z))
-                        .flex()
-                        .items_center()
-                        .gap(px(8.0 * z))
-                        .px(px(12.0 * z))
-                        .zoomed_type(typescale::TITLE_SMALL, z)
-                        .text_color(title)
-                        .child(Icon::new("drag_indicator").size(px(20.0 * z)).color(title))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.))
-                                .whitespace_nowrap()
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .child(g.name.clone()),
-                        )
-                        .children(buttons.into_iter().flatten())
-                        .into_any_element(),
+                        .flex_1()
+                        .min_w(px(0.))
+                        .whitespace_nowrap()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .child(g.name.clone()),
                 )
-            })
-            .collect()
+                .children(buttons.into_iter().flatten())
+                .children(fold)
+                .into_any_element(),
+        )
     }
 
     /// Asks for group `i`'s new name.

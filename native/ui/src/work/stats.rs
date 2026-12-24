@@ -299,12 +299,12 @@ impl Stats {
 
     /// How long ago point `i` was.
     pub fn ago(&self, i: usize) -> String {
-        match self.points().saturating_sub(i + 1) {
-            0 => tr("now"),
-            n => {
-                tr(["{n} s ago", "{n} min ago", "{n} h ago", "{n} days ago"][self.range]).replace("{n}", &n.to_string())
-            }
-        }
+        ago(self.points().saturating_sub(i + 1), self.range)
+    }
+
+    /// The times named under the graph.
+    pub fn times(&self) -> Vec<(f32, String)> {
+        times(self.points(), self.range)
     }
 
     pub fn tiles(&self) -> Vec<Tile> {
@@ -388,6 +388,22 @@ pub fn rate(b: f64) -> String {
 /// A rate at a grid line ("250 KB/s", not "250.0 KB/s").
 pub fn axis(b: f64) -> String {
     unbroken(format!("{}/s", fmt_size(b).replace(".0 ", " ")))
+}
+
+/// `n` points of `range` (`RANGES`) ago.
+pub fn ago(n: usize, range: usize) -> String {
+    match n {
+        0 => tr("now"),
+        n => tr(["{n} s ago", "{n} min ago", "{n} h ago", "{n} days ago"][range]).replace("{n}", &n.to_string()),
+    }
+}
+
+/// The times named under a graph of `points`, back from now by a round step: how far along (0 to 1), and when.
+pub fn times(points: usize, range: usize) -> Vec<(f32, String)> {
+    let Some(last) = points.checked_sub(1).filter(|n| *n > 0) else { return vec![] };
+    let step = [1, 2, 5, 10, 15, 30].into_iter().find(|s| last / s <= 4).unwrap_or(60);
+    let ages = (0..=last / step).rev().map(|i| i * step);
+    ages.map(|age| ((last - age) as f32 / last as f32, ago(age, range))).collect()
 }
 
 /// A round top for the graph over `peak` (at least 1 KB/s), so its four parts are round too.

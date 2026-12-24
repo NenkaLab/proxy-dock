@@ -9,6 +9,7 @@ pub mod lines;
 pub mod notes;
 pub mod real;
 pub mod relay;
+pub mod stack;
 pub mod walk;
 pub mod way;
 

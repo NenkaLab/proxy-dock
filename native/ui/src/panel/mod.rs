@@ -34,7 +34,7 @@ use crate::{
     },
     ui::{
         Button, ButtonGroup, ButtonSize, ButtonStyle, Icon, IconButton, ListItem, StyledExt, Switch,
-        chart::{chart, down_up},
+        chart::{Axes, chart, down_up},
         icon_button::IconButtonStyle,
         motion,
     },
@@ -251,7 +251,8 @@ impl Render for PanelView {
 
         let (top, down, up) = self.history.chart();
         let [down_color, up_color] = down_up(cx);
-        let graph = chart([(down, down_color), (up, up_color)], 1., 1, c.outline_variant, true, Default::default());
+        let graph =
+            chart([(down, down_color), (up, up_color)], 1., &Axes::bare(), c.outline_variant, true, Default::default());
         let rates = div()
             .flex()
             .flex_col()

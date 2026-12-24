@@ -1,27 +1,29 @@
 //! Logs: what the app and its cards did, newest last, as the core tells it. A card, a kind of line or words pick
 //! which show; lines are selected with the mouse or the keys and copied. At its end the list follows new lines;
-//! scrolled up it stays where it is. The state is `work::logs`, this only draws it.
+//! scrolled up it stays where it is. A long line is scrolled to sideways or wrapped beside its time and kind, as
+//! chosen. The state is `work::logs`, how it scrolls `log_lines`; this only draws them.
 
 use std::ops::Range;
 
 use gpui::{
     Context, Entity, FocusHandle, Focusable, IntoElement, KeyDownEvent, ListHorizontalSizingBehavior, MouseButton,
-    MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Point, Render, Role, ScrollStrategy, SharedString, Styled,
-    Subscription, UniformListScrollHandle, Window, anchored, deferred, div, point, prelude::*, px, uniform_list,
+    MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Point, Render, Role, SharedString, Styled, Subscription,
+    Window, anchored, deferred, div, list as rows, point, prelude::*, px, uniform_list,
 };
 use proxydock_core::i18n::tr;
 use serde_json::{Value, json};
 
-use super::settings::Tell;
+use super::{log_lines::Lines, settings::Tell};
 use crate::{
     layout::SizeClass,
     theme::{ColorRoles, Theme, look::Look, look::tall, shape, state, typescale},
     ui::{
-        Button, ButtonStyle, Dropdown, IconButton, SearchBar, StyledExt, TextField, focus, focus_ring,
+        Button, ButtonStyle, Dropdown, FilterChip, IconButton, SearchBar, StyledExt, TextField, focus, focus_ring,
         menu::{ContextMenu, MenuEntry},
         motion, scrollbar,
         text_field::TextChanged,
     },
+    win::WindowLook,
     work::logs::{KINDS, Logs, Move},
 };
 
@@ -29,7 +31,7 @@ pub struct LogsPage {
     logs: Logs,
     core: Option<crate::panel::link::Sender>,
     words: Entity<TextField>,
-    scroll: UniformListScrollHandle,
+    lines: Lines,
     /// the list is one stop for Tab; the keys move the selection
     focus: FocusHandle,
     /// the mouse is held down since a line was pressed
@@ -51,7 +53,7 @@ impl LogsPage {
             logs: Logs::default(),
             core: None,
             words,
-            scroll: UniformListScrollHandle::new(),
+            lines: Lines::new(),
             focus: cx.focus_handle(),
             dragging: false,
             menu: None,
@@ -63,26 +65,22 @@ impl LogsPage {
         self.core = Some(core);
     }
 
-    /// The list shows its last line (or all of it).
-    fn at_end(&self) -> bool {
-        let s = self.scroll.0.borrow();
-        s.base_handle.max_offset().y + s.base_handle.offset().y < px(4.)
-    }
-
     pub fn core_event(&mut self, v: &Value, cx: &mut Context<Self>) {
-        let follow = self.at_end();
+        let follow = self.lines.at_end();
         let gone = self.logs.apply(v);
         if v["ev"] == "hello" {
             // (the field was made before the core said the language)
             self.words.update(cx, |f, _| f.set_label(tr("Search")));
         }
-        if follow || v["ev"] == "hello" {
-            self.scroll.scroll_to_bottom();
-        } else if gone > 0 {
-            // (the lines being read stay in place while old ones go)
-            let base = self.scroll.0.borrow().base_handle.clone();
-            let at = base.offset();
-            base.set_offset(point(at.x, (at.y + row_height(cx) * gone as f32).min(px(0.))));
+        match gone {
+            None => self.lines.reset(self.logs.len()),
+            Some(gone) => {
+                // (following, the end is where it stays)
+                self.lines.changed(if follow && !self.lines.wrap() { 0 } else { gone }, self.logs.len());
+                if follow {
+                    self.lines.to_end();
+                }
+            }
         }
         cx.notify();
     }
@@ -90,7 +88,7 @@ impl LogsPage {
     /// Changes which lines show; the newest of them come into view.
     fn refilter(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Logs)) {
         f(&mut self.logs);
-        self.scroll.scroll_to_bottom();
+        self.lines.reset(self.logs.len());
         cx.notify();
     }
 
@@ -112,6 +110,7 @@ impl LogsPage {
             core.send(&json!({"cmd": "log_clear", "id": self.logs.card.clone().unwrap_or_default()}));
         }
         self.logs.clear();
+        self.lines.reset(self.logs.len());
         cx.notify();
     }
 
@@ -121,10 +120,7 @@ impl LogsPage {
         if !self.focus.is_focused(window) || m.alt {
             return;
         }
-        let page = {
-            let height = self.scroll.0.borrow().base_handle.bounds().size.height;
-            ((height / row_height(cx)) as usize).saturating_sub(1).max(1)
-        };
+        let page = self.lines.page();
         let way = match e.keystroke.key.as_str() {
             "a" if m.secondary(cx) => {
                 self.logs.select_all();
@@ -139,6 +135,10 @@ impl LogsPage {
             // the menu, at the line the keys are on
             "menu" => return self.menu_by_key(window, cx),
             "f10" if m.shift => return self.menu_by_key(window, cx),
+            "left" | "right" => {
+                self.lines.sideways(px(if e.keystroke.key == "left" { -SIDE } else { SIDE }));
+                None
+            }
             "up" => Some(Move::Up),
             "down" => Some(Move::Down),
             "home" => Some(Move::Home),
@@ -150,7 +150,7 @@ impl LogsPage {
         if let Some(way) = way {
             self.logs.go(way, m.shift);
             if let Some(i) = self.logs.cursor() {
-                self.scroll.scroll_to_item(i, ScrollStrategy::Nearest);
+                self.lines.reveal(i);
             }
         }
         cx.stop_propagation();
@@ -199,12 +199,9 @@ impl LogsPage {
 
     fn menu_by_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(i) = self.logs.cursor() else { return };
-        self.scroll.scroll_to_item(i, ScrollStrategy::Nearest);
-        let base = self.scroll.0.borrow().base_handle.clone();
-        let (list, row) = (base.bounds(), row_height(cx));
-        // (under the line; the list may still have to scroll to it: then at its edge)
-        let y = (row * (i + 1) as f32 + base.offset().y).clamp(px(0.), list.size.height);
-        self.open_menu(i, list.origin + point(px(16.), y), window, cx);
+        self.lines.reveal(i);
+        let at = point(self.lines.view().left() + px(16.), self.lines.under(i));
+        self.open_menu(i, at, window, cx);
         cx.stop_propagation();
     }
 
@@ -252,6 +249,10 @@ impl LogsPage {
             _ => (c.on_surface, c.on_surface_variant),
         };
         let over = c.on_surface.opacity(state::HOVER);
+        let (wrap, high) = (self.lines.wrap(), row_height(cx));
+        // (wrapped, the words keep to their own column beside the time and the kind)
+        let rest = div().text_color(text).child(l.rest());
+        let rest = if wrap { rest.flex_1().min_w_0().whitespace_normal() } else { rest.flex_none() };
         Some(
             div()
                 .id(SharedString::from(format!("log-{}", l.seq)))
@@ -261,10 +262,10 @@ impl LogsPage {
                 .aria_selected(on)
                 .when(self.logs.cursor() == Some(i), |d| d.aria_active_descendant())
                 .w_full()
-                .h(row_height(cx))
+                .when(!wrap, |d| d.h(high))
                 .px(px(16.))
                 .flex()
-                .items_center()
+                .items_start()
                 .gap(px(8.))
                 .whitespace_nowrap()
                 .when(on, |d| d.bg(c.secondary_container))
@@ -291,7 +292,7 @@ impl LogsPage {
                 )
                 .child(div().flex_none().text_color(dim).child(l.time.clone()))
                 .child(div().flex_none().text_color(if on { text } else { tone }).child(format!("{:<5}", l.level)))
-                .child(div().flex_none().text_color(text).child(l.rest())),
+                .child(rest),
         )
     }
 
@@ -300,29 +301,45 @@ impl LogsPage {
         let look = Look::get(cx);
         let bg = c.surface_container_low;
         let empty = self.logs.len() == 0;
-        let rows = uniform_list(
-            "log-lines",
-            self.logs.len(),
-            cx.processor(move |this, range: Range<usize>, _, cx| {
-                range.filter_map(|i| this.row(i, &c, cx)).collect::<Vec<_>>()
-            }),
-        )
-        // (a long line is scrolled to its end sideways)
-        .with_width_from_item(self.logs.longest())
-        .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
-        .track_scroll(&self.scroll)
-        .font_family(look.mono())
-        .text_size(look.log)
-        .line_height(row_height(cx))
-        .size_full();
-        let base = self.scroll.0.borrow().base_handle.clone();
-        let at_end = self.at_end();
+        let lines = if self.lines.wrap() {
+            let row = cx.processor(move |this, i: usize, _, cx| match this.row(i, &c, cx) {
+                Some(row) => row.into_any_element(),
+                None => div().into_any_element(),
+            });
+            rows(self.lines.wrapped.clone(), row).size_full().into_any_element()
+        } else {
+            uniform_list(
+                "log-lines",
+                self.logs.len(),
+                cx.processor(move |this, range: Range<usize>, _, cx| {
+                    range.filter_map(|i| this.row(i, &c, cx)).collect::<Vec<_>>()
+                }),
+            )
+            // (a long line is scrolled to its end sideways)
+            .with_width_from_item(self.logs.longest())
+            .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+            .track_scroll(&self.lines.plain)
+            // (the last line ends over the sideways bar)
+            .pb(px(8.))
+            .size_full()
+            .into_any_element()
+        };
+        let lines = div()
+            .size_full()
+            .py(px(8.))
+            .rounded(shape::MEDIUM)
+            .overflow_hidden()
+            .font_family(look.mono())
+            .text_size(look.log)
+            .line_height(row_height(cx))
+            .child(lines);
+        let at_end = self.lines.at_end();
         let latest = !empty && !at_end;
         // (a scroll asked for is done while this is drawn: the button follows a frame later)
         let page = cx.entity().downgrade();
         window.on_next_frame(move |_, cx| {
             let _ = page.update(cx, |this, cx| {
-                if this.at_end() != at_end {
+                if this.lines.at_end() != at_end {
                     cx.notify();
                 }
             });
@@ -340,8 +357,11 @@ impl LogsPage {
             .rounded(shape::MEDIUM)
             .bg(bg)
             .when(focus::shown(&self.focus, window), |d| d.shadow(focus_ring(&c, c.surface)))
-            .child(div().size_full().py(px(8.)).rounded(shape::MEDIUM).overflow_hidden().child(rows))
-            .child(scrollbar::over("log-list", &base).behind(bg))
+            .child(lines)
+            .when(!self.lines.wrap(), |d| {
+                d.child(scrollbar::over("log-list-side", &self.lines.base()).behind(bg).sideways())
+            })
+            .child(scrollbar::over("log-list", self.lines.scrolls()).behind(bg))
             .when(empty, |d| {
                 let text = tr(if self.logs.filtered() { "Nothing matches" } else { "No log lines yet" });
                 d.child(
@@ -361,7 +381,7 @@ impl LogsPage {
                     .icon("arrow_downward")
                     .style(ButtonStyle::Filled)
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.scroll.scroll_to_bottom();
+                        this.lines.to_end();
                         cx.notify();
                     }));
                 d.child(
@@ -376,6 +396,9 @@ impl LogsPage {
     }
 }
 
+/// how far an arrow key moves the lines sideways
+const SIDE: f32 = 80.0;
+
 fn row_height(cx: &gpui::App) -> Pixels {
     (Look::get(cx).log * 1.65).max(px(20.)).round()
 }
@@ -385,11 +408,19 @@ impl Render for LogsPage {
         let margin = SizeClass::of(f32::from(window.viewport_size().width)).margin();
         let wide = px(super::content_width(window)) >= tall(720., cx);
         let none = self.logs.len() == 0;
+        let wrap = WindowLook::get(cx).log_wrap;
+        self.lines.show(wrap, row_height(cx), self.logs.len());
         let head = div()
             .flex()
             .items_center()
             .gap(px(8.))
             .child(div().flex_1().min_w_0().child(super::page_title(tr("Logs"), cx)))
+            .child(FilterChip::new("log-wrap", tr("Wrap long lines"), wrap).on_click(cx.listener(
+                move |_, _, _, cx| {
+                    WindowLook::set_log_wrap(!wrap, cx);
+                    cx.notify();
+                },
+            )))
             .child(
                 IconButton::new("log-copy", "content_copy", tr("Copy"))
                     .disabled(none)
@@ -472,7 +503,7 @@ mod tests {
         let back = cx.debug_bounds("log-latest").unwrap().center();
         cx.simulate_click(back, none);
         cx.run_until_parked();
-        page.read_with(cx, |p, _| assert!(p.at_end()));
+        page.read_with(cx, |p, _| assert!(p.lines.at_end()));
         cx.update(|window, cx| window.simulate_next_frame(cx));
         cx.run_until_parked();
         assert!(cx.debug_bounds("log-latest").is_none());
@@ -502,11 +533,11 @@ mod tests {
         let (page, cx) = cx.add_window_view(|_, cx| LogsPage::new(cx));
         page.update(cx, |p, cx| p.core_event(&json!({"ev": "hello", "logs": entries(0, 200)}), cx));
         cx.run_until_parked();
-        page.read_with(cx, |p, _| assert!(p.at_end()));
+        page.read_with(cx, |p, _| assert!(p.lines.at_end()));
         page.update(cx, |p, cx| p.core_event(&json!({"ev": "log", "entries": entries(200, 50)}), cx));
         cx.run_until_parked();
-        let base = page.read_with(cx, |p, _| p.scroll.0.borrow().base_handle.clone());
-        page.read_with(cx, |p, _| assert!(p.at_end()));
+        let base = page.read_with(cx, |p, _| p.lines.base());
+        page.read_with(cx, |p, _| assert!(p.lines.at_end()));
         // up a little: what comes does not move it, and what goes at the top moves it along
         base.set_offset(point(px(0.), px(-2000.)));
         page.update(cx, |p, cx| p.core_event(&json!({"ev": "log", "entries": entries(250, 50)}), cx));
@@ -517,5 +548,59 @@ mod tests {
         });
         cx.run_until_parked();
         page.read_with(cx, |_, cx| assert_eq!(base.offset().y, px(-2000.) + row_height(cx) * 10.));
+    }
+
+    #[gpui::test]
+    fn wrapped_lines_keep_to_their_column_and_follow_too(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+        });
+        let (page, cx) = cx.add_window_view(|_, cx| LogsPage::new(cx));
+        cx.simulate_resize(gpui::size(px(500.), px(600.)));
+        let long = |i: usize| json!({"time": "12:00:00", "level": "TCP", "message": format!("{i} {}", "word ".repeat(60)), "id": ""});
+        let many = |from: usize, n: usize| (from..from + n).map(long).collect::<Vec<_>>();
+        page.update(cx, |p, cx| p.core_event(&json!({"ev": "hello", "logs": many(0, 100)}), cx));
+        cx.run_until_parked();
+        // on one line each: they go sideways, by the keys too
+        let base = page.read_with(cx, |p, _| p.lines.base());
+        assert!(base.max_offset().x > px(1000.), "{:?}", base.max_offset());
+        cx.update(|window, cx| window.focus(&page.read(cx).focus.clone(), cx));
+        cx.simulate_keystrokes("right");
+        assert_eq!(base.offset().x, px(-SIDE));
+        cx.simulate_keystrokes("left left");
+        assert_eq!(base.offset().x, px(0.));
+        // wrapped: none wider than the list, still at the end, and following
+        cx.update(|_, cx| WindowLook::set_log_wrap(true, cx));
+        page.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        let row = cx.debug_bounds("log-99").unwrap();
+        let high = page.read_with(cx, |_, cx| row_height(cx));
+        assert!(row.size.width < px(500.) && row.size.height >= high * 3., "{row:?}");
+        page.read_with(cx, |p, _| assert!(p.lines.at_end()));
+        page.update(cx, |p, cx| p.core_event(&json!({"ev": "log", "entries": many(100, 5)}), cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("log-104").is_some());
+        page.read_with(cx, |p, _| assert!(p.lines.at_end()));
+        // at the top it stays there while lines come and go, and the selection comes into view
+        cx.simulate_keystrokes("home");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("log-0").is_some());
+        page.update(cx, |p, cx| p.core_event(&json!({"ev": "log", "entries": many(105, 5)}), cx));
+        cx.run_until_parked();
+        page.read_with(cx, |p, _| {
+            assert!(!p.lines.at_end());
+            assert_eq!((p.lines.wrapped.item_count(), p.lines.wrapped.logical_scroll_top().item_ix), (110, 0));
+        });
+        // (those never drawn count in the scrollbar too)
+        let hidden = page.read_with(cx, |p, _| p.lines.wrapped.max_offset_for_scrollbar().y);
+        assert!(hidden > high * 80., "{hidden:?}");
+        cx.simulate_keystrokes("end");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("log-109").is_some());
+        page.update(cx, |p, cx| p.refilter(cx, |l| l.search("107")));
+        cx.run_until_parked();
+        page.read_with(cx, |p, _| assert_eq!(p.lines.wrapped.item_count(), 1));
+        assert!(cx.debug_bounds("log-107").is_some());
     }
 }

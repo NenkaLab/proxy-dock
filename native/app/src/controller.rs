@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 mod applock;
 mod webdash;
+mod wizard;
 
 pub const LOG_KEEP: usize = 5000;
 /// log lines a newly opened window gets
@@ -427,6 +428,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         exit_last: HashMap::new(),
         exit_hist: HashMap::new(),
         conn_running: false,
+        wizard: None,
         conn_ok: vec![],
         conn_pings: vec![],
         conn_total: 0,
@@ -587,6 +589,8 @@ struct Controller {
     stat_hist: HashMap<String, VecDeque<(f64, f64)>>,
     exit_last: HashMap<String, (f64, f64)>,
     exit_hist: HashMap<String, VecDeque<f64>>,
+    /// the window that made a card step by step, and the card, until it runs or fails
+    wizard: Option<(u64, String)>,
     /// a connection test runs; the times of the sites that answered and how many sites
     conn_running: bool,
     conn_ok: Vec<f64>,
@@ -1891,7 +1895,7 @@ impl Controller {
         std::thread::spawn(move || {
             let report = |p: speedtest::Progress| {
                 let msg = json!({"ev": "speed_progress", "stage": p.stage, "mbps": p.mbps, "secs": p.secs,
-                                 "bytes": p.bytes, "ping": p.ping, "server": p.server});
+                                 "bytes": p.bytes, "ping": p.ping, "jitter": p.jitter, "server": p.server});
                 let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.broadcast(&msg))));
             };
             let r = speedtest::speed_through(&remote, &card, &glob, &report);
@@ -4578,6 +4582,8 @@ impl Controller {
                     self.send_to(n, &json!({"ev": "error", "message": e}));
                 }
             }
+            "wizard_info" => self.wizard_info(n),
+            "wizard_make" => self.wizard_make(n, v),
             "welcome_done" => {
                 self.glob.insert("welcome_done".into(), json!(true));
                 *self.shared_glob.locked() = self.glob.clone();
@@ -4842,6 +4848,7 @@ impl Controller {
     }
 
     fn on_status(&mut self, id: &str, st: State) {
+        self.wizard_status(id, &st);
         if st == State::Running {
             self.running_since.insert(id.to_string(), Instant::now());
         }

@@ -72,10 +72,10 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 
 ## Agrupar bloques
 
-- Selecciona varios bloques y agrúpalos para darles nombre y color. Plegado, un grupo se convierte en un bloque único (botón de desplegar o doble clic).
+- Selecciona varios bloques y agrúpalos para darles nombre y color. Plegado, un grupo se convierte en un bloque único (botón de desplegar o doble clic). El botón de plegar de su cabecera lo vuelve a plegar.
 - Añade puertos con **Añadir puerto de entrada / Añadir puerto de salida** en la cabecera del grupo. Al agrupar se crea un puerto por cada línea que cruza el borde. Un puerto es un paso de un solo carril, así que no cuesta nada al ejecutar.
 - Clic derecho en la caja del grupo o en un grupo plegado: renombrar, color, plegar/desplegar, ajustes (orden de puertos, eliminar) y desagrupar. Al desagrupar se mantienen conectadas las líneas que pasaban por los puertos.
-- Bloques superpuestos: el seleccionado pasa al frente. Si seleccionas un bloque de un grupo, sube todo el grupo.
+- Bloques superpuestos: el seleccionado pasa al frente. Si seleccionas un bloque de un grupo, sube todo el grupo. Los bloques que tapa el marco de un grupo se ven a través de él borrosos y atenuados; haz clic en uno para traerlo al frente.
 
 ## Colores e información
 
@@ -224,7 +224,7 @@ Los campos del editor que necesitan el motor sing-box incluido lo indican: elegi
 
 ## Registro
 
-- Colores por nivel, filtro por tarjeta y nivel, búsqueda (Ctrl+F), copiar y borrar.
+- Colores por nivel, filtro por tarjeta y nivel, búsqueda (Ctrl+F), copiar y borrar. Las líneas largas se desplazan hacia los lados (barra inferior, ←→); **Ajustar líneas largas** las parte junto a la hora y el nivel, y la elección se conserva.
 - Seleccionar líneas: clic, Mayús o Ctrl+clic, arrastrar, Mayús+↑↓, Inicio / Fin, Ctrl+A. Ctrl+C o clic derecho [Copiar] copia solo las líneas elegidas, o todas las visibles si no hay ninguna elegida. Esc quita la selección.
 - Se registran el inicio y el fin de las conexiones (bytes y tiempo al final), y una conexión bloqueada indica el motivo: fuera de la lista permitida, red privada, IP bloqueada, puerto propio, regla del router, ProxyDock apagado.
 - Clic derecho en una línea de conexión → **Mostrar su ruta en el lienzo** para ver su camino en el lienzo.
@@ -251,7 +251,7 @@ Las pestañas de arriba eligen la **prueba de conexión** o la **prueba de veloc
 - La **prueba de velocidad** mide ping, latencia, bajada y subida a través de una tarjeta en ejecución o una salida.
   - Elige un servidor (automático = el más cercano, o uno por región y país) o añade el tuyo con **Añadir servidor** (`{bytes}` en la dirección de bajada se sustituye por el tamaño).
   - Elige la cantidad en cada sentido (de 1 KB a 1 GB, 20 MB por defecto) y las conexiones simultáneas. Una cantidad pequeña muestra más la latencia que la velocidad; por encima de 100 MB cada conexión la envía en partes de unos 100 MB.
-  - La descarga y la subida tienen cada una su gráfico a todo el ancho: los puntos se comprimen hacia la izquierda según llegan. Pasa el ratón sobre un gráfico para ver el tiempo, la velocidad, lo transferido y el ping bajo carga en ese momento.
+  - La descarga y la subida tienen cada una su gráfico a todo el ancho: los puntos se comprimen hacia la izquierda según llegan. A un lado figuran las velocidades y debajo los segundos; más abajo, sobre los mismos segundos, el ping y el jitter durante la transferencia. Pasa el ratón sobre un gráfico para ver el tiempo, la velocidad, el ping, el jitter y lo transferido en ese momento.
   - Los pings siguen durante la bajada y la subida, así que el **ping con carga** muestra cuánto crece el retardo cuando la línea está llena (bufferbloat).
 
 ## Latencia
@@ -270,7 +270,7 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Notas, búsqueda y minimapa del lienzo** (clic derecho en el lienzo vacío): «Añadir una nota» coloca texto libre (muévela por su franja superior); Ctrl+F busca bloques por nombre o texto e Intro va a cada coincidencia; «Minimapa» muestra todo el tablero en una esquina y un clic lleva allí.
 
-- **Guía del primer inicio**: con el tablero vacío, ProxyDock ofrece cómo empezar: un proxy SOCKS5 local, un servidor de un enlace copiado, una suscripción o explorar el lienzo por tu cuenta.
+- **Un proxy nuevo, paso a paso**: se abre desde la guía con el tablero vacío, desde los proxys de Inicio y desde **Nuevo proxy, paso a paso...** en el menú del lienzo. Elige quién lo usa, por dónde sale, y su nombre y puerto; ProxyDock lo crea, lo inicia y comprueba la conexión. Desde la guía también puedes explorar el lienzo por tu cuenta.
 
 - **Perfiles** (clic derecho en el lienzo vacío → Perfiles): guarda tableros completos con nombres como Casa y Trabajo y cambia en un paso; el tablero que dejas se guarda antes en su perfil y arrancan las tarjetas de inicio automático del nuevo. `proxydock-ctl profile <nombre>` también cambia.
 

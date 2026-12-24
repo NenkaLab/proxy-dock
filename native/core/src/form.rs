@@ -2585,6 +2585,31 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
     Ok(Acted { node, show, qr, notice, save, pick })
 }
 
+/// A group's ports of one side put in a new order: their chips on the canvas change places, so the first is the top one.
+fn place_ports(g: &mut Obj, was: &Value, now: &Value) {
+    let ids = |v: &Value| -> Vec<String> {
+        v.as_array().into_iter().flatten().filter_map(|p| p.as_str().map(String::from)).collect()
+    };
+    let now = ids(now);
+    let kept: Vec<String> = ids(was).into_iter().filter(|p| now.contains(p)).collect();
+    if kept == now {
+        return;
+    }
+    let at = |p: &String| graph::find(g, p).map(|(_, n)| n["pos"].clone());
+    let mut spots: Vec<Value> = now.iter().filter_map(at).collect();
+    let xy = |v: &Value| (v[1].as_f64().unwrap_or(0.0), v[0].as_f64().unwrap_or(0.0));
+    spots.sort_by(|a, b| xy(a).partial_cmp(&xy(b)).unwrap_or(std::cmp::Ordering::Equal));
+    let mut spots = spots.into_iter();
+    for p in &now {
+        let relays = g.get_mut("relays").and_then(Value::as_array_mut).into_iter().flatten();
+        if let Some(r) = relays.into_iter().find(|r| r["id"] == json!(p))
+            && let Some(spot) = spots.next()
+        {
+            r["pos"] = spot;
+        }
+    }
+}
+
 /// The graph with node replaced (same id).
 pub fn with_node(g: &Obj, kind: &str, node: &Value) -> Obj {
     let mut g = g.clone();
@@ -2597,6 +2622,7 @@ pub fn with_node(g: &Obj, kind: &str, node: &Value) -> Obj {
                 .collect()
         };
         let mut dropped = vec![];
+        let was = list(&g, "groups").find(|x| x["id"] == node["id"]).cloned().unwrap_or(Value::Null);
         for x in g.get_mut("groups").and_then(Value::as_array_mut).into_iter().flatten() {
             if x["id"] == node["id"] {
                 let kept = ports(node);
@@ -2606,6 +2632,9 @@ pub fn with_node(g: &Obj, kind: &str, node: &Value) -> Obj {
         }
         for p in &dropped {
             crate::edit::delete(&mut g, p);
+        }
+        for side in ["in", "out"] {
+            place_ports(&mut g, &was["ports"][side], &node["ports"][side]);
         }
         graph::clean_groups(&mut g);
         return g;

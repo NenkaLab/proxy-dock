@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use proxydock_core::i18n::tr;
 
 use super::geom::{Bezier, P, Rect, View};
-use super::groups::{Group, GroupOp, STANDIN};
+use super::groups::{Group, GroupOp, HEAD as HEADER, STANDIN};
 
 pub const NODE_W: f32 = 240.0;
 pub const HEAD: f32 = 64.0;
@@ -107,6 +107,8 @@ pub struct Node {
     pub out_colors: Vec<super::lines::Out>,
     /// a card's options (None: no card)
     pub card: Option<super::lines::Card>,
+    /// an IF block that is a switch: on ("then") or off ("else")
+    pub switch: Option<bool>,
 }
 
 /// One entry of a block's menu from the core: what it does (sent back as `node_action`) and what it reads.
@@ -219,8 +221,10 @@ pub enum Hit {
     /// a pass-through's inner dot
     Dot(Pin),
     Node(u32),
-    /// a pass-through's fold button
+    /// a pass-through's fold button, or a collapsed group's block's
     Fold(u32),
+    /// an IF block's own switch
+    Switch(u32),
     /// the dot with an output's link colour (`lines`)
     OutDot(Pin),
     Link(u32),
@@ -338,6 +342,11 @@ pub enum Edit {
         group: String,
         key: String,
     },
+    /// an IF block's switch turned
+    Switch {
+        key: String,
+        on: bool,
+    },
     /// something done to a group (by its id)
     Group {
         group: String,
@@ -418,6 +427,7 @@ impl Board {
             own_color: None,
             out_colors: Vec::new(),
             card: None,
+            switch: None,
         });
         id
     }
@@ -462,60 +472,78 @@ impl Board {
     // ---- hit testing (world coordinates; `zoom` turns the screen tolerances into world ones) ----
 
     pub fn hit(&self, w: P, zoom: f32) -> Hit {
-        let r = PIN_HIT / zoom;
-        // pins first (they sit on the blocks' edges), the top block first
-        for n in self.nodes.iter().rev() {
-            if !n.rect().inflate(r).contains(w) {
-                continue;
+        let stack = self.stack();
+        // (an open group's box covers what is under it: only the blocks' bodies are reached through it)
+        let mut covered = false;
+        for (k, layer) in stack.iter().enumerate().rev() {
+            for n in layer.nodes.iter().rev().filter_map(|&id| self.node(id)) {
+                if covered {
+                    if n.rect().contains(w) {
+                        return Hit::Node(n.id);
+                    }
+                } else if let Some(hit) = self.hit_node(n, w, zoom) {
+                    return hit;
+                }
             }
-            let lanes = |side: Side, count: usize| {
-                (0..count).find(|&i| {
-                    let p = n.pin(side, i);
-                    (p.0 - w.0).powi(2) + (p.1 - w.1).powi(2) <= r * r
-                })
-            };
-            if let Some(lane) = lanes(Side::Out, n.outs.len()) {
-                return Hit::Pin(Pin { node: n.id, side: Side::Out, lane });
-            }
-            if let Some(lane) = lanes(Side::In, n.ins.len()) {
-                return Hit::Pin(Pin { node: n.id, side: Side::In, lane });
-            }
-            if zoom >= NEAR
-                && let Some(lane) = n.out_dot_at(w)
+            if let Some(g) = layer.group.filter(|_| !covered)
+                && let Some(r) = self.group_rect(g).filter(|r| r.contains(w))
             {
-                return Hit::OutDot(Pin { node: n.id, side: Side::Out, lane });
-            }
-            if n.inner {
-                let dots = |side: Side, count: usize| {
-                    (0..count).find(|&i| {
-                        let p = n.dot(side, i);
-                        (p.0 - w.0).powi(2) + (p.1 - w.1).powi(2) <= r * r
-                    })
-                };
-                if let Some(lane) = dots(Side::In, n.ins.len()) {
-                    return Hit::Dot(Pin { node: n.id, side: Side::In, lane });
+                let above = super::stack::loose_above(&stack, k);
+                if let Some(id) = self.link_at(w, zoom, |l| self.link_on(l, g, &r, &above)) {
+                    return Hit::Link(id);
                 }
-                if let Some(lane) = dots(Side::Out, n.outs.len()) {
-                    return Hit::Dot(Pin { node: n.id, side: Side::Out, lane });
+                if w.1 <= r.y + HEADER {
+                    return Hit::Group(g);
                 }
-            }
-            if n.fold_button().is_some_and(|f| f.contains(w)) {
-                return Hit::Fold(n.id);
-            }
-            if n.rect().contains(w) {
-                return Hit::Node(n.id);
+                covered = true;
             }
         }
+        if covered {
+            return Hit::Empty;
+        }
+        self.link_at(w, zoom, |_| true).map_or(Hit::Empty, Hit::Link)
+    }
+
+    /// the link at `w`, of those that are `on` there
+    fn link_at(&self, w: P, zoom: f32, on: impl Fn(&Link) -> bool) -> Option<u32> {
         let lr = LINK_HIT / zoom;
-        if let Some(l) = self
-            .links
-            .iter()
-            .rev()
-            .find(|l| self.link_curve(l).is_some_and(|b| b.bounds().inflate(lr).contains(w) && b.distance(w) <= lr))
-        {
-            return Hit::Link(l.id);
+        let near =
+            |l: &&Link| self.link_curve(l).is_some_and(|b| b.bounds().inflate(lr).contains(w) && b.distance(w) <= lr);
+        self.links.iter().rev().filter(|l| on(l)).find(near).map(|l| l.id)
+    }
+
+    /// what of block `n` is at `w`: its pins first (they sit on its edges)
+    fn hit_node(&self, n: &Node, w: P, zoom: f32) -> Option<Hit> {
+        let r = PIN_HIT / zoom;
+        if !n.rect().inflate(r).contains(w) {
+            return None;
         }
-        self.group_header_at(w).map_or(Hit::Empty, Hit::Group)
+        let near = |p: P| (p.0 - w.0).powi(2) + (p.1 - w.1).powi(2) <= r * r;
+        let sides = [(Side::Out, n.outs.len()), (Side::In, n.ins.len())];
+        for (side, count) in sides {
+            if let Some(lane) = (0..count).find(|&i| near(n.pin(side, i))) {
+                return Some(Hit::Pin(Pin { node: n.id, side, lane }));
+            }
+        }
+        if zoom >= NEAR
+            && let Some(lane) = n.out_dot_at(w)
+        {
+            return Some(Hit::OutDot(Pin { node: n.id, side: Side::Out, lane }));
+        }
+        if n.inner {
+            for (side, count) in [(Side::In, n.ins.len()), (Side::Out, n.outs.len())] {
+                if let Some(lane) = (0..count).find(|&i| near(n.dot(side, i))) {
+                    return Some(Hit::Dot(Pin { node: n.id, side, lane }));
+                }
+            }
+        }
+        if n.fold_button().is_some_and(|f| f.contains(w)) {
+            return Some(Hit::Fold(n.id));
+        }
+        if n.switch_spot().is_some_and(|f| f.contains(w)) {
+            return Some(Hit::Switch(n.id));
+        }
+        n.rect().contains(w).then_some(Hit::Node(n.id))
     }
 
     // ---- gestures (screen points; the view turns them into world ones) ----
@@ -556,6 +584,10 @@ impl Board {
                 Hit::Link(id) => Gesture::PressLink { link: id, at: s },
                 Hit::Fold(id) => {
                     self.toggle_fold(id);
+                    Gesture::Idle
+                }
+                Hit::Switch(id) => {
+                    self.turn_switch(id);
                     Gesture::Idle
                 }
                 // a group's header: its blocks, moved together
@@ -734,12 +766,6 @@ impl Board {
     }
 
     // ---- edits ----
-
-    pub(super) fn raise_selected(&mut self) {
-        let (mut top, rest): (Vec<Node>, Vec<Node>) = self.nodes.drain(..).partition(|n| self.selected.contains(&n.id));
-        self.nodes = rest;
-        self.nodes.append(&mut top);
-    }
 
     fn move_selected(&mut self, dx: f32, dy: f32) {
         for n in self.nodes.iter_mut().filter(|n| self.selected.contains(&n.id)) {

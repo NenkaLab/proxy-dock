@@ -9,9 +9,8 @@ use std::{
 };
 
 use gpui::{
-    Bounds, ClickEvent, Context, Entity, Focusable, Hsla, IntoElement, MouseMoveEvent, ParentElement, PathBuilder,
-    Pixels, Point, Render, SharedString, Styled, Subscription, Window, anchored, canvas, deferred, div, point,
-    prelude::*, px,
+    Bounds, ClickEvent, Context, Entity, Focusable, Hsla, IntoElement, MouseMoveEvent, ParentElement, Pixels, Point,
+    Render, Role, SharedString, Styled, Subscription, Window, anchored, deferred, div, point, prelude::*, px,
 };
 use proxydock_core::i18n::tr;
 use serde_json::json;
@@ -20,9 +19,11 @@ use super::section;
 use crate::{
     curve::{across, heights as smooth},
     layout::columns,
-    theme::{ColorRoles, Theme, shape, typescale},
+    theme::{ColorRoles, Theme, look::tall, typescale},
     ui::{
-        Button, ButtonGroup, ButtonSize, ButtonStyle, Card, CardStyle, Icon, Select, StyledExt, TextField, curve, cut,
+        Button, ButtonGroup, ButtonSize, ButtonStyle, Card, CardStyle, Icon, Select, StyledExt, TextField,
+        chart::{Axes, cross, down_up, drawn, legend, ping_jitter},
+        cut,
         dialog::Dialog,
         menu::{ContextMenu, MenuEntry},
         motion,
@@ -42,6 +43,15 @@ enum Dir {
     Up,
 }
 
+/// the room for the figures beside a chart
+const SIDE: f32 = 36.0;
+
+/// The tops of a direction's two charts: Mbps, and ms.
+fn tops(pts: &[SpeedPoint]) -> [f64; 2] {
+    let most = |of: fn(&SpeedPoint) -> f64| speed::top(pts.iter().map(of).fold(0.0, f64::max));
+    [most(|p| p.mbps), most(|p| p.ping.unwrap_or(0.0).max(p.jitter.unwrap_or(0.0)))]
+}
+
 pub struct SpeedPage {
     test: SpeedTest,
     core: Option<crate::panel::link::Sender>,
@@ -49,7 +59,9 @@ pub struct SpeedPage {
     /// the size box's unit (`UNITS`) and whether the user is typing in it (the core's size does not overwrite it)
     unit: usize,
     typed: bool,
-    lines: [Morph; 2],
+    /// each direction's lines (speed, ping, jitter), and how far across each starts
+    lines: [[Morph; 3]; 2],
+    starts: [[f32; 3]; 2],
     /// each chart's place on screen (for the pointer), and the point under the pointer
     charts: [Rc<Cell<Option<Bounds<Pixels>>>>; 2],
     hover: Option<(Dir, usize)>,
@@ -72,7 +84,8 @@ impl SpeedPage {
             size,
             unit: 1,
             typed: false,
-            lines: [Morph::default(), Morph::default()],
+            lines: Default::default(),
+            starts: Default::default(),
             charts: [Rc::default(), Rc::default()],
             hover: None,
             menu: None,
@@ -140,9 +153,15 @@ impl SpeedPage {
     /// Both lines toward their points now.
     fn aim(&mut self, now: Instant) {
         for (i, pts) in [&self.test.down, &self.test.up].into_iter().enumerate() {
-            let top = speed::top(pts.iter().map(|p| p.mbps).fold(0.0, f64::max));
-            let norm = speed::line(pts, 1.0, 1.0, top);
-            self.lines[i].aim(smooth(&norm, PLACES), now);
+            let [top, delay] = tops(pts);
+            let of: [fn(&SpeedPoint) -> Option<f64>; 3] = [|p| Some(p.mbps), |p| p.ping, |p| p.jitter];
+            for (k, (of, top)) in of.into_iter().zip([top, delay, delay]).enumerate() {
+                let line = speed::line(pts, of, top);
+                self.starts[i][k] = line.first().map_or(0., |p| p.0);
+                // (one point of a line that came later is none yet)
+                let ys = if line.len() > 1 { smooth(&line, PLACES) } else { vec![] };
+                self.lines[i][k].aim(ys, now);
+            }
         }
     }
 
@@ -559,169 +578,152 @@ impl SpeedPage {
             )
     }
 
-    /// A direction's chart: its line morphing to its points, the top's figure, the point under the pointer.
+    /// A direction's charts: the speed, and under it, over the same seconds, the ping and its jitter while it went.
     fn chart(&self, dir: Dir, w: f32, c: &ColorRoles, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let (title, pts, color, i) = match dir {
-            Dir::Down => (tr("Download"), &self.test.down, c.primary, 0),
-            Dir::Up => (tr("Upload"), &self.test.up, c.tertiary, 1),
+        let (title, pts, i) = match dir {
+            Dir::Down => (tr("Download"), &self.test.down, 0),
+            Dir::Up => (tr("Upload"), &self.test.up, 1),
         };
+        let (color, delays) = (down_up(cx)[i], ping_jitter(cx));
+        let dashed = delays[1];
         let now = Instant::now();
-        let heights = self.lines[i].at(now);
-        let moving = self.lines[i].moving(now);
-        let top = speed::top(pts.iter().map(|p| p.mbps).fold(0.0, f64::max));
-        let empty =
-            if pts.is_empty() { Some(if i == 1 { self.test.up_empty.clone() } else { String::new() }) } else { None };
-        let hover = self.hover.filter(|h| h.0 == dir).and_then(|h| pts.get(h.1).map(|p| (h.1, *p)));
-        let slot = self.charts[i].clone();
-        let total = self.test.bytes;
-        let h = 160.0;
-        let (n, pts2) = (pts.len(), pts.clone());
-        Card::new(CardStyle::Filled)
-            .w(px(w))
-            .p(px(16.))
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .child(div().type_style(typescale::TITLE_MEDIUM).text_color(c.on_surface).child(title))
-                    .child(
-                        div()
-                            .type_style(typescale::LABEL_MEDIUM)
-                            .figures()
-                            .text_color(c.on_surface_variant)
-                            .child(if pts.is_empty() { String::new() } else { speed::mbps(top) }),
-                    ),
-            )
-            .child(
-                div()
-                    .id(SharedString::from(format!("speed-chart-{i}")))
-                    .relative()
-                    .h(px(h))
-                    .w_full()
-                    .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, _, cx| {
-                        let Some(b) = this.charts[i].get() else { return };
-                        let x = f32::from(e.position.x - b.origin.x);
-                        let at = speed::nearest(&pts2, x, f32::from(b.size.width)).map(|k| (dir, k));
-                        if this.hover != at {
-                            this.hover = at;
-                            cx.notify();
-                        }
-                    }))
-                    .on_hover(cx.listener(move |this, on: &bool, _, cx| {
-                        if !on && this.hover.is_some_and(|h| h.0 == dir) {
-                            this.hover = None;
-                            cx.notify();
-                        }
-                    }))
-                    .child(
-                        canvas(
-                            move |b, _, _| slot.set(Some(b)),
-                            move |b, _, window, _| {
-                                // the grid: the top, the middle, the floor
-                                for f in [0.0, 0.5, 1.0] {
-                                    let y = b.origin.y + b.size.height * f;
-                                    window.paint_quad(gpui::fill(
-                                        Bounds::new(point(b.origin.x, y), gpui::size(b.size.width, px(1.))),
-                                        color.opacity(0.0).blend(Hsla { a: 0.12, ..color }),
-                                    ));
-                                }
-                                if heights.len() < 2 {
-                                    return;
-                                }
-                                let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
-                                let pts = across(&heights, w, h);
-                                // the area under it, then the line
-                                let mut area = PathBuilder::fill();
-                                curve::area(&mut area, b.origin, &pts, h);
-                                if let Ok(p) = area.build() {
-                                    window.paint_path(p, color.opacity(0.12));
-                                }
-                                let mut line = PathBuilder::stroke(px(2.));
-                                curve::line(&mut line, b.origin, &pts, false);
-                                if let Ok(p) = line.build() {
-                                    window.paint_path(p, color);
-                                }
-                                if moving {
-                                    window.request_animation_frame();
-                                }
-                            },
-                        )
-                        .size_full(),
-                    )
-                    .when_some(empty.filter(|e| !e.is_empty()), |d, e| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .type_style(typescale::BODY_MEDIUM)
-                                .text_color(c.on_surface_variant)
-                                .child(e),
-                        )
-                    })
-                    .when_some(hover, |d, (k, p)| d.child(Self::tip(k, n, &p, top, total, h, color, c))),
-            )
-    }
+        let none = pts.is_empty();
+        let [top, delay_top] = tops(pts);
+        let (unit, per) = speed::unit(top);
+        let say = |per: f64| move |v: f64| if none { String::new() } else { speed::figure(v / per) };
+        let times = speed::seconds(pts);
+        let grid: Vec<_> = times.iter().map(|(x, _)| (*x, String::new())).collect();
+        let axes = Axes::even(top, speed::parts(top), say(per)).along(grid);
+        let delay_axes = Axes::even(delay_top, 2, say(1.)).along(times);
+        let hover = self.hover.filter(|h| h.0 == dir).and_then(|h| pts.get(h.1).map(|p| (speed::at(pts, h.1), *p)));
+        let names = [tr("Ping"), tr("Jitter")];
 
-    /// The point under the pointer: a dot on the line and what it shows beside it.
-    #[allow(clippy::too_many_arguments)]
-    fn tip(
-        k: usize,
-        n: usize,
-        p: &SpeedPoint,
-        top: f64,
-        total: u64,
-        h: f32,
-        color: Hsla,
-        c: &ColorRoles,
-    ) -> impl IntoElement + use<> {
-        let x = if n < 2 { 1.0 } else { k as f32 / (n - 1) as f32 };
-        let y = h - (p.mbps / top).clamp(0.0, 1.0) as f32 * h;
-        let lines = speed::tip(p, total);
-        let right = x > 0.5;
-        div()
-            .absolute()
-            .inset_0()
-            .child(
-                div()
-                    .absolute()
-                    .left(gpui::relative(x))
-                    .top(px(y - 5.))
-                    .ml(px(-5.))
-                    .size(px(10.))
-                    .rounded_full()
-                    .bg(color)
-                    .border_2()
-                    .border_color(c.surface_container_highest),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top(px((y - 40.).clamp(0.0, h - 80.)))
-                    .when(!right, |d| d.left(gpui::relative(x)).ml(px(12.)))
-                    .when(right, |d| d.right(gpui::relative(1.0 - x)).mr(px(12.)))
-                    .px(px(8.))
-                    .py(px(4.))
-                    .rounded(shape::EXTRA_SMALL)
-                    .bg(c.inverse_surface)
-                    .text_color(c.inverse_on_surface)
-                    .type_style(typescale::BODY_SMALL)
-                    .figures()
-                    .whitespace_nowrap()
-                    .child(div().type_style(typescale::LABEL_LARGE).child(lines[1].clone()))
-                    .children(
-                        lines
-                            .into_iter()
-                            .enumerate()
-                            .filter(|(i, l)| *i != 1 && !l.is_empty())
-                            .map(|(_, l)| div().child(l)),
-                    ),
-            )
+        // each line on its way to its points, from where its first one is
+        let moving = |of: &[usize]| {
+            let lines: Vec<_> = of.iter().map(|k| (self.lines[i][*k].at(now), self.starts[i][*k])).collect();
+            (lines, of.iter().any(|k| self.lines[i][*k].moving(now)))
+        };
+        let plot = |of: &[usize], colors: Vec<Hsla>, axes: &Axes, slot| {
+            let (lines, moving) = moving(of);
+            drawn(axes, c.outline_variant, of == [0], slot, move |w, h, window| {
+                if moving {
+                    window.request_animation_frame();
+                }
+                let line = |((ys, from), color): ((Vec<f32>, f32), Hsla)| {
+                    let pts = across(&ys, w * (1. - from), h).into_iter().map(|(x, y)| (x + w * from, y));
+                    (pts.collect(), color, color == dashed)
+                };
+                lines.into_iter().zip(colors).map(line).collect()
+            })
+        };
+        let over = |x: f32, y: f64, color: Hsla| {
+            // (a ring of the card's own colour: the lines under it end at it)
+            div()
+                .absolute()
+                .left(gpui::relative(x))
+                .top(gpui::relative(1. - y.clamp(0., 1.) as f32))
+                .mt(px(-5.))
+                .ml(px(-5.))
+                .size(px(10.))
+                .rounded_full()
+                .bg(color)
+                .border_2()
+                .border_color(c.surface_container_highest)
+        };
+        let speeds = div()
+            .relative()
+            .size_full()
+            .child(plot(&[0], vec![color], &axes, self.charts[i].clone()).size_full())
+            .when(none && i == 1, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .type_style(typescale::BODY_MEDIUM)
+                        .text_color(c.on_surface_variant)
+                        .child(self.test.up_empty.clone()),
+                )
+            })
+            .when_some(hover, |d, (x, p)| {
+                let mut rows = vec![(Some(color), title.clone(), speed::mbps(p.mbps))];
+                for ((v, color), name) in [p.ping, p.jitter].into_iter().zip(delays).zip(&names) {
+                    rows.extend(v.map(|v| (Some(color), name.clone(), speed::ms(v))));
+                }
+                rows.push((None, speed::done(&p, self.test.bytes), String::new()));
+                let at = tr("{secs} s").replace("{secs}", &format!("{:.1}", p.secs));
+                d.child(over(x, p.mbps / top, color)).child(cross(x, at, rows, c))
+            });
+        let waits = div()
+            .relative()
+            .size_full()
+            .child(plot(&[1, 2], delays.to_vec(), &delay_axes, Rc::default()).size_full())
+            .when_some(hover, |d, (x, p)| {
+                let dots = [p.ping, p.jitter].into_iter().zip(delays);
+                d.child(cross(x, String::new(), vec![], c))
+                    .children(dots.filter_map(|(v, color)| Some(over(x, v? / delay_top, color))))
+            });
+        let quiet = || div().type_style(typescale::LABEL_MEDIUM).text_color(c.on_surface_variant);
+        let side = Some(tall(SIDE, cx));
+        let pts = pts.clone();
+        let spoken: Vec<String> = pts
+            .last()
+            .map(|p| {
+                let delays = [p.ping, p.jitter].into_iter().zip(&names);
+                std::iter::once(speed::mbps(p.mbps))
+                    .chain(delays.filter_map(|(v, name)| Some(format!("{name}: {}", speed::ms(v?)))))
+                    .collect()
+            })
+            .unwrap_or_default();
+        Card::new(CardStyle::Filled).w(px(w)).p(px(16.)).child(
+            div()
+                .id(SharedString::from(format!("speed-chart-{i}")))
+                .debug_selector(move || format!("speed-chart-{i}"))
+                .role(Role::Figure)
+                .aria_label(title.clone())
+                .aria_description(spoken.join(", "))
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, _, cx| {
+                    let Some(b) = this.charts[i].get() else { return };
+                    let x = (e.position.x - b.origin.x) / b.size.width;
+                    let at = speed::nearest(&pts, x).map(|k| (dir, k));
+                    if this.hover != at {
+                        this.hover = at;
+                        cx.notify();
+                    }
+                }))
+                .on_hover(cx.listener(move |this, on: &bool, _, cx| {
+                    if !on && this.hover.is_some_and(|h| h.0 == dir) {
+                        this.hover = None;
+                        cx.notify();
+                    }
+                }))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(div().type_style(typescale::TITLE_MEDIUM).text_color(c.on_surface).child(title))
+                        .child(quiet().child(unit)),
+                )
+                .child(axes.around(speeds, 160., side, cx).pb(px(8.)))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(legend(
+                            names.into_iter().zip(delays).map(|(name, color)| (name, color, color == dashed)),
+                            c,
+                        ))
+                        .child(quiet().child("ms")),
+                )
+                .child(delay_axes.around(waits, 72., side, cx)),
+        )
     }
 
     fn results(&self, width: f32, c: &ColorRoles) -> impl IntoElement + use<> {

@@ -4,11 +4,14 @@
 use super::{
     board::{Board, Edit, HEAD, Kind, LANE, Node, Side},
     geom::{P, Rect},
+    groups::GroupOp,
 };
 
 /// the fold button: a round 32 at the header's right end
 pub const FOLD: f32 = 32.0;
 const FOLD_INSET: f32 = 12.0;
+/// an IF block's switch
+pub const SWITCH: P = (52.0, 32.0);
 
 impl Node {
     /// a pass-through wired inside, open or folded (not a DNS block, a wireless half or a group's port)
@@ -16,10 +19,23 @@ impl Node {
         self.kind == Kind::Pass && self.detail.is_empty() && self.port.is_none() && !self.key.is_empty()
     }
 
+    /// it has a fold button: a pass-through, or the block standing in for a collapsed group (it opens the group)
+    pub fn folds(&self) -> bool {
+        self.foldable() || self.kind == Kind::Group
+    }
+
     /// where its fold button is (world)
     pub fn fold_button(&self) -> Option<Rect> {
-        self.foldable()
+        self.folds()
             .then(|| Rect::new(self.x + self.width() - FOLD_INSET - FOLD, self.y + (HEAD - FOLD) / 2.0, FOLD, FOLD))
+    }
+
+    /// where an IF block's own switch is (world): the header's right end
+    pub fn switch_spot(&self) -> Option<Rect> {
+        self.switch.map(|_| {
+            let (w, h) = SWITCH;
+            Rect::new(self.x + self.width() - FOLD_INSET - w, self.y + (HEAD - h) / 2.0, w, h)
+        })
     }
 
     /// the lane whose name is at `w`: its row, inputs on the left half and outputs on the right
@@ -49,12 +65,25 @@ pub struct Renaming {
 
 impl Board {
     /// Folds pass-through `id` to a small block, or opens it again (here at once, and for the core).
+    /// A collapsed group's block: the group opens.
     pub fn toggle_fold(&mut self, id: u32) -> bool {
+        if let Some(i) = self.groups.iter().position(|g| g.standin == Some(id)) {
+            return self.group_op(i, GroupOp::Collapse(false));
+        }
         let Some(n) = self.nodes.iter_mut().find(|n| n.id == id && n.foldable()) else { return false };
         n.folded = !n.folded;
         n.inner = !n.folded;
         let action = if n.folded { "relay.fold" } else { "relay.open" };
         self.edits.push(Edit::Action { key: n.key.clone(), action: action.into() });
+        true
+    }
+
+    /// Turns IF block `id`'s switch over (here at once, and for the core).
+    pub fn turn_switch(&mut self, id: u32) -> bool {
+        let Some(n) = self.nodes.iter_mut().find(|n| n.id == id) else { return false };
+        let Some(on) = n.switch.as_mut() else { return false };
+        *on = !*on;
+        self.edits.push(Edit::Switch { key: n.key.clone(), on: *on });
         true
     }
 
@@ -123,6 +152,20 @@ mod tests {
         assert_eq!(b.renaming(r).unwrap().name, "12");
         b.nodes[0].kind = Kind::Pc;
         assert!(b.renaming(r).is_none());
+    }
+
+    #[test]
+    fn an_if_blocks_switch_is_turned_on_the_block() {
+        let mut b = Board::default();
+        let id = b.add(Kind::Router, "S", "IF", (0.0, 0.0), &["i"], &["then", "else"]);
+        assert_eq!(b.node(id).unwrap().switch_spot(), None);
+        (b.nodes[0].switch, b.nodes[0].key) = (Some(false), "s".into());
+        let f = b.node(id).unwrap().switch_spot().unwrap();
+        let at = (f.x + 10.0, f.y + 10.0);
+        assert_eq!(b.hit(at, 1.0), Hit::Switch(id));
+        b.press(at, &Default::default(), crate::canvas::board::Button::Left, Default::default());
+        assert_eq!(b.node(id).unwrap().switch, Some(true));
+        assert_eq!(b.take_edits(), vec![Edit::Switch { key: "s".into(), on: true }]);
     }
 
     #[test]

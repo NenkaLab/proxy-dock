@@ -72,10 +72,10 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 
 ## Regrouper des blocs
 
-- Sélectionnez plusieurs blocs et regroupez-les pour leur donner un nom et une couleur. Replié, un groupe devient un bloc unique (bouton de dépliage ou double-clic).
+- Sélectionnez plusieurs blocs et regroupez-les pour leur donner un nom et une couleur. Replié, un groupe devient un bloc unique (bouton de dépliage ou double-clic). Le bouton de repli de son en-tête le replie.
 - Ajoutez des ports avec **Ajouter un port d'entrée / Ajouter un port de sortie** dans l'en-tête du groupe. Le regroupement crée un port pour chaque ligne qui franchit la bordure. Un port est un passage à une voie, donc sans coût à l'exécution.
 - Clic droit sur la boîte du groupe ou sur un groupe replié : renommer, couleur, replier/déplier, réglages (ordre des ports, suppression) et dissocier. Dissocier garde reliées les lignes qui passaient par les ports.
-- Blocs qui se chevauchent : celui qui est sélectionné passe au premier plan. Sélectionner un bloc d'un groupe fait monter tout le groupe.
+- Blocs qui se chevauchent : celui qui est sélectionné passe au premier plan. Sélectionner un bloc d'un groupe fait monter tout le groupe. Les blocs cachés par le cadre d’un groupe transparaissent, flous et assombris ; cliquez sur l’un d’eux pour le ramener devant.
 
 ## Couleurs et infos
 
@@ -224,7 +224,7 @@ Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent 
 
 ## Journal
 
-- Couleurs par niveau, filtre par carte et niveau, recherche (Ctrl+F), copier et effacer.
+- Couleurs par niveau, filtre par carte et niveau, recherche (Ctrl+F), copier et effacer. Les longues lignes défilent sur le côté (barre en bas, ←→) ; **Couper les longues lignes** les replie à côté de l'heure et du niveau, et ce choix est conservé.
 - Sélection de lignes : clic, Maj ou Ctrl+clic, glisser, Maj+↑↓, Début / Fin, Ctrl+A. Ctrl+C ou clic droit [Copier] copie seulement les lignes choisies, ou toutes les lignes visibles si rien n'est choisi. Échap annule la sélection.
 - Le début et la fin des connexions sont journalisés (octets et durée à la fin), et une connexion bloquée indique pourquoi : hors de la liste autorisée, réseau privé, IP bloquée, port propre, règle du router, ProxyDock éteint.
 - Clic droit sur une ligne de connexion → **Afficher son chemin sur le canevas** pour voir son chemin sur le canevas.
@@ -251,7 +251,7 @@ Les onglets du haut choisissent le **test de connexion** ou le **test de débit*
 - Le **test de débit** mesure ping, latence, réception et envoi par une carte en cours ou une sortie.
   - Choisissez un serveur (automatique = le plus proche, ou un par région et pays) ou ajoutez le vôtre avec **Ajouter un serveur** (`{bytes}` dans l'adresse de réception devient la taille).
   - Choisissez la quantité dans chaque sens (de 1 Ko à 1 Go, 20 Mo par défaut) et les connexions simultanées. Une petite quantité montre plus la latence que le débit ; au-delà de 100 Mo, chaque connexion l’envoie en parties d’environ 100 Mo.
-  - Le téléchargement et l’envoi ont chacun leur graphique sur toute la largeur : les points se resserrent vers la gauche à mesure qu’ils arrivent. Survolez un graphique pour voir le temps, le débit, la quantité passée et le ping sous charge à cet instant.
+  - Le téléchargement et l’envoi ont chacun leur graphique sur toute la largeur : les points se resserrent vers la gauche à mesure qu’ils arrivent. Les débits sont indiqués sur le côté et les secondes dessous ; plus bas, sur les mêmes secondes, figurent le ping et la gigue pendant le transfert. Survolez un graphique pour voir le temps, le débit, le ping, la gigue et la quantité passée à cet instant.
   - Les pings continuent pendant la réception et l'envoi : le **ping en charge** montre combien le délai augmente quand la ligne est pleine (bufferbloat).
 
 ## Latence
@@ -270,7 +270,7 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Notes, recherche et mini-carte du canevas** (clic droit sur le canevas vide) : « Ajouter une note » pose du texte libre (déplacez-la par sa bande du haut) ; Ctrl+F trouve des blocs par nom ou texte, Entrée passe au suivant ; « Mini-carte » montre tout le tableau dans un coin, un clic y mène.
 
-- **Guide de premier lancement** : sur un tableau vide, ProxyDock propose un point de départ : un proxy SOCKS5 local, un serveur d’un lien de partage copié, un abonnement, ou explorer soi-même.
+- **Un nouveau proxy, pas à pas** : s’ouvre depuis le guide sur un tableau vide, depuis les proxys de l’accueil et par **Nouveau proxy, pas à pas...** dans le menu du canevas. Choisissez qui l’utilise, par où il sort, puis son nom et son port ; ProxyDock le crée, le démarre et vérifie la connexion. Depuis le guide, vous pouvez aussi explorer vous-même.
 
 - **Profils** (clic droit sur le canevas vide → Profils) : gardez des tableaux entiers sous des noms comme Maison et Travail et basculez en une fois ; le tableau quitté est d’abord enregistré dans son profil et les cartes à démarrage auto du nouveau démarrent. `proxydock-ctl profile <nom>` bascule aussi.
 

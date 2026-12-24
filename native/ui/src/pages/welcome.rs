@@ -11,11 +11,8 @@ use crate::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Start {
-    /// a SOCKS5 proxy that goes straight out
-    Local,
-    /// the share link on the clipboard
-    Link,
-    Subscription,
+    /// a proxy made step by step
+    Steps,
     /// the empty canvas
     Look,
     /// put away without a choice
@@ -23,24 +20,12 @@ pub enum Start {
 }
 
 /// (what it does, icon, name, what it is)
-const WAYS: [(Start, &str, &str, &str); 4] = [
+const WAYS: [(Start, &str, &str, &str); 2] = [
     (
-        Start::Local,
-        "login",
-        "Make a proxy for this PC",
-        "A SOCKS5 proxy on 127.0.0.1:1080 that goes straight out: set it in a browser or app",
-    ),
-    (
-        Start::Link,
-        "content_copy",
-        "Use a server from a share link",
-        "Copy a vless://, vmess://, trojan://, ss://, hysteria2://... link first, then choose this",
-    ),
-    (
-        Start::Subscription,
-        "sync",
-        "Add a subscription",
-        "A subscription address from your provider: its servers become a group to pick from",
+        Start::Steps,
+        "add",
+        "Make a proxy step by step",
+        "Three questions: where you use it, where it goes out, its name. Then it runs and is checked",
     ),
     (
         Start::Look,

@@ -53,6 +53,16 @@ pub fn enter(within: &FocusHandle, window: &Window) {
     });
 }
 
+/// Another page is shown in `within`: its first control takes the focus from wherever in there it was.
+pub fn enter_page(within: &FocusHandle, window: &Window) {
+    let within = within.clone();
+    window.on_next_frame(move |window, cx| {
+        if within.is_rendered(window) {
+            first(&within, window, cx);
+        }
+    });
+}
+
 /// The focus of the control `id`, kept between frames.
 pub fn handle(id: &str, window: &mut Window, cx: &mut App) -> FocusHandle {
     window.use_keyed_state(SharedString::from(format!("{id}-focus")), cx, |_, cx| cx.focus_handle()).read(cx).clone()

@@ -92,22 +92,26 @@ pub struct Logs {
 }
 
 impl Logs {
-    /// Takes the core's news; how many shown lines went away at the top.
-    pub fn apply(&mut self, v: &Value) -> usize {
+    /// Takes the core's news; how many shown lines went away at the top. None: the lines are others altogether.
+    pub fn apply(&mut self, v: &Value) -> Option<usize> {
+        let mut same = true;
         if let Some(cards) = v["cards"].as_array() {
             let s = |c: &Value, k: &str| c[k].as_str().unwrap_or("").to_string();
             self.cards = cards.iter().map(|c| (s(c, "id"), s(c, "name"))).collect();
             if self.card.as_ref().is_some_and(|c| !self.cards.iter().any(|x| x.0 == *c)) {
                 self.card = None;
                 self.filter();
+                same = false;
             }
         }
         if let Some(all) = v["logs"].as_array() {
             // (all there is: said again when the app lock opens)
             self.forget(|_| true);
-            return self.add(all);
+            self.add(all);
+            return None;
         }
-        v["entries"].as_array().map_or(0, |e| self.add(e))
+        let gone = v["entries"].as_array().map_or(0, |e| self.add(e));
+        same.then_some(gone)
     }
 
     fn add(&mut self, entries: &[Value]) -> usize {
@@ -347,7 +351,7 @@ mod tests {
         let mut l = logs();
         l.press(0, false, false);
         let many: Vec<Value> = (0..CAP - 1).map(|i| entry("INFO", "", &format!("line {i}"))).collect();
-        assert_eq!(l.apply(&json!({"ev": "log", "entries": many})), 3);
+        assert_eq!(l.apply(&json!({"ev": "log", "entries": many})), Some(3));
         assert_eq!((l.len(), l.at(0).unwrap().seq, l.selected.len()), (CAP, 3, 0));
         assert!(l.longest().is_some());
     }

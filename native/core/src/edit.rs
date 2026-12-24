@@ -1378,12 +1378,14 @@ pub fn add_template(g: &mut Obj, i: usize) -> Option<(String, Option<String>)> {
     } else {
         None
     };
+    // (straight out is a block too: a card that leads nowhere does not start)
+    let target = fresh.clone().unwrap_or_else(|| add_outbound(g, "direct", None, None, 460.0, y));
     let name = unique_name(g, &name);
     let n = graph::validate_inbound_node(&json!({
-        "id": crate::ids::new_id(), "name": name, "inbound": ib, "pos": [0.0, y], "target": fresh.clone(),
+        "id": crate::ids::new_id(), "name": name, "inbound": ib, "pos": [0.0, y], "target": target,
     }));
     let mut n = Value::Object(n);
-    n["target"] = json!(fresh.clone());
+    n["target"] = json!(target);
     let id = n["id"].as_str().unwrap_or("").to_string();
     arr(g, "inbounds").push(n);
     Some((id, fresh))
@@ -1656,6 +1658,15 @@ mod tests {
         let row = g["groups"][0].clone();
         let row = form::act(&g, "group", &row, "gport.down.in.0", &Map::new()).unwrap().node;
         assert_eq!(row["ports"]["in"], json!([q, p]));
+        // (their chips change places: the first is the top one)
+        let mut two = g.clone();
+        for (id, y) in [(&p, 10), (&q, 60)] {
+            let relays = two["relays"].as_array_mut().unwrap();
+            relays.iter_mut().find(|r| r["id"] == json!(id)).unwrap()["pos"] = json!([5, y]);
+        }
+        let placed = form::with_node(&two, "group", &row);
+        let y = |id: &str| graph::find(&placed, id).unwrap().1["pos"][1].clone();
+        assert_eq!((y(&q), y(&p)), (json!(10), json!(60)));
         let row = form::act(&g, "group", &row, "gport.del.in.1", &Map::new()).unwrap().node;
         assert!(form::errors(&g, "group", &row).is_empty());
         let g2 = form::with_node(&g, "group", &row);

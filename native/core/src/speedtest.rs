@@ -45,6 +45,8 @@ pub const TEST_PINGS: [i64; 4] = [0, 3, 5, 10];
 const IDLE_PINGS: usize = 10;
 const LATENCY_TRIES: usize = 3;
 const LOADED_EVERY: Duration = Duration::from_millis(200);
+/// a transfer's jitter as it goes counts this many pings back (two seconds of them)
+const JITTER_OF: usize = 10;
 /// a transfer's progress and its curve: one point every so often
 const TICK: f64 = 0.5;
 /// the speed after the start (TCP's slow start) is what "steady" counts
@@ -667,8 +669,9 @@ pub struct Progress {
     pub mbps: f64,
     pub secs: f64,
     pub bytes: u64,
-    /// the latest ping (ms)
+    /// the latest ping (ms), and how much the last few differ from one to the next
     pub ping: Option<f64>,
+    pub jitter: Option<f64>,
     pub server: String,
 }
 
@@ -711,7 +714,7 @@ pub fn transfer(
     let counter = AtomicU64::new(0);
     let stop = AtomicBool::new(false);
     let pings_stop = AtomicBool::new(false);
-    let last_ping: Mutex<Option<f64>> = Mutex::new(None);
+    let last_pings: Mutex<LatencyStats> = Mutex::default();
     let gate = Barrier::new(n + 1);
     let parts = shares(total, n);
     let (mut ends, loaded, curve, samples, t_start) = std::thread::scope(|sc| {
@@ -744,10 +747,14 @@ pub fn transfer(
             .collect();
         // pings under load, on their own connection
         let pinger = {
-            let (pings_stop, last_ping) = (&pings_stop, &last_ping);
+            let (pings_stop, last_pings) = (&pings_stop, &last_pings);
             sc.spawn(move || {
                 ping(port, ping_at.0, ping_at.1, usize::MAX, LOADED_EVERY, Some(pings_stop), &|v| {
-                    *last_ping.locked() = Some(v)
+                    let mut last = last_pings.locked();
+                    if last.samples.len() == JITTER_OF {
+                        last.samples.remove(0);
+                    }
+                    last.samples.push(v);
                 })
             })
         };
@@ -769,7 +776,12 @@ pub fn transfer(
                 let before = samples.iter().rev().find(|(s, _)| *s <= secs - TICK).copied().unwrap_or((0.0, 0));
                 let rate = mbps(bytes - before.1, secs - before.0);
                 curve.push(rate);
-                report(Progress { stage, mbps: rate, secs, bytes, ping: *last_ping.locked(), server: String::new() });
+                let (ping, jitter) = {
+                    let last = last_pings.locked();
+                    // (one ping alone has nothing to differ from)
+                    (last.samples.last().copied(), last.jitter().filter(|_| last.samples.len() > 1))
+                };
+                report(Progress { stage, mbps: rate, secs, bytes, ping, jitter, server: String::new() });
                 next_tick += TICK;
             }
             if secs > SPEED_MAX_SECS {

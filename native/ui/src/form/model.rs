@@ -172,6 +172,9 @@ pub struct Draft {
     pub form: Form,
     /// every value typed so far, by field key (sent with each command)
     values: Map<String, Value>,
+    /// an action was sent with these: they are in the core's draft, and the keys mean other things after it (a rule's
+    /// or a lane's is its place in the list, and the action may have moved it)
+    acted: Option<Map<String, Value>>,
     /// the fields typed into since the form came that now differ from it
     edited: HashSet<String>,
     /// what the core said was wrong with the last save
@@ -192,6 +195,11 @@ impl Draft {
         }
         self.form = form;
         self.edited.clear();
+        // (typed again while the action was on its way: kept; and what a new item is to be, which is no value of the
+        // block's)
+        if let Some(sent) = self.acted.take() {
+            self.values.retain(|k, v| sent.get(k) != Some(v) || k == "rule_template");
+        }
     }
 
     pub fn field(&self, key: &str) -> Option<&Field> {
@@ -236,7 +244,8 @@ impl Draft {
 
     /// A button's command (`action`: a plain button's key, or one of an item's buttons); `clipboard` goes along
     /// for "link.paste".
-    pub fn action(&self, action: &str, clipboard: Option<String>) -> Value {
+    pub fn action(&mut self, action: &str, clipboard: Option<String>) -> Value {
+        self.acted = Some(self.values.clone());
         let mut v = self.command("edit_action", Some(action));
         if action == "link.paste" {
             v["values"]["clipboard"] = json!(clipboard.unwrap_or_default());
@@ -252,7 +261,8 @@ impl Draft {
     }
 
     /// A WireGuard file read for "ui.wg.import": its text and name go to the core with the values.
-    pub fn wg_import(&self, text: &str, name: &str) -> Value {
+    pub fn wg_import(&mut self, text: &str, name: &str) -> Value {
+        self.acted = Some(self.values.clone());
         let mut v = self.command("edit_action", Some("wg.import"));
         v["values"]["conf_text"] = json!(text);
         v["values"]["conf_name"] = json!(name);
@@ -394,6 +404,24 @@ mod tests {
         other["id"] = json!("osaka");
         d.update(parse(&other));
         assert_eq!(d.save()["values"], json!({}));
+    }
+
+    #[test]
+    fn what_was_typed_before_an_item_moved_is_not_put_back_in_its_old_place() {
+        let list = |a: &str, b: &str| {
+            let f = |k: usize, v: &str| json!({"key": format!("inputs.{k}.name"), "kind": "text", "value": v});
+            parse(
+                &json!({"id": "rl", "kind": "relay", "fields": [f(0, a), f(1, b), {"key": "rule_template", "value": "0"}]}),
+            )
+        };
+        let mut d = Draft::new(list("a", "b"));
+        d.set("inputs.0.name", json!("first"));
+        d.set("rule_template", json!("3"));
+        assert_eq!(d.action("lane.down.inputs.0", None)["values"]["inputs.0.name"], "first");
+        d.set("inputs.1.name", json!("typed meanwhile"));
+        d.update(list("b", "first"));
+        assert_eq!(d.save()["values"], json!({"inputs.1.name": "typed meanwhile", "rule_template": "3"}));
+        assert_eq!(d.text("inputs.0.name"), "b");
     }
 
     #[test]

@@ -40,13 +40,15 @@ pub struct Switch {
     disabled: bool,
     /// the row it is in is the control (it takes the keys and is read out); this only shows it and can be dragged
     part: bool,
+    /// only drawn, at a zoom, and whether the pointer is on it (whoever draws it takes the presses)
+    shown: Option<(f32, bool)>,
     on_toggle: Option<ToggleHandler>,
 }
 
 impl Switch {
     /// `label` is the accessible name (the visible text usually sits next to it in a list item).
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>, on: bool) -> Self {
-        Self { id: id.into(), label: label.into(), on, disabled: false, part: false, on_toggle: None }
+        Self { id: id.into(), label: label.into(), on, disabled: false, part: false, shown: None, on_toggle: None }
     }
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -54,6 +56,11 @@ impl Switch {
     }
     pub fn part(mut self) -> Self {
         self.part = true;
+        self
+    }
+    /// Drawn at `zoom` and taking no input of its own (the canvas's: the board says what is under the pointer).
+    pub fn shown(mut self, zoom: f32, hovered: bool) -> Self {
+        (self.part, self.shown) = (true, Some((zoom, hovered)));
         self
     }
     pub fn on_toggle(mut self, f: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
@@ -74,7 +81,8 @@ impl RenderOnce for Switch {
         let focus = focus::handle(&self.id, window, cx).tab_stop(!self.disabled && !self.part);
         let focused = focus.is_focused(window) && window.last_input_was_keyboard() && !self.disabled;
         let is_pressed = pressed.read(cx).held && !self.disabled;
-        let hovered = pressed.read(cx).hovered && !self.disabled;
+        let (z, hot) = self.shown.unwrap_or((1.0, false));
+        let hovered = (pressed.read(cx).hovered || hot) && !self.disabled;
         let on = self.on;
         let off = |a: f32| c.on_surface.opacity(a);
         // (the handle answers the pointer and the keys)
@@ -124,20 +132,20 @@ impl RenderOnce for Switch {
             .justify_center()
             .rounded_full()
             .bg(handle)
-            .when(on, |d| d.child(Icon::new("check").size(px(16.)).color(check)))
+            .when(on, |d| d.child(Icon::new("check").size(px(16. * z)).color(check)))
             .with_spring(
                 SharedString::from(format!("{}-knob", self.id)),
                 SpringAnimation::new(motion::SPATIAL_FAST).to(px(handle_size)),
-                |d, s: Pixels| d.size(s),
+                move |d, s: Pixels| d.size(s * z),
             );
         let slot = div()
             .absolute()
             .top(px(0.))
-            .size(px(32.))
+            .size(px(32. * z))
             .flex()
             .items_center()
             .justify_center()
-            .child(div().absolute().top(px(-4.)).left(px(-4.)).size(px(40.)).rounded_full().bg(layer))
+            .child(div().absolute().top(px(-4. * z)).left(px(-4. * z)).size(px(40. * z)).rounded_full().bg(layer))
             .child(knob)
             .with_spring(
                 SharedString::from(format!("{}-pos", self.id)),
@@ -151,7 +159,7 @@ impl RenderOnce for Switch {
                         0.0
                     },
                 )),
-                |d, p| d.left(lerp_px(px(0.), px(TRAVEL), p.0)),
+                move |d, p| d.left(lerp_px(px(0.), px(TRAVEL * z), p.0)),
             );
 
         let mut el = div()
@@ -165,13 +173,13 @@ impl RenderOnce for Switch {
             })
             .relative()
             .flex_none()
-            .w(px(52.))
-            .h(px(32.))
+            .w(px(52. * z))
+            .h(px(32. * z))
             .rounded_full()
             .bg(track)
-            .shadow(outline(border))
+            .shadow(outline(border, z))
             .child(slot);
-        if self.disabled && self.part {
+        if self.shown.is_some() || (self.disabled && self.part) {
             // (the row says so)
         } else if self.disabled {
             el = el.aria_description(proxydock_core::i18n::tr("unavailable"));
@@ -179,7 +187,7 @@ impl RenderOnce for Switch {
             el = ripple::track(el, pressed)
                 .track_focus(&focus)
                 .cursor_pointer()
-                .focus_visible(move |s| s.shadow([focus_ring(&c, behind), outline(border)].concat()));
+                .focus_visible(move |s| s.shadow([focus_ring(&c, behind), outline(border, 1.0)].concat()));
             let toggle = self.on_toggle.map(std::rc::Rc::new);
             // held, the handle follows the pointer; let go, it goes to the nearer end
             let t = toggle.clone();
@@ -206,13 +214,13 @@ impl RenderOnce for Switch {
 }
 
 /// The unselected track's 2px outline, drawn inside so it does not move the handle.
-fn outline(color: Option<Hsla>) -> Vec<BoxShadow> {
+fn outline(color: Option<Hsla>, zoom: f32) -> Vec<BoxShadow> {
     color
         .map(|color| BoxShadow {
             color,
             offset: point(px(0.), px(0.)),
             blur_radius: px(0.),
-            spread_radius: px(2.),
+            spread_radius: px(2. * zoom),
             inset: true,
         })
         .into_iter()

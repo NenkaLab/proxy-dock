@@ -63,3 +63,4 @@ pub mod usage;
 pub mod util;
 pub mod webui;
 pub mod wg;
+pub mod wizard;

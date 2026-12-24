@@ -35,6 +35,8 @@ pub struct Point {
     pub bytes: u64,
     pub mbps: f64,
     pub ping: Option<f64>,
+    /// how much the last pings differ from one to the next
+    pub jitter: Option<f64>,
 }
 
 /// Where a run is: finding a server, measuring the ping, downloading, uploading, done.
@@ -329,7 +331,7 @@ impl SpeedTest {
                 }
                 let m = v["mbps"].as_f64().unwrap_or(0.0);
                 let bytes = v["bytes"].as_u64().unwrap_or(0);
-                let point = Point { secs, bytes, mbps: m, ping };
+                let point = Point { secs, bytes, mbps: m, ping, jitter: v["jitter"].as_f64() };
                 if stage == "down" {
                     self.down.push(point);
                 } else {
@@ -521,49 +523,81 @@ pub fn top(max: f64) -> f64 {
         .unwrap_or(10.0 * base)
 }
 
-/// The line through `points` in a `w`×`h` chart under `top`: across the whole width from its first point (as it
-/// grows, it is squeezed), slower lower. One point is a flat line.
-pub fn line(points: &[Point], w: f32, h: f32, top: f64) -> Vec<(f32, f32)> {
-    let y = |m: f64| h - (m / top).clamp(0.0, 1.0) as f32 * h;
-    match points {
-        [] => vec![],
-        [p] => vec![(0.0, y(p.mbps)), (w, y(p.mbps))],
-        _ => {
-            let (first, last) = (points[0].secs, points[points.len() - 1].secs);
-            let span = (last - first).max(1e-6);
-            points.iter().map(|p| (((p.secs - first) / span) as f32 * w, y(p.mbps))).collect()
-        }
+/// How many even steps a chart up to `top` is cut into for round figures at them, `few` or one or two more.
+pub fn parts(top: f64) -> usize {
+    let first = top / 10f64.powf((top.log10() + 1e-9).floor());
+    match (first * 10.0).round() as u64 {
+        15 | 30 | 60 => 3,
+        25 | 50 => 5,
+        _ => 4,
     }
 }
 
-/// The point the pointer at `x` (0..w) is over.
-pub fn nearest(points: &[Point], x: f32, w: f32) -> Option<usize> {
-    if points.is_empty() {
-        return None;
-    }
-    let along = line(points, w, 1.0, 1.0);
-    along
-        .iter()
-        .enumerate()
-        .min_by(|a, b| (a.1.0 - x).abs().total_cmp(&(b.1.0 - x).abs()))
-        .map(|(i, _)| i.min(points.len() - 1))
+/// A figure at a chart's line: no more digits than it needs ("0", "2.5", "150").
+pub fn figure(v: f64) -> String {
+    let text = format!("{v:.3}");
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-/// What the pointer over a point shows: when, how fast, how much of the size went, the ping under load.
-pub fn tip(p: &Point, total: u64) -> [String; 4] {
-    let mut done = fmt_size(p.bytes as f64);
-    if total > 0 {
-        done = tr("{done} of {total} ({pct}%)")
-            .replace("{done}", &done)
-            .replace("{total}", &fmt_size(total as f64))
-            .replace("{pct}", &format!("{:.0}", (p.bytes as f64 / total as f64 * 100.0).min(100.0).floor()));
+/// The unit of a chart up to `top` Mbps, and what a figure in it is divided by.
+pub fn unit(top: f64) -> (&'static str, f64) {
+    if top >= 1000.0 { ("Gbps", 1000.0) } else { ("Mbps", 1.0) }
+}
+
+/// Where the points of a chart are across it (0 to 1): the first at its start, the last at its end (as it grows, it
+/// is squeezed).
+fn across(points: &[Point], secs: f64) -> f32 {
+    let (Some(first), Some(last)) = (points.first(), points.last()) else { return 0.0 };
+    let span = last.secs - first.secs;
+    if span > 1e-6 { ((secs - first.secs) / span) as f32 } else { 1.0 }
+}
+
+/// The seconds named under a chart of `points`, by a round step: how far across, and which.
+pub fn seconds(points: &[Point]) -> Vec<(f32, String)> {
+    let (Some(first), Some(last)) = (points.first(), points.last()) else { return vec![] };
+    let span = last.secs - first.secs;
+    if span < 0.1 {
+        return vec![];
     }
-    [
-        tr("{secs} s").replace("{secs}", &format!("{:.1}", p.secs)),
-        mbps(p.mbps),
-        done,
-        p.ping.map(|v| tr("ping under load {ms}").replace("{ms}", &ms(v))).unwrap_or_default(),
-    ]
+    let steps = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0];
+    let step = steps.into_iter().find(|s| span / s <= 5.0).unwrap_or(120.0);
+    let (from, to) = ((first.secs / step - 1e-6).ceil() as u64, (last.secs / step + 1e-6).floor() as u64);
+    let at = |s: f64| (across(points, s).clamp(0.0, 1.0), tr("{secs} s").replace("{secs}", &figure(s)));
+    (from..=to).map(|i| at(i as f64 * step)).collect()
+}
+
+/// The line of one figure of `points` in a chart up to `top`: how far across and how far down (0 to 1), from the
+/// first point that has it. One point is a flat line.
+pub fn line(points: &[Point], of: impl Fn(&Point) -> Option<f64>, top: f64) -> Vec<(f32, f32)> {
+    let y = |v: f64| 1.0 - (v / top).clamp(0.0, 1.0) as f32;
+    let mut line: Vec<_> = points.iter().filter_map(|p| Some((across(points, p.secs), y(of(p)?)))).collect();
+    if let ([(_, y)], 1) = (&line[..], points.len()) {
+        line = vec![(0.0, *y), (1.0, *y)];
+    }
+    line
+}
+
+/// The point the pointer is over, `x` (0 to 1) across.
+pub fn nearest(points: &[Point], x: f32) -> Option<usize> {
+    let far = |p: &Point| (across(points, p.secs) - x).abs();
+    (0..points.len()).min_by(|a, b| far(&points[*a]).total_cmp(&far(&points[*b])))
+}
+
+/// Where point `k` is, across its chart.
+pub fn at(points: &[Point], k: usize) -> f32 {
+    across(points, points[k].secs)
+}
+
+/// How much of the size had gone by point `p`.
+pub fn done(p: &Point, total: u64) -> String {
+    let done = fmt_size(p.bytes as f64);
+    if total == 0 {
+        return done;
+    }
+    tr("{done} of {total} ({pct}%)")
+        .replace("{done}", &done)
+        .replace("{total}", &fmt_size(total as f64))
+        .replace("{pct}", &format!("{:.0}", (p.bytes as f64 / total as f64 * 100.0).min(100.0).floor()))
 }
 
 /// places across a chart its line (`curve::heights`) is kept at while it moves
@@ -662,12 +696,35 @@ mod tests {
     #[test]
     fn the_chart_fills_its_width_and_stays_under_its_top() {
         assert_eq!((top(95.0), top(0.0), top(189.0), top(4.0)), (150.0, 1.0, 250.0, 5.0));
-        let p = |secs: f64, mbps: f64| Point { secs, bytes: 0, mbps, ping: None };
-        assert_eq!(line(&[p(0.25, 50.0)], 100.0, 40.0, 100.0), vec![(0.0, 20.0), (100.0, 20.0)]);
+        let p = |secs: f64, mbps: f64| Point { secs, bytes: 0, mbps, ping: None, jitter: None };
+        let speed = |p: &Point| Some(p.mbps);
+        assert_eq!(line(&[p(0.25, 50.0)], speed, 100.0), vec![(0.0, 0.5), (1.0, 0.5)]);
         let pts = [p(0.25, 0.0), p(0.5, 100.0), p(1.25, 50.0)];
-        assert_eq!(line(&pts, 100.0, 40.0, 100.0), vec![(0.0, 40.0), (25.0, 0.0), (100.0, 20.0)]);
-        assert_eq!((nearest(&pts, 30.0, 100.0), nearest(&pts, 90.0, 100.0)), (Some(1), Some(2)));
-        assert_eq!(nearest(&[], 5.0, 100.0), None);
+        assert_eq!(line(&pts, speed, 100.0), vec![(0.0, 1.0), (0.25, 0.0), (1.0, 0.5)]);
+        assert_eq!((nearest(&pts, 0.3), nearest(&pts, 0.9), nearest(&[], 0.5)), (Some(1), Some(2), None));
+        // (a figure that came later starts later)
+        let late = [p(0.5, 1.0), Point { ping: Some(10.0), ..p(1.0, 1.0) }, Point { ping: Some(20.0), ..p(1.5, 1.0) }];
+        assert_eq!(line(&late, |p| p.ping, 20.0), vec![(0.5, 0.5), (1.0, 0.0)]);
+    }
+
+    #[test]
+    fn the_figures_beside_and_under_a_chart_are_round() {
+        for max in [0.0, 0.03, 0.9, 1.2, 4.0, 7.0, 13.0, 95.0, 130.0, 189.0, 420.0, 700.0, 940.0, 2300.0] {
+            let top = top(max);
+            let step = top / parts(top) as f64;
+            let first = step / 10f64.powf((step.log10() + 1e-9).floor());
+            assert!([1.0, 2.0, 2.5, 5.0].iter().any(|r| (first - r).abs() < 1e-6), "{top}: {step}");
+        }
+        assert_eq!(
+            (figure(0.0), figure(2.5), figure(150.0), figure(0.025)),
+            ("0".into(), "2.5".into(), "150".into(), "0.025".into())
+        );
+        assert_eq!((unit(800.0), unit(2500.0)), (("Mbps", 1.0), ("Gbps", 1000.0)));
+        let p = |secs: f64| Point { secs, bytes: 0, mbps: 1.0, ping: None, jitter: None };
+        let pts: Vec<_> = (1..=9).map(|i| p(i as f64 * 0.5)).collect();
+        let all: Vec<_> = seconds(&pts).into_iter().map(|t| t.0).collect();
+        assert_eq!(all, [0.125, 0.375, 0.625, 0.875]);
+        assert!(seconds(&pts[..1]).is_empty() && seconds(&[]).is_empty());
     }
 
     #[test]

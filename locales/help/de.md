@@ -72,10 +72,10 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 
 ## Blöcke gruppieren
 
-- Wähle mehrere Blöcke und gruppiere sie, um ihnen Namen und Farbe zu geben. Eingeklappt wird die Gruppe zu einem Stellvertreter-Block (Ausklapp-Knopf oder Doppelklick).
+- Wähle mehrere Blöcke und gruppiere sie, um ihnen Namen und Farbe zu geben. Eingeklappt wird die Gruppe zu einem Stellvertreter-Block (Ausklapp-Knopf oder Doppelklick). Der Einklapp-Knopf in der Kopfzeile klappt sie wieder ein.
 - Füge Ports mit **Eingangsport hinzufügen / Ausgangsport hinzufügen** in der Gruppenkopfzeile hinzu. Beim Gruppieren entsteht für jede Linie, die die Grenze kreuzt, ein Port. Ein Port ist eine Durchleitung mit einer Spur und kostet zur Laufzeit nichts.
 - Rechtsklick auf den Gruppenkasten oder eine eingeklappte Gruppe: Umbenennen, Farbe, Ein-/Ausklappen, Einstellungen (Portreihenfolge, Löschen) und Gruppierung auflösen. Beim Auflösen bleiben Linien, die durch Ports liefen, verbunden.
-- Überlappende Blöcke: Der gewählte kommt nach oben. Wählst du einen Block in einer Gruppe, kommt die ganze Gruppe nach oben.
+- Überlappende Blöcke: Der gewählte kommt nach oben. Wählst du einen Block in einer Gruppe, kommt die ganze Gruppe nach oben. Blöcke, die der Rahmen einer Gruppe verdeckt, scheinen unscharf und abgedunkelt durch; ein Klick holt sie nach vorn.
 
 ## Farben und Infos
 
@@ -224,7 +224,7 @@ Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Ne
 
 ## Protokoll
 
-- Farben nach Stufe, Filter nach Karte und Stufe, Suche (Strg+F), Kopieren und Leeren.
+- Farben nach Stufe, Filter nach Karte und Stufe, Suche (Strg+F), Kopieren und Leeren. Lange Zeilen lassen sich seitlich scrollen (Leiste unten, ←→); **Lange Zeilen umbrechen** bricht sie stattdessen neben Zeit und Stufe um, und die Wahl bleibt erhalten.
 - Zeilen auswählen: Klick, Umschalt- oder Strg+Klick, Ziehen, Umschalt+↑↓, Pos1 / Ende, Strg+A. Strg+C oder Rechtsklick [Kopieren] kopiert nur die gewählten Zeilen, bei keiner Auswahl alle sichtbaren. Esc hebt die Auswahl auf.
 - Verbindungsanfang und -ende werden protokolliert (am Ende Bytes und Zeit), und eine blockierte Verbindung nennt den Grund: außerhalb der Erlaubnisliste, privates Netz, gesperrte IP, eigener Port, Routerregel, ProxyDock aus.
 - Rechtsklick auf eine Verbindungszeile → **Weg auf der Arbeitsfläche zeigen**, um ihren Weg auf der Leinwand zu sehen.
@@ -251,7 +251,7 @@ Die Reiter oben wählen den **Verbindungstest** oder den **Geschwindigkeitstest*
 - Der **Geschwindigkeitstest** misst Ping, Latenz, Download und Upload über eine laufende Karte oder einen Ausgang.
   - Wähle einen Server (automatisch = der nächste, oder einer nach Region und Land) oder füge mit **Server hinzufügen** einen eigenen hinzu (`{bytes}` in der Download-Adresse wird zur Größe).
   - Wähle die Menge je Richtung (1 KB bis 1 GB, standardmäßig 20 MB) und die gleichzeitigen Verbindungen. Eine kleine Menge zeigt eher die Latenz als die Geschwindigkeit; über 100 MB sendet jede Verbindung sie in Teilen von etwa 100 MB.
-  - Download und Upload haben je ein eigenes Diagramm über die ganze Breite: neue Punkte schieben die alten nach links zusammen. Mit der Maus über einem Diagramm siehst du Zeit, Geschwindigkeit, übertragene Menge und Ping unter Last an dieser Stelle.
+  - Download und Upload haben je ein eigenes Diagramm über die ganze Breite: neue Punkte schieben die alten nach links zusammen. An der Seite stehen die Geschwindigkeiten, darunter die Sekunden; darunter folgen über denselben Sekunden Ping und Jitter während der Übertragung. Mit der Maus über einem Diagramm siehst du Zeit, Geschwindigkeit, Ping, Jitter und übertragene Menge an dieser Stelle.
   - Während Download und Upload laufen die Pings weiter, so zeigt **Ping unter Last**, wie stark die Verzögerung bei voller Leitung wächst (Bufferbloat).
 
 ## Latenz
@@ -270,7 +270,7 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 - **Canvas-Notizen, Suche und Minikarte** (Rechtsklick auf die leere Fläche): „Notiz hinzufügen“ legt freien Text aufs Brett (an der oberen Leiste verschieben); Strg+F findet Blöcke nach Name oder Text, Enter springt zum nächsten Treffer; „Minikarte“ zeigt das ganze Brett in der Ecke, ein Klick springt dorthin.
 
-- **Ersteinrichtung**: bei leerer Fläche bietet ProxyDock einen Einstieg an: einen lokalen SOCKS5-Proxy, einen Server aus einem kopierten Freigabelink, ein Abonnement oder selbst umsehen.
+- **Neuer Proxy, Schritt für Schritt**: öffnet sich über die Einführung bei leerer Fläche, bei den Proxys auf der Startseite und über **Neuer Proxy, Schritt für Schritt...** im Menü der Fläche. Wähle, wer ihn nutzt, wohin er geht, dazu Name und Port; ProxyDock legt ihn an, startet ihn und prüft die Verbindung. In der Einführung kannst du dich auch selbst umsehen.
 
 - **Profile** (Rechtsklick auf die leere Fläche → Profile): ganze Bretter unter Namen wie Zuhause und Arbeit ablegen und in einem Schritt wechseln; das verlassene Brett wird zuerst in sein Profil gespeichert, die Autostart-Karten des neuen starten. Auch `proxydock-ctl profile <Name>` wechselt.
 
