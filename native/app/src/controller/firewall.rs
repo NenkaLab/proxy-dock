@@ -131,10 +131,7 @@ fn look(cards: &[Value], glob: &Map<String, Value>) -> Vec<Shut> {
             .filter(|(on, host, _)| open(on, host))
             .filter_map(|(_, _, port)| glob[port].as_u64().and_then(|p| u16::try_from(p).ok()))
             .collect();
-    let others = |p: &Value| {
-        p["inbound"]["type"] != "tun" && !singbox::is_loopback_host(p["inbound"]["host"].as_str().unwrap_or(""))
-    };
-    if servers.is_empty() && !cards.iter().any(others) {
+    if servers.is_empty() && !cards.iter().any(|p| firewall::open_to_others(&p["inbound"])) {
         return vec![];
     }
     let st = firewall::read();

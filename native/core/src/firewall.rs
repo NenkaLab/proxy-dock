@@ -125,17 +125,25 @@ impl Shut {
     }
 }
 
+/// whether other devices may connect to a card (a WireGuard server has no address to listen on: it is open always)
+pub fn open_to_others(ib: &Value) -> bool {
+    match ib["type"].as_str().unwrap_or("") {
+        "tun" => false,
+        "wireguard" => true,
+        _ => !crate::singbox::is_loopback_host(ib["host"].as_str().unwrap_or("")),
+    }
+}
+
 /// The cards other devices may connect to and cannot. `programs`: what runs a card (the official Hysteria2 core
 /// answers for an open Hysteria2 server, sing-box for the rest).
 pub fn shut_cards(st: &State, cards: &[Value], sing_box: Option<&Path>, hysteria: Option<&Path>) -> Vec<Shut> {
     let mut out = vec![];
     for p in cards {
         let ib = &p["inbound"];
-        let kind = ib["type"].as_str().unwrap_or("");
-        if kind == "tun" || crate::singbox::is_loopback_host(ib["host"].as_str().unwrap_or("")) {
+        if !open_to_others(ib) {
             continue;
         }
-        let Some(program) = (if kind == "hysteria2" { hysteria } else { sing_box }) else { continue };
+        let Some(program) = (if ib["type"] == "hysteria2" { hysteria } else { sing_box }) else { continue };
         let port = ib["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(0);
         let on = crate::checks::transports(ib).iter().fold(0, |all, t| all | st.blocked(program, t, port));
         out.extend(shut(st, p["id"].as_str().unwrap_or(""), program, on));
@@ -356,7 +364,8 @@ mod tests {
         let cards = [
             card("vpn", json!({"type": "openvpn", "host": "0.0.0.0", "port": 1194, "ovpn_network": "udp"})),
             card("vpn-tcp", json!({"type": "openvpn", "host": "0.0.0.0", "port": 1194, "ovpn_network": "tcp"})),
-            card("own", json!({"type": "wireguard", "host": "127.0.0.1", "port": 51820})),
+            card("own", json!({"type": "socks5", "host": "127.0.0.1", "port": 1080})),
+            card("wg", json!({"type": "wireguard", "host": "127.0.0.1", "port": 51820})),
             card("tun", json!({"type": "tun"})),
             card("hy", json!({"type": "hysteria2", "host": "::", "port": 443})),
         ];
@@ -364,8 +373,8 @@ mod tests {
         let shut = |hy: Option<&Path>| -> Vec<String> {
             shut_cards(&st, &cards, Some(Path::new(APP)), hy).into_iter().map(|s| s.id).collect()
         };
-        assert_eq!(shut(Some(Path::new(r"C:\hysteria.exe"))), ["vpn"]);
-        assert_eq!(shut(Some(Path::new(APP))), ["vpn", "hy"]);
+        assert_eq!(shut(Some(Path::new(r"C:\hysteria.exe"))), ["vpn", "wg"]);
+        assert_eq!(shut(Some(Path::new(APP))), ["vpn", "wg", "hy"]);
         assert!(shut_cards(&st, &cards, None, None).is_empty());
         // (which networks, as this PC is on another kind too)
         let part = &shut_cards(&st, &cards, Some(Path::new(APP)), None)[0];
