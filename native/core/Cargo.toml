@@ -56,8 +56,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_Devices_HumanInterfaceDevice", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Storage_FileSystem",
     # a handover of the engines across a restart (their output pipes, cancelling a read)
     "Win32_System_Pipes", "Win32_System_IO",
+    # a program's icon and a shortcut's target (progicon.rs)
+    "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_UI_WindowsAndMessaging",
 ] }
-# Windows Hello for the app lock (KeyCredentialManager, WinRT); the same version Slint already brings in
+# Windows Hello for the app lock (KeyCredentialManager, WinRT)
 # and FIDO2 security keys (webauthn.dll)
 windows = { version = "0.62", features = ["Security_Credentials", "Security_Cryptography", "Storage_Streams", "Foundation", "Win32_Networking_WindowsWebServices"] }
 

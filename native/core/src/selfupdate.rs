@@ -14,6 +14,8 @@ pub const UPDATER: &str = if cfg!(windows) { "proxydock-update.exe" } else { "pr
 /// what the updater and the app agree on (the app passes it; a newer updater still takes an older app's)
 pub const PROTOCOL: u32 = 1;
 const OLD: &str = "old";
+/// the error of a swap the user cancelled (everything was put back)
+pub const CANCELLED: &str = "cancelled";
 
 /// the folder the release is unpacked into (next to the settings)
 pub fn staging_dir(config_path: &Path) -> PathBuf {
@@ -114,9 +116,38 @@ fn delete_at_reboot(path: &Path) {
     let _ = path;
 }
 
-/// Put the staged `files` in place in `app_dir`. On an error the files already replaced are put back.
-pub fn swap(staging: &Path, app_dir: &Path, files: &[PathBuf]) -> Result<(), String> {
+/// How far a swap is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Swapping<'a> {
+    /// the file that is put in place next (None: all are)
+    pub file: Option<&'a Path>,
+    pub done: usize,
+    pub all: usize,
+    /// how much of the bytes is in place (0 ... 1)
+    pub part: f32,
+}
+
+/// Put the staged `files` in place in `app_dir`. On an error the files already replaced are put back; also when `on`
+/// (told before each file and at the end) says no: then the error is `CANCELLED`.
+pub fn swap(
+    staging: &Path,
+    app_dir: &Path,
+    files: &[PathBuf],
+    on: &mut dyn FnMut(Swapping) -> bool,
+) -> Result<(), String> {
+    let sizes: Vec<u64> = files.iter().map(|f| std::fs::metadata(staging.join(f)).map_or(0, |m| m.len())).collect();
+    let bytes = sizes.iter().sum::<u64>().max(1) as f32;
+    let at = |i: usize| Swapping {
+        file: files.get(i).map(|f| f.as_path()),
+        done: i,
+        all: files.len(),
+        part: if i == files.len() { 1.0 } else { sizes[..i].iter().sum::<u64>() as f32 / bytes },
+    };
     for (i, rel) in files.iter().enumerate() {
+        if !on(at(i)) {
+            roll_back(app_dir, &files[..i]);
+            return Err(CANCELLED.into());
+        }
         let target = app_dir.join(rel);
         let r = (|| -> std::io::Result<()> {
             if let Some(d) = target.parent() {
@@ -137,6 +168,10 @@ pub fn swap(staging: &Path, app_dir: &Path, files: &[PathBuf]) -> Result<(), Str
             roll_back(app_dir, &files[..=i]);
             return Err(format!("{}: {e}", rel.display()));
         }
+    }
+    if !on(at(files.len())) {
+        roll_back(app_dir, files);
+        return Err(CANCELLED.into());
     }
     Ok(())
 }
@@ -208,17 +243,46 @@ mod tests {
         let files = changed(&stage, &app);
         assert_eq!(files, vec![PathBuf::from(exe), PathBuf::from(UPDATER)]);
         assert!(engine_files(&files).is_empty());
-        swap(&stage, &app, &files).unwrap();
+        swap(&stage, &app, &files, &mut |_| true).unwrap();
         assert_eq!(std::fs::read_to_string(app.join(exe)).unwrap(), "v2");
         assert_eq!(std::fs::read_to_string(old_of(&app.join(exe))).unwrap(), "v1");
         assert!(changed(&stage, &app).is_empty());
         roll_back(&app, &files);
         assert_eq!(std::fs::read_to_string(app.join(exe)).unwrap(), "v1");
         assert!(!app.join(UPDATER).exists(), "a new file goes again");
-        swap(&stage, &app, &files).unwrap();
+        swap(&stage, &app, &files, &mut |_| true).unwrap();
         clean_old(&app);
         assert!(!old_of(&app.join(exe)).exists());
         assert_eq!(engine_files(&[PathBuf::from("bin/windows-amd64/sing-box.exe")]).len(), 1);
+    }
+
+    #[test]
+    fn a_cancelled_swap_puts_everything_back() {
+        let (stage, app) = (dir("cancel-stage"), dir("cancel-app"));
+        put(&app, "a.txt", "old");
+        put(&stage, "a.txt", "newer");
+        put(&stage, "bin/b.txt", "added");
+        let files = changed(&stage, &app);
+        let mut seen = vec![];
+        // (stopped before file `stop`; 2: once all are in place)
+        for stop in [0, 1, 2] {
+            seen.clear();
+            let r = swap(&stage, &app, &files, &mut |s| {
+                seen.push((s.done, s.all, s.part, s.file.map(Path::to_path_buf)));
+                s.done < stop
+            });
+            assert_eq!(r, Err(CANCELLED.to_string()));
+            assert_eq!(std::fs::read_to_string(app.join("a.txt")).unwrap(), "old");
+            assert!(!app.join("bin/b.txt").exists());
+            assert!(!old_of(&app.join("a.txt")).exists());
+        }
+        assert_eq!(seen[1], (1, 2, 0.5, Some(files[1].clone())));
+        assert_eq!(seen[2], (2, 2, 1.0, None));
+        // the record says so, and names no file to put back
+        let record = app.join("record.json");
+        assert!(swap_and_record(&stage, &app, "9.0.0", &record, &mut |_| false).is_err());
+        let rec = Record::load(&record).unwrap();
+        assert_eq!((rec.error.as_deref(), rec.files.len()), (Some(CANCELLED), 0));
     }
 
     #[test]
@@ -311,7 +375,10 @@ impl Record {
         let files: Vec<String> = self.files.iter().map(|f| f.to_string_lossy().replace('\\', "/")).collect();
         let v = serde_json::json!({"files": files, "version": self.version, "prev_display": self.prev_display,
             "all_users": self.all_users, "error": self.error});
-        std::fs::write(path, v.to_string())
+        // (all of it at once: the app takes the swap for done as soon as the record is there)
+        let part = path.with_extension("part");
+        std::fs::write(&part, v.to_string())?;
+        std::fs::rename(&part, path)
     }
 
     pub fn load(path: &Path) -> Option<Record> {
@@ -327,12 +394,18 @@ impl Record {
 }
 
 /// The updater's `--swap`: the changed files in place and Settings > Apps showing `version`; the record says what
-/// was done (or the error).
-pub fn swap_and_record(staging: &Path, app_dir: &Path, version: &str, record: &Path) -> Result<Record, String> {
+/// was done (or the error). `on`: as `swap`'s.
+pub fn swap_and_record(
+    staging: &Path,
+    app_dir: &Path,
+    version: &str,
+    record: &Path,
+    on: &mut dyn FnMut(Swapping) -> bool,
+) -> Result<Record, String> {
     let all_users = crate::update::under_program_files(app_dir);
     let files = changed(staging, app_dir);
     let mut rec = Record { files: files.clone(), version: version.to_string(), all_users, ..Default::default() };
-    let result = swap(staging, app_dir, &files);
+    let result = swap(staging, app_dir, &files, on);
     match &result {
         Ok(()) => {
             #[cfg(windows)]

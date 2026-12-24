@@ -15,7 +15,7 @@ ProxyDock es una aplicación de escritorio que ejecuta varios proxies y túneles
 
 - En el **Lienzo**, añade un bloque de entrada (por ejemplo SOCKS5) y uno de salida (por ejemplo Shadowsocks).
 - Arrastra desde el pin de salida de la entrada hasta el pin de entrada de la salida. Haz doble clic en un bloque para editarlo.
-- Inicia la tarjeta con la casilla **Ejecutar** del bloque de entrada o haciendo clic en ella en el menú de la bandeja. La tarjeta muestra Iniciando / En ejecución / Error (con el motivo).
+- Inicia la tarjeta con clic derecho en su bloque de entrada → **Ejecutar**, con su interruptor en Inicio o haciendo clic en ella en el menú de la bandeja. La tarjeta muestra Iniciando / En ejecución / Error (con el motivo).
 - **Comprobar conexión** en el editor prueba los ajustes actuales sin guardar: se conecta a un sitio HTTPS y comprueba que se puede abrir el puerto de entrada.
 - Si tienes un enlace de servidor, pégalo en el editor o añade un bloque directamente desde el portapapeles (consulta los enlaces para compartir en la pestaña **Tipos de bloque**).
 
@@ -29,7 +29,7 @@ ProxyDock es una aplicación de escritorio que ejecuta varios proxies y túneles
 
 ## Usarlo en todo el PC
 
-Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funcione será el proxy del sistema de Windows. El ajuste original se guarda y se restaura al apagarlo, al salir o tras un fallo. Si ProxyDock se cierra a la fuerza o falla, un pequeño vigilante lo restaura al momento, sin esperar al siguiente inicio; un ajuste de proxy que hayas cambiado mientras tanto se deja como está. También puedes pulsar **Restaurar el anterior** en la barra PC de la página de la lista. Funciona también en macOS (networksetup) y Linux (GNOME, KDE).
+Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funcione será el proxy del sistema de Windows. El ajuste original se guarda y se restaura al apagarlo, al salir o tras un fallo. Si ProxyDock se cierra a la fuerza o falla, un pequeño vigilante lo restaura al momento, sin esperar al siguiente inicio; un ajuste de proxy que hayas cambiado mientras tanto se deja como está. También puedes pulsar **Restaurar anterior** en el menú de clic derecho del bloque PC del lienzo. Funciona también en macOS (networksetup) y Linux (GNOME, KDE).
 
 ## Usarlo en móviles y otros PC
 
@@ -40,12 +40,12 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 ## Inicio e interruptor general
 
 - Inicio tiene un gran **interruptor general (kill switch)**. Apagado, cada tarjeta en marcha mantiene el puerto abierto pero rechaza todas las conexiones y corta las abiertas. Al encenderlo, el tráfico fluye al instante sin reiniciar. Cada tarjeta conserva su propio estado de encendido/apagado, y el ajuste se mantiene tras reiniciar.
-- Ves las tarjetas en marcha y con error, la velocidad de descarga y subida en vivo con los totales y el estado de las máquinas virtuales de Línea directa.
+- Debajo ves la descarga y la subida en vivo con los totales y un gráfico de 60 segundos, cada proxy con su interruptor (y por qué falló alguno), los interruptores IF, el estado de las máquinas virtuales de Línea directa, tus perfiles y las rutinas activas.
 - El mismo interruptor está en el menú de la bandeja y en su ventana de estado.
 
 ## Bandeja y cierre
 
-- La X solo oculta la ventana y los proxies siguen funcionando en la bandeja. Sal desde el menú de la bandeja (lo que hace la X se cambia en los ajustes).
+- La X solo oculta la ventana y los proxies siguen funcionando en la bandeja. Sal desde el menú de la bandeja, o activa **Salir con el botón X** (Configuración > Pantalla) para salir con la X.
 - **Clic izquierdo** en el icono de la bandeja abre la ventana de estado: interruptor general, proxies en marcha, velocidad actual, número de conexiones y un gráfico de 60 segundos. La pestaña Interruptores cambia los interruptores IF y la pestaña Grupos cambia el miembro de un grupo que eliges tú.
 - El menú de **clic derecho** tiene Abrir ventana, Registro, la lista de tarjetas (clic = iniciar/parar), Parar todo, interruptores IF, miembros de grupo, Apagar proxy del PC, Reiniciar y Salir.
 - Si inicias la aplicación otra vez, aparece la ventana ya abierta. Con `--hidden` arranca solo en la bandeja.
@@ -54,13 +54,13 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 
 ## Unir y editar
 
-- Añade bloques de cada tipo desde el menú superior. Arrastra el pin de salida de un bloque al pin de entrada de otro para unirlos.
-- Doble clic edita un bloque, la rueda hace zoom, Mayús+rueda o un gesto horizontal desplaza la vista.
+- Añade bloques con el botón **+** de la barra de herramientas o con clic derecho en un lugar vacío. Arrastra el pin de salida de un bloque al pin de entrada de otro para unirlos.
+- Doble clic edita un bloque, la rueda hace zoom y arrastrar con el botón central desplaza la vista. Arrastrar sobre un lugar vacío selecciona varios bloques.
 - Menú de clic derecho de un bloque: editar, renombrar, duplicar, eliminar, copiar dirección/enlace para clientes, usar como proxy del PC, elegir miembro del grupo, interruptor IF, color del bloque y más.
 - **Fragmentos**: selecciona bloques y luego Más opciones → **Guardar como fragmento**. El menú del lienzo vacío → Fragmentos pone una copia donde hiciste clic, cuantas veces quieras (nombres y puertos nuevos, se conservan los enlaces entre ellos). Las contraseñas y claves no se guardan: escríbelas de nuevo. Se guardan en snippets.json junto a los ajustes.
-- **Probar reglas** (menú del lienzo vacío o Más opciones): elige una tarjeta y escribe un sitio o dirección (y un puerto, programa o dirección de cliente). Indica la regla que lo toma, o el camino predeterminado, e ilumina ese camino en el lienzo. Las reglas GeoIP / GeoSite se nombran pero no se comprueban; no se resuelve el nombre del sitio para las reglas IP.
+- **Modo de inspección** (barra de herramientas, menú del lienzo vacío o clic derecho en un bloque): el lienzo solo se observa, y un panel abajo sustituye a la barra de herramientas hasta que pulses su X o Esc. **Comprobar una conexión**: pulsa el bloque de partida (A) y luego el que debe alcanzar (B). Indica si A lleva a B, por qué bloques, o por qué ahora no pasa nada (un interruptor, una regla sin condición), e ilumina el camino. **Probar reglas**: elige una tarjeta, un router o un IF y escribe un sitio o dirección (y un puerto, programa o dirección de cliente). Indica la regla que lo toma, o el camino predeterminado. Los nombres se resuelven con el DNS de la tarjeta, y GeoIP / GeoSite y las listas de reglas se comprueban con los mismos archivos que usa la tarjeta (se descargan si faltan).
 - **Programaciones**: una tarjeta (iniciar / detener a las), un interruptor IF (encender / apagar a las) y un grupo elegido a mano (miembros por hora, p. ej. `08:00 Work, 18:00 Home`) tienen una sección Programación en su editor: todos los días, entre semana o el fin de semana, según el reloj de este PC, mientras ProxyDock está abierto.
-- Un bloque muestra una línea de información, nombres de puertos, chips (Ejecutar / Iniciar con la aplicación / Reiniciar automáticamente) y una insignia de latencia.
+- Un bloque muestra su estado, una línea de información, nombres de puertos y una insignia de latencia. **Ejecutar**, **Iniciar con la aplicación** y **Reiniciar automáticamente** están en su menú de clic derecho.
 
 ## Trabajar con líneas
 
@@ -68,14 +68,14 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 - Se mueve el extremo más cercano a donde la agarraste, así que si la agarras cerca del extremo de salida puedes pasarla a otra salida.
 - Si la sueltas en un punto vacío, la línea se corta. Un simple clic la selecciona.
 - Las líneas se engrosan con el tráfico por segundo y fluyen puntos por las que llevan tráfico. Una línea hacia Block muestra un pulso por cada conexión bloqueada.
-- Clic derecho en una línea de conexión del registro → **Mostrar ruta en el lienzo** resalta el camino que siguió esa conexión.
+- Clic derecho en una línea de conexión del registro → **Mostrar su ruta en el lienzo** resalta el camino que siguió esa conexión.
 
 ## Agrupar bloques
 
-- Selecciona varios bloques y agrúpalos para darles nombre y color. Plegado, un grupo se convierte en un bloque único (botón de desplegar o doble clic).
+- Selecciona varios bloques y agrúpalos para darles nombre y color. Plegado, un grupo se convierte en un bloque único (botón de desplegar o doble clic). El botón de plegar de su cabecera lo vuelve a plegar.
 - Añade puertos con **Añadir puerto de entrada / Añadir puerto de salida** en la cabecera del grupo. Al agrupar se crea un puerto por cada línea que cruza el borde. Un puerto es un paso de un solo carril, así que no cuesta nada al ejecutar.
 - Clic derecho en la caja del grupo o en un grupo plegado: renombrar, color, plegar/desplegar, ajustes (orden de puertos, eliminar) y desagrupar. Al desagrupar se mantienen conectadas las líneas que pasaban por los puertos.
-- Bloques superpuestos: el seleccionado pasa al frente. Si seleccionas un bloque de un grupo, sube todo el grupo.
+- Bloques superpuestos: el seleccionado pasa al frente. Si seleccionas un bloque de un grupo, sube todo el grupo. Los bloques que tapa el marco de un grupo se ven a través de él borrosos y atenuados; haz clic en uno para traerlo al frente.
 
 ## Colores e información
 
@@ -89,10 +89,11 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 |---|---|
 | Ctrl+Z / Ctrl+Y (Ctrl+Mayús+Z) | Deshacer / rehacer |
 | F2 · Ctrl+D · Supr | Renombrar · duplicar · eliminar |
-| ← → | El bloque anterior / siguiente a lo largo de los enlaces |
-| ↑ ↓ | El bloque de arriba / abajo (u otra rama tras ← →) |
+| ← → ↑ ↓ | Mover los bloques seleccionados |
+| Ctrl+← → ↑ ↓ | El bloque anterior / siguiente a lo largo de los enlaces, o el de arriba / abajo |
+| Intro · Mayús+F10 · Ctrl+G | Editar · abrir el menú · agrupar |
 | Ctrl+0 | Ajustar la vista |
-| Mayús+rueda | Desplazar de lado |
+| Arrastrar con el botón central | Desplazar la vista |
 | Agarrar una línea y arrastrar | Mover solo esa línea a otro pin (cortarla en un punto vacío) |
 
 # Tipos de bloque
@@ -189,7 +190,7 @@ Los campos del editor que necesitan el motor sing-box incluido lo indican: elegi
 ## IF
 
 - Una condición divide el tráfico en **then / else**.
-- En el modo de **interruptor manual** no hay condición: encendido, todo va a then; apagado, a else. Es un kill switch muy práctico. Lo cambias en el bloque, en la tarjeta de la lista o desde el menú y la ventana de estado de la bandeja.
+- En el modo de **interruptor manual** no hay condición: encendido, todo va a then; apagado, a else. Es un kill switch muy práctico. Lo cambias en el bloque, en Inicio o desde el menú y la ventana de estado de la bandeja.
 
 ## Grupo
 
@@ -223,10 +224,10 @@ Los campos del editor que necesitan el motor sing-box incluido lo indican: elegi
 
 ## Registro
 
-- Colores por nivel, filtro por tarjeta y nivel, búsqueda (Ctrl+F), copiar y borrar.
+- Colores por nivel, filtro por tarjeta y nivel, búsqueda (Ctrl+F), copiar y borrar. Las líneas largas se desplazan hacia los lados (barra inferior, ←→); **Ajustar líneas largas** las parte junto a la hora y el nivel, y la elección se conserva.
 - Seleccionar líneas: clic, Mayús o Ctrl+clic, arrastrar, Mayús+↑↓, Inicio / Fin, Ctrl+A. Ctrl+C o clic derecho [Copiar] copia solo las líneas elegidas, o todas las visibles si no hay ninguna elegida. Esc quita la selección.
 - Se registran el inicio y el fin de las conexiones (bytes y tiempo al final), y una conexión bloqueada indica el motivo: fuera de la lista permitida, red privada, IP bloqueada, puerto propio, regla del router, ProxyDock apagado.
-- Clic derecho en una línea de conexión → **Mostrar ruta en el lienzo** para ver su camino en el lienzo.
+- Clic derecho en una línea de conexión → **Mostrar su ruta en el lienzo** para ver su camino en el lienzo.
 
 ## Archivos de registro y registro de eventos
 
@@ -250,7 +251,7 @@ Las pestañas de arriba eligen la **prueba de conexión** o la **prueba de veloc
 - La **prueba de velocidad** mide ping, latencia, bajada y subida a través de una tarjeta en ejecución o una salida.
   - Elige un servidor (automático = el más cercano, o uno por región y país) o añade el tuyo con **Añadir servidor** (`{bytes}` en la dirección de bajada se sustituye por el tamaño).
   - Elige la cantidad en cada sentido (de 1 KB a 1 GB, 20 MB por defecto) y las conexiones simultáneas. Una cantidad pequeña muestra más la latencia que la velocidad; por encima de 100 MB cada conexión la envía en partes de unos 100 MB.
-  - La descarga y la subida tienen cada una su gráfico a todo el ancho: los puntos se comprimen hacia la izquierda según llegan. Pasa el ratón sobre un gráfico para ver el tiempo, la velocidad, lo transferido y el ping bajo carga en ese momento.
+  - La descarga y la subida tienen cada una su gráfico a todo el ancho: los puntos se comprimen hacia la izquierda según llegan. A un lado figuran las velocidades y debajo los segundos; más abajo, sobre los mismos segundos, el ping y el jitter durante la transferencia. Pasa el ratón sobre un gráfico para ver el tiempo, la velocidad, el ping, el jitter y lo transferido en ese momento.
   - Los pings siguen durante la bajada y la subida, así que el **ping con carga** muestra cuánto crece el retardo cuando la línea está llena (bufferbloat).
 
 ## Latencia
@@ -263,17 +264,17 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Consumo en el tiempo** (Estadísticas): además del minuto en vivo, el gráfico muestra la última hora, el último día o 30 días, y los totales de hoy y del mes; se conservan entre reinicios (`usage.json`). Una tarjeta puede tener un **límite mensual** (GB, en su editor): al alcanzarlo avisa, o avisa y detiene la tarjeta.
 
-- Página **Conexiones** (Alt+5): las conexiones abiertas de todas las tarjetas en ejecución, actualizadas cada segundo: destino, velocidad, tarjeta, cliente, programa, salida y regla aplicada, cantidad y duración. Filtra por cualquier palabra, cierra una conexión o todas las mostradas.
+- Página **Conexiones** (Alt+3): las conexiones abiertas de todas las tarjetas en ejecución, actualizadas cada segundo: destino, velocidad, tarjeta, cliente, programa, salida y regla aplicada, cantidad y duración. Filtra por cualquier palabra, cierra una conexión o todas las mostradas.
 
 - **Listas de reglas** (condición del router «Lista de reglas (URL o archivo)»): una dirección web o un archivo con un rule-set de sing-box (.srs o .json), un rule-provider de Clash, una lista AdGuard / Adblock o un archivo hosts. ProxyDock la convierte en un rule-set; una lista web se renueva cada día (sin conexión se usa la última copia) y un archivo se vuelve a leer en cada inicio.
 
 - **Notas, búsqueda y minimapa del lienzo** (clic derecho en el lienzo vacío): «Añadir una nota» coloca texto libre (muévela por su franja superior); Ctrl+F busca bloques por nombre o texto e Intro va a cada coincidencia; «Minimapa» muestra todo el tablero en una esquina y un clic lleva allí.
 
-- **Guía del primer inicio**: con el tablero vacío, ProxyDock ofrece cómo empezar: un proxy SOCKS5 local, un servidor de un enlace copiado, una suscripción o explorar el lienzo por tu cuenta.
+- **Un proxy nuevo, paso a paso**: se abre desde la guía con el tablero vacío, desde los proxys de Inicio y desde **Nuevo proxy, paso a paso...** en el menú del lienzo. Elige quién lo usa, por dónde sale, y su nombre y puerto; ProxyDock lo crea, lo inicia y comprueba la conexión. Desde la guía también puedes explorar el lienzo por tu cuenta.
 
 - **Perfiles** (clic derecho en el lienzo vacío → Perfiles): guarda tableros completos con nombres como Casa y Trabajo y cambia en un paso; el tablero que dejas se guarda antes en su perfil y arrancan las tarjetas de inicio automático del nuevo. `proxydock-ctl profile <nombre>` también cambia.
 
-- **Rutinas** (página propia, Alt+8): qué hacer cuando la red, la hora u otra rutina lo indiquen, y qué hacer cuando deje de ser así. Cada rutina es una tarjeta con un nombre. **Cuando**: se cumplen todas sus condiciones, o cualquiera: hay una red por cable conectada, hay un Wi-Fi (cualquiera, o uno por su nombre), el nombre de una red, la dirección de este PC está en un rango (como `10.20.0.0/16`), la puerta de enlace es una dirección, no hay red, una hora del día (`22:00`–`06:00` pasa la medianoche), días de la semana, u otra rutina está activa; cada condición se puede invertir (**No**), y las condiciones se pueden agrupar, con dos niveles («cable y la puerta de enlace de la oficina, o el Wi-Fi de la oficina»). Una rutina puede ser en cambio **Cualquier otra red**: activa mientras ninguna otra lo esté. **Entonces**: cargar un perfil, activar o desactivar un interruptor, encender o apagar ProxyDock, iniciar o detener una tarjeta, elegir el miembro de un grupo de elección manual, mostrar una notificación, o ejecutar las acciones de otra rutina. **Si no** (opcional): qué hacer cuando la rutina deja de estar activa. **Esta red** rellena la red actual; las flechas fijan el orden (gana el primer perfil); una rutina se puede desactivar sin borrarla, y entonces termina sin su Si no. Una rutina activa tiene un borde de color; lo que está mal se indica arriba. ProxyDock mira cada conexión (cable, Wi-Fi; sin TUN ni adaptadores virtuales) cada 20 segundos y la hora cada minuto, en Windows, macOS y Linux por igual.
+- **Rutinas** (página propia, Alt+5): qué hacer cuando la red, la hora u otra rutina lo indiquen, y qué hacer cuando deje de ser así. Cada rutina es una tarjeta con un nombre. **Cuando**: se cumplen todas sus condiciones, o cualquiera: hay una red por cable conectada, hay un Wi-Fi (cualquiera, o uno por su nombre), el nombre de una red, la dirección de este PC está en un rango (como `10.20.0.0/16`), la puerta de enlace es una dirección, no hay red, una hora del día (`22:00`–`06:00` pasa la medianoche), días de la semana, u otra rutina está activa; cada condición se puede invertir (**No**), y las condiciones se pueden agrupar, con dos niveles («cable y la puerta de enlace de la oficina, o el Wi-Fi de la oficina»). Una rutina puede ser en cambio **Cualquier otra red**: activa mientras ninguna otra lo esté. **Entonces**: cargar un perfil, activar o desactivar un interruptor, encender o apagar ProxyDock, iniciar o detener una tarjeta, elegir el miembro de un grupo de elección manual, mostrar una notificación, o ejecutar las acciones de otra rutina. **Si no** (opcional): qué hacer cuando la rutina deja de estar activa. **Esta red** rellena la red actual; las flechas fijan el orden (gana el primer perfil); una rutina se puede desactivar sin borrarla, y entonces termina sin su Si no. Una rutina activa tiene un borde de color; lo que está mal se indica arriba. ProxyDock mira cada conexión (cable, Wi-Fi; sin TUN ni adaptadores virtuales) cada 20 segundos y la hora cada minuto, en Windows, macOS y Linux por igual.
 
 - **Importar una configuración entera** (menú del lienzo → Importar una configuración de Clash / sing-box..., o `proxydock-ctl import <archivo>`): un YAML de Clash / mihomo o un JSON de sing-box se convierte en bloques: sus servidores, sus grupos de proxies como grupos, sus reglas como un Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) y una tarjeta Mixed detenida en su puerto. Lo que no tiene bloque (reglas AND/OR, proveedores) queda en el registro.
 
@@ -290,15 +291,15 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 ## La página de ajustes
 
-Ajustes es una lista de categorías: General / Sistema e inicio / Proxy / Acceso remoto / Motor de proxy / Registros y copia de seguridad / Actualizaciones / Línea directa. Debajo están Cómo usar (esta ayuda), Acerca de y Licencias. Una función que se activa y desactiva entera (vigilar salidas, panel web, inicio de sesión, suscripción, copias automáticas) es una tarjeta con su interruptor arriba; sus ajustes aparecen debajo solo mientras está activada. Los ajustes que casi nadie cambia están plegados en **Avanzado**, que se abre solo cuando alguno no tiene su valor predeterminado. Al cambiar algo aparece abajo una barra de aplicar: [Aplicar] o Ctrl+S guarda, cancelar revierte. Si intentas ir a otra página sin aplicar, la barra tiembla, se pone roja y la página se queda.
+La configuración tiene una pestaña por categoría: Proxy / Pantalla / Sistema e inicio / Acceso remoto / Línea directa / Registros y copia de seguridad / Bloqueo de la aplicación / Acerca de. Cómo se usa (esta ayuda) y las licencias están en Acerca de. Los ajustes de una función que se activa y desactiva entera (panel web, inicio de sesión, suscripción, copias automáticas) aparecen bajo su interruptor solo mientras está activada. Al cambiar algo aparece abajo una barra: [Aplicar] o Ctrl+S guarda, [Revertir] lo deshace. Puedes mirar antes otra página: los cambios esperan hasta que los apliques o los reviertas.
 
-El cuadro de búsqueda sobre los ajustes (Ctrl+F) encuentra un ajuste en todas las categorías por cualquier palabra de su nombre o descripción. Cada resultado indica su categoría; Intro o un clic lleva allí, abre la sección **Avanzado** que lo contiene y resalta la fila un momento. Si el ajuste está dentro de una función apagada, se resalta la tarjeta de esa función: actívela para ver el ajuste. Las flechas arriba y abajo recorren los resultados; Esc los cierra.
+El cuadro de búsqueda sobre los ajustes (Ctrl+F) encuentra un ajuste en todas las pestañas por cualquier palabra de su nombre o descripción. Cada resultado indica dónde está; Intro o un clic lleva allí y resalta la fila un momento. Si el ajuste está dentro de una función apagada, el resultado lleva al interruptor de esa función: actívala para ver el ajuste. Las flechas arriba y abajo recorren los resultados; Esc los cierra.
 
-## General
+## Pantalla
 
-Idioma (8), **Términos técnicos** (palabras de red como inbound, outbound y router tal como las escriben las herramientas y la documentación, en lugar de palabras sencillas), tema (sistema / claro / oscuro), color del tema (predeterminado de la aplicación / acento del sistema / preajuste / personalizado), tamaño del texto, escala de la aplicación y qué hace el botón X. En **Avanzado**: tamaño del texto del registro y aletas de flujo. La transparencia de la ventana y las fuentes de la interfaz y del registro están en una tarjeta plegada aparte.
+Idioma (8), **Términos técnicos** (palabras de red como inbound, outbound y router tal como las escriben las herramientas y la documentación, en lugar de palabras sencillas), tema (sistema / claro / oscuro), color del tema (predeterminado de la aplicación / acento del sistema / preajuste / personalizado), tamaño del texto, aletas de flujo y **Salir con el botón X**. La opacidad de la ventana, las fuentes de la interfaz y del registro y el tamaño del texto del registro también están aquí.
 
-## Sistema
+## Sistema e inicio
 
 - **Iniciar al iniciar sesión** y **ocultar el aviso de inicio** (en Windows arranca con `--hidden`).
 - **Ejecutar como administrador** (Windows): desde el próximo inicio se abre una única copia elevada mediante UAC. Si rechazas UAC, sigue funcionando sin derechos de administrador y el registro recibe un aviso.
@@ -308,7 +309,7 @@ Idioma (8), **Términos técnicos** (palabras de red como inbound, outbound y ro
 
 ## Proxy
 
-- **Dominios permitidos** (`*` = todos, `*.example.com` = incluidos subdominios), **bloquear red privada** (IP privadas, localhost) y **tiempo de inactividad**. En **Avanzado**: **registrar conexiones** y **registrar detalles de cierre**.
+- **Dominios permitidos** (`*` = todos, `*.example.com` = incluidos subdominios), **bloquear red privada** (IP privadas, localhost) y **tiempo de inactividad**. También **registrar conexiones** y **registrar detalles de cierre**.
 - **Servidor DNS** (varios separados por comas) y **DNS por la salida**.
 - Cada tarjeta puede sobrescribirlos con sus ajustes locales en el editor.
 - **Vigilar salidas**, con los minutos entre comprobaciones.
@@ -319,24 +320,24 @@ El **panel web** (puerto, dirección en la que escucha, su dirección, HTTPS), e
 
 ## Motor de proxy
 
-Muestra la versión del sing-box incluido. **Usar el último sing-box** (experimental) descarga la versión más reciente en segundo plano.
+La versión del sing-box incluido está en **Acerca de**. **Usar el último sing-box** (experimental, en **Sistema e inicio**) descarga la versión más reciente en segundo plano.
 
 ## Registros y copia de seguridad
 
 - **Registros**: guardar en archivo, la carpeta de registros, ocultar direcciones en los registros guardados, el tamaño de los registros guardados y su borrado, y **Hacer copia ahora** con la hora de la última copia de registros.
-- **Copia manual**: guarda todos los bloques, tarjetas y ajustes en un archivo (JSON); [Abrir] lo restaura. Restaurar pregunta antes, y Ctrl+Z devuelve los bloques. Un archivo que no sea de ajustes de ProxyDock da «No es un archivo de ajustes de ProxyDock» y no cambia nada.
+- **Copia manual**: guarda todos los bloques, tarjetas y ajustes en un archivo (JSON), con las contraseñas tal cual, así que guárdalo con cuidado; **Restaurar desde una copia** lo recupera. Restaurar pregunta antes, y Ctrl+Z devuelve los bloques. Un archivo que no sea de ajustes de ProxyDock da «No es un archivo de ajustes de ProxyDock» y no cambia nada.
 - **Guardar la configuración automáticamente**: guarda tus ajustes por sí sola en el intervalo y la carpeta que definas; las copias más antiguas que el periodo definido se pueden borrar. Aunque la copia automática esté desactivada, **Hacer copia ahora** guarda una vez.
 - **Guardar los registros cada día**: empaqueta los registros de cada día en un tar.xz; define cuánto tiempo se conservan (días, meses, años) y las copias más antiguas se borran automáticamente.
-- Los archivos de copia están **bloqueados con DPAPI** por defecto (solo se abren para esta cuenta de usuario de Windows), así que las contraseñas no salen en texto plano. Para una copia que quieras usar en otro PC, activa el interruptor **Restaurable en otros PC**. Entonces el archivo contiene las contraseñas tal cual, así que guárdalo con cuidado.
+- Las copias automáticas de los ajustes están **bloqueadas con DPAPI** por defecto (solo se abren para esta cuenta de usuario de Windows), así que las contraseñas no salen en texto plano. Para una copia que quieras usar en otro PC, activa el interruptor **Restaurable en otros PC**. Entonces el archivo contiene las contraseñas tal cual, así que guárdalo con cuidado.
 - Si restauras en otro PC, las contraseñas se vuelven a cifrar en ese PC.
 
-## Actualizaciones
+## Actualizaciones (Sistema e inicio)
 
 **Buscar actualizaciones al iniciar** (una vez al día, solo envía la versión de la aplicación) y un botón **Comprobar ahora**. Una versión nueva se descarga para este PC, se verifica con SHA256SUMS y se instala. Solo funciona desde una copia instalada, y el instalador cierra un ProxyDock en marcha antes de cambiar archivos. Si se ejecuta como administrador, se te pregunta si cerrarlo.
 
 ## Barra de título
 
-Windows 11 usa una barra de título propia de una línea (Windows 10 conserva la normal). Pasa el ratón por la barra de título para obtener un **control deslizante de opacidad** que hace la ventana transparente, y un botón **fijar** mantiene la ventana siempre encima. Se recuerda la posición de la ventana, y en ventanas estrechas los botones conservan solo sus iconos.
+En Windows 11 ProxyDock dibuja su propia barra de título (Windows 10 conserva la normal). El botón **Opacidad** abre un control deslizante que hace la ventana transparente, y el botón **fijar** mantiene la ventana siempre encima. Con el bloqueo de la aplicación hay además un botón que bloquea al instante. Se recuerda la posición de la ventana. En una ventana estrecha la lista de páginas se pliega: ábrela con el botón de **menú** de arriba a la izquierda.
 
 ## Funciones de seguridad
 
@@ -347,13 +348,13 @@ Windows 11 usa una barra de título propia de una línea (Windows 10 conserva la
 
 ## Bloqueo de la aplicación
 
-Configuración > **Bloqueo y seguridad** cifra toda la configuración (proxys, perfiles, copias automáticas, claves de certificados) y pide un método de desbloqueo al abrir ProxyDock y antes de cambiar algo. Los proxys siguen funcionando mientras está bloqueado; el panel de la bandeja oculta sus interruptores hasta desbloquearlo (en el propio panel o en la ventana), y la línea de comandos y el panel web solo pueden leer.
+Configuración > **Bloqueo de la aplicación** cifra toda la configuración (proxys, perfiles, copias automáticas, claves de certificados) y pide un método de desbloqueo al abrir ProxyDock y antes de cambiar algo. Los proxys siguen funcionando mientras está bloqueado; el panel de la bandeja oculta sus interruptores hasta desbloquearlo (en el propio panel o en la ventana), y la línea de comandos y el panel web solo pueden leer.
 
 - **Métodos de desbloqueo**: una contraseña (al menos 8 caracteres), un PIN (de 6 a 12 dígitos, solo en este PC y cuenta), un **Archivo de clave** (cualquier archivo de 16 bytes o más, o uno nuevo creado con **Crear un archivo de clave...**; guárdalo en una memoria USB, por ejemplo), **Windows Hello** (cara, huella o el PIN de Windows; aparece donde Hello está configurado) o **Esta cuenta del sistema** (sin escribir; para abrir al iniciar sesión). Cualquiera de ellos abre.
 - **Touch ID** (Mac) y **Huella digital** (Linux, mediante fprintd: un dedo registrado con `fprintd-enroll` y un llavero Secret Service) sustituyen allí a Windows Hello. El sistema comprueba el dedo y luego ProxyDock toma una clave guardada en el llavero de la sesión, así que solo funciona en este equipo y esta cuenta. La comprobación del dedo la hace la propia app: detiene a alguien frente a tu sesión desbloqueada, no a un programa que ya se ejecuta como tú (como el PIN).
 - **Nombres**: ponle nombre a una forma al añadirla (**Nombre (opcional)**) o después con su botón de lápiz, para distinguir dos del mismo tipo (dos contraseñas, una llave de seguridad del trabajo y otra de casa). La pantalla de bloqueo muestra la forma que usará en una fila con su icono, nombre y tipo; haz clic para elegir otra. La frase de recuperación va al final.
-- **Pausar el bloqueo**: el botón de bloqueo de la barra de título bloquea al instante; el botón de pausa detiene los bloqueos automáticos (inactividad, bloqueo de pantalla, suspensión, abrir la ventana) **hasta que lo vuelva a activar** o **durante un tiempo**: marca uno o más periodos (5 min a 2 sem.) y se suman, como máximo 30 días. Los cambios de ajustes se siguen confirmando, y la pausa misma se confirma como un cambio de ajustes (por el administrador si el bloqueo de administrador está activo). Reiniciar ProxyDock mantiene la pausa; reiniciar el equipo o cerrar sesión la termina (hasta entonces la clave de los datos se guarda en esta cuenta, ligada a este arranque). Bloquear a mano también la termina.
-- **Bandeja y orden**: el panel de la bandeja tiene su propio desbloqueo. Desbloquear ahí abre solo la bandeja (interruptores, grupos, menú y atajos); la ventana sigue pidiéndolo. Desbloquear la ventana abre también la bandeja, y cualquier bloqueo (a mano, por inactividad, al bloquear la pantalla) bloquea ambas. Los cambios de configuración nunca se confirman desde la bandeja. Pulsa **Cambiar orden** sobre la lista y arrastra las formas por el asa de su izquierda (o usa las flechas que sustituyen a sus botones) para cambiar el orden; **Listo** lo termina: la primera es la que muestra primero la pantalla de bloqueo. **Desbloqueo en la bandeja** elige la forma que el panel muestra primero (la primera de la lista, salvo que elijas otra); las demás también están a un clic ahí.
+- **Pausar el bloqueo**: el botón de bloqueo de la barra de título bloquea al instante; **Pausar el bloqueo** en Configuración > Bloqueo de la aplicación detiene los bloqueos automáticos (inactividad, bloqueo de pantalla, suspensión, abrir la ventana) **hasta que lo vuelva a activar** o **durante un tiempo**: marca uno o más periodos (5 min a 2 sem.) y se suman, como máximo 30 días. Los cambios de ajustes se siguen confirmando, y la pausa misma se confirma como un cambio de ajustes (por el administrador si el bloqueo de administrador está activo). Reiniciar ProxyDock mantiene la pausa; reiniciar el equipo o cerrar sesión la termina (hasta entonces la clave de los datos se guarda en esta cuenta, ligada a este arranque). Bloquear a mano también la termina.
+- **Bandeja y orden**: el panel de la bandeja tiene su propio desbloqueo. Desbloquear ahí abre solo la bandeja (interruptores, grupos, menú y atajos); la ventana sigue pidiéndolo. Desbloquear la ventana abre también la bandeja, y cualquier bloqueo (a mano, por inactividad, al bloquear la pantalla) bloquea ambas. Los cambios de configuración nunca se confirman desde la bandeja. Pulsa **Cambiar orden** sobre la lista y usa las flechas junto a las formas para cambiar el orden; **Listo** lo termina: la primera es la que muestra primero la pantalla de bloqueo. **Desbloqueo en la bandeja** elige la forma que el panel muestra primero (la primera de la lista, salvo que elijas otra); las demás también están a un clic ahí.
 - **Red de confianza**: abre los datos por sí sola mientras el PC está en una red que cumple todas las condiciones indicadas: MAC de la puerta de enlace, rango de IP, nombre de la Wi-Fi, sufijo DNS. **Usar esta red** las rellena con la red actual. Como **Esta cuenta del sistema**, solo arranca los proxies; la ventana sigue pidiendo desbloqueo. Cualquiera en esa red puede falsificar estas condiciones, así que úsala donde baste con una ventana bloqueada (un PC de oficina que no debe preguntar en cada arranque).
 - **Código en dos pasos**: **Configurar** muestra un código QR para una app de autenticación (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...); escribe su código para activarlo. Tras un método de desbloqueo también se pide el código de 6 dígitos, en cada desbloqueo o solo para confirmar cambios. Un código erróneo cuenta como una contraseña errónea. La frase de recuperación abre sin él, por si se pierde el teléfono.
 - **Llaves de seguridad** (Windows): una **Llave de seguridad (FIDO2)** (una YubiKey 5, SoloKey, Titan... con `hmac-secret`; Windows pide dos toques al añadirla y uno al desbloquear) o una **YubiKey (desafío-respuesta)** (antes, la ranura 2 en desafío-respuesta HMAC-SHA1 con YubiKey Manager; igual que KeePassXC). La llave responde a una pregunta fija con un secreto que solo ella puede generar, así que, como un archivo de clave, abre la configuración también en otro PC. Conserva otro método: una llave perdida no se puede reemplazar. Aún no en macOS ni Linux.
@@ -422,17 +423,16 @@ Aunque una VPN, TUN u otra aplicación retenga toda la red del PC, poner la **In
 
 | Tecla | Acción |
 |---|---|
-| Alt+1 a 9 (o Ctrl+1 a 9, Cmd en macOS) | Inicio · Lienzo · Proxies · Estadísticas · Conexiones · Prueba de red · Registro · Rutinas · Ajustes |
+| Alt+1 a 8 | Inicio · Estadísticas · Conexiones · Lienzo · Rutinas · Prueba de red · Registro · Configuración |
 | Ctrl+S | Aplicar ajustes / guardar en el editor |
 | Esc | Cerrar ventanas de confirmación, consentimiento, selector de programa y actualización y los avisos; quitar la selección del registro |
-| Ctrl+F | Ir al cuadro de búsqueda del registro |
+| Ctrl+F | Buscar en las páginas Lienzo, Conexiones, Registro y Configuración |
 | Ctrl+C | Copiar las líneas de registro seleccionadas |
 | Ctrl+Z / Ctrl+Y | Deshacer / rehacer en el lienzo |
 | F2 · Ctrl+D · Supr | Renombrar · duplicar · eliminar |
 | Ctrl+0 | Ajustar la vista del lienzo |
 | Tab / Mayús+Tab | Control siguiente / anterior (anillo de foco solo con el teclado) |
 | Espacio / Intro | Pulsar el control enfocado |
-| Ratón atrás / adelante | Ir atrás / adelante una página (Windows) |
 
 ## Línea de comandos y ubicación de los ajustes
 

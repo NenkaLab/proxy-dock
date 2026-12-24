@@ -90,7 +90,12 @@ fn listen_for_second_start() {
         for mut s in listener.incoming().flatten() {
             let mut b = [0u8; 1];
             if s.read_exact(&mut b).is_ok() {
-                ask(Ask::Show(if b[0] == b'2' { 2 } else { 0 }));
+                let page = if b[0] == b'2' { 2 } else { 0 };
+                // (through the core: a window that is open already turns to the page)
+                match CORE.get() {
+                    Some(core) => core.open_window(page),
+                    None => ask(Ask::Show(page)),
+                }
             }
         }
     });

@@ -15,7 +15,7 @@ not tried yet (macOS, Linux), a translation, the docs. By taking part you agree 
 
 ## Getting set up
 
-ProxyDock 3 is written in Rust (`native/`); the window uses [Slint](https://slint.dev). You need Rust (rustup
+ProxyDock is written in Rust (`native/`); the window (`native/ui`) uses [GPUI](https://github.com/zed-industries/gpui). You need Rust (rustup
 installs the version in `native/rust-toolchain.toml` on the first build) and Python 3 (for the engine download
 script only).
 
@@ -23,6 +23,7 @@ script only).
 python tools\fetch_singbox.py     # sing-box and Hysteria for this PC, into bin\ (SHA-256 checked)
 cd native
 cargo build -p proxydock
+cargo build --manifest-path ui\Cargo.toml     # the window
 .\target\debug\proxydock.exe
 ```
 
@@ -31,7 +32,7 @@ are not touched. More on running, building and installers: [docs/Build.md](docs/
 
 ## Checking your change
 
-Run these in `native/`; CI runs the same on Windows, Linux and macOS for every pull request:
+Run these in `native/`, and again in `native/ui` (the window, a workspace of its own); CI runs the same on Windows, Linux and macOS for every pull request:
 
 ```powershell
 cargo fmt --check

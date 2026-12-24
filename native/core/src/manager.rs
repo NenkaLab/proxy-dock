@@ -120,16 +120,11 @@ impl Card {
             Card::Hysteria(e) => e.way_totals(),
         }
     }
-    fn needs_restart(&self, proxy: &Value, glob: &Glob) -> bool {
+    /// take new settings while it runs (false: they need a restart)
+    fn apply(&mut self, proxy: &Value, glob: &Glob) -> bool {
         match self {
-            Card::SingBox(e) => e.needs_restart(proxy, glob),
-            Card::Hysteria(e) => e.needs_restart(proxy, glob),
-        }
-    }
-    fn update(&mut self, proxy: &Value, glob: &Glob) {
-        match self {
-            Card::SingBox(e) => e.update(proxy, glob),
-            Card::Hysteria(e) => e.update(proxy, glob),
+            Card::SingBox(e) => e.apply(proxy, glob),
+            Card::Hysteria(e) => e.apply(proxy, glob),
         }
     }
     fn stop(&mut self) {
@@ -149,6 +144,8 @@ impl Card {
 struct Running {
     engine: Card,
     proxy: Value,
+    /// it runs both sides of the switches on its way (`live_form`), not only the one they stand on
+    live: bool,
     /// what engine_for chose at start (a change of it means a restart)
     engine_choice: (Kind, PathBuf),
     generation: u64,
@@ -505,9 +502,25 @@ fn is_loopback_host(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || guard::is_loopback_ip(host)
 }
 
-/// the parts of a card whose change needs a restart (Python `_net_key`)
-fn net_key(p: &Value) -> (&Value, &Value, Option<&Value>) {
-    (&p["inbound"], &p["outbound"], p.get("routes"))
+/// A card with both sides of its switches (`graph::compile`'s "live"), as its engine runs it: turning one restarts
+/// nothing then. None: no switch, or a side that needs a direct line VM of its own (it is started for nothing).
+pub fn live_form(proxy: &Value) -> Option<Value> {
+    let live = proxy.get("live")?.as_object()?;
+    let mut p = proxy.clone();
+    p.as_object_mut()?.remove("live");
+    for (k, v) in live {
+        p[k.as_str()] = v.clone();
+    }
+    (crate::bypass::instances_in(&p) == crate::bypass::instances_in(proxy)).then_some(p)
+}
+
+/// the card on the sides its switches stand on now
+fn one_side(proxy: &Value) -> Value {
+    let mut p = proxy.clone();
+    if let Some(o) = p.as_object_mut() {
+        o.remove("live");
+    }
+    p
 }
 
 struct Worker {
@@ -675,11 +688,16 @@ impl Worker {
 
     fn start(&mut self, proxy: &Value, glob: &Glob) -> bool {
         let id = proxy["id"].as_str().unwrap_or("").to_string();
+        self.set(&id, State::Starting);
+        // (what takes long, the direct line VM and the downloads, comes before the engine that runs now is stopped)
+        let bypass = self.acquire_bypass(proxy);
+        let one = one_side(proxy);
+        let live = live_form(proxy).and_then(|p| self.prepare(&p, glob).ok().map(|x| (p, x)));
+        let own = if bypass.is_ok() && live.is_none() { Some(self.prepare(&one, glob)) } else { None };
         if self.shared.locked().running.contains_key(&id) {
             self.stop(&id, true);
         }
-        self.set(&id, State::Starting);
-        let bypass = match self.acquire_bypass(proxy) {
+        let bypass = match bypass {
             Ok(b) => b,
             Err(msg) => {
                 self.fail(proxy, msg);
@@ -687,44 +705,16 @@ impl Worker {
             }
         };
         let held: Vec<String> = bypass.iter().map(|(n, _)| n.clone()).collect();
-        let started = self.prepare(proxy, glob).and_then(|(mut env, choice)| {
-            env.bypass = bypass;
-            self.generation += 1;
-            let generation = self.generation;
-            let (tx, log_events, log_proxy) = (self.tx.clone(), self.events.log.clone(), proxy.clone());
-            let died_id = id.clone();
-            let hooks = Hooks {
-                log: Arc::new(move |lv, m| {
-                    (log_events)(Entry {
-                        time: now_text(),
-                        level: lv,
-                        message: clean(m),
-                        proxy_id: log_proxy["id"].as_str().unwrap_or("").into(),
-                        proxy_name: log_proxy["name"].as_str().unwrap_or("").into(),
-                        keys: crate::log::keys_of(lv, m),
-                    })
-                }),
-                died: Arc::new(move |text| {
-                    let _ = tx.send(Cmd::Died(died_id.clone(), generation, text));
-                }),
-            };
-            let engine = if choice.0 == Kind::Hysteria {
-                let hy = singbox::find_hysteria(glob).ok_or_else(|| tr("The Hysteria2 core was not found"))?;
-                HyEngine::start(proxy, glob, &env, hooks, &hy).map(|e| Card::Hysteria(Box::new(e)))
-            } else {
-                Engine::start(proxy, glob, &env, hooks).map(|e| Card::SingBox(Box::new(e)))
-            };
-            engine
-                .map(|engine| Running {
-                    engine,
-                    proxy: proxy.clone(),
-                    engine_choice: choice,
-                    generation,
-                    bypass: held.clone(),
-                    pac: None,
-                })
-                .map_err(|e| start_message(&e, proxy))
-        });
+        let mut started = Err(String::new());
+        if let Some((form, prepared)) = live {
+            started = self.launch(proxy, &form, true, glob, prepared, &bypass);
+        }
+        if started.is_err() {
+            // (no switch, or the side it does not stand on is what cannot run)
+            started = own
+                .unwrap_or_else(|| self.prepare(&one, glob))
+                .and_then(|prepared| self.launch(proxy, &one, false, glob, prepared, &bypass));
+        }
         match started {
             Ok(mut r) => {
                 let kind = r.engine_choice.0;
@@ -745,6 +735,47 @@ impl Worker {
                 false
             }
         }
+    }
+
+    /// run `form` of the card `proxy` (its "live" form, or itself)
+    fn launch(
+        &mut self,
+        proxy: &Value,
+        form: &Value,
+        live: bool,
+        glob: &Glob,
+        (mut env, choice): (EngineEnv, (Kind, PathBuf)),
+        bypass: &[(String, crate::bypass::hub::Endpoint)],
+    ) -> Result<Running, String> {
+        let id = proxy["id"].as_str().unwrap_or("").to_string();
+        env.bypass = bypass.to_vec();
+        self.generation += 1;
+        let generation = self.generation;
+        let (tx, log_events, log_proxy) = (self.tx.clone(), self.events.log.clone(), proxy.clone());
+        let hooks = Hooks {
+            log: Arc::new(move |lv, m| {
+                (log_events)(Entry {
+                    time: now_text(),
+                    level: lv,
+                    message: clean(m),
+                    proxy_id: log_proxy["id"].as_str().unwrap_or("").into(),
+                    proxy_name: log_proxy["name"].as_str().unwrap_or("").into(),
+                    keys: crate::log::keys_of(lv, m),
+                })
+            }),
+            died: Arc::new(move |text| {
+                let _ = tx.send(Cmd::Died(id.clone(), generation, text));
+            }),
+        };
+        let engine = if choice.0 == Kind::Hysteria {
+            let hy = singbox::find_hysteria(glob).ok_or_else(|| tr("The Hysteria2 core was not found"))?;
+            HyEngine::start(form, glob, &env, hooks, &hy).map(|e| Card::Hysteria(Box::new(e)))
+        } else {
+            Engine::start(form, glob, &env, hooks).map(|e| Card::SingBox(Box::new(e)))
+        };
+        let engine = engine.map_err(|e| start_message(&e, proxy))?;
+        let held = bypass.iter().map(|(n, _)| n.clone()).collect();
+        Ok(Running { engine, proxy: proxy.clone(), live, engine_choice: choice, generation, bypass: held, pac: None })
     }
 
     fn fail(&self, proxy: &Value, msg: String) {
@@ -900,31 +931,34 @@ impl Worker {
         let id = proxy["id"].as_str().unwrap_or("").to_string();
         // (what makes it restart, for the log)
         let why: Vec<String> = {
-            let sh = self.shared.locked();
-            let Some(r) = sh.running.get(&id) else { return };
+            let mut sh = self.shared.locked();
+            let Some(r) = sh.running.get_mut(&id) else { return };
+            // (None: it ran both sides of a switch, and there is no such form of it now)
+            let form = if r.live { live_form(proxy) } else { Some(one_side(proxy)) };
             let mut why = vec![];
-            if net_key(&r.proxy) != net_key(proxy) {
+            if r.proxy["inbound"] != proxy["inbound"] {
                 why.push(tr("its listening address or port"));
             }
-            match self.prepare_choice(proxy, glob) {
+            match self.prepare_choice(form.as_ref().unwrap_or(proxy), glob) {
                 None => why.push(tr("its core")),
                 Some(c) if c != r.engine_choice => {
                     why.push(if c.0 != r.engine_choice.0 { tr("its core") } else { tr("its core's version") })
                 }
                 Some(_) => {}
             }
-            if r.engine.needs_restart(proxy, glob) {
+            if why.is_empty() && !form.is_some_and(|f| r.engine.apply(&f, glob)) {
                 why.push(tr("settings that need a restart"));
+            }
+            if why.is_empty() {
+                r.proxy = proxy.clone();
             }
             why
         };
-        if !why.is_empty() {
+        if why.is_empty() {
+            self.log(Level::Info, &tr("Applied without a restart"), Some(proxy));
+        } else {
             self.log(Level::Info, &tr("Restarting to apply: {what}").replace("{what}", &why.join(", ")), Some(proxy));
             self.start(proxy, glob);
-        } else if let Some(r) = self.shared.locked().running.get_mut(&id) {
-            r.engine.update(proxy, glob);
-            r.proxy = proxy.clone();
-            self.log(Level::Info, &tr("Applied without a restart"), Some(proxy));
         }
     }
 }

@@ -366,8 +366,10 @@ pub struct Engine {
     keep_pipes: Vec<std::fs::File>,
     /// stops the readers (Linux / macOS; Windows cancels their reads)
     reader_stop: Arc<AtomicBool>,
-    /// the program it runs
-    exe: PathBuf,
+    /// where it runs from: a changed card's config is built the same way, to see whether it is another one
+    env: EngineEnv,
+    /// the IP version probe's port and secret (a card with automatic Direct exits)
+    probe: Option<(u16, String)>,
 }
 
 /// A thread per output pipe of `child` (stdout, stderr) sending its lines, then None when the pipe closes
@@ -578,7 +580,6 @@ impl Engine {
             Some(a) => (a.api_port, a.api_secret.clone()),
             None => (free_port().map_err(|e| StartError::Other(e.to_string()))?, random_hex(16)),
         };
-        let bans = env.bans_path.display().to_string();
         // Direct exits with the automatic IP version: a probe inbound, and their rule-sets (written before sing-box
         // reads them)
         let auto_exits = sbc::auto_ip_exits(proxy);
@@ -598,18 +599,13 @@ impl Engine {
             ip_guard.0 = Some(start(&id, auto_exits, probe_port, &probe_secret, &env.run_dir));
             Some(sbc::IpAutoEnv { probe_port, secret: &probe_secret, dir: &run_dir })
         };
-        let build_env = BuildEnv {
-            bans_path: &bans,
-            api_port: port,
-            api_secret: &secret,
-            cert: env.cert.as_ref().map(|(c, k)| (c.as_str(), k.as_str())),
-            rulesets: &env.rulesets,
-            exclude_paths: &env.exclude_paths,
-            bypass: &env.bypass,
-            app_switch: Some(env.app_on),
-            ip_auto,
-        };
-        let (conf, reasons) = match sbc::build(proxy, &cfg, &build_env) {
+        let probe = ip_auto.map(|a| (a.probe_port, a.secret.to_string()));
+        // (before sing-box reads them)
+        if let Err(e) = write_switches(&env.bans_path, proxy) {
+            release_tun();
+            return Err(StartError::Other(e));
+        }
+        let (conf, reasons) = match build(proxy, &cfg, env, (port, &secret), probe.as_ref()) {
             Ok(x) => x,
             Err(e) => {
                 release_tun();
@@ -806,7 +802,8 @@ impl Engine {
             readers,
             keep_pipes,
             reader_stop,
-            exe: env.exe.clone(),
+            env: env.clone(),
+            probe,
         };
         if let Err(e) = result {
             engine.stop();
@@ -862,21 +859,61 @@ impl Engine {
         st.last_reason.clear();
     }
 
-    /// whether new settings need a restart (route settings live in the sing-box config)
-    pub fn needs_restart(&self, proxy: &Value, glob: &serde_json::Map<String, Value>) -> bool {
-        let st = self.shared.state.locked();
-        let new = config::resolve(proxy, glob);
-        ["allowed_domains", "block_private", "timeout", "dns_server", "dns_via_outbound", "dns_extra"]
-            .iter()
-            .any(|k| new[*k] != st.cfg[*k])
-            || proxy.get("routes") != st.proxy.get("routes")
-    }
-
-    /// settings that apply without a restart (logging switches, names)
-    pub fn update(&self, proxy: &Value, glob: &serde_json::Map<String, Value>) {
-        let mut st = self.shared.state.locked();
-        st.proxy = proxy.clone();
-        st.cfg = Value::Object(config::resolve(proxy, glob));
+    /// Take the card's new settings while sing-box runs: when its config is the same but for the members its
+    /// groups have chosen (told over the Clash API) and the state of the switches (their rule-sets, which it reads
+    /// again). The connections that a switch sends another way now are closed, to come back on it; the others
+    /// stay. False: the config is another one, which needs a restart (nothing was changed).
+    pub fn apply(&mut self, proxy: &Value, glob: &serde_json::Map<String, Value>) -> bool {
+        let cfg = Value::Object(config::resolve(proxy, glob));
+        let (port, secret) = self.api.clone();
+        let Ok((conf, reasons)) = build(proxy, &cfg, &self.env, (port, &secret), self.probe.as_ref()) else {
+            return false;
+        };
+        let text = serde_json::to_string_pretty(&conf).unwrap();
+        let picks = if text == *self.config {
+            vec![]
+        } else {
+            let Some(p) = serde_json::from_str(&self.config).ok().and_then(|old| picks(old, conf)) else {
+                return false;
+            };
+            p
+        };
+        // (a file or a request that fails: a restart does it)
+        if write_switches(&self.env.bans_path, proxy).is_err() {
+            return false;
+        }
+        for (tag, now) in &picks {
+            // (tags are ours: letters, digits and "_")
+            if api_with(port, &secret, "PUT", &format!("/proxies/{tag}"), Some(&json!({"name": now}))).is_err() {
+                return false;
+            }
+        }
+        let old = {
+            let mut st = self.shared.state.locked();
+            let old = std::mem::replace(&mut st.proxy, proxy.clone());
+            st.cfg = cfg;
+            st.reasons = reasons;
+            st.dns_reasons = sbc::dns_reasons(proxy, &st.cfg);
+            old
+        };
+        self.config = zeroize::Zeroizing::new(text);
+        if sbc::switches(&old) != sbc::switches(proxy) {
+            let (shared, new) = (self.shared.clone(), proxy.clone());
+            self.threads.retain(|t| !t.is_finished());
+            self.threads.push(std::thread::spawn(move || {
+                // (once sing-box has read the rule-sets again, or they would come back the old way)
+                std::thread::sleep(RULESET_RELOAD);
+                let Ok(Some(d)) = api(port, &secret, "GET", "/connections") else { return };
+                let conns = d["connections"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+                for id in moved(conns, &old, &new) {
+                    if shared.stopping.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    let _ = api(port, &secret, "DELETE", &format!("/connections/{id}"));
+                }
+            }));
+        }
+        true
     }
 
     /// The way (`sbc::way_of_tag`: exit block, by a rule) a recent connection from `who` (client "ip:port") to
@@ -898,10 +935,11 @@ impl Engine {
             .iter()
             .map(|(id, e)| {
                 let way = sbc::way_of_tag(&st.proxy, &e.tag);
+                let rule = rule_text(&st.proxy, way.as_ref(), &e.rule);
                 json!({"id": id, "who": e.who, "target": e.target, "udp": e.udp, "up": e.up, "down": e.down,
                     "rate_up": e.rate.0, "rate_down": e.rate.1, "start": e.start,
                     "exit": way.as_ref().map(|w| w.0.clone()).unwrap_or_default(),
-                    "ruled": way.map(|w| w.1).unwrap_or(false), "process": e.process, "rule": e.rule})
+                    "ruled": way.map(|w| w.1).unwrap_or(false), "process": e.process, "rule": rule})
             })
             .collect()
     }
@@ -1016,7 +1054,7 @@ impl Engine {
                 api_secret: self.api.1.clone(),
                 config_sha: crate::handoff::sha(&self.config),
                 probe,
-                exe: self.exe.display().to_string(),
+                exe: self.env.exe.display().to_string(),
                 backlog: None,
             })
         }
@@ -1044,9 +1082,104 @@ impl Engine {
             let _ = t.join();
         }
         let _ = std::fs::remove_file(&self.config_path);
+        if let Some((_, key)) = &mut self.env.cert {
+            zeroize::Zeroize::zeroize(key);
+        }
+        for (tag, _) in sbc::switches(&self.shared.state.locked().proxy) {
+            let bans = self.env.bans_path.display().to_string();
+            let _ = std::fs::remove_file(sbc::switch_path(&bans, &self.shared.id, &tag));
+        }
         #[cfg(unix)]
         let _ = std::fs::remove_file(pid_path(&self.config_path));
     }
+}
+
+/// how long sing-box may take to read a changed rule-set again (it was 0.1 s)
+const RULESET_RELOAD: Duration = Duration::from_millis(400);
+
+/// the card's sing-box config on this start's ports (`api`: the Clash API's port and secret, `probe`: the IP version
+/// probe's) and what each route rule blocks
+fn build(
+    proxy: &Value,
+    cfg: &Value,
+    env: &EngineEnv,
+    api: (u16, &str),
+    probe: Option<&(u16, String)>,
+) -> Result<(Value, Vec<Option<Reason>>), sbc::BuildError> {
+    let (bans, dir) = (env.bans_path.display().to_string(), env.run_dir.display().to_string());
+    let ip_auto = probe.map(|(port, secret)| sbc::IpAutoEnv { probe_port: *port, secret, dir: &dir });
+    let build_env = BuildEnv {
+        bans_path: &bans,
+        api_port: api.0,
+        api_secret: api.1,
+        cert: env.cert.as_ref().map(|(c, k)| (c.as_str(), k.as_str())),
+        rulesets: &env.rulesets,
+        exclude_paths: &env.exclude_paths,
+        bypass: &env.bypass,
+        app_switch: Some(env.app_on),
+        ip_auto,
+    };
+    sbc::build(proxy, cfg, &build_env)
+}
+
+/// the members chosen now in the selectors of two configs that are the same otherwise: (selector, member) of each
+/// that changed (None: more than that changed)
+fn picks(mut old: Value, mut new: Value) -> Option<Vec<(String, String)>> {
+    let mut out = vec![];
+    let (a, b) = (old["outbounds"].as_array_mut()?, new["outbounds"].as_array_mut()?);
+    if a.len() != b.len() {
+        return None;
+    }
+    for (x, y) in a.iter_mut().zip(b) {
+        if x["type"] == json!("selector") && y["type"] == json!("selector") && x["default"] != y["default"] {
+            out.push((y["tag"].as_str()?.to_string(), y["default"].as_str()?.to_string()));
+            x["default"] = y["default"].clone();
+        }
+    }
+    (old == new).then_some(out)
+}
+
+/// the rule-set files of a card's switches as they stand (one that is right already is left alone: a write makes
+/// sing-box read it again)
+fn write_switches(bans_path: &Path, proxy: &Value) -> Result<(), String> {
+    let bans = bans_path.display().to_string();
+    for (tag, on) in sbc::switches(proxy) {
+        let path = sbc::switch_path(&bans, proxy["id"].as_str().unwrap_or(""), &tag);
+        guard::write_ruleset(&path, &sbc::switch_ruleset(on).to_string()).map_err(|e| {
+            format!("{}: {e}", tr("Could not write {path}").replace("{path}", &path.display().to_string()))
+        })?;
+    }
+    Ok(())
+}
+
+/// Which of the open connections (the Clash API's) would go another way now that the card's switches changed (`old`:
+/// the card before, `new`: now): the ones on a way no switch leads to any more, and those the rules send elsewhere.
+fn moved(conns: &[Value], old: &Value, new: &Value) -> Vec<String> {
+    let mut open: Vec<(String, bool)> = sbc::default_way(new).2.map(|b| (b, false)).into_iter().collect();
+    for r in new["routes"].as_array().into_iter().flatten().filter(|r| r["bare"] != json!(true)) {
+        if sbc::switches_hold(new, r) {
+            open.push((r["block"].as_str().unwrap_or("").to_string(), true));
+        }
+    }
+    let goes = |p: &Value, md: &Value| {
+        let text = |k: &str| md[k].as_str().unwrap_or("");
+        let q = crate::ruletest::Query {
+            host: if text("host").is_empty() { text("destinationIP") } else { text("host") }.into(),
+            port: text("destinationPort").parse().unwrap_or(0),
+            process: text("processPath").into(),
+            source: text("sourceIP").parse().ok(),
+        };
+        let o = crate::ruletest::test(p, &q);
+        (o.block, o.rule.filter(|r| r != "default"))
+    };
+    conns
+        .iter()
+        .filter(|c| {
+            let way = sbc::way_of_tag(old, &route_tag(c));
+            way.is_some_and(|w| !open.contains(&w)) || goes(old, &c["metadata"]) != goes(new, &c["metadata"])
+        })
+        .filter_map(|c| c["id"].as_str().map(String::from))
+        .collect()
 }
 
 /// a pipe's copy left open for the next copy: its raw value (Linux / macOS: kept open through exec)
@@ -1326,7 +1459,7 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
             // a router rule's (or default's) Block exit: counted on its way, so its link shows the connection
             if let Some(Reason::Rule(name)) = &reason {
                 let way = if name == "default" {
-                    st.proxy["exit"].as_str().map(|e| (e.to_string(), false))
+                    sbc::default_way(&st.proxy).2.map(|e| (e, false))
                 } else {
                     st.proxy["routes"]
                         .as_array()
@@ -1578,6 +1711,25 @@ fn closed(st: &State, e: &Live, shared: &Shared) {
     }
 }
 
+/// What sent a connection its `way`: the router rule's name when only one leads to that exit, else sing-box's words
+/// for its conditions ("ip_cidr=10.0.0.0/8 => route(r0_0)") without the tag, which says nothing to anybody.
+fn rule_text(proxy: &Value, way: Option<&(String, bool)>, raw: &str) -> String {
+    if let Some((block, true)) = way {
+        let routes = proxy["routes"].as_array().into_iter().flatten();
+        let mut names = routes
+            .filter(|r| r["block"] == json!(block) && r["bare"] != json!(true))
+            .map(|r| r["name"].as_str().unwrap_or(""));
+        if let (Some(name), None) = (names.next().filter(|n| !n.is_empty()), names.next()) {
+            return name.into();
+        }
+    }
+    if way.is_some_and(|w| !w.1) {
+        // (a switch's rule-set says nothing to anybody)
+        return "final".into();
+    }
+    raw.split(" => ").next().unwrap_or("").to_string()
+}
+
 /// The outbound tag the route chose for a Clash API connection: the last of its `chains`. sing-box lists the
 /// chain from the outbound that dialled to the one the rule picked (through groups and selectors), so the first
 /// can be an outbound of no block: a Direct block that leaves through a VPN bypass VM is a selector "r0_0" whose
@@ -1589,10 +1741,12 @@ fn route_tag(c: &Value) -> String {
 /// Add this poll's bytes (the card's exact totals du / dd) to tag_bytes. The Clash API lists only open
 /// connections: a card without router rules has one exit and gets the whole amount; with rules, the unseen rest is
 /// split like the seen bytes of this poll (or goes to the default exit when none was seen).
+/// (Switches count as no rules: the default way as they stand.)
 fn attribute(st: &mut State, du: f64, dd: f64) {
     let mut tick = std::mem::take(&mut st.tick_tags);
-    if sbc::route_exit_tags(&st.proxy).is_empty() {
-        tick = HashMap::from([("out0".to_string(), (du, dd))]);
+    let default = sbc::default_way(&st.proxy).0;
+    if !sbc::route_exit_tags(&st.proxy).iter().any(|t| t.ruled) {
+        tick = HashMap::from([(default, (du, dd))]);
     } else {
         let su: f64 = tick.values().map(|v| v.0).sum();
         let sd: f64 = tick.values().map(|v| v.1).sum();
@@ -1602,7 +1756,7 @@ fn attribute(st: &mut State, du: f64, dd: f64) {
                 tick.iter().filter(|(_, v)| v.0 + v.1 > 0.0).map(|(t, v)| (t.clone(), v.0 + v.1)).collect();
             let mut total: f64 = weights.iter().map(|w| w.1).sum();
             if total == 0.0 {
-                weights = vec![("out0".into(), 1.0)];
+                weights = vec![(default, 1.0)];
                 total = 1.0;
             }
             for (t, w) in weights {
@@ -1655,6 +1809,13 @@ mod tests {
     fn route_tag_is_the_one_the_rule_picked() {
         // a Direct block through a bypass VM (a selector), a group's member, a plain outbound
         assert_eq!(route_tag(&json!({"chains": ["bypass:DirectLink", "r0_0"]})), "r0_0");
+        // the rule that sent it: by name when there is one way there only
+        let route = |name: &str, block: &str| json!({"name": name, "block": block});
+        let p = json!({"routes": [route("Work", "w"), route("A", "x"), route("B", "x"), route("", "y")]});
+        let said =
+            |block: &str, ruled| rule_text(&p, Some(&(block.to_string(), ruled)), "ip_cidr=10.0.0.0/8 => route(r0_0)");
+        assert_eq!((said("w", true).as_str(), said("x", true).as_str()), ("Work", "ip_cidr=10.0.0.0/8"));
+        assert_eq!((said("y", true).as_str(), rule_text(&p, None, "final").as_str()), ("ip_cidr=10.0.0.0/8", "final"));
         assert_eq!(route_tag(&json!({"chains": ["r1_m2", "r1_"]})), "r1_");
         assert_eq!(route_tag(&json!({"chains": ["out0"]})), "out0");
         assert_eq!(route_tag(&json!({})), "");

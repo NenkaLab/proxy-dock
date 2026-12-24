@@ -29,6 +29,6 @@ The full license texts are in the files in this folder.
   -> Hysteria-MIT.txt
 
 [Rust libraries]
-- The Rust crates the app is built from (Slint, rustls, ring, tray-icon, serde, ...), each with its license:
+- The Rust crates the app is built from (GPUI, rustls, ring, tray-icon, serde, ...), each with its license:
   -> rust-crates.txt
-  Slint is used under the GPL v3 (one of its license options).
+  GPUI, which draws the window, is under the Apache License 2.0.

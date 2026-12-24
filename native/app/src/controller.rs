@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 mod applock;
 mod webdash;
+mod wizard;
 
 pub const LOG_KEEP: usize = 5000;
 /// log lines a newly opened window gets
@@ -30,7 +31,7 @@ fn part_name(key: &str) -> String {
     tr(match key {
         "name" => "its name",
         "inbound" => "the inbound",
-        "outbound" => "the outbound",
+        "outbound" | "exit" => "the outbound",
         "overrides" => "its options",
         "routes" => "the routing rules",
         _ => "other settings",
@@ -235,6 +236,12 @@ impl Handle {
         self.quick.locked().clone()
     }
 
+    /// opens the window on `page` (0: where it starts), or brings the open one to the front and turns it there; also
+    /// with the app locked (the window asks for the lock itself)
+    pub fn open_window(&self, page: u32) {
+        let _ = self.tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.open_window(page))));
+    }
+
     /// close the window only (it keeps its place; the tray and the cards go on)
     pub fn close_window(&self) {
         let _ = self.tx.send(Msg::Work(Box::new(|c: &mut Controller| c.broadcast(&json!({"ev": "close_window"})))));
@@ -421,6 +428,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         exit_last: HashMap::new(),
         exit_hist: HashMap::new(),
         conn_running: false,
+        wizard: None,
         conn_ok: vec![],
         conn_pings: vec![],
         conn_total: 0,
@@ -432,6 +440,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         undo_base: Value::Null,
         undo_open: false,
         undo_quiet: false,
+        switched_from: None,
         lock: Default::default(),
     };
     c.load();
@@ -581,6 +590,8 @@ struct Controller {
     stat_hist: HashMap<String, VecDeque<(f64, f64)>>,
     exit_last: HashMap<String, (f64, f64)>,
     exit_hist: HashMap<String, VecDeque<f64>>,
+    /// the window that made a card step by step, and the card, until it runs or fails
+    wizard: Option<(u64, String)>,
     /// a connection test runs; the times of the sites that answered and how many sites
     conn_running: bool,
     conn_ok: Vec<f64>,
@@ -594,15 +605,25 @@ struct Controller {
     /// "Hide addresses in saved logs" (global `log_mask`): made with the log folder's salt when first needed
     masker: Option<log::Masker>,
     /// undo / redo: the graph before each change; the changes one message makes are one step
-    undo: Vec<Value>,
-    redo: Vec<Value>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
     undo_base: Value,
     /// this message already made a step (further changes join it)
     undo_open: bool,
     /// background changes (a subscription refresh) are not steps
     undo_quiet: bool,
+    /// the graph change under way switches the profile: the one it leaves ("" = none), for its undo step
+    switched_from: Option<String>,
     /// the app lock (applock.rs)
     lock: applock::LockState,
+}
+
+/// one undo (or redo) step
+struct Step {
+    graph: Value,
+    /// the current profile that comes back with the graph ("" = none): only for a step that switched it (None =
+    /// an ordinary change: the current profile stays)
+    profile: Option<String>,
 }
 
 fn entry_json(e: &Entry) -> Value {
@@ -707,7 +728,16 @@ impl Controller {
     /// per message, however many changes it makes).
     fn note_change(&mut self) {
         let snap = self.snapshot();
-        if snap == self.undo_base {
+        let mut from = self.switched_from.take();
+        // (joining this message's step: the first profile it left is the one its graph belongs to)
+        if self.undo_open
+            && let Some(last) = self.undo.last_mut()
+            && last.profile.is_none()
+        {
+            last.profile = from.take();
+        }
+        // (a switch to a profile with the same board is a step too: it changes whose board it is)
+        if snap == self.undo_base && from.is_none() {
             return;
         }
         // the save while loading (an older file sealed again, a new file): the starting point, not a step
@@ -717,7 +747,7 @@ impl Controller {
         }
         if !self.undo_quiet && !self.undo_open {
             let before = std::mem::replace(&mut self.undo_base, Value::Null);
-            self.undo.push(before);
+            self.undo.push(Step { graph: before, profile: from });
             if self.undo.len() > UNDO_LIMIT {
                 self.undo.remove(0);
             }
@@ -733,20 +763,22 @@ impl Controller {
         self.broadcast(&msg);
     }
 
-    /// Undo (or redo) one step (Python `_step`)
+    /// Undo (or redo) one step (Python `_step`). A step that switched the profile brings back which one the board
+    /// is too: else the next switch would save this board over the other profile's.
     fn undo_step(&mut self, redo: bool) {
         if !self.can_save {
             return;
         }
         let popped = if redo { self.redo.pop() } else { self.undo.pop() };
-        let Some(state) = popped else { return };
-        let now = self.snapshot();
+        let Some(step) = popped else { return };
+        let current = self.current_profile();
+        let now = Step { graph: self.snapshot(), profile: step.profile.is_some().then(|| current.clone()) };
         if redo {
             self.undo.push(now);
         } else {
             self.redo.push(now);
         }
-        let mut g = graph::validate(&state);
+        let mut g = graph::validate(&step.graph);
         let live: Vec<(String, Value)> = self
             .graph
             .get("pc")
@@ -760,10 +792,24 @@ impl Controller {
             pc.extend(live);
         }
         self.graph = g;
+        let mut switched = false;
+        if let Some(mut name) = step.profile {
+            use proxydock_core::profiles;
+            // (its file is gone: a board without a profile)
+            if !name.is_empty() && profiles::load(&profiles::dir_of(&self.config_path), &name).is_none() {
+                name.clear();
+            }
+            switched = name != current;
+            self.glob.insert("profile".into(), json!(name));
+            *self.shared_glob.locked() = self.glob.clone();
+        }
         self.undo_quiet = true;
         self.graph_changed();
         self.undo_quiet = false;
         self.undo_base = self.snapshot();
+        if switched {
+            self.send_profiles();
+        }
         self.app_log(Level::Setting, &tr(if redo { "Redone" } else { "Undone" }));
         self.send_undo_state();
     }
@@ -1885,7 +1931,7 @@ impl Controller {
         std::thread::spawn(move || {
             let report = |p: speedtest::Progress| {
                 let msg = json!({"ev": "speed_progress", "stage": p.stage, "mbps": p.mbps, "secs": p.secs,
-                                 "bytes": p.bytes, "ping": p.ping, "server": p.server});
+                                 "bytes": p.bytes, "ping": p.ping, "jitter": p.jitter, "server": p.server});
                 let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.broadcast(&msg))));
             };
             let r = speedtest::speed_through(&remote, &card, &glob, &report);
@@ -2116,6 +2162,14 @@ impl Controller {
                 false
             }
         }
+    }
+
+    fn open_window(&mut self, page: u32) {
+        // (an open window comes to the front and turns to that page)
+        if page != 0 {
+            self.broadcast(&json!({"ev": "go", "page": page}));
+        }
+        (self.hooks.open)(page);
     }
 
     /// where the PC block's guard marker lives (next to the settings)
@@ -2587,6 +2641,8 @@ impl Controller {
         let tx = self.tx.clone();
         self.app_log(Level::Info, &tr("Installing the update {version}…").replace("{version}", &version));
         self.update.installing = true;
+        // (for the updater's window)
+        let (lang, running) = (proxydock_core::i18n::current(), self.manager.running_ids().len().to_string());
         std::thread::spawn(move || {
             let record = config.with_file_name("update-swap.json");
             let swapped = (|| -> Result<bool, String> {
@@ -2607,18 +2663,33 @@ impl Controller {
                     &record.display().to_string(),
                     "--version",
                     &version,
+                    "--window",
+                    "--lang",
+                    &lang,
+                    "--running",
+                    &running,
                 ]
                 .map(String::from)
                 .to_vec();
                 let admin = update::under_program_files(&app_dir) && !proxydock_core::manager::is_admin();
+                // (done once the record is there: the updater's window stays until the next one shows)
                 #[cfg(windows)]
                 let code = if admin {
-                    proxydock_core::singbox::helper::runas_wait(&updater, &args)?
+                    proxydock_core::singbox::helper::runas_wait_or(&updater, &args, || record.exists())?
                 } else {
                     let mut c = std::process::Command::new(&updater);
                     use std::os::windows::process::CommandExt;
                     c.args(&args).creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-                    c.status().map_err(|e| e.to_string())?.code().unwrap_or(1) as u32
+                    let mut child = c.spawn().map_err(|e| e.to_string())?;
+                    loop {
+                        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
+                            break s.code().unwrap_or(1) as u32;
+                        }
+                        if record.exists() {
+                            break 0;
+                        }
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
                 };
                 // (Windows only: elsewhere an update installs the usual way)
                 #[cfg(not(windows))]
@@ -2645,6 +2716,15 @@ impl Controller {
         use proxydock_core::{handoff, selfupdate};
         let admin = match swapped {
             Ok(a) => a,
+            Err(e) if e == selfupdate::CANCELLED => {
+                // (by the user, in the updater's window: the downloaded release stays for another try)
+                self.app_log(Level::Info, &tr("The update was cancelled"));
+                self.update.installing = false;
+                let _ = std::fs::remove_file(&record);
+                let _ = std::fs::remove_dir_all(selfupdate::staging_dir(&self.config_path));
+                self.send_update();
+                return;
+            }
             Err(e) => {
                 self.app_log(Level::Error, &tr("Update failed: {e}").replace("{e}", &e));
                 let m = tr("The new files could not be put in place ({e}). Nothing was changed.").replace("{e}", &e);
@@ -2652,6 +2732,7 @@ impl Controller {
                 return;
             }
         };
+        let running = self.manager.running_ids().len();
         let package = self.hand_over();
         let mut args: Vec<String> = vec![
             "--restart-app".into(),
@@ -2673,6 +2754,7 @@ impl Controller {
         if admin {
             args.push("--admin".into());
         }
+        args.extend(["--lang".into(), proxydock_core::i18n::current(), "--running".into(), running.to_string()]);
         args.push("--".into());
         args.extend(app_args(std::env::args().skip(1).collect()));
         let mut cmd = std::process::Command::new(app_dir.join(selfupdate::UPDATER));
@@ -2962,7 +3044,7 @@ impl Controller {
             if !matches!(self.manager.state(&id), State::Running | State::Starting) {
                 continue;
             }
-            const PARTS: [&str; 5] = ["name", "inbound", "outbound", "overrides", "routes"];
+            const PARTS: [&str; 6] = ["name", "inbound", "outbound", "exit", "overrides", "routes"];
             let changed: Vec<&str> = match old.get(&id) {
                 Some(b) => PARTS.iter().copied().filter(|k| b.get(*k) != p.get(*k)).collect(),
                 None => vec![],
@@ -2970,7 +3052,8 @@ impl Controller {
             if changed.is_empty() {
                 continue;
             }
-            let words: Vec<String> = changed.iter().map(|k| part_name(k)).collect();
+            let mut words: Vec<String> = changed.iter().map(|k| part_name(k)).collect();
+            words.dedup();
             self.card_log(&p, Level::Info, &tr("Settings changed: {what}").replace("{what}", &words.join(", ")));
             if p["unlinked"] == json!(true) {
                 let mut why = tr("its blocks no longer lead to an exit");
@@ -3315,7 +3398,14 @@ impl Controller {
         let old = std::mem::replace(&mut self.glob, config::validate_global(&Value::Object(l.global)));
         *self.shared_glob.locked() = self.glob.clone();
         self.graph = g;
+        // (the backup's current profile comes with it)
+        let switched = self.glob["profile"] != old["profile"];
+        self.switched_from = switched.then(|| old["profile"].as_str().unwrap_or("").to_string());
         self.graph_changed();
+        self.switched_from = None;
+        if switched {
+            self.send_profiles();
+        }
         self.manager.apply_global(&self.glob, &self.proxies);
         let to_file = self.glob["log_to_file"] == json!(true);
         self.apply_file_logging(to_file);
@@ -3803,13 +3893,24 @@ impl Controller {
             "current": self.glob["profile"]})
     }
 
+    /// the name of the profile the board is ("" = none)
+    fn current_profile(&self) -> String {
+        self.glob["profile"].as_str().unwrap_or("").to_string()
+    }
+
+    /// tell the windows the profiles and the current one
+    fn send_profiles(&mut self) {
+        let p = self.profiles_json();
+        self.broadcast(&json!({"ev": "profiles", "profiles": p}));
+    }
+
     /// Save the board as a profile, switch to one (the board it leaves saved into its own profile first, the new
     /// board's autostart cards started), or delete one
     pub fn profile_command(&mut self, cmd: &str, name: &str) -> Result<(), String> {
         use proxydock_core::profiles;
         let dir = profiles::dir_of(&self.config_path);
         let name = profiles::clean_name(name).ok_or_else(|| tr("A profile needs a name"))?;
-        let current = self.glob["profile"].as_str().unwrap_or("").to_string();
+        let current = self.current_profile();
         let graph = Value::Object(self.graph.clone());
         let msg = match cmd {
             "profile_save" => {
@@ -3827,7 +3928,9 @@ impl Controller {
                 self.graph = graph::validate(&loaded);
                 self.glob.insert("profile".into(), json!(name));
                 *self.shared_glob.locked() = self.glob.clone();
+                self.switched_from = (current != name).then_some(current);
                 self.graph_changed();
+                self.switched_from = None;
                 for p in self.proxies.clone() {
                     let id = p["id"].as_str().unwrap_or("");
                     if p["autostart"] == json!(true)
@@ -3845,6 +3948,12 @@ impl Controller {
                 if current == name {
                     self.glob.insert("profile".into(), json!(""));
                 }
+                // (undo does not bring the name back, even if another board is saved under it later)
+                for step in self.undo.iter_mut().chain(&mut self.redo) {
+                    if step.profile.as_deref() == Some(name.as_str()) {
+                        step.profile = Some(String::new());
+                    }
+                }
                 tr("Deleted profile '{name}'").replace("{name}", &name)
             }
         };
@@ -3852,8 +3961,7 @@ impl Controller {
         self.save();
         self.app_log(Level::Setting, &msg);
         self.broadcast(&json!({"ev": "info", "message": msg}));
-        let p = self.profiles_json();
-        self.broadcast(&json!({"ev": "profiles", "profiles": p}));
+        self.send_profiles();
         Ok(())
     }
 
@@ -4487,6 +4595,7 @@ impl Controller {
             }
             "route_of" => self.route_of(n, id, v["message"].as_str().unwrap_or("")),
             "rule_test" => self.rule_test(n, v),
+            "link_check" => self.link_check(n, v),
             "usage_series" => self.usage_series(n, v),
             "connections" => self.connections(n),
             "close_connections" => self.close_connections(v),
@@ -4536,6 +4645,8 @@ impl Controller {
                     self.send_to(n, &json!({"ev": "error", "message": e}));
                 }
             }
+            "wizard_info" => self.wizard_info(n),
+            "wizard_make" => self.wizard_make(n, v),
             "welcome_done" => {
                 self.glob.insert("welcome_done".into(), json!(true));
                 *self.shared_glob.locked() = self.glob.clone();
@@ -4615,14 +4726,7 @@ impl Controller {
             "home_power" => self.home_power(v["on"] == json!(true)),
             "hotkey_set" => self.hotkey_set(v),
             // the status panel's "Open ProxyDock" / "Settings"
-            "open_window" => {
-                let page = v["page"].as_u64().unwrap_or(0) as u32;
-                // (an open window comes to the front and turns to that page)
-                if page != 0 {
-                    self.broadcast(&json!({"ev": "go", "page": page}));
-                }
-                (self.hooks.open)(page);
-            }
+            "open_window" => self.open_window(v["page"].as_u64().unwrap_or(0) as u32),
             // "Restart now" (a new app scale: the window opens again) / the whole app
             "restart" => {
                 let app = v["app"] == json!(true);
@@ -4807,6 +4911,7 @@ impl Controller {
     }
 
     fn on_status(&mut self, id: &str, st: State) {
+        self.wizard_status(id, &st);
         if st == State::Running {
             self.running_since.insert(id.to_string(), Instant::now());
         }
@@ -6094,18 +6199,17 @@ impl Controller {
         }
     }
 
-    /// The rule tester: which way a card would send a site / address (port, program, client), as text, and that
-    /// way's links lit on the canvas
+    /// The rule tester: which way a card (or a router, as if a card were linked to it) would send a site / address
+    /// (port, program, client), as text, and that way's links lit on the canvas. Worked out in the background: names
+    /// are looked up and GeoIP / Geosite data is read (downloaded when it is not here), as the card would.
     fn rule_test(&mut self, client: u64, v: &Value) {
-        use proxydock_core::ruletest;
-        let card = v["card"].as_str().unwrap_or("");
-        let Some(p) = self.proxies.iter().find(|p| p["id"] == json!(card)) else { return };
+        use proxydock_core::{rulefacts, ruletest};
+        let key = v["card"].as_str().unwrap_or("").to_string();
+        let ask = v["ask"].clone();
+        let answer = move |lines: Vec<String>, links: Vec<usize>| json!({"ev": "rule_test", "ask": ask, "text": lines.join("\n"), "links": links});
         let host = v["host"].as_str().unwrap_or("").trim().to_string();
         if host.is_empty() {
-            self.send_to(
-                client,
-                &json!({"ev": "rule_test", "text": tr("Type a site name or an address"), "links": []}),
-            );
+            self.send_to(client, &answer(vec![tr("Type a site name or an address")], vec![]));
             return;
         }
         let q = ruletest::Query {
@@ -6114,38 +6218,29 @@ impl Controller {
             process: v["process"].as_str().unwrap_or("").trim().to_string(),
             source: v["source"].as_str().and_then(|s| s.trim().parse().ok()),
         };
-        let o = ruletest::test(p, &q);
-        let mut lines = vec![];
-        let exit = o.block.as_deref().map(|b| self.graph_node_name(b)).unwrap_or_else(|| "?".into());
-        lines.push(match &o.rule {
-            Some(r) => tr("Rule '{rule}' takes it → {exit}").replace("{rule}", r).replace("{exit}", &exit),
-            None => tr("No rule takes it: the default way → {exit}").replace("{exit}", &exit),
+        let (graph, glob, ruleset_dir) = (self.graph.clone(), self.glob.clone(), self.manager.ruleset_dir.clone());
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let Some(p) = rulefacts::asked_as(&graph, &key) else { return };
+            let cfg = Value::Object(config::resolve(&p, &glob));
+            let run_dir = proxydock_core::singbox::guard::run_dir();
+            let mut facts = rulefacts::Real { proxy: &p, glob: &glob, ruleset_dir, run_dir };
+            // (a router alone has no card's settings)
+            let cfg = matches!(graph::find(&graph, &key), Some(("inbound", _))).then_some(&cfg);
+            let o = ruletest::judge(&p, cfg, &q, Some(&mut facts));
+            let name = |b: &str| graph::find(&graph, b).map_or("?", |(_, n)| n["name"].as_str().unwrap_or("?")).into();
+            let lines = ruletest::told(&o, &host, &name);
+            let links = rulefacts::links_of(&graph, &key, &o);
+            let said = answer(lines, links);
+            let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.send_to(client, &said))));
         });
-        if !o.unknown.is_empty() {
-            lines.push(
-                tr("Not checked here (GeoIP / GeoSite data): {rules}. If one of them matches, it goes there instead")
-                    .replace("{rules}", &o.unknown.join(", ")),
-            );
-        }
-        if q.host.parse::<std::net::IpAddr>().is_err()
-            && p["routes"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|r| r.to_string().contains("ip_cidr") || r.to_string().contains("ip_private"))
-        {
-            lines.push(tr("A site name is not looked up here: rules by IP address are checked only with an address"));
-        }
-        let links: Vec<usize> = o
-            .block
-            .map(|b| (card.to_string(), b, o.rule.is_some()))
-            .and_then(|w| self.view.paths.get(&w).cloned())
-            .unwrap_or_default();
-        self.send_to(
-            client,
-            &json!({"ev": "rule_test", "text": lines.join("
-"), "links": links}),
-        );
+    }
+
+    /// Whether block `a` leads to block `b`, as the canvas is linked now
+    fn link_check(&mut self, client: u64, v: &Value) {
+        let s = |k: &str| v[k].as_str().unwrap_or("");
+        let Some(a) = proxydock_core::linkcheck::check(&self.view, &self.graph, s("a"), s("b")) else { return };
+        self.send_to(client, &a.to_json());
     }
 
     fn route_of(&mut self, client: u64, id: &str, message: &str) {
@@ -6425,82 +6520,5 @@ mod route_tests {
         );
         assert_eq!(conn_of_line("Card started"), None);
         assert_eq!(conn_of_line("sing-box: something UDP failed"), None);
-    }
-}
-
-/// A key pressed in Settings > Hotkeys as a hotkey ("Ctrl+Alt+P"): Slint's key text and modifiers. None for a key
-/// that cannot be one, or a plain key without Ctrl, Alt or Win (only F1-F24 may stand alone).
-pub fn hotkey_name(text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool) -> Option<String> {
-    let mut chars = text.chars();
-    let c = chars.next()?;
-    if chars.next().is_some() {
-        return None;
-    }
-    let key = match c {
-        'a'..='z' | 'A'..='Z' | '0'..='9' => c.to_ascii_uppercase().to_string(),
-        // (Shift with a digit on a US keyboard)
-        ')' | '!' | '@' | '#' | '$' | '%' | '^' | '&' | '*' | '(' => {
-            ")!@#$%^&*(".find(c).map(|i| i.to_string()).unwrap_or_default()
-        }
-        ' ' => "Space".into(),
-        '\t' => "Tab".into(),
-        '\n' | '\r' => "Enter".into(),
-        '-' | '_' => "Minus".into(),
-        '=' | '+' => "Equal".into(),
-        ',' | '<' => "Comma".into(),
-        '.' | '>' => "Period".into(),
-        '/' | '?' => "Slash".into(),
-        ';' | ':' => "Semicolon".into(),
-        '\'' | '"' => "Quote".into(),
-        '[' | '{' => "BracketLeft".into(),
-        ']' | '}' => "BracketRight".into(),
-        '\\' | '|' => "Backslash".into(),
-        '`' | '~' => "Backquote".into(),
-        // Slint's special keys (U+F700…)
-        '\u{F700}' => "Up".into(),
-        '\u{F701}' => "Down".into(),
-        '\u{F702}' => "Left".into(),
-        '\u{F703}' => "Right".into(),
-        '\u{F704}'..='\u{F71B}' => format!("F{}", c as u32 - 0xF704 + 1),
-        '\u{F727}' => "Insert".into(),
-        '\u{F729}' => "Home".into(),
-        '\u{F72B}' => "End".into(),
-        '\u{F72C}' => "PageUp".into(),
-        '\u{F72D}' => "PageDown".into(),
-        '\u{7f}' => "Delete".into(),
-        _ => return None,
-    };
-    let fkey = key.starts_with('F') && key.len() > 1 && key[1..].chars().all(|c| c.is_ascii_digit());
-    if !(ctrl || alt || meta || fkey) {
-        return None;
-    }
-    let mut parts = vec![];
-    for (on, name) in
-        [(ctrl, "Ctrl"), (alt, "Alt"), (shift, "Shift"), (meta, if cfg!(target_os = "macos") { "Cmd" } else { "Win" })]
-    {
-        if on {
-            parts.push(name.to_string());
-        }
-    }
-    parts.push(key);
-    Some(parts.join("+"))
-}
-
-#[cfg(test)]
-mod hotkey_tests {
-    use super::hotkey_name;
-
-    #[test]
-    fn names() {
-        assert_eq!(hotkey_name("p", true, true, false, false).as_deref(), Some("Ctrl+Alt+P"));
-        assert_eq!(hotkey_name("!", true, false, true, false).as_deref(), Some("Ctrl+Shift+1"));
-        assert_eq!(hotkey_name("\u{F70B}", false, false, false, false).as_deref(), Some("F8"));
-        assert_eq!(hotkey_name("p", false, false, true, false), None, "Shift alone is typing");
-        // every name the hotkey library can read
-        for t in ["a", "5", " ", "\u{F700}", "\u{F72C}", "/", "\u{F71B}"] {
-            let n = hotkey_name(t, true, false, false, false).unwrap();
-            assert!(n.parse::<global_hotkey::hotkey::HotKey>().is_ok(), "{n}");
-        }
-        assert!("Ctrl+Win+P".replace("Win", "Super").parse::<global_hotkey::hotkey::HotKey>().is_ok());
     }
 }

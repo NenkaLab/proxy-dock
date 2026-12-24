@@ -68,8 +68,8 @@ Descárgala de [Releases](https://github.com/NenkaLab/proxy-dock/releases):
 - **Linux** (x64): el `.AppImage` se ejecuta tal cual (antes `chmod +x`); el `.tar.gz` es la misma aplicación como carpeta.
 
 Los ajustes se guardan en `%APPDATA%\ProxyDock` (Windows), `~/Library/Application Support/ProxyDock` (macOS) o
-`~/.config/ProxyDock` (Linux); la versión 3 sigue usando los ajustes de la 2.x. La página **Cómo usar** de la aplicación
-explica el resto. ProxyDock 3 es una reescritura en Rust; la 2.x (la aplicación Python) está en la rama [`old`](https://github.com/NenkaLab/proxy-dock/tree/old).
+`~/.config/ProxyDock` (Linux); la versión 4 sigue usando los ajustes de la 2.x y la 3.x. La página **Cómo usar** de la aplicación
+explica el resto. ProxyDock está escrito en Rust desde la versión 3; la 2.x (la aplicación Python) está en la rama [`old`](https://github.com/NenkaLab/proxy-dock/tree/old).
 
 ## Compilar
 
@@ -109,7 +109,7 @@ Más en [CONTRIBUTING.md](../CONTRIBUTING.md); problemas de seguridad: [SECURITY
 
 ## Licencia
 
-[GPL-3.0](../LICENSE). Los componentes incluidos (sing-box GPL-3.0, Hysteria MIT, Slint GPL-3.0, crates de Rust, fuentes OFL-1.1, ...)
+[GPL-3.0](../LICENSE). Los componentes incluidos (sing-box GPL-3.0, Hysteria MIT, GPUI Apache-2.0, crates de Rust, fuentes OFL-1.1, ...)
 y sus licencias están en [`licenses/`](../licenses/).
 
 Copyright (C) 2026 NenkaLab

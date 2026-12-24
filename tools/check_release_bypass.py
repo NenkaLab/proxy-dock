@@ -1,6 +1,6 @@
 """Check that release builds carry no trace of the app lock's debug bypass.
 
-    python tools/check_release_bypass.py                    # native/target/release
+    python tools/check_release_bypass.py                    # native/target/release and native/ui/target/release
     python tools/check_release_bypass.py path/to/folder     # another folder with the binaries
 
 Debug builds can skip the app lock (PROXYDOCK_LOCK=off), open the settings with a password from the environment
@@ -14,13 +14,15 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAMES = [b"PROXYDOCK_LOCK", b"PROXYDOCK_DEV_UNLOCK", b"PROXYDOCK_MOCK_KEYS"]
 BINARIES = ["proxydock", "proxydock-ui", "proxydock-ctl"]
+BUILT = [os.path.join(ROOT, "native", *p, "target", "release") for p in ([], ["ui"])]
 
 
 def main():
-    folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "native", "target", "release")
+    folders = sys.argv[1:2] or BUILT
     ext = ".exe" if os.name == "nt" else ""
     found, checked = [], 0
-    for name in BINARIES:
+    # (an old window left in native/target is not the one released)
+    for folder, name in [(f, n) for f in folders for n in BINARIES if (f, n) != (BUILT[0], "proxydock-ui")]:
         path = os.path.join(folder, name + ext)
         if not os.path.exists(path):
             continue
@@ -29,7 +31,7 @@ def main():
             data = f.read()
         found += [f"{name}{ext}: {n.decode()}" for n in NAMES if n in data]
     if checked == 0:
-        print(f"no ProxyDock binaries in {folder}", file=sys.stderr)
+        print(f"no ProxyDock binaries in {', '.join(folders)}", file=sys.stderr)
         return 2
     if found:
         print("The debug bypass of the app lock is in a release build:", file=sys.stderr)

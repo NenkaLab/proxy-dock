@@ -95,7 +95,7 @@ fn manager_with(
     (Manager::with_folders(events, folders), Seen { states, logs, run_dir })
 }
 
-fn wait(cond: impl Fn() -> bool, secs: u64) -> bool {
+fn wait(mut cond: impl FnMut() -> bool, secs: u64) -> bool {
     let until = Instant::now() + Duration::from_secs(secs);
     while Instant::now() < until {
         if cond() {
@@ -479,4 +479,110 @@ fn app_switch_refuses_everything_and_lets_through_again() {
     assert_eq!(seen.states_of("k1"), [State::Starting, State::Running]);
     m.stop("k1").recv().unwrap();
     m.stop("k2").recv().unwrap();
+}
+
+/// an open connection through a SOCKS5 card to the echo server
+fn open_through(proxy: u16, dest: u16) -> TcpStream {
+    use std::io::{Read, Write};
+    let mut s = TcpStream::connect(("127.0.0.1", proxy)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    s.write_all(&[5, 1, 0]).unwrap();
+    s.read_exact(&mut [0u8; 2]).unwrap();
+    s.write_all(&[5, 1, 0, 1, 127, 0, 0, 1, (dest >> 8) as u8, dest as u8]).unwrap();
+    s.read_exact(&mut [0u8; 10]).unwrap();
+    assert!(echoes(&mut s));
+    s
+}
+
+fn echoes(s: &mut TcpStream) -> bool {
+    use std::io::{Read, Write};
+    let mut got = [0u8; 8];
+    s.write_all(b"hi").is_ok() && s.read_exact(&mut got).is_ok() && &got == b"echo: hi"
+}
+
+/// Turning a switch, or the member a group uses, changes the way of a running card without a restart: what goes
+/// elsewhere now is closed (to come back on the new way), everything else goes on.
+#[test]
+fn switches_and_picked_members_change_without_a_restart() {
+    let _turn = shared();
+    if exe().is_none() {
+        return;
+    }
+    let (m, seen) = manager();
+    let (kept, dest) = (echo_server(), echo_server());
+    let (port, g) = (free_port(), glob(json!({})));
+    let card = |on: bool, inner: bool, member: &str, extra: &str| {
+        let g = graph::validate(&json!({
+            "inbounds": [{"id": "sw1", "name": "s", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": port},
+                "target": "r"}],
+            "routers": [
+                {"id": "r", "name": "R", "rules": [
+                    {"id": "x", "name": "kept", "match": {"port": [kept.to_string()]}, "target": "o1"},
+                    {"id": "y", "name": extra, "match": {"domain_suffix": [extra]}, "target": "k"},
+                ], "default": "s"},
+                {"id": "s", "name": "S", "style": "if", "switch": true, "switch_on": on,
+                    "rules": [{"id": "z", "match": {}, "target": "s2"}], "default": "k"},
+                {"id": "s2", "name": "S2", "style": "if", "switch": true, "switch_on": inner,
+                    "rules": [{"id": "w", "match": {}, "target": "grp"}], "default": "o1"},
+            ],
+            "outbounds": [
+                {"id": "o1", "outbound": {"type": "direct"}},
+                {"id": "o2", "outbound": {"type": "direct", "ip_version": "ipv4"}},
+                {"id": "o3", "outbound": {"type": "block"}},
+                {"id": "k", "outbound": {"type": "block"}},
+                {"id": "grp", "members": ["o1", "o2"], "outbound": {"type": "group", "group_mode": "select",
+                    "group_selected": member}},
+            ],
+        }));
+        let c = Value::Object(graph::compile(&g).remove(0));
+        assert_eq!(c["live"]["switches"], json!([{"tag": "sw0", "on": on}, {"tag": "sw1", "on": inner}]), "{c}");
+        c
+    };
+    assert!(m.start(&card(true, true, "o1", "a.test"), &g).recv().unwrap(), "{:?}", seen.logs.lock().unwrap());
+    let runs = [State::Starting, State::Running];
+    let exit_of = |target: u16| {
+        let end = format!(":{target}");
+        let c = m.connections("sw1").into_iter().find(|c| c["target"].as_str().unwrap().ends_with(&end));
+        c.map(|c| (c["exit"].as_str().unwrap().to_string(), c["ruled"] == json!(true), c["rule"].clone()))
+    };
+    let mut long = open_through(port, kept);
+    let mut via = open_through(port, dest);
+    assert!(wait(|| exit_of(dest) == Some(("grp".into(), false, json!("final"))), 5), "{:?}", exit_of(dest));
+    assert_eq!(exit_of(kept), Some(("o1".into(), true, json!("kept"))));
+
+    // the other member: the group's connections move
+    m.apply(&card(true, true, "o2", "a.test"), &g).recv().unwrap();
+    assert!(through_socks(port, dest).is_ok());
+    assert!(!echoes(&mut via));
+    assert!(echoes(&mut long));
+
+    // off: a kill switch. Its open connection ends, new ones are refused, the ruled one never noticed
+    let mut via = open_through(port, dest);
+    m.apply(&card(false, true, "o2", "a.test"), &g).recv().unwrap();
+    assert!(wait(|| through_socks(port, dest).is_err(), 5));
+    assert!(wait(|| !echoes(&mut via), 5));
+    assert!(echoes(&mut long));
+    assert!(
+        wait(|| m.way_totals("sw1").get(&("k".into(), false)).is_some_and(|t| t[2] > 0.0), 5),
+        "{:?}",
+        m.way_totals("sw1")
+    );
+
+    // on again, with the switch behind it on its other side: that exit, as the card's default way
+    m.apply(&card(true, false, "o2", "a.test"), &g).recv().unwrap();
+    assert!(wait(|| through_socks(port, dest).is_ok(), 5));
+    // (two switches at once: past the moment they are read, which closes what took the way in between)
+    std::thread::sleep(Duration::from_secs(1));
+    let mut via = open_through(port, dest);
+    assert!(wait(|| exit_of(dest).is_some_and(|e| (e.0.as_str(), e.1) == ("o1", false)), 5), "{:?}", exit_of(dest));
+    assert!(echoes(&mut long) && echoes(&mut via));
+    assert_eq!(seen.states_of("sw1"), runs, "no restart");
+
+    // a changed rule is another config: that one restarts
+    m.apply(&card(true, false, "o2", "b.test"), &g).recv().unwrap();
+    assert_eq!(seen.states_of("sw1").len(), 4);
+    assert!(through_socks(port, dest).is_ok());
+    m.stop("sw1").recv().unwrap();
+    let left: Vec<_> = std::fs::read_dir(&seen.run_dir).unwrap().flatten().map(|f| f.file_name()).collect();
+    assert!(!left.iter().any(|f| f.to_string_lossy().starts_with("sw1-")), "{left:?}");
 }

@@ -1,0 +1,255 @@
+{
+ "pc": {
+  "pos": [
+   -330,
+   20
+  ],
+  "inbound": "browser"
+ },
+ "inbounds": [
+  {
+   "id": "browser",
+   "name": "Browser",
+   "inbound": {
+    "type": "mixed",
+    "host": "127.0.0.1",
+    "port": 7890
+   },
+   "target": "split",
+   "color": "#4f8ef7",
+   "pos": [
+    0,
+    0
+   ]
+  },
+  {
+   "id": "apps",
+   "name": "Apps",
+   "inbound": {
+    "type": "socks5",
+    "host": "127.0.0.1",
+    "port": 1080
+   },
+   "target": "kill",
+   "color": "#e8912d",
+   "pos": [
+    0,
+    250
+   ]
+  },
+  {
+   "id": "Phone",
+   "name": "Phone",
+   "inbound": {
+    "type": "http",
+    "host": "0.0.0.0",
+    "port": 8080
+   },
+   "target": "home",
+   "color": "#a368e0",
+   "pos": [
+    0,
+    500
+   ]
+  }
+ ],
+ "routers": [
+  {
+   "id": "split",
+   "name": "Split",
+   "rules": [
+    {
+     "id": "s1",
+     "name": "Office",
+     "match": {
+      "domain_suffix": [
+       "office.example"
+      ]
+     },
+     "target": "office"
+    },
+    {
+     "id": "s2",
+     "name": "Ads",
+     "match": {
+      "geosite": [
+       "category-ads-all"
+      ]
+     },
+     "target": "block"
+    },
+    {
+     "id": "s3",
+     "name": "Home country",
+     "match": {
+      "geoip": [
+       "kr"
+      ]
+     },
+     "target": "direct"
+    }
+   ],
+   "default": "fastest",
+   "pos": [
+    340,
+    -60
+   ]
+  },
+  {
+   "id": "kill",
+   "name": "Kill switch",
+   "style": "if",
+   "switch": true,
+   "switch_on": true,
+   "rules": [
+    {
+     "id": "k1",
+     "match": {},
+     "target": "fastest"
+    }
+   ],
+   "default": "block",
+   "pos": [
+    340,
+    250
+   ]
+  },
+  {
+   "id": "home",
+   "name": "Korean site?",
+   "style": "if",
+   "rules": [
+    {
+     "id": "h1",
+     "match": {
+      "geoip": [
+       "kr"
+      ]
+     },
+     "target": "direct"
+    }
+   ],
+   "default": "office",
+   "pos": [
+    340,
+    500
+   ]
+  }
+ ],
+ "outbounds": [
+  {
+   "id": "fastest",
+   "name": "Fastest VPN",
+   "outbound": {
+    "type": "group",
+    "group_mode": "auto"
+   },
+   "members": [
+    "tokyo",
+    "seoul",
+    "frankfurt"
+   ],
+   "color": "#2ecc71",
+   "pos": [
+    730,
+    -80
+   ]
+  },
+  {
+   "id": "tokyo",
+   "name": "Tokyo",
+   "outbound": {
+    "type": "vless",
+    "host": "jp.example.net",
+    "port": 443
+   },
+   "pos": [
+    1100,
+    -160
+   ]
+  },
+  {
+   "id": "seoul",
+   "name": "Seoul",
+   "outbound": {
+    "type": "hysteria2",
+    "host": "kr.example.net",
+    "port": 443
+   },
+   "pos": [
+    1170,
+    30
+   ]
+  },
+  {
+   "id": "frankfurt",
+   "name": "Frankfurt",
+   "outbound": {
+    "type": "shadowsocks",
+    "host": "de.example.net",
+    "port": 8388,
+    "ss_password": "sample"
+   },
+   "pos": [
+    1170,
+    220
+   ]
+  },
+  {
+   "id": "block",
+   "name": "Block",
+   "outbound": {
+    "type": "block"
+   },
+   "pos": [
+    730,
+    200
+   ]
+  },
+  {
+   "id": "direct",
+   "name": "Direct",
+   "outbound": {
+    "type": "direct"
+   },
+   "pos": [
+    730,
+    390
+   ]
+  },
+  {
+   "id": "office",
+   "name": "Office proxy",
+   "outbound": {
+    "type": "http",
+    "host": "proxy.office.example",
+    "port": 3128
+   },
+   "pos": [
+    730,
+    580
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "id": "gvpn",
+   "name": "VPN",
+   "color": "#4caf50",
+   "members": [
+    "tokyo",
+    "seoul",
+    "frankfurt"
+   ],
+   "collapsed": false
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "x": 1100,
+   "y": 480,
+   "text": "Phone: Korean sites go straight out, the rest through the office."
+  }
+ ]
+}

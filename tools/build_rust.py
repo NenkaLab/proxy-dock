@@ -17,7 +17,7 @@ with tools/fetch_singbox.py first) and licenses/, then into dist/release-rust, e
 The same names as the Python app's packages. Without --version the version in native/Cargo.toml
 ([workspace.package]) is used.
 
-Afterwards, on a developer's computer (not in CI), native/target is cleaned with tools/clean_target.py when it is
+Afterwards, on a developer's computer (not in CI), native/target and native/ui/target are cleaned with tools/clean_target.py when
 bigger than --clean-over GB (30; 0 = never): old builds of the workspace's own crates and the incremental caches
 pile up to 100 GB and more.
 """
@@ -124,7 +124,10 @@ def run(cmd, **kw):
 def cargo(version):
     say("1/4", f"cargo build --release (version {version})")
     env = dict(os.environ, PROXYDOCK_VERSION=version)
-    run(["cargo", "build", "--release", "-p", "proxydock"], cwd=NATIVE, env=env)
+    bins = [a for b in ("proxydock", "proxydock-ctl", "proxydock-update") for a in ("--bin", b)]
+    run(["cargo", "build", "--release", "-p", "proxydock"] + bins, cwd=NATIVE, env=env)
+    # (the window is a workspace of its own, with its own release profile)
+    run(["cargo", "build", "--release", "--bin", "proxydock-ui"], cwd=os.path.join(NATIVE, "ui"), env=env)
 
 
 def icon_pngs(folder, sizes):
@@ -155,7 +158,8 @@ def fill(app_dir, licenses_dir):
     # (Windows file names ignore case: ProxyDock.exe is the program the app starts its window next to)
     shutil.copy2(os.path.join(target, "proxydock" + EXE),
                  os.path.join(app_dir, "ProxyDock.exe" if SYSTEM == "windows" else "proxydock"))
-    shutil.copy2(os.path.join(target, "proxydock-ui" + EXE), os.path.join(app_dir, "proxydock-ui" + EXE))
+    window = os.path.join(NATIVE, "ui", "target", "release", "proxydock-ui" + EXE)
+    shutil.copy2(window, os.path.join(app_dir, "proxydock-ui" + EXE))
     shutil.copy2(os.path.join(target, "proxydock-ctl" + EXE), os.path.join(app_dir, "proxydock-ctl" + EXE))
     if SYSTEM == "windows":
         # (the in-place update: puts the changed files in place and restarts the app with the cards running)
@@ -341,13 +345,14 @@ def main():
 
 
 def clean_after(limit):
-    """tools/clean_target.py when native/target got big (not in CI: its folder is thrown away)"""
+    """tools/clean_target.py when a target folder got big (not in CI: its folder is thrown away)"""
     if limit <= 0 or os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
         return
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import clean_target
     # (a folder still in use is only reported: the release is already made)
-    clean_target.clean(if_over=limit)
+    for target in clean_target.TARGETS:
+        clean_target.clean(target, if_over=limit)
 
 
 if __name__ == "__main__":

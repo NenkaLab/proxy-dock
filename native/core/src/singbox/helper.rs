@@ -195,8 +195,14 @@ pub fn runas(program: &Path, args: &[String]) -> Result<(), String> {
 /// `runas`, waiting for the program to end: its exit code
 #[cfg(windows)]
 pub fn runas_wait(program: &Path, args: &[String]) -> Result<u32, String> {
-    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError};
-    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
+    runas_wait_or(program, args, || false)
+}
+
+/// `runas_wait`, but not waiting any longer (0) once `done` says so: the program goes on.
+#[cfg(windows)]
+pub fn runas_wait_or(program: &Path, args: &[String], done: impl Fn() -> bool) -> Result<u32, String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
     use windows_sys::Win32::UI::Shell::{
         SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
     };
@@ -223,8 +229,19 @@ pub fn runas_wait(program: &Path, args: &[String]) -> Result<u32, String> {
     }
     let mut code = 1u32;
     unsafe {
-        WaitForSingleObject(info.hProcess, INFINITE);
-        GetExitCodeProcess(info.hProcess, &mut code);
+        let ended = loop {
+            if WaitForSingleObject(info.hProcess, 50) != WAIT_TIMEOUT {
+                break true;
+            }
+            if done() {
+                break false;
+            }
+        };
+        if ended {
+            GetExitCodeProcess(info.hProcess, &mut code);
+        } else {
+            code = 0;
+        }
         CloseHandle(info.hProcess);
     }
     Ok(code)

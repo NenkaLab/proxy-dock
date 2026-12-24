@@ -79,3 +79,21 @@ fn pressed(e: GlobalHotKeyEvent) {
         core.tray(serde_json::json!({"cmd": "hotkey", "action": what}));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::HotKey;
+
+    #[test]
+    fn the_library_reads_every_name_settings_gives_a_key() {
+        // (../ui/src/work/hotkeys.rs `key_name`)
+        let named = "Space Tab Enter Minus Equal Comma Period Slash Semicolon Quote BracketLeft BracketRight Backslash \
+                     Backquote Up Down Left Right Insert Delete Home End PageUp PageDown";
+        let keys = named.split_whitespace().map(String::from);
+        let keys = keys.chain(('A'..='Z').chain('0'..='9').map(String::from)).chain((1..=24).map(|n| format!("F{n}")));
+        for key in keys {
+            let n = format!("Ctrl+Alt+Shift+Super+{key}");
+            assert!(n.parse::<HotKey>().is_ok(), "{n}");
+        }
+    }
+}

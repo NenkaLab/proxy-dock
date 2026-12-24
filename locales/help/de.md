@@ -15,7 +15,7 @@ ProxyDock ist eine Desktop-App, die mehrere Proxys und Tunnel nebeneinander lauf
 
 - Füge auf der **Leinwand** einen Eingang (z. B. SOCKS5) und einen Ausgang (z. B. Shadowsocks) hinzu.
 - Ziehe vom Ausgangs-Pin des Eingangs zum Eingangs-Pin des Ausgangs. Doppelklick auf einen Block öffnet den Editor.
-- Starte die Karte mit dem Häkchen **Ausführen** am Eingang oder per Klick im Tray-Menü. Die Karte zeigt Startet / Läuft / Fehler (mit Grund).
+- Starte die Karte per Rechtsklick auf ihren Eingangs-Block → **Starten**, mit ihrem Schalter auf der Startseite oder per Klick im Tray-Menü. Die Karte zeigt Startet / Läuft / Fehler (mit Grund).
 - **Verbindung prüfen** im Editor testet die aktuellen, nicht gespeicherten Einstellungen: Es verbindet sich mit einer HTTPS-Seite und prüft, ob sich der Eingangs-Port öffnen lässt.
 - Hast du einen Server-Link, füge ihn im Editor ein oder lege einen Block direkt aus der Zwischenablage an (siehe Teilen-Links im Tab **Blocktypen**).
 
@@ -29,7 +29,7 @@ ProxyDock ist eine Desktop-App, die mehrere Proxys und Tunnel nebeneinander lauf
 
 ## Für den ganzen PC verwenden
 
-Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er läuft, ist er der Windows-Systemproxy. Die ursprüngliche Einstellung wird gesichert und beim Ausschalten, Beenden oder nach einem Absturz wiederhergestellt. Wird ProxyDock zwangsweise beendet oder stürzt es ab, stellt ein kleiner Wächter sie sofort wieder her, ohne auf den nächsten Start zu warten; eine Proxy-Einstellung, die du inzwischen geändert hast, bleibt, wie sie ist. Du kannst auch in der PC-Leiste der Listenseite **Vorheriges wiederherstellen** drücken. macOS (networksetup) und Linux (GNOME, KDE) funktionieren ebenfalls.
+Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er läuft, ist er der Windows-Systemproxy. Die ursprüngliche Einstellung wird gesichert und beim Ausschalten, Beenden oder nach einem Absturz wiederhergestellt. Wird ProxyDock zwangsweise beendet oder stürzt es ab, stellt ein kleiner Wächter sie sofort wieder her, ohne auf den nächsten Start zu warten; eine Proxy-Einstellung, die du inzwischen geändert hast, bleibt, wie sie ist. Du kannst auch im Rechtsklick-Menü des PC-Blocks auf der Leinwand **Vorherige wiederherstellen** drücken. macOS (networksetup) und Linux (GNOME, KDE) funktionieren ebenfalls.
 
 ## Auf Handys und anderen PCs verwenden
 
@@ -40,12 +40,12 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 ## Startseite und App-Hauptschalter
 
 - Die Startseite hat einen großen **App-Hauptschalter (Kill-Switch)**. Aus: Jede laufende Karte lässt den Port offen, lehnt aber alle Verbindungen ab und trennt offene. Wieder an: Der Verkehr fließt sofort ohne Neustart. Jede Karte behält ihren eigenen Ein/Aus-Zustand, und die Einstellung bleibt nach einem Neustart erhalten.
-- Du siehst laufende und fehlerhafte Karten, die aktuelle Download- und Upload-Geschwindigkeit mit Summen und den Zustand der Direktleitung-VMs.
+- Darunter siehst du Download und Upload live mit Summen und einem 60-Sekunden-Diagramm, jeden Proxy mit eigenem Schalter (und warum einer fehlschlug), die IF-Schalter, den Zustand der Direktleitung-VMs, deine Profile und die aktiven Routinen.
 - Derselbe Schalter ist im Tray-Menü und im Tray-Statusfenster.
 
 ## Tray und Schließen
 
-- X blendet nur das Fenster aus, die Proxys laufen im Tray weiter. Beenden geht über das Tray-Menü (was X tut, lässt sich in den Einstellungen ändern).
+- X blendet nur das Fenster aus, die Proxys laufen im Tray weiter. Beenden geht über das Tray-Menü. Soll X beenden, schalte **Mit X-Schaltfläche beenden** ein (Einstellungen > Anzeige).
 - **Linksklick** auf das Tray-Symbol öffnet das Statusfenster: App-Hauptschalter, laufende Proxys, aktuelle Geschwindigkeit, Verbindungszahlen und ein 60-Sekunden-Diagramm. Im Tab Schalter bedienst du IF-Schalter, im Tab Gruppen änderst du das Mitglied einer selbst gewählten Gruppe.
 - Das **Rechtsklick**-Menü enthält Fenster öffnen, Protokoll, die Kartenliste (Klick = starten/stoppen), Alle stoppen, IF-Schalter, Gruppenmitglieder, PC-Proxy ausschalten, Neustart und Beenden.
 - Wird die App ein zweites Mal gestartet, erscheint das bereits offene Fenster. Mit `--hidden` startet sie nur im Tray.
@@ -54,13 +54,13 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 
 ## Verbinden und bearbeiten
 
-- Füge über das obere Menü Blöcke jeder Art hinzu. Ziehe den Ausgangs-Pin eines Blocks auf den Eingangs-Pin eines anderen, um sie zu verbinden.
-- Doppelklick bearbeitet einen Block, das Mausrad zoomt, Umschalt+Mausrad oder eine horizontale Geste verschiebt die Ansicht.
+- Füge Blöcke mit der Schaltfläche **+** in der Werkzeugleiste oder per Rechtsklick auf eine leere Stelle hinzu. Ziehe den Ausgangs-Pin eines Blocks auf den Eingangs-Pin eines anderen, um sie zu verbinden.
+- Doppelklick bearbeitet einen Block, das Mausrad zoomt, Ziehen mit der mittleren Maustaste verschiebt die Ansicht. Ziehen über eine leere Stelle wählt mehrere Blöcke aus.
 - Rechtsklick-Menü eines Blocks: Bearbeiten, Umbenennen, Duplizieren, Löschen, Adresse/Link für Clients kopieren, Als PC-Proxy verwenden, Gruppenmitglied wählen, IF-Schalter, Blockfarbe u. a.
 - **Bausteine**: Blöcke auswählen, dann Weitere Optionen → **Als Baustein speichern**. Das Menü der leeren Fläche → Bausteine fügt eine Kopie an der Klickstelle ein, beliebig oft (neue Namen und Ports, die Verbindungen untereinander bleiben). Passwörter und Schlüssel werden nicht gespeichert: neu eingeben. Gespeichert in snippets.json neben den Einstellungen.
-- **Regeln testen** (Menü der leeren Fläche oder Weitere Optionen): Karte wählen, Seite oder Adresse eingeben (auch Port, Programm, Client-Adresse). Es nennt die Regel, die es nimmt, oder den Standardweg, und hebt diesen Weg auf der Fläche hervor. Regeln mit GeoIP / GeoSite werden genannt, aber nicht geprüft; für IP-Regeln wird kein Seitenname aufgelöst.
+- **Prüfmodus** (Werkzeugleiste, Menü der leeren Fläche oder Rechtsklick auf einen Block): Die Fläche wird nur betrachtet, und unten steht statt der Werkzeugleiste ein Dock, bis du sein X oder Esc drückst. **Verbindung prüfen**: erst den Startblock (A), dann den Zielblock (B) anklicken. Es sagt, ob A zu B führt, über welche Blöcke, oder warum derzeit nichts durchgeht (ein Schalter, eine Regel ohne Bedingung), und hebt den Weg hervor. **Regeln testen**: Karte, Router oder IF wählen und Seite oder Adresse eingeben (auch Port, Programm, Client-Adresse). Es nennt die Regel, die es nimmt, oder den Standardweg. Namen werden mit dem DNS der Karte aufgelöst, GeoIP / GeoSite und Regellisten mit denselben Dateien geprüft wie bei der Karte (fehlende werden heruntergeladen).
 - **Zeitpläne**: Eine Karte (Starten / Stoppen um), ein IF-Schalter (Ein- / Ausschalten um) und eine von Hand gewählte Gruppe (Mitglieder nach Uhrzeit, z. B. `08:00 Work, 18:00 Home`) haben im Editor einen Abschnitt Zeitplan: jeden Tag, werktags oder am Wochenende, nach der Uhr dieses PCs, solange ProxyDock läuft.
-- Ein Block zeigt eine Infozeile, Portnamen, Chips (Ausführen / Mit der App starten / Automatisch neu starten) und ein Latenz-Abzeichen.
+- Ein Block zeigt seinen Zustand, eine Infozeile, Portnamen und ein Latenz-Abzeichen. **Starten**, **Mit der App starten** und **Automatisch neu starten** stehen in seinem Rechtsklick-Menü.
 
 ## Mit Linien arbeiten
 
@@ -68,14 +68,14 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 - Das Ende, das näher an der gegriffenen Stelle liegt, bewegt sich. Greifst du nah am Ausgangsende, lässt sie sich an einen anderen Ausgang legen.
 - Auf einer leeren Stelle losgelassen, wird die Linie getrennt. Ein einfacher Klick wählt sie aus.
 - Linien werden mit dem Verkehr pro Sekunde dicker, und Punkte fließen entlang von Linien mit Verkehr. Eine Linie zu Block zeigt für jede blockierte Verbindung einen Impuls.
-- Rechtsklick auf eine Verbindungszeile im Protokoll → **Pfad auf der Leinwand zeigen** hebt den Weg dieser Verbindung hervor.
+- Rechtsklick auf eine Verbindungszeile im Protokoll → **Weg auf der Arbeitsfläche zeigen** hebt den Weg dieser Verbindung hervor.
 
 ## Blöcke gruppieren
 
-- Wähle mehrere Blöcke und gruppiere sie, um ihnen Namen und Farbe zu geben. Eingeklappt wird die Gruppe zu einem Stellvertreter-Block (Ausklapp-Knopf oder Doppelklick).
+- Wähle mehrere Blöcke und gruppiere sie, um ihnen Namen und Farbe zu geben. Eingeklappt wird die Gruppe zu einem Stellvertreter-Block (Ausklapp-Knopf oder Doppelklick). Der Einklapp-Knopf in der Kopfzeile klappt sie wieder ein.
 - Füge Ports mit **Eingangsport hinzufügen / Ausgangsport hinzufügen** in der Gruppenkopfzeile hinzu. Beim Gruppieren entsteht für jede Linie, die die Grenze kreuzt, ein Port. Ein Port ist eine Durchleitung mit einer Spur und kostet zur Laufzeit nichts.
 - Rechtsklick auf den Gruppenkasten oder eine eingeklappte Gruppe: Umbenennen, Farbe, Ein-/Ausklappen, Einstellungen (Portreihenfolge, Löschen) und Gruppierung auflösen. Beim Auflösen bleiben Linien, die durch Ports liefen, verbunden.
-- Überlappende Blöcke: Der gewählte kommt nach oben. Wählst du einen Block in einer Gruppe, kommt die ganze Gruppe nach oben.
+- Überlappende Blöcke: Der gewählte kommt nach oben. Wählst du einen Block in einer Gruppe, kommt die ganze Gruppe nach oben. Blöcke, die der Rahmen einer Gruppe verdeckt, scheinen unscharf und abgedunkelt durch; ein Klick holt sie nach vorn.
 
 ## Farben und Infos
 
@@ -89,10 +89,11 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 |---|---|
 | Strg+Z / Strg+Y (Strg+Umschalt+Z) | Rückgängig / Wiederholen |
 | F2 · Strg+D · Entf | Umbenennen · Duplizieren · Löschen |
-| ← → | Der Block davor / danach entlang der Verbindungen |
-| ↑ ↓ | Der Block darüber / darunter (oder ein anderer Zweig nach ← →) |
+| ← → ↑ ↓ | Die gewählten Blöcke verschieben |
+| Strg+← → ↑ ↓ | Der Block davor / danach entlang der Verbindungen oder darüber / darunter |
+| Enter · Umschalt+F10 · Strg+G | Bearbeiten · Menü öffnen · gruppieren |
 | Strg+0 | Ansicht einpassen |
-| Umschalt+Mausrad | Seitlich verschieben |
+| Ziehen mit der mittleren Maustaste | Ansicht verschieben |
 | Linie greifen und ziehen | Nur diese Linie an einen anderen Pin legen (auf leerer Stelle trennen) |
 
 # Blocktypen
@@ -189,7 +190,7 @@ Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Ne
 ## IF
 
 - Eine Bedingung teilt den Verkehr in **then / else**.
-- Im Modus **manueller Schalter** gibt es keine Bedingung: Eingeschaltet geht alles nach then, ausgeschaltet nach else. Das ergibt einen praktischen Kill-Switch. Du schaltest ihn am Block, an der Listenkarte oder im Tray-Menü und Statusfenster.
+- Im Modus **manueller Schalter** gibt es keine Bedingung: Eingeschaltet geht alles nach then, ausgeschaltet nach else. Das ergibt einen praktischen Kill-Switch. Du schaltest ihn am Block, auf der Startseite oder im Tray-Menü und Statusfenster.
 
 ## Gruppe
 
@@ -223,10 +224,10 @@ Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Ne
 
 ## Protokoll
 
-- Farben nach Stufe, Filter nach Karte und Stufe, Suche (Strg+F), Kopieren und Leeren.
+- Farben nach Stufe, Filter nach Karte und Stufe, Suche (Strg+F), Kopieren und Leeren. Lange Zeilen lassen sich seitlich scrollen (Leiste unten, ←→); **Lange Zeilen umbrechen** bricht sie stattdessen neben Zeit und Stufe um, und die Wahl bleibt erhalten.
 - Zeilen auswählen: Klick, Umschalt- oder Strg+Klick, Ziehen, Umschalt+↑↓, Pos1 / Ende, Strg+A. Strg+C oder Rechtsklick [Kopieren] kopiert nur die gewählten Zeilen, bei keiner Auswahl alle sichtbaren. Esc hebt die Auswahl auf.
 - Verbindungsanfang und -ende werden protokolliert (am Ende Bytes und Zeit), und eine blockierte Verbindung nennt den Grund: außerhalb der Erlaubnisliste, privates Netz, gesperrte IP, eigener Port, Routerregel, ProxyDock aus.
-- Rechtsklick auf eine Verbindungszeile → **Pfad auf der Leinwand zeigen**, um ihren Weg auf der Leinwand zu sehen.
+- Rechtsklick auf eine Verbindungszeile → **Weg auf der Arbeitsfläche zeigen**, um ihren Weg auf der Leinwand zu sehen.
 
 ## Protokolldateien und Ereignisprotokoll
 
@@ -250,7 +251,7 @@ Die Reiter oben wählen den **Verbindungstest** oder den **Geschwindigkeitstest*
 - Der **Geschwindigkeitstest** misst Ping, Latenz, Download und Upload über eine laufende Karte oder einen Ausgang.
   - Wähle einen Server (automatisch = der nächste, oder einer nach Region und Land) oder füge mit **Server hinzufügen** einen eigenen hinzu (`{bytes}` in der Download-Adresse wird zur Größe).
   - Wähle die Menge je Richtung (1 KB bis 1 GB, standardmäßig 20 MB) und die gleichzeitigen Verbindungen. Eine kleine Menge zeigt eher die Latenz als die Geschwindigkeit; über 100 MB sendet jede Verbindung sie in Teilen von etwa 100 MB.
-  - Download und Upload haben je ein eigenes Diagramm über die ganze Breite: neue Punkte schieben die alten nach links zusammen. Mit der Maus über einem Diagramm siehst du Zeit, Geschwindigkeit, übertragene Menge und Ping unter Last an dieser Stelle.
+  - Download und Upload haben je ein eigenes Diagramm über die ganze Breite: neue Punkte schieben die alten nach links zusammen. An der Seite stehen die Geschwindigkeiten, darunter die Sekunden; darunter folgen über denselben Sekunden Ping und Jitter während der Übertragung. Mit der Maus über einem Diagramm siehst du Zeit, Geschwindigkeit, Ping, Jitter und übertragene Menge an dieser Stelle.
   - Während Download und Upload laufen die Pings weiter, so zeigt **Ping unter Last**, wie stark die Verzögerung bei voller Leitung wächst (Bufferbloat).
 
 ## Latenz
@@ -263,17 +264,17 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 - **Verbrauch über die Zeit** (Statistik): neben der Live-Minute zeigt der Graph die letzte Stunde, den letzten Tag oder 30 Tage sowie die Summen für heute und diesen Monat; sie bleiben über Neustarts erhalten (`usage.json`). Eine Karte kann ein **Monatslimit** (GB, im Editor) haben: beim Erreichen wird benachrichtigt oder benachrichtigt und die Karte gestoppt.
 
-- Seite **Verbindungen** (Alt+5): die offenen Verbindungen aller laufenden Karten, jede Sekunde neu: Ziel, Rate, Karte, Client, Programm, Ausgang und passende Regel, Menge und Dauer. Nach beliebigen Wörtern filtern, eine Verbindung oder alle angezeigten trennen.
+- Seite **Verbindungen** (Alt+3): die offenen Verbindungen aller laufenden Karten, jede Sekunde neu: Ziel, Rate, Karte, Client, Programm, Ausgang und passende Regel, Menge und Dauer. Nach beliebigen Wörtern filtern, eine Verbindung oder alle angezeigten trennen.
 
 - **Regellisten** (Router-Bedingung „Regelliste (URL oder Datei)“): eine Webadresse oder Datei mit einem sing-box-Regelsatz (.srs oder .json), einem Clash-rule-provider, einer AdGuard-/Adblock-Liste oder einer hosts-Datei. ProxyDock wandelt sie in einen Regelsatz um; eine Webliste wird täglich erneuert (offline gilt die letzte Kopie), eine Datei bei jedem Start neu gelesen.
 
 - **Canvas-Notizen, Suche und Minikarte** (Rechtsklick auf die leere Fläche): „Notiz hinzufügen“ legt freien Text aufs Brett (an der oberen Leiste verschieben); Strg+F findet Blöcke nach Name oder Text, Enter springt zum nächsten Treffer; „Minikarte“ zeigt das ganze Brett in der Ecke, ein Klick springt dorthin.
 
-- **Ersteinrichtung**: bei leerer Fläche bietet ProxyDock einen Einstieg an: einen lokalen SOCKS5-Proxy, einen Server aus einem kopierten Freigabelink, ein Abonnement oder selbst umsehen.
+- **Neuer Proxy, Schritt für Schritt**: öffnet sich über die Einführung bei leerer Fläche, bei den Proxys auf der Startseite und über **Neuer Proxy, Schritt für Schritt...** im Menü der Fläche. Wähle, wer ihn nutzt, wohin er geht, dazu Name und Port; ProxyDock legt ihn an, startet ihn und prüft die Verbindung. In der Einführung kannst du dich auch selbst umsehen.
 
 - **Profile** (Rechtsklick auf die leere Fläche → Profile): ganze Bretter unter Namen wie Zuhause und Arbeit ablegen und in einem Schritt wechseln; das verlassene Brett wird zuerst in sein Profil gespeichert, die Autostart-Karten des neuen starten. Auch `proxydock-ctl profile <Name>` wechselt.
 
-- **Routinen** (eigene Seite, Alt+8): was geschieht, wenn Netzwerk, Uhrzeit oder eine andere Routine es sagen, und was geschieht, wenn das endet. Jede Routine ist eine Karte mit einem Namen. **Wenn**: alle Bedingungen gelten oder eine davon: ein Kabelnetzwerk ist verbunden, ein WLAN ist es (beliebig oder eines mit Namen), der Name eines Netzwerks, die Adresse dieses PCs liegt in einem Bereich (etwa `10.20.0.0/16`), das Gateway ist eine Adresse, kein Netzwerk, eine Uhrzeit (`22:00`–`06:00` geht über Mitternacht), Wochentage oder eine andere Routine ist aktiv; jede Bedingung lässt sich umkehren (**Nicht**), und Bedingungen lassen sich in eigene Gruppen fassen, zwei Stufen tief („Kabel und das Gateway des Büros, oder das WLAN des Büros“). Eine Routine kann stattdessen **Jedes andere Netzwerk** sein: aktiv, solange keine andere es ist. **Dann**: ein Profil laden, einen Schalter ein- oder ausschalten, ProxyDock ein- oder ausschalten, eine Karte starten oder stoppen, das Mitglied einer handverlesenen Gruppe wählen, eine Benachrichtigung zeigen oder die Aktionen einer anderen Routine ausführen. **Sonst** (wahlweise): was geschieht, wenn die Routine nicht mehr aktiv ist. **Dieses Netzwerk** trägt das aktuelle Netzwerk ein; die Pfeile legen die Reihenfolge fest (das erste Profil gewinnt); eine Routine lässt sich ausschalten, ohne sie zu löschen, und endet dann ohne ihr Sonst. Eine aktive Routine hat einen farbigen Rand; was an einer falsch ist, steht oben. ProxyDock prüft jede Verbindung (Kabel, WLAN; TUN und virtuelle Adapter ausgenommen) alle 20 Sekunden und die Uhrzeit jede Minute, unter Windows, macOS und Linux gleich.
+- **Routinen** (eigene Seite, Alt+5): was geschieht, wenn Netzwerk, Uhrzeit oder eine andere Routine es sagen, und was geschieht, wenn das endet. Jede Routine ist eine Karte mit einem Namen. **Wenn**: alle Bedingungen gelten oder eine davon: ein Kabelnetzwerk ist verbunden, ein WLAN ist es (beliebig oder eines mit Namen), der Name eines Netzwerks, die Adresse dieses PCs liegt in einem Bereich (etwa `10.20.0.0/16`), das Gateway ist eine Adresse, kein Netzwerk, eine Uhrzeit (`22:00`–`06:00` geht über Mitternacht), Wochentage oder eine andere Routine ist aktiv; jede Bedingung lässt sich umkehren (**Nicht**), und Bedingungen lassen sich in eigene Gruppen fassen, zwei Stufen tief („Kabel und das Gateway des Büros, oder das WLAN des Büros“). Eine Routine kann stattdessen **Jedes andere Netzwerk** sein: aktiv, solange keine andere es ist. **Dann**: ein Profil laden, einen Schalter ein- oder ausschalten, ProxyDock ein- oder ausschalten, eine Karte starten oder stoppen, das Mitglied einer handverlesenen Gruppe wählen, eine Benachrichtigung zeigen oder die Aktionen einer anderen Routine ausführen. **Sonst** (wahlweise): was geschieht, wenn die Routine nicht mehr aktiv ist. **Dieses Netzwerk** trägt das aktuelle Netzwerk ein; die Pfeile legen die Reihenfolge fest (das erste Profil gewinnt); eine Routine lässt sich ausschalten, ohne sie zu löschen, und endet dann ohne ihr Sonst. Eine aktive Routine hat einen farbigen Rand; was an einer falsch ist, steht oben. ProxyDock prüft jede Verbindung (Kabel, WLAN; TUN und virtuelle Adapter ausgenommen) alle 20 Sekunden und die Uhrzeit jede Minute, unter Windows, macOS und Linux gleich.
 
 - **Ganze Konfiguration importieren** (Canvas-Menü → Clash- / sing-box-Konfiguration importieren... oder `proxydock-ctl import <Datei>`): Eine Clash-/mihomo-YAML oder sing-box-JSON wird zu Blöcken: Server, Proxy-Gruppen als Gruppen, Regeln als ein Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) und eine gestoppte Mixed-Karte auf ihrem Port. Was keinen Block hat (AND/OR-Regeln, Provider), steht im Protokoll.
 
@@ -290,15 +291,15 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 ## Die Einstellungsseite
 
-Die Einstellungen sind eine Liste von Kategorien: Allgemein / System und Start / Proxy / Fernzugriff / Proxy-Engine / Logs und Sicherung / Updates / Direktleitung. Darunter folgen Anleitung (diese Hilfe), Info und Lizenzen. Eine Funktion, die als Ganzes ein- und ausgeschaltet wird (Ausgänge überwachen, Web-Dashboard, Anmeldung, Abonnement, automatische Sicherungen), ist eine Karte mit ihrem Schalter oben; ihre Einstellungen erscheinen darunter nur, solange sie an ist. Selten geänderte Einstellungen sind unter **Erweitert** eingeklappt; das öffnet sich von selbst, wenn eine davon nicht auf ihrem Standard steht. Änderst du etwas, erscheint unten eine Übernehmen-Leiste: [Übernehmen] oder Strg+S speichert, Abbrechen macht rückgängig. Versuchst du ohne Übernehmen auf eine andere Seite zu wechseln, wackelt die Leiste, wird rot, und die Seite bleibt.
+Die Einstellungen haben einen Tab je Kategorie: Proxy / Anzeige / System und Start / Fernzugriff / Direktleitung / Logs und Sicherung / App-Sperre / Über. Die Anleitung (diese Hilfe) und die Lizenzen stehen unter Über. Bei einer Funktion, die als Ganzes ein- und ausgeschaltet wird (Web-Dashboard, Anmeldung, Abonnement, automatische Sicherungen), erscheinen die Einstellungen nur unter ihrem Schalter, solange sie an ist. Änderst du etwas, erscheint unten eine Leiste: [Übernehmen] oder Strg+S speichert, [Zurücksetzen] macht rückgängig. Du kannst vorher eine andere Seite ansehen: Die Änderungen warten, bis du sie übernimmst oder zurücksetzt.
 
-Das Suchfeld über den Einstellungen (Strg+F) findet eine Einstellung in allen Kategorien über ein beliebiges Wort aus Name oder Beschreibung. Jeder Treffer nennt seine Kategorie; Enter oder ein Klick springt dorthin, öffnet den **Erweitert**-Bereich, in dem sie steht, und hebt die Zeile kurz hervor. Liegt die Einstellung in einer ausgeschalteten Funktion, wird deren Karte hervorgehoben: Schalten Sie sie ein, um die Einstellung zu sehen. Pfeil hoch/runter wählt, Esc schließt die Liste.
+Das Suchfeld über den Einstellungen (Strg+F) findet eine Einstellung in allen Tabs über ein beliebiges Wort aus Name oder Beschreibung. Jeder Treffer nennt seinen Ort; Enter oder ein Klick springt dorthin und hebt die Zeile kurz hervor. Liegt die Einstellung in einer ausgeschalteten Funktion, führt der Treffer zu deren Schalter: Schalte sie ein, um die Einstellung zu sehen. Pfeil hoch/runter wählt, Esc schließt die Liste.
 
-## Allgemein
+## Anzeige
 
-Sprache (8), **Fachbegriffe** (Netzwerkwörter wie Inbound, Outbound und Router so, wie Werkzeuge und Dokumentationen sie schreiben, statt einfacher Wörter), Design (System / hell / dunkel), Designfarbe (App-Standard / Systemakzent / Vorgabe / eigene), Textgröße, App-Skalierung und was die X-Schaltfläche tut. Unter **Erweitert**: Protokoll-Textgröße und Flussflossen. Fenstertransparenz sowie UI- und Protokollschrift liegen in einer eigenen eingeklappten Karte.
+Sprache (8), **Fachbegriffe** (Netzwerkwörter wie Inbound, Outbound und Router so, wie Werkzeuge und Dokumentationen sie schreiben, statt einfacher Wörter), Design (System / hell / dunkel), Designfarbe (App-Standard / Systemakzent / Vorgabe / eigene), Textgröße, Flussflossen und **Mit X-Schaltfläche beenden**. Die Deckkraft des Fensters, die UI- und Protokollschrift und die Protokoll-Textgröße findest du ebenfalls hier.
 
-## System
+## System und Start
 
 - **Beim Anmelden starten** und **Startmeldung ausblenden** (unter Windows startet es mit `--hidden`).
 - **Als Administrator ausführen** (Windows): Ab dem nächsten Start öffnet sich über UAC genau eine erhöhte Kopie. Lehnst du UAC ab, läuft es ohne Administratorrechte weiter, und das Protokoll bekommt eine Warnung.
@@ -308,7 +309,7 @@ Sprache (8), **Fachbegriffe** (Netzwerkwörter wie Inbound, Outbound und Router 
 
 ## Proxy
 
-- **Erlaubte Domains** (`*` = alle, `*.example.com` = inklusive Subdomains), **privates Netz blockieren** (private IPs, localhost) und **Leerlauf-Zeitlimit**. Unter **Erweitert**: **Verbindungen protokollieren** und **Details zum Verbindungsende protokollieren**.
+- **Erlaubte Domains** (`*` = alle, `*.example.com` = inklusive Subdomains), **privates Netz blockieren** (private IPs, localhost) und **Leerlauf-Zeitlimit**. Außerdem **Verbindungen protokollieren** und **Details zum Verbindungsende protokollieren**.
 - **DNS-Server** (mehrere durch Komma getrennt) und **DNS über den Ausgang**.
 - Jede Karte kann sie mit ihren lokalen Einstellungen im Editor überschreiben.
 - **Ausgänge überwachen**, mit den Minuten zwischen den Prüfungen.
@@ -319,24 +320,24 @@ Sprache (8), **Fachbegriffe** (Netzwerkwörter wie Inbound, Outbound und Router 
 
 ## Proxy-Engine
 
-Zeigt die Version des mitgelieferten sing-box. **Neuestes sing-box verwenden** (experimentell) lädt die neueste Version im Hintergrund herunter.
+Die Version des mitgelieferten sing-box steht unter **Über**. **Neuestes sing-box verwenden** (experimentell, unter **System und Start**) lädt die neueste Version im Hintergrund herunter.
 
 ## Logs und Sicherung
 
 - **Protokolle**: in Datei speichern, der Protokollordner, Adressen in gespeicherten Protokollen verbergen, die Größe gespeicherter Protokolle und deren Löschen sowie **Jetzt sichern** mit dem Zeitpunkt der letzten Protokollsicherung.
-- **Manuelles Backup**: Speichert alle Blöcke, Karten und Einstellungen in einer Datei (JSON); [Öffnen] stellt sie wieder her. Das Wiederherstellen fragt vorher nach, und mit Strg+Z kommen die Blöcke zurück. Eine Datei, die keine ProxyDock-Einstellungsdatei ist, ergibt „Keine ProxyDock-Einstellungsdatei“ und ändert nichts.
+- **Manuelles Backup**: Speichert alle Blöcke, Karten und Einstellungen in einer Datei (JSON), mit den Passwörtern im Klartext, bewahre sie also sorgfältig auf; **Aus einer Sicherung wiederherstellen** holt alles zurück. Das Wiederherstellen fragt vorher nach, und mit Strg+Z kommen die Blöcke zurück. Eine Datei, die keine ProxyDock-Einstellungsdatei ist, ergibt „Keine ProxyDock-Einstellungsdatei“ und ändert nichts.
 - **Einstellungen automatisch sichern**: speichert deine Einstellungen selbst im festgelegten Intervall im festgelegten Ordner; ältere Sicherungen als der festgelegte Zeitraum können gelöscht werden. Auch bei ausgeschalteter automatischer Sicherung speichert **Jetzt sichern** einmal.
 - **Logs täglich sichern**: packt die Protokolle jedes Tages in ein tar.xz; lege fest, wie lange sie aufbewahrt werden (Tage, Monate, Jahre), und ältere Sicherungen werden automatisch gelöscht.
-- Backup-Dateien sind standardmäßig **mit DPAPI gesperrt** (sie öffnen sich nur für dieses Windows-Benutzerkonto), sodass Passwörter nicht im Klartext hinausgehen. Für ein Backup, das du auf einem anderen PC nutzen willst, schalte den Schalter **Auf anderen PCs wiederherstellbar** ein. Die Datei enthält dann die Passwörter unverändert, bewahre sie also sorgfältig auf.
+- Automatische Sicherungen der Einstellungen sind standardmäßig **mit DPAPI gesperrt** (sie öffnen sich nur für dieses Windows-Benutzerkonto), sodass Passwörter nicht im Klartext hinausgehen. Für ein Backup, das du auf einem anderen PC nutzen willst, schalte den Schalter **Auf anderen PCs wiederherstellbar** ein. Die Datei enthält dann die Passwörter unverändert, bewahre sie also sorgfältig auf.
 - Stellst du auf einem anderen PC wieder her, werden die Passwörter auf diesem PC neu verschlüsselt.
 
-## Updates
+## Updates (System und Start)
 
 **Beim Start nach Updates suchen** (einmal täglich, sendet nur die App-Version) und die Schaltfläche **Jetzt prüfen**. Eine neue Version wird für diesen PC heruntergeladen, mit SHA256SUMS geprüft und installiert. Das geht nur von einer installierten Kopie, und das Installationsprogramm schließt ein laufendes ProxyDock, bevor es Dateien ändert. Läuft es als Administrator, wirst du gefragt, ob es beendet werden soll.
 
 ## Titelleiste
 
-Windows 11 nutzt eine eigene einzeilige Titelleiste (Windows 10 behält die normale). Fahre mit der Maus über die Titelleiste, um einen **Transparenz-Regler** einzublenden, der das Fenster durchsichtig macht; eine **Pin**-Schaltfläche hält das Fenster immer im Vordergrund. Die Fensterposition wird gemerkt, und in schmalen Fenstern behalten Schaltflächen nur ihre Symbole.
+Unter Windows 11 zeichnet ProxyDock eine eigene Titelleiste (Windows 10 behält die normale). Die Schaltfläche **Deckkraft** öffnet einen Regler, der das Fenster durchsichtig macht; die **Pin**-Schaltfläche hält das Fenster immer im Vordergrund. Mit eingeschalteter App-Sperre gibt es auch eine Schaltfläche, die sofort sperrt. Die Fensterposition wird gemerkt. In einem schmalen Fenster ist die Seitenliste eingeklappt: Öffne sie mit der **Menü**-Schaltfläche oben links.
 
 ## Sicherheitsfunktionen
 
@@ -347,13 +348,13 @@ Windows 11 nutzt eine eigene einzeilige Titelleiste (Windows 10 behält die norm
 
 ## App-Sperre
 
-Einstellungen > **App-Sperre und Sicherheit** verschlüsselt alle Einstellungen (Proxys, Profile, automatische Sicherungen, Zertifikatsschlüssel) und fragt beim Öffnen von ProxyDock und vor jeder Änderung nach einer Entsperrmethode. Die Proxys laufen während der Sperre weiter; das Tray-Panel verbirgt seine Schalter, bis es entsperrt ist (im Panel selbst oder im Fenster), Befehlszeile und Web-Dashboard können nur lesen.
+Einstellungen > **App-Sperre** verschlüsselt alle Einstellungen (Proxys, Profile, automatische Sicherungen, Zertifikatsschlüssel) und fragt beim Öffnen von ProxyDock und vor jeder Änderung nach einer Entsperrmethode. Die Proxys laufen während der Sperre weiter; das Tray-Panel verbirgt seine Schalter, bis es entsperrt ist (im Panel selbst oder im Fenster), Befehlszeile und Web-Dashboard können nur lesen.
 
 - **Entsperrmethoden**: ein Passwort (mindestens 8 Zeichen), eine PIN (6 bis 12 Ziffern, nur auf diesem PC und Konto), eine **Schlüsseldatei** (eine beliebige Datei ab 16 Byte oder eine neue über **Schlüsseldatei erstellen...**; etwa auf einem USB-Stick aufbewahren), **Windows Hello** (Gesicht, Fingerabdruck oder die Windows-PIN; nur sichtbar, wo Hello eingerichtet ist) oder **Dieses Betriebssystemkonto** (ohne Eingabe; zum Öffnen bei der Anmeldung). Jede davon öffnet.
 - **Touch ID** (Mac) und **Fingerabdruck** (Linux, über fprintd: ein mit `fprintd-enroll` eingelernter Finger und ein Secret-Service-Schlüsselbund) ersetzen dort Windows Hello. Das System prüft den Finger, dann nimmt ProxyDock einen Schlüssel aus dem Anmelde-Schlüsselbund, daher funktioniert es nur auf diesem Computer und Konto. Die Fingerprüfung macht die App selbst: Sie hält jemanden an Ihrer entsperrten Sitzung fern, aber kein Programm, das schon als Sie läuft (wie die PIN).
 - **Namen**: Einer Art beim Hinzufügen (**Name (optional)**) oder später mit dem Stift-Knopf einen Namen geben, damit zwei gleicher Art (zwei Passwörter, ein Sicherheitsschlüssel für Arbeit und Zuhause) unterscheidbar sind. Der Sperrbildschirm zeigt die gewählte Art als Zeile mit Symbol, Name und Art; ein Klick darauf wählt eine andere. Die Wiederherstellungsphrase steht zuletzt.
-- **Sperre pausieren**: Die Sperrtaste in der Titelleiste sperrt sofort; die Pausetaste stoppt die automatischen Sperren (Inaktivität, Bildschirmsperre, Ruhezustand, Öffnen des Fensters) **bis ich sie wieder einschalte** oder **für eine Zeit**: eine oder mehrere Zeitspannen (5 Min. bis 2 Wo.) ankreuzen, sie werden addiert, höchstens 30 Tage. Änderungen an Einstellungen werden weiterhin bestätigt, und die Pause selbst wird wie eine Einstellungsänderung bestätigt (mit Admin-Sperre vom Admin). Ein Neustart von ProxyDock behält die Pause; ein Neustart des Computers oder Abmelden beendet sie (bis dahin liegt der Datenschlüssel, an diesen Start gebunden, unter diesem OS-Konto). Auch Sperren von Hand beendet sie.
-- **Tray und Reihenfolge**: Das Tray-Panel hat eine eigene Entsperrung. Dort entsperren öffnet nur das Tray (Schalter, Gruppen, Menü und Tastenkürzel); das Fenster fragt weiterhin. Das Fenster zu entsperren öffnet auch das Tray, und jede Sperre (von Hand, bei Inaktivität, bei Bildschirmsperre) sperrt beide. Änderungen an Einstellungen werden nie im Tray bestätigt. Über der Liste **Reihenfolge ändern** drücken, dann die Arten am Griff links ziehen (oder die Pfeile nutzen, die an die Stelle ihrer Knöpfe treten), um die Reihenfolge zu ändern; **Fertig** beendet es: Die erste zeigt der Sperrbildschirm zuerst. **Entsperren in der Taskleiste** wählt die Art, die das Panel zuerst zeigt (die erste der Liste, wenn keine andere gewählt ist); die anderen sind dort ebenfalls einen Klick entfernt.
+- **Sperre pausieren**: Die Sperrtaste in der Titelleiste sperrt sofort; **Sperre pausieren** unter Einstellungen > App-Sperre stoppt die automatischen Sperren (Inaktivität, Bildschirmsperre, Ruhezustand, Öffnen des Fensters) **bis ich sie wieder einschalte** oder **für eine Zeit**: eine oder mehrere Zeitspannen (5 Min. bis 2 Wo.) ankreuzen, sie werden addiert, höchstens 30 Tage. Änderungen an Einstellungen werden weiterhin bestätigt, und die Pause selbst wird wie eine Einstellungsänderung bestätigt (mit Admin-Sperre vom Admin). Ein Neustart von ProxyDock behält die Pause; ein Neustart des Computers oder Abmelden beendet sie (bis dahin liegt der Datenschlüssel, an diesen Start gebunden, unter diesem OS-Konto). Auch Sperren von Hand beendet sie.
+- **Tray und Reihenfolge**: Das Tray-Panel hat eine eigene Entsperrung. Dort entsperren öffnet nur das Tray (Schalter, Gruppen, Menü und Tastenkürzel); das Fenster fragt weiterhin. Das Fenster zu entsperren öffnet auch das Tray, und jede Sperre (von Hand, bei Inaktivität, bei Bildschirmsperre) sperrt beide. Änderungen an Einstellungen werden nie im Tray bestätigt. Über der Liste **Reihenfolge ändern** drücken, dann mit den Pfeilen neben den Arten die Reihenfolge ändern; **Fertig** beendet es: Die erste zeigt der Sperrbildschirm zuerst. **Entsperren in der Taskleiste** wählt die Art, die das Panel zuerst zeigt (die erste der Liste, wenn keine andere gewählt ist); die anderen sind dort ebenfalls einen Klick entfernt.
 - **Vertrauenswürdiges Netzwerk**: öffnet die Daten von selbst, solange der PC in einem Netzwerk ist, das jede angegebene Bedingung erfüllt: Gateway-MAC, IP-Bereich, WLAN-Name, DNS-Suffix. **Dieses Netzwerk verwenden** füllt sie aus dem aktuellen Netzwerk. Wie **Dieses Betriebssystemkonto** startet es nur die Proxys; das Fenster fragt trotzdem. Jeder in diesem Netzwerk kann die Bedingungen fälschen, also nur dort verwenden, wo ein gesperrtes Fenster genügt (etwa ein Büro-PC, der nicht bei jedem Start fragen soll).
 - **Zwei-Schritt-Code**: **Einrichten** zeigt einen QR-Code für eine Authenticator-App (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...); mit ihrem Code wird er eingeschaltet. Nach einer Entsperrmethode wird zusätzlich der 6-stellige Code abgefragt, bei jedem Entsperren oder nur zum Bestätigen von Änderungen. Ein falscher Code zählt wie ein falsches Passwort. Die Wiederherstellungsphrase öffnet ohne ihn, falls das Handy verloren geht.
 - **Sicherheitsschlüssel** (Windows): ein **Sicherheitsschlüssel (FIDO2)** (ein YubiKey 5, SoloKey, Titan... mit `hmac-secret`; Windows verlangt beim Hinzufügen zwei Berührungen, beim Entsperren eine) oder ein **YubiKey (Challenge-Response)** (vorher Slot 2 im YubiKey Manager auf HMAC-SHA1-Challenge-Response stellen; wie bei KeePassXC). Der Schlüssel beantwortet eine feste Frage mit einem Geheimnis, das nur er erzeugen kann, und öffnet die Einstellungen daher wie eine Schlüsseldatei auch auf einem anderen PC. Eine weitere Methode behalten: ein verlorener Schlüssel lässt sich nicht ersetzen. Unter macOS und Linux noch nicht verfügbar.
@@ -422,17 +423,16 @@ Selbst wenn ein VPN, TUN oder eine andere App das gesamte Netz des PCs hält, sc
 
 | Taste | Aktion |
 |---|---|
-| Alt+1 bis 9 (oder Strg+1 bis 9, Cmd unter macOS) | Start · Leinwand · Proxys · Statistik · Verbindungen · Netzwerktest · Protokoll · Routinen · Einstellungen |
+| Alt+1 bis 8 | Start · Statistik · Verbindungen · Fläche · Routinen · Netzwerktest · Protokoll · Einstellungen |
 | Strg+S | Einstellungen übernehmen / im Editor speichern |
 | Esc | Bestätigungs-, Einwilligungs-, Programmauswahl- und Update-Fenster sowie Toasts schließen; Protokollauswahl aufheben |
-| Strg+F | Zum Protokoll-Suchfeld |
+| Strg+F | Auf den Seiten Fläche, Verbindungen, Protokoll und Einstellungen suchen |
 | Strg+C | Gewählte Protokollzeilen kopieren |
 | Strg+Z / Strg+Y | Leinwand rückgängig / wiederholen |
 | F2 · Strg+D · Entf | Umbenennen · Duplizieren · Löschen |
 | Strg+0 | Leinwandansicht einpassen |
 | Tab / Umschalt+Tab | Nächstes / vorheriges Steuerelement (Fokusring nur mit der Tastatur) |
 | Leertaste / Eingabe | Das fokussierte Steuerelement betätigen |
-| Maus zurück / vor | Eine Seite zurück / vor (Windows) |
 
 ## Befehlszeile und Ort der Einstellungen
 

@@ -115,9 +115,6 @@ fn focus_process_window(pid: u32) -> bool {
     true
 }
 
-/// the window is drawn at this much of the display's scale when "App scale" is 100%
-const BASE_SCALE: f64 = 0.9;
-
 /// start (or bring up) the window process; `page`: 0 canvas, 1 proxy cards, 2 log
 fn open_ui(page: u32) {
     let Some(core) = CORE.get() else { return };
@@ -141,25 +138,18 @@ fn open_ui(page: u32) {
     }
 }
 
-/// proxydock-ui with the way back to the core and the app's scale
+/// proxydock-ui with the way back to the core
 fn ui_command(core: &Handle) -> std::process::Command {
-    let exe = std::env::current_exe().unwrap().with_file_name(format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX));
+    let name = format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX);
+    let exe = std::env::current_exe().unwrap().with_file_name(&name);
+    // (developing: the window built in ../ui, or another one that speaks the same protocol)
+    #[cfg(debug_assertions)]
+    let exe = std::env::var_os("PROXYDOCK_UI_EXE").map(std::path::PathBuf::from).unwrap_or_else(|| {
+        let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/target/debug").join(&name);
+        if built.exists() { built } else { exe }
+    });
     let mut cmd = std::process::Command::new(exe);
     cmd.env(proxydock::ipc::ENV, core.ipc_env());
-    // "App scale": on top of the display's own scale (Python QT_SCALE_FACTOR)
-    // (100% is drawn a little smaller than the display's scale: the M3 sizes read large next to other apps)
-    let scale = core.setting("ui_scale").as_f64().unwrap_or(100.0) / 100.0 * BASE_SCALE;
-    // (a SLINT_SCALE_FACTOR already set, as for the README pictures, is kept)
-    #[cfg(windows)]
-    if std::env::var_os("SLINT_SCALE_FACTOR").is_none() {
-        let dpi = unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForSystem() } as f64 / 96.0;
-        cmd.env("SLINT_SCALE_FACTOR", format!("{:.3}", dpi * scale));
-    }
-    // (elsewhere the window takes the display's scale itself; only a changed "App scale" is passed on)
-    #[cfg(not(windows))]
-    if std::env::var_os("SLINT_SCALE_FACTOR").is_none() && (scale / BASE_SCALE - 1.0).abs() > 1e-6 {
-        cmd.env("SLINT_SCALE_FACTOR", format!("{:.3}", scale / BASE_SCALE));
-    }
     cmd
 }
 
@@ -186,6 +176,13 @@ fn toggle_panel(x: i32, y: i32) {
         return;
     }
     let mut cmd = ui_command(core);
+    // (developing: another panel program that speaks the same protocol)
+    #[cfg(debug_assertions)]
+    if let Some(exe) = std::env::var_os("PROXYDOCK_PANEL_EXE") {
+        let mut alt = std::process::Command::new(exe);
+        alt.envs(cmd.get_envs().filter_map(|(k, v)| Some((k, v?))));
+        cmd = alt;
+    }
     cmd.env("PROXYDOCK_PANEL", format!("{x} {y}"));
     let Ok(mut child) = cmd.spawn() else { return };
     let pid = child.id();
@@ -423,8 +420,8 @@ fn wake_first_instance(logs: bool) {
 }
 
 #[cfg(windows)]
-/// The first start: a thread waits for a second start's request and passes it to the tray's thread
-fn listen_for_second_start(main_thread: u32) {
+/// The first start: a thread waits for a second start's request and passes it on
+fn listen_for_second_start() {
     use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, WaitForMultipleObjects};
     let handles: Vec<_> = SHOW_EVENTS
         .iter()
@@ -446,9 +443,10 @@ fn listen_for_second_start(main_thread: u32) {
             }
             // the window, or the log page (page 2)
             let page = if r == 1 { 2 } else { 0 };
-            unsafe {
-                windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(main_thread, WM_SHOW_UI, page, 0)
-            };
+            // (through the core: a window that is open already turns to the page)
+            if let Some(core) = CORE.get() {
+                core.open_window(page);
+            }
         }
     });
 }
@@ -613,7 +611,8 @@ fn menu_entries() -> (Vec<Entry>, Box<dyn Fn(u32)>) {
         ID_OPEN => open_ui(0),
         ID_CLOSE => close_ui(),
         ID_RESTART => restart(false),
-        ID_LOG => open_ui(2),
+        // (through the core: a window that is open already turns to the page)
+        ID_LOG => core.open_window(2),
         ID_STOP_ALL => core.stop_all(),
         ID_QUIT => quit(),
         ID_PC_OFF => core.tray(serde_json::json!({"cmd": "pc_off"})),
@@ -714,7 +713,7 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
         core.warn(&n);
     }
     let _ = CORE.set(core);
-    listen_for_second_start(main_thread);
+    listen_for_second_start();
     listen_for_installer(main_thread);
 
     let _tray = TrayIconBuilder::new()

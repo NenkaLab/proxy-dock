@@ -1,17 +1,15 @@
-//! Shared by proxydock.exe (tray + core) and proxydock-ui.exe (window): the line-JSON connection between them,
-//! and the controller that runs in the core process.
+//! What proxydock.exe (tray + core), its command line and its updater share: the controller that runs in the core
+//! process, and the line-JSON connection to it (the window, ../ui, has its own end of that).
 
 // (the settings message is one large json! literal)
 #![recursion_limit = "256"]
 
-pub mod canvas;
-pub mod colorpick;
+pub use proxydock_core::canvas;
 pub mod controller;
 pub mod ctl;
-pub mod filedlg;
 pub mod front;
-pub mod gamut;
 pub mod icon;
 pub mod ipc;
-pub mod progicon;
-pub mod ui_math;
+#[cfg(windows)]
+pub mod layered;
+pub mod update_window;

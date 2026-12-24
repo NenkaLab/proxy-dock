@@ -7,7 +7,7 @@ set -e
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends pkg-config python3 libfontconfig1-dev libfreetype-dev \
-    libxkbcommon-dev libwayland-dev >/dev/null
+    libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev >/dev/null
 cd /src
 python3 tools/fetch_singbox.py
 # (a build folder outside the repository: the engines next to it, where the app and the TUN helper look)
@@ -18,4 +18,10 @@ cd native
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo build --release -p proxydock
+# (the window is a workspace of its own; its build folder too, when one is given)
+cd ui
+[ -n "$CARGO_TARGET_DIR" ] && export CARGO_TARGET_DIR="$CARGO_TARGET_DIR/ui"
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo build --release --bin proxydock-ui
 echo "linux checks passed"

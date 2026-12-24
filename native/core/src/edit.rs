@@ -1178,8 +1178,14 @@ fn item(action: &str, title: String) -> Value {
 /// The right-click menu of the canvas block behind `key` (Python `CanvasInterface.context_menu` on a block), in the
 /// sections the window draws: `head` (the block's own entries), one submenu (`sub_title`, `sub`), then "Disconnect
 /// all links" (`cut`) and Duplicate / Delete (`tail`). Each entry's action goes back to the core (`node_action`);
-/// "toggle" is titled Run / Stop by the window (from the card's live state).
+/// "toggle" is titled Run / Stop by the window (from the card's live state). `rules`: the rule tester can start there.
 pub fn block_menu(g: &Obj, key: &str) -> Value {
+    let mut menu = own_menu(g, key);
+    menu["rules"] = json!(crate::rulefacts::askable(g, key));
+    menu
+}
+
+fn own_menu(g: &Obj, key: &str) -> Value {
     let menu = |head: Vec<Value>, sub_title: String, sub: Vec<Value>, cut: bool, tail: bool| json!({"head": head, "sub_title": sub_title, "sub": sub, "cut": cut, "tail": tail});
     if key == "pc" {
         return menu(
@@ -1378,12 +1384,14 @@ pub fn add_template(g: &mut Obj, i: usize) -> Option<(String, Option<String>)> {
     } else {
         None
     };
+    // (straight out is a block too: a card that leads nowhere does not start)
+    let target = fresh.clone().unwrap_or_else(|| add_outbound(g, "direct", None, None, 460.0, y));
     let name = unique_name(g, &name);
     let n = graph::validate_inbound_node(&json!({
-        "id": crate::ids::new_id(), "name": name, "inbound": ib, "pos": [0.0, y], "target": fresh.clone(),
+        "id": crate::ids::new_id(), "name": name, "inbound": ib, "pos": [0.0, y], "target": target,
     }));
     let mut n = Value::Object(n);
-    n["target"] = json!(fresh.clone());
+    n["target"] = json!(target);
     let id = n["id"].as_str().unwrap_or("").to_string();
     arr(g, "inbounds").push(n);
     Some((id, fresh))
@@ -1656,6 +1664,15 @@ mod tests {
         let row = g["groups"][0].clone();
         let row = form::act(&g, "group", &row, "gport.down.in.0", &Map::new()).unwrap().node;
         assert_eq!(row["ports"]["in"], json!([q, p]));
+        // (their chips change places: the first is the top one)
+        let mut two = g.clone();
+        for (id, y) in [(&p, 10), (&q, 60)] {
+            let relays = two["relays"].as_array_mut().unwrap();
+            relays.iter_mut().find(|r| r["id"] == json!(id)).unwrap()["pos"] = json!([5, y]);
+        }
+        let placed = form::with_node(&two, "group", &row);
+        let y = |id: &str| graph::find(&placed, id).unwrap().1["pos"][1].clone();
+        assert_eq!((y(&q), y(&p)), (json!(10), json!(60)));
         let row = form::act(&g, "group", &row, "gport.del.in.1", &Map::new()).unwrap().node;
         assert!(form::errors(&g, "group", &row).is_empty());
         let g2 = form::with_node(&g, "group", &row);

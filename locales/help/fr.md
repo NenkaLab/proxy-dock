@@ -15,7 +15,7 @@ ProxyDock est une application de bureau qui fait tourner plusieurs proxys et tun
 
 - Sur le **Canevas**, ajoutez un bloc d'entrée (par exemple SOCKS5) et un bloc de sortie (par exemple Shadowsocks).
 - Faites glisser de la broche de sortie de l'entrée vers la broche d'entrée de la sortie. Double-cliquez sur un bloc pour le modifier.
-- Démarrez la carte avec la case **Exécuter** du bloc d'entrée ou en cliquant dessus dans le menu de la zone de notification. La carte affiche Démarrage / En cours / Erreur (avec la raison).
+- Démarrez la carte par un clic droit sur son bloc d'entrée → **Lancer**, avec son interrupteur dans l'accueil ou en cliquant dessus dans le menu de la zone de notification. La carte affiche Démarrage / En cours / Erreur (avec la raison).
 - **Vérifier la connexion** dans l'éditeur teste les réglages actuels, non enregistrés : il se connecte à un site HTTPS et vérifie que le port d'entrée peut s'ouvrir.
 - Si vous avez un lien de serveur, collez-le dans l'éditeur ou ajoutez un bloc directement depuis le presse-papiers (voir les liens de partage dans l'onglet **Types de blocs**).
 
@@ -29,7 +29,7 @@ ProxyDock est une application de bureau qui fait tourner plusieurs proxys et tun
 
 ## L'utiliser pour tout le PC
 
-Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'elle tourne, elle devient le proxy système de Windows. Le réglage d'origine est sauvegardé puis rétabli quand vous l'éteignez, quittez ou après un plantage. Si ProxyDock est tué ou plante, un petit gardien le rétablit aussitôt, sans attendre le prochain démarrage ; un réglage de proxy que vous avez changé entre-temps est laissé tel quel. Vous pouvez aussi appuyer sur **Rétablir le précédent** dans la barre PC de la page de liste. macOS (networksetup) et Linux (GNOME, KDE) fonctionnent aussi.
+Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'elle tourne, elle devient le proxy système de Windows. Le réglage d'origine est sauvegardé puis rétabli quand vous l'éteignez, quittez ou après un plantage. Si ProxyDock est tué ou plante, un petit gardien le rétablit aussitôt, sans attendre le prochain démarrage ; un réglage de proxy que vous avez changé entre-temps est laissé tel quel. Vous pouvez aussi appuyer sur **Restaurer l'état précédent** dans le menu du clic droit du bloc PC du canevas. macOS (networksetup) et Linux (GNOME, KDE) fonctionnent aussi.
 
 ## L'utiliser sur téléphones et autres PC
 
@@ -40,12 +40,12 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 ## Accueil et interrupteur général
 
 - L'accueil a un grand **interrupteur général (kill switch)**. Éteint, chaque carte en cours garde son port ouvert mais refuse toutes les connexions et coupe celles qui sont ouvertes. Rallumé, le trafic repasse aussitôt sans redémarrage. Chaque carte garde son propre état marche/arrêt, et le réglage survit à un redémarrage.
-- Vous voyez les cartes en cours et en erreur, le débit de téléchargement et d'envoi en direct avec les totaux, et l'état des machines virtuelles de Ligne directe.
+- En dessous, vous voyez le téléchargement et l'envoi en direct avec les totaux et un graphique de 60 secondes, chaque proxy avec son interrupteur (et la raison d'un échec), les interrupteurs IF, l'état des machines virtuelles de Ligne directe, vos profils et les routines actives.
 - Le même interrupteur se trouve dans le menu et la fenêtre d'état de la zone de notification.
 
 ## Zone de notification et fermeture
 
-- Le X masque seulement la fenêtre et les proxys continuent de tourner dans la zone de notification. Quittez par le menu de la zone de notification (ce que fait le X se change dans les réglages).
+- Le X masque seulement la fenêtre et les proxys continuent de tourner dans la zone de notification. Quittez par le menu de la zone de notification, ou activez **Quitter avec le bouton X** (Paramètres > Affichage) pour quitter avec le X.
 - Un **clic gauche** sur l'icône ouvre la fenêtre d'état : interrupteur général, proxys en cours, débit actuel, nombre de connexions et un graphique de 60 secondes. L'onglet Interrupteurs bascule les interrupteurs IF et l'onglet Groupes change le membre d'un groupe que vous choisissez vous-même.
 - Le menu du **clic droit** contient Ouvrir la fenêtre, Journal, la liste des cartes (clic = démarrer/arrêter), Tout arrêter, interrupteurs IF, membres de groupe, Éteindre le proxy du PC, Redémarrer et Quitter.
 - Lancer l'application une seconde fois affiche la fenêtre déjà ouverte. Avec `--hidden`, elle démarre uniquement dans la zone de notification.
@@ -54,13 +54,13 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 
 ## Relier et modifier
 
-- Ajoutez des blocs de chaque type depuis le menu du haut. Faites glisser la broche de sortie d'un bloc vers la broche d'entrée d'un autre pour les relier.
-- Un double-clic modifie un bloc, la molette zoome, Maj+molette ou un geste horizontal déplace la vue.
+- Ajoutez des blocs avec le bouton **+** de la barre d'outils ou par un clic droit sur un endroit vide. Faites glisser la broche de sortie d'un bloc vers la broche d'entrée d'un autre pour les relier.
+- Un double-clic modifie un bloc, la molette zoome, glisser avec le bouton du milieu déplace la vue. Glisser sur un endroit vide sélectionne plusieurs blocs.
 - Menu du clic droit d'un bloc : modifier, renommer, dupliquer, supprimer, copier l'adresse/le lien pour les clients, utiliser comme proxy du PC, choisir le membre du groupe, interrupteur IF, couleur du bloc, etc.
 - **Extraits** : sélectionnez des blocs, puis Plus d’options → **Enregistrer comme extrait**. Le menu du canevas vide → Extraits en place une copie à l’endroit cliqué, autant de fois que voulu (nouveaux noms et ports, liens entre eux conservés). Les mots de passe et clés ne sont pas gardés : saisissez-les à nouveau. Stockés dans snippets.json à côté des réglages.
-- **Tester les règles** (menu du canevas vide, ou Plus d’options) : choisissez une carte et saisissez un site ou une adresse (et un port, un programme, une adresse de client). La règle qui le prend, ou le chemin par défaut, est indiquée et ce chemin est éclairé sur le canevas. Les règles GeoIP / GeoSite sont nommées sans être vérifiées ; aucun nom de site n’est résolu pour les règles IP.
+- **Mode inspection** (barre d'outils, menu du canevas vide ou clic droit sur un bloc) : le canevas est seulement observé, et un dock en bas remplace la barre d'outils jusqu'à ce que vous appuyiez sur son X ou sur Échap. **Vérifier une liaison** : cliquez sur le bloc de départ (A), puis sur celui à atteindre (B). Il est indiqué si A mène à B, par quels blocs, ou pourquoi rien ne passe pour l'instant (un interrupteur, une règle sans condition), et le chemin est éclairé. **Tester les règles** : choisissez une carte, un routeur ou un IF et saisissez un site ou une adresse (et un port, un programme, une adresse de client). La règle qui le prend, ou le chemin par défaut, est indiquée. Les noms sont résolus avec le DNS de la carte ; GeoIP / GeoSite et les listes de règles sont vérifiés avec les mêmes fichiers que la carte (téléchargés s'ils manquent).
 - **Planifications** : une carte (démarrer / arrêter à), un interrupteur IF (activer / désactiver à) et un groupe choisi à la main (membres selon l’heure, p. ex. `08:00 Work, 18:00 Home`) ont une section Planification dans leur éditeur : tous les jours, en semaine ou le week-end, selon l’horloge de ce PC, tant que ProxyDock tourne.
-- Un bloc affiche une ligne d'info, des noms de ports, des pastilles (Exécuter / Démarrer avec l'application / Redémarrer automatiquement) et un badge de latence.
+- Un bloc affiche son état, une ligne d'info, des noms de ports et un badge de latence. **Lancer**, **Démarrer avec l'application** et **Redémarrer automatiquement** sont dans son menu du clic droit.
 
 ## Travailler avec les lignes
 
@@ -68,14 +68,14 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 - L'extrémité la plus proche de l'endroit saisi se déplace ; en saisissant près de l'extrémité de sortie, vous pouvez la passer sur une autre sortie.
 - Déposée sur un endroit vide, la ligne est coupée. Un simple clic la sélectionne.
 - Les lignes s'épaississent avec le trafic par seconde et des points circulent sur celles qui portent du trafic. Une ligne vers Block affiche une impulsion pour chaque connexion bloquée.
-- Clic droit sur une ligne de connexion dans le journal → **Afficher le chemin sur le canevas** met en évidence le chemin de cette connexion.
+- Clic droit sur une ligne de connexion dans le journal → **Afficher son chemin sur le canevas** met en évidence le chemin de cette connexion.
 
 ## Regrouper des blocs
 
-- Sélectionnez plusieurs blocs et regroupez-les pour leur donner un nom et une couleur. Replié, un groupe devient un bloc unique (bouton de dépliage ou double-clic).
+- Sélectionnez plusieurs blocs et regroupez-les pour leur donner un nom et une couleur. Replié, un groupe devient un bloc unique (bouton de dépliage ou double-clic). Le bouton de repli de son en-tête le replie.
 - Ajoutez des ports avec **Ajouter un port d'entrée / Ajouter un port de sortie** dans l'en-tête du groupe. Le regroupement crée un port pour chaque ligne qui franchit la bordure. Un port est un passage à une voie, donc sans coût à l'exécution.
 - Clic droit sur la boîte du groupe ou sur un groupe replié : renommer, couleur, replier/déplier, réglages (ordre des ports, suppression) et dissocier. Dissocier garde reliées les lignes qui passaient par les ports.
-- Blocs qui se chevauchent : celui qui est sélectionné passe au premier plan. Sélectionner un bloc d'un groupe fait monter tout le groupe.
+- Blocs qui se chevauchent : celui qui est sélectionné passe au premier plan. Sélectionner un bloc d'un groupe fait monter tout le groupe. Les blocs cachés par le cadre d’un groupe transparaissent, flous et assombris ; cliquez sur l’un d’eux pour le ramener devant.
 
 ## Couleurs et infos
 
@@ -89,10 +89,11 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 |---|---|
 | Ctrl+Z / Ctrl+Y (Ctrl+Maj+Z) | Annuler / rétablir |
 | F2 · Ctrl+D · Suppr | Renommer · dupliquer · supprimer |
-| ← → | Le bloc précédent / suivant le long des liens |
-| ↑ ↓ | Le bloc au-dessus / en dessous (ou une autre branche après ← →) |
+| ← → ↑ ↓ | Déplacer les blocs sélectionnés |
+| Ctrl+← → ↑ ↓ | Le bloc précédent / suivant le long des liens, ou au-dessus / en dessous |
+| Entrée · Maj+F10 · Ctrl+G | Modifier · ouvrir le menu · grouper |
 | Ctrl+0 | Ajuster la vue |
-| Maj+molette | Déplacer latéralement |
+| Glisser avec le bouton du milieu | Déplacer la vue |
 | Saisir une ligne et glisser | Déplacer seulement cette ligne vers une autre broche (la couper sur un endroit vide) |
 
 # Types de blocs
@@ -189,7 +190,7 @@ Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent 
 ## IF
 
 - Une condition sépare le trafic en **then / else**.
-- En mode **interrupteur manuel**, il n'y a pas de condition : allumé, tout va vers then ; éteint, vers else. C'est un kill switch pratique. Basculez-le sur le bloc, sur la carte de la liste ou depuis le menu et la fenêtre d'état de la zone de notification.
+- En mode **interrupteur manuel**, il n'y a pas de condition : allumé, tout va vers then ; éteint, vers else. C'est un kill switch pratique. Basculez-le sur le bloc, dans l'accueil ou depuis le menu et la fenêtre d'état de la zone de notification.
 
 ## Groupe
 
@@ -223,10 +224,10 @@ Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent 
 
 ## Journal
 
-- Couleurs par niveau, filtre par carte et niveau, recherche (Ctrl+F), copier et effacer.
+- Couleurs par niveau, filtre par carte et niveau, recherche (Ctrl+F), copier et effacer. Les longues lignes défilent sur le côté (barre en bas, ←→) ; **Couper les longues lignes** les replie à côté de l'heure et du niveau, et ce choix est conservé.
 - Sélection de lignes : clic, Maj ou Ctrl+clic, glisser, Maj+↑↓, Début / Fin, Ctrl+A. Ctrl+C ou clic droit [Copier] copie seulement les lignes choisies, ou toutes les lignes visibles si rien n'est choisi. Échap annule la sélection.
 - Le début et la fin des connexions sont journalisés (octets et durée à la fin), et une connexion bloquée indique pourquoi : hors de la liste autorisée, réseau privé, IP bloquée, port propre, règle du router, ProxyDock éteint.
-- Clic droit sur une ligne de connexion → **Afficher le chemin sur le canevas** pour voir son chemin sur le canevas.
+- Clic droit sur une ligne de connexion → **Afficher son chemin sur le canevas** pour voir son chemin sur le canevas.
 
 ## Fichiers de journal et journal d'événements
 
@@ -250,7 +251,7 @@ Les onglets du haut choisissent le **test de connexion** ou le **test de débit*
 - Le **test de débit** mesure ping, latence, réception et envoi par une carte en cours ou une sortie.
   - Choisissez un serveur (automatique = le plus proche, ou un par région et pays) ou ajoutez le vôtre avec **Ajouter un serveur** (`{bytes}` dans l'adresse de réception devient la taille).
   - Choisissez la quantité dans chaque sens (de 1 Ko à 1 Go, 20 Mo par défaut) et les connexions simultanées. Une petite quantité montre plus la latence que le débit ; au-delà de 100 Mo, chaque connexion l’envoie en parties d’environ 100 Mo.
-  - Le téléchargement et l’envoi ont chacun leur graphique sur toute la largeur : les points se resserrent vers la gauche à mesure qu’ils arrivent. Survolez un graphique pour voir le temps, le débit, la quantité passée et le ping sous charge à cet instant.
+  - Le téléchargement et l’envoi ont chacun leur graphique sur toute la largeur : les points se resserrent vers la gauche à mesure qu’ils arrivent. Les débits sont indiqués sur le côté et les secondes dessous ; plus bas, sur les mêmes secondes, figurent le ping et la gigue pendant le transfert. Survolez un graphique pour voir le temps, le débit, le ping, la gigue et la quantité passée à cet instant.
   - Les pings continuent pendant la réception et l'envoi : le **ping en charge** montre combien le délai augmente quand la ligne est pleine (bufferbloat).
 
 ## Latence
@@ -263,17 +264,17 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Consommation dans le temps** (Statistiques) : en plus de la minute en direct, le graphique montre la dernière heure, le dernier jour ou 30 jours, et les totaux du jour et du mois ; ils sont conservés entre les redémarrages (`usage.json`). Une carte peut avoir une **limite mensuelle** (Go, dans son éditeur) : l’atteindre notifie, ou notifie et arrête la carte.
 
-- Page **Connexions** (Alt+5) : les connexions ouvertes de toutes les cartes en cours, actualisées chaque seconde : destination, débit, carte, client, programme, sortie et règle appliquée, volume et durée. Filtrez par n’importe quel mot, fermez une connexion ou toutes celles affichées.
+- Page **Connexions** (Alt+3) : les connexions ouvertes de toutes les cartes en cours, actualisées chaque seconde : destination, débit, carte, client, programme, sortie et règle appliquée, volume et durée. Filtrez par n’importe quel mot, fermez une connexion ou toutes celles affichées.
 
 - **Listes de règles** (condition de routeur « Liste de règles (URL ou fichier) ») : une adresse web ou un fichier contenant un rule-set sing-box (.srs ou .json), un rule-provider Clash, une liste AdGuard / Adblock ou un fichier hosts. ProxyDock la convertit en rule-set ; une liste web est rafraîchie chaque jour (la dernière copie sert hors ligne), un fichier est relu à chaque démarrage.
 
 - **Notes, recherche et mini-carte du canevas** (clic droit sur le canevas vide) : « Ajouter une note » pose du texte libre (déplacez-la par sa bande du haut) ; Ctrl+F trouve des blocs par nom ou texte, Entrée passe au suivant ; « Mini-carte » montre tout le tableau dans un coin, un clic y mène.
 
-- **Guide de premier lancement** : sur un tableau vide, ProxyDock propose un point de départ : un proxy SOCKS5 local, un serveur d’un lien de partage copié, un abonnement, ou explorer soi-même.
+- **Un nouveau proxy, pas à pas** : s’ouvre depuis le guide sur un tableau vide, depuis les proxys de l’accueil et par **Nouveau proxy, pas à pas...** dans le menu du canevas. Choisissez qui l’utilise, par où il sort, puis son nom et son port ; ProxyDock le crée, le démarre et vérifie la connexion. Depuis le guide, vous pouvez aussi explorer vous-même.
 
 - **Profils** (clic droit sur le canevas vide → Profils) : gardez des tableaux entiers sous des noms comme Maison et Travail et basculez en une fois ; le tableau quitté est d’abord enregistré dans son profil et les cartes à démarrage auto du nouveau démarrent. `proxydock-ctl profile <nom>` bascule aussi.
 
-- **Routines** (page dédiée, Alt+8) : quoi faire quand le réseau, l’heure ou une autre routine le disent, et quoi faire quand ce n’est plus le cas. Chaque routine est une carte avec un nom. **Quand** : toutes ses conditions sont vraies, ou l’une d’elles : un réseau filaire est connecté, un Wi-Fi l’est (n’importe lequel, ou un par son nom), le nom d’un réseau, l’adresse de ce PC est dans une plage (comme `10.20.0.0/16`), la passerelle est une adresse, aucun réseau, une heure de la journée (`22:00`–`06:00` passe minuit), des jours de la semaine, ou une autre routine est active ; chaque condition peut être inversée (**Pas**), et les conditions peuvent former des groupes, sur deux niveaux (« filaire et la passerelle du bureau, ou le Wi-Fi du bureau »). Une routine peut aussi être **Tout autre réseau** : active tant qu’aucune autre ne l’est. **Alors** : charger un profil, activer ou désactiver un interrupteur, allumer ou éteindre ProxyDock, démarrer ou arrêter une carte, choisir le membre d’un groupe à choix manuel, afficher une notification, ou lancer les actions d’une autre routine. **Sinon** (facultatif) : quoi faire quand la routine cesse d’être active. **Ce réseau** remplit le réseau actuel ; les flèches règlent l’ordre (le premier profil l’emporte) ; une routine peut être désactivée sans être supprimée, et s’arrête alors sans son Sinon. Une routine active a une bordure colorée ; ce qui ne va pas est écrit en haut. ProxyDock regarde chaque connexion (filaire, Wi-Fi ; TUN et cartes virtuelles exclues) toutes les 20 secondes et l’heure chaque minute, sous Windows, macOS et Linux.
+- **Routines** (page dédiée, Alt+5) : quoi faire quand le réseau, l’heure ou une autre routine le disent, et quoi faire quand ce n’est plus le cas. Chaque routine est une carte avec un nom. **Quand** : toutes ses conditions sont vraies, ou l’une d’elles : un réseau filaire est connecté, un Wi-Fi l’est (n’importe lequel, ou un par son nom), le nom d’un réseau, l’adresse de ce PC est dans une plage (comme `10.20.0.0/16`), la passerelle est une adresse, aucun réseau, une heure de la journée (`22:00`–`06:00` passe minuit), des jours de la semaine, ou une autre routine est active ; chaque condition peut être inversée (**Pas**), et les conditions peuvent former des groupes, sur deux niveaux (« filaire et la passerelle du bureau, ou le Wi-Fi du bureau »). Une routine peut aussi être **Tout autre réseau** : active tant qu’aucune autre ne l’est. **Alors** : charger un profil, activer ou désactiver un interrupteur, allumer ou éteindre ProxyDock, démarrer ou arrêter une carte, choisir le membre d’un groupe à choix manuel, afficher une notification, ou lancer les actions d’une autre routine. **Sinon** (facultatif) : quoi faire quand la routine cesse d’être active. **Ce réseau** remplit le réseau actuel ; les flèches règlent l’ordre (le premier profil l’emporte) ; une routine peut être désactivée sans être supprimée, et s’arrête alors sans son Sinon. Une routine active a une bordure colorée ; ce qui ne va pas est écrit en haut. ProxyDock regarde chaque connexion (filaire, Wi-Fi ; TUN et cartes virtuelles exclues) toutes les 20 secondes et l’heure chaque minute, sous Windows, macOS et Linux.
 
 - **Importer une configuration entière** (menu du canevas → Importer une configuration Clash / sing-box..., ou `proxydock-ctl import <fichier>`) : un YAML Clash / mihomo ou un JSON sing-box devient des blocs : ses serveurs, ses groupes de proxys en groupes, ses règles en un Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) et une carte Mixed arrêtée sur son port. Ce qui n’a pas de bloc (règles AND/OR, fournisseurs) est noté dans le journal.
 
@@ -290,15 +291,15 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 ## La page des réglages
 
-Les réglages forment une liste de catégories : Général / Système et démarrage / Proxy / Accès à distance / Moteur de proxy / Journaux et sauvegarde / Mises à jour / Ligne directe. En dessous : Mode d'emploi (cette aide), À propos et Licences. Une fonction qu'on active et désactive en entier (surveiller les sorties, tableau de bord web, connexion, abonnement, sauvegardes automatiques) est une carte avec son interrupteur en haut ; ses réglages n'apparaissent dessous que lorsqu'elle est activée. Les réglages rarement changés sont repliés sous **Avancé**, qui s'ouvre de lui-même quand l'un d'eux n'est pas à sa valeur par défaut. Quand vous changez quelque chose, une barre d'application apparaît en bas : [Appliquer] ou Ctrl+S enregistre, annuler rétablit. Si vous tentez de passer à une autre page sans appliquer, la barre tremble, devient rouge et la page reste.
+Les paramètres ont un onglet par catégorie : Proxy / Affichage / Système et démarrage / Accès à distance / Ligne directe / Journaux et sauvegarde / Verrouillage de l'application / À propos. Le mode d'emploi (cette aide) et les licences sont sous À propos. Les réglages d'une fonction qu'on active et désactive en entier (tableau de bord web, connexion, abonnement, sauvegardes automatiques) n'apparaissent sous son interrupteur que lorsqu'elle est activée. Quand vous changez quelque chose, une barre apparaît en bas : [Appliquer] ou Ctrl+S enregistre, [Annuler] rétablit. Vous pouvez d'abord regarder une autre page : les changements attendent que vous les appliquiez ou les annuliez.
 
-Le champ de recherche au-dessus des réglages (Ctrl+F) trouve un réglage dans toutes les catégories par n'importe quel mot de son nom ou de sa description. Chaque résultat indique sa catégorie ; Entrée ou un clic y mène, ouvre la section **Avancé** qui le contient et met la ligne en évidence un instant. Si le réglage se trouve dans une fonction désactivée, c'est la carte de cette fonction qui est mise en évidence : activez-la pour voir le réglage. Les flèches haut et bas parcourent les résultats, Échap les ferme.
+Le champ de recherche au-dessus des paramètres (Ctrl+F) trouve un réglage dans tous les onglets par n'importe quel mot de son nom ou de sa description. Chaque résultat indique où il se trouve ; Entrée ou un clic y mène et met la ligne en évidence un instant. Si le réglage se trouve dans une fonction désactivée, le résultat mène à l'interrupteur de cette fonction : activez-la pour voir le réglage. Les flèches haut et bas parcourent les résultats, Échap ferme la liste.
 
-## Général
+## Affichage
 
-Langue (8), **Termes techniques** (les mots réseau comme inbound, outbound et routeur tels que les outils et la documentation les écrivent, au lieu de mots simples), thème (système / clair / sombre), couleur du thème (défaut de l'application / accent du système / préréglage / personnalisée), taille du texte, échelle de l'application et ce que fait le bouton X. Sous **Avancé** : taille du texte du journal et ailerons de flux. La transparence de la fenêtre et les polices de l'interface et du journal sont dans une carte repliée à part.
+Langue (8), **Termes techniques** (les mots réseau comme inbound, outbound et routeur tels que les outils et la documentation les écrivent, au lieu de mots simples), thème (système / clair / sombre), couleur du thème (défaut de l'application / accent du système / préréglage / personnalisée), taille du texte, ailerons de flux et **Quitter avec le bouton X**. L'opacité de la fenêtre, les polices de l'interface et du journal et la taille du texte du journal sont aussi ici.
 
-## Système
+## Système et démarrage
 
 - **Démarrer à l'ouverture de session** et **masquer l'avis de démarrage** (sous Windows, il démarre avec `--hidden`).
 - **Exécuter en tant qu'administrateur** (Windows) : dès le prochain démarrage, une seule copie élevée s'ouvre via UAC. Si vous refusez UAC, il continue sans droits d'administrateur et le journal reçoit un avertissement.
@@ -308,7 +309,7 @@ Langue (8), **Termes techniques** (les mots réseau comme inbound, outbound et r
 
 ## Proxy
 
-- **Domaines autorisés** (`*` = tous, `*.example.com` = sous-domaines inclus), **bloquer le réseau privé** (IP privées, localhost) et **délai d'inactivité**. Sous **Avancé** : **journaliser les connexions** et **journaliser les détails de fermeture**.
+- **Domaines autorisés** (`*` = tous, `*.example.com` = sous-domaines inclus), **bloquer le réseau privé** (IP privées, localhost) et **délai d'inactivité**. Aussi : **journaliser les connexions** et **journaliser les détails de fermeture**.
 - **Serveur DNS** (plusieurs séparés par des virgules) et **DNS via la sortie**.
 - Chaque carte peut les remplacer par ses réglages locaux dans l'éditeur.
 - **Surveiller les sorties**, avec les minutes entre les vérifications.
@@ -319,24 +320,24 @@ Le **tableau de bord web** (port, adresse d'écoute, son adresse, HTTPS), la **c
 
 ## Moteur de proxy
 
-Montre la version du sing-box fourni. **Utiliser le dernier sing-box** (expérimental) télécharge la version la plus récente en arrière-plan.
+La version du sing-box fourni est indiquée sous **À propos**. **Utiliser le dernier sing-box** (expérimental, sous **Système et démarrage**) télécharge la version la plus récente en arrière-plan.
 
 ## Journaux et sauvegarde
 
 - **Journaux** : enregistrer dans un fichier, le dossier des journaux, masquer les adresses dans les journaux enregistrés, la taille des journaux enregistrés et leur suppression, et **Sauvegarder maintenant** avec l'heure de la dernière sauvegarde des journaux.
-- **Sauvegarde manuelle** : enregistre tous les blocs, cartes et réglages dans un fichier (JSON) ; [Ouvrir] le restaure. La restauration demande confirmation, et Ctrl+Z ramène les blocs. Un fichier qui n'est pas un fichier de réglages ProxyDock donne « Ce n'est pas un fichier de réglages ProxyDock » et ne change rien.
+- **Sauvegarde manuelle** : enregistre tous les blocs, cartes et réglages dans un fichier (JSON), avec les mots de passe tels quels, conservez-le donc avec soin ; **Restaurer depuis une sauvegarde** le remet en place. La restauration demande confirmation, et Ctrl+Z ramène les blocs. Un fichier qui n'est pas un fichier de réglages ProxyDock donne « Ce n'est pas un fichier de réglages ProxyDock » et ne change rien.
 - **Sauvegarder les paramètres automatiquement** : enregistre vos réglages d'elle-même à l'intervalle et dans le dossier définis ; les sauvegardes plus anciennes que la durée définie peuvent être supprimées. Même sauvegarde automatique désactivée, **Sauvegarder maintenant** enregistre une fois.
 - **Sauvegarder les journaux chaque jour** : regroupe les journaux de chaque jour dans un tar.xz ; définissez combien de temps les garder (jours, mois, années) et les sauvegardes plus anciennes sont supprimées automatiquement.
-- Les fichiers de sauvegarde sont **verrouillés avec DPAPI** par défaut (ils ne s'ouvrent que pour ce compte utilisateur Windows), de sorte que les mots de passe ne sortent pas en clair. Pour une sauvegarde à utiliser sur un autre PC, activez l'interrupteur **Restaurable sur d'autres PC**. Le fichier contient alors les mots de passe tels quels, conservez-le donc avec soin.
+- Les sauvegardes automatiques des paramètres sont **verrouillées avec DPAPI** par défaut (elles ne s'ouvrent que pour ce compte utilisateur Windows), de sorte que les mots de passe ne sortent pas en clair. Pour une sauvegarde à utiliser sur un autre PC, activez l'interrupteur **Restaurable sur d'autres PC**. Le fichier contient alors les mots de passe tels quels, conservez-le donc avec soin.
 - Si vous restaurez sur un autre PC, les mots de passe sont rechiffrés sur ce PC.
 
-## Mises à jour
+## Mises à jour (Système et démarrage)
 
 **Rechercher les mises à jour au démarrage** (une fois par jour, n'envoie que la version de l'application) et un bouton **Vérifier maintenant**. Une nouvelle version est téléchargée pour ce PC, vérifiée avec SHA256SUMS et installée. Cela ne marche que depuis une copie installée, et l'installateur ferme un ProxyDock en cours avant de modifier les fichiers. S'il tourne en administrateur, on vous demande s'il faut le quitter.
 
 ## Barre de titre
 
-Windows 11 utilise une barre de titre personnalisée d'une ligne (Windows 10 garde la normale). Survolez la barre de titre pour obtenir un **curseur d'opacité** qui rend la fenêtre translucide, et un bouton **épingle** garde la fenêtre toujours au premier plan. La position de la fenêtre est mémorisée, et dans une fenêtre étroite les boutons ne gardent que leurs icônes.
+Sous Windows 11, ProxyDock dessine sa propre barre de titre (Windows 10 garde la normale). Le bouton **Opacité** ouvre un curseur qui rend la fenêtre translucide, et le bouton **épingle** garde la fenêtre toujours au premier plan. Avec le verrouillage de l'application, il y a aussi un bouton qui verrouille aussitôt. La position de la fenêtre est mémorisée. Dans une fenêtre étroite, la liste des pages se replie : ouvrez-la avec le bouton **menu** en haut à gauche.
 
 ## Fonctions de sécurité
 
@@ -347,13 +348,13 @@ Windows 11 utilise une barre de titre personnalisée d'une ligne (Windows 10 gar
 
 ## Verrouillage de l'application
 
-Paramètres > **Verrouillage et sécurité** chiffre tous les paramètres (proxys, profils, sauvegardes automatiques, clés des certificats) et demande une méthode de déverrouillage à l'ouverture de ProxyDock et avant toute modification. Les proxys continuent de fonctionner pendant le verrouillage ; le panneau de la barre d'état cache ses interrupteurs jusqu'à son déverrouillage (dans le panneau lui-même ou dans la fenêtre), et la ligne de commande et le tableau de bord web ne peuvent que lire.
+Paramètres > **Verrouillage de l'application** chiffre tous les paramètres (proxys, profils, sauvegardes automatiques, clés des certificats) et demande une méthode de déverrouillage à l'ouverture de ProxyDock et avant toute modification. Les proxys continuent de fonctionner pendant le verrouillage ; le panneau de la barre d'état cache ses interrupteurs jusqu'à son déverrouillage (dans le panneau lui-même ou dans la fenêtre), et la ligne de commande et le tableau de bord web ne peuvent que lire.
 
 - **Méthodes de déverrouillage** : un mot de passe (au moins 8 caractères), un code PIN (6 à 12 chiffres, sur ce PC et ce compte uniquement), un **Fichier clé** (n'importe quel fichier de 16 octets ou plus, ou un nouveau créé avec **Créer un fichier clé...** ; à garder sur une clé USB, par exemple), **Windows Hello** (visage, empreinte ou code PIN Windows ; affiché là où Hello est configuré) ou **Ce compte système** (sans saisie ; pour ouvrir à la connexion). N'importe laquelle ouvre.
 - **Touch ID** (Mac) et **Empreinte digitale** (Linux, via fprintd : un doigt enregistré avec `fprintd-enroll` et un trousseau Secret Service) y remplacent Windows Hello. Le système vérifie le doigt, puis ProxyDock prend une clé gardée dans le trousseau de session, donc cela ne marche que sur cet ordinateur et ce compte. La vérification du doigt est faite par l'application : elle arrête quelqu'un devant votre session déverrouillée, pas un programme qui tourne déjà sous votre compte (comme le PIN).
 - **Noms** : donnez un nom à un moyen en l'ajoutant (**Nom (facultatif)**) ou plus tard avec son bouton crayon, pour distinguer deux du même type (deux mots de passe, une clé de sécurité du travail et de la maison). L'écran de verrouillage montre le moyen utilisé sur une ligne avec son icône, son nom et son type ; cliquez dessus pour en choisir un autre. La phrase de récupération vient en dernier.
-- **Mettre le verrouillage en pause** : le bouton de verrouillage de la barre de titre verrouille aussitôt ; le bouton pause arrête les verrouillages automatiques (inactivité, verrouillage de l'écran, veille, ouverture de la fenêtre) **jusqu'à ce que je le réactive** ou **pour une durée** : cochez une ou plusieurs durées (5 min à 2 sem.), elles s'additionnent, 30 jours au plus. Les changements de réglages sont toujours confirmés, et la pause elle-même se confirme comme un changement de réglage (par l'administrateur si le verrouillage administrateur est actif). Redémarrer ProxyDock garde la pause ; redémarrer l'ordinateur ou se déconnecter y met fin (jusque-là, la clé des données est gardée sous ce compte, liée à ce démarrage). Verrouiller à la main y met fin aussi.
-- **Barre d'état et ordre** : le panneau de la barre d'état se déverrouille seul. Y déverrouiller n'ouvre que la barre d'état (interrupteurs, groupes, menu et raccourcis) ; la fenêtre demande toujours. Déverrouiller la fenêtre ouvre aussi la barre d'état, et tout verrouillage (à la main, inactivité, écran verrouillé) verrouille les deux. Les changements de paramètres ne sont jamais confirmés depuis la barre d'état. Appuyez sur **Modifier l'ordre** au-dessus de la liste, puis faites glisser les moyens par la poignée à leur gauche (ou utilisez les flèches qui remplacent leurs boutons) pour changer leur ordre ; **Terminé** y met fin : le premier est celui que l'écran de verrouillage montre d'abord. **Déverrouillage dans la zone de notification** choisit le moyen que le panneau montre d'abord (le premier de la liste, sauf choix contraire) ; les autres y sont aussi à un clic.
+- **Mettre le verrouillage en pause** : le bouton de verrouillage de la barre de titre verrouille aussitôt ; **Mettre le verrouillage en pause** dans Paramètres > Verrouillage de l'application arrête les verrouillages automatiques (inactivité, verrouillage de l'écran, veille, ouverture de la fenêtre) **jusqu'à ce que je le réactive** ou **pour une durée** : cochez une ou plusieurs durées (5 min à 2 sem.), elles s'additionnent, 30 jours au plus. Les changements de réglages sont toujours confirmés, et la pause elle-même se confirme comme un changement de réglage (par l'administrateur si le verrouillage administrateur est actif). Redémarrer ProxyDock garde la pause ; redémarrer l'ordinateur ou se déconnecter y met fin (jusque-là, la clé des données est gardée sous ce compte, liée à ce démarrage). Verrouiller à la main y met fin aussi.
+- **Barre d'état et ordre** : le panneau de la barre d'état se déverrouille seul. Y déverrouiller n'ouvre que la barre d'état (interrupteurs, groupes, menu et raccourcis) ; la fenêtre demande toujours. Déverrouiller la fenêtre ouvre aussi la barre d'état, et tout verrouillage (à la main, inactivité, écran verrouillé) verrouille les deux. Les changements de paramètres ne sont jamais confirmés depuis la barre d'état. Appuyez sur **Modifier l'ordre** au-dessus de la liste, puis utilisez les flèches à côté des moyens pour changer leur ordre ; **Terminé** y met fin : le premier est celui que l'écran de verrouillage montre d'abord. **Déverrouillage dans la zone de notification** choisit le moyen que le panneau montre d'abord (le premier de la liste, sauf choix contraire) ; les autres y sont aussi à un clic.
 - **Réseau de confiance** : ouvre les données tout seul tant que le PC est sur un réseau qui remplit toutes les conditions indiquées : MAC de la passerelle, plage IP, nom du Wi-Fi, suffixe DNS. **Utiliser ce réseau** les remplit à partir du réseau actuel. Comme **Ce compte système**, il ne fait que démarrer les proxys ; la fenêtre reste verrouillée. N'importe qui sur ce réseau peut imiter ces conditions : à utiliser là où une fenêtre verrouillée suffit (un PC de bureau qui ne doit pas demander à chaque démarrage).
 - **Code en deux étapes** : **Configurer** affiche un QR code pour une application d'authentification (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...) ; saisissez son code pour l'activer. Après un moyen de déverrouillage, le code à 6 chiffres est aussi demandé, à chaque déverrouillage ou seulement pour confirmer les changements. Un code erroné compte comme un mot de passe erroné. La phrase de récupération ouvre sans lui, au cas où le téléphone serait perdu.
 - **Clés de sécurité** (Windows) : une **Clé de sécurité (FIDO2)** (une YubiKey 5, SoloKey, Titan... avec `hmac-secret` ; Windows demande deux touches à l'ajout, une au déverrouillage) ou une **YubiKey (défi-réponse)** (emplacement 2 réglé d'abord en défi-réponse HMAC-SHA1 dans YubiKey Manager ; comme KeePassXC). La clé répond à une question fixe par un secret qu'elle seule peut produire : comme un fichier clé, elle ouvre donc les paramètres sur un autre PC aussi. Gardez un autre moyen : une clé perdue ne se remplace pas. Pas encore sur macOS ni Linux.
@@ -422,17 +423,16 @@ Même quand un VPN, TUN ou une autre application tient tout le réseau du PC, r�
 
 | Touche | Action |
 |---|---|
-| Alt+1 à 9 (ou Ctrl+1 à 9, Cmd sous macOS) | Accueil · Canevas · Proxys · Statistiques · Connexions · Test réseau · Journal · Routines · Réglages |
+| Alt+1 à 8 | Accueil · Statistiques · Connexions · Canevas · Routines · Test réseau · Journal · Paramètres |
 | Ctrl+S | Appliquer les réglages / enregistrer dans l'éditeur |
 | Échap | Fermer les fenêtres de confirmation, de consentement, de sélection de programme, de mise à jour et les messages ; annuler la sélection du journal |
-| Ctrl+F | Aller au champ de recherche du journal |
+| Ctrl+F | Rechercher dans les pages Canevas, Connexions, Journal et Paramètres |
 | Ctrl+C | Copier les lignes de journal sélectionnées |
 | Ctrl+Z / Ctrl+Y | Annuler / rétablir sur le canevas |
 | F2 · Ctrl+D · Suppr | Renommer · dupliquer · supprimer |
 | Ctrl+0 | Ajuster la vue du canevas |
 | Tab / Maj+Tab | Contrôle suivant / précédent (anneau de focus seulement au clavier) |
 | Espace / Entrée | Actionner le contrôle ayant le focus |
-| Souris précédent / suivant | Page précédente / suivante (Windows) |
 
 ## Ligne de commande et emplacement des réglages
 

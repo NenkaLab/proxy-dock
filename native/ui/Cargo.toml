@@ -1,0 +1,64 @@
+# proxydock-ui.exe: the ProxyDock window and the tray's status panel (GPUI, Material 3 Expressive). proxydock.exe
+# (../app) starts it while it is wanted.
+# Its own workspace: a release profile belongs to a workspace, and the window's is not the core's (below).
+[package]
+name = "proxydock-ui"
+# (the app's version is the core's, ../Cargo.toml: the window is told it)
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+gpui = "0.3"
+gpui_platform = "0.3"
+# Google's material-color-utilities (HCT, tonal palettes, dynamic schemes incl. the 2025 Expressive spec)
+material-colors = "0.5"
+unicode-segmentation = "1"
+anyhow = "1"
+# the status panel: the core's strings (i18n) and sizes, and its line-JSON protocol
+proxydock-core = { path = "../core" }
+serde_json = { version = "1", features = ["preserve_order"] }
+raw-window-handle = "0.6"
+# the client QR code the core asks for
+qrcode = { version = "0.15", default-features = false }
+# a program's icon (its pixels) as a GPUI image: the version GPUI itself uses
+image = { version = "0.25", default-features = false }
+
+# the window systems of Linux, and the fonts of macOS (both off unless asked for)
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui_platform = { version = "0.3", features = ["wayland", "x11"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui_platform = { version = "0.3", features = ["font-kit"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_System_Registry", "Win32_System_ProcessStatus", "Win32_System_Threading",
+    "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_ColorSystem",
+] }
+
+[target.'cfg(windows)'.build-dependencies]
+# the exe file's icon (app.rc)
+embed-resource = "3"
+
+# windows without a screen, for tests that press keys
+[dev-dependencies]
+gpui = { version = "0.3", features = ["test-support"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# the window is optimised less than the core and the CLI (a program each, ../Cargo.toml): 16 pieces at once and
+# opt-level 2 build it again in a third of the time (97 s -> 34 s), and it draws as fast
+[profile.release]
+lto = "thin"
+codegen-units = 16
+opt-level = 2
+strip = true

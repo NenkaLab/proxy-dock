@@ -46,12 +46,19 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config file libfontconfig1-dev libfreetype-dev \
-            libxkbcommon-dev libwayland-dev
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev
 
-      # (rustup installs the toolchain native/rust-toolchain.toml names)
+      # (GPUI compiles its shaders; Xcode 26 and later bring that compiler only when asked)
+      - name: Metal compiler
+        if: runner.os == 'macOS'
+        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+
+      # (rustup installs the toolchain native/rust-toolchain.toml names; the window, native/ui, is a workspace of its own)
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: native
+          workspaces: |
+            native
+            native/ui
           cache-on-failure: true
 
       - name: Check the tag matches the version
@@ -76,6 +83,10 @@ jobs:
       - name: Test
         working-directory: native
         run: cargo test --workspace --release
+
+      - name: Test (window)
+        working-directory: native/ui
+        run: cargo test --locked
 
       - name: Inno Setup
         if: runner.os == 'Windows'
