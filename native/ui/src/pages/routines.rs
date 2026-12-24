@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, FocusHandle, IntoElement, ParentElement, Pixels, Point,
     Render, ScrollHandle, SharedString, Styled, Subscription, Window, anchored, canvas, deferred, div, prelude::*, px,
 };
-use proxydock_core::{
+use routedock_core::{
     i18n::tr,
     routines::{Action, Cond, CondKind, Group, title},
 };

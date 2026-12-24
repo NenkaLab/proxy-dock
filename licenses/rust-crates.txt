@@ -1,4 +1,4 @@
-ProxyDock (Rust app) is built from these Rust crates, each under the licence shown (SPDX).
+RouteDock (Rust app) is built from these Rust crates, each under the licence shown (SPDX).
 Their full texts are in each crate's source (crates.io) and repository.
 
 ab_glyph 0.2.32                     Apache-2.0  https://github.com/alexheretic/ab-glyph

@@ -1,4 +1,4 @@
-//! The automatic IP version of a Direct exit: per site, IPv4 or IPv6 first, whichever ProxyDock measured faster
+//! The automatic IP version of a Direct exit: per site, IPv4 or IPv6 first, whichever RouteDock measured faster
 //! through that exit.
 //!
 //! * A running card with such exits gets a probe inbound in its sing-box ([`crate::singbox::compile`]): a SOCKS5
@@ -389,7 +389,7 @@ impl Card {
         (self.probe_port, self.secret.clone())
     }
 
-    /// Handed over to the next copy of ProxyDock: no more measuring here, the results saved, the rule-sets left for
+    /// Handed over to the next copy of RouteDock: no more measuring here, the results saved, the rule-sets left for
     /// the sing-box that goes on running (the next copy measures on).
     pub fn pause(&self) {
         self.stop.store(true, Ordering::SeqCst);

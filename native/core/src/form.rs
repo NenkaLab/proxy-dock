@@ -236,7 +236,7 @@ fn block_method_desc(method: &str) -> String {
             "A TLS connection (HTTPS) gets the TLS alert chosen below and is closed; other TCP connections are closed with a FIN. UDP is refused (a browser then tries again over TCP)."
         }
         "cert" => {
-            "A TLS connection (HTTPS) gets a certificate ProxyDock makes for the name asked, which the app does not trust: a browser shows a certificate error. Plain HTTP gets '403 Forbidden'. UDP is refused."
+            "A TLS connection (HTTPS) gets a certificate RouteDock makes for the name asked, which the app does not trust: a browser shows a certificate error. Plain HTTP gets '403 Forbidden'. UDP is refused."
         }
         "http_status" => {
             "Plain HTTP gets the status code chosen below with a short text. HTTPS cannot be answered without a certificate the app trusts: it gets the TLS alert 'access denied'. UDP is refused."
@@ -307,7 +307,7 @@ fn schedule_fields(node: &Value, on: &str, off: &str, slots: bool, visible: bool
     let mut d = field(
         "schedule.days",
         "On these days",
-        "Uses this PC's clock; checked every minute while ProxyDock runs",
+        "Uses this PC's clock; checked every minute while RouteDock runs",
         choice(&[
             ("", tr("Off")),
             ("all", tr("Every day")),
@@ -464,7 +464,7 @@ pub const OVERRIDABLE: [(&str, &str, &str); 7] = [
     (
         "dns_server",
         "DNS server",
-        "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where ProxyDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine",
+        "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where RouteDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine",
     ),
     // (several servers in the same field: the extra ones go to dns_extra)
     (
@@ -489,7 +489,7 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     let auth = ib["auth_enabled"] == json!(true);
     let mut b = Builder { node, prefix: "inbound", out: vec![] };
     b.add("name", "Name", "", Kind::Text, true);
-    b.add("autostart", "Start with the app", "Starts this proxy when ProxyDock starts", Kind::Bool, true);
+    b.add("autostart", "Start with the app", "Starts this proxy when RouteDock starts", Kind::Bool, true);
     b.add("auto_restart", "Restart automatically", "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute", Kind::Bool, true);
     for f in schedule_fields(node, "Start at", "Stop at", false, true) {
         b.push(f);
@@ -955,7 +955,7 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     b.push(field(
         "outbound.ip_version",
         "IP version",
-        "Which addresses of a site it connects to. Automatic: now and then ProxyDock measures each site over IPv4 and IPv6 through this exit and uses the faster one first (IPv4 until it knows; measured again when it fails or after a day)",
+        "Which addresses of a site it connects to. Automatic: now and then RouteDock measures each site over IPv4 and IPv6 through this exit and uses the faster one first (IPv4 until it knows; measured again when it fails or after a day)",
         choice(&[
             ("auto", tr("Automatic (measured per site)")),
             ("prefer_ipv4", tr("IPv4 first")),
@@ -1031,7 +1031,7 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         "sub_ua",
         "Fetch as",
         "Some providers send another server list to another app. Try Clash if the list comes back empty",
-        choice(&[("", "ProxyDock".into()), ("clash", "Clash".into()), ("v2rayn", "v2rayN".into())]),
+        choice(&[("", "RouteDock".into()), ("clash", "Clash".into()), ("v2rayn", "v2rayN".into())]),
         ot == "subscription",
     );
     b.add(

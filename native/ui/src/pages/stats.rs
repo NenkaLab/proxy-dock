@@ -11,7 +11,7 @@ use gpui::{
     MouseMoveEvent, ParentElement, Pixels, Point, Render, Role, Styled, Subscription, Window, anchored, canvas,
     deferred, div, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::{page_title, settings::Tell};

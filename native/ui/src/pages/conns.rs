@@ -10,7 +10,7 @@ use gpui::{
     AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Render, Role, SharedString, Styled,
     Subscription, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use crate::{

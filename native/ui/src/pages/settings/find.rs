@@ -5,7 +5,7 @@ use gpui::{
     AnyElement, Context, Entity, FocusHandle, Focusable, IntoElement, KeyDownEvent, MouseButton, ParentElement, Role,
     Styled, Subscription, Window, div, prelude::*, px, relative,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::SettingsPage;
 use crate::{
@@ -298,7 +298,7 @@ mod tests {
             cx.set_global(t);
             crate::ui::text_field::bind_keys(cx);
         });
-        proxydock_core::i18n::apply(&json!({"language": "ko"}));
+        routedock_core::i18n::apply(&json!({"language": "ko"}));
         let (page, cx) = cx.add_window_view(|_, cx| SettingsPage::new(cx));
         page.update_in(cx, |p, window, cx| {
             let core =

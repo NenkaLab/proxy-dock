@@ -2,8 +2,8 @@
 
     python native/tools/rust_licenses.py
 
-Only crates the app actually builds on Windows (normal dependencies of proxydock, proxydock-core and
-proxydock-ui), not build or dev dependencies.
+Only crates the app actually builds on Windows (normal dependencies of routedock, routedock-core and
+routedock-ui), not build or dev dependencies.
 Run it again when the dependencies change.
 """
 import json
@@ -16,7 +16,7 @@ OUT = os.path.join(ROOT, "licenses", "rust-crates.txt")
 
 
 # our own
-OURS = ("proxydock", "proxydock-core", "proxydock-ui")
+OURS = ("routedock", "routedock-core", "routedock-ui")
 
 
 def crates(workspace):
@@ -44,7 +44,7 @@ def main():
     # (two workspaces: the core with the tray, and the window)
     rows = sorted(set(crates(NATIVE)) | set(crates(os.path.join(NATIVE, "ui"))))
     lines = [
-        "ProxyDock (Rust app) is built from these Rust crates, each under the licence shown (SPDX).",
+        "RouteDock (Rust app) is built from these Rust crates, each under the licence shown (SPDX).",
         "Their full texts are in each crate's source (crates.io) and repository.",
         "",
     ]

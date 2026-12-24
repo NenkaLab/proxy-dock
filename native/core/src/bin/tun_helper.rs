@@ -2,9 +2,9 @@
 //! tun_helper --tun-helper <port> <token> <config> <dir>
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) != Some(proxydock_core::singbox::helper::ARG) {
+    if args.first().map(String::as_str) != Some(routedock_core::singbox::helper::ARG) {
         eprintln!("usage: tun_helper --tun-helper <port> <token> <config> <dir>");
         std::process::exit(2);
     }
-    std::process::exit(proxydock_core::singbox::helper::main(&args[1..]));
+    std::process::exit(routedock_core::singbox::helper::main(&args[1..]));
 }

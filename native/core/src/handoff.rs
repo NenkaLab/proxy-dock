@@ -1,4 +1,4 @@
-//! The cards' sing-box processes kept running across a restart of ProxyDock (a restart from Settings, an update).
+//! The cards' sing-box processes kept running across a restart of RouteDock (a restart from Settings, an update).
 //!
 //! The old copy stops reading its engines' output and writes a package: its pid, the raw values of the job's
 //! handle and of each engine's process and output pipes, the engine's Clash API and a hash of the settings it runs.

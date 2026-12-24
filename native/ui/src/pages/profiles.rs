@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, Pixels,
     Point, Render, SharedString, Styled, Subscription, Window, anchored, canvas, deferred, div, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::Value;
 
 use crate::{

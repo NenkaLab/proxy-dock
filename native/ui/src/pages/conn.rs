@@ -8,7 +8,7 @@ use gpui::{
     App, Context, Entity, Focusable, Hsla, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
     prelude::*, px, relative,
 };
-use proxydock_core::{i18n::tr, probe::TEST_METHODS, speedtest::TEST_PINGS};
+use routedock_core::{i18n::tr, probe::TEST_METHODS, speedtest::TEST_PINGS};
 use serde_json::{Value, json};
 
 use super::section;

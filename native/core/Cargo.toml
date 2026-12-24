@@ -1,6 +1,6 @@
 [package]
-name = "proxydock-core"
-description = "ProxyDock core: settings, block graph, sing-box config, engine processes"
+name = "routedock-core"
+description = "RouteDock core: settings, block graph, sing-box config, engine processes"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

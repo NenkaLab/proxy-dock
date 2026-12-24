@@ -5,7 +5,7 @@ use gpui::{
     AppContext, ClickEvent, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Role, Styled,
     Subscription, Window, div, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::{CanvasPage, NEAR, adding::short, inspect::BELOW};
 use crate::{

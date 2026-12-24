@@ -1,10 +1,10 @@
 //! Cards on the real sing-box (bin/<platform>/ of the repository; skipped when it is not there, like the Python
 //! tests). Everything runs on loopback in a temporary run folder.
 
-use proxydock_core::log::Level;
-use proxydock_core::singbox::process::{Engine, EngineEnv, Hooks, StartError};
-use proxydock_core::singbox::{self, guard};
-use proxydock_core::{config, graph};
+use routedock_core::log::Level;
+use routedock_core::singbox::process::{Engine, EngineEnv, Hooks, StartError};
+use routedock_core::singbox::{self, guard};
+use routedock_core::{config, graph};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -12,9 +12,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// the bundled sing-box, or the one in PROXYDOCK_TEST_SINGBOX (to try a newer version: every test runs on it)
+/// the bundled sing-box, or the one in ROUTEDOCK_TEST_SINGBOX (to try a newer version: every test runs on it)
 fn exe() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("PROXYDOCK_TEST_SINGBOX").map(PathBuf::from).filter(|p| p.is_file()) {
+    if let Some(p) = std::env::var_os("ROUTEDOCK_TEST_SINGBOX").map(PathBuf::from).filter(|p| p.is_file()) {
         return Some(p);
     }
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
@@ -23,7 +23,7 @@ fn exe() -> Option<PathBuf> {
 
 /// a port free for TCP and UDP both (cards listen on both; Windows keeps some ranges for UDP alone)
 fn free_port() -> u16 {
-    proxydock_core::util::free_port_tcp_udp([127, 0, 0, 1].into()).unwrap()
+    routedock_core::util::free_port_tcp_udp([127, 0, 0, 1].into()).unwrap()
 }
 
 /// a card from a tiny graph: inbound block -> outbound block
@@ -84,7 +84,7 @@ fn env(dir: &std::path::Path) -> EngineEnv {
 }
 
 fn temp_dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("proxydock-e2e-{name}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("routedock-e2e-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -407,14 +407,14 @@ fn speed_test_downloads_through_a_card() {
     let (hooks, _log, _) = Log::hooks();
     let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
     let url = format!("http://127.0.0.1:{web}/big");
-    let (bytes, secs) = proxydock_core::probe::download_via_socks(port, &url, 10.0, 100_000_000).expect("download");
+    let (bytes, secs) = routedock_core::probe::download_via_socks(port, &url, 10.0, 100_000_000).expect("download");
     assert_eq!(bytes, 8_000_000);
-    assert!(proxydock_core::probe::mbps(bytes, secs) > 1.0, "{bytes} in {secs}s");
+    assert!(routedock_core::probe::mbps(bytes, secs) > 1.0, "{bytes} in {secs}s");
     // the byte limit ends it early
-    let (bytes, _) = proxydock_core::probe::download_via_socks(port, &url, 10.0, 1_000_000).expect("download");
+    let (bytes, _) = routedock_core::probe::download_via_socks(port, &url, 10.0, 1_000_000).expect("download");
     assert!((1_000_000..2_000_000).contains(&bytes), "{bytes}");
     // not a web address
-    assert!(proxydock_core::probe::download_via_socks(port, "ftp://x/y", 1.0, 1).is_err());
+    assert!(routedock_core::probe::download_via_socks(port, "ftp://x/y", 1.0, 1).is_err());
     engine.stop();
 }
 
@@ -488,7 +488,7 @@ fn speed_test_measures_response_time_download_and_upload() {
     let glob = config::validate_global(&server(format!("http://127.0.0.1:{web}/up")));
     let (hooks, _log, _) = Log::hooks();
     let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
-    let s = proxydock_core::speedtest::speed_parts(port, &glob, &|_| {}).expect("speed test");
+    let s = routedock_core::speedtest::speed_parts(port, &glob, &|_| {}).expect("speed test");
     assert_eq!(s.server.host(), "127.0.0.1");
     assert!(!s.idle.samples.is_empty(), "{s:?}");
     let (min, avg) = (s.idle.min().unwrap(), s.idle.avg().unwrap());
@@ -499,7 +499,7 @@ fn speed_test_measures_response_time_download_and_upload() {
     assert!(up.bytes == 8_000_000 && up.mbps > 1.0, "{s:?}");
     // an upload address that refuses: the download still counts, the upload says why
     let glob2 = config::validate_global(&server(format!("http://127.0.0.1:{}/up", free_port())));
-    let s = proxydock_core::speedtest::speed_parts(port, &glob2, &|_| {}).expect("speed test");
+    let s = routedock_core::speedtest::speed_parts(port, &glob2, &|_| {}).expect("speed test");
     assert!(s.down.bytes > 0 && s.up.is_err(), "{s:?}");
     engine.stop();
 }
@@ -518,7 +518,7 @@ fn speed_test_real_site() {
     let glob = config::validate_global(&json!({}));
     let (hooks, _log, _) = Log::hooks();
     let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
-    let s = proxydock_core::speedtest::speed_parts(port, &glob, &|p| eprintln!("{p:?}")).expect("speed test");
+    let s = routedock_core::speedtest::speed_parts(port, &glob, &|p| eprintln!("{p:?}")).expect("speed test");
     eprintln!("{s:?}");
     assert!(s.down.bytes > 0 && !s.idle.samples.is_empty());
     assert!(s.up.is_ok(), "{s:?}");
@@ -543,7 +543,7 @@ fn ssh_exit_starts_with_a_pasted_key() {
     let p = card(json!({"type": "socks5", "host": "127.0.0.1", "port": port}), ob);
     let (hooks, _log, _) = Log::hooks();
     let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
-    assert!(proxydock_core::probe::download_via_socks(port, "http://example.com/", 2.0, 10).is_err());
+    assert!(routedock_core::probe::download_via_socks(port, "http://example.com/", 2.0, 10).is_err());
     engine.stop();
     // a key that is not one: the card does not start
     let dir = temp_dir("sshbad");
@@ -695,7 +695,7 @@ fn https_card_with_self_signed_cert() {
     let dir = temp_dir("https");
     let port = free_port();
     let p = card(json!({"type": "https", "host": "127.0.0.1", "port": port}), json!({"type": "direct"}));
-    let cert = proxydock_core::tls::server_cert_paths(&p, &dir.join("certs")).unwrap();
+    let cert = routedock_core::tls::server_cert_paths(&p, &dir.join("certs")).unwrap();
     assert!(cert.0.ends_with("proxy-card1.crt"));
     let glob = config::validate_global(&json!({}));
     let mut e = env(&dir);
@@ -721,13 +721,13 @@ fn router_geoip_rule_downloads_its_rule_set() {
         "outbounds": [{"id": "out1", "outbound": {"type": "direct"}}, {"id": "out2", "outbound": {"type": "block"}}],
         "routers": [{"id": "r1", "rules": [{"id": "x", "match": {"geoip": ["cn"]}, "target": "out2"}], "default": "out1"}],
     }));
-    let need = proxydock_core::singbox::rulesets::needed(&p);
+    let need = routedock_core::singbox::rulesets::needed(&p);
     assert_eq!(need, vec![("geoip".to_string(), "cn".to_string())]);
     let rs_dir = dir.join("rulesets");
-    let rs = match proxydock_core::singbox::rulesets::ensure_in(
+    let rs = match routedock_core::singbox::rulesets::ensure_in(
         &rs_dir,
         &need,
-        &proxydock_core::singbox::rulesets::http_get,
+        &routedock_core::singbox::rulesets::http_get,
         &|_| {},
     ) {
         Ok(r) => r,
@@ -749,9 +749,9 @@ fn router_geoip_rule_downloads_its_rule_set() {
     engine.stop();
 }
 
-/// sing-box 1.15+ for the pinning test: PROXYDOCK_SINGBOX_115 (a path), else none (skipped)
+/// sing-box 1.15+ for the pinning test: ROUTEDOCK_SINGBOX_115 (a path), else none (skipped)
 fn exe_115() -> Option<PathBuf> {
-    let p = PathBuf::from(std::env::var_os("PROXYDOCK_SINGBOX_115")?);
+    let p = PathBuf::from(std::env::var_os("ROUTEDOCK_SINGBOX_115")?);
     let v = singbox::version::of(&p)?;
     v.has_certificate_pin().then_some(p)
 }
@@ -774,7 +774,7 @@ fn pinned_hy2(exe: &std::path::Path, pin: &str, verify: bool) -> Result<(), Stri
         json!({"type": "hysteria2", "host": "127.0.0.1", "port": sport, "hy2_password": "hpw"}),
         json!({"type": "direct"}),
     );
-    let cert = proxydock_core::tls::server_cert_paths(&server, &dir.join("certs")).unwrap();
+    let cert = routedock_core::tls::server_cert_paths(&server, &dir.join("certs")).unwrap();
     let pin = if pin == "RIGHT" { der_sha256_hex(&cert.0) } else { pin.to_string() };
     let glob = config::validate_global(&json!({}));
     let mut e = env(&dir);
@@ -830,7 +830,7 @@ fn socks5_noauth(proxy: u16, dest_port: u16) -> std::io::Result<TcpStream> {
 fn certificate_pin_on_sing_box_115() {
     let _serial = serial();
     let Some(exe) = exe_115() else {
-        eprintln!("no sing-box 1.15 (PROXYDOCK_SINGBOX_115): skipped");
+        eprintln!("no sing-box 1.15 (ROUTEDOCK_SINGBOX_115): skipped");
         return;
     };
     let wrong = "00".repeat(32);
@@ -884,7 +884,7 @@ fn detect_sni_over_quic() {
         json!({"type": "hysteria2", "host": "127.0.0.1", "port": sport, "hy2_password": "hpw"}),
         json!({"type": "direct"}),
     );
-    let cert = proxydock_core::tls::server_cert_paths(&server, &dir.join("certs")).unwrap();
+    let cert = routedock_core::tls::server_cert_paths(&server, &dir.join("certs")).unwrap();
     let want = der_sha256_hex(&cert.0);
     let mut e = env(&dir);
     e.exe = exe;
@@ -892,7 +892,7 @@ fn detect_sni_over_quic() {
     let (h, _, _) = Log::hooks();
     let mut s = Engine::start(&server, &config::validate_global(&json!({})), &e, h).expect("server");
     let d =
-        proxydock_core::certinfo::detect(&json!({"type": "hysteria2", "host": "127.0.0.1", "port": sport, "sni": ""}));
+        routedock_core::certinfo::detect(&json!({"type": "hysteria2", "host": "127.0.0.1", "port": sport, "sni": ""}));
     s.stop();
     let d = d.expect("certificate");
     assert_eq!(d.names, ["localhost"]);
@@ -1456,9 +1456,9 @@ fn rule_list_from_a_file() {
         }));
         let glob = config::validate_global(&json!({"block_private": false}));
         let mut e = env(&dir);
-        let need = proxydock_core::singbox::rulesets::needed(&p);
+        let need = routedock_core::singbox::rulesets::needed(&p);
         e.rulesets =
-            proxydock_core::singbox::rulesets::ensure_in(&dir.join("sets"), &need, &|_| Err("offline".into()), &|_| {})
+            routedock_core::singbox::rulesets::ensure_in(&dir.join("sets"), &need, &|_| Err("offline".into()), &|_| {})
                 .unwrap();
         let (hooks, _log, _) = Log::hooks();
         let mut engine = Engine::start(&p, &glob, &e, hooks).expect("start");
@@ -1484,13 +1484,13 @@ fn server_card_roundtrip(name: &str, mut ib: Value, cert_dir: &std::path::Path) 
     let glob = config::validate_global(&json!({}));
     let mut e = env(&dir);
     if config::inbound_uses_cert(&server["inbound"]) {
-        e.cert = Some(proxydock_core::tls::server_cert_paths(&server, cert_dir).unwrap());
+        e.cert = Some(routedock_core::tls::server_cert_paths(&server, cert_dir).unwrap());
     }
     let (h1, l1, _) = Log::hooks();
     let mut s =
         Engine::start(&server, &glob, &e, h1).map_err(|x| format!("server {x:?} {:?}", l1.0.lock().unwrap()))?;
-    let link = proxydock_core::links::client_url(&json!({"name": name, "inbound": server["inbound"]}), "127.0.0.1");
-    let (ob, _) = proxydock_core::links::parse(&link).map_err(|x| format!("{link}: {x}"))?;
+    let link = routedock_core::links::client_url(&json!({"name": name, "inbound": server["inbound"]}), "127.0.0.1");
+    let (ob, _) = routedock_core::links::parse(&link).map_err(|x| format!("{link}: {x}"))?;
     let mut r = Ok(());
     for target in ["o", "card1"] {
         let cport = free_port();
@@ -1544,7 +1544,7 @@ fn a_test_through_a_card_that_is_no_proxy() {
             "outbounds": [{"id": "d", "outbound": {"type": "direct"}}, {"id": "b", "outbound": {"type": "block"}}],
         }));
         let port = free_port();
-        let bridge = proxydock_core::probe::bridge_for(&p, port).unwrap();
+        let bridge = routedock_core::probe::bridge_for(&p, port).unwrap();
         let (hooks, log, _) = Log::hooks();
         let glob = config::validate_global(&json!({}));
         let mut e = Engine::start(&bridge, &glob, &env(&temp_dir(&format!("standin-{t}"))), hooks).expect("start");
@@ -1577,10 +1577,10 @@ fn server_cards_through_their_links() {
     let site_port = free_port();
     let site = card(json!({"type": "https", "host": "127.0.0.1", "port": site_port}), json!({"type": "direct"}));
     let mut e = env(&dir);
-    e.cert = Some(proxydock_core::tls::server_cert_paths(&site, &dir.join("certs")).unwrap());
+    e.cert = Some(routedock_core::tls::server_cert_paths(&site, &dir.join("certs")).unwrap());
     let (h, _, _) = Log::hooks();
     let mut site_engine = Engine::start(&site, &config::validate_global(&json!({})), &e, h).unwrap();
-    let (private, public) = proxydock_core::wg::reality_keypair();
+    let (private, public) = routedock_core::wg::reality_keypair();
     let cases = [
         ("vless-tls", json!({"type": "vless", "srv_uuid": uuid, "srv_security": "tls"})),
         (
@@ -1612,7 +1612,7 @@ fn server_cards_through_their_links() {
 #[cfg(any(windows, unix))]
 #[test]
 fn a_handed_over_engine_keeps_its_connections() {
-    use proxydock_core::handoff;
+    use routedock_core::handoff;
     let _serial = serial();
     if exe().is_none() {
         eprintln!("sing-box not found: skipped");
@@ -1689,7 +1689,7 @@ fn a_handed_over_engine_keeps_its_connections() {
 #[cfg(unix)]
 #[test]
 fn an_engine_a_crash_left_running_is_ended_at_the_next_start() {
-    use proxydock_core::singbox::process::end_leftovers;
+    use routedock_core::singbox::process::end_leftovers;
     let _serial = serial();
     if exe().is_none() {
         eprintln!("sing-box not found: skipped");
@@ -1786,7 +1786,7 @@ fn kill_switches_refuse_connections_and_never_leak() {
         engine.stop();
     }
 
-    // 2. ProxyDock's own switch at run time: off closes the open connections and refuses new ones; on again lets
+    // 2. RouteDock's own switch at run time: off closes the open connections and refuses new ones; on again lets
     //    them through; a card started while it is off refuses from the first connection
     let (echo, hits) = counting_echo();
     let dir = temp_dir("killapp");
@@ -1905,7 +1905,7 @@ fn switch_configs_pass_sing_box_check() {
                     {"id": "k", "outbound": {"type": "block", "block_method": "nxdomain"}},
                 ],
             }));
-            let p = proxydock_core::manager::live_form(&Value::Object(graph::compile(&g).remove(0))).unwrap();
+            let p = routedock_core::manager::live_form(&Value::Object(graph::compile(&g).remove(0))).unwrap();
             let glob = config::validate_global(&json!({"dns_server": "tls://1.1.1.1", "dns_via_outbound": true}));
             let cfg = Value::Object(config::resolve(&p, &glob));
             for (tag, on) in singbox::compile::switches(&p) {
@@ -1936,7 +1936,7 @@ fn switch_configs_pass_sing_box_check() {
 /// The rule tester finds out what the card would: names from the card's own DNS, lists and categories by sing-box.
 #[test]
 fn the_rule_test_knows_what_the_card_would() {
-    use proxydock_core::{rulefacts, ruletest};
+    use routedock_core::{rulefacts, ruletest};
     let _serial = serial();
     let Some(sing_box) = exe() else {
         eprintln!("sing-box not found: skipped");
@@ -2105,7 +2105,7 @@ impl Device {
 /// IPv6 follows the same rules when the card allows it (here: over UDP), else it is refused.
 #[test]
 fn openvpn_server_card_takes_its_devices_and_follows_rules() {
-    use proxydock_core::ovpn;
+    use routedock_core::ovpn;
     let _serial = serial();
     if exe().is_none() {
         eprintln!("sing-box not found: skipped");
@@ -2125,9 +2125,9 @@ fn openvpn_server_card_takes_its_devices_and_follows_rules() {
             "routers": [{"id": "r1", "rules": [{"id": "x", "name": "no", "match": {"ip_cidr": ["192.0.2.9/32", "2001:db8::9/128"]}, "target": "out2"}], "default": "out1"}],
         }));
         assert!(
-            proxydock_core::checks::check_proxy(&p, &[]).is_empty(),
+            routedock_core::checks::check_proxy(&p, &[]).is_empty(),
             "{:?}",
-            proxydock_core::checks::check_proxy(&p, &[])
+            routedock_core::checks::check_proxy(&p, &[])
         );
         let glob = config::validate_global(&json!({}));
         let (hooks, log, died) = Log::hooks();
@@ -2154,7 +2154,7 @@ fn openvpn_server_card_takes_its_devices_and_follows_rules() {
 /// configs, 1.1.1.1 in older ones), by the card's DNS block; the rest of the traffic goes on to its exit.
 #[test]
 fn wireguard_server_card_answers_its_devices_names() {
-    use proxydock_core::wg;
+    use routedock_core::wg;
     let _serial = serial();
     let Some(exe) = exe() else {
         eprintln!("sing-box not found: skipped");

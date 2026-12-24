@@ -16,7 +16,7 @@ type Obj = Map<String, Value>;
 /// (card id, exit block id, by a router rule)
 pub type Way = (String, String, bool);
 
-/// the window's default link colour (proxydock-ui.rs `WIRE`)
+/// the window's default link colour (routedock-ui.rs `WIRE`)
 const DEFAULT_WIRE: &str = "#5aa0f0";
 
 /// blocks that end a chain (their server connection dials out itself): no "via" output

@@ -45,7 +45,7 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 /// what a VM is doing; the `key` goes to the window, which picks its colour and icon from it
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
-    /// not running for ProxyDock
+    /// not running for RouteDock
     Off,
     /// being started (the step in [`Health::step`])
     Starting,
@@ -144,7 +144,7 @@ pub struct Health {
     /// the recovery steps taken since it last worked: 0 none, 1 address asked again, 2 restarted
     ladder: u8,
     restarts: VecDeque<Instant>,
-    /// unix seconds of the last recovery and how many there were since ProxyDock started
+    /// unix seconds of the last recovery and how many there were since RouteDock started
     pub last_recovery: Option<u64>,
     pub recoveries: u32,
     next_check: Option<Instant>,

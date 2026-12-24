@@ -4906,75 +4906,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "proxydock-core"
-version = "4.1.0"
-dependencies = [
- "argon2",
- "base64 0.22.1",
- "bip39",
- "block2 0.6.2",
- "bytes",
- "dispatch2",
- "flate2",
- "h3",
- "h3-quinn",
- "http",
- "http-body-util",
- "hyper",
- "hyper-util",
- "instant-acme",
- "libc",
- "lzma-rust2",
- "objc2 0.6.5",
- "objc2-foundation 0.3.2",
- "objc2-local-authentication",
- "objc2-virtualization",
- "p521",
- "quinn",
- "quinn-proto",
- "rcgen",
- "regex-lite",
- "ring",
- "rustls",
- "security-framework",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "socket2",
- "tar",
- "time",
- "tokio",
- "tokio-rustls",
- "ureq",
- "webpki-roots",
- "windows 0.62.2",
- "windows-sys 0.61.2",
- "x25519-dalek",
- "x509-parser",
- "yaml-rust2",
- "zeroize",
- "zip",
-]
-
-[[package]]
-name = "proxydock-ui"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "embed-resource",
- "gpui",
- "gpui_platform",
- "image",
- "material-colors",
- "proxydock-core",
- "qrcode",
- "raw-window-handle",
- "serde_json",
- "unicode-segmentation",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "pxfm"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5467,6 +5398,75 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "routedock-core"
+version = "4.1.0-rn"
+dependencies = [
+ "argon2",
+ "base64 0.22.1",
+ "bip39",
+ "block2 0.6.2",
+ "bytes",
+ "dispatch2",
+ "flate2",
+ "h3",
+ "h3-quinn",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "instant-acme",
+ "libc",
+ "lzma-rust2",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "objc2-local-authentication",
+ "objc2-virtualization",
+ "p521",
+ "quinn",
+ "quinn-proto",
+ "rcgen",
+ "regex-lite",
+ "ring",
+ "rustls",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "socket2",
+ "tar",
+ "time",
+ "tokio",
+ "tokio-rustls",
+ "ureq",
+ "webpki-roots",
+ "windows 0.62.2",
+ "windows-sys 0.61.2",
+ "x25519-dalek",
+ "x509-parser",
+ "yaml-rust2",
+ "zeroize",
+ "zip",
+]
+
+[[package]]
+name = "routedock-ui"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "embed-resource",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "material-colors",
+ "qrcode",
+ "raw-window-handle",
+ "routedock-core",
+ "serde_json",
+ "unicode-segmentation",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

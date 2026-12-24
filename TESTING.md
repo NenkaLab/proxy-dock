@@ -4,7 +4,7 @@
 
 ## 자동 테스트
 
-모두 `native/` 폴더에서 실행합니다. GitHub Actions의 CI(`.github/workflows/ci.yml`)는 main push·PR마다 먼저 Linux에서 포맷·clippy를 한 번 돌리고(lint), 통과하면 Windows·Linux·macOS에서 테스트(test, Windows·macOS는 그 OS의 clippy 포함)와 릴리스 빌드(release-build, `proxydock`, `proxydock-ui` 아티팩트)를 따로 동시에 돌립니다. 창(`native/ui`)은 따로 된 workspace라 테스트도 따로 돌리고(test-window), Linux·macOS에서는 릴리스 빌드의 창을 띄워 사진을 남깁니다(`window-<OS>` 아티팩트). 릴리스(`release.yml`)는 세 OS의 설치본(Windows 설치기·zip, Linux AppImage·tar.gz, macOS dmg·zip)을 만들며, Linux·macOS는 실제 기기에서 아직 확인하지 않아 실패해도 Windows만으로 릴리스됩니다.
+모두 `native/` 폴더에서 실행합니다. GitHub Actions의 CI(`.github/workflows/ci.yml`)는 main push·PR마다 먼저 Linux에서 포맷·clippy를 한 번 돌리고(lint), 통과하면 Windows·Linux·macOS에서 테스트(test, Windows·macOS는 그 OS의 clippy 포함)와 릴리스 빌드(release-build, `routedock`, `routedock-ui` 아티팩트)를 따로 동시에 돌립니다. 창(`native/ui`)은 따로 된 workspace라 테스트도 따로 돌리고(test-window), Linux·macOS에서는 릴리스 빌드의 창을 띄워 사진을 남깁니다(`window-<OS>` 아티팩트). 릴리스(`release.yml`)는 세 OS의 설치본(Windows 설치기·zip, Linux AppImage·tar.gz, macOS dmg·zip)을 만들며, Linux·macOS는 실제 기기에서 아직 확인하지 않아 실패해도 Windows만으로 릴리스됩니다.
 
 ```powershell
 python ..\tools\fetch_singbox.py      # sing-box·Hysteria 엔진 (처음 한 번, bin\windows-amd64)
@@ -17,8 +17,8 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-- 테스트는 실제 설정·레지스트리를 건드리지 않습니다(임시 폴더, `HKCU\Software\ProxyDockTest`).
-- 새 sing-box 버전 미리 시험: `$env:PROXYDOCK_TEST_SINGBOX = "<sing-box.exe 경로>"`로 엔진 테스트(`engine_e2e`) 전부를 그 바이너리로 돌립니다. 인증서 고정 테스트는 `PROXYDOCK_SINGBOX_115`(1.15 이상)도 필요합니다. 1.15.0-alpha.17에서 전부 통과(2026-12-10).
+- 테스트는 실제 설정·레지스트리를 건드리지 않습니다(임시 폴더, `HKCU\Software\RouteDockTest`).
+- 새 sing-box 버전 미리 시험: `$env:ROUTEDOCK_TEST_SINGBOX = "<sing-box.exe 경로>"`로 엔진 테스트(`engine_e2e`) 전부를 그 바이너리로 돌립니다. 인증서 고정 테스트는 `ROUTEDOCK_SINGBOX_115`(1.15 이상)도 필요합니다. 1.15.0-alpha.17에서 전부 통과(2026-12-10).
 
 ### 설치본 만들기
 
@@ -34,13 +34,13 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
 
 ### 준비
 
-- 설치본(`dist/release-rust/ProxyDock-<버전>-windows-x64-setup.exe`)이나 `native/target/release/proxydock.exe`로 실행합니다.
+- 설치본(`dist/release-rust/RouteDock-<버전>-windows-x64-setup.exe`)이나 `native/target/release/routedock.exe`로 실행합니다.
 - 평소 설정을 건드리지 않으려면 PowerShell에서 임시 설정 폴더로 띄웁니다.
   ```powershell
-  $env:PROXYDOCK_HOME = "$env:TEMP\proxydock-check"; & "C:\proxy\native\target\release\proxydock.exe"
+  $env:ROUTEDOCK_HOME = "$env:TEMP\routedock-check"; & "C:\proxy\native\target\release\routedock.exe"
   ```
   - 단, 아래의 시작 시 실행·방화벽·시스템 프록시는 설정 폴더와 상관없이 **실제 시스템**에 적용됩니다.
-- 2.x(Python) ProxyDock이 켜져 있으면 먼저 종료합니다(같은 포트·같은 시작 등록 이름을 씀).
+- 2.x(Python) RouteDock이 켜져 있으면 먼저 종료합니다(같은 포트·같은 시작 등록 이름을 씀).
 
 ### 1. 관리자 권한으로 실행 (UAC)
 
@@ -63,12 +63,12 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
 ### 3. Windows 방화벽
 
 1. 설정 → Windows 방화벽 → "외부 접속 차단"을 켭니다.
-   - 기대 결과: UAC 창 → 승인하면 규칙 "ProxyDock - Block External"이 생깁니다.
+   - 기대 결과: UAC 창 → 승인하면 규칙 "RouteDock - Block External"이 생깁니다.
 2. 확인 명령:
    ```powershell
-   netsh advfirewall firewall show rule name="ProxyDock - Block External"
+   netsh advfirewall firewall show rule name="RouteDock - Block External"
    ```
-   - 기대 결과: ProxyDock.exe, sing-box.exe, hysteria.exe 각각에 대해 들어오는 연결 차단 규칙이 있습니다.
+   - 기대 결과: RouteDock.exe, sing-box.exe, hysteria.exe 각각에 대해 들어오는 연결 차단 규칙이 있습니다.
 3. 다른 PC에서 0.0.0.0으로 연 카드에 접속해 봅니다 → 막혀야 합니다. 같은 PC(127.0.0.1)는 됩니다.
 - 되돌리기: 같은 스위치를 끄면 규칙이 지워집니다.
 
@@ -78,24 +78,24 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
    - 기대 결과: 5초쯤 안에 블록에 "Windows 방화벽이 다른 기기를 막음"이 나오고, 로그와 설정 > 시스템에도 표시됩니다.
 2. 블록 우클릭 → "Windows 방화벽에서 허용"을 누르고 UAC를 승인합니다.
    - 기대 결과: 표시가 사라지고 다른 기기에서 접속됩니다.
-- 되돌리기: Windows Defender 방화벽의 인바운드 규칙에서 "ProxyDock - Allow"를 지웁니다.
+- 되돌리기: Windows Defender 방화벽의 인바운드 규칙에서 "RouteDock - Allow"를 지웁니다.
 
 ### 4. 시작 시 실행
 
 1. 설정 → 시작 → "시작프로그램 등록"을 켭니다(필요하면 "시작 알림 숨기기"도).
 2. 확인 명령:
    ```powershell
-   Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' | Select-Object ProxyDock
+   Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' | Select-Object RouteDock
    ```
-   - 기대 결과: `"…\ProxyDock.exe"`, 숨기기를 켰다면 뒤에 ` --hidden`.
-   - 2.x(Python) 앱과 같은 이름("ProxyDock")이라, 켜면 2.x의 등록을 덮어씁니다.
+   - 기대 결과: `"…\RouteDock.exe"`, 숨기기를 켰다면 뒤에 ` --hidden`.
+   - 2.x(Python) 앱과 같은 이름("RouteDock")이라, 켜면 2.x의 등록을 덮어씁니다.
 3. 로그아웃 후 다시 로그인해 트레이에 뜨는지 봅니다.
 - 되돌리기: 같은 스위치를 끄면 값이 지워집니다.
 
 ### 5. 트레이 풍선 알림
 
 1. 창을 닫은 상태(트레이만)에서 트레이 메뉴의 IF 스위치(켜짐/꺼짐)를 바꿉니다. 설정이 바뀌는 동작이면 무엇이든 됩니다.
-   - 기대 결과: 화면 오른쪽 아래에 "ProxyDock" 알림이 뜹니다(창이 열려 있으면 알림 대신 창 아래쪽에 메시지).
+   - 기대 결과: 화면 오른쪽 아래에 "RouteDock" 알림이 뜹니다(창이 열려 있으면 알림 대신 창 아래쪽에 메시지).
    - 자동 재시작이 꺼진 카드가 시작에 실패할 때도 알림이 뜹니다.
 2. 앱을 `--hidden` 없이 시작하면 "실행 중 · 자동 시작 프록시 N개" 알림이 뜹니다.
 - Windows 알림 설정에서 앱 알림이 꺼져 있으면 뜨지 않습니다(정상).
@@ -112,24 +112,24 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
 - **클립보드:** 카드의 "클라이언트 주소/링크 복사", WireGuard 기기 "설정 복사", 로그 "복사"가 실제 클립보드에 들어가는지 확인합니다.
 - **로그 선택:** 로그 줄을 끌어 여러 줄을 고르고(Shift·Ctrl+클릭, ↑↓+Shift도) Ctrl+C 또는 우클릭 [복사]를 하면 고른 줄만 들어가야 합니다. 고른 것이 없으면 [복사]는 보이는 줄 전체, Esc는 선택 해제입니다.
 - **그래프 메뉴:** 통계 그래프를 우클릭해 [값 복사](초별 표), [업데이트 속도](1·2·5초·일시 정지: 제목에 "일시 정지"), [그래프 지우기]가 동작하는지 봅니다.
-- **트레이 상태창:** 트레이 아이콘을 왼쪽 클릭하면 아이콘 바로 위(작업 표시줄이 옆·위면 그쪽)에 상태창이 뜨고, 작업 표시줄에 버튼이 따로 생기지 않아야 합니다. 스위치·그룹 멤버를 바꾸면 창의 캔버스에도 바로 반영되고, 설정 버튼은 창을 설정 페이지로, [ProxyDock 열기]는 창을 엽니다. 다른 곳 클릭·Esc·아이콘 다시 클릭으로 닫히고, 아이콘을 다시 눌러 닫을 때 곧바로 다시 열리지 않아야 합니다. 오른쪽 클릭은 지금처럼 메뉴입니다.
+- **트레이 상태창:** 트레이 아이콘을 왼쪽 클릭하면 아이콘 바로 위(작업 표시줄이 옆·위면 그쪽)에 상태창이 뜨고, 작업 표시줄에 버튼이 따로 생기지 않아야 합니다. 스위치·그룹 멤버를 바꾸면 창의 캔버스에도 바로 반영되고, 설정 버튼은 창을 설정 페이지로, [RouteDock 열기]는 창을 엽니다. 다른 곳 클릭·Esc·아이콘 다시 클릭으로 닫히고, 아이콘을 다시 눌러 닫을 때 곧바로 다시 열리지 않아야 합니다. 오른쪽 클릭은 지금처럼 메뉴입니다.
 - **메뉴 크기:** 앱 안 우클릭 메뉴의 행 높이가 44px(M3)이고, 체크된 항목에 ✓ 표시가 깨지지 않고 보이는지 확인합니다.
 - **Windows 10:** 직접 그린 제목 표시줄은 Windows 11에서만 켜집니다. Windows 10에서는 기본 Windows 제목 표시줄이 나오는 것이 정상입니다.
 - **앱 업데이트:** 설치본에서만 동작합니다(설치 폴더에 unins000.exe가 있을 때). 새 릴리스가 있으면 설정 → 시스템 → 업데이트에서 받아 설치합니다.
-- **실행 중 업데이트:** 회선 직결이나 TUN 카드를 켠 채로(관리자 권한 도우미가 실행 중) 설치기를 실행해, 롤백 없이 설치되는지 확인합니다. ProxyDock을 관리자 권한으로 실행 중이면 "종료하고 업데이트할까요?"가 뜨고, 예 → UAC 허용 → 설치가 이어져야 합니다. 아니요나 UAC 취소면 아무것도 바꾸지 않고 "아직 실행 중" 안내로 끝나야 합니다.
+- **실행 중 업데이트:** 회선 직결이나 TUN 카드를 켠 채로(관리자 권한 도우미가 실행 중) 설치기를 실행해, 롤백 없이 설치되는지 확인합니다. RouteDock을 관리자 권한으로 실행 중이면 "종료하고 업데이트할까요?"가 뜨고, 예 → UAC 허용 → 설치가 이어져야 합니다. 아니요나 UAC 취소면 아무것도 바꾸지 않고 "아직 실행 중" 안내로 끝나야 합니다.
 
 ### 8. 회선 직결과 홈 스위치
 
 1. **회선 직결 VM 만들기 (Windows, Hyper-V):** 설정 → 회선 직결에서 VM 이름을 넣어 추가하고 네트워크 카드를 골라 [만들기]를 누릅니다. 동의 창의 체크박스를 켜야 [만들기]가 눌리고, UAC 승인 뒤 20초 안팎에 "준비됨"이 됩니다.
 2. **카드로 확인:** SOCKS5 카드의 출구(Direct)에서 네트워크 인터페이스를 "회선 직결 (이름)"으로 고르면 편집기에 ⚠ 경고가 붙습니다. 카드를 켜고 PC 전체 VPN이 켜진 상태에서 `https://am.i.mullvad.net/json`(또는 IP 확인 사이트)을 그 카드로 열면 VPN이 아닌 실제 IP가 나와야 합니다.
 3. **VM 켜기 스위치:** 끄면 그 VM을 쓰는 카드가 멈추고, 그 카드를 다시 켜면 "꺼져 있습니다"로 시작하지 않아야 합니다.
-4. **홈 스위치:** 카드를 켠 채 홈의 큰 스위치를 끄면 카드는 켜져 있지만 접속이 거부되고(로그 "차단됨 (ProxyDock 꺼짐)"), 켜면 바로 다시 됩니다. 트레이 메뉴의 "ProxyDock 켜짐/꺼짐" 항목도 같습니다. 앱을 다시 시작해도 꺼짐 상태가 유지됩니다.
+4. **홈 스위치:** 카드를 켠 채 홈의 큰 스위치를 끄면 카드는 켜져 있지만 접속이 거부되고(로그 "차단됨 (RouteDock 꺼짐)"), 켜면 바로 다시 됩니다. 트레이 메뉴의 "RouteDock 켜짐/꺼짐" 항목도 같습니다. 앱을 다시 시작해도 꺼짐 상태가 유지됩니다.
 5. **캔버스 연결선:** 한 입력 핀에 선이 여러 개일 때 원하는 선을 잡고 끌면 그 선만 다른 핀으로 옮겨지고, 빈 곳에 놓으면 끊깁니다.
-6. **정리:** 회선 직결에서 [삭제]를 누르면 Hyper-V VM과 ProxyDock이 만든 스위치("ProxyDock (카드 이름)")가 지워집니다.
+6. **정리:** 회선 직결에서 [삭제]를 누르면 Hyper-V VM과 RouteDock이 만든 스위치("RouteDock (카드 이름)")가 지워집니다.
 7. **Linux:** `tools/docker_linux_bypass_check.sh`(컨테이너) 외에 실제 Linux에서 유선·Wi-Fi로 확인합니다. Wi-Fi는 ipvlan이라 DHCP가 안 될 수 있습니다(고정 주소로 확인).
 8. **자동 복구:** VM을 켠 채 그 VM의 네트워크 카드를 잠깐 끊으면(케이블·Wi-Fi) 상태가 "네트워크 카드 연결 없음" 등으로 바뀌고, 다시 연결하면 "정상"으로 돌아와야 합니다. 자동 복구가 켜져 있으면 이벤트 로그(`events-날짜.log`)에 "주소를 다시 요청합니다"/"VM을 재시작합니다"가 남고 카드는 계속 실행 중이어야 합니다.
 9. **최대 속도:** VM을 쓰는 카드로 큰 파일을 받으면서 최대 속도를 바꾸면 바로 그 속도 근처로 바뀌어야 합니다(카드 없이 켜 둔 VM도 같음).
-10. **자동 재시작 유지:** 자동 재시작이 켜진 카드를 켠 채 ProxyDock을 끝내고 다시 켜면 그 카드가 다시 켜지고, 로그에 이유가 남아야 합니다.
+10. **자동 재시작 유지:** 자동 재시작이 켜진 카드를 켠 채 RouteDock을 끝내고 다시 켜면 그 카드가 다시 켜지고, 로그에 이유가 남아야 합니다.
 11. **VM을 따라 다시 켜기:** VM을 쓰는 자동 재시작 카드를 켠 채 VM 스위치를 끄면 카드가 멈추고 로그에 "켜질 때까지 기다립니다"가 남습니다. VM을 다시 켜면 카드가 곧바로(백오프 없이) 켜져야 합니다. 감시자가 VM을 재시작해 relay 포트가 바뀌면 실행 중이던 카드가 새 포트로 다시 시작되어야 합니다. 자동 재시작이 꺼진 카드는 그대로 멈춰 있어야 합니다.
 12. **macOS (Apple 실리콘):** 아직 실기 시험 전입니다. 위 1~6을 Mac에서 해 보고, 안 되면 도우미 로그와 함께 이슈나 PR로 알려 주세요.
 
@@ -149,31 +149,31 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
 
 ### 10. 설정 백업과 복원
 
-1. 설정 → 로그와 백업 → [설정 백업]으로 `ProxyDock-backup-날짜.json`을 저장합니다. 파일에 비밀번호가 평문으로 들어 있는 것이 정상입니다(다른 PC에서도 읽도록).
+1. 설정 → 로그와 백업 → [설정 백업]으로 `RouteDock-backup-날짜.json`을 저장합니다. 파일에 비밀번호가 평문으로 들어 있는 것이 정상입니다(다른 PC에서도 읽도록).
 2. 블록 몇 개를 지우거나 설정을 바꾼 뒤 [백업에서 복원]으로 그 파일을 고르면 확인 창이 뜨고, [복원]을 누르면 블록·카드·설정이 백업대로 돌아옵니다. 실행 취소(Ctrl+Z)로 블록을 복원 전으로 되돌릴 수 있습니다.
-3. 다른 PC(또는 `PROXYDOCK_HOME`을 바꾼 빈 폴더)에서 복원하면 비밀번호가 그 PC에서 다시 암호화되어(Windows `_dpapi`, macOS·Linux `_sealed`) 저장되는지(`config.json`에 평문이 남지 않는지) 확인합니다.
-4. 설정 파일이 아닌 것(아무 텍스트 파일)을 고르면 "ProxyDock 설정 파일이 아닙니다" 알림이 뜨고 아무것도 바뀌지 않아야 합니다.
-5. **자동 백업:** 설정 → 로그와 백업에서 자동 백업을 켜고 [지금 백업]을 누르면 `%APPDATA%\ProxyDock\backups\settings`(폴더를 바꾸지 않았을 때)에 `ProxyDock-settings-날짜.json`이 생기고, 바뀐 것 없이 다시 누르면 같은 내용이라 건너뜁니다. "다른 PC에서도 복원 가능"을 끈 백업은 다른 PC·계정에서 복원하면 "이 PC와 Windows 계정에 잠겨 있습니다" 알림으로 거부되어야 합니다.
+3. 다른 PC(또는 `ROUTEDOCK_HOME`을 바꾼 빈 폴더)에서 복원하면 비밀번호가 그 PC에서 다시 암호화되어(Windows `_dpapi`, macOS·Linux `_sealed`) 저장되는지(`config.json`에 평문이 남지 않는지) 확인합니다.
+4. 설정 파일이 아닌 것(아무 텍스트 파일)을 고르면 "RouteDock 설정 파일이 아닙니다" 알림이 뜨고 아무것도 바뀌지 않아야 합니다.
+5. **자동 백업:** 설정 → 로그와 백업에서 자동 백업을 켜고 [지금 백업]을 누르면 `%APPDATA%\RouteDock\backups\settings`(폴더를 바꾸지 않았을 때)에 `RouteDock-settings-날짜.json`이 생기고, 바뀐 것 없이 다시 누르면 같은 내용이라 건너뜁니다. "다른 PC에서도 복원 가능"을 끈 백업은 다른 PC·계정에서 복원하면 "이 PC와 Windows 계정에 잠겨 있습니다" 알림으로 거부되어야 합니다.
 6. **로그 백업:** 설정 → 로그와 백업에서 로그 백업을 켜고 [지금 백업]을 누르면 지난 날짜마다 `backups\logs\logs-날짜.tar.xz`가 생기고 7-Zip 등으로 풀립니다. 보관 기간을 1일로 줄이고 자동 삭제를 켠 뒤 다시 백업하면 지난 파일이 지워져야 합니다.
-7. **폴더 선택:** 로그 폴더·백업 폴더 [변경], [설정 백업]·[백업에서 복원]이 처음에는 ProxyDock 데이터 폴더(또는 고른 폴더)에서 열려야 합니다.
+7. **폴더 선택:** 로그 폴더·백업 폴더 [변경], [설정 백업]·[백업에서 복원]이 처음에는 RouteDock 데이터 폴더(또는 고른 폴더)에서 열려야 합니다.
 
 ### 11. 창 동작 (Windows 11)
 
-1. **맨 앞에 열기:** 다른 창을 앞에 둔 채 트레이 상태창의 [ProxyDock 열기], 트레이 우클릭 [열기], 바탕화면 아이콘으로 두 번째 실행을 하면 ProxyDock 창이 맨 앞에 와서 포커스를 가져야 합니다(작업 표시줄만 깜박이면 실패).
+1. **맨 앞에 열기:** 다른 창을 앞에 둔 채 트레이 상태창의 [RouteDock 열기], 트레이 우클릭 [열기], 바탕화면 아이콘으로 두 번째 실행을 하면 RouteDock 창이 맨 앞에 와서 포커스를 가져야 합니다(작업 표시줄만 깜박이면 실패).
 2. **Snap 레이아웃:** 최대화 버튼에 마우스를 0.5초 올리면 Windows의 창 배치 플라이아웃이 나오고, 고른 칸으로 창이 붙어야 합니다. Win+Z도 같습니다.
 3. **투명도:** 제목 표시줄의 투명도 버튼을 누르면 슬라이더가 나오고, 움직이면 창 전체가 바로 비쳐야 합니다. 다른 곳을 누르거나 Esc를 누르면 닫히고, 앱을 다시 켜도 값이 유지됩니다.
-4. **맨 위 고정:** 핀 버튼을 켜면 다른 창을 눌러도 ProxyDock이 위에 남고, 끄면 보통 창으로 돌아갑니다. 다시 켜도 상태가 유지됩니다.
+4. **맨 위 고정:** 핀 버튼을 켜면 다른 창을 눌러도 RouteDock이 위에 남고, 끄면 보통 창으로 돌아갑니다. 다시 켜도 상태가 유지됩니다.
 
 ### 12. macOS·Linux 비밀번호 암호화
 
 1. 비밀번호가 있는 출구 블록을 저장하고 `config.json`에 `ss_password_sealed`처럼 `_sealed` 필드만 있고 평문이 없는지 확인합니다.
-2. macOS: 키체인 접근 앱의 로그인 키체인에 `ProxyDock`(계정 `settings-key`) 항목이 생겼는지 봅니다. 앱을 새 버전으로 바꾼 뒤 처음 열 때 키체인 접근 허용을 물을 수 있습니다.
-3. Linux(GNOME/KDE): `secret-tool lookup application ProxyDock name settings-key`가 값을 돌려주는지, 키링이 없는 세션(예: SSH)에서는 설정 폴더에 `secret.key`(권한 600)가 생기는지 확인합니다.
+2. macOS: 키체인 접근 앱의 로그인 키체인에 `RouteDock`(계정 `settings-key`) 항목이 생겼는지 봅니다. 앱을 새 버전으로 바꾼 뒤 처음 열 때 키체인 접근 허용을 물을 수 있습니다.
+3. Linux(GNOME/KDE): `secret-tool lookup application RouteDock name settings-key`가 값을 돌려주는지, 키링이 없는 세션(예: SSH)에서는 설정 폴더에 `secret.key`(권한 600)가 생기는지 확인합니다.
 4. 앱을 다시 시작해 비밀번호가 그대로 읽히는지, 키를 지우면 해당 칸이 비고 다시 입력하라는 안내가 나오는지 확인합니다.
 
 ### 13. 앱 잠금
 
-테스트는 `PROXYDOCK_HOME`을 빈 폴더로 바꾼 복사본에서 합니다(잠금을 잃어도 실제 설정은 안전).
+테스트는 `ROUTEDOCK_HOME`을 빈 폴더로 바꾼 복사본에서 합니다(잠금을 잃어도 실제 설정은 안전).
 
 1. 설정 > 앱 잠금에서 비밀번호를 두 칸에 넣으면 강도가 나오고 [잠금 켜기]가 눌려야 합니다. 누르면 복구 문구가
    단어 수만큼 보이고, [적어 두었어요] 뒤에 묻는 두 단어를 맞게 넣어야 닫힙니다. 틀리면 "입력한 단어가 문구와 맞지 않아요".
@@ -188,14 +188,14 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
 7. HTTPS나 Hysteria2 카드를 잠금 중에 실행해도 정상 동작하고, 실행 중 `run\` 폴더에 설정·키 파일이 남지 않아야 합니다.
 8. [잠금 끄기]에 관리자 방법을 넣으면 위 파일들이 다시 평문(비밀값은 기존 `_dpapi`/`_sealed`)으로 돌아와야 합니다.
 9. 릴리스 빌드: `python tools/check_release_bypass.py`가 "no debug bypass"를 내야 하고, 릴리스 실행 파일에
-   `PROXYDOCK_LOCK=off`를 줘도 잠금 화면이 떠야 합니다.
+   `ROUTEDOCK_LOCK=off`를 줘도 잠금 화면이 떠야 합니다.
 10. 키 파일: [해제 방법 추가]에서 "키 파일" → [키 파일 만들기...]로 저장하면 목록에 생기고, 잠근 뒤 잠금 화면의 "키 파일"에서
     [선택...]으로 그 파일을 고르면 열려야 합니다. 없는 경로는 "키 파일을 읽을 수 없어요", 16바이트보다 작은 파일은 추가 때
     거부됩니다.
 11. Windows Hello(Hello가 설정된 PC): 목록에 "Windows Hello"가 보이고, [Windows Hello 사용]을 누르면 Windows 창이 떠서
     승인하면 추가됩니다. 잠금 화면에서도 같은 버튼으로 열려야 하고, 창을 취소하면 "Windows Hello 확인을 취소했어요". 이 방법을
     지우면 Hello 키도 지워집니다(다시 추가할 때 키를 새로 만듦). Mac(Touch ID가 있는 기기): 목록에 "Touch ID", [Touch ID 사용]
-    → 시스템 지문 창 → 추가, 취소하면 "Touch ID 확인을 취소했어요", 지우면 키체인의 "ProxyDock / biometric-key"도 사라짐.
+    → 시스템 지문 창 → 추가, 취소하면 "Touch ID 확인을 취소했어요", 지우면 키체인의 "RouteDock / biometric-key"도 사라짐.
     Linux: `fprintd-enroll`로 지문을 등록하고 키링이 열린 세션에서 "지문"이 보이고, `fprintd-verify`가 손가락을 묻습니다.
     화면을 잠갔다 풀면(macOS도) 창이 잠겨 있어야 합니다.
 11-1. 이름: 추가 폼의 "이름 (선택)"에 넣고 추가하면 목록에 "비밀번호 · 이름"으로 보이고, 연필 → 새 이름 → Enter로
@@ -217,7 +217,7 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
     확인 창 → 켜짐. 잠근 뒤 비밀번호를 넣으면 코드 칸이 나오고, 틀린 코드는 "틀렸어요"(실패 횟수에 들어감), 맞으면 열립니다.
     "설정 변경을 확인할 때만"이면 잠금 화면에서는 안 묻고 설정을 바꿀 때 확인 창 다음에 코드 창이 떠야 합니다. 복구 문구로는
     코드 없이 열려야 하고, [끄기]도 확인 + 코드를 거쳐야 합니다.
-14. 보안 키(Windows): 키가 없으면 디버그 빌드를 `PROXYDOCK_MOCK_KEYS=1`로 켜서 소프트웨어 키로 봅니다. 목록에 "보안 키
+14. 보안 키(Windows): 키가 없으면 디버그 빌드를 `ROUTEDOCK_MOCK_KEYS=1`로 켜서 소프트웨어 키로 봅니다. 목록에 "보안 키
     (FIDO2)"와 "YubiKey (챌린지-응답)"가 보이고, [키 사용]을 누르면 "키를 두 번 터치하세요…" 문구 뒤 추가됩니다. 잠근 뒤
     잠금 화면의 같은 방법으로 열려야 합니다. 실물 FIDO2 키: Windows 보안 키 창이 두 번(등록, 확인) 뜨고, 잠금 해제 때 한 번
     뜹니다. 창을 취소하면 "보안 키 사용을 취소했어요", 같은 키를 또 넣으면 "이미 잠금 해제 방법으로 등록된 키예요". 실물
@@ -225,16 +225,16 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
     없어요…"가 나와야 합니다. 휴대폰(창에서 "iPhone, iPad 또는 Android 디바이스"): PRF를 지원하는 패스키 제공자면
     추가·해제가 되고, 지원하지 않으면(2026-12 삼성 패스키에서 확인) 첫 승인 뒤 "이 키나 휴대폰은 … 비밀값을 주지 못해요".
     그런 휴대폰은 "휴대폰 패스키 (이 PC)"로 한 번 승인해 추가되고, 잠금 화면에서 휴대폰 승인으로 열려야 합니다(mock: 같은
-    `PROXYDOCK_MOCK_KEYS=1`). 릴리스 빌드는 이 변수를 무시합니다(`tools/check_release_bypass.py`).
-15. 회사 키 서버(Tang): `cargo test -p proxydock-core --lib tang::tests::serve -- --ignored --nocapture`가 127.0.0.1:47500에
-    시험 서버를 10분 띄우고 주소와 지문을 찍습니다(키는 임시 폴더의 `proxydock-tang-test.keys`에 두어 다시 띄워도 같음).
+    `ROUTEDOCK_MOCK_KEYS=1`). 릴리스 빌드는 이 변수를 무시합니다(`tools/check_release_bypass.py`).
+15. 회사 키 서버(Tang): `cargo test -p routedock-core --lib tang::tests::serve -- --ignored --nocapture`가 127.0.0.1:47500에
+    시험 서버를 10분 띄우고 주소와 지문을 찍습니다(키는 임시 폴더의 `routedock-tang-test.keys`에 두어 다시 띄워도 같음).
     추가 폼에서 [조회]가 같은 지문을 채우고, 다른 지문이면 "서명 키 지문이 … 달라요"가 나와야 합니다. 추가한 뒤 앱을 다시
     켜면 몇 초 안에 로그에 "회사 키 서버(…)로 열림"이 남고 창은 잠긴 채여야 하며, 서버를 끄고 켜면 열리지 않다가 다시 켠 뒤
-    15초 안에 열려야 합니다. 시험 서버도 `target\` 아래 실행 파일이니 앱만 끌 때는 이름(proxydock, proxydock-ui)으로 고릅니다.
+    15초 안에 열려야 합니다. 시험 서버도 `target\` 아래 실행 파일이니 앱만 끌 때는 이름(routedock, routedock-ui)으로 고릅니다.
 
 ### 14. 전역 단축키
 
-1. 설정 > 시스템 > 단축키에서 "ProxyDock 켜기/끄기" 칸을 누르고 Ctrl+Alt+P를 누르면 칸에 `Ctrl+Alt+P`가 적혀야 합니다. Esc는 취소, Backspace는 지우기입니다.
+1. 설정 > 시스템 > 단축키에서 "RouteDock 켜기/끄기" 칸을 누르고 Ctrl+Alt+P를 누르면 칸에 `Ctrl+Alt+P`가 적혀야 합니다. Esc는 취소, Backspace는 지우기입니다.
 2. 다른 프로그램(메모장 등)을 앞에 두고 Ctrl+Alt+P를 누르면 트레이 알림이 뜨고 홈 스위치가 꺼집니다. 한 번 더 누르면 켜집니다.
 3. IF 스위치·그룹 키도 같은 방법으로 확인합니다(IF가 스위치 모드여야, 그룹이 직접 선택이어야 목록에 나옵니다).
 4. Win+L처럼 Windows가 쓰는 키를 넣으면 아래에 빨간 글씨로 등록 실패가 나와야 합니다.
@@ -259,7 +259,7 @@ PC와 같은 Wi-Fi에 있는 휴대폰이 필요합니다. 카드는 0.0.0.0으�
 
 ```powershell
 $v = python tools/build_rust.py --current   # native/Cargo.toml의 버전
-git tag -s "v$v" -m "ProxyDock $v"
+git tag -s "v$v" -m "RouteDock $v"
 git push origin "v$v"
 ```
 

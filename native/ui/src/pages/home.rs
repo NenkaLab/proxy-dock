@@ -1,4 +1,4 @@
-//! Home: ProxyDock's own switch, the traffic now, the cards (each with its switch) and the switch blocks, as the
+//! Home: RouteDock's own switch, the traffic now, the cards (each with its switch) and the switch blocks, as the
 //! core tells them. A press only asks the core: what is shown changes with its answer, so a change it refuses (or
 //! that the app lock holds back) is never shown as done.
 
@@ -10,7 +10,7 @@ use gpui::{
 };
 use serde_json::{Value, json};
 
-use proxydock_core::{i18n::tr, log::fmt_size};
+use routedock_core::{i18n::tr, log::fmt_size};
 
 use super::{page_title, profiles::ProfilesView, section};
 use crate::{
@@ -225,7 +225,7 @@ impl HomePage {
     fn hero(&self, compact: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let c = *Theme::colors(cx);
         let on = self.home.app_on;
-        let title = tr(if on { "ProxyDock is on" } else { "ProxyDock is off" });
+        let title = tr(if on { "RouteDock is on" } else { "RouteDock is off" });
         let more = tr(if on {
             "Each proxy runs as you set it"
         } else {

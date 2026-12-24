@@ -172,7 +172,7 @@ pub fn format_line(e: &Entry) -> String {
 pub const FILE_MAX_BYTES: u64 = 2 * 1024 * 1024;
 pub const FILE_BACKUPS: u32 = 3;
 
-/// "Save the log to a file": `<dir>/proxydock.log`, moved to `.1` (`.1` to `.2`, ...) when the next line would
+/// "Save the log to a file": `<dir>/routedock.log`, moved to `.1` (`.1` to `.2`, ...) when the next line would
 /// reach the limit. The file opens with the first line (Python `delay=True`).
 pub struct FileLog {
     path: std::path::PathBuf,
@@ -182,7 +182,7 @@ pub struct FileLog {
 impl FileLog {
     pub fn open(dir: &std::path::Path) -> std::io::Result<FileLog> {
         std::fs::create_dir_all(dir)?;
-        Ok(FileLog { path: dir.join("proxydock.log"), file: None })
+        Ok(FileLog { path: dir.join("routedock.log"), file: None })
     }
 
     pub fn path(&self) -> &std::path::Path {
@@ -330,7 +330,7 @@ pub fn saved_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
         .filter(|f| f.file_type().is_ok_and(|t| t.is_file()))
         .filter(|f| {
             let n = f.file_name().to_string_lossy().to_string();
-            n.starts_with("proxydock.log") || (n.starts_with("events-") && n.ends_with(".log"))
+            n.starts_with("routedock.log") || (n.starts_with("events-") && n.ends_with(".log"))
         })
         .map(|f| f.path())
         .collect();
@@ -485,12 +485,12 @@ mod tests {
         let size = |p: &std::path::Path| std::fs::metadata(p).map(|m| m.len()).ok();
         // the sizes Python 3.14's RotatingFileHandler leaves for the same lines (on Windows, with CR LF)
         if cfg!(windows) {
-            assert_eq!(size(&dir.join("proxydock.log")), Some(14028));
+            assert_eq!(size(&dir.join("routedock.log")), Some(14028));
             for i in 1..=3 {
-                assert_eq!(size(&dir.join(format!("proxydock.log.{i}"))), Some(2096184));
+                assert_eq!(size(&dir.join(format!("routedock.log.{i}"))), Some(2096184));
             }
         }
-        assert_eq!(size(&dir.join("proxydock.log.4")), None);
+        assert_eq!(size(&dir.join("routedock.log.4")), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

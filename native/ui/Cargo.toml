@@ -1,8 +1,8 @@
-# proxydock-ui.exe: the ProxyDock window and the tray's status panel (GPUI, Material 3 Expressive). proxydock.exe
+# routedock-ui.exe: the RouteDock window and the tray's status panel (GPUI, Material 3 Expressive). routedock.exe
 # (../app) starts it while it is wanted.
 # Its own workspace: a release profile belongs to a workspace, and the window's is not the core's (below).
 [package]
-name = "proxydock-ui"
+name = "routedock-ui"
 # (the app's version is the core's, ../Cargo.toml: the window is told it)
 version = "0.0.0"
 edition = "2024"
@@ -19,7 +19,7 @@ material-colors = "0.5"
 unicode-segmentation = "1"
 anyhow = "1"
 # the status panel: the core's strings (i18n) and sizes, and its line-JSON protocol
-proxydock-core = { path = "../core" }
+routedock-core = { path = "../core" }
 serde_json = { version = "1", features = ["preserve_order"] }
 raw-window-handle = "0.6"
 # the client QR code the core asks for

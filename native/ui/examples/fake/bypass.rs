@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 pub type Vms = Arc<Mutex<Value>>;
@@ -52,7 +52,7 @@ pub fn new() -> Vms {
     Arc::new(Mutex::new(json!({"available": !none,
         "reason": if none { "이 PC에서는 Hyper-V를 쓸 수 없습니다 (시험용 문구)" } else { "" },
         "adapters": ["Ethernet", "Wi-Fi"], "memories": [200, 256, 384, 512, 768, 1024, 2048],
-        "bandwidths": proxydock_core::bypass::BANDWIDTH_MBPS, "keep_running": false, "working": false,
+        "bandwidths": routedock_core::bypass::BANDWIDTH_MBPS, "keep_running": false, "working": false,
         "progress": "", "items": if none { json!([]) } else { json!([a, b]) }})))
 }
 

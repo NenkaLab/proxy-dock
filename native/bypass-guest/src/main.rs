@@ -1,9 +1,9 @@
 //! pd-agent - runs inside the VPN-bypass VM (started by /init, restarted if it exits).
 //!
-//! * control port (vsock 20548): line-JSON requests from ProxyDock - `status`, `net` (DHCP or a fixed address),
+//! * control port (vsock 20548): line-JSON requests from RouteDock - `status`, `net` (DHCP or a fixed address),
 //!   `socks_auth`, `poweroff` - each answered with one JSON line.
 //! * data port (vsock 20549): every stream is relayed to the sing-box SOCKS5 server inside the VM (127.0.0.1
-//!   only), which leaves through the VM's own network card. ProxyDock's sing-box reaches it as a `socks` outbound
+//!   only), which leaves through the VM's own network card. RouteDock's sing-box reaches it as a `socks` outbound
 //!   with UDP over TCP, so UDP travels over these streams too.
 //!
 //! The VM's network card is bridged to a physical one, so its traffic never passes the host's IP stack and the
@@ -45,7 +45,7 @@ impl Opts {
             no_net: args.iter().any(|a| a == "--no-net"),
             singbox: env("PD_SINGBOX", "/usr/bin/sing-box"),
             socks_port: env("PD_SOCKS_PORT", "1080").parse().unwrap_or(1080),
-            run_dir: env("PD_RUN_DIR", "/run/proxydock"),
+            run_dir: env("PD_RUN_DIR", "/run/routedock"),
         }
     }
 }
@@ -55,7 +55,7 @@ pub struct Agent {
     started: Instant,
     net: Mutex<net::Net>,
     singbox_up: AtomicBool,
-    /// the account the SOCKS5 server asks for (set by ProxyDock before it opens the relay on the host, so no other
+    /// the account the SOCKS5 server asks for (set by RouteDock before it opens the relay on the host, so no other
     /// program on the host can use this way out)
     auth: Mutex<Option<(String, String)>>,
     /// sing-box's pid while it runs (socks_auth restarts it)
@@ -128,7 +128,7 @@ pub fn log(msg: &str) {
 }
 
 /// The sing-box config inside the VM: a SOCKS5 server on 127.0.0.1 (only the relay reaches it) that sends
-/// everything out directly. UDP over TCP from ProxyDock's socks outbound is handled by sing-box itself.
+/// everything out directly. UDP over TCP from RouteDock's socks outbound is handled by sing-box itself.
 pub fn singbox_config(socks_port: u16, auth: Option<&(String, String)>) -> Value {
     let mut inbound = json!({"type": "socks", "tag": "in", "listen": "127.0.0.1", "listen_port": socks_port});
     if let Some((user, pass)) = auth {
@@ -143,7 +143,7 @@ pub fn singbox_config(socks_port: u16, auth: Option<&(String, String)>) -> Value
     })
 }
 
-/// an account part ProxyDock sends: 8-64 letters and digits (it goes into a JSON file, nothing else)
+/// an account part RouteDock sends: 8-64 letters and digits (it goes into a JSON file, nothing else)
 fn valid_secret(s: &str) -> bool {
     (8..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric())
 }

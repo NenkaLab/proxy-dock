@@ -160,10 +160,10 @@ pub fn clean_url(text: &str) -> Option<String> {
 }
 
 fn agent() -> ureq::Agent {
-    // (straight to the server: not through a proxy, ProxyDock's own included)
+    // (straight to the server: not through a proxy, RouteDock's own included)
     ureq::Agent::config_builder()
         .timeout_global(Some(TIMEOUT))
-        .user_agent("ProxyDock")
+        .user_agent("RouteDock")
         .proxy(None)
         .http_status_as_error(false)
         .build()
@@ -486,12 +486,12 @@ mod tests {
         assert_eq!(advertise(&forged.url).err().map(|e| e.code()), Some("tang_bad"));
     }
 
-    /// a server to try the window with: `cargo test -p proxydock-core --lib tang::tests::serve -- --ignored --nocapture`
+    /// a server to try the window with: `cargo test -p routedock-core --lib tang::tests::serve -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn serve() {
         // (the same keys and port each time: a way added with it opens again after a restart)
-        let file = std::env::temp_dir().join("proxydock-tang-test.keys");
+        let file = std::env::temp_dir().join("routedock-tang-test.keys");
         let keys = std::fs::read(&file).ok().and_then(|b| testserver::Keys::from_bytes(&b)).unwrap_or_else(|| {
             let k = testserver::Keys::new();
             std::fs::write(&file, k.to_bytes()).unwrap();

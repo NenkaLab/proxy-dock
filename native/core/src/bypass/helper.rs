@@ -1,5 +1,5 @@
-//! The elevated side of the VPN bypass: `<ProxyDock> --bypass-helper <port> <token> <dir>`, started through UAC
-//! by [`super::hub`] (once per run of ProxyDock). It connects back to 127.0.0.1:<port>, proves itself with <token>
+//! The elevated side of the VPN bypass: `<RouteDock> --bypass-helper <port> <token> <dir>`, started through UAC
+//! by [`super::hub`] (once per run of RouteDock). It connects back to 127.0.0.1:<port>, proves itself with <token>
 //! and then answers one JSON request per line:
 //!
 //! * `prepare {name, adapter, memory_mb}`: register pd-agent's Hyper-V socket services, find or create the
@@ -7,7 +7,7 @@
 //!   off, no checkpoints, never started by Windows itself)
 //! * `start {name, net}`: start the VM on a fresh differencing disk of `<dir>/base.vhdx`, wait for pd-agent, set
 //!   its address, give its SOCKS5 server a new random account and open a 127.0.0.1 relay port to it
-//! * `stop {name}`, `status {name}`, `remove {name}` (also the switch when ProxyDock made it and nothing else uses
+//! * `stop {name}`, `status {name}`, `remove {name}` (also the switch when RouteDock made it and nothing else uses
 //!   it), `quit`
 //! * `renew {name, net}`: set the running VM's address again (DHCP asks anew), relay and account unchanged
 //! * `restart {name, net}`: power the VM off and start it again on a fresh disk, keeping its relay port and account
@@ -16,7 +16,7 @@
 //! While a request runs the helper may send `{"progress": "..."}` lines (what it is doing) before the reply.
 //!
 //! Everything goes through PowerShell's Hyper-V module with every value quoted as a PowerShell literal. When the
-//! connection closes (ProxyDock quit or crashed) the helper stops the VMs it started and exits.
+//! connection closes (RouteDock quit or crashed) the helper stops the VMs it started and exits.
 
 use crate::sync::Locked;
 use serde_json::{Value, json};
@@ -26,10 +26,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-/// where [`progress`] lines go (the connection to ProxyDock while a request runs)
+/// where [`progress`] lines go (the connection to RouteDock while a request runs)
 static PROGRESS: Mutex<Option<TcpStream>> = Mutex::new(None);
 
-/// Tell ProxyDock what the current request is doing (a `{"progress": ...}` line before its reply).
+/// Tell RouteDock what the current request is doing (a `{"progress": ...}` line before its reply).
 pub fn progress(text: &str) {
     if let Some(w) = PROGRESS.locked().as_mut() {
         let _ = w.write_all(format!("{}\n", json!({"progress": text})).as_bytes());

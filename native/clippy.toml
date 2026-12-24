@@ -1,4 +1,4 @@
 # std's socket copies are inheritable on Windows: every program started afterwards keeps the connection open
 disallowed-methods = [
-    { path = "std::net::TcpStream::try_clone", reason = "use proxydock_core::net::clone_stream (not inherited by child processes)" },
+    { path = "std::net::TcpStream::try_clone", reason = "use routedock_core::net::clone_stream (not inherited by child processes)" },
 ]

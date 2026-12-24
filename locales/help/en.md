@@ -1,8 +1,8 @@
 # Getting started
 
-## What ProxyDock is
+## What RouteDock is
 
-ProxyDock is a desktop app that runs several proxies and tunnels side by side. On the canvas you link **inbound** blocks (how traffic enters) to **outbound** blocks (how it leaves) with lines, and turn each card on or off. The engine is [sing-box](https://github.com/SagerNet/sing-box), which comes with the release.
+RouteDock is a desktop app that runs several proxies and tunnels side by side. On the canvas you link **inbound** blocks (how traffic enters) to **outbound** blocks (how it leaves) with lines, and turn each card on or off. The engine is [sing-box](https://github.com/SagerNet/sing-box), which comes with the release.
 
 ## Basic ideas
 
@@ -29,7 +29,7 @@ ProxyDock is a desktop app that runs several proxies and tunnels side by side. O
 
 ## Use it for the whole PC
 
-Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Windows system proxy while it runs. The original setting is backed up and restored when you turn it off, quit, or after a crash. If ProxyDock is killed or crashes, a small guard puts it back at once, without waiting for the next start; a proxy setting you changed in the meantime is left as it is. You can also press **Restore previous** in the right-click menu of the canvas's PC block. macOS (networksetup) and Linux (GNOME, KDE) work too.
+Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Windows system proxy while it runs. The original setting is backed up and restored when you turn it off, quit, or after a crash. If RouteDock is killed or crashes, a small guard puts it back at once, without waiting for the next start; a proxy setting you changed in the meantime is left as it is. You can also press **Restore previous** in the right-click menu of the canvas's PC block. macOS (networksetup) and Linux (GNOME, KDE) work too.
 
 ## Use it on phones and other PCs
 
@@ -59,7 +59,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 - Right-click menu of a block: edit, rename, duplicate, delete, copy address/link for clients, use as the PC proxy, choose group member, IF switch, block colour and more.
 - **Snippets**: select blocks, right-click one of them → **Save as snippet**. The empty canvas's menu → Snippets puts a copy where you clicked, any number of times (new names and ports, the links among them kept). Passwords and keys are not kept: type them again. They are stored in snippets.json beside the settings.
 - **Inspection mode** (toolbar, the empty canvas's menu, or right-click a block): the board is only looked at, and a dock at the bottom replaces the toolbar until you press its X or Esc. **Check a connection**: press the block to start from (A), then the one it should reach (B). It says whether A leads to B, by which blocks, or why nothing passes now (a switch, a rule without conditions), and lights the way. **Test rules**: choose a card, router or IF and type a site or address (and a port, program, client address). It names the rule that takes it, or the default way. Names are looked up with the card's own DNS, and GeoIP / GeoSite and rule lists are checked with the same files the card uses (downloaded if missing).
-- **Schedules**: a card (start / stop at), an IF switch (turn on / off at) and a hand-picked group (members by time, e.g. `08:00 Work, 18:00 Home`) have a Schedule section in their editor: every day, weekdays or the weekend, by this PC's clock, while ProxyDock runs.
+- **Schedules**: a card (start / stop at), an IF switch (turn on / off at) and a hand-picked group (members by time, e.g. `08:00 Work, 18:00 Home`) have a Schedule section in their editor: every day, weekdays or the weekend, by this PC's clock, while RouteDock runs.
 - A block shows its state, an info line, port names and a latency badge. **Run**, **Start with the app** and **Restart automatically** are in its right-click menu.
 
 ## Working with lines
@@ -108,7 +108,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 | HTTPS | An HTTP proxy over TLS. Give a certificate or one is generated (clients must skip verification) |
 | SOCKS5 + HTTP | SOCKS5 and HTTP on one port (the app picks by the first byte). Optional authentication. Can be the PC's system proxy |
 | Shadowsocks server | 2022 (blake3) and AEAD ciphers, password generator, share link |
-| Hysteria2 server | Password, Salamander obfuscation, speed limit per client. When open to the network it also uses the official Hysteria2 core and ProxyDock's auth server (blocking, per-IP limits) |
+| Hysteria2 server | Password, Salamander obfuscation, speed limit per client. When open to the network it also uses the official Hysteria2 core and RouteDock's auth server (blocking, per-IP limits) |
 | WireGuard server | Server key, add devices (key and address automatic), save or copy a `.conf` per device. Set the tunnel network and the address devices connect to. Answers the devices' DNS itself (with the PC's DNS or the linked DNS block) |
 | OpenVPN server | UDP or TCP. Add devices (each with its own certificate), save or copy a `.ovpn` per device for the OpenVPN app; a removed device can no longer connect. Set the tunnel network and the address devices connect to. Answers the devices' DNS itself (with the PC's DNS or the linked DNS block). The devices' IPv6 is refused, not leaked; choose **Allow** when the exit has IPv6 |
 | Port forward | TCP / UDP / both, to an address:port you choose |
@@ -150,7 +150,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 - **Network interface**: leave through a specific network card (Tailscale, WireGuard, a VPN app, Wi-Fi...) without changing the PC's routes. Pick **Direct line** to go out through a VM (see the **Direct line** tab).
 - **SNI**: **Detect from server** reads the server's certificate, fills in the SNI and shows its SHA-256 fingerprint. Useful when connecting by IP or to servers that check the name (such as the official Hysteria2).
 - **Split TLS handshake** (TCP segments / TLS records / both) and **ECH** (Encrypted Client Hello): hide the site name in the TLS handshake from filters. ECH needs a server that supports it; with no config it is looked up in DNS. Not for REALITY; splitting is not for QUIC (Hysteria, TUIC).
-- **Multiplex** (Shadowsocks, Trojan, VMess, VLESS without Vision): h2mux, smux or yamux carries many connections in a few, with padding and **TCP Brutal** (fixed upload / download speed for lossy lines). The server must have it on: a ProxyDock Shadowsocks server card has "Accept multiplex". Clash `smux` is read.
+- **Multiplex** (Shadowsocks, Trojan, VMess, VLESS without Vision): h2mux, smux or yamux carries many connections in a few, with padding and **TCP Brutal** (fixed upload / download speed for lossy lines). The server must have it on: a RouteDock Shadowsocks server card has "Accept multiplex". Clash `smux` is read.
 - **Pin certificate fingerprint**: only a certificate with this fingerprint is accepted. For a server with a self-signed certificate, turn verification off and pin the fingerprint.
 - **Check connection**: connects to an HTTPS site through this exit using the current, unsaved settings.
 
@@ -158,8 +158,8 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 
 - **Share links**: `ss://` (SIP002 and old base64, with plugin), `vless://`, `vmess://`, `trojan://`, `anytls://`, `tuic://`, `hysteria2://` and `hy2://` (with Salamander and port hopping), `hysteria://`, `socks://` and `socks5://`, `http://` and `https://`. Only addresses with a port and no path are read as proxies (a web page address is not).
 - You can add a block from the clipboard, paste a link into the editor, and copy the link of a server inbound. WireGuard imports a `.conf` file (the first peer).
-- **Subscription**: the address of a server list from your provider. ProxyDock reads a list of share links (plain or base64) and Clash YAML (ss, vmess, vless+REALITY, trojan, anytls, hysteria2, hysteria, tuic, socks5, http, wireguard). Entries it does not support are skipped.
-- **Fetch as**: when a provider sends a different list to different apps, choose ProxyDock / Clash / v2rayN. If the list comes back empty, try Clash.
+- **Subscription**: the address of a server list from your provider. RouteDock reads a list of share links (plain or base64) and Clash YAML (ss, vmess, vless+REALITY, trojan, anytls, hysteria2, hysteria, tuic, socks5, http, wireguard). Entries it does not support are skipped.
+- **Fetch as**: when a provider sends a different list to different apps, choose RouteDock / Clash / v2rayN. If the list comes back empty, try Clash.
 - The address and servers are stored encrypted, so it starts offline too. The usage and expiry the provider reports are shown on the block. The fastest-server mode measures the servers every few minutes and moves away from ones that stop working.
 
 ## Refusal methods
@@ -186,7 +186,7 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 - Inside one rule, any one of the address conditions (domain, IP, GeoIP, Geosite, private network) is enough, while port and program must also match. Separate several values with commas.
 - The **Simple** view is one row per condition, with a program picker and templates (ads and trackers → Block, local network → Direct, sites of one country and so on). **Advanced** shows every field.
 - **Client IP / range** (`192.168.0.10, 10.0.0.0/24`) sends each device on the LAN its own way, and **From cards** makes a rule count only for the cards named (one Router shared by several cards). Both must match too, like port and program.
-- Program rules work for connections from this PC. ProxyDock downloads the GeoIP and Geosite rule files itself and refreshes them every day; if it cannot, it keeps the previous copy.
+- Program rules work for connections from this PC. RouteDock downloads the GeoIP and Geosite rule files itself and refreshes them every day; if it cannot, it keeps the previous copy.
 
 ## IF
 
@@ -227,7 +227,7 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 
 - Colours by level, filter by card and level, search (Ctrl+F), copy and clear. Long lines scroll sideways (bar at the bottom, ←→); **Wrap long lines** folds them beside the time and level instead, and the choice is kept.
 - Selecting lines: click, Shift or Ctrl+click, drag, Shift+↑↓, Home / End, Ctrl+A. Ctrl+C or right-click [Copy] copies only the chosen lines, or all visible lines when nothing is chosen. Esc clears the selection.
-- Connection start and end are logged (bytes and time at the end), and a blocked connection says why: outside the allow list, private network, blocked IP, own port, router rule, ProxyDock off.
+- Connection start and end are logged (bytes and time at the end), and a blocked connection says why: outside the allow list, private network, blocked IP, own port, router rule, RouteDock off.
 - Right-click a connection line → **Show its way on the canvas** to see its path on the canvas.
 
 ## Log files and the event log
@@ -268,22 +268,22 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Connections** page (Alt+3): every running card's open connections, refreshed each second: where each goes, its rate, the card, client, program, exit and rule that matched, the amount and age. Filter by any word, close one connection or all shown.
 
-- **Rule lists** (router condition "Rule list (URL or file)"): a web address or a file of a sing-box rule-set (.srs or .json), a Clash rule-provider, an AdGuard / Adblock list or a hosts file. ProxyDock converts it to a rule-set; a web list is refreshed daily (the last copy keeps working offline), a file is read again at each start.
+- **Rule lists** (router condition "Rule list (URL or file)"): a web address or a file of a sing-box rule-set (.srs or .json), a Clash rule-provider, an AdGuard / Adblock list or a hosts file. RouteDock converts it to a rule-set; a web list is refreshed daily (the last copy keeps working offline), a file is read again at each start.
 
 - **Canvas notes, search and minimap**: "Note" in the empty canvas's right-click menu puts free text on the board (move it by its top strip); Ctrl+F finds blocks by name or text and goes to each match with Enter; "Minimap" on the toolbar (in a narrow window, in its "More options" menu) shows the whole board in the corner, click it to go there.
 
-- **A new proxy, step by step**: opens from the guide on an empty board, from the proxies on Home, and from **New proxy, step by step...** in the canvas menu. Choose who uses it, where it goes out, and its name and port; ProxyDock makes it, starts it and checks the connection. From the guide you can also explore the canvas yourself.
+- **A new proxy, step by step**: opens from the guide on an empty board, from the proxies on Home, and from **New proxy, step by step...** in the canvas menu. Choose who uses it, where it goes out, and its name and port; RouteDock makes it, starts it and checks the connection. From the guide you can also explore the canvas yourself.
 
-- **Profiles** (empty canvas right-click → Profiles): keep whole boards under names, such as Home and Work, and switch in one step; the board you leave is saved into its profile first and the new board's autostart cards start. `proxydock-ctl profile <name>` switches too.
+- **Profiles** (empty canvas right-click → Profiles): keep whole boards under names, such as Home and Work, and switch in one step; the board you leave is saved into its profile first and the new board's autostart cards start. `routedock-ctl profile <name>` switches too.
 
-- **Routines** (its own page, Alt+5): what to do when the network, the time or another routine says so, and what to do when that stops. Each routine is a card with a name. **When**: all of its conditions hold, or any one of them: a wired network is connected, a Wi-Fi is (any, or one by name), a network's name, this PC's address is in a range (such as `10.20.0.0/16`), the gateway is an address, no network at all, a time of day (`22:00`–`06:00` goes over midnight), weekdays, or another routine is active; any condition can be turned round (**Not**), and conditions can be put in groups of their own, two steps deep ("wired and the office gateway, or the office Wi-Fi"). A routine can instead be **Any other network**: active while no other routine is. **Then**: load a profile, turn a switch on or off, turn ProxyDock on or off, start or stop a card, pick a hand-picked group's member, show a notification, or run another routine's actions. **Otherwise** (optional): what to do when the routine stops being active. **This network** fills in the network this PC is on now; the arrows set the order (the first profile wins); a routine can be switched off without deleting it, and stops without its Otherwise. A routine that is active has a coloured border; what is wrong with one is written at the top. ProxyDock looks at every connection (wired, Wi-Fi; TUN and virtual adapters left out) every 20 seconds and at the time every minute, on Windows, macOS and Linux alike.
+- **Routines** (its own page, Alt+5): what to do when the network, the time or another routine says so, and what to do when that stops. Each routine is a card with a name. **When**: all of its conditions hold, or any one of them: a wired network is connected, a Wi-Fi is (any, or one by name), a network's name, this PC's address is in a range (such as `10.20.0.0/16`), the gateway is an address, no network at all, a time of day (`22:00`–`06:00` goes over midnight), weekdays, or another routine is active; any condition can be turned round (**Not**), and conditions can be put in groups of their own, two steps deep ("wired and the office gateway, or the office Wi-Fi"). A routine can instead be **Any other network**: active while no other routine is. **Then**: load a profile, turn a switch on or off, turn RouteDock on or off, start or stop a card, pick a hand-picked group's member, show a notification, or run another routine's actions. **Otherwise** (optional): what to do when the routine stops being active. **This network** fills in the network this PC is on now; the arrows set the order (the first profile wins); a routine can be switched off without deleting it, and stops without its Otherwise. A routine that is active has a coloured border; what is wrong with one is written at the top. RouteDock looks at every connection (wired, Wi-Fi; TUN and virtual adapters left out) every 20 seconds and at the time every minute, on Windows, macOS and Linux alike.
 
-- **Import a whole config** (canvas menu → Import a Clash / sing-box config..., or `proxydock-ctl import <file>`): a Clash / mihomo YAML or a sing-box JSON becomes blocks: its servers, its proxy groups as groups, its rules as one Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) and a stopped Mixed card on its port. What has no block (AND/OR rules, providers) is listed in the log.
+- **Import a whole config** (canvas menu → Import a Clash / sing-box config..., or `routedock-ctl import <file>`): a Clash / mihomo YAML or a sing-box JSON becomes blocks: its servers, its proxy groups as groups, its rules as one Router (DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, GEOIP, GEOSITE, DST-PORT, PROCESS-NAME, SRC-IP-CIDR, RULE-SET, MATCH) and a stopped Mixed card on its port. What has no block (AND/OR rules, providers) is listed in the log.
 
 - **Server cards for other devices**: VLESS (TLS or REALITY, Vision flow), VMess, Trojan, TUIC and AnyTLS inbounds. A new card gets a UUID / password (and a REALITY key pair and short ID) at once; with TLS a self-signed certificate is made unless you give one. The card's QR, "Copy address" and the subscription for other devices hand out the matching share link.
 
-- **Web dashboard** (Settings → Remote access): a page for a phone's browser on the same network, at a secret address (Copy or QR code). It shows the cards, IF switches, hand-picked groups and profiles and changes them (start / stop, on / off, member, profile, ProxyDock's own switch). Anyone with the address can use it: keep it private. The address it listens on is a setting too: 0.0.0.0 for every network, 127.0.0.1 for this PC only, or one of this PC's addresses. The port is set in its own row: **Automatic** picks a free port no card uses and keeps it while it stays free; with Automatic off the port is kept for the dashboard, and saving refuses it while a card listens on it.
-- **Dashboard: more controls, HTTPS and sign-in.** Its tabs: Home (cards with their speed and connections, switches, groups, profiles; the pencil edits a card's name, port and start with ProxyDock), Actions (start / stop all, close all connections, connection and speed tests of running cards, speed test and exit IP of exit blocks, the results), Log (the last 100 lines) and Settings (exit watch, subscription, routines on / off, save as profile). **HTTPS** is Off, Self-signed (the names and days you set; browsers warn until you trust it), Certificate files (PEM certificate with its chain and key; **Read certificate** shows who issued it, its names and dates) or Let's Encrypt (a domain that points at this PC; checked over HTTP on port 80, or DNS with a Cloudflare API token kept encrypted; the test service, automatic renewal some days before it runs out, **Get certificate now**). TLS 1.3 comes first, 1.2 for older clients, HTTP/2 when the browser offers it, and HTTP/3 with a certificate browsers trust. With HTTPS on, browsers that can use it are sent there; only clients that cannot get plain HTTP. **Sign-in** asks for a password (kept only as a hash) or a key file ProxyDock makes (uploaded on the sign-in page); a sign-in lasts until the tab closes, or, with **Remember this device**, keeps one cookie for the days set. **Sign out every device** ends them all. If the address got out, **New address** makes a new one at once: the old one stops working and everyone signs in again (the subscription has the same button). The page speaks the language of the device it is opened on; its Settings tab can pick another, kept in that browser.
+- **Web dashboard** (Settings → Remote access): a page for a phone's browser on the same network, at a secret address (Copy or QR code). It shows the cards, IF switches, hand-picked groups and profiles and changes them (start / stop, on / off, member, profile, RouteDock's own switch). Anyone with the address can use it: keep it private. The address it listens on is a setting too: 0.0.0.0 for every network, 127.0.0.1 for this PC only, or one of this PC's addresses. The port is set in its own row: **Automatic** picks a free port no card uses and keeps it while it stays free; with Automatic off the port is kept for the dashboard, and saving refuses it while a card listens on it.
+- **Dashboard: more controls, HTTPS and sign-in.** Its tabs: Home (cards with their speed and connections, switches, groups, profiles; the pencil edits a card's name, port and start with RouteDock), Actions (start / stop all, close all connections, connection and speed tests of running cards, speed test and exit IP of exit blocks, the results), Log (the last 100 lines) and Settings (exit watch, subscription, routines on / off, save as profile). **HTTPS** is Off, Self-signed (the names and days you set; browsers warn until you trust it), Certificate files (PEM certificate with its chain and key; **Read certificate** shows who issued it, its names and dates) or Let's Encrypt (a domain that points at this PC; checked over HTTP on port 80, or DNS with a Cloudflare API token kept encrypted; the test service, automatic renewal some days before it runs out, **Get certificate now**). TLS 1.3 comes first, 1.2 for older clients, HTTP/2 when the browser offers it, and HTTP/3 with a certificate browsers trust. With HTTPS on, browsers that can use it are sent there; only clients that cannot get plain HTTP. **Sign-in** asks for a password (kept only as a hash) or a key file RouteDock makes (uploaded on the sign-in page); a sign-in lasts until the tab closes, or, with **Remember this device**, keeps one cookie for the days set. **Sign out every device** ends them all. If the address got out, **New address** makes a new one at once: the old one stops working and everyone signs in again (the subscription has the same button). The page speaks the language of the device it is opened on; its Settings tab can pick another, kept in that browser.
 
 **Check exit IP and DNS** (an exit's menu) shows the address sites see through that exit, with its country and network, and the DNS servers that look names up for it (with the bash.ws service). A warning appears when the DNS servers are in another country.
 
@@ -305,9 +305,9 @@ Language (8), **Technical terms** (networking words such as inbound, outbound an
 
 - **Start at login** and **hide the start notice** (on Windows it starts with `--hidden`).
 - **Run as administrator** (Windows): from the next start a single elevated copy opens through UAC. If you refuse UAC it keeps running without administrator rights and the log gets a warning.
-- **Hotkeys**: keys that work in any program while ProxyDock runs: turn ProxyDock on or off, flip an IF switch, move a hand-picked group to its next member. Click the field and press the keys (Ctrl, Alt or Win with a key; F1–F24 alone). A key another program already holds is shown in red. On Linux they need X11.
-- **Command line**: `proxydock-ctl` (next to ProxyDock) controls the running app from a terminal or script: `proxydock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Names are matched in any case. Exit code 0 = done, 1 = not done, 3 = ProxyDock is not running.
-- **Windows firewall** block external access: turns a rule on or off that blocks connections from other PCs into ProxyDock, sing-box and Hysteria (UAC). The same PC (127.0.0.1) still works. When a rule that Windows made because its permission prompt was closed or refused shuts other devices out, the card, the log and this page say so, and **Allow** removes it (UAC).
+- **Hotkeys**: keys that work in any program while RouteDock runs: turn RouteDock on or off, flip an IF switch, move a hand-picked group to its next member. Click the field and press the keys (Ctrl, Alt or Win with a key; F1–F24 alone). A key another program already holds is shown in red. On Linux they need X11.
+- **Command line**: `routedock-ctl` (next to RouteDock) controls the running app from a terminal or script: `routedock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Names are matched in any case. Exit code 0 = done, 1 = not done, 3 = RouteDock is not running.
+- **Windows firewall** block external access: turns a rule on or off that blocks connections from other PCs into RouteDock, sing-box and Hysteria (UAC). The same PC (127.0.0.1) still works. When a rule that Windows made because its permission prompt was closed or refused shuts other devices out, the card, the log and this page say so, and **Allow** removes it (UAC).
 
 ## Proxy
 
@@ -327,7 +327,7 @@ The version of the bundled sing-box is under **About**. **Use the latest sing-bo
 ## Logs and backup
 
 - **Logs**: save to file, the log folder, hide addresses in saved logs, the saved log size and deleting it, and **Back up now** with the time of the last log backup.
-- **Manual backup**: saves all blocks, cards and settings to one file (JSON), with the passwords as they are, so store it carefully; **Restore from a backup** brings it back. Restoring asks first, and Ctrl+Z brings the blocks back. A file that is not a ProxyDock settings file gives "Not a ProxyDock settings file" and changes nothing.
+- **Manual backup**: saves all blocks, cards and settings to one file (JSON), with the passwords as they are, so store it carefully; **Restore from a backup** brings it back. Restoring asks first, and Ctrl+Z brings the blocks back. A file that is not a RouteDock settings file gives "Not a RouteDock settings file" and changes nothing.
 - **Back up the settings automatically**: saves your settings by itself at the interval you set, in the folder you set; older backups can be deleted after the period you set.
 - **Back up the logs every day**: packs each day's logs into one tar.xz; set how long to keep them (days, months, years) and older backups are deleted automatically.
 - Automatic backups of the settings are **locked with DPAPI** by default (they open only for this Windows user account), so passwords do not leave in plain text. For a backup you want to use on another PC, turn on **Restorable on other PCs**. The file then holds the passwords as they are, so store it carefully.
@@ -335,11 +335,11 @@ The version of the bundled sing-box is under **About**. **Use the latest sing-bo
 
 ## Updates (System and startup)
 
-**Check for updates at start** (once a day, sends only the app version) and a **Check now** button. A new version is downloaded for this PC, verified with SHA256SUMS and installed. This works only from an installed copy, and the installer closes a running ProxyDock before changing files. If it runs as administrator, you are asked whether to quit it. While there is a newer version, the title bar has a filled download button: it shows what is new.
+**Check for updates at start** (once a day, sends only the app version) and a **Check now** button. A new version is downloaded for this PC, verified with SHA256SUMS and installed. This works only from an installed copy, and the installer closes a running RouteDock before changing files. If it runs as administrator, you are asked whether to quit it. While there is a newer version, the title bar has a filled download button: it shows what is new.
 
 ## Title bar
 
-On Windows 11 ProxyDock draws its own title bar (Windows 10 keeps the normal one). The **opacity** button opens a slider that makes the window see-through, and the **pin** button keeps the window always on top. With the app lock on there is also a button that locks at once. The window position is remembered. In a narrow window the list of pages folds away: open it with the **menu** button at the top left.
+On Windows 11 RouteDock draws its own title bar (Windows 10 keeps the normal one). The **opacity** button opens a slider that makes the window see-through, and the **pin** button keeps the window always on top. With the app lock on there is also a button that locks at once. The window position is remembered. In a narrow window the list of pages folds away: open it with the **menu** button at the top left.
 
 ## Security features
 
@@ -350,21 +350,21 @@ On Windows 11 ProxyDock draws its own title bar (Windows 10 keeps the normal one
 
 ## App lock
 
-Settings > **App lock** encrypts all the settings (proxies, profiles, automatic backups, certificate keys) and asks for a way to unlock when ProxyDock opens and before a setting changes. The proxies keep running while it is locked; the tray panel hides its switches until it is unlocked (in the panel itself or in the window), and the command line and web dashboard can only read.
+Settings > **App lock** encrypts all the settings (proxies, profiles, automatic backups, certificate keys) and asks for a way to unlock when RouteDock opens and before a setting changes. The proxies keep running while it is locked; the tray panel hides its switches until it is unlocked (in the panel itself or in the window), and the command line and web dashboard can only read.
 
 - **Ways to unlock**: a password (at least 8 characters), a PIN (6 to 12 digits, only on this PC and account), a **Key file** (any file of 16 bytes or more, or a new one made with **Make a key file...**; keep it on a USB stick, say), **Windows Hello** (face, fingerprint or the Windows PIN; shown where Hello is set up) or **This OS account** (no typing; for opening at sign-in). Any one of them opens it.
-- **Touch ID** (Mac) and **Fingerprint** (Linux, through fprintd: a finger enrolled with `fprintd-enroll` and a Secret Service keyring) take the place of Windows Hello there. The system checks the finger, then ProxyDock takes a key kept in the login Keychain / keyring, so it works only on this computer and account. The finger check is the app's own: it keeps out someone at your unlocked session, not a program already running as you (like the PIN).
+- **Touch ID** (Mac) and **Fingerprint** (Linux, through fprintd: a finger enrolled with `fprintd-enroll` and a Secret Service keyring) take the place of Windows Hello there. The system checks the finger, then RouteDock takes a key kept in the login Keychain / keyring, so it works only on this computer and account. The finger check is the app's own: it keeps out someone at your unlocked session, not a program already running as you (like the PIN).
 - **Names**: give a way a name when adding it (**Name (optional)**) or later with its pencil button, so two of the same kind (two passwords, a work and a home security key) can be told apart. The lock screen shows the way it will use as a row with its icon, name and kind; click it to choose another. The recovery phrase comes last.
-- **Pause the lock**: the title bar's lock button locks at once; **Pause the lock** in Settings > App lock stops the automatic locks (idle, screen lock, sleep, opening the window) **until you turn them back on**, or **for a time**: tick one or more lengths (5 min to 2 wk) and they add up, at most 30 days. Changing settings still asks, and the pause itself is confirmed like a settings change (by the admin with the admin lock on). Restarting ProxyDock keeps the pause; restarting the computer or signing out ends it (until then the data key is kept under this OS account, bound to this boot). Locking by hand ends it too.
+- **Pause the lock**: the title bar's lock button locks at once; **Pause the lock** in Settings > App lock stops the automatic locks (idle, screen lock, sleep, opening the window) **until you turn them back on**, or **for a time**: tick one or more lengths (5 min to 2 wk) and they add up, at most 30 days. Changing settings still asks, and the pause itself is confirmed like a settings change (by the admin with the admin lock on). Restarting RouteDock keeps the pause; restarting the computer or signing out ends it (until then the data key is kept under this OS account, bound to this boot). Locking by hand ends it too.
 - **Tray and order**: the tray panel has its own unlock. Unlocking there opens only the tray (its switches, groups, menu and hotkeys); the window still asks. Unlocking the window opens the tray too, and any lock (by hand, idle, the screen locking) locks both. Settings changes are never confirmed from the tray. Press **Change order** above the list, then use the up and down arrows beside the ways to change their order; **Done** ends it: the first is the one the lock screen shows first. **Tray unlock** picks the way the panel shows first (the first in the list, unless another is chosen); the others are a click away there too.
 - **Trusted network**: opens the data by itself while the PC is on a network that meets every condition given: gateway MAC, IP range, Wi-Fi name, DNS suffix. **Use this network** fills them from the network now. Like **This OS account** it only starts the proxies; the window still asks. Anyone on that network can fake these conditions, so use it where a locked window is enough (an office PC that should not ask at every boot).
 - **Two-step code**: **Set up** shows a QR code for an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...); type its code to turn it on. After a way to unlock, the 6-digit code is asked too, at every unlock or only to confirm changes. A wrong code counts like a wrong password. The recovery phrase opens without it, in case the phone is lost.
 - **Security keys** (Windows): a **Security key (FIDO2)** (a YubiKey 5, SoloKey, Titan... with `hmac-secret`; Windows asks for two touches when adding it, one at unlock) or a **YubiKey (challenge-response)** (slot 2 set to HMAC-SHA1 challenge-response in YubiKey Manager first; KeePassXC uses the same). The key answers a fixed question with a secret only it can make, so like a key file it opens the settings on another PC too. Keep another way: a lost key cannot be replaced. Not on macOS and Linux yet.
-- **Phone passkey (this PC)**: for a phone whose passkeys give no secret (Samsung's, for one). The phone signs a fresh challenge and ProxyDock checks the signature against the key saved when it was added; the slot's key stays in this OS account's store, like the PIN's. So it works only on this PC and account, and someone already signed in as you could get past it without the phone. A phone whose passkeys support PRF (Google Password Manager, iCloud Keychain) can be added as a **Security key (FIDO2)** instead, which is stronger.
+- **Phone passkey (this PC)**: for a phone whose passkeys give no secret (Samsung's, for one). The phone signs a fresh challenge and RouteDock checks the signature against the key saved when it was added; the slot's key stays in this OS account's store, like the PIN's. So it works only on this PC and account, and someone already signed in as you could get past it without the phone. A phone whose passkeys support PRF (Google Password Manager, iCloud Keychain) can be added as a **Security key (FIDO2)** instead, which is stronger.
 - **Company key server (Tang)**: opens the data by itself while this PC can reach the company's [Tang](https://github.com/latchset/tang) server, the one Clevis uses to unlock disks. Type its address and press **Look up**: the thumbprint of the server's signing key appears, and it must match the one the administrator gives (otherwise a fake server could be trusted). The server never learns the key; it only answers a blinded question, and the slot's key also needs this OS account's store, so it works only on this PC and account. Like **Trusted network** it starts the proxies and the window still asks. The lock asks the server every 15 seconds while the data is closed, and the log says when it opened.
 - **Recovery phrase**: 12, 18 or 24 English words made when the lock is turned on. Write them down: they open the settings when every other way is lost, and you are asked to type two of them back. **Make a new phrase** makes the old one stop working.
 - **When to lock**: when the window opens, after a time without input (10 minutes by default), with the computer (session lock or sleep), or now with **Lock now**. After a confirmation, further changes go through for 5 minutes.
-- **Admin lock** (shared or company PCs): only the admin's ways can change settings; the other ways only open ProxyDock.
+- **Admin lock** (shared or company PCs): only the admin's ways can change settings; the other ways only open RouteDock.
 - Wrong attempts make you wait longer and longer. **Wipe after failed attempts** can delete the settings after a number of them in a row.
 - **Turn off the lock** asks for the admin's way again and decrypts everything.
 
@@ -378,7 +378,7 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 
 - In **Settings > Direct line**, add a VM with a name, choose its network card (wired / Wi-Fi), memory (200 to 2048 MB) and address (DHCP, or a fixed address, gateway and DNS), then press **Create**. A warning appears when you create it for the first time and when you change the network card; you must tick the box that accepts the responsibility before [Create] works.
 - Then choose "Direct line (name)" as the network interface of an exit block. The editor shows a ⚠ warning that your real IP is exposed.
-- You can have several VMs. Deleting one removes the VM and the virtual switch ProxyDock made for it.
+- You can have several VMs. Deleting one removes the VM and the virtual switch RouteDock made for it.
 
 ## VM settings and state
 
@@ -409,7 +409,7 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 | Problem | What to check |
 |---|---|
 | A card does not start | Read the error reason on the card and use **Check availability** to see whether the port is already in use. With automatic restart off it fails once and stops. The event log keeps the reason |
-| It connects but no site opens | Is the app-wide switch on Home off (the log says "Blocked (ProxyDock off)")? Check allowed domains, block private network and the Router rules |
+| It connects but no site opens | Is the app-wide switch on Home off (the log says "Blocked (RouteDock off)")? Check allowed domains, block private network and the Router rules |
 | Other PCs cannot connect | Is the address `0.0.0.0` and not `127.0.0.1`? Is the Windows firewall's block external access on? Does the card say "Windows Firewall blocks other devices" (right-click > Allow in Windows Firewall)? Is the router forwarding the port? |
 | Server name or certificate error | Check the SNI in the editor and press **Detect from server**. For a self-signed server pin the fingerprint |
 | A subscription loads no servers | Change Fetch as to Clash or v2rayN. Entries it does not support are skipped |
@@ -419,7 +419,7 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 | Only some apps misbehave | Change the TUN network stack |
 | The port changed | If another program took a port the app had picked itself, it starts again on a new one |
 | A Direct line VM is not ready | Is Hyper-V on (Pro or later), did you allow administrator rights? Look at the state and press **Check now** |
-| The update will not install | It works only from an installed copy. If ProxyDock runs as administrator, accept the quit prompt |
+| The update will not install | It works only from an installed copy. If RouteDock runs as administrator, accept the quit prompt |
 
 ## Shortcuts
 
@@ -439,12 +439,12 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 ## Command line and settings location
 
 - `--hidden` starts in the tray with no window, `--logs` opens the log page and `--version` shows the version.
-- Settings live in `%APPDATA%\ProxyDock` (Windows), `~/Library/Application Support/ProxyDock` (macOS) or `~/.config/ProxyDock` (Linux). Set the environment variable `PROXYDOCK_HOME` to use another folder (portable use). The settings of 2.x (the Python app) are read as they are.
+- Settings live in `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) or `~/.config/RouteDock` (Linux). Set the environment variable `ROUTEDOCK_HOME` to use another folder (portable use). The settings of 2.x (the Python app) are read as they are. Settings of ProxyDock, the app's name up to 4.1.0, are copied at the first start.
 - macOS and Linux have no firewall rule and no "Run as administrator" (TUN asks for the password when it starts). Both have not been tried enough on real machines yet.
 
 ## Feedback and contributing
 
-- A bug or an idea: [open an issue](https://github.com/NenkaLab/proxy-dock/issues).
-- A security problem: [report it privately](https://github.com/NenkaLab/proxy-dock/security/advisories/new), not in an issue. See the [security policy](https://github.com/NenkaLab/proxy-dock/blob/main/SECURITY.md).
-- Hard to use with a screen reader, the keyboard or large text: [tell us](https://github.com/NenkaLab/proxy-dock/issues/new?template=accessibility.yml). See the [accessibility statement](https://github.com/NenkaLab/proxy-dock/blob/main/ACCESSIBILITY.md).
-- To fix or translate something yourself: the [contributing guide](https://github.com/NenkaLab/proxy-dock/blob/main/CONTRIBUTING.md).
+- A bug or an idea: [open an issue](https://github.com/NenkaLab/route-dock/issues).
+- A security problem: [report it privately](https://github.com/NenkaLab/route-dock/security/advisories/new), not in an issue. See the [security policy](https://github.com/NenkaLab/route-dock/blob/main/SECURITY.md).
+- Hard to use with a screen reader, the keyboard or large text: [tell us](https://github.com/NenkaLab/route-dock/issues/new?template=accessibility.yml). See the [accessibility statement](https://github.com/NenkaLab/route-dock/blob/main/ACCESSIBILITY.md).
+- To fix or translate something yourself: the [contributing guide](https://github.com/NenkaLab/route-dock/blob/main/CONTRIBUTING.md).

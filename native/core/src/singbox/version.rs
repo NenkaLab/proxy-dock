@@ -42,7 +42,7 @@ impl Version {
         (self.major, self.minor) >= (major, minor)
     }
 
-    /// Whole-certificate pinning (`certificate_sha256`, ProxyDock's pin_sha256) exists from sing-box 1.15.
+    /// Whole-certificate pinning (`certificate_sha256`, RouteDock's pin_sha256) exists from sing-box 1.15.
     pub fn has_certificate_pin(&self) -> bool {
         self.at_least(1, 15)
     }

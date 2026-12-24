@@ -1,16 +1,16 @@
 //! The VPN bypass end to end on this PC (Windows with Hyper-V; asks for UAC once, changes Hyper-V: run it only
 //! when you mean to):
 //!
-//!     PROXYDOCK_BYPASS_ADAPTER=Wi-Fi cargo run -p proxydock-core --example bypass_e2e
+//!     ROUTEDOCK_BYPASS_ADAPTER=Wi-Fi cargo run -p routedock-core --example bypass_e2e
 //!
 //! Prepares the shared VM on that network card (image from dist/bypass), runs a SOCKS5 card whose Direct exit is
 //! `@bypass` and a UDP forward card (DNS to 8.8.8.8 through the VM), prints what the exits see, stops the cards (the
-//! VM stops with them) and removes the VM and the switch ProxyDock made. Settings and disks go to temporary
-//! folders (PROXYDOCK_HOME, PROXYDOCK_BYPASS_DIR).
-use proxydock_core::bypass::{self, Consent, Instance, Store, hub};
-use proxydock_core::manager::{Events, Folders, Manager};
-use proxydock_core::singbox::helper::Launch;
-use proxydock_core::{config, graph, singbox};
+//! VM stops with them) and removes the VM and the switch RouteDock made. Settings and disks go to temporary
+//! folders (ROUTEDOCK_HOME, ROUTEDOCK_BYPASS_DIR).
+use routedock_core::bypass::{self, Consent, Instance, Store, hub};
+use routedock_core::manager::{Events, Folders, Manager};
+use routedock_core::singbox::helper::Launch;
+use routedock_core::{config, graph, singbox};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -41,24 +41,24 @@ fn udp_dns(port: u16) -> String {
 }
 
 fn main() {
-    let adapter = std::env::var("PROXYDOCK_BYPASS_ADAPTER").unwrap_or_else(|_| "Wi-Fi".into());
+    let adapter = std::env::var("ROUTEDOCK_BYPASS_ADAPTER").unwrap_or_else(|_| "Wi-Fi".into());
     let tmp = std::env::temp_dir().join(format!("proxydock-bypass-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
     // SAFETY: set before any thread starts
     unsafe {
-        std::env::set_var("PROXYDOCK_HOME", tmp.join("home"));
-        if std::env::var_os("PROXYDOCK_BYPASS_DIR").is_none() {
+        std::env::set_var("ROUTEDOCK_HOME", tmp.join("home"));
+        if std::env::var_os("ROUTEDOCK_BYPASS_DIR").is_none() {
             let dir =
-                if cfg!(windows) { PathBuf::from(r"C:\ProgramData\ProxyDockBypassE2E") } else { tmp.join("bypass") };
-            std::env::set_var("PROXYDOCK_BYPASS_DIR", dir);
+                if cfg!(windows) { PathBuf::from(r"C:\ProgramData\RouteDockBypassE2E") } else { tmp.join("bypass") };
+            std::env::set_var("ROUTEDOCK_BYPASS_DIR", dir);
         }
-        std::env::set_var("PROXYDOCK_BYPASS_IMAGE", root().join("dist").join("bypass").join(bypass::IMAGE_NAME));
+        std::env::set_var("ROUTEDOCK_BYPASS_IMAGE", root().join("dist").join("bypass").join(bypass::IMAGE_NAME));
     }
     println!("available: {:?}", bypass::availability());
     println!("physical adapters: {:?}", bypass::physical_adapters());
     let mut inst = Instance::new("", &adapter);
-    // PROXYDOCK_BYPASS_STATIC=<address/prefix>,<gateway>,<dns>: a fixed address instead of DHCP
-    if let Ok(st) = std::env::var("PROXYDOCK_BYPASS_STATIC") {
+    // ROUTEDOCK_BYPASS_STATIC=<address/prefix>,<gateway>,<dns>: a fixed address instead of DHCP
+    if let Ok(st) = std::env::var("ROUTEDOCK_BYPASS_STATIC") {
         let p: Vec<&str> = st.split(',').collect();
         inst.ip_mode = "static".into();
         inst.address = p[0].into();
@@ -75,7 +75,7 @@ fn main() {
         let exe = std::env::current_exe().unwrap();
         let program =
             exe.parent().unwrap().parent().unwrap().join(format!("bypass_helper{}", std::env::consts::EXE_SUFFIX));
-        let elevate = !proxydock_core::manager::is_admin();
+        let elevate = !routedock_core::manager::is_admin();
         h.launch = Some(Launch { program, args: vec![bypass::helper::ARG.into()], elevate });
         let t = Instant::now();
         let r = h.prepare(&inst, &|m| println!("  {m}"));
@@ -89,7 +89,7 @@ fn main() {
     let events = Events {
         status: Arc::new(|id, st| println!("  [{id}] {st:?}")),
         log: Arc::new(|e| {
-            if e.level != proxydock_core::log::Level::Tcp {
+            if e.level != routedock_core::log::Level::Tcp {
                 println!("  log: {}", e.message)
             }
         }),

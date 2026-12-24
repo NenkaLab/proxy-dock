@@ -1,8 +1,8 @@
 //! What the canvas says of a card ("not connected" or not) against where its traffic goes once compiled: every inbound
 //! type over every kind of way to an exit, wired as the window does it (`edit::connect`).
 
-use proxydock_core::graph::{self, Obj};
-use proxydock_core::{canvas, checks, config, edit, manager};
+use routedock_core::graph::{self, Obj};
+use routedock_core::{canvas, checks, config, edit, manager};
 use serde_json::{Value, json};
 
 const UUID: &str = "0b5b8d9e-1234-4567-89ab-0123456789ab";
@@ -253,7 +253,7 @@ fn a_cards_test_goes_its_way_or_says_why_not() {
         let mut g = board(t);
         wire(&mut g, &[("c", 0, "router", 0), ("router", 0, "direct", 0), ("router", 1, "exit", 0)]);
         let p = compiled(&g, "c");
-        let bridge = proxydock_core::probe::bridge_as(&p, 4000, "test");
+        let bridge = routedock_core::probe::bridge_as(&p, 4000, "test");
         if t == "forward" || t == "dns" {
             assert!(bridge.is_err_and(|e| e.contains("cannot be tested")), "{t}");
             continue;

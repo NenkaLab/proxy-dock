@@ -9,7 +9,7 @@
 What goes, in every profile folder (target/debug, target/release, target/<triple>/<profile>):
 
   incremental/                  rustc's incremental cache: remade by the next build (which is slower once)
-  build/<crate>/<hash>/         for this workspace's own crates (proxydock, proxydock-core, proxydock-ui): every build older
+  build/<crate>/<hash>/         for this workspace's own crates (routedock, routedock-core, routedock-ui): every build older
                                 than --days, except the newest of each crate. They pile up, one per change of
                                 options, features or toolchain, and `cargo sweep` does not see this layout
 

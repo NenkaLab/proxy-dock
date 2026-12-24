@@ -1,5 +1,5 @@
 //! The panel's line to the core process: one TCP connection on 127.0.0.1, one JSON object per line (as
-//! app/src/ipc.rs). The core starts the panel with PROXYDOCK_IPC="<port> <token>"; the panel says hello as a
+//! app/src/ipc.rs). The core starts the panel with ROUTEDOCK_IPC="<port> <token>"; the panel says hello as a
 //! panel and gets ev "hello", then "panel" / "settings" / "language" / "close_window". Reading runs on its own
 //! thread; the UI drains what came.
 
@@ -15,7 +15,7 @@ use std::{
 
 use serde_json::{Value, json};
 
-pub const ENV: &str = "PROXYDOCK_IPC";
+pub const ENV: &str = "ROUTEDOCK_IPC";
 /// the longest line read (as app/src/ipc.rs `MAX_LINE`)
 const MAX_LINE: u64 = 64 * 1024 * 1024;
 
@@ -25,15 +25,15 @@ pub struct Link {
 }
 
 impl Link {
-    /// Connects to the core named by PROXYDOCK_IPC and says hello as a status panel.
+    /// Connects to the core named by ROUTEDOCK_IPC and says hello as a status panel.
     pub fn connect() -> std::io::Result<Self> {
         Self::connect_as(true)
     }
 
     /// Connects and says hello as a status panel or as the window (which gets the cards, the canvas, ...).
     pub fn connect_as(panel: bool) -> std::io::Result<Self> {
-        let env = std::env::var(ENV).map_err(|_| std::io::Error::other("PROXYDOCK_IPC not set"))?;
-        let (port, token) = env.split_once(' ').ok_or_else(|| std::io::Error::other("bad PROXYDOCK_IPC"))?;
+        let env = std::env::var(ENV).map_err(|_| std::io::Error::other("ROUTEDOCK_IPC not set"))?;
+        let (port, token) = env.split_once(' ').ok_or_else(|| std::io::Error::other("bad ROUTEDOCK_IPC"))?;
         let port: u16 = port.parse().map_err(std::io::Error::other)?;
         let stream = TcpStream::connect(("127.0.0.1", port))?;
         stream.set_nodelay(true)?;

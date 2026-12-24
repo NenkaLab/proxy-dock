@@ -6,7 +6,7 @@ pub mod bypass;
 pub mod find;
 pub mod remote;
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Map, Value, json};
 
 use super::updates::Updates;
@@ -176,7 +176,7 @@ pub struct Settings {
 
 /// The theme colours to choose from, besides the system's: the app's own first (kept as "").
 pub const COLOURS: [(&str, &str); 8] = {
-    let p = proxydock_core::theme::PRESETS;
+    let p = routedock_core::theme::PRESETS;
     [
         ("Blue", ""),
         ("Teal", p[1]),
@@ -193,7 +193,7 @@ pub const COLOURS: [(&str, &str); 8] = {
 fn colour(text: &str) -> Option<String> {
     let t = text.trim().to_lowercase();
     let t = if t.len() == 6 && t.chars().all(|c| c.is_ascii_hexdigit()) { format!("#{t}") } else { t };
-    proxydock_core::colors::parse_color(&t).map(|_| t)
+    routedock_core::colors::parse_color(&t).map(|_| t)
 }
 
 /// Texts that save as the same: the core tidies lists ("a;b" → "a, b").
@@ -343,8 +343,8 @@ impl Settings {
         };
         let mut rows = vec![row(
             "hotkey_app",
-            "Turn ProxyDock on or off",
-            "Click the field and press the keys, e.g. Ctrl+Alt+P. They work in any program while ProxyDock runs. Backspace clears, Esc cancels",
+            "Turn RouteDock on or off",
+            "Click the field and press the keys, e.g. Ctrl+Alt+P. They work in any program while RouteDock runs. Backspace clears, Esc cancels",
             hotkey("app"),
             true,
         )];
@@ -424,7 +424,7 @@ impl Settings {
                 let mut dns = row(
                     "dns_server",
                     "DNS server",
-                    "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where ProxyDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine",
+                    "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where RouteDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine",
                     Kind::Text,
                 );
                 // (on a line of its own: the first text ends without a full stop)
@@ -542,7 +542,7 @@ impl Settings {
                                 "ui_font",
                                 tr("Built-in · {builtin_ui}").replace(
                                     "{builtin_ui}",
-                                    look::language_font_name(&proxydock_core::i18n::current()),
+                                    look::language_font_name(&routedock_core::i18n::current()),
                                 ),
                                 &self.fonts.all,
                             ),
@@ -579,7 +579,7 @@ impl Settings {
                             row(
                                 "startup",
                                 "Start at login",
-                                "Runs ProxyDock automatically when you sign in",
+                                "Runs RouteDock automatically when you sign in",
                                 Kind::Now(registered),
                             ),
                             hidden,
@@ -611,14 +611,14 @@ impl Settings {
                         row(
                             "run_as_admin",
                             "Run as administrator",
-                            "ProxyDock restarts itself with administrator rights (UAC prompt) when it starts, so TUN cards start without asking. Applies from the next start.",
+                            "RouteDock restarts itself with administrator rights (UAC prompt) when it starts, so TUN cards start without asking. Applies from the next start.",
                             Kind::Switch,
                         ),
                     );
                 }
                 app.push(row(
                     "restart",
-                    "Restart ProxyDock",
+                    "Restart RouteDock",
                     "Starts the whole app again. Running proxies keep running (TUN, Hysteria and direct line VM cards restart briefly).",
                     Kind::Do(Do::Restart),
                 ));
@@ -631,7 +631,7 @@ impl Settings {
                     let mut block = row(
                         "firewall",
                         "Block external access",
-                        "Blocks connections from other PCs to ProxyDock (all proxies, needs administrator rights). Turn off to use servers for other devices (Shadowsocks, Hysteria2, etc.)",
+                        "Blocks connections from other PCs to RouteDock (all proxies, needs administrator rights). Turn off to use servers for other devices (Shadowsocks, Hysteria2, etc.)",
                         Kind::Now(on == Some(true)),
                     );
                     block.enabled = on.is_some();
@@ -658,7 +658,7 @@ impl Settings {
                     }
                     out.push(section("Windows Firewall", rows));
                 }
-                use proxydock_core::singbox::latest;
+                use routedock_core::singbox::latest;
                 out.push(section(
                     "Proxy engine",
                     vec![row("singbox_latest", latest::SETTING_LABEL, latest::SETTING_HELP, Kind::Switch)],
@@ -707,7 +707,7 @@ impl Settings {
                 let mut daily = vec![row(
                     "log_backup",
                     "Back up the logs every day",
-                    "Each day's logs are packed into one file (logs-YYYY-MM-DD.tar.xz, strongest compression). Days missed while ProxyDock was closed are packed the next time it runs.",
+                    "Each day's logs are packed into one file (logs-YYYY-MM-DD.tar.xz, strongest compression). Days missed while RouteDock was closed are packed the next time it runs.",
                     Kind::Switch,
                 )];
                 if on("log_backup") {
@@ -723,14 +723,14 @@ impl Settings {
                 let mut auto = vec![row(
                     "settings_backup",
                     "Back up the settings automatically",
-                    "Every block, card and setting in ProxyDock-settings-YYYY-MM-DD.json; skipped when nothing changed since the last one",
+                    "Every block, card and setting in RouteDock-settings-YYYY-MM-DD.json; skipped when nothing changed since the last one",
                     Kind::Switch,
                 )];
                 if on("settings_backup") {
                     auto.push(row(
                         "settings_backup_every",
                         "How often",
-                        "Checked every hour while ProxyDock runs",
+                        "Checked every hour while RouteDock runs",
                         Kind::Choice(["Every day", "Every week", "Every month"].map(tr).to_vec()),
                     ));
                     auto.extend(kept("settings_backup_keep", "settings_backup_unit", "settings_backup_prune"));
@@ -904,7 +904,7 @@ mod tests {
         for k in ["log_backup", "settings_backup"] {
             s.core["values"][k] = json!(true);
         }
-        proxydock_core::i18n::apply(&json!({"language": "ko"}));
+        routedock_core::i18n::apply(&json!({"language": "ko"}));
         let korean = |t: &str| t.is_empty() || t == "DNS" || t.chars().any(|c| ('가'..='힣').contains(&c));
         let mut english = Vec::new();
         for tab in Tab::ALL {

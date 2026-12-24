@@ -11,7 +11,7 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// The user agents a subscription can be fetched as (block value, sent text): some providers send another list
 /// (Clash YAML, share links) to another app
-pub const USER_AGENTS: [(&str, &str); 3] = [("", "ProxyDock"), ("clash", "clash.meta"), ("v2rayn", "v2rayN/7.0")];
+pub const USER_AGENTS: [(&str, &str); 3] = [("", "RouteDock"), ("clash", "clash.meta"), ("v2rayn", "v2rayN/7.0")];
 
 /// Download a subscription as `ua` (a [`USER_AGENTS`] value) -> (its data, its `subscription-userinfo` header)
 pub fn fetch(url: &str, ua: &str) -> Result<(Vec<u8>, String), String> {

@@ -1,4 +1,4 @@
-# ProxyDock
+# RouteDock
 
 [English](../README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · **Français** · [Español](README.es.md)
 
@@ -25,7 +25,7 @@ p. ex. un serveur Shadowsocks), et chaque carte s'allume ou s'éteint.
   </picture>
 </p>
 
-Guide : [le wiki](https://github.com/NenkaLab/proxy-dock/wiki) (anglais, coréen, japonais, chinois).
+Guide : [le wiki](https://github.com/NenkaLab/route-dock/wiki) (anglais, coréen, japonais, chinois).
 
 ## Fonctions
 
@@ -37,7 +37,7 @@ Guide : [le wiki](https://github.com/NenkaLab/proxy-dock/wiki) (anglais, coréen
 - **Proxy système** : utiliser une carte comme proxy système Windows tant qu'elle tourne
 - **Outils du quotidien** : liens de partage, tests de connexion, journaux et statistiques en direct, connexions actives, consommation dans le temps avec limites mensuelles, vitesse (temps de réponse, téléchargement et envoi) / IP / DNS d’une sortie, notes, recherche et minicarte sur le canevas, 8 langues,
   zone de notification, une fenêtre qui peut rester au premier plan ou être transparente
-- **Automatisation** : horaires pour les cartes, interrupteurs et groupes ; des routines sur leur propre page (quand un réseau filaire, un Wi-Fi, une plage d'adresses, une passerelle, l'heure ou une autre routine le disent, en groupes ET / OU : charger un profil, activer ou désactiver interrupteurs, cartes ou ProxyDock, choisir un membre de groupe, notifier ; et défaire quand ce n'est plus le cas) ; raccourcis clavier globaux ; une ligne de commande (`proxydock-ctl`)
+- **Automatisation** : horaires pour les cartes, interrupteurs et groupes ; des routines sur leur propre page (quand un réseau filaire, un Wi-Fi, une plage d'adresses, une passerelle, l'heure ou une autre routine le disent, en groupes ET / OU : charger un profil, activer ou désactiver interrupteurs, cartes ou RouteDock, choisir un membre de groupe, notifier ; et défaire quand ce n'est plus le cas) ; raccourcis clavier globaux ; une ligne de commande (`routedock-ctl`)
 - **Autres appareils** : liens de partage et codes QR, une adresse d'abonnement, un fichier PAC et un tableau de bord web pour piloter les cartes depuis un téléphone (adresse d'écoute au choix, port fixe ou automatique)
 - **Importer et réutiliser** : une configuration Clash ou sing-box entière devient des blocs ; enregistrer des blocs
   comme extrait et les réinsérer
@@ -54,22 +54,24 @@ Les proxys tournent sur [sing-box](https://github.com/SagerNet/sing-box), fourni
 
 ## Lancer
 
-Téléchargez-la sur [Releases](https://github.com/NenkaLab/proxy-dock/releases) :
+Téléchargez-la sur [Releases](https://github.com/NenkaLab/route-dock/releases) :
 
-- **Windows 10 / 11** : `ProxyDock-<version>-windows-x64-setup.exe` l'installe pour votre compte (sans droits
+- **Windows 10 / 11** : `RouteDock-<version>-windows-x64-setup.exe` l'installe pour votre compte (sans droits
   administrateur) ; le `.zip` contient la même application sous forme de dossier.
-- **macOS** (Apple Silicon) : ouvrez le `.dmg` et faites glisser ProxyDock dans Applications. Elle n'est pas notariée
+- **macOS** (Apple Silicon) : ouvrez le `.dmg` et faites glisser RouteDock dans Applications. Elle n'est pas notariée
   par Apple, donc macOS bloque le premier lancement : Réglages Système → Confidentialité et sécurité → **Ouvrir quand
   même** (clic droit → Ouvrir ne suffit plus depuis macOS 15), ou retirez la marque de téléchargement dans Terminal :
   ```
-  xattr -dr com.apple.quarantine /Applications/ProxyDock.app
+  xattr -dr com.apple.quarantine /Applications/RouteDock.app
   ```
 - **Linux** (x64) : l'`.AppImage` se lance telle quelle (d'abord `chmod +x`) ; le `.tar.gz` contient la même
   application sous forme de dossier.
 
-Les réglages sont dans `%APPDATA%\ProxyDock` (Windows), `~/Library/Application Support/ProxyDock` (macOS) ou
-`~/.config/ProxyDock` (Linux) ; la version 4 reprend les réglages de la 2.x et de la 3.x. La page **Mode d'emploi** de l'application
-explique le reste. ProxyDock est écrit en Rust depuis la version 3 ; la 2.x (l'application Python) est sur la branche [`old`](https://github.com/NenkaLab/proxy-dock/tree/old).
+Les réglages sont dans `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) ou
+`~/.config/RouteDock` (Linux) ; la version 4 reprend les réglages de la 2.x et de la 3.x. La page **Mode d'emploi** de l'application
+explique le reste. RouteDock est écrit en Rust depuis la version 3 ; la 2.x (l'application Python) est sur la branche [`old`](https://github.com/NenkaLab/route-dock/tree/old).
+
+RouteDock s'appelait **ProxyDock** jusqu'à la 4.1.0. Le premier démarrage copie les réglages de ProxyDock et conserve l'ancien dossier.
 
 ## Compiler
 

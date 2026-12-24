@@ -163,7 +163,7 @@ mod imp {
             let code = if err.is_null() { 0 } else { unsafe { (*err).code() } };
             let _ = tx.send((ok.as_bool(), code));
         });
-        let reason = NSString::from_str("unlock ProxyDock");
+        let reason = NSString::from_str("unlock RouteDock");
         unsafe { ctx.evaluatePolicy_localizedReason_reply(POLICY, &reason, &reply) };
         match rx.recv() {
             Ok((true, _)) => super::stored(),

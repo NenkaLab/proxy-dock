@@ -10,7 +10,7 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Point, Render, Role, SharedString, Styled, Subscription,
     Window, anchored, deferred, div, list as rows, point, prelude::*, px, uniform_list,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::{log_lines::Lines, settings::Tell};

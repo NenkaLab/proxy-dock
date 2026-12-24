@@ -1,4 +1,4 @@
-//! proxydock-ui: the ProxyDock window, or the tray's status panel. Started by proxydock (the tray and the core).
+//! routedock-ui: the RouteDock window, or the tray's status panel. Started by routedock (the tray and the core).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 // the design tokens and component options are a full set; the pages do not use all of them
@@ -45,11 +45,11 @@ use gpui::{
 };
 use gpui_platform::application;
 
-actions!(proxydock, [FocusNext, FocusPrev, Find, SaveNow, Quit, CloseWindow]);
+actions!(routedock, [FocusNext, FocusPrev, Find, SaveNow, Quit, CloseWindow]);
 
 /// Alt+1 … Alt+9: a page, by its place in the navigation.
 #[derive(Clone, PartialEq, Debug, gpui::Action)]
-#[action(namespace = proxydock, no_json)]
+#[action(namespace = routedock, no_json)]
 pub struct GoTo(pub usize);
 
 /// A setting for trying the window out, which only debug builds listen to.
@@ -73,7 +73,7 @@ fn bind_keys(cx: &mut App) {
 fn main() {
     if !cfg!(debug_assertions) && std::env::var_os(panel::link::ENV).is_none() {
         // (the tray starts it, and tells it where the core is)
-        eprintln!("the window is started by ProxyDock");
+        eprintln!("the window is started by RouteDock");
         std::process::exit(2);
     }
     application().with_assets(assets::Assets).run(|cx: &mut App| {
@@ -90,14 +90,14 @@ fn main() {
         pages::canvas::bind_keys(cx);
         ui::menu::bind_keys(cx);
 
-        // started by the tray as its status panel (PROXYDOCK_PANEL="x y")
+        // started by the tray as its status panel (ROUTEDOCK_PANEL="x y")
         if panel::place::anchor().is_some() {
             panel::open(cx);
             return;
         }
 
-        // PROXYDOCK_PROTO_SIZE=WxH opens at that size (to try the size classes)
-        let asked = debug_env("PROXYDOCK_PROTO_SIZE");
+        // ROUTEDOCK_PROTO_SIZE=WxH opens at that size (to try the size classes)
+        let asked = debug_env("ROUTEDOCK_PROTO_SIZE");
         // (then where it was last time does not count)
         let place = asked.is_none();
         let (w, h) = asked
@@ -107,7 +107,7 @@ fn main() {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
-                title: Some("ProxyDock".into()),
+                title: Some("RouteDock".into()),
                 appears_transparent: true,
                 // (macOS: its buttons in the middle of our bar's height)
                 traffic_light_position: Some(point(px(18.), px(17.))),
@@ -115,7 +115,7 @@ fn main() {
             window_min_size: Some(size(px(360.), px(480.))),
             // (Linux: the bar and the edges are ours, `ui::title`)
             window_decorations: Some(gpui::WindowDecorations::Client),
-            app_id: Some("proxydock".into()),
+            app_id: Some("routedock".into()),
             ..Default::default()
         };
         cx.open_window(options, move |window, cx| {

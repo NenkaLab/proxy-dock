@@ -274,7 +274,7 @@ fn cloudflare_add(token: &str, record: &str, value: &str) -> Result<(String, Str
         }
     }
     let zone = zone.ok_or_else(|| tr("Cloudflare: no zone of this token holds the domain"))?;
-    let body = json!({"type": "TXT", "name": record, "content": value, "ttl": 60, "comment": "ProxyDock ACME"});
+    let body = json!({"type": "TXT", "name": record, "content": value, "ttl": 60, "comment": "RouteDock ACME"});
     let v = cf_call(token, "POST", &format!("/zones/{zone}/dns_records"), Some(body))?;
     let id = cf_result(&v)?["id"].as_str().map(String::from).ok_or_else(|| tr("Cloudflare: no record id"))?;
     Ok((zone, id))
@@ -336,7 +336,7 @@ mod tests {
         assert!(issue(&o, &dir, &|_| {}).is_err());
         let o = Order { domains: vec!["*.x.example".into()], ..o };
         assert!(issue(&o, &dir, &|_| {}).unwrap_err().contains("DNS"));
-        assert!(due(&dir.join("proxydock-no-such-dir"), 30));
+        assert!(due(&dir.join("routedock-no-such-dir"), 30));
     }
 
     /// the HTTP-01 answerer (port 80 may be taken or not allowed: then only that is checked)

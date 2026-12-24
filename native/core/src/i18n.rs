@@ -1,4 +1,4 @@
-//! Translations (Python: `proxydock/i18n.py`). Source strings are English and double as lookup keys; each
+//! Translations (Python: `routedock/i18n.py`). Source strings are English and double as lookup keys; each
 //! `locales/<code>.json` maps them to the translation, anything missing stays English. Placeholders are filled
 //! after translating: `tr("Rule {n}").replace("{n}", ...)`.
 //!

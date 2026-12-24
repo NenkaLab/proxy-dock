@@ -1,4 +1,4 @@
-//! The tray's status panel: a small window by the icon with ProxyDock's switch, the rates of the last
+//! The tray's status panel: a small window by the icon with RouteDock's switch, the rates of the last
 //! minute, the switch blocks and the hand-picked groups. It closes when it loses the focus, on Esc, or when it opens the
 //! window.
 
@@ -13,7 +13,7 @@ use gpui::{
     SharedString, Styled, Task, TitlebarOptions, Window, WindowBounds, WindowKind, WindowOptions, actions, div, point,
     prelude::*, px, size,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use self::{
@@ -138,7 +138,7 @@ impl PanelView {
         let was = self.state.locked;
         match v["ev"].as_str().unwrap_or("") {
             "hello" => {
-                proxydock_core::i18n::apply(v);
+                routedock_core::i18n::apply(v);
                 self.lock_state(v, cx);
                 Theme::from_core(&v["settings"]["values"], cx);
                 Look::from_core(&v["settings"]["values"], cx);
@@ -153,7 +153,7 @@ impl PanelView {
                 Theme::from_core(&v["settings"]["values"], cx);
                 Look::from_core(&v["settings"]["values"], cx);
             }
-            "language" => proxydock_core::i18n::apply(v),
+            "language" => routedock_core::i18n::apply(v),
             "lock" | "lock_otp" | "lock_error" => {
                 self.state.locked = self.lock_state(v, cx);
                 self.unlock.update(cx, |f, cx| f.answer(v, cx));
@@ -212,7 +212,7 @@ impl Render for PanelView {
             // (locked: what it does only, no switch)
             .when(!st.locked, |d| {
                 d.child(
-                    Button::new("power", tr("ProxyDock"))
+                    Button::new("power", tr("RouteDock"))
                         .icon("power_settings_new")
                         .size(ButtonSize::Medium)
                         .icon_only(true)
@@ -232,9 +232,9 @@ impl Render for PanelView {
                     // (rises in again when it turns on or off)
                     .child(motion::changed(
                         div().type_style(typescale::TITLE_LARGE.emphasized()).text_color(c.on_surface).child(if on {
-                            tr("ProxyDock is on")
+                            tr("RouteDock is on")
                         } else {
-                            tr("ProxyDock is off")
+                            tr("RouteDock is off")
                         }),
                         "panel-power-title",
                         if on { "on" } else { "off" },
@@ -385,7 +385,7 @@ impl Render for PanelView {
         div()
             .id("panel")
             .role(Role::Dialog)
-            .aria_label("ProxyDock")
+            .aria_label("RouteDock")
             .key_context("Panel")
             .track_focus(&self.focus)
             .on_action(cx.listener(|_, _: &Dismiss, _, cx| cx.quit()))
@@ -426,7 +426,7 @@ impl Render for PanelView {
                     .p(px(16.))
                     .child(
                         div().flex_1().child(
-                            Button::new("open", tr("Open ProxyDock"))
+                            Button::new("open", tr("Open RouteDock"))
                                 .icon("open_in_new")
                                 .style(ButtonStyle::Tonal)
                                 .on_click(cx.listener(|this, _, _, cx| this.open(0, cx))),
@@ -463,7 +463,7 @@ fn empty(text: String, c: &crate::theme::ColorRoles) -> impl IntoElement {
     div().px(px(24.)).py(px(24.)).type_style(typescale::BODY_MEDIUM).text_color(c.on_surface_variant).child(text)
 }
 
-/// Opens the panel (PROXYDOCK_PANEL set): by the icon, no taskbar button, always on top.
+/// Opens the panel (ROUTEDOCK_PANEL set): by the icon, no taskbar button, always on top.
 pub fn open(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("escape", Dismiss, Some("Panel"))]);
     let link = match Link::connect() {
@@ -481,12 +481,12 @@ pub fn open(cx: &mut App) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
-            title: Some("ProxyDock".into()),
+            title: Some("RouteDock".into()),
             appears_transparent: true,
             traffic_light_position: None,
         }),
         window_decorations: Some(gpui::WindowDecorations::Client),
-        app_id: Some("proxydock".into()),
+        app_id: Some("routedock".into()),
         kind: WindowKind::PopUp,
         is_resizable: false,
         is_minimizable: false,
@@ -538,7 +538,7 @@ mod tests {
 
     #[gpui::test]
     fn a_locked_panel_asks_and_opens_the_tray(cx: &mut TestAppContext) {
-        proxydock_core::i18n::apply(&json!({"language": "ko"}));
+        routedock_core::i18n::apply(&json!({"language": "ko"}));
         cx.update(|cx| {
             cx.set_global(Theme::build(ThemeSettings::default(), WindowAppearance::Dark));
             crate::ui::text_field::bind_keys(cx);

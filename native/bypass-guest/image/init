@@ -7,7 +7,7 @@ mkdir -p /proc /sys /dev
 mount -t proc proc /proc
 mount -t sysfs sys /sys
 mount -t devtmpfs dev /dev
-mkdir -p /tmp /run/proxydock /opt
+mkdir -p /tmp /run/routedock /opt
 # (the ones a build does not have are skipped: Hyper-V's on arm64, virtio's on x64)
 for m in hv_utils af_packet vsock hv_sock hv_storvsc sd_mod virtio_net virtio_blk vmw_vsock_virtio_transport squashfs; do
     modprobe -q "$m"

@@ -1,4 +1,4 @@
-//! ProxyDock proxy (`graph::compile()` output) -> sing-box config (Python: `singbox/compile.py`). Pure
+//! RouteDock proxy (`graph::compile()` output) -> sing-box config (Python: `singbox/compile.py`). Pure
 //! functions, no I/O (certificate and rule-set paths come in).
 
 use crate::config::dns_server_spec;
@@ -41,7 +41,7 @@ const TEST_URL: &str = "https://www.gstatic.com/generate_204";
 pub enum BuildError {
     /// a required field is not there
     Missing(String),
-    /// a type ProxyDock cannot turn into sing-box, or a value it cannot read
+    /// a type RouteDock cannot turn into sing-box, or a value it cannot read
     Unsupported(String),
 }
 
@@ -58,7 +58,7 @@ impl std::fmt::Display for BuildError {
 type R<T> = Result<T, BuildError>;
 type Obj = Map<String, Value>;
 
-/// The outbound a Block exit that answers in its own way (FIN, tarpit, TLS, HTTP) sends TCP to, with ProxyDock's
+/// The outbound a Block exit that answers in its own way (FIN, tarpit, TLS, HTTP) sends TCP to, with RouteDock's
 /// sink for that way as the address.
 pub const SINK_TAG: &str = "sink";
 
@@ -101,7 +101,7 @@ fn under(action: &Value) -> Vec<(&str, Value)> {
 }
 
 /// A Block exit's route rules for `rule` (its conditions, no action yet): refuse (TCP reset, UDP ICMP unreachable),
-/// drop without an answer, or send TCP to ProxyDock's sink for its way (FIN, tarpit, TLS alert, certificate, HTTP
+/// drop without an answer, or send TCP to RouteDock's sink for its way (FIN, tarpit, TLS alert, certificate, HTTP
 /// answer; UDP is refused, or dropped by a tarpit). A DNS way refuses the connections that still come (an app that
 /// connects by address). Each is explained in the log as the rule that blocked it.
 fn block_rules(rule: Value, ob: &Value) -> Vec<Value> {
@@ -212,7 +212,7 @@ pub enum Reason {
     Private,
     /// a router rule (or the router default) that sends traffic to the Block outbound
     Rule(String),
-    /// ProxyDock is switched off (the home page's switch): every connection is refused
+    /// RouteDock is switched off (the home page's switch): every connection is refused
     Off,
     /// a DNS block's rule that answers lookups "no such name" / 0.0.0.0
     DnsRule(String),
@@ -603,7 +603,7 @@ pub fn ssh_key(raw: &str) -> R<Option<SshKey>> {
     Ok(Some(SshKey::Text(lines)))
 }
 
-/// ProxyDock's pin_sha256 (hex SHA-256 of the whole DER certificate, colons allowed, as in Hysteria2 share links)
+/// RouteDock's pin_sha256 (hex SHA-256 of the whole DER certificate, colons allowed, as in Hysteria2 share links)
 /// as sing-box 1.15 certificate_sha256 wants it: base64 of the same 32 bytes
 pub fn pin_base64(pin: &str) -> R<String> {
     use base64::Engine;
@@ -1597,7 +1597,7 @@ pub fn way_of_tag(proxy: &Value, tag: &str) -> Option<(String, bool)> {
 
 /// A Direct exit's IP version as a `resolve` strategy: the addresses its connections try (looked up again when
 /// already resolved, so an earlier lookup for IP rules does not decide it). Automatic = IPv4 first, and IPv6 first
-/// for the names ProxyDock measured faster over IPv6 ([`AutoExit`]).
+/// for the names RouteDock measured faster over IPv6 ([`AutoExit`]).
 pub fn ip_strategy(ob: &Value) -> Option<&'static str> {
     if ob["type"] != json!("direct") {
         return None;
@@ -1860,7 +1860,7 @@ pub fn route(
     Ok((r, reasons))
 }
 
-/// the Clash modes of ProxyDock's on / off switch
+/// the Clash modes of RouteDock's on / off switch
 pub const APP_ON: &str = "on";
 pub const APP_OFF: &str = "kill";
 
@@ -1872,9 +1872,9 @@ pub struct BuildEnv<'a> {
     pub cert: Option<(&'a str, &'a str)>,
     /// rule-set tag -> local file
     pub rulesets: &'a [(String, String)],
-    /// ProxyDock's own engines: a TUN card routes them around itself
+    /// RouteDock's own engines: a TUN card routes them around itself
     pub exclude_paths: &'a [String],
-    /// ProxyDock's own on / off switch (None: no such rules, as the Python app's configs): Some(on) adds a first
+    /// RouteDock's own on / off switch (None: no such rules, as the Python app's configs): Some(on) adds a first
     /// rule that refuses everything in Clash mode "kill" and a marker rule for mode "on"; the engine switches the
     /// mode at run time, without a restart
     pub app_switch: Option<bool>,
@@ -2245,7 +2245,7 @@ mod tests {
         assert_eq!(reject, vec![json!({"domain_suffix": ["example.com"], "action": "reject"})]);
         let drop = block_rules(json!({}), &json!({"type": "block", "block_method": "drop"}));
         assert_eq!(drop, vec![json!({"action": "reject", "method": "drop"})]);
-        // FIN: TCP to ProxyDock's sink, UDP refused
+        // FIN: TCP to RouteDock's sink, UDP refused
         let fin = block_rules(cond.clone(), &json!({"type": "block", "block_method": "fin"}));
         assert_eq!(fin.len(), 2);
         assert_eq!(fin[0]["outbound"], json!(SINK_TAG));
@@ -2428,7 +2428,7 @@ mod tests {
         assert_eq!((vm["type"].clone(), vm["server_port"].clone()), (json!("socks"), json!(5001)));
         assert_eq!(vm["udp_over_tcp"]["enabled"], json!(true));
         assert_eq!(by_tag("bypass:game")["username"], json!("u"));
-        // ProxyDock's own switch: two rules first, the starting mode in the Clash API settings
+        // RouteDock's own switch: two rules first, the starting mode in the Clash API settings
         let env_off = BuildEnv { app_switch: Some(false), ..env };
         let (conf_off, reasons_off) = build(&proxy, &cfg, &env_off).unwrap();
         let rules = conf_off["route"]["rules"].as_array().unwrap();

@@ -1,4 +1,4 @@
-//! The in-place update of a Windows install, run by `proxydock-update.exe` while the cards keep running
+//! The in-place update of a Windows install, run by `routedock-update.exe` while the cards keep running
 //! (`crate::handoff`): the release's program archive (checked against SHA256SUMS.txt) is unpacked next to the
 //! settings, only the files that differ from the installed ones are replaced, and everything is put back if that
 //! or the new version's start fails.
@@ -10,7 +10,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// the updater's file name (in the program folder)
-pub const UPDATER: &str = if cfg!(windows) { "proxydock-update.exe" } else { "proxydock-update" };
+pub const UPDATER: &str = if cfg!(windows) { "routedock-update.exe" } else { "routedock-update" };
 /// what the updater and the app agree on (the app passes it; a newer updater still takes an older app's)
 pub const PROTOCOL: u32 = 1;
 const OLD: &str = "old";
@@ -28,7 +28,7 @@ pub fn result_path(config_path: &Path) -> PathBuf {
 }
 
 /// Unpack the release's program archive into `staging` (emptied first), without the archive's top folder
-/// ("ProxyDock-<version>-windows-x64/"). Entries that would land outside it are refused.
+/// ("RouteDock-<version>-windows-x64/"). Entries that would land outside it are refused.
 pub fn stage(zip_path: &Path, staging: &Path) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(staging);
     std::fs::create_dir_all(staging).map_err(|e| e.to_string())?;
@@ -55,8 +55,8 @@ pub fn stage(zip_path: &Path, staging: &Path) -> Result<(), String> {
         std::io::copy(&mut f, &mut w).map_err(|e| e.to_string())?;
         any = true;
     }
-    if !any || !staging.join(if cfg!(windows) { "ProxyDock.exe" } else { "proxydock" }).is_file() {
-        return Err("the archive holds no ProxyDock program".into());
+    if !any || !staging.join(if cfg!(windows) { "RouteDock.exe" } else { "routedock" }).is_file() {
+        return Err("the archive holds no RouteDock program".into());
     }
     Ok(())
 }
@@ -217,7 +217,7 @@ mod tests {
     use std::io::Write;
 
     fn dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("proxydock-selfupdate-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("routedock-selfupdate-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -232,7 +232,7 @@ mod tests {
     #[test]
     fn only_changed_files_are_swapped_and_can_go_back() {
         let (stage, app) = (dir("stage"), dir("app"));
-        let exe = if cfg!(windows) { "ProxyDock.exe" } else { "proxydock" };
+        let exe = if cfg!(windows) { "RouteDock.exe" } else { "routedock" };
         put(&app, exe, "v1");
         put(&app, "bin/windows-amd64/sing-box.exe", "sb");
         put(&app, "licenses/a.txt", "same");
@@ -292,10 +292,10 @@ mod tests {
         {
             let mut z = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
             let o = zip::write::SimpleFileOptions::default();
-            let exe = if cfg!(windows) { "ProxyDock.exe" } else { "proxydock" };
-            z.start_file(format!("ProxyDock-9.0.0-windows-x64/{exe}"), o).unwrap();
+            let exe = if cfg!(windows) { "RouteDock.exe" } else { "routedock" };
+            z.start_file(format!("RouteDock-9.0.0-windows-x64/{exe}"), o).unwrap();
             z.write_all(b"prog").unwrap();
-            z.start_file("ProxyDock-9.0.0-windows-x64/bin/windows-amd64/sing-box.exe", o).unwrap();
+            z.start_file("RouteDock-9.0.0-windows-x64/bin/windows-amd64/sing-box.exe", o).unwrap();
             z.write_all(b"sb").unwrap();
             z.finish().unwrap();
         }
@@ -313,7 +313,7 @@ mod tests {
     }
 }
 
-/// Inno Setup's entry in Settings > Apps (tools/ProxyDock.iss AppId)
+/// Inno Setup's entry in Settings > Apps (tools/RouteDock.iss AppId)
 #[cfg(windows)]
 const UNINSTALL_KEY: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F1B7E2A-3C4D-4E8F-9A1B-2C3D4E5F6A7B}_is1";

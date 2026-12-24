@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::Value;
 
 /// The steps of one site's request, in order (each named as the legend shows it).

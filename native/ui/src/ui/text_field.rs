@@ -11,7 +11,7 @@ use gpui::{
     UnderlineStyle, Window, actions, div, fill, point, prelude::*, px, relative, size,
 };
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::{
     Icon, IconButton, StyledExt,

@@ -50,7 +50,7 @@ pub fn split_host_port(s: &str, default_port: Option<u16>) -> Result<(String, u1
 }
 
 /// `TcpStream::try_clone`, the copy kept from the programs this one starts. On Windows std's copy is inheritable
-/// (WSADuplicateSocket): every process started afterwards (sing-box, the updater, the next copy of ProxyDock) would
+/// (WSADuplicateSocket): every process started afterwards (sing-box, the updater, the next copy of RouteDock) would
 /// hold the connection open after this one ended, and the other side would never see it close.
 pub fn clone_stream(s: &std::net::TcpStream) -> std::io::Result<std::net::TcpStream> {
     #[allow(clippy::disallowed_methods)]

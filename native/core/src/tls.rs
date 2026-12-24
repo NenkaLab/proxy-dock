@@ -55,7 +55,7 @@ fn is_key_file(path: &Path) -> bool {
     name.ends_with(".key") || (name.starts_with("dashboard-acme-account-") && name.ends_with(".json"))
 }
 
-/// A private key (or ACME account) file of ProxyDock's own: sealed with the app lock's data key while the lock is
+/// A private key (or ACME account) file of RouteDock's own: sealed with the app lock's data key while the lock is
 /// open, else plain (only this user can read it either way).
 pub fn write_key(path: &Path, text: &str) -> std::io::Result<()> {
     write_key_with(path, text, crate::lock::open_keys().as_ref())
@@ -78,7 +78,7 @@ fn read_key_with(path: &Path, keys: Option<&crate::lock::Keys>) -> std::io::Resu
     if !crate::lock::is_sealed(&text) {
         return Ok(text);
     }
-    let keys = keys.ok_or_else(|| std::io::Error::other(crate::i18n::tr("ProxyDock is locked")))?;
+    let keys = keys.ok_or_else(|| std::io::Error::other(crate::i18n::tr("RouteDock is locked")))?;
     crate::lock::open_text(keys, KEY_WHAT, &text)
         .map(|t| t.to_string())
         .ok_or_else(|| std::io::Error::other(format!("{}: cannot be decrypted", path.display())))
@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn makes_once_and_keeps() {
-        let dir = std::env::temp_dir().join(format!("proxydock-tls-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("routedock-tls-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let (c, k) = ensure_self_signed(&dir, "proxy-x").unwrap();
         let pem = std::fs::read_to_string(&c).unwrap();
@@ -146,7 +146,7 @@ mod tests {
 
     #[test]
     fn the_lock_seals_and_restores_keys() {
-        let dir = std::env::temp_dir().join(format!("proxydock-tls-lock-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("routedock-tls-lock-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let pw = crate::lock::Secret::Password(zeroize::Zeroizing::new("password1".into()));

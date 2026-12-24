@@ -11,7 +11,7 @@ use windows_sys::Win32::{
 };
 
 pub use crate::Entry;
-use proxydock::layered::{self, apps_dark};
+use routedock::layered::{self, apps_dark};
 
 // sizes in logical px (scaled by the monitor DPI)
 const WIDTH: f32 = 200.0;
@@ -409,7 +409,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
 }
 
 static REGISTERED: AtomicBool = AtomicBool::new(false);
-const CLASS: &str = "ProxyDockTrayMenu";
+const CLASS: &str = "RouteDockTrayMenu";
 
 /// where the menu goes for cursor point (x, y): up and to the left like Windows' own tray menus, flipped where
 /// the screen ends; (left, top) of the surface

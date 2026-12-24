@@ -6,14 +6,14 @@ body:
     attributes:
       value: |
         Thanks for taking the time to report this. For a **security problem**, do not use this form:
-        [report it privately](https://github.com/NenkaLab/proxy-dock/security/advisories/new) instead.
+        [report it privately](https://github.com/NenkaLab/route-dock/security/advisories/new) instead.
 
         **Remove server addresses, passwords, keys and share links** from anything you paste below.
   - type: input
     id: version
     attributes:
-      label: ProxyDock version
-      description: Settings → ProxyDock → About, or `proxydock --version`
+      label: RouteDock version
+      description: Settings → RouteDock → About, or `routedock --version`
       placeholder: "3.13.2"
     validations:
       required: true

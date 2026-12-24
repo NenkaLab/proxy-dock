@@ -1,26 +1,26 @@
 [package]
-name = "proxydock"
-description = "ProxyDock: tray + core process"
+name = "routedock"
+description = "RouteDock: tray + core process"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-default-run = "proxydock"
+default-run = "routedock"
 
 [[bin]]
-name = "proxydock"
+name = "routedock"
 path = "src/main.rs"
 
 [[bin]]
-name = "proxydock-ctl"
-path = "src/bin/proxydock-ctl.rs"
+name = "routedock-ctl"
+path = "src/bin/routedock-ctl.rs"
 
 [[bin]]
-name = "proxydock-update"
-path = "src/bin/proxydock-update.rs"
+name = "routedock-update"
+path = "src/bin/routedock-update.rs"
 
 [dependencies]
-proxydock-core = { path = "../core" }
+routedock-core = { path = "../core" }
 serde_json = { version = "1", features = ["preserve_order"] }
 # the tray menu and the update window are drawn by hand
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }

@@ -51,7 +51,7 @@ impl WindowLook {
     pub fn init(window: &Window, place: bool, cx: &mut App) {
         // (without the core it is a window by itself: the real app's window.json is not its)
         let file =
-            std::env::var_os(crate::panel::link::ENV).map(|_| proxydock_core::paths::app_dir().join("window.json"));
+            std::env::var_os(crate::panel::link::ENV).map(|_| routedock_core::paths::app_dir().join("window.json"));
         let saved = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).map(|t| state::read(&t));
         let saved = saved.unwrap_or_default();
         let hwnd = crate::lock::device::owner(window);

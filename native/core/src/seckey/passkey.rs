@@ -48,8 +48,8 @@ pub fn client_data(kind: &str, challenge: &[u8]) -> Vec<u8> {
         .into_bytes()
 }
 
-/// Whether `sig` is the passkey `key`'s signature for ProxyDock over this `challenge`: the authenticator data is
-/// for ProxyDock's relying party with the user present, and the client data asks for an assertion with the challenge.
+/// Whether `sig` is the passkey `key`'s signature for RouteDock over this `challenge`: the authenticator data is
+/// for RouteDock's relying party with the user present, and the client data asks for an assertion with the challenge.
 pub fn verify(key: &[u8], auth: &[u8], client: &[u8], sig: &[u8], challenge: &[u8]) -> bool {
     if key.len() != KEY_LEN || auth.len() < 37 || challenge.is_empty() {
         return false;
@@ -172,11 +172,11 @@ pub mod mock {
     use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair};
 
     /// its one credential's ID
-    pub const CRED: &[u8] = b"proxydock-mock-passkey";
+    pub const CRED: &[u8] = b"routedock-mock-passkey";
 
     fn pair() -> Option<EcdsaKeyPair> {
         let rng = ring::rand::SystemRandom::new();
-        let path = std::env::temp_dir().join("proxydock-mock-passkey.p8");
+        let path = std::env::temp_dir().join("routedock-mock-passkey.p8");
         let pkcs8 = match std::fs::read(&path) {
             Ok(b) => b,
             Err(_) => {

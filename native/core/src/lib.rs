@@ -1,4 +1,4 @@
-//! ProxyDock core: everything that is not drawing a window. Ported from the Python app (`proxydock/`) module by
+//! RouteDock core: everything that is not drawing a window. Ported from the Python app (`routedock/`) module by
 //! module; each Rust module names the Python one it replaces, and its behaviour is checked against that one.
 #![recursion_limit = "512"] // json! of the outbound defaults
 
@@ -38,6 +38,7 @@ pub mod paths;
 pub mod pcguard;
 pub mod platform;
 pub mod presence;
+pub mod previous;
 pub mod probe;
 pub mod profiles;
 /// a program file's icon and a shortcut's target (the program pickers)

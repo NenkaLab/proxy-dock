@@ -29,9 +29,9 @@ env:
 jobs:
   # Format and lints once on Linux first (about 10 minutes): a mistake there stops the run before the long
   # builds start. The other systems' own code (cfg(windows), cfg(target_os = "macos")) is linted in their test jobs.
-  # A version commit ("ProxyDock 3.10.0") is built and tested by the Release workflow of its tag already.
+  # A version commit ("RouteDock 3.10.0") is built and tested by the Release workflow of its tag already.
   lint:
-    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'ProxyDock ')
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'RouteDock ')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -211,12 +211,12 @@ jobs:
 
       - name: Release build
         working-directory: native
-        run: cargo build --release -p proxydock --bin proxydock --bin proxydock-ctl --bin proxydock-update
+        run: cargo build --release -p routedock --bin routedock --bin routedock-ctl --bin routedock-update
 
       # (with the made-up core of examples/fake_core.rs, to open it below)
       - name: Release build (window)
         working-directory: native/ui
-        run: cargo build --locked --release --bin proxydock-ui --example fake_core
+        run: cargo build --locked --release --bin routedock-ui --example fake_core
 
       - name: No app lock bypass in the release build
         run: python tools/check_release_bypass.py
@@ -236,7 +236,7 @@ jobs:
           sleep 20
           if [ "$RUNNER_OS" = Linux ]; then import -window root window.png; else screencapture -x window.png; fi || true
           cat window.log
-          pgrep -f release/proxydock-ui
+          pgrep -f release/routedock-ui
 
       - uses: actions/upload-artifact@v7
         if: always() && runner.os != 'Windows'
@@ -249,9 +249,9 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: proxydock-${{ matrix.name }}
+          name: routedock-${{ matrix.name }}
           path: |
-            native/target/release/proxydock${{ runner.os == 'Windows' && '.exe' || '' }}
-            native/ui/target/release/proxydock-ui${{ runner.os == 'Windows' && '.exe' || '' }}
-            native/target/release/proxydock-ctl${{ runner.os == 'Windows' && '.exe' || '' }}
+            native/target/release/routedock${{ runner.os == 'Windows' && '.exe' || '' }}
+            native/ui/target/release/routedock-ui${{ runner.os == 'Windows' && '.exe' || '' }}
+            native/target/release/routedock-ctl${{ runner.os == 'Windows' && '.exe' || '' }}
           if-no-files-found: error

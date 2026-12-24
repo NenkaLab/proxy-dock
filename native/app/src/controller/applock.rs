@@ -4,10 +4,10 @@
 //!
 //! Three states: the data (the settings can be read: the cards run), the use (the window and panel can be worked)
 //! and the change (settings may be changed: a confirmation in the last few minutes). The keys themselves are in
-//! `proxydock_core::lock`: the data key for as long as the data is open, the admin key only during the grace.
+//! `routedock_core::lock`: the data key for as long as the data is open, the admin key only during the grace.
 
 use super::*;
-use proxydock_core::lock::{self, Keys, Kind, Policy, Secret, UnlockError, Vault};
+use routedock_core::lock::{self, Keys, Kind, Policy, Secret, UnlockError, Vault};
 
 /// commands the window sends that change settings: confirmed first
 const CHANGE_CMDS: [&str; 46] = [
@@ -63,7 +63,7 @@ const CHANGE_CMDS: [&str; 46] = [
 // (`ctl` checks its own: reading is allowed)
 const LOCKED_CMDS: [&str; 7] = ["open_window", "restart", "edit_close", "usage_series", "connections", "quit", "ctl"];
 
-/// `proxydock-ctl` and dashboard commands that only read
+/// `routedock-ctl` and dashboard commands that only read
 const CTL_READ: [&str; 3] = ["status", "profile", "profiles"];
 
 #[derive(Default)]
@@ -102,9 +102,9 @@ pub(super) struct LockState {
     /// a way was right and the second step's code is asked: whose, the keys it opened, what then
     otp_wait: Option<OtpWait>,
     /// a TOTP secret shown as a QR code, until its first code turns the second step on
-    otp_draft: Option<proxydock_core::totp::SecretBytes>,
+    otp_draft: Option<routedock_core::totp::SecretBytes>,
     /// what a passkey signs to unlock (the window gets it with the state; new after each try)
-    challenge: proxydock_core::seckey::passkey::Challenge,
+    challenge: routedock_core::seckey::passkey::Challenge,
     /// the automatic locks are paused until then (Unix seconds; 0 = until turned back on)
     pause: Option<i64>,
 }
@@ -143,7 +143,7 @@ impl Controller {
         self.config_path.parent().map(Path::to_path_buf).unwrap_or_default()
     }
 
-    /// the lock is on and the screens are not skipped (debug builds: PROXYDOCK_LOCK=off)
+    /// the lock is on and the screens are not skipped (debug builds: ROUTEDOCK_LOCK=off)
     fn lock_screens(&self) -> bool {
         self.lock.enabled && !lock::dev_skip_screens()
     }
@@ -158,13 +158,13 @@ impl Controller {
         self.lock_screens() && !(self.lock.data_open && (self.lock.ui_open || self.lock.tray_open))
     }
 
-    /// the client is the tray's status panel (or proxydock-ctl, which sends no lock commands)
+    /// the client is the tray's status panel (or routedock-ctl, which sends no lock commands)
     fn is_panel(&self, n: u64) -> bool {
         self.clients.get(&n).is_some_and(|c| c.panel)
     }
 
     /// At start, before the settings are read: whether they are locked, and the ways that open them without the
-    /// user (debug builds: PROXYDOCK_DEV_UNLOCK; the OS account when the policy says so). Returns false while the
+    /// user (debug builds: ROUTEDOCK_DEV_UNLOCK; the OS account when the policy says so). Returns false while the
     /// settings stay locked.
     pub(super) fn lock_start(&mut self) -> bool {
         let dir = self.lock_dir();
@@ -192,7 +192,7 @@ impl Controller {
             self.lock_opened(keys, &vault, false);
             self.lock.ui_open = true;
             self.lock.last_use = Some(Instant::now());
-            self.app_log(Level::Info, &tr("Automatic locks are paused: ProxyDock opened without asking"));
+            self.app_log(Level::Info, &tr("Automatic locks are paused: RouteDock opened without asking"));
             return true;
         }
         if lock::is_open() {
@@ -204,7 +204,7 @@ impl Controller {
         if let Some(pw) = lock::dev_unlock_password()
             && let Ok(keys) = vault.open(&Secret::of("password", &pw).expect("a kind"))
         {
-            self.app_log(Level::Warn, "PROXYDOCK_DEV_UNLOCK: the settings were opened without asking (debug build)");
+            self.app_log(Level::Warn, "ROUTEDOCK_DEV_UNLOCK: the settings were opened without asking (debug build)");
             self.lock_opened(keys, &vault, false);
             return true;
         }
@@ -228,7 +228,7 @@ impl Controller {
             }
         }
         self.glob = config::validate_global(&Value::Object(g));
-        proxydock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
+        routedock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
         self.graph = graph::validate(&json!({}));
         // (never written over the locked file)
         self.can_save = false;
@@ -236,7 +236,7 @@ impl Controller {
         self.lock.ui_open = false;
         self.rebuild();
         *self.shared_glob.locked() = self.glob.clone();
-        self.app_log(Level::Info, &tr("ProxyDock is locked: unlock it to start the cards"));
+        self.app_log(Level::Info, &tr("RouteDock is locked: unlock it to start the cards"));
     }
 
     /// keys opened: kept for the data; the admin key only for the grace
@@ -260,7 +260,7 @@ impl Controller {
         }
     }
 
-    /// the lock file's policy or roles were changed outside ProxyDock: the strict defaults again, and a warning
+    /// the lock file's policy or roles were changed outside RouteDock: the strict defaults again, and a warning
     fn lock_repair(&mut self, keys: &Keys) {
         let dir = self.lock_dir();
         let Ok(mut v) = Vault::load(&dir) else { return };
@@ -278,7 +278,7 @@ impl Controller {
         self.lock.admin_separate = v.admin_separate;
         self.lock.may_change = v.may_change(keys);
         self.lock.tampered = true;
-        self.app_log(Level::Warn, &tr("The app lock's settings were changed outside ProxyDock: they were set back"));
+        self.app_log(Level::Warn, &tr("The app lock's settings were changed outside RouteDock: they were set back"));
     }
 
     /// what the window and panel are told about the lock
@@ -319,9 +319,9 @@ impl Controller {
             "fails": vault.as_ref().map(|v| v.fails).unwrap_or(0),
             "tampered": self.lock.tampered,
             "dev_bypass": lock::DEV_BYPASS_BUILT && self.lock.enabled && lock::dev_skip_screens(),
-            "idle_known": proxydock_core::presence::idle_seconds().is_some(),
+            "idle_known": routedock_core::presence::idle_seconds().is_some(),
             "os_lock_known": cfg!(not(target_os = "macos")),
-            "os_secret": proxydock_core::secret::protect("x").is_ok(),
+            "os_secret": routedock_core::secret::protect("x").is_ok(),
         })
     }
 
@@ -345,7 +345,7 @@ impl Controller {
         self.lock.pending.clear();
         self.lock.otp_wait = None;
         self.lock.otp_draft = None;
-        self.app_log(Level::Info, &tr("ProxyDock locked ({why})").replace("{why}", why));
+        self.app_log(Level::Info, &tr("RouteDock locked ({why})").replace("{why}", why));
         self.lock_broadcast();
     }
 
@@ -359,11 +359,11 @@ impl Controller {
         let what = if until == 0 {
             tr("Automatic locks paused until they are turned back on")
         } else {
-            tr("Automatic locks paused until {time}").replace("{time}", &proxydock_core::log::local_minute(until))
+            tr("Automatic locks paused until {time}").replace("{time}", &routedock_core::log::local_minute(until))
         };
         self.app_log(Level::Setting, &what);
         if let Err(e) = kept {
-            self.app_log(Level::Warn, &tr("The pause ends if ProxyDock restarts: {e}").replace("{e}", &e));
+            self.app_log(Level::Warn, &tr("The pause ends if RouteDock restarts: {e}").replace("{e}", &e));
         }
         self.lock_broadcast();
     }
@@ -425,16 +425,16 @@ impl Controller {
         if !self.tray_locked() {
             return true;
         }
-        self.notify_user(&tr("ProxyDock is locked: unlock it in the tray panel or the window"));
+        self.notify_user(&tr("RouteDock is locked: unlock it in the tray panel or the window"));
         false
     }
 
-    /// `proxydock-ctl` and the web dashboard: only reading while locked
+    /// `routedock-ctl` and the web dashboard: only reading while locked
     pub(super) fn lock_allows_ctl(&self, args: &[&str]) -> Result<(), String> {
         if !self.ui_locked() || args.first().is_some_and(|a| CTL_READ.contains(a) && args.len() == 1) {
             return Ok(());
         }
-        Err(tr("ProxyDock is locked: unlock it in the window first"))
+        Err(tr("RouteDock is locked: unlock it in the window first"))
     }
 
     /// Each second: the idle time, the OS session's lock and sleep (a tick that came much later), the grace.
@@ -466,7 +466,7 @@ impl Controller {
         if p.lock_on_os_lock && self.lock.next_os_look.is_none_or(|t| now >= t) {
             // (Linux asks logind: every few seconds)
             self.lock.next_os_look = Some(now + Duration::from_secs(if cfg!(windows) { 1 } else { 5 }));
-            let locked = proxydock_core::presence::screen_locked() == Some(true);
+            let locked = routedock_core::presence::screen_locked() == Some(true);
             let was = std::mem::replace(&mut self.lock.os_locked, locked);
             if locked && !was {
                 self.lock_now(&tr("the session was locked"));
@@ -474,7 +474,7 @@ impl Controller {
             }
         }
         if p.idle_minutes > 0 {
-            let idle = proxydock_core::presence::idle_seconds()
+            let idle = routedock_core::presence::idle_seconds()
                 .unwrap_or_else(|| self.lock.last_use.map(|t| now.duration_since(t).as_secs()).unwrap_or(0));
             if idle >= u64::from(p.idle_minutes) * 60 {
                 self.lock_now(&tr("idle for {n} minutes").replace("{n}", &p.idle_minutes.to_string()));
@@ -589,19 +589,19 @@ impl Controller {
         self.lock.net_busy = true;
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let facts = proxydock_core::trustnet::current();
+            let facts = routedock_core::trustnet::current();
             // (each company key server asked in turn; one that answers is enough)
             let tang = bindings
                 .into_iter()
-                .find_map(|(id, b)| proxydock_core::tang::recover(&b).ok().map(|key| (id, b.url, key)));
+                .find_map(|(id, b)| routedock_core::tang::recover(&b).ok().map(|key| (id, b.url, key)));
             let _ = tx.send(super::Msg::Work(Box::new(move |c: &mut Controller| c.lock_network_seen(facts, tang))));
         });
     }
 
     fn lock_network_seen(
         &mut self,
-        facts: proxydock_core::trustnet::Facts,
-        tang: Option<(String, String, proxydock_core::seckey::Zeroizing<Vec<u8>>)>,
+        facts: routedock_core::trustnet::Facts,
+        tang: Option<(String, String, routedock_core::seckey::Zeroizing<Vec<u8>>)>,
     ) {
         self.lock.net_busy = false;
         if !self.lock.enabled || self.lock.data_open {
@@ -638,7 +638,7 @@ impl Controller {
             c.with_file_name("config.json.tmp"),
             c.with_file_name("config.v2.json"),
             PathBuf::from(format!("{}.broken", c.display())),
-            proxydock_core::profiles::dir_of(c),
+            routedock_core::profiles::dir_of(c),
         ]
     }
 
@@ -657,8 +657,8 @@ impl Controller {
             "lock_net_look" => {
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
-                    let facts = proxydock_core::trustnet::current();
-                    let suggest = proxydock_core::trustnet::Rules::suggest(&facts);
+                    let facts = routedock_core::trustnet::current();
+                    let suggest = routedock_core::trustnet::Rules::suggest(&facts);
                     let _ = tx.send(super::Msg::Work(Box::new(move |c: &mut Controller| {
                         c.send_to(n, &json!({"ev": "lock_net", "facts": facts, "suggest": suggest}));
                     })));
@@ -707,12 +707,12 @@ impl Controller {
                 if !self.lock.enabled || self.ui_locked() || !self.lock.may_change {
                     return;
                 }
-                let secret = proxydock_core::totp::new_secret();
+                let secret = routedock_core::totp::new_secret();
                 let account = std::env::var("COMPUTERNAME")
                     .or_else(|_| std::env::var("HOSTNAME"))
-                    .unwrap_or_else(|_| "ProxyDock".into());
-                let uri = proxydock_core::totp::uri(&secret, &account);
-                let text = proxydock_core::totp::base32(&secret);
+                    .unwrap_or_else(|_| "RouteDock".into());
+                let uri = routedock_core::totp::uri(&secret, &account);
+                let text = routedock_core::totp::base32(&secret);
                 self.lock.otp_draft = Some(secret);
                 self.send_to(n, &json!({"ev": "lock_otp_new", "uri": uri, "secret": text}));
             }
@@ -780,11 +780,11 @@ impl Controller {
                     self.send_to(n, &json!({"ev": "error", "message": format!("{e:?}")}));
                     return;
                 }
-                let failed = proxydock_core::profiles::rewrite_all(
-                    &proxydock_core::profiles::dir_of(&self.config_path),
+                let failed = routedock_core::profiles::rewrite_all(
+                    &routedock_core::profiles::dir_of(&self.config_path),
                     None,
                     Some(&keys),
-                ) + proxydock_core::tls::rewrite_keys(&self.data_dir().join("certs"), None, Some(&keys));
+                ) + routedock_core::tls::rewrite_keys(&self.data_dir().join("certs"), None, Some(&keys));
                 if failed > 0 {
                     self.app_log(
                         Level::Warn,
@@ -836,7 +836,7 @@ impl Controller {
         let Ok(vault) = Vault::load(&self.lock_dir()) else { return };
         let was_open = self.lock.data_open;
         self.lock_opened(keys, &vault, true);
-        self.app_log(Level::Info, &tr("ProxyDock unlocked"));
+        self.app_log(Level::Info, &tr("RouteDock unlocked"));
         if !was_open {
             // the settings for the first time: read, the cards start, the windows start over
             self.load();
@@ -878,7 +878,7 @@ impl Controller {
         self.lock_broadcast();
     }
 
-    /// too many wrong tries: the settings are gone, ProxyDock starts over without a lock
+    /// too many wrong tries: the settings are gone, RouteDock starts over without a lock
     fn lock_wiped(&mut self, n: u64) {
         self.app_log(Level::Warn, &tr("Too many wrong attempts: the settings were wiped"));
         lock::set_open(None);
@@ -897,11 +897,11 @@ impl Controller {
     fn lock_turn_off(&mut self, n: u64, keys: Keys) {
         let dir = self.lock_dir();
         let Ok(vault) = Vault::load(&dir) else { return };
-        let failed = proxydock_core::profiles::rewrite_all(
-            &proxydock_core::profiles::dir_of(&self.config_path),
+        let failed = routedock_core::profiles::rewrite_all(
+            &routedock_core::profiles::dir_of(&self.config_path),
             Some(&keys),
             None,
-        ) + proxydock_core::tls::rewrite_keys(&self.data_dir().join("certs"), Some(&keys), None);
+        ) + routedock_core::tls::rewrite_keys(&self.data_dir().join("certs"), Some(&keys), None);
         lock::set_open(None);
         // (plain over the locked file: on purpose here)
         let written =
@@ -914,7 +914,7 @@ impl Controller {
         let _ = std::fs::remove_file(lock::path_in(&dir));
         lock::clear_pause(&dir);
         if vault.has(Kind::Hello) {
-            proxydock_core::hello::forget();
+            routedock_core::hello::forget();
         }
         if failed > 0 {
             self.app_log(
@@ -976,7 +976,7 @@ impl Controller {
                 vault.remove(&keys, v["id"].as_str().unwrap_or("")).map(|_| {
                     // (the Hello way gone: its Hello key too)
                     if had_hello && !vault.has(Kind::Hello) {
-                        proxydock_core::hello::forget();
+                        routedock_core::hello::forget();
                     }
                     None
                 })
@@ -1013,7 +1013,7 @@ impl Controller {
                 let at = lock::now();
                 let code = v["code"].as_str().unwrap_or("");
                 match self.lock.otp_draft.clone() {
-                    Some(sec) => match proxydock_core::totp::verify(&sec, code, at, 0) {
+                    Some(sec) => match routedock_core::totp::verify(&sec, code, at, 0) {
                         Some(step) => {
                             vault.set_otp(&keys, Some(&sec), v["when"].as_str().unwrap_or("unlock"));
                             // (the code just typed is used)

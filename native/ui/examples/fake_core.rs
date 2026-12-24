@@ -1,5 +1,5 @@
-//! A stand-in for the core process, to try the status panel without running ProxyDock: listens on
-//! 127.0.0.1, starts the panel (this crate's exe, same profile) with PROXYDOCK_IPC / PROXYDOCK_PANEL as the tray
+//! A stand-in for the core process, to try the status panel without running RouteDock: listens on
+//! 127.0.0.1, starts the panel (this crate's exe, same profile) with ROUTEDOCK_IPC / ROUTEDOCK_PANEL as the tray
 //! does, answers its hello like controller.rs `panel_hello`, sends a "panel" event a second with moving rates,
 //! and prints and applies the commands the panel sends.
 //!
@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 
 /// The board with two of its ways out in a group with two input ports.
 fn grouped(mut g: Graph) -> Graph {
-    use proxydock_core::edit;
+    use routedock_core::edit;
     let gid = edit::group_blocks(&mut g, &["tokyo", "work"]).unwrap();
     for (y, name) in [(-180.0, "첫째 포트"), (-120.0, "둘째 포트")] {
         let id = edit::add_group_port(&mut g, &gid, "in", 380.0, y).unwrap();
@@ -54,14 +54,14 @@ fn main() {
             .unwrap()
             .parent()
             .unwrap()
-            .join(format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX)),
+            .join(format!("routedock-ui{}", std::env::consts::EXE_SUFFIX)),
     };
     let mut cmd = std::process::Command::new(&exe);
-    cmd.env("PROXYDOCK_IPC", format!("{port} {token}"));
+    cmd.env("ROUTEDOCK_IPC", format!("{port} {token}"));
     // (a settings folder of its own: the window keeps its place there, not in the real app's)
-    cmd.env("PROXYDOCK_HOME", std::env::temp_dir().join("proxydock-gpui-fake"));
+    cmd.env("ROUTEDOCK_HOME", std::env::temp_dir().join("routedock-gpui-fake"));
     if !window {
-        cmd.env("PROXYDOCK_PANEL", "1800 1100"); // a click on a tray icon at the bottom right (physical pixels)
+        cmd.env("ROUTEDOCK_PANEL", "1800 1100"); // a click on a tray icon at the bottom right (physical pixels)
     }
     let mut child = cmd.spawn().expect("start the panel (build it first: cargo build)");
 
@@ -175,7 +175,7 @@ fn log_entry(i: usize, cards: &[(String, String)]) -> Value {
     let site =
         ["example.com", "www.google.com", "github.com", "static.a-rather-long-name-for-one-site.example.net"][i % 4];
     let (level, message) = match i % 12 {
-        _ if i < 2 || cards.is_empty() => ("INFO", "ProxyDock 4.0.0".to_string()),
+        _ if i < 2 || cards.is_empty() => ("INFO", "RouteDock 4.0.0".to_string()),
         3 => ("UDP", format!("{from} -> 1.1.1.1:53 UDP")),
         5 => ("BLOCK", format!("{from} -> ads.example.net:443 blocked by a rule")),
         7 => ("FAIL", format!("{from} -> {site}:443 connection reset by peer")),
@@ -193,7 +193,7 @@ fn log_entry(i: usize, cards: &[(String, String)]) -> Value {
 
 /// What can be added to the canvas (controller.rs `add_menu_json`)
 fn add_menu() -> Value {
-    use proxydock_core::{config, edit, graph};
+    use routedock_core::{config, edit, graph};
     let of = |types: &[&str], name: fn(&str) -> String| types.iter().map(|t| json!([t, name(t)])).collect::<Vec<_>>();
     json!({"inbounds": of(&config::INBOUND_TYPES, edit::inbound_label),
         "outbounds": of(&config::OUTBOUND_TYPES, graph::outbound_label),
@@ -204,10 +204,10 @@ fn add_menu() -> Value {
 /// A few names and lists the example's rule tester knows.
 struct Facts;
 
-impl proxydock_core::ruletest::Facts for Facts {
+impl routedock_core::ruletest::Facts for Facts {
     fn addresses(&mut self, host: &str) -> Result<Vec<std::net::IpAddr>, String> {
         if host.starts_with("gone") {
-            return Err(proxydock_core::i18n::tr("no such name"));
+            return Err(routedock_core::i18n::tr("no such name"));
         }
         Ok(vec![[203, 0, 113, 7].into(), [203, 0, 113, 8].into()])
     }
@@ -218,7 +218,7 @@ impl proxydock_core::ruletest::Facts for Facts {
 
 /// What the rule tester says (controller.rs `rule_test`), and the links of the way.
 fn rule_test(g: &Graph, v: &Value) -> Value {
-    use proxydock_core::{rulefacts, ruletest};
+    use routedock_core::{rulefacts, ruletest};
     let s = |k: &str| v[k].as_str().unwrap_or("").trim().to_string();
     let Some(card) = rulefacts::asked_as(g, &s("card")) else { return json!({"ev": "rule_test"}) };
     let q = ruletest::Query {
@@ -230,7 +230,7 @@ fn rule_test(g: &Graph, v: &Value) -> Value {
     std::thread::sleep(std::time::Duration::from_millis(400));
     let o = ruletest::judge(&card, None, &q, Some(&mut Facts));
     let name =
-        |b: &str| proxydock_core::graph::find(g, b).map_or("?", |(_, n)| n["name"].as_str().unwrap_or("?")).into();
+        |b: &str| routedock_core::graph::find(g, b).map_or("?", |(_, n)| n["name"].as_str().unwrap_or("?")).into();
     let text = ruletest::told(&o, &q.host, &name).join("\n");
     let links = rulefacts::links_of(g, &s("card"), &o);
     json!({"ev": "rule_test", "ask": v["ask"], "text": text, "links": links})
@@ -238,9 +238,9 @@ fn rule_test(g: &Graph, v: &Value) -> Value {
 
 /// Whether one block leads to another (controller.rs `link_check`).
 fn link_check(g: &Graph, v: &Value) -> Value {
-    let view = proxydock_core::canvas::build(g, &|_| String::new(), &|_| false);
+    let view = routedock_core::canvas::build(g, &|_| String::new(), &|_| false);
     let s = |k: &str| v[k].as_str().unwrap_or("");
-    proxydock_core::linkcheck::check(&view, g, s("a"), s("b")).map_or(Value::Null, |a| a.to_json())
+    routedock_core::linkcheck::check(&view, g, s("a"), s("b")).map_or(Value::Null, |a| a.to_json())
 }
 
 /// The way of a log line's connection (controller.rs `route_of`): from the card on, one link after another; a failed
@@ -255,7 +255,7 @@ fn route(c: &Value, id: &str, message: &str) -> Value {
         links.push(*i);
     }
     let gone = "This connection's way is no longer known (only recent connections of running cards are)";
-    let error = if links.is_empty() { proxydock_core::i18n::tr(gone) } else { String::new() };
+    let error = if links.is_empty() { routedock_core::i18n::tr(gone) } else { String::new() };
     json!({"ev": "route", "links": links, "error": error})
 }
 
@@ -268,7 +268,7 @@ fn log_cards(cards: &[Value]) -> Vec<(String, String)> {
 /// The connection test's sites and choices (controller.rs `conn_sites_json`).
 fn conn_sites(glob: &Graph, busy: bool) -> Value {
     let sites: Vec<Value> =
-        proxydock_core::probe::test_sites(glob).into_iter().map(|(g, n, h, a)| json!([g, n, h, a])).collect();
+        routedock_core::probe::test_sites(glob).into_iter().map(|(g, n, h, a)| json!([g, n, h, a])).collect();
     json!({"sites": sites, "running": busy, "workers": 6, "cooldown": 15, "timeout": 8,
         "method": glob.get("test_method").cloned().unwrap_or(json!("auto")),
         "pings": glob.get("test_pings").cloned().unwrap_or(json!(5))})
@@ -276,7 +276,7 @@ fn conn_sites(glob: &Graph, busy: bool) -> Value {
 
 /// A made-up connection test, paced like a real one (six at a time): every tenth site fails, one loses its pings.
 fn fake_conn(send: &dyn Fn(Value) -> bool, name: &str, glob: &Graph, busy: &Mutex<bool>) {
-    use proxydock_core::{i18n::tr, probe};
+    use routedock_core::{i18n::tr, probe};
     let n = probe::test_sites(glob).len();
     let pings = glob.get("test_pings").and_then(Value::as_i64).unwrap_or(5);
     send(json!({"ev": "conn_start", "name": name, "total": n}));
@@ -347,7 +347,7 @@ fn fake_conn(send: &dyn Fn(Value) -> bool, name: &str, glob: &Graph, busy: &Mute
 
 /// The speed test's choices (controller.rs `speed_json`): the servers, the chosen one, size, connections, exits.
 fn speed_info(g: &Graph, glob: &Graph, busy: bool) -> Value {
-    use proxydock_core::{i18n::tr, speedtest};
+    use routedock_core::{i18n::tr, speedtest};
     let (server, bytes, streams) = speedtest::settings(glob);
     let servers: Vec<Value> = speedtest::servers(glob)
         .iter()
@@ -356,10 +356,10 @@ fn speed_info(g: &Graph, glob: &Graph, busy: bool) -> Value {
                 "custom": s.kind == speedtest::Kind::Custom})
         })
         .collect();
-    let exits: Vec<Value> = proxydock_core::probe::latency_targets(g)
+    let exits: Vec<Value> = routedock_core::probe::latency_targets(g)
         .iter()
         .map(|id| {
-            let name = proxydock_core::graph::find(g, id).and_then(|(_, n)| n["name"].as_str().map(String::from));
+            let name = routedock_core::graph::find(g, id).and_then(|(_, n)| n["name"].as_str().map(String::from));
             json!([id, name.unwrap_or_default()])
         })
         .collect();
@@ -410,25 +410,25 @@ fn fake_speed(send: &dyn Fn(Value) -> bool, target: &str, name: &str, bytes: u64
 
 /// The canvas message of `g`, `running` naming the cards that run (controller.rs `canvas_json`).
 fn canvas(g: &Graph, running: &[String]) -> Value {
-    let v = proxydock_core::canvas::build(g, &|_| String::new(), &|_| false);
+    let v = routedock_core::canvas::build(g, &|_| String::new(), &|_| false);
     let mut c =
-        proxydock_core::canvas::to_json(&v, &|id| if running.iter().any(|r| r == id) { "running" } else { "stopped" });
+        routedock_core::canvas::to_json(&v, &|id| if running.iter().any(|r| r == id) { "running" } else { "stopped" });
     c["fills"] = g.get("fills").cloned().unwrap_or(json!({}));
     c["groups"] = g.get("groups").cloned().unwrap_or(json!([]));
     c["notes"] = g.get("notes").cloned().unwrap_or(json!([]));
     for n in c["nodes"].as_array_mut().into_iter().flatten() {
         let key = n["key"].as_str().unwrap_or("").to_string();
-        n["menu"] = proxydock_core::edit::block_menu(g, &key);
-        if let Some((_, b)) = proxydock_core::graph::find(g, &key).filter(|(k, _)| *k == "inbound") {
+        n["menu"] = routedock_core::edit::block_menu(g, &key);
+        if let Some((_, b)) = routedock_core::graph::find(g, &key).filter(|(k, _)| *k == "inbound") {
             n["autostart"] = json!(b["autostart"] == json!(true));
             n["auto_restart"] = json!(b["auto_restart"] == json!(true));
         }
         if let Some((_, r)) =
-            proxydock_core::graph::find(g, &key).filter(|(k, r)| *k == "router" && r["switch"] == json!(true))
+            routedock_core::graph::find(g, &key).filter(|(k, r)| *k == "router" && r["switch"] == json!(true))
         {
             n["switch"] = json!(r["switch_on"] == json!(true));
-            let to = r.as_object().and_then(|r| proxydock_core::canvas::switch_exit(g, r));
-            n["switch_to"] = json!(to.unwrap_or_else(|| proxydock_core::i18n::tr("not connected")));
+            let to = r.as_object().and_then(|r| routedock_core::canvas::switch_exit(g, r));
+            n["switch_to"] = json!(to.unwrap_or_else(|| routedock_core::i18n::tr("not connected")));
         }
     }
     c
@@ -442,7 +442,7 @@ fn stat_meta(g: &Graph) -> Value {
             .map(|n| json!([n["id"], n["name"], n["color"].as_str().unwrap_or("")]))
             .collect()
     };
-    let cards: Vec<Value> = proxydock_core::graph::compile(g).iter().map(|p| json!([p["id"], p["name"], ""])).collect();
+    let cards: Vec<Value> = routedock_core::graph::compile(g).iter().map(|p| json!([p["id"], p["name"], ""])).collect();
     json!({"cards": cards, "exits": of("outbounds")})
 }
 
@@ -560,17 +560,17 @@ fn cards(g: &Graph, running: &[String], error: bool) -> Vec<Value> {
             (_, true) => ("error", "127.0.0.1:1080: the address is already in use by another program".into()),
             _ => ("stopped", String::new()),
         };
-        json!({"id": id, "name": p["name"], "summary": proxydock_core::manager::summary(&p), "state": state, "error": why})
+        json!({"id": id, "name": p["name"], "summary": routedock_core::manager::summary(&p), "state": state, "error": why})
     };
-    proxydock_core::graph::compile(g).into_iter().map(card).collect()
+    routedock_core::graph::compile(g).into_iter().map(card).collect()
 }
 
 /// The editor's form for `node` (controller.rs `send_form`): its fields, whether it differs from `base`.
 fn form_msg(g: &Graph, kind: &str, node: &Value, base: &Value) -> Value {
     let id = node["id"].as_str().unwrap_or("");
     let fields: Vec<Value> =
-        proxydock_core::form::form(g, &serde_json::Map::new(), kind, node).iter().map(|f| f.to_json()).collect();
-    let title = proxydock_core::graph::find(g, id)
+        routedock_core::form::form(g, &serde_json::Map::new(), kind, node).iter().map(|f| f.to_json()).collect();
+    let title = routedock_core::graph::find(g, id)
         .and_then(|(_, n)| n["name"].as_str())
         .or(node["name"].as_str())
         .unwrap_or("")
@@ -580,7 +580,7 @@ fn form_msg(g: &Graph, kind: &str, node: &Value, base: &Value) -> Value {
 
 /// A canvas edit from the window, done as controller.rs `edit` / `add_block` does it.
 fn edit(g: &mut Graph, v: &Value) -> bool {
-    use proxydock_core::edit;
+    use routedock_core::edit;
     let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
     let n = |k: &str| v[k].as_u64().unwrap_or(0) as usize;
     let f = |k: &str| v[k].as_f64().unwrap_or(0.0);
@@ -649,7 +649,7 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
                 "relay.fold" => edit::set_relay_folded(g, &bid, true),
                 "relay.open" => edit::set_relay_folded(g, &bid, false),
                 "cut" => edit::cut_links(g, &key),
-                "disconnect" => match proxydock_core::graph::find(g, &bid).map(|(k, _)| k) {
+                "disconnect" => match routedock_core::graph::find(g, &bid).map(|(k, _)| k) {
                     Some("inbound") => edit::set_target(g, &bid, None).is_ok(),
                     Some("outbound") => edit::set_via(g, &bid, None).is_ok(),
                     _ => false,
@@ -706,8 +706,8 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
         "color" => {
             let (key, color) = (s("key"), s("color"));
             return match v["out"].as_str() {
-                Some(out) => proxydock_core::colors::set_output_color(g, &key, out, &color),
-                None => proxydock_core::colors::set_color(g, &key, &color),
+                Some(out) => routedock_core::colors::set_output_color(g, &key, out, &color),
+                None => routedock_core::colors::set_color(g, &key, &color),
             };
         }
         "set_flag" => {
@@ -750,7 +750,7 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
                 "template" => {
                     edit::add_template(g, v["index"].as_u64().unwrap_or(0) as usize);
                 }
-                "link" => match proxydock_core::links::parse(s("text").trim()) {
+                "link" => match routedock_core::links::parse(s("text").trim()) {
                     Ok((fields, name)) => {
                         edit::add_outbound(g, "", Some(&fields), Some(&name), x, y);
                     }
@@ -758,7 +758,7 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
                 },
                 // a canvas note (controller.rs `add_block`)
                 "note" => {
-                    let note = json!({"id": proxydock_core::ids::new_id(), "x": x, "y": y, "text": ""});
+                    let note = json!({"id": routedock_core::ids::new_id(), "x": x, "y": y, "text": ""});
                     let notes = g.entry("notes").or_insert_with(|| json!([]));
                     notes.as_array_mut().expect("notes are a list").push(note);
                 }
@@ -931,7 +931,7 @@ impl FakeLock {
             }
             "lock_pause" => {
                 let minutes = v["minutes"].as_i64().unwrap_or(0);
-                self.pause = Some(if minutes == 0 { 0 } else { proxydock_core::lock::now() + minutes * 60 });
+                self.pause = Some(if minutes == 0 { 0 } else { routedock_core::lock::now() + minutes * 60 });
                 None
             }
             _ => None,
@@ -985,7 +985,7 @@ impl FakeLock {
             }
             "lock_otp_new" => {
                 let secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
-                let uri = format!("otpauth://totp/ProxyDock:fake?secret={secret}&issuer=ProxyDock");
+                let uri = format!("otpauth://totp/RouteDock:fake?secret={secret}&issuer=RouteDock");
                 send(json!({"ev": "lock_otp_new", "uri": uri, "secret": secret}));
                 return true;
             }
@@ -1057,7 +1057,7 @@ impl FakeLock {
 /// The settings as the core sends them (controller.rs `settings_json`), those the page shows.
 /// The routines `list` in the settings, looked at on a made-up office network (nothing is run).
 fn fake_routines(settings: &mut Value, list: Value) {
-    use proxydock_core::{netwatch, routines};
+    use routedock_core::{netwatch, routines};
     let list: Vec<routines::Routine> = serde_json::from_value(list).unwrap();
     let link = netwatch::Link {
         kind: netwatch::LinkKind::Wired,
@@ -1082,9 +1082,9 @@ fn fake_routines(settings: &mut Value, list: Value) {
 }
 
 fn fake_settings(lang: &str) -> Value {
-    use proxydock_core::i18n::{LANGUAGES, tr};
+    use routedock_core::i18n::{LANGUAGES, tr};
     // (a folder of its own: "Open folder" makes the one it opens)
-    let dir = |sub: &str| std::env::temp_dir().join("proxydock-fake").join(sub).display().to_string();
+    let dir = |sub: &str| std::env::temp_dir().join("routedock-fake").join(sub).display().to_string();
     let mut all = json!({
         "values": {"canvas_minimap": false, "allowed_domains": "*", "timeout": 300, "block_private": true,
             "log_connections": true, "log_close": false, "dns_server": "", "dns_via_outbound": false,
@@ -1097,7 +1097,7 @@ fn fake_settings(lang: &str) -> Value {
             "settings_backup_every": 1, "settings_backup_keep": 6, "settings_backup_unit": 1,
             "settings_backup_prune": true, "settings_backup_plain": false,},
         "languages": LANGUAGES.iter().map(|(_, n)| *n).collect::<Vec<_>>(),
-        "text_sizes": proxydock_core::config::TEXT_SIZES.map(|s| if s == 115 { format!("{s}% ({})", tr("Default")) } else { format!("{s}%") }),
+        "text_sizes": routedock_core::config::TEXT_SIZES.map(|s| if s == 115 { format!("{s}% ({})", tr("Default")) } else { format!("{s}%") }),
         "themes": [tr("System"), tr("Light"), tr("Dark")],
         "windows": true, "startup_supported": true, "startup": {"registered": false, "hidden": false},
         "firewall": false, "log_dir": dir("logs"), "default_log_dir": dir("logs"),
@@ -1133,7 +1133,7 @@ fn fake_settings(lang: &str) -> Value {
 /// The dashboard's part of a save (controller/webdash.rs `web_settings_save`): nothing is opened, the addresses are
 /// made up, a password or a token is forgotten at once.
 fn fake_remote_save(values: &mut Value) -> Result<(), String> {
-    use proxydock_core::i18n::tr;
+    use routedock_core::i18n::tr;
     let password = values["web_ui_password"].as_str().unwrap_or("").chars().count();
     let known = values["web_ui_pass_set"] == json!(true) || values["web_ui_key_set"] == json!(true);
     if values["web_ui_login"] == json!(true) && password == 0 && !known {
@@ -1210,7 +1210,7 @@ fn serve_window(
     mut child: std::process::Child,
     mut lock: Option<FakeLock>,
 ) {
-    proxydock_core::i18n::apply(&json!({"language": lang}));
+    routedock_core::i18n::apply(&json!({"language": lang}));
     let mut raw: Value = serde_json::from_str(include_str!("sample-graph.json")).unwrap();
     // (--programs: the router's first rule is of programs, to see the program picker)
     if std::env::args().any(|a| a == "--programs") {
@@ -1241,7 +1241,7 @@ fn serve_window(
     }
     // (--grouped: a group with ports, lying over blocks that are not in it)
     if std::env::args().any(|a| a == "--grouped") {
-        let g = proxydock_core::graph::validate(&raw);
+        let g = routedock_core::graph::validate(&raw);
         raw = Value::Object(grouped(g));
     }
     // (--empty: nothing on the board yet, with the first-run guide)
@@ -1249,7 +1249,7 @@ fn serve_window(
     if empty {
         raw = json!({});
     }
-    let graph = Arc::new(Mutex::new(proxydock_core::graph::validate(&raw)));
+    let graph = Arc::new(Mutex::new(routedock_core::graph::validate(&raw)));
     // (--card-error: a card that could not start)
     let card_error = std::env::args().any(|a| a == "--card-error");
     let app_on = Arc::new(std::sync::atomic::AtomicBool::new(true));
@@ -1381,7 +1381,7 @@ fn serve_window(
                 "lock": lock.as_ref().map_or(json!({}), FakeLock::json),
                 // (--update: a newer version is known already)
                 "update": {"status": "", "busy": false, "release": args.iter().any(|a| a == "--update").then(||
-                    json!({"version": "4.1.0", "asset": "ProxyDock-4.1.0-windows-x64.zip", "size": 48_234_496, "url": "",
+                    json!({"version": "4.1.0", "asset": "RouteDock-4.1.0-windows-x64.zip", "size": 48_234_496, "url": "",
                         "notes": "## New\n- **Hotkeys** for the switches"})), "current": "4.0.0", "failure": update_failed.then(
                     || json!({"message": "The new files could not be put in place", "action": "setup"}))},
                 "profiles": {"list": profiles.keys().collect::<Vec<_>>(), "current": profile},
@@ -1494,7 +1494,7 @@ fn serve_window(
             });
             continue;
         }
-        // the home page: ProxyDock's own switch, a card's, a switch block's
+        // the home page: RouteDock's own switch, a card's, a switch block's
         if cmd == "home_power" {
             let on = v["on"] == json!(true);
             app_on.store(on, std::sync::atomic::Ordering::SeqCst);
@@ -1504,8 +1504,8 @@ fn serve_window(
         }
         if cmd == "wizard_info" {
             let g = graph.lock().unwrap();
-            send(json!({"ev": "wizard_info", "port": proxydock_core::wizard::port(&g, |_| true),
-                "exits": proxydock_core::wizard::exits(&g), "pc": "", "pc_can": true, "password": "7f3a9c21b0"}));
+            send(json!({"ev": "wizard_info", "port": routedock_core::wizard::port(&g, |_| true),
+                "exits": routedock_core::wizard::exits(&g), "pc": "", "pc_can": true, "password": "7f3a9c21b0"}));
             continue;
         }
         if cmd == "start" || cmd == "stop" {
@@ -1580,7 +1580,7 @@ fn serve_window(
                     "Deleted profile '{name}'"
                 }
             };
-            send(json!({"ev": "info", "message": proxydock_core::i18n::tr(message).replace("{name}", &name)}));
+            send(json!({"ev": "info", "message": routedock_core::i18n::tr(message).replace("{name}", &name)}));
             send(
                 json!({"ev": "profiles", "profiles": {"list": profiles.keys().collect::<Vec<_>>(), "current": profile}}),
             );
@@ -1609,7 +1609,7 @@ fn serve_window(
         }
         // the snippets, kept while it runs (controller.rs `snippet_command`)
         if cmd == "snippet_save" || cmd == "snippet_delete" {
-            use proxydock_core::snippets::{default_name, take};
+            use routedock_core::snippets::{default_name, take};
             let g = graph.lock().unwrap();
             if cmd == "snippet_save" {
                 let keys: Vec<&str> = v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
@@ -1636,7 +1636,7 @@ fn serve_window(
             match cmd {
                 "conn_test" => {
                     let id = v["id"].as_str().unwrap_or("");
-                    let name = proxydock_core::graph::find(&graph.lock().unwrap(), id)
+                    let name = routedock_core::graph::find(&graph.lock().unwrap(), id)
                         .and_then(|(_, n)| n["name"].as_str().map(String::from))
                         .unwrap_or_default();
                     *busy = true;
@@ -1650,12 +1650,12 @@ fn serve_window(
                 "conn_pings" => {
                     glob.insert("test_pings".into(), v["pings"].clone());
                 }
-                "test_site_add" => match proxydock_core::config::test_site_host(v["text"].as_str().unwrap_or("")) {
+                "test_site_add" => match routedock_core::config::test_site_host(v["text"].as_str().unwrap_or("")) {
                     Some(host) => own.push(json!(host)),
                     None => {
                         send(
-                            json!({"ev": "error", "message": format!("{}: {}", proxydock_core::i18n::tr("Cannot add"),
-                            proxydock_core::i18n::tr("Enter a site name like example.com"))}),
+                            json!({"ev": "error", "message": format!("{}: {}", routedock_core::i18n::tr("Cannot add"),
+                            routedock_core::i18n::tr("Enter a site name like example.com"))}),
                         );
                         continue;
                     }
@@ -1677,8 +1677,8 @@ fn serve_window(
             let domains = values["allowed_domains"].as_str().unwrap_or("").replace(';', ",");
             let domains: Vec<&str> = domains.split(',').map(str::trim).filter(|d| !d.is_empty()).collect();
             if domains.is_empty() {
-                send(json!({"ev": "error", "message": format!("{}: {}", proxydock_core::i18n::tr("Allowed domains"),
-                    proxydock_core::i18n::tr("Enter at least one (* allows all)"))}));
+                send(json!({"ev": "error", "message": format!("{}: {}", routedock_core::i18n::tr("Allowed domains"),
+                    routedock_core::i18n::tr("Enter at least one (* allows all)"))}));
                 continue;
             }
             values["allowed_domains"] = json!(domains.join(", "));
@@ -1687,12 +1687,12 @@ fn serve_window(
                 continue;
             }
             settings["values"] = values;
-            let code = proxydock_core::i18n::LANGUAGES[settings["values"]["language"].as_u64().unwrap_or(0) as usize].0;
+            let code = routedock_core::i18n::LANGUAGES[settings["values"]["language"].as_u64().unwrap_or(0) as usize].0;
             let language = json!({"ev": "language", "language": code, "tech_terms": settings["values"]["tech_terms"]});
-            proxydock_core::i18n::apply(&language);
+            routedock_core::i18n::apply(&language);
             send(language);
             send(json!({"ev": "settings", "settings": settings}));
-            send(json!({"ev": "info", "message": proxydock_core::i18n::tr("Settings saved")}));
+            send(json!({"ev": "info", "message": routedock_core::i18n::tr("Settings saved")}));
             continue;
         }
         if cmd.starts_with("web_ui_") || cmd == "sub_serve_rotate" {
@@ -1725,7 +1725,7 @@ fn serve_window(
         }
         if cmd == "log_files_delete" {
             settings["log_files"] =
-                json!({"count": 0, "bytes": 0, "text": proxydock_core::i18n::tr("No saved log files")});
+                json!({"count": 0, "bytes": 0, "text": routedock_core::i18n::tr("No saved log files")});
             send(json!({"ev": "settings", "settings": settings}));
             continue;
         }
@@ -1749,7 +1749,7 @@ fn serve_window(
                 }
             }
             let taken = ["app", "switch", "group"].iter().any(|k| h[k] == "F9");
-            let why = proxydock_core::i18n::tr("used by another program or by Windows");
+            let why = routedock_core::i18n::tr("used by another program or by Windows");
             h["error"] = json!(if taken { format!("F9: {why}") } else { String::new() });
             send(json!({"ev": "settings", "settings": settings}));
             continue;
@@ -1759,13 +1759,13 @@ fn serve_window(
             use std::sync::atomic::Ordering;
             let news = |busy: bool, found: bool| {
                 let release = found.then(|| {
-                    json!({"version": "4.1.0", "asset": "ProxyDock-4.1.0-windows-x64.zip", "size": 48_234_496,
+                    json!({"version": "4.1.0", "asset": "RouteDock-4.1.0-windows-x64.zip", "size": 48_234_496,
                     "url": "", "notes": "## New\n- **Hotkeys** for the switches and groups\n- Text size and fonts\n\n## Fixed\n- The window keeps its place on `two displays`"})
                 });
                 let status = match (busy, found) {
-                    (true, false) => proxydock_core::i18n::tr("Checking for updates…"),
+                    (true, false) => routedock_core::i18n::tr("Checking for updates…"),
                     (_, true) => {
-                        proxydock_core::i18n::tr("Version {version} is available").replace("{version}", "4.1.0")
+                        routedock_core::i18n::tr("Version {version} is available").replace("{version}", "4.1.0")
                     }
                     _ => String::new(),
                 };
@@ -1797,7 +1797,7 @@ fn serve_window(
                             }
                             send(json!({"ev": "update_progress", "done": 48_234_496 * i / steps, "total": 48_234_496}));
                         }
-                        let path = if cancel.load(Ordering::SeqCst) { "" } else { "C:/fake/ProxyDock-4.1.0.zip" };
+                        let path = if cancel.load(Ordering::SeqCst) { "" } else { "C:/fake/RouteDock-4.1.0.zip" };
                         send(news(false, true));
                         send(json!({"ev": "update_ready", "path": path}));
                     });
@@ -1824,7 +1824,7 @@ fn serve_window(
         }
         // your own speed test servers (controller.rs `speed_command`)
         if cmd == "speed_server_add" || cmd == "speed_server_remove" {
-            use proxydock_core::{i18n::tr, speedtest};
+            use routedock_core::{i18n::tr, speedtest};
             let mut list = glob.get("speed_servers").and_then(Value::as_array).cloned().unwrap_or_default();
             if cmd == "speed_server_add" {
                 let id = (1..).map(|i| format!("custom-{i}")).find(|id| !list.iter().any(|x| x["id"] == json!(id)));
@@ -1858,19 +1858,19 @@ fn serve_window(
         if let Some(target) = speed_target {
             let mut busy = speed_busy.lock().unwrap();
             if *busy {
-                send(json!({"ev": "warn", "message": proxydock_core::i18n::tr("A speed test is already running")}));
+                send(json!({"ev": "warn", "message": routedock_core::i18n::tr("A speed test is already running")}));
                 continue;
             }
             *busy = true;
             let id = target.strip_prefix("exit:").unwrap_or(&target).to_string();
-            let name = proxydock_core::graph::find(&graph.lock().unwrap(), &id)
+            let name = routedock_core::graph::find(&graph.lock().unwrap(), &id)
                 .and_then(|(_, n)| n["name"].as_str().map(String::from))
                 // (a card: no name here, the window has it)
                 .unwrap_or_default();
             if cmd == "node_action" {
                 send(json!({"ev": "speed_open"}));
             }
-            let (send, busy, settings) = (send.clone(), speed_busy.clone(), proxydock_core::speedtest::settings(&glob));
+            let (send, busy, settings) = (send.clone(), speed_busy.clone(), routedock_core::speedtest::settings(&glob));
             thread::spawn(move || fake_speed(&send, &target, &name, settings.1, settings.2, &busy));
             continue;
         }
@@ -1903,19 +1903,19 @@ fn serve_window(
             let row = id.strip_prefix("group:").and_then(|gid| {
                 g.get("groups")?.as_array()?.iter().find(|r| r["id"] == json!(gid)).map(|r| ("group", r.clone()))
             });
-            match row.or_else(|| proxydock_core::graph::find(&g, &id).map(|(k, n)| (k, n.clone()))) {
+            match row.or_else(|| routedock_core::graph::find(&g, &id).map(|(k, n)| (k, n.clone()))) {
                 Some((kind, node)) if kind == "group" => {
                     send(form_msg(&g, kind, &node, &node));
                     draft = Some((id, kind.to_string(), node.clone(), node));
                 }
                 Some((kind, mut node)) if matches!(kind, "inbound" | "outbound" | "router" | "relay") => {
-                    proxydock_core::form::on_open(kind, &mut node);
+                    routedock_core::form::on_open(kind, &mut node);
                     send(form_msg(&g, kind, &node, &node));
                     draft = Some((id, kind.to_string(), node.clone(), node));
                 }
                 _ => {
                     send(
-                        json!({"ev": "error", "message": proxydock_core::i18n::tr("This block has no settings to edit yet")}),
+                        json!({"ev": "error", "message": routedock_core::i18n::tr("This block has no settings to edit yet")}),
                     );
                 }
             }
@@ -1928,10 +1928,10 @@ fn serve_window(
         if matches!(cmd, "edit_preview" | "edit_action" | "edit_save") {
             let Some((id, kind, base, node)) = draft.clone() else { continue };
             let values = v["values"].as_object().cloned().unwrap_or_default();
-            let mut node = proxydock_core::form::apply(&kind, &node, &values);
+            let mut node = routedock_core::form::apply(&kind, &node, &values);
             let mut g = graph.lock().unwrap();
             if cmd == "edit_action" {
-                match proxydock_core::form::act(&g, &kind, &node, v["action"].as_str().unwrap_or(""), &values) {
+                match routedock_core::form::act(&g, &kind, &node, v["action"].as_str().unwrap_or(""), &values) {
                     Ok(done) => {
                         node = done.node;
                         if let Some((title, text)) = done.show {
@@ -1955,7 +1955,7 @@ fn serve_window(
                 draft = Some((id, kind, base, node));
                 continue;
             }
-            let errors = proxydock_core::form::errors(&g, &kind, &node);
+            let errors = routedock_core::form::errors(&g, &kind, &node);
             if !errors.is_empty() {
                 draft = Some((id, kind, base, node));
                 send(json!({"ev": "form_errors", "errors": errors}));
@@ -1963,7 +1963,7 @@ fn serve_window(
             }
             undo.push(g.clone());
             redo.clear();
-            *g = proxydock_core::form::with_node(&g, &kind, &node);
+            *g = routedock_core::form::with_node(&g, &kind, &node);
             draft = None;
             send(json!({"ev": "graph", "canvas": canvas(&g, &running.lock().unwrap())}));
             send(json!({"ev": "form_saved", "id": id}));
@@ -1971,7 +1971,7 @@ fn serve_window(
         }
         // what the core answers with a result, not a new graph (controller.rs `node_action`)
         if cmd == "node_action" {
-            use proxydock_core::i18n::tr;
+            use routedock_core::i18n::tr;
             let key = v["key"].as_str().unwrap_or("").to_string();
             let answered = match v["action"].as_str().unwrap_or("") {
                 // a made-up round: "…" now, a time a moment later (the next block slow, the one after failing)
@@ -2013,7 +2013,7 @@ fn serve_window(
             }
         }
         let mut g = graph.lock().unwrap();
-        let before = proxydock_core::graph::canvas_keys(&g);
+        let before = routedock_core::graph::canvas_keys(&g);
         let mut made: Option<Result<String, String>> = None;
         let changed = match cmd {
             "undo" | "redo" => {
@@ -2030,7 +2030,7 @@ fn serve_window(
                 let before = g.clone();
                 let mut servers = Graph::new();
                 servers.insert("sub_servers".into(), json!(r#"[{"name": "A", "outbound": {"type": "trojan", "host": "a.example", "port": 443, "password": "x"}}]"#));
-                let r = proxydock_core::wizard::make(&mut g, &v, Some(&servers));
+                let r = routedock_core::wizard::make(&mut g, &v, Some(&servers));
                 match &r {
                     Ok(_) => undo.push(before),
                     Err(e) => {
@@ -2047,7 +2047,7 @@ fn serve_window(
                     let i = v["type"].as_str().and_then(|t| t.parse::<usize>().ok());
                     let at = |k: &str| v[k].as_f64().unwrap_or(0.0);
                     i.and_then(|i| snippets.get(i))
-                        .is_some_and(|s| !proxydock_core::snippets::insert(&mut g, s, at("x"), at("y")).is_empty())
+                        .is_some_and(|s| !routedock_core::snippets::insert(&mut g, s, at("x"), at("y")).is_empty())
                 } else {
                     edit(&mut g, &v)
                 };
@@ -2073,9 +2073,9 @@ fn serve_window(
         if let (true, Some(Ok(id))) = (changed, &made) {
             running.lock().unwrap().push(id.clone());
             let r = running.lock().unwrap().clone();
-            let list: Vec<Value> = proxydock_core::graph::compile(&g).into_iter().map(Value::Object).collect();
+            let list: Vec<Value> = routedock_core::graph::compile(&g).into_iter().map(Value::Object).collect();
             let card = list.iter().find(|p| p["id"] == json!(id)).cloned().unwrap_or_default();
-            let address = proxydock_core::wizard::address(&card, "192.168.0.7");
+            let address = routedock_core::wizard::address(&card, "192.168.0.7");
             send(json!({"ev": "wizard", "stage": "made", "id": id, "address": address}));
             send(json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error)}));
             let (send, id) = (send.clone(), id.clone());
@@ -2095,11 +2095,11 @@ fn serve_window(
         let opens =
             matches!(v["what"].as_str(), Some("if" | "router")) || (v["what"] == "outbound" && v["type"] != "direct");
         if cmd == "add" && changed && opens {
-            let new = proxydock_core::graph::canvas_keys(&g).into_iter().find(|k| !before.contains(k));
+            let new = routedock_core::graph::canvas_keys(&g).into_iter().find(|k| !before.contains(k));
             if let Some((id, (kind, mut node))) =
-                new.and_then(|id| proxydock_core::graph::find(&g, &id).map(|(k, n)| (id.clone(), (k, n.clone()))))
+                new.and_then(|id| routedock_core::graph::find(&g, &id).map(|(k, n)| (id.clone(), (k, n.clone()))))
             {
-                proxydock_core::form::on_open(kind, &mut node);
+                routedock_core::form::on_open(kind, &mut node);
                 send(form_msg(&g, kind, &node, &node));
                 draft = Some((id, kind.to_string(), node.clone(), node));
             }

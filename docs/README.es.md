@@ -1,4 +1,4 @@
-# ProxyDock
+# RouteDock
 
 [English](../README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · **Español**
 
@@ -25,7 +25,7 @@ p. ej. un servidor Shadowsocks), y cada tarjeta se enciende o se apaga.
   </picture>
 </p>
 
-Guía: [la wiki](https://github.com/NenkaLab/proxy-dock/wiki) (inglés, coreano, japonés, chino).
+Guía: [la wiki](https://github.com/NenkaLab/route-dock/wiki) (inglés, coreano, japonés, chino).
 
 ## Funciones
 
@@ -38,7 +38,7 @@ Guía: [la wiki](https://github.com/NenkaLab/proxy-dock/wiki) (inglés, coreano,
 - **Herramientas de uso diario**: enlaces para compartir, pruebas de conexión, registros y estadísticas en vivo, conexiones activas,
   consumo en el tiempo con límites mensuales, velocidad (tiempo de respuesta, descarga y subida) / IP / DNS de una salida, notas, búsqueda y minimapa en el
   lienzo, 8 idiomas, bandeja, una ventana que puede quedar encima o ser translúcida
-- **Automatización**: horarios para tarjetas, interruptores y grupos; rutinas en su propia página (al conectarse a un Wi-Fi o a un rango de direcciones, cargar un perfil o activar / desactivar interruptores); atajos de teclado globales; una línea de comandos (`proxydock-ctl`)
+- **Automatización**: horarios para tarjetas, interruptores y grupos; rutinas en su propia página (al conectarse a un Wi-Fi o a un rango de direcciones, cargar un perfil o activar / desactivar interruptores); atajos de teclado globales; una línea de comandos (`routedock-ctl`)
 - **Otros dispositivos**: enlaces para compartir y códigos QR, una dirección de suscripción, un archivo PAC y un panel web para manejar las tarjetas desde el móvil (dirección de escucha a elegir, puerto fijo o automático)
 - **Importar y reutilizar**: una configuración entera de Clash o sing-box se convierte en bloques; guarda bloques como
   fragmento y vuelve a insertarlos
@@ -55,21 +55,23 @@ Los proxies funcionan con [sing-box](https://github.com/SagerNet/sing-box), incl
 
 ## Ejecutar
 
-Descárgala de [Releases](https://github.com/NenkaLab/proxy-dock/releases):
+Descárgala de [Releases](https://github.com/NenkaLab/route-dock/releases):
 
-- **Windows 10 / 11**: `ProxyDock-<versión>-windows-x64-setup.exe` la instala para tu usuario (sin permisos de
+- **Windows 10 / 11**: `RouteDock-<versión>-windows-x64-setup.exe` la instala para tu usuario (sin permisos de
   administrador); el `.zip` es la misma aplicación como carpeta.
-- **macOS** (Apple Silicon): abre el `.dmg` y arrastra ProxyDock a Aplicaciones. No está notarizada por Apple, así que
+- **macOS** (Apple Silicon): abre el `.dmg` y arrastra RouteDock a Aplicaciones. No está notarizada por Apple, así que
   macOS bloquea el primer inicio: Ajustes del Sistema → Privacidad y seguridad → **Abrir igualmente** (clic derecho →
   Abrir ya no sirve desde macOS 15), o quita la marca de descarga en Terminal:
   ```
-  xattr -dr com.apple.quarantine /Applications/ProxyDock.app
+  xattr -dr com.apple.quarantine /Applications/RouteDock.app
   ```
 - **Linux** (x64): el `.AppImage` se ejecuta tal cual (antes `chmod +x`); el `.tar.gz` es la misma aplicación como carpeta.
 
-Los ajustes se guardan en `%APPDATA%\ProxyDock` (Windows), `~/Library/Application Support/ProxyDock` (macOS) o
-`~/.config/ProxyDock` (Linux); la versión 4 sigue usando los ajustes de la 2.x y la 3.x. La página **Cómo usar** de la aplicación
-explica el resto. ProxyDock está escrito en Rust desde la versión 3; la 2.x (la aplicación Python) está en la rama [`old`](https://github.com/NenkaLab/proxy-dock/tree/old).
+Los ajustes se guardan en `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) o
+`~/.config/RouteDock` (Linux); la versión 4 sigue usando los ajustes de la 2.x y la 3.x. La página **Cómo usar** de la aplicación
+explica el resto. RouteDock está escrito en Rust desde la versión 3; la 2.x (la aplicación Python) está en la rama [`old`](https://github.com/NenkaLab/route-dock/tree/old).
+
+RouteDock se llamaba **ProxyDock** hasta la 4.1.0. El primer inicio copia los ajustes de ProxyDock y conserva la carpeta anterior.
 
 ## Compilar
 

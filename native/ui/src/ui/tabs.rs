@@ -15,7 +15,7 @@ use super::{
     focus_ring_inside, motion as motion_fx,
     ripple::{self, Ripple, RippleExt},
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use crate::theme::{
     Theme,

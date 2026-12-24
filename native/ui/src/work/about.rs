@@ -1,9 +1,9 @@
 //! What the About tab shows: the version and the engines (the core's "about"), the how-to and the licences.
 
-use proxydock_core::i18n::{self, tr};
+use routedock_core::i18n::{self, tr};
 use serde_json::Value;
 
-const REPO: &str = "https://github.com/NenkaLab/proxy-dock";
+const REPO: &str = "https://github.com/NenkaLab/route-dock";
 
 #[derive(Default)]
 pub struct About {
@@ -56,7 +56,7 @@ pub fn links() -> [(&'static str, String, String); 2] {
 /// the licences that come along: (name, text)
 pub fn licenses() -> Vec<(String, &'static str)> {
     vec![
-        ("ProxyDock · GPL v3".into(), include_str!("../../../../LICENSE")),
+        ("RouteDock · GPL v3".into(), include_str!("../../../../LICENSE")),
         (tr("Rust crates (list)"), include_str!("../../../../licenses/rust-crates.txt")),
         ("sing-box · GPL v3".into(), include_str!("../../../../licenses/sing-box-GPL-3.0.txt")),
         ("Hysteria2 · MIT".into(), include_str!("../../../../licenses/Hysteria-MIT.txt")),

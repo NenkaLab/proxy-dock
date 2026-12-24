@@ -5,7 +5,7 @@ use gpui::{
     App, Entity, Focusable, IntoElement, MouseButton, ParentElement, RenderOnce, SharedString, Styled, Window, div,
     prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::{ClickHandler, Icon, IconButton, TextField, field, focus_ring, layered, motion};
 use crate::theme::{Theme, state};

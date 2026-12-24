@@ -2,7 +2,7 @@
 //! menu was opened. The core keeps them and tells their names (hello's "add_menu", then ev "snippets").
 
 use gpui::Context;
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::{CanvasPage, act};

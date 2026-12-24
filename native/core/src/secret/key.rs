@@ -2,7 +2,7 @@
 //!
 //! It is 32 random bytes the system keeps for the user: the login Keychain on macOS, the Secret Service (GNOME
 //! Keyring, KWallet) through `secret-tool` on Linux. Where there is no such store (no `secret-tool`, a session
-//! without a keyring) and with PROXYDOCK_HOME (tests, a portable copy) it is `secret.key` in the settings folder,
+//! without a keyring) and with ROUTEDOCK_HOME (tests, a portable copy) it is `secret.key` in the settings folder,
 //! readable by the user only: then the passwords are not in the settings file itself, so a copy of only that file
 //! does not give them away.
 //!
@@ -64,7 +64,7 @@ fn load(dir: &Path) -> Result<Vec<Key>, String> {
     }
     let file = dir.join(FILE);
     let from_file = std::fs::read_to_string(&file).ok().and_then(|t| decode(&t));
-    let portable = std::env::var_os("PROXYDOCK_HOME").is_some_and(|p| !p.is_empty());
+    let portable = std::env::var_os("ROUTEDOCK_HOME").is_some_and(|p| !p.is_empty());
     let mut keys = vec![];
     if !portable {
         match store::get(ACCOUNT) {
@@ -249,7 +249,7 @@ mod store {
     }
 
     pub fn set(account: &str, key: &str) -> Result<(), String> {
-        let label = format!("--label=ProxyDock {}", account.replace('-', " "));
+        let label = format!("--label=RouteDock {}", account.replace('-', " "));
         let (code, _, err) = run(&[&["store", &label][..], &place(account)].concat(), Some(key))?;
         if code == 0 { Ok(()) } else { Err(err.trim().to_string()) }
     }

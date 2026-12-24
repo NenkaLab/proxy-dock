@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use proxydock_core::{i18n::tr, log::fmt_size};
+use routedock_core::{i18n::tr, log::fmt_size};
 use serde_json::{Value, json};
 
 use super::stats::rate;

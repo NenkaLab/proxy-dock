@@ -1,9 +1,9 @@
 //! Where the panel opens: by the clicked tray icon, inside its display's work area (the taskbar at any edge), a
-//! gap from the edges (as proxydock-ui.rs `panel_place`). Physical pixels in, physical pixels out.
+//! gap from the edges (as routedock-ui.rs `panel_place`). Physical pixels in, physical pixels out.
 
-/// PROXYDOCK_PANEL="x y": the click on the icon, in physical pixels.
+/// ROUTEDOCK_PANEL="x y": the click on the icon, in physical pixels.
 pub fn anchor() -> Option<(i32, i32)> {
-    let v = std::env::var("PROXYDOCK_PANEL").ok()?;
+    let v = std::env::var("ROUTEDOCK_PANEL").ok()?;
     let mut it = v.split_whitespace();
     Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
 }

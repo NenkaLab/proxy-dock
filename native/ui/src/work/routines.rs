@@ -1,8 +1,8 @@
-//! The routines as the page shows and edits them, pure: the core's list (proxydock_core::routines), which are active,
+//! The routines as the page shows and edits them, pure: the core's list (routedock_core::routines), which are active,
 //! what conditions and actions can pick, and the one being edited. An edit is a draft: the core acts on a routine
 //! only once it is saved, so a half-made one never runs.
 
-use proxydock_core::{
+use routedock_core::{
     i18n::tr,
     routines::{Action, Cond, CondKind, Group, Routine, ensure_ids, problems, title},
 };
@@ -23,8 +23,8 @@ pub const ACTIONS: [&str; 10] = [
     "Load profile",
     "Turn switch on",
     "Turn switch off",
-    "Turn ProxyDock on",
-    "Turn ProxyDock off",
+    "Turn RouteDock on",
+    "Turn RouteDock off",
     "Start card",
     "Stop card",
     "Pick group member",

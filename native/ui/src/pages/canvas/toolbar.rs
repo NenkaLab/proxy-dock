@@ -5,7 +5,7 @@ use gpui::{
     Anchor, ClickEvent, Context, InteractiveElement, IntoElement, ParentElement, Role, Styled, Window, div, point,
     prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::{CanvasPage, act};
 use crate::{
@@ -186,7 +186,7 @@ mod tests {
 
     #[gpui::test]
     fn the_toolbar_fits_every_width(cx: &mut TestAppContext) {
-        proxydock_core::i18n::apply(&serde_json::json!({"language": "ko"}));
+        routedock_core::i18n::apply(&serde_json::json!({"language": "ko"}));
         cx.update(|cx| {
             cx.set_global(Theme::build(ThemeSettings::default(), WindowAppearance::Dark));
             super::super::bind_keys(cx);
@@ -209,7 +209,7 @@ mod tests {
 
     #[gpui::test]
     fn what_does_not_fit_is_in_the_menu(cx: &mut TestAppContext) {
-        proxydock_core::i18n::apply(&serde_json::json!({"language": "ko"}));
+        routedock_core::i18n::apply(&serde_json::json!({"language": "ko"}));
         cx.update(|cx| {
             cx.set_global(Theme::build(ThemeSettings::default(), WindowAppearance::Dark));
             super::super::bind_keys(cx);

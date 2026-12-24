@@ -4,7 +4,7 @@
 //!
 //! Windows only for now: FIDO2 through `webauthn.dll` (raw access to FIDO devices needs an administrator there),
 //! the YubiKey through HID feature reports. macOS and Linux show them as not available. Debug builds can use a
-//! software key instead (`PROXYDOCK_MOCK_KEYS=1`); release builds do not hold that code.
+//! software key instead (`ROUTEDOCK_MOCK_KEYS=1`); release builds do not hold that code.
 
 pub mod fido;
 pub mod passkey;
@@ -44,11 +44,11 @@ impl KeyError {
     }
 }
 
-/// Debug builds with PROXYDOCK_MOCK_KEYS=1: software keys stand in for real ones (to try the screens without a key)
+/// Debug builds with ROUTEDOCK_MOCK_KEYS=1: software keys stand in for real ones (to try the screens without a key)
 pub fn mock() -> bool {
     #[cfg(debug_assertions)]
     {
-        std::env::var("PROXYDOCK_MOCK_KEYS").is_ok_and(|v| v == "1")
+        std::env::var("ROUTEDOCK_MOCK_KEYS").is_ok_and(|v| v == "1")
     }
     #[cfg(not(debug_assertions))]
     {

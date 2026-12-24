@@ -98,7 +98,7 @@ unsafe impl Send for Bridge {}
 
 impl Bridge {
     fn start(card: &str, peer: OwnedFd) -> Result<Bridge, String> {
-        let queue = DispatchQueue::new("proxydock.vmnet", None);
+        let queue = DispatchQueue::new("routedock.vmnet", None);
         let card_c = CString::new(card).map_err(|e| e.to_string())?;
         let (tx, rx) = channel::<(u32, u64)>();
         let iface = unsafe {
@@ -117,7 +117,7 @@ impl Bridge {
         };
         let (status, max) = rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "vmnet did not answer".to_string())?;
         if iface.is_null() || status != VMNET_SUCCESS {
-            return Err(tr("vmnet could not bridge {card} (status {status}); ProxyDock must run the helper as root")
+            return Err(tr("vmnet could not bridge {card} (status {status}); RouteDock must run the helper as root")
                 .replace("{card}", card)
                 .replace("{status}", &status.to_string()));
         }
@@ -270,7 +270,7 @@ impl Guest {
             config.validateWithError().map_err(|e| e.localizedDescription().to_string())?;
             config
         };
-        let queue = DispatchQueue::new("proxydock.vz", None);
+        let queue = DispatchQueue::new("routedock.vz", None);
         let (tx, rx) = channel::<Result<SendPtr<Retained<VZVirtualMachine>>, String>>();
         let cfg = SendPtr(config);
         let q2 = queue.clone();

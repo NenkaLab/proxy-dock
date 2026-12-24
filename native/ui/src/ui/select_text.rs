@@ -13,7 +13,7 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, SharedString, Styled, StyledText, Subscription, Task,
     TextLayout, UnderlineStyle, Window, anchored, canvas, combine_highlights, deferred, div, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::menu::{ContextMenu, MenuEntry};
 use crate::{

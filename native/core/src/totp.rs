@@ -90,7 +90,7 @@ pub fn uri(secret: &[u8], account: &str) -> String {
             .collect()
     };
     format!(
-        "otpauth://totp/ProxyDock:{}?secret={}&issuer=ProxyDock&algorithm=SHA1&digits={DIGITS}&period={PERIOD}",
+        "otpauth://totp/RouteDock:{}?secret={}&issuer=RouteDock&algorithm=SHA1&digits={DIGITS}&period={PERIOD}",
         enc(account),
         base32(secret)
     )
@@ -131,6 +131,6 @@ mod tests {
         assert_eq!(verify(secret, "12345", t, 0), None);
         let spaced = format!("{} {}", &now[..3], &now[3..]);
         assert!(verify(secret, &spaced, t, 0).is_some());
-        assert!(uri(secret, "My PC").starts_with("otpauth://totp/ProxyDock:My%20PC?secret=GEZDGNBV"));
+        assert!(uri(secret, "My PC").starts_with("otpauth://totp/RouteDock:My%20PC?secret=GEZDGNBV"));
     }
 }

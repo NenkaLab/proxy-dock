@@ -5,7 +5,7 @@ use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyDownEvent,
     ParentElement, SharedString, Styled, Subscription, Window, div, prelude::*, px,
 };
-use proxydock_core::{i18n::tr, wizard::TYPED};
+use routedock_core::{i18n::tr, wizard::TYPED};
 use serde_json::{Value, json};
 
 use crate::{
@@ -387,7 +387,7 @@ impl WizardView {
                 "The PC's proxy setting points here while it runs. An app with a proxy setting of its own can be given this address.",
             ),
             Use::Lan => tr(
-                "On the phone, open the Wi-Fi network's settings, choose a manual proxy and enter these. If it cannot connect, allow ProxyDock in this PC's firewall.",
+                "On the phone, open the Wi-Fi network's settings, choose a manual proxy and enter these. If it cannot connect, allow RouteDock in this PC's firewall.",
             ),
         };
         let mut rows = vec![(tr("Server address"), a.host.clone()), (tr("Port"), a.port.to_string())];

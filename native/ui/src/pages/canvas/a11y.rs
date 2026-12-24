@@ -8,7 +8,7 @@ use gpui::{
     Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled,
     Window, accesskit::Action, div, point, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::CanvasPage;
 use crate::{
@@ -222,7 +222,7 @@ mod tests {
     /// The page with the made-up board in a test window, the canvas focused.
     fn open(cx: &mut TestAppContext) -> (Entity<CanvasPage>, &mut VisualTestContext) {
         // (the language is the whole process's, and other tests set it too: always to this one)
-        proxydock_core::i18n::apply(&serde_json::json!({"language": "ko"}));
+        routedock_core::i18n::apply(&serde_json::json!({"language": "ko"}));
         cx.update(|cx| {
             cx.set_global(Theme::build(ThemeSettings::default(), WindowAppearance::Dark));
             bind_keys(cx);

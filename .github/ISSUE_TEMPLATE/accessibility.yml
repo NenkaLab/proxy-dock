@@ -1,12 +1,12 @@
 name: Accessibility barrier
-description: Something in ProxyDock is hard or impossible to use with your setup
+description: Something in RouteDock is hard or impossible to use with your setup
 labels: ["accessibility"]
 body:
   - type: markdown
     attributes:
       value: |
         Thank you for telling us. You do not need to know the technical cause: describing what you tried and
-        what got in the way is enough. See [ACCESSIBILITY.md](https://github.com/NenkaLab/proxy-dock/blob/main/ACCESSIBILITY.md)
+        what got in the way is enough. See [ACCESSIBILITY.md](https://github.com/NenkaLab/route-dock/blob/main/ACCESSIBILITY.md)
         for what is known so far.
   - type: textarea
     id: barrier
@@ -24,7 +24,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: ProxyDock version and operating system
+      label: RouteDock version and operating system
       placeholder: "3.13.2 on Windows 11"
     validations:
       required: true

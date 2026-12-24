@@ -7,8 +7,8 @@
 //!   (several outbounds may share a named one). Nothing else in the settings changes.
 //! * `bypass.json` (settings folder): the VMs ("instances") with their network card, memory, address and the
 //!   user's consent; see [`Store`].
-//! * Hyper-V needs administrator rights: [`helper`] runs elevated (UAC once per run of ProxyDock), creates and
-//!   starts the VMs and relays 127.0.0.1 ports to them over Hyper-V sockets. [`hub`] is ProxyDock's side.
+//! * Hyper-V needs administrator rights: [`helper`] runs elevated (UAC once per run of RouteDock), creates and
+//!   starts the VMs and relays 127.0.0.1 ports to them over Hyper-V sockets. [`hub`] is RouteDock's side.
 //! * A card's sing-box reaches its VM as a `socks` outbound (UDP over TCP) on that port, with an account the VM
 //!   asks for, so no other program on the PC can use the way out.
 
@@ -37,7 +37,7 @@ pub const MAX_MBPS: u32 = 100_000;
 /// Hyper-V socket ports of pd-agent in the VM
 pub const CONTROL_PORT: u32 = 20548;
 pub const DATA_PORT: u32 = 20549;
-/// the guest of this ProxyDock's release (`tools/build_bypass_image.py`): Windows a Hyper-V disk in a zip, macOS
+/// the guest of this RouteDock's release (`tools/build_bypass_image.py`): Windows a Hyper-V disk in a zip, macOS
 /// (Apple silicon) kernel + initramfs + squashfs in a zip; Linux needs none
 pub const IMAGE_NAME: &str = "proxydock-bypass-x64.vhdx";
 pub const IMAGE_ZIP: &str =
@@ -219,16 +219,18 @@ pub fn store_path() -> PathBuf {
     crate::paths::app_dir().join("bypass.json")
 }
 
-/// where the image and the VMs' disks live: next to the settings, unless PROXYDOCK_BYPASS_DIR says otherwise
+/// where the image and the VMs' disks live: next to the settings, unless ROUTEDOCK_BYPASS_DIR says otherwise
 pub fn data_dir() -> PathBuf {
-    match std::env::var_os("PROXYDOCK_BYPASS_DIR") {
+    match std::env::var_os("ROUTEDOCK_BYPASS_DIR") {
         Some(p) if !p.is_empty() => PathBuf::from(p),
         _ => {
             let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(crate::paths::app_dir);
-            if std::env::var_os("PROXYDOCK_HOME").is_some_and(|p| !p.is_empty()) {
+            if std::env::var_os("ROUTEDOCK_HOME").is_some_and(|p| !p.is_empty()) {
                 crate::paths::app_dir().join("bypass")
             } else {
-                base.join(crate::paths::APP_ID).join("bypass")
+                // (made under the app's previous name: the VMs' disks stay where the VMs look for them)
+                let old = base.join(crate::paths::PREVIOUS_APP_ID).join("bypass");
+                if old.is_dir() { old } else { base.join(crate::paths::APP_ID).join("bypass") }
             }
         }
     }

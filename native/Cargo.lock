@@ -2626,76 +2626,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "proxydock"
-version = "4.1.0"
-dependencies = [
- "ab_glyph",
- "base64 0.22.1",
- "embed-resource",
- "global-hotkey",
- "ksni",
- "proxydock-core",
- "rcgen",
- "rustls",
- "serde_json",
- "tao",
- "tiny-skia",
- "tray-icon",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "proxydock-core"
-version = "4.1.0"
-dependencies = [
- "argon2",
- "base64 0.22.1",
- "bip39",
- "block2",
- "bytes",
- "dispatch2",
- "flate2",
- "h3",
- "h3-quinn",
- "http",
- "http-body-util",
- "hyper",
- "hyper-util",
- "instant-acme",
- "libc",
- "lzma-rust2",
- "objc2",
- "objc2-foundation",
- "objc2-local-authentication",
- "objc2-virtualization",
- "p521",
- "quinn",
- "quinn-proto",
- "rcgen",
- "regex-lite",
- "ring",
- "rustls",
- "security-framework",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "socket2",
- "tar",
- "time",
- "tokio",
- "tokio-rustls",
- "ureq",
- "webpki-roots",
- "windows 0.62.2",
- "windows-sys 0.61.2",
- "x25519-dalek",
- "x509-parser",
- "yaml-rust2",
- "zeroize",
- "zip",
-]
-
-[[package]]
 name = "quinn"
 version = "0.11.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2866,6 +2796,76 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "routedock"
+version = "4.1.0-rn"
+dependencies = [
+ "ab_glyph",
+ "base64 0.22.1",
+ "embed-resource",
+ "global-hotkey",
+ "ksni",
+ "rcgen",
+ "routedock-core",
+ "rustls",
+ "serde_json",
+ "tao",
+ "tiny-skia",
+ "tray-icon",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "routedock-core"
+version = "4.1.0-rn"
+dependencies = [
+ "argon2",
+ "base64 0.22.1",
+ "bip39",
+ "block2",
+ "bytes",
+ "dispatch2",
+ "flate2",
+ "h3",
+ "h3-quinn",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "instant-acme",
+ "libc",
+ "lzma-rust2",
+ "objc2",
+ "objc2-foundation",
+ "objc2-local-authentication",
+ "objc2-virtualization",
+ "p521",
+ "quinn",
+ "quinn-proto",
+ "rcgen",
+ "regex-lite",
+ "ring",
+ "rustls",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "socket2",
+ "tar",
+ "time",
+ "tokio",
+ "tokio-rustls",
+ "ureq",
+ "webpki-roots",
+ "windows 0.62.2",
+ "windows-sys 0.61.2",
+ "x25519-dalek",
+ "x509-parser",
+ "yaml-rust2",
+ "zeroize",
+ "zip",
 ]
 
 [[package]]

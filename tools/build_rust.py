@@ -3,16 +3,16 @@
     python tools/build_rust.py [--version X.Y.Z] [--no-installer] [--clean-over GB]
     python tools/build_rust.py --current           # print the version (native/Cargo.toml)
 
-Steps: cargo build --release (the version is built in through PROXYDOCK_VERSION), then the program with the
-tray + core (proxydock), the window (proxydock-ui), the command line (proxydock-ctl), the updater
-(proxydock-update, Windows), bin/<os>-<arch> (sing-box, Hysteria; from bin/ - fetch them
+Steps: cargo build --release (the version is built in through ROUTEDOCK_VERSION), then the program with the
+tray + core (routedock), the window (routedock-ui), the command line (routedock-ctl), the updater
+(routedock-update, Windows), bin/<os>-<arch> (sing-box, Hysteria; from bin/ - fetch them
 with tools/fetch_singbox.py first) and licenses/, then into dist/release-rust, each with a .sha256:
 
-  Windows  dist/rust/ProxyDock          -> ProxyDock-<version>-windows-x64.zip and -setup.exe (Inno Setup 6, the
-           same tools/ProxyDock.iss as the Python app: same AppId, so it installs over a Python install)
-  Linux    dist/rust/ProxyDock          -> ProxyDock-<version>-linux-<arch>.tar.gz and .AppImage (appimagetool,
+  Windows  dist/rust/RouteDock          -> RouteDock-<version>-windows-x64.zip and -setup.exe (Inno Setup 6, the
+           same tools/RouteDock.iss as the Python app: same AppId, so it installs over a Python install)
+  Linux    dist/rust/RouteDock          -> RouteDock-<version>-linux-<arch>.tar.gz and .AppImage (appimagetool,
            downloaded if missing)
-  macOS    dist/rust/ProxyDock.app      -> ProxyDock-<version>-macos-<arch>.zip and .dmg (hdiutil)
+  macOS    dist/rust/RouteDock.app      -> RouteDock-<version>-macos-<arch>.zip and .dmg (hdiutil)
 
 The same names as the Python app's packages. Without --version the version in native/Cargo.toml
 ([workspace.package]) is used.
@@ -47,26 +47,26 @@ LICENSES = ["README.txt", "rust-crates.txt", "sing-box-GPL-3.0.txt", "Hysteria-M
 APPIMAGETOOL_URL = "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-{arch}.AppImage"
 DESKTOP = """[Desktop Entry]
 Type=Application
-Name=ProxyDock
+Name=RouteDock
 Comment=Local proxy manager
-Exec=proxydock
-Icon=proxydock
+Exec=routedock
+Icon=routedock
 Categories=Network;
 Terminal=false
 """
 APPRUN = """#!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
-exec "$HERE/usr/lib/proxydock/proxydock" "$@"
+exec "$HERE/usr/lib/routedock/routedock" "$@"
 """
 INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>ProxyDock</string>
-    <key>CFBundleDisplayName</key><string>ProxyDock</string>
-    <key>CFBundleIdentifier</key><string>com.proxydock.app</string>
-    <key>CFBundleExecutable</key><string>proxydock</string>
-    <key>CFBundleIconFile</key><string>ProxyDock</string>
+    <key>CFBundleName</key><string>RouteDock</string>
+    <key>CFBundleDisplayName</key><string>RouteDock</string>
+    <key>CFBundleIdentifier</key><string>com.routedock.app</string>
+    <key>CFBundleExecutable</key><string>routedock</string>
+    <key>CFBundleIconFile</key><string>RouteDock</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>{version}</string>
     <key>CFBundleVersion</key><string>{version}</string>
@@ -79,7 +79,7 @@ INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 # the Direct line on macOS runs a small Linux VM with Virtualization.framework, which needs this entitlement on the
-# program that starts it (proxydock, whose helper mode runs as root); an ad-hoc signature carries it
+# program that starts it (routedock, whose helper mode runs as root); an ad-hoc signature carries it
 ENTITLEMENTS = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -111,7 +111,7 @@ def engines_dir():
 
 
 def release_name(version):
-    return f"ProxyDock-{version}-{SYSTEM}-{arch()}"
+    return f"RouteDock-{version}-{SYSTEM}-{arch()}"
 
 
 def run(cmd, **kw):
@@ -123,16 +123,16 @@ def run(cmd, **kw):
 
 def cargo(version):
     say("1/4", f"cargo build --release (version {version})")
-    env = dict(os.environ, PROXYDOCK_VERSION=version)
-    bins = [a for b in ("proxydock", "proxydock-ctl", "proxydock-update") for a in ("--bin", b)]
-    run(["cargo", "build", "--release", "-p", "proxydock"] + bins, cwd=NATIVE, env=env)
+    env = dict(os.environ, ROUTEDOCK_VERSION=version)
+    bins = [a for b in ("routedock", "routedock-ctl", "routedock-update") for a in ("--bin", b)]
+    run(["cargo", "build", "--release", "-p", "routedock"] + bins, cwd=NATIVE, env=env)
     # (the window is a workspace of its own, with its own release profile)
-    run(["cargo", "build", "--release", "--bin", "proxydock-ui"], cwd=os.path.join(NATIVE, "ui"), env=env)
+    run(["cargo", "build", "--release", "--bin", "routedock-ui"], cwd=os.path.join(NATIVE, "ui"), env=env)
 
 
 def icon_pngs(folder, sizes):
     """the app icon as <size>.png files (drawn by the app's own code)"""
-    run(["cargo", "run", "-q", "--release", "-p", "proxydock", "--example", "make_png", "--", folder]
+    run(["cargo", "run", "-q", "--release", "-p", "routedock", "--example", "make_png", "--", folder]
         + [str(s) for s in sizes], cwd=NATIVE)
 
 
@@ -155,15 +155,15 @@ def fill(app_dir, licenses_dir):
             raise SystemExit(f"{exe}{EXE} not in bin/{engines_dir()} - run: python tools/fetch_singbox.py")
     os.makedirs(os.path.join(app_dir, "bin", engines_dir()))
     os.makedirs(licenses_dir, exist_ok=True)
-    # (Windows file names ignore case: ProxyDock.exe is the program the app starts its window next to)
-    shutil.copy2(os.path.join(target, "proxydock" + EXE),
-                 os.path.join(app_dir, "ProxyDock.exe" if SYSTEM == "windows" else "proxydock"))
-    window = os.path.join(NATIVE, "ui", "target", "release", "proxydock-ui" + EXE)
-    shutil.copy2(window, os.path.join(app_dir, "proxydock-ui" + EXE))
-    shutil.copy2(os.path.join(target, "proxydock-ctl" + EXE), os.path.join(app_dir, "proxydock-ctl" + EXE))
+    # (Windows file names ignore case: RouteDock.exe is the program the app starts its window next to)
+    shutil.copy2(os.path.join(target, "routedock" + EXE),
+                 os.path.join(app_dir, "RouteDock.exe" if SYSTEM == "windows" else "routedock"))
+    window = os.path.join(NATIVE, "ui", "target", "release", "routedock-ui" + EXE)
+    shutil.copy2(window, os.path.join(app_dir, "routedock-ui" + EXE))
+    shutil.copy2(os.path.join(target, "routedock-ctl" + EXE), os.path.join(app_dir, "routedock-ctl" + EXE))
     if SYSTEM == "windows":
         # (the in-place update: puts the changed files in place and restarts the app with the cards running)
-        shutil.copy2(os.path.join(target, "proxydock-update.exe"), os.path.join(app_dir, "proxydock-update.exe"))
+        shutil.copy2(os.path.join(target, "routedock-update.exe"), os.path.join(app_dir, "routedock-update.exe"))
     for exe in ("sing-box", "hysteria"):
         shutil.copy2(os.path.join(engines, exe + EXE), os.path.join(app_dir, "bin", engines_dir(), exe + EXE))
     for name in LICENSES:
@@ -174,17 +174,17 @@ def fill(app_dir, licenses_dir):
 
 
 def folder(version):
-    """the program folder (Windows, Linux) or ProxyDock.app (macOS); returns its path"""
+    """the program folder (Windows, Linux) or RouteDock.app (macOS); returns its path"""
     if SYSTEM == "macos":
-        app = os.path.join(DIST, "ProxyDock.app")
+        app = os.path.join(DIST, "RouteDock.app")
         say("2/4", f"app bundle -> {os.path.relpath(app, ROOT)}")
         clear(app)
         contents = os.path.join(app, "Contents")
         # the programs and the engines in Contents/MacOS (the app looks for bin/ next to itself)
         fill(os.path.join(contents, "MacOS"), os.path.join(contents, "Resources", "licenses"))
         with open(os.path.join(contents, "Info.plist"), "w", encoding="utf-8") as f:
-            f.write(INFO_PLIST.format(version=version))
-        iconset = os.path.join(ROOT, "build", "rust", "ProxyDock.iconset")
+            f.write(INFO_PLIST.format(version=version.split("-")[0]))     # (macOS: numbers only)
+        iconset = os.path.join(ROOT, "build", "rust", "RouteDock.iconset")
         shutil.rmtree(iconset, ignore_errors=True)
         icon_pngs(iconset, [16, 32, 64, 128, 256, 512, 1024])
         # (iconutil's names: icon_<n>x<n>.png and icon_<n>x<n>@2x.png)
@@ -193,15 +193,15 @@ def folder(version):
             shutil.copy2(os.path.join(iconset, f"{n * 2}.png"), os.path.join(iconset, f"icon_{n}x{n}@2x.png"))
         for n in (16, 32, 64, 128, 256, 512, 1024):
             os.remove(os.path.join(iconset, f"{n}.png"))
-        run(["iconutil", "-c", "icns", iconset, "-o", os.path.join(contents, "Resources", "ProxyDock.icns")])
-        # ad-hoc signature: the bundle (and its main program, proxydock) with the Virtualization entitlement
+        run(["iconutil", "-c", "icns", iconset, "-o", os.path.join(contents, "Resources", "RouteDock.icns")])
+        # ad-hoc signature: the bundle (and its main program, routedock) with the Virtualization entitlement
         ent = os.path.join(ROOT, "build", "rust", "entitlements.plist")
         with open(ent, "w", encoding="utf-8") as f:
             f.write(ENTITLEMENTS)
-        run(["codesign", "--force", "--sign", "-", "--entitlements", ent, os.path.join(contents, "MacOS", "proxydock")])
+        run(["codesign", "--force", "--sign", "-", "--entitlements", ent, os.path.join(contents, "MacOS", "routedock")])
         run(["codesign", "--force", "--sign", "-", "--entitlements", ent, app])
         return app
-    app = os.path.join(DIST, "ProxyDock")
+    app = os.path.join(DIST, "RouteDock")
     say("2/4", f"program folder -> {os.path.relpath(app, ROOT)}")
     clear(app)
     fill(app, os.path.join(app, "licenses"))
@@ -265,20 +265,20 @@ def windows_installer(version, app):
         raise SystemExit("Inno Setup 6 is not installed (winget install JRSoftware.InnoSetup)")
     name = release_name(version) + "-setup"
     run([iscc, "/Q", f"/DAppVersion={version}", f"/DSourceDir={app}", f"/DOutputDir={RELEASE}",
-         f"/DOutputName={name}", os.path.join("tools", "ProxyDock.iss")], cwd=ROOT)
+         f"/DOutputName={name}", os.path.join("tools", "RouteDock.iss")], cwd=ROOT)
     return checksum(os.path.join(RELEASE, name + ".exe"))
 
 
 def dmg(version, app):
-    """macOS disk image: ProxyDock.app and a link to /Applications to drag it onto"""
+    """macOS disk image: RouteDock.app and a link to /Applications to drag it onto"""
     say("4/4", "disk image (hdiutil)")
     staging = os.path.join(ROOT, "build", "rust", "dmg")
     shutil.rmtree(staging, ignore_errors=True)
     os.makedirs(staging)
-    shutil.copytree(app, os.path.join(staging, "ProxyDock.app"), symlinks=True)
+    shutil.copytree(app, os.path.join(staging, "RouteDock.app"), symlinks=True)
     os.symlink("/Applications", os.path.join(staging, "Applications"))
     path = os.path.join(RELEASE, release_name(version) + ".dmg")
-    run(["hdiutil", "create", "-volname", "ProxyDock", "-srcfolder", staging, "-fs", "HFS+",
+    run(["hdiutil", "create", "-volname", "RouteDock", "-srcfolder", staging, "-fs", "HFS+",
          "-format", "UDZO", "-imagekey", "zlib-level=9", "-ov", path])
     return checksum(path)
 
@@ -302,18 +302,18 @@ def appimagetool():
 def appimage(version, app):
     """Linux AppImage: one file that runs on most distributions"""
     say("4/4", "AppImage (appimagetool)")
-    appdir = os.path.join(ROOT, "build", "rust", "ProxyDock.AppDir")
+    appdir = os.path.join(ROOT, "build", "rust", "RouteDock.AppDir")
     shutil.rmtree(appdir, ignore_errors=True)
-    shutil.copytree(app, os.path.join(appdir, "usr", "lib", "proxydock"), symlinks=True)
+    shutil.copytree(app, os.path.join(appdir, "usr", "lib", "routedock"), symlinks=True)
     with open(os.path.join(appdir, "AppRun"), "w", encoding="utf-8", newline="\n") as f:
         f.write(APPRUN)
     os.chmod(os.path.join(appdir, "AppRun"), 0o755)
-    with open(os.path.join(appdir, "proxydock.desktop"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(appdir, "routedock.desktop"), "w", encoding="utf-8", newline="\n") as f:
         f.write(DESKTOP)
     icons = os.path.join(ROOT, "build", "rust", "icons")
     icon_pngs(icons, [256])
-    shutil.copy2(os.path.join(icons, "256.png"), os.path.join(appdir, "proxydock.png"))
-    os.symlink("proxydock.png", os.path.join(appdir, ".DirIcon"))
+    shutil.copy2(os.path.join(icons, "256.png"), os.path.join(appdir, "routedock.png"))
+    os.symlink("routedock.png", os.path.join(appdir, ".DirIcon"))
     path = os.path.join(RELEASE, release_name(version) + ".AppImage")
     env = dict(os.environ, APPIMAGE_EXTRACT_AND_RUN="1",      # no FUSE needed (containers, CI)
                ARCH={"x64": "x86_64", "arm64": "aarch64"}.get(arch(), arch()))
@@ -333,7 +333,7 @@ def main():
         print(cargo_version())
         return
     version = args.version or cargo_version()
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+    if not re.fullmatch(r"\d+\.\d+\.\d+(-[0-9a-z]+)?", version):
         raise SystemExit(f"not a version: {version}")
     cargo(version)
     app = folder(version)

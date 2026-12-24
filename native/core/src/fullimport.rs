@@ -2,7 +2,7 @@
 //! groups), its rules (one Router, rules with the same target next to each other kept together) and a Mixed card
 //! on its port that goes to the Router.
 //!
-//! What has no block (logical AND/OR rules, rule types ProxyDock has no condition for, nested groups' own
+//! What has no block (logical AND/OR rules, rule types RouteDock has no condition for, nested groups' own
 //! settings) is skipped and counted.
 
 use crate::clash::{self, Y};
@@ -198,7 +198,7 @@ fn clash_cfg(text: &str, doc: &Y, name: &str) -> Result<Build, String> {
         b.server(&n, fields);
     }
     if skipped > 0 {
-        b.out.skipped.push(tr("{n} servers of a kind ProxyDock cannot use").replace("{n}", &skipped.to_string()));
+        b.out.skipped.push(tr("{n} servers of a kind RouteDock cannot use").replace("{n}", &skipped.to_string()));
     }
     let mut groups = vec![];
     if let Some(Y::Seq(gs)) = doc.get("proxy-groups") {
@@ -421,7 +421,7 @@ fn singbox(v: &Value, name: &str) -> Build {
             if skipped > 0 {
                 b.out
                     .skipped
-                    .push(tr("{n} servers of a kind ProxyDock cannot use").replace("{n}", &skipped.to_string()));
+                    .push(tr("{n} servers of a kind RouteDock cannot use").replace("{n}", &skipped.to_string()));
             }
         }
         Err(e) => b.out.skipped.push(e),

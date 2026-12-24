@@ -1,7 +1,7 @@
-//! Update check against the GitHub releases of ProxyDock, and the in-app update: pick the file for this computer,
+//! Update check against the GitHub releases of RouteDock, and the in-app update: pick the file for this computer,
 //! download it, check it against the release's SHA256SUMS.txt, run the installer (Python `update.py`).
 //!
-//! Only a generic User-Agent ("ProxyDock/<version>") is sent: no settings, IDs or other data.
+//! Only a generic User-Agent ("RouteDock/<version>") is sent: no settings, IDs or other data.
 
 use crate::i18n::tr;
 use serde_json::Value;
@@ -11,8 +11,8 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub const API_URL: &str = "https://api.github.com/repos/NenkaLab/proxy-dock/releases/latest";
-pub const RELEASES_URL: &str = "https://github.com/NenkaLab/proxy-dock/releases";
+pub const API_URL: &str = "https://api.github.com/repos/NenkaLab/route-dock/releases/latest";
+pub const RELEASES_URL: &str = "https://github.com/NenkaLab/route-dock/releases";
 /// the automatic check at startup: at most once a day
 pub const CHECK_INTERVAL: i64 = 24 * 3600;
 pub const SUMS_NAME: &str = "SHA256SUMS.txt";
@@ -22,11 +22,11 @@ const MAX_SUMS: u64 = 64 * 1024;
 
 /// this program's version (the app crate sets it at build time)
 pub fn current_version() -> &'static str {
-    option_env!("PROXYDOCK_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
+    option_env!("ROUTEDOCK_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
 }
 
 fn user_agent() -> String {
-    format!("ProxyDock/{}", current_version())
+    format!("RouteDock/{}", current_version())
 }
 
 fn agent(timeout: Option<Duration>) -> ureq::Agent {
@@ -73,7 +73,9 @@ pub fn parse_version(tag: &str) -> Option<(u64, u64, u64)> {
     Some((parts[0].parse().ok()?, parts[1].parse().ok()?, parts[2].parse().ok()?))
 }
 
+/// (`current` may be a prerelease, "4.1.0-rn": what comes after its number is newer)
 pub fn is_newer(tag: &str, current: &str) -> bool {
+    let current = current.split('-').next().unwrap_or("");
     matches!((parse_version(tag), parse_version(current)), (Some(n), Some(c)) if n > c)
 }
 
@@ -118,7 +120,7 @@ pub fn parse_release(data: &Value) -> Result<Option<Release>, String> {
 pub fn check() -> Result<Option<Release>, String> {
     // (debug builds: tests point it at a local server)
     let url = if cfg!(debug_assertions) {
-        std::env::var("PROXYDOCK_UPDATE_URL").unwrap_or_else(|_| API_URL.into())
+        std::env::var("ROUTEDOCK_UPDATE_URL").unwrap_or_else(|_| API_URL.into())
     } else {
         API_URL.into()
     };
@@ -129,7 +131,7 @@ pub fn check() -> Result<Option<Release>, String> {
 
 /// the release with this tag ("v3.1.0"), whatever its age (the VPN bypass image belongs to the app's own version)
 pub fn release_for_tag(tag: &str) -> Result<Release, String> {
-    let url = format!("https://api.github.com/repos/NenkaLab/proxy-dock/releases/tags/{tag}");
+    let url = format!("https://api.github.com/repos/NenkaLab/route-dock/releases/tags/{tag}");
     let data = http_get(&url, MAX_JSON, "application/vnd.github+json")?;
     let v: Value = serde_json::from_slice(&data).map_err(|_| tr("GitHub returned an unexpected answer"))?;
     parse_release(&v)?.ok_or_else(|| tr("GitHub returned an unexpected answer"))
@@ -192,19 +194,19 @@ pub fn pick_asset(rel: &Release, os: &str, arch: &str, kind: &str) -> Option<Str
         "appimage" => ".AppImage",
         _ => return None,
     };
-    let want = format!("ProxyDock-{}-{os}-{arch}{suffix}", rel.version);
+    let want = format!("RouteDock-{}-{os}-{arch}{suffix}", rel.version);
     if rel.assets.contains_key(&want) {
         return Some(want);
     }
     let tail = format!("-{os}-{arch}{suffix}");
-    rel.assets.keys().find(|n| n.starts_with("ProxyDock-") && n.ends_with(&tail)).cloned()
+    rel.assets.keys().find(|n| n.starts_with("RouteDock-") && n.ends_with(&tail)).cloned()
 }
 
 /// The release file an update downloads: for a Windows install the program archive (its changed files are put in
-/// place by `proxydock-update.exe`, the cards running on: `crate::selfupdate`), else (or without one) `pick_asset`.
+/// place by `routedock-update.exe`, the cards running on: `crate::selfupdate`), else (or without one) `pick_asset`.
 pub fn pick_update_asset(rel: &Release, os: &str, arch: &str, kind: &str) -> Option<String> {
     if kind == "installer" {
-        let want = format!("ProxyDock-{}-{os}-{arch}.zip", rel.version);
+        let want = format!("RouteDock-{}-{os}-{arch}.zip", rel.version);
         if rel.assets.contains_key(&want) {
             return Some(want);
         }
@@ -338,7 +340,7 @@ pub fn under_program_files(path: &Path) -> bool {
 }
 
 /// The installer's command line (Python `installer_command`): silent with progress, into the current folder for the
-/// same users, closing the running app, and starting ProxyDock again when done (/RELAUNCH=1: it then opens its
+/// same users, closing the running app, and starting RouteDock again when done (/RELAUNCH=1: it then opens its
 /// window, as it is started without --hidden)
 pub fn installer_command(setup: &Path, app_dir: &Path, language: &str) -> Vec<String> {
     vec![
@@ -362,20 +364,20 @@ mod tests {
     fn install_kinds() {
         use std::path::Path;
         assert_eq!(
-            super::kind_for("macos", Path::new("/Applications/ProxyDock.app/Contents/MacOS/proxydock"), false),
+            super::kind_for("macos", Path::new("/Applications/RouteDock.app/Contents/MacOS/routedock"), false),
             Some("dmg")
         );
-        assert_eq!(super::kind_for("macos", Path::new("/Users/u/ProxyDock/proxydock"), false), None);
+        assert_eq!(super::kind_for("macos", Path::new("/Users/u/RouteDock/routedock"), false), None);
         assert_eq!(
-            super::kind_for("linux", Path::new("/tmp/.mount_x/usr/lib/proxydock/proxydock"), true),
+            super::kind_for("linux", Path::new("/tmp/.mount_x/usr/lib/routedock/routedock"), true),
             Some("appimage")
         );
-        assert_eq!(super::kind_for("linux", Path::new("/opt/proxydock/proxydock"), false), None);
-        assert_eq!(super::kind_for("windows", Path::new(r"C:\nowhere\ProxyDock.exe"), false), None);
+        assert_eq!(super::kind_for("linux", Path::new("/opt/routedock/routedock"), false), None);
+        assert_eq!(super::kind_for("windows", Path::new(r"C:\nowhere\RouteDock.exe"), false), None);
         // the AppImage swap: the new file in place, executable
-        let dir = std::env::temp_dir().join(format!("proxydock-appimage-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("routedock-appimage-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let (old, new) = (dir.join("ProxyDock.AppImage"), dir.join("new.AppImage"));
+        let (old, new) = (dir.join("RouteDock.AppImage"), dir.join("new.AppImage"));
         std::fs::write(&old, "old").unwrap();
         std::fs::write(&new, "new").unwrap();
         super::replace_appimage(&new, &old).unwrap();
@@ -391,10 +393,11 @@ mod tests {
         assert_eq!(parse_version("v2.10.3"), Some((2, 10, 3)));
         assert_eq!(parse_version("2.2.1-rc1"), None);
         assert!(is_newer("v3.0.0", "2.6.0") && !is_newer("v2.6.0", "2.6.0") && !is_newer("x", "1.0.0"));
+        assert!(is_newer("v4.1.1", "4.1.0-rn") && !is_newer("v4.1.0", "4.1.0-rn") && !is_newer("v4.2.0-rn", "4.1.0"));
         let rel = parse_release(&json!({
-            "tag_name": "v3.1.0", "name": "ProxyDock 3.1.0", "body": " notes ", "html_url": "https://github.com/x",
+            "tag_name": "v3.1.0", "name": "RouteDock 3.1.0", "body": " notes ", "html_url": "https://github.com/x",
             "assets": [
-                {"name": "ProxyDock-3.1.0-windows-x64-setup.exe", "browser_download_url": "https://dl/a", "size": 10},
+                {"name": "RouteDock-3.1.0-windows-x64-setup.exe", "browser_download_url": "https://dl/a", "size": 10},
                 {"name": "SHA256SUMS.txt", "browser_download_url": "https://dl/s", "size": 1},
                 {"name": "evil.exe", "browser_download_url": "http://dl/e"},
             ],
@@ -404,17 +407,17 @@ mod tests {
         assert_eq!((rel.version.as_str(), rel.notes.as_str(), rel.assets.len()), ("3.1.0", "notes", 2));
         assert_eq!(
             pick_asset(&rel, "windows", "x64", "installer").as_deref(),
-            Some("ProxyDock-3.1.0-windows-x64-setup.exe")
+            Some("RouteDock-3.1.0-windows-x64-setup.exe")
         );
         assert_eq!(pick_asset(&rel, "windows", "arm64", "installer"), None);
         // (no archive in this release: the installer)
         assert_eq!(
             pick_update_asset(&rel, "windows", "x64", "installer").as_deref(),
-            Some("ProxyDock-3.1.0-windows-x64-setup.exe")
+            Some("RouteDock-3.1.0-windows-x64-setup.exe")
         );
         assert_eq!(parse_release(&json!({"tag_name": "v3.1.0", "prerelease": true})).unwrap(), None);
         let h = "a".repeat(64);
-        let sums = parse_sums(&format!("{h}  ProxyDock-3.1.0-windows-x64-setup.exe\n{h} *other.zip\nbad line\n"));
+        let sums = parse_sums(&format!("{h}  RouteDock-3.1.0-windows-x64-setup.exe\n{h} *other.zip\nbad line\n"));
         assert_eq!(sums.len(), 2);
         let glob: serde_json::Map<String, Value> =
             json!({"check_updates": true, "update_checked": 1000}).as_object().unwrap().clone();
@@ -422,7 +425,7 @@ mod tests {
         let off: serde_json::Map<String, Value> = json!({"check_updates": false}).as_object().unwrap().clone();
         assert!(!due(&off, 1 << 40));
         let cmd =
-            installer_command(Path::new(r"C:\t\setup.exe"), Path::new(r"C:\Users\u\AppData\Local\ProxyDock"), "ko");
+            installer_command(Path::new(r"C:\t\setup.exe"), Path::new(r"C:\Users\u\AppData\Local\RouteDock"), "ko");
         assert_eq!(cmd.last().map(String::as_str), Some("/RELAUNCH=1"));
         assert!(cmd.contains(&"/LANG=ko".to_string()));
     }
@@ -447,7 +450,7 @@ mod tests {
     fn download_checks_the_hash() {
         let file = vec![7u8; 300_000];
         let hash = crate::util::hex(&Sha256::digest(&file));
-        let name = "ProxyDock-9.0.0-windows-x64-setup.exe";
+        let name = "RouteDock-9.0.0-windows-x64-setup.exe";
         let release = |port: u16| Release {
             version: "9.0.0".into(),
             tag: "v9.0.0".into(),

@@ -1,33 +1,33 @@
-# Contributing to ProxyDock
+# Contributing to RouteDock
 
-ProxyDock was made for my own use and is shared as is, but fixes and improvements are welcome: a bug, a platform
+RouteDock was made for my own use and is shared as is, but fixes and improvements are welcome: a bug, a platform
 not tried yet (macOS, Linux), a translation, the docs. By taking part you agree to the
 [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Before you start
 
 - **Found a security problem?** Do not open an issue: see [SECURITY.md](SECURITY.md).
-- **A bug or an idea?** Look through the [open issues](https://github.com/NenkaLab/proxy-dock/issues) first, then
+- **A bug or an idea?** Look through the [open issues](https://github.com/NenkaLab/route-dock/issues) first, then
   open one with a template. For a larger change, open an issue before the pull request so we can agree on the
   shape first.
-- **A question about using it?** The [wiki](https://github.com/NenkaLab/proxy-dock/wiki) and the app's
+- **A question about using it?** The [wiki](https://github.com/NenkaLab/route-dock/wiki) and the app's
   **How to use** page cover most things.
 
 ## Getting set up
 
-ProxyDock is written in Rust (`native/`); the window (`native/ui`) uses [GPUI](https://github.com/zed-industries/gpui). You need Rust (rustup
+RouteDock is written in Rust (`native/`); the window (`native/ui`) uses [GPUI](https://github.com/zed-industries/gpui). You need Rust (rustup
 installs the version in `native/rust-toolchain.toml` on the first build) and Python 3 (for the engine download
 script only).
 
 ```powershell
 python tools\fetch_singbox.py     # sing-box and Hysteria for this PC, into bin\ (SHA-256 checked)
 cd native
-cargo build -p proxydock
+cargo build -p routedock
 cargo build --manifest-path ui\Cargo.toml     # the window
-.\target\debug\proxydock.exe
+.\target\debug\routedock.exe
 ```
 
-Set `PROXYDOCK_HOME=<folder>` to keep the settings in another folder while you try things, so your own settings
+Set `ROUTEDOCK_HOME=<folder>` to keep the settings in another folder while you try things, so your own settings
 are not touched. More on running, building and installers: [docs/Build.md](docs/Build.md).
 
 ## Checking your change
@@ -40,7 +40,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-The tests do not touch your real settings or registry (a temporary folder and `HKCU\Software\ProxyDockTest`).
+The tests do not touch your real settings or registry (a temporary folder and `HKCU\Software\RouteDockTest`).
 Some engine tests start a real sing-box, so run `tools/fetch_singbox.py` first.
 
 Then **try the change in the app**, on a real machine where it matters (TUN, firewall, system proxy, Direct line,
@@ -67,5 +67,5 @@ speakers are very welcome; a pull request that changes only these files does not
 
 ## License
 
-ProxyDock is licensed under [GPL-3.0](LICENSE). By sending a contribution you agree that it is released under the
+RouteDock is licensed under [GPL-3.0](LICENSE). By sending a contribution you agree that it is released under the
 same license.

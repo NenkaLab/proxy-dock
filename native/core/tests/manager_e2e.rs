@@ -1,9 +1,9 @@
 //! The card manager on the real sing-box (skipped without bin/<platform>/sing-box). All tests of this file share
 //! one run folder: the run folder and the ban list are process-wide.
 
-use proxydock_core::log::{Entry, Level};
-use proxydock_core::manager::{Events, Folders, Manager, State};
-use proxydock_core::{config, graph, singbox};
+use routedock_core::log::{Entry, Level};
+use routedock_core::manager::{Events, Folders, Manager, State};
+use routedock_core::{config, graph, singbox};
 use serde_json::{Value, json};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -25,7 +25,7 @@ fn glob(extra: Value) -> serde_json::Map<String, Value> {
 
 /// a port free for TCP and UDP both (cards listen on both; Windows keeps some ranges for UDP alone)
 fn free_port() -> u16 {
-    proxydock_core::util::free_port_tcp_udp([127, 0, 0, 1].into()).unwrap()
+    routedock_core::util::free_port_tcp_udp([127, 0, 0, 1].into()).unwrap()
 }
 
 fn card(id: &str, port: u16) -> Value {
@@ -74,9 +74,9 @@ fn helper_exe() -> PathBuf {
 
 fn manager_with(
     force_hysteria: bool,
-    force_helper: Option<proxydock_core::singbox::helper::Launch>,
+    force_helper: Option<routedock_core::singbox::helper::Launch>,
 ) -> (Manager, Seen) {
-    let dir = std::env::temp_dir().join(format!("proxydock-mgr-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("routedock-mgr-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (states, logs) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])));
     let (s, l) = (states.clone(), logs.clone());
@@ -146,7 +146,7 @@ fn start_apply_restart_stop() {
     m.stop("m1").recv().unwrap();
     assert_eq!(m.state("m1"), State::Stopped);
     assert!(!listening(port2));
-    assert!(seen.logged(|e| e.proxy_id == "m1" && e.message == proxydock_core::i18n::tr("Stopped")));
+    assert!(seen.logged(|e| e.proxy_id == "m1" && e.message == routedock_core::i18n::tr("Stopped")));
     // applying to a stopped card does nothing
     m.apply(&p, &g).recv().unwrap();
     assert_eq!(m.state("m1"), State::Stopped);
@@ -197,7 +197,7 @@ fn pinned_card_on_old_sing_box_cannot_run() {
     assert!(!m.start(&p, &glob(json!({}))).recv().unwrap());
     assert_eq!(
         m.state("m4"),
-        State::Error(proxydock_core::i18n::tr("certificate pinning needs sing-box 1.15 or later"))
+        State::Error(routedock_core::i18n::tr("certificate pinning needs sing-box 1.15 or later"))
     );
 }
 
@@ -260,7 +260,7 @@ fn card_through_the_administrator_helper() {
         eprintln!("sing-box or the tun_helper example missing: skipped");
         return;
     }
-    let launch = proxydock_core::singbox::helper::Launch {
+    let launch = routedock_core::singbox::helper::Launch {
         program: helper_exe(),
         args: vec!["--tun-helper".into()],
         elevate: false,
@@ -271,7 +271,7 @@ fn card_through_the_administrator_helper() {
     assert!(m.start(&p, &glob(json!({}))).recv().unwrap(), "{:?}", m.state("h1"));
     assert!(listening(port));
     assert!(seen.logged(|e| e.proxy_id == "h1"
-        && e.message == proxydock_core::i18n::tr("Asking for administrator permission to start the TUN…")));
+        && e.message == routedock_core::i18n::tr("Asking for administrator permission to start the TUN…")));
     m.stop("h1").recv().unwrap();
     assert!(wait(|| !listening(port), 5), "sing-box still listening after stop");
 
@@ -359,7 +359,7 @@ fn connection_check_uses_the_chain() {
     }));
     let card = Value::Object(graph::compile(&g).remove(0));
     let glob = glob(json!({}));
-    let out = proxydock_core::probe::check_outbound(&m.remote(), &card, &glob, "__check_t__");
+    let out = routedock_core::probe::check_outbound(&m.remote(), &card, &glob, "__check_t__");
     assert_eq!(out["ok"], false, "{out:?}");
     let asked = asked.lock().unwrap().clone();
     assert!(
@@ -368,13 +368,13 @@ fn connection_check_uses_the_chain() {
     );
     assert!(!out["detail"].as_str().unwrap_or("").is_empty(), "{out:?}");
     assert_eq!(m.state("__check_t__"), State::Stopped);
-    let (ok, text) = proxydock_core::probe::result_text("socks5", &out, None);
+    let (ok, text) = routedock_core::probe::result_text("socks5", &out, None);
     assert!(!ok && text.contains('\n'), "{text}");
 
     // straight out to the internet: ok when this PC is online (not required)
     let direct = card_direct();
-    let out = proxydock_core::probe::check_outbound(&m.remote(), &direct, &glob, "__check_d__");
-    eprintln!("direct check: {}", proxydock_core::probe::result_text("direct", &out, None).1);
+    let out = routedock_core::probe::check_outbound(&m.remote(), &direct, &glob, "__check_d__");
+    eprintln!("direct check: {}", routedock_core::probe::result_text("direct", &out, None).1);
 }
 
 fn card_direct() -> Value {

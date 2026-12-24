@@ -3,7 +3,7 @@
 
 use std::net::IpAddr;
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 pub(super) const HOST: usize = 0;

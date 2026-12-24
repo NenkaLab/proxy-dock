@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, App, CursorStyle, Decorations, Div, MouseButton, Pixels, ResizeEdge, Role, Stateful, Window,
     WindowControlArea, div, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::Icon;
 use crate::theme::{ColorRoles, state};

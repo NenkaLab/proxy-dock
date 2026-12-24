@@ -2,9 +2,9 @@
 
 use std::time::Duration;
 
-/// GET `url` with the ProxyDock user agent; `accept` sets the Accept header ("" = none). At most `limit` bytes.
+/// GET `url` with the RouteDock user agent; `accept` sets the Accept header ("" = none). At most `limit` bytes.
 pub fn get(url: &str, accept: &str, timeout: Duration, limit: u64) -> Result<Vec<u8>, String> {
-    get_as(url, accept, "ProxyDock", &[], timeout, limit).map(|(body, _)| body)
+    get_as(url, accept, "RouteDock", &[], timeout, limit).map(|(body, _)| body)
 }
 
 /// an HTTP client with this user agent that gives up after `timeout` in all

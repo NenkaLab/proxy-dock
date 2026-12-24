@@ -1,7 +1,7 @@
 //! Settings > Remote access: the web dashboard (its address, HTTPS, sign-in) and the subscription other devices
 //! read, as rows. What the core keeps of a password or a token is only that there is one.
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::{Do, Kind, Row, Section, Settings};
@@ -86,13 +86,13 @@ impl Settings {
         if on("web_ui") {
             dash.extend(address(
                 "web_ui_url",
-                "Dashboard address (keep it private: it controls ProxyDock)",
+                "Dashboard address (keep it private: it controls RouteDock)",
                 Address::Dashboard,
             ));
             let mut auto = row(
                 "web_ui_port_auto",
                 "Automatic",
-                "Automatic: ProxyDock picks a free port no card uses and keeps it while it stays free. Off: this port is kept for the dashboard, and a card on it is refused",
+                "Automatic: RouteDock picks a free port no card uses and keeps it while it stays free. Off: this port is kept for the dashboard, and a card on it is refused",
                 Kind::Switch,
             );
             auto.label = format!("{}: {}", tr("Port"), auto.label);

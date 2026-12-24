@@ -6,7 +6,7 @@ use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, IntoElement, ListAlignment, ListOffset, ListState,
     ParentElement, Role, SharedString, Styled, Window, div, list as rows, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::{MAX_CONTENT, SettingsPage};
 use crate::{
@@ -48,7 +48,7 @@ impl SettingsPage {
         let color = c.surface_container;
         let icon = |name: &'static str| crate::ui::Icon::new(name).size(px(24.)).color(c.on_surface_variant);
         let app = [
-            ListItem::new("about-version", "ProxyDock").supporting(self.about.version()).leading("shield"),
+            ListItem::new("about-version", "RouteDock").supporting(self.about.version()).leading("shield"),
             ListItem::new("about-help", tr("How to use"))
                 .leading("help")
                 .trailing(icon("chevron_right"))

@@ -6,7 +6,7 @@ use gpui::{
     Action, AnyElement, Context, Entity, FocusHandle, Focusable, IntoElement, KeyDownEvent, ParentElement, Pixels,
     Point, Render, Subscription, Window, anchored, deferred, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::{
     menu::{ContextMenu, MenuEntry},

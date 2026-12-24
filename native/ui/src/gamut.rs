@@ -3,7 +3,7 @@
 //! monitor shows has all three channels within 0..1 through its inverse. Without a profile (or one made of
 //! look-up tables only) the monitor counts as sRGB.
 
-use proxydock_core::colors::{self, Lab};
+use routedock_core::colors::{self, Lab};
 
 /// A monitor's gamut: its profile's name and the matrix from XYZ (D50) to its linear RGB
 #[derive(Clone, Debug)]

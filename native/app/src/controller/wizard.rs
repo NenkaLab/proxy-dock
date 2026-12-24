@@ -1,9 +1,9 @@
-//! The step-by-step maker's side of the controller: what it starts from, making the blocks (`proxydock_core::wizard`),
+//! The step-by-step maker's side of the controller: what it starts from, making the blocks (`routedock_core::wizard`),
 //! running the card, and whether a site answers through it. Everything goes to the window that asked, as
 //! {"ev": "wizard", "stage": "refused" | "made" | "failed" | "checked", ..}.
 
 use super::*;
-use proxydock_core::{probe, wizard};
+use routedock_core::{probe, wizard};
 
 impl Controller {
     /// What the steps start from: a free port, the exits there are, the card that is the PC's proxy now.
@@ -14,8 +14,8 @@ impl Controller {
             "port": wizard::port(&self.graph, |p| probe::check_port("127.0.0.1", p, false).0),
             "exits": wizard::exits(&self.graph),
             "pc": pc,
-            "pc_can": proxydock_core::platform::system_proxy_supported(),
-            "password": proxydock_core::util::random_hex(5),
+            "pc_can": routedock_core::platform::system_proxy_supported(),
+            "password": routedock_core::util::random_hex(5),
         });
         self.send_to(n, &msg);
     }
@@ -25,7 +25,7 @@ impl Controller {
         // (its servers first: without them there is nothing to make)
         let (tx, spec) = (self.tx.clone(), spec.clone());
         std::thread::spawn(move || {
-            let got = proxydock_core::subscription::update(&url, &ua);
+            let got = routedock_core::subscription::update(&url, &ua);
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| match got {
                 Ok((fields, _)) => c.wizard_made(n, &spec, Some(&fields)),
                 Err(e) => c.send_to(n, &json!({"ev": "wizard", "stage": "refused", "error": e})),
@@ -45,7 +45,7 @@ impl Controller {
         self.app_log(Level::Setting, &tr("Created proxy '{name}'").replace("{name}", &name));
         self.graph_changed();
         let Some(card) = self.proxy(&id).cloned() else { return };
-        let address = wizard::address(&card, &proxydock_core::wg::local_lan_ip());
+        let address = wizard::address(&card, &routedock_core::wg::local_lan_ip());
         self.send_to(n, &json!({"ev": "wizard", "stage": "made", "id": id, "address": address}));
         self.wizard = Some((n, id));
         let _ = self.manager.start(&card, &self.glob);
@@ -64,7 +64,7 @@ impl Controller {
                 self.wizard = None;
                 let Some(card) = self.proxy(id).cloned() else { return };
                 if !self.app_on {
-                    let text = tr("ProxyDock is switched off, so it refuses every connection: turn it on at Home");
+                    let text = tr("RouteDock is switched off, so it refuses every connection: turn it on at Home");
                     return self
                         .send_to(n, &json!({"ev": "wizard", "stage": "checked", "id": id, "ok": false, "text": text}));
                 }

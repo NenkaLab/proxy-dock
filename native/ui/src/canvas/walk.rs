@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::board::{Board, Kind, Node, Status, Tone};
 
@@ -177,7 +177,7 @@ mod tests {
     #[test]
     fn a_block_says_its_state_and_its_links() {
         // (the language is the whole process's, and other tests set it too: always to this one)
-        proxydock_core::i18n::apply(&serde_json::json!({"language": "ko"}));
+        routedock_core::i18n::apply(&serde_json::json!({"language": "ko"}));
         let mut b = demo();
         b.nodes.iter_mut().for_each(|n| n.key = n.title.clone());
         let badges = HashMap::from([("도쿄".to_string(), ("84 ms".to_string(), 1))]);

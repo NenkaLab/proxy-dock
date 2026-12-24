@@ -1,9 +1,9 @@
-//! What the home page shows, pure: ProxyDock's own switch, the cards, the traffic and the switch blocks, read from
+//! What the home page shows, pure: RouteDock's own switch, the cards, the traffic and the switch blocks, read from
 //! the core's messages (controller.rs: ev "hello", "graph", "card", "stats", "settings").
 
 use std::collections::VecDeque;
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::Value;
 
 use super::stats::{pair, push};

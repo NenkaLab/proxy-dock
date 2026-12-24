@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 
 use gpui::{App, Global, Pixels, SharedString, Window, px};
-use proxydock_core::config::TEXT_SIZES;
+use routedock_core::config::TEXT_SIZES;
 use serde_json::Value;
 
 /// the size of the type scale as M3 gives it (the core's default)
@@ -83,7 +83,7 @@ impl Look {
 
     /// The interface's font: the user's, else the language's.
     pub fn font(&self) -> SharedString {
-        if self.font.is_empty() { language_font(&proxydock_core::i18n::current()).into() } else { self.font.clone() }
+        if self.font.is_empty() { language_font(&routedock_core::i18n::current()).into() } else { self.font.clone() }
     }
 
     pub fn mono(&self) -> SharedString {
@@ -95,7 +95,7 @@ impl Look {
 pub fn frame(window: &mut Window, cx: &App) -> SharedString {
     let look = Look::get(cx);
     window.set_rem_size(px(REM * look.scale));
-    super::tokens::lines_for(&proxydock_core::i18n::current());
+    super::tokens::lines_for(&routedock_core::i18n::current());
     look.font()
 }
 

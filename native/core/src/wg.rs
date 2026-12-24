@@ -90,7 +90,7 @@ pub fn tunnel_ip(ib: &Value) -> Option<IpAddr> {
     crate::py::ip_interface(crate::py::strip(ib["wg_address"].as_str().unwrap_or(""))).map(|(ip, _)| ip)
 }
 
-/// The WireGuard config of one device of a ProxyDock WireGuard server. Its DNS is the server's own address in the
+/// The WireGuard config of one device of a RouteDock WireGuard server. Its DNS is the server's own address in the
 /// tunnel: the card answers the lookups (as it does those of older configs, which ask 1.1.1.1).
 pub fn client_conf(ib: &Value, peer: &Value, endpoint_host: &str) -> String {
     let mtu = ib["wg_mtu"].as_i64().filter(|m| *m != 0).unwrap_or(1408);
@@ -138,7 +138,7 @@ mod tests {
 }
 
 /// Python `wgconf.parse_conf`: a WireGuard .conf (the kind VPN providers hand out) → (outbound fields, notes).
-/// Only the first [Peer] is used; DNS is not (ProxyDock is not a system VPN).
+/// Only the first [Peer] is used; DNS is not (RouteDock is not a system VPN).
 pub fn parse_conf(text: &str) -> Result<(serde_json::Map<String, Value>, Vec<String>), String> {
     use crate::i18n::tr;
     use crate::py::strip;
@@ -216,7 +216,7 @@ pub fn parse_conf(text: &str) -> Result<(serde_json::Map<String, Value>, Vec<Str
         );
     }
     if !get(&iface, "dns").is_empty() {
-        notes.push(tr("DNS from the file is not used (domains are resolved by ProxyDock)"));
+        notes.push(tr("DNS from the file is not used (domains are resolved by RouteDock)"));
     }
     Ok((out, notes))
 }

@@ -9,7 +9,7 @@ use gpui::{
     AnyElement, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, SharedString, Styled,
     Subscription, Window, div, prelude::*, px,
 };
-use proxydock_core::{i18n::tr, tang};
+use routedock_core::{i18n::tr, tang};
 use serde_json::{Value, json};
 
 use super::{
@@ -37,12 +37,12 @@ mod dialogs;
 use dialogs::{labels, needed};
 
 // what each setting does, for its row and the settings' search
-const ABOUT: &str = "Encrypts the settings and asks for a password or PIN to open ProxyDock and to change its settings. A recovery phrase is made too: keep it somewhere safe";
+const ABOUT: &str = "Encrypts the settings and asks for a password or PIN to open RouteDock and to change its settings. A recovery phrase is made too: keep it somewhere safe";
 const ABOUT_NOW: &str = "Locks the window and the tray panel; the proxies keep running";
-const ABOUT_PAUSE: &str = "While paused, ProxyDock does not lock by itself: not when idle, when the screen locks or the computer sleeps, or when the window opens. Changing settings still asks. Restarting the computer ends the pause; restarting ProxyDock does not";
+const ABOUT_PAUSE: &str = "While paused, RouteDock does not lock by itself: not when idle, when the screen locks or the computer sleeps, or when the window opens. Changing settings still asks. Restarting the computer ends the pause; restarting RouteDock does not";
 const ABOUT_CODE: &str = "After the password, PIN or another way, a 6-digit code from an authenticator app on your phone is asked too. The recovery phrase opens without it";
 const ABOUT_ADMIN: &str =
-    "Only the admin's ways can change settings; the other ways only open ProxyDock (for shared or company PCs)";
+    "Only the admin's ways can change settings; the other ways only open RouteDock (for shared or company PCs)";
 const ABOUT_OFF: &str = "Decrypts the settings again. The admin's way is asked again";
 
 /// What the open dialog is for.
@@ -161,7 +161,7 @@ impl LockSettings {
         self.send = Some(send);
         // (it takes a moment)
         let has = cx.background_spawn(async {
-            (proxydock_core::hello::available(), proxydock_core::seckey::fido::available())
+            (routedock_core::hello::available(), routedock_core::seckey::fido::available())
         });
         cx.spawn(async move |this, cx| {
             let has = has.await;
@@ -199,7 +199,7 @@ impl LockSettings {
                 }
             }
             "lock_phrase" => {
-                let random = proxydock_core::util::random_hex(6);
+                let random = routedock_core::util::random_hex(6);
                 let random = usize::from_str_radix(&random, 16).unwrap_or(7);
                 if let Some(phrase) = Phrase::new(v["phrase"].as_str().unwrap_or(""), random) {
                     self.show(Open::Phrase { phrase, checking: false }, cx);
@@ -476,7 +476,7 @@ impl LockSettings {
         let turn = self.turn;
         let asked: gpui::Task<Option<PathBuf>> = if make {
             let home = std::env::home_dir().unwrap_or_default();
-            let path = cx.prompt_for_new_path(Path::new(&home), Some("ProxyDock.key"));
+            let path = cx.prompt_for_new_path(Path::new(&home), Some("RouteDock.key"));
             cx.background_spawn(async move { path.await.ok().and_then(Result::ok).flatten() })
         } else {
             let paths = cx.prompt_for_paths(gpui::PathPromptOptions {

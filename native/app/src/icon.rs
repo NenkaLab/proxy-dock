@@ -1,5 +1,5 @@
 //! The app icon (icon.svg at the project root: a blue square, three bars on a dock), drawn here for the tray
-//! and for the exe files' .ico (`cargo run -p proxydock --example make_ico` writes app/icons/proxydock.ico).
+//! and for the exe files' .ico (`cargo run -p routedock --example make_ico` writes app/icons/routedock.ico).
 
 /// size x size RGBA (straight alpha, every pixel opaque), drawn with anti-aliasing
 pub fn rgba(size: u32) -> Vec<u8> {

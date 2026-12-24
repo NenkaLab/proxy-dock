@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Map, Value, json};
 
 /// a choice option whose value starts with this is a caption over the options that follow (`form::CAPTION`)

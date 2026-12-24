@@ -157,7 +157,7 @@ impl RenderOnce for IconButton {
                 glyph.into_any_element()
             });
         if self.disabled {
-            el = el.aria_description(proxydock_core::i18n::tr("unavailable"));
+            el = el.aria_description(routedock_core::i18n::tr("unavailable"));
         } else {
             let focus = focus::handle(&self.id, window, cx).tab_stop(self.tab_stop);
             let on_it = (pressed.read(cx).hovered, focus::shown(&focus, window));

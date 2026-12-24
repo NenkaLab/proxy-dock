@@ -1,4 +1,4 @@
-//! A FIDO2 security key's `hmac-secret` (the WebAuthn PRF): a credential made on the key for ProxyDock answers a
+//! A FIDO2 security key's `hmac-secret` (the WebAuthn PRF): a credential made on the key for RouteDock answers a
 //! fixed salt with a secret only that key can make, after a touch. The credential's ID is kept in the slot (it is
 //! not secret); the answer never is.
 //!
@@ -8,7 +8,7 @@
 use super::KeyError;
 use zeroize::Zeroizing;
 
-/// the relying party ProxyDock registers as (desktop apps are not tied to a web origin)
+/// the relying party RouteDock registers as (desktop apps are not tied to a web origin)
 pub const RP_ID: &str = "proxydock";
 /// what is asked (the slot's own salt goes into the key made from the answer)
 pub const SALT: &[u8; 32] = b"proxydock-app-lock-fido2-salt-v1";
@@ -138,7 +138,7 @@ mod mock {
 
     pub fn answer(creds: &[Vec<u8>]) -> (Vec<u8>, Zeroizing<Vec<u8>>) {
         let cred = creds[0].clone();
-        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"proxydock mock fido2 key");
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"routedock mock fido2 key");
         let mut msg = cred.clone();
         msg.extend_from_slice(super::SALT);
         (cred, Zeroizing::new(ring::hmac::sign(&key, &msg).as_ref().to_vec()))
@@ -191,7 +191,7 @@ mod imp {
         let rp = WEBAUTHN_RP_ENTITY_INFORMATION {
             dwVersion: WEBAUTHN_RP_ENTITY_INFORMATION_CURRENT_VERSION,
             pwszId: PCWSTR(rp_id.as_ptr()),
-            pwszName: w!("ProxyDock"),
+            pwszName: w!("RouteDock"),
             pwszIcon: PCWSTR::null(),
         };
         let mut user_id = [0u8; 16];
@@ -200,9 +200,9 @@ mod imp {
             dwVersion: WEBAUTHN_USER_ENTITY_INFORMATION_CURRENT_VERSION,
             cbId: user_id.len() as u32,
             pbId: user_id.as_mut_ptr(),
-            pwszName: w!("ProxyDock app lock"),
+            pwszName: w!("RouteDock app lock"),
             pwszIcon: PCWSTR::null(),
-            pwszDisplayName: w!("ProxyDock app lock"),
+            pwszDisplayName: w!("RouteDock app lock"),
         };
         let mut param = WEBAUTHN_COSE_CREDENTIAL_PARAMETER {
             dwVersion: WEBAUTHN_COSE_CREDENTIAL_PARAMETER_CURRENT_VERSION,

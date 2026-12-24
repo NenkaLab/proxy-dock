@@ -12,7 +12,7 @@ use gpui::{
     Bounds, ClickEvent, Context, Entity, Focusable, Hsla, IntoElement, MouseMoveEvent, ParentElement, Pixels, Point,
     Render, Role, SharedString, Styled, Subscription, Window, anchored, deferred, div, point, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::json;
 
 use super::section;

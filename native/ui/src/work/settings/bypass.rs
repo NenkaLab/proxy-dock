@@ -3,7 +3,7 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 
-use proxydock_core::{bypass::valid_name, i18n::tr};
+use routedock_core::{bypass::valid_name, i18n::tr};
 use serde_json::{Value, json};
 
 use super::Settings;
@@ -281,7 +281,7 @@ pub fn set_address(name: &str, fixed: bool, address: &Address) -> Value {
 
 /// What making a VM means, to agree to ("bypass_consent"), a paragraph each.
 pub fn consent_text(v: &Value) -> Vec<String> {
-    tr("ProxyDock will create a small virtual machine on this PC (memory: {memory} MB) and connect it directly to the network card {adapter}.\n\n• The traffic of the blocks that use this exit does not go through the VPN running on this PC: it leaves straight through your real internet line. The sites you reach and your internet provider see your real IP address, and the VPN's kill switch and DNS protection do not apply to it.\n• Your router sees it as a new device (its own MAC and IP address). If your provider gives only one address per line, it may not get one.\n• While it is being set up the network may drop for a moment, and Windows asks for administrator permission.\n• With a company or school VPN, getting around it like this may break their rules.\n\nYou are responsible for what follows from allowing this (your real IP address being seen, breaking a policy, network problems and the like). ProxyDock does not protect the traffic that leaves through this exit.")
+    tr("RouteDock will create a small virtual machine on this PC (memory: {memory} MB) and connect it directly to the network card {adapter}.\n\n• The traffic of the blocks that use this exit does not go through the VPN running on this PC: it leaves straight through your real internet line. The sites you reach and your internet provider see your real IP address, and the VPN's kill switch and DNS protection do not apply to it.\n• Your router sees it as a new device (its own MAC and IP address). If your provider gives only one address per line, it may not get one.\n• While it is being set up the network may drop for a moment, and Windows asks for administrator permission.\n• With a company or school VPN, getting around it like this may break their rules.\n\nYou are responsible for what follows from allowing this (your real IP address being seen, breaking a policy, network problems and the like). RouteDock does not protect the traffic that leaves through this exit.")
         .replace("{memory}", &v["memory_mb"].as_u64().unwrap_or(200).to_string())
         .replace("{adapter}", v["adapter"].as_str().unwrap_or("?"))
         .lines()
@@ -340,9 +340,9 @@ mod tests {
 
     #[test]
     fn what_is_agreed_to_names_the_card() {
-        proxydock_core::i18n::apply(&json!({"language": "ko"}));
+        routedock_core::i18n::apply(&json!({"language": "ko"}));
         let text = consent_text(&json!({"adapter": "Ethernet 2", "memory_mb": 512}));
         assert!(text.len() == 6 && text[0].contains("Ethernet 2") && text[0].contains("512"));
-        assert!(!text[0].starts_with("ProxyDock will"), "not translated");
+        assert!(!text[0].starts_with("RouteDock will"), "not translated");
     }
 }

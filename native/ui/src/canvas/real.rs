@@ -1,9 +1,9 @@
 //! The user's own canvas: the settings' block graph as the core builds it
-//! (`proxydock_core::canvas::build`), turned into this board. Reading the file is `load`; the turning is pure.
+//! (`routedock_core::canvas::build`), turned into this board. Reading the file is `load`; the turning is pure.
 
 use std::collections::HashMap;
 
-use proxydock_core::canvas::View;
+use routedock_core::canvas::View;
 use serde_json::{Value, json};
 
 use super::{
@@ -143,7 +143,7 @@ fn groups(b: &mut Board, rows: &Value) {
         b.groups.push(group);
         if collapsed {
             let i = b.groups.len() - 1;
-            b.collapse(i, &proxydock_core::i18n::tr("{count} blocks").replace("{count}", &blocks.to_string()));
+            b.collapse(i, &routedock_core::i18n::tr("{count} blocks").replace("{count}", &blocks.to_string()));
         }
     }
 }
@@ -200,7 +200,7 @@ pub fn from_json(c: &Value) -> Board {
         if let Some(m) = menu(&n["menu"]) {
             menus.insert(key.clone(), m);
         }
-        v.nodes.push(proxydock_core::canvas::Node {
+        v.nodes.push(routedock_core::canvas::Node {
             key,
             kind: n["kind"].as_i64().unwrap_or(2) as i32,
             title: str_(n, "title"),
@@ -236,7 +236,7 @@ pub fn from_json(c: &Value) -> Board {
         });
     }
     for l in c["links"].as_array().into_iter().flatten() {
-        v.links.push(proxydock_core::canvas::Link {
+        v.links.push(routedock_core::canvas::Link {
             from: str_(l, "from"),
             out: num(l, "out"),
             to: str_(l, "to"),
@@ -329,9 +329,9 @@ pub fn command(e: &Edit) -> Option<Value> {
 #[cfg(test)]
 pub fn sample() -> Board {
     // (in this app's language: the user's settings, which would say theirs, could not be read)
-    proxydock_core::i18n::apply(&serde_json::json!({"language": "ko"}));
+    routedock_core::i18n::apply(&serde_json::json!({"language": "ko"}));
     let raw: Value = serde_json::from_str(include_str!("../../examples/sample-graph.json")).expect("sample graph");
-    let mut b = from_graph(&proxydock_core::graph::validate(&raw));
+    let mut b = from_graph(&routedock_core::graph::validate(&raw));
     for (i, l) in b.links.iter_mut().enumerate() {
         l.rate = [180_000.0, 0.0, 900_000.0, 40_000.0, 2_400_000.0][i % 5];
     }
@@ -342,13 +342,13 @@ pub fn sample() -> Board {
 /// the controller's `rebuild`).
 #[cfg(test)]
 pub fn from_graph(g: &serde_json::Map<String, Value>) -> Board {
-    let proxies = proxydock_core::graph::compile(g);
+    let proxies = routedock_core::graph::compile(g);
     let id = |p: &serde_json::Map<String, Value>| p["id"].as_str().unwrap_or("").to_string();
     let summaries: HashMap<String, String> =
-        proxies.iter().map(|p| (id(p), proxydock_core::manager::summary(&Value::Object(p.clone())))).collect();
+        proxies.iter().map(|p| (id(p), routedock_core::manager::summary(&Value::Object(p.clone())))).collect();
     let unlinked: std::collections::HashSet<String> =
         proxies.iter().filter(|p| p["unlinked"] == Value::Bool(true)).map(id).collect();
-    let v = proxydock_core::canvas::build(g, &|id| summaries.get(id).cloned().unwrap_or_default(), &|id| {
+    let v = routedock_core::canvas::build(g, &|id| summaries.get(id).cloned().unwrap_or_default(), &|id| {
         unlinked.contains(id)
     });
     let mut b = board(&v);
@@ -362,7 +362,7 @@ mod tests {
     use super::*;
 
     fn view() -> View {
-        let g = proxydock_core::graph::validate(&json!({
+        let g = routedock_core::graph::validate(&json!({
             "inbounds": [{"id": "in1", "name": "card", "inbound": {"type": "socks5", "port": 1080}, "target": "r", "color": "#e5534b"}],
             "outbounds": [
                 {"id": "d", "name": "Direct", "outbound": {"type": "direct"}},
@@ -371,7 +371,7 @@ mod tests {
             ],
             "routers": [{"id": "r", "name": "R", "rules": [{"id": "x1", "name": "kr", "match": {"geoip": ["kr"]}, "target": "d"}], "default": "g"}],
         }));
-        proxydock_core::canvas::build(&g, &|_| "SOCKS5".into(), &|_| false)
+        routedock_core::canvas::build(&g, &|_| "SOCKS5".into(), &|_| false)
     }
 
     fn by_id(b: &Board, id: u32) -> String {
@@ -403,7 +403,7 @@ mod tests {
     fn the_cores_canvas_message_reads_back_with_its_states() {
         let v = view();
         let states = |id: &str| if id == "in1" { "running" } else { "stopped" };
-        let msg = proxydock_core::canvas::to_json(&v, &states);
+        let msg = routedock_core::canvas::to_json(&v, &states);
         let b = from_json(&msg);
         let direct = board(&v);
         assert_eq!(b.nodes.len(), direct.nodes.len());
@@ -446,13 +446,13 @@ mod tests {
     fn blocks_take_the_cores_menus_and_fills() {
         // (as the controller's `canvas_json`: each block with its menu, the graph's fills)
         let raw: Value = serde_json::from_str(include_str!("../../examples/sample-graph.json")).unwrap();
-        let mut g = proxydock_core::graph::validate(&raw);
-        assert!(proxydock_core::edit::set_fill(&mut g, &["router1"], "#57ab5a"));
-        let v = proxydock_core::canvas::build(&g, &|_| String::new(), &|_| false);
-        let mut msg = proxydock_core::canvas::to_json(&v, &|_| "stopped");
+        let mut g = routedock_core::graph::validate(&raw);
+        assert!(routedock_core::edit::set_fill(&mut g, &["router1"], "#57ab5a"));
+        let v = routedock_core::canvas::build(&g, &|_| String::new(), &|_| false);
+        let mut msg = routedock_core::canvas::to_json(&v, &|_| "stopped");
         msg["fills"] = g["fills"].clone();
         for n in msg["nodes"].as_array_mut().unwrap() {
-            n["menu"] = proxydock_core::edit::block_menu(&g, n["key"].as_str().unwrap());
+            n["menu"] = routedock_core::edit::block_menu(&g, n["key"].as_str().unwrap());
         }
         let b = from_json(&msg);
         let by = |k: &str| b.nodes.iter().find(|n| n.key == k).unwrap();

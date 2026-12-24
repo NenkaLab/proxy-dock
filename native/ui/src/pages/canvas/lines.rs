@@ -4,7 +4,7 @@ use gpui::{
     Anchor, App, AppContext, Context, Focusable, Hsla, IntoElement, ParentElement, Pixels, Styled, WeakEntity, Window,
     div, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::json;
 use std::collections::HashMap;
 

@@ -1,12 +1,12 @@
-// proxydock.exe: the tray + core process. Runs the cards (proxydock_core's manager through the controller) and
-// links no GUI toolkit, so it stays small; the window is proxydock-ui.exe, started while it is wanted and exiting
+// routedock.exe: the tray + core process. Runs the cards (routedock_core's manager through the controller) and
+// links no GUI toolkit, so it stays small; the window is routedock-ui.exe, started while it is wanted and exiting
 // when it closes.
-//   proxydock.exe [--hidden | --logs]   tray (and the window unless --hidden; --logs: on the log page)
-//   proxydock.exe --version             print the version
-//   proxydock.exe --restart             (internal) wait for the old copy to end, then start
-//   proxydock.exe --tun-helper ...      the elevated TUN helper (started by the app itself through UAC)
-//   proxydock.exe --bypass-helper ...   the elevated VPN bypass helper (Hyper-V VMs; also through UAC)
-//   PROXYDOCK_HOME=<folder>             settings folder instead of %APPDATA%\ProxyDock (tests, portable)
+//   routedock.exe [--hidden | --logs]   tray (and the window unless --hidden; --logs: on the log page)
+//   routedock.exe --version             print the version
+//   routedock.exe --restart             (internal) wait for the old copy to end, then start
+//   routedock.exe --tun-helper ...      the elevated TUN helper (started by the app itself through UAC)
+//   routedock.exe --bypass-helper ...   the elevated VPN bypass helper (Hyper-V VMs; also through UAC)
+//   ROUTEDOCK_HOME=<folder>             settings folder instead of %APPDATA%\RouteDock (tests, portable)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod hotkeys;
@@ -46,9 +46,9 @@ impl Entry {
 }
 
 #[cfg_attr(not(windows), allow(unused_imports))]
-use proxydock::controller::{self, Handle};
-use proxydock_core::i18n::tr;
-use proxydock_core::manager::State;
+use routedock::controller::{self, Handle};
+use routedock_core::i18n::tr;
+use routedock_core::manager::State;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -77,7 +77,7 @@ fn tray_message(text: &str) {
         let w: Vec<u16> = text.encode_utf16().take(dst.len() - 1).collect();
         dst[..w.len()].copy_from_slice(&w);
     };
-    copy(&mut nid.szInfoTitle, "ProxyDock");
+    copy(&mut nid.szInfoTitle, "RouteDock");
     copy(&mut nid.szInfo, text);
     unsafe { Shell_NotifyIconW(NIM_MODIFY, &nid) };
 }
@@ -110,8 +110,8 @@ fn focus_process_window(pid: u32) -> bool {
     }
     // (a pinned window stays topmost: its own process knows; here it is only lifted)
     let topmost = unsafe { GetWindowLongW(find.hwnd, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST != 0;
-    proxydock::front::allow(pid);
-    proxydock::front::bring_to_front(find.hwnd as usize, topmost);
+    routedock::front::allow(pid);
+    routedock::front::bring_to_front(find.hwnd as usize, topmost);
     true
 }
 
@@ -127,29 +127,29 @@ fn open_ui(page: u32) {
         return;
     }
     let mut cmd = ui_command(core);
-    // (debug builds: a PROXYDOCK_PAGE already set, as for screenshots, is kept)
-    if !cfg!(debug_assertions) || std::env::var_os("PROXYDOCK_PAGE").is_none() {
-        cmd.env("PROXYDOCK_PAGE", page.to_string());
+    // (debug builds: a ROUTEDOCK_PAGE already set, as for screenshots, is kept)
+    if !cfg!(debug_assertions) || std::env::var_os("ROUTEDOCK_PAGE").is_none() {
+        cmd.env("ROUTEDOCK_PAGE", page.to_string());
     }
     *child = cmd.spawn().ok();
     // (the tray was clicked: the new window may take the foreground when it shows)
     if let Some(c) = child.as_ref() {
-        proxydock::front::allow(c.id());
+        routedock::front::allow(c.id());
     }
 }
 
-/// proxydock-ui with the way back to the core
+/// routedock-ui with the way back to the core
 fn ui_command(core: &Handle) -> std::process::Command {
-    let name = format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX);
+    let name = format!("routedock-ui{}", std::env::consts::EXE_SUFFIX);
     let exe = std::env::current_exe().unwrap().with_file_name(&name);
     // (developing: the window built in ../ui, or another one that speaks the same protocol)
     #[cfg(debug_assertions)]
-    let exe = std::env::var_os("PROXYDOCK_UI_EXE").map(std::path::PathBuf::from).unwrap_or_else(|| {
+    let exe = std::env::var_os("ROUTEDOCK_UI_EXE").map(std::path::PathBuf::from).unwrap_or_else(|| {
         let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/target/debug").join(&name);
         if built.exists() { built } else { exe }
     });
     let mut cmd = std::process::Command::new(exe);
-    cmd.env(proxydock::ipc::ENV, core.ipc_env());
+    cmd.env(routedock::ipc::ENV, core.ipc_env());
     cmd
 }
 
@@ -160,7 +160,7 @@ static PANEL_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::n
 static PANEL_ENDED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 
 #[cfg(windows)]
-/// A left click on the icon: the status panel (a small window by the icon: ProxyDock's switch, the rates, the
+/// A left click on the icon: the status panel (a small window by the icon: RouteDock's switch, the rates, the
 /// switch blocks and groups), or away with it when it is open. It closes itself when it loses the focus, which a
 /// click on the icon does first: that click does not open it again.
 fn toggle_panel(x: i32, y: i32) {
@@ -178,12 +178,12 @@ fn toggle_panel(x: i32, y: i32) {
     let mut cmd = ui_command(core);
     // (developing: another panel program that speaks the same protocol)
     #[cfg(debug_assertions)]
-    if let Some(exe) = std::env::var_os("PROXYDOCK_PANEL_EXE") {
+    if let Some(exe) = std::env::var_os("ROUTEDOCK_PANEL_EXE") {
         let mut alt = std::process::Command::new(exe);
         alt.envs(cmd.get_envs().filter_map(|(k, v)| Some((k, v?))));
         cmd = alt;
     }
-    cmd.env("PROXYDOCK_PANEL", format!("{x} {y}"));
+    cmd.env("ROUTEDOCK_PANEL", format!("{x} {y}"));
     let Ok(mut child) = cmd.spawn() else { return };
     let pid = child.id();
     PANEL_PID.store(pid, Ordering::SeqCst);
@@ -282,7 +282,7 @@ fn restart(ui_only: bool) {
         args.push(p.display().to_string());
     }
     // Linux / macOS: this process becomes the new copy once it has shut down (`quit`): the engines stay its
-    // children, their pipes open (`proxydock_core::handoff`)
+    // children, their pipes open (`routedock_core::handoff`)
     #[cfg(unix)]
     {
         let _ = EXEC_AFTER_QUIT.set((exe, args));
@@ -301,7 +301,7 @@ fn restart(ui_only: bool) {
             Ok(_) => {
                 // (the new copy deletes the package once it holds the engines; if it does not, they end with this one)
                 if let Some(p) = &package
-                    && !proxydock_core::handoff::wait_taken(p, Duration::from_secs(15))
+                    && !routedock_core::handoff::wait_taken(p, Duration::from_secs(15))
                     && let Some(core) = CORE.get()
                 {
                     core.warn(&tr("The new copy did not take over the running proxies"));
@@ -348,7 +348,7 @@ fn quit() {
         use std::os::unix::process::CommandExt;
         // (only returns when it failed: the handed-over engines are then ended at the next start)
         let e = std::process::Command::new(exe).args(args).exec();
-        eprintln!("ProxyDock: restart failed ({e})");
+        eprintln!("RouteDock: restart failed ({e})");
     }
     #[cfg(windows)]
     unsafe {
@@ -382,13 +382,13 @@ static TRAY_LOOK: Mutex<String> = Mutex::new(String::new());
 static TOOLTIP: Mutex<String> = Mutex::new(String::new());
 #[cfg(windows)]
 /// named events a second start sets (the window / the log page)
-const SHOW_EVENTS: [&str; 2] = ["Local\\ProxyDockRustShow", "Local\\ProxyDockRustShowLogs"];
+const SHOW_EVENTS: [&str; 2] = ["Local\\RouteDockRustShow", "Local\\RouteDockRustShowLogs"];
 
 #[cfg(windows)]
-/// A single-instance object's name: with PROXYDOCK_HOME (another settings folder, as for trying things out) one
-/// of its own per folder, so such a copy neither wakes nor blocks the ProxyDock in use.
+/// A single-instance object's name: with ROUTEDOCK_HOME (another settings folder, as for trying things out) one
+/// of its own per folder, so such a copy neither wakes nor blocks the RouteDock in use.
 fn instance_name(base: &str) -> Vec<u16> {
-    let name = match std::env::var("PROXYDOCK_HOME") {
+    let name = match std::env::var("ROUTEDOCK_HOME") {
         Ok(home) if !home.is_empty() => {
             // (FNV-1a of the folder, case-insensitive like Windows paths)
             let h = home
@@ -403,13 +403,13 @@ fn instance_name(base: &str) -> Vec<u16> {
 }
 
 #[cfg(windows)]
-/// A second start: ask the running ProxyDock to show its window (the log page with --logs), then end
+/// A second start: ask the running RouteDock to show its window (the log page with --logs), then end
 fn wake_first_instance(logs: bool) {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{EVENT_MODIFY_STATE, OpenEventW, SetEvent};
     let name = instance_name(SHOW_EVENTS[logs as usize]);
-    // (this start is the user's: the running ProxyDock's window may come to the front)
-    proxydock::front::allow_any();
+    // (this start is the user's: the running RouteDock's window may come to the front)
+    routedock::front::allow_any();
     unsafe {
         let h = OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr());
         if !h.is_null() {
@@ -452,14 +452,14 @@ fn listen_for_second_start() {
 }
 
 #[cfg(windows)]
-/// The installer's request to quit, by folder: `Local\ProxyDockQuit:<folder of ProxyDock.exe, lowercase, / for \>`
-/// (tools/ProxyDock.iss builds the same name from {app}), so setup closes the ProxyDock it is about to replace,
+/// The installer's request to quit, by folder: `Local\RouteDockQuit:<folder of RouteDock.exe, lowercase, / for \>`
+/// (tools/RouteDock.iss builds the same name from {app}), so setup closes the RouteDock it is about to replace,
 /// cleanly (the cards and the elevated helpers stop) — also one running as administrator: the event is open to
 /// the user's normal (medium) programs.
 fn quit_event_name() -> Option<Vec<u16>> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?.display().to_string().to_lowercase().replace('\\', "/");
-    Some(format!("Local\\ProxyDockQuit:{}", dir.trim_end_matches('/')).encode_utf16().chain(Some(0)).collect())
+    Some(format!("Local\\RouteDockQuit:{}", dir.trim_end_matches('/')).encode_utf16().chain(Some(0)).collect())
 }
 
 #[cfg(windows)]
@@ -543,11 +543,11 @@ fn menu_entries() -> (Vec<Entry>, Box<dyn Fn(u32)>) {
         },
         Entry::Item { label: tr("Logs"), id: ID_LOG },
     ];
-    // ProxyDock's own switch (the home page's): off refuses every connection
+    // RouteDock's own switch (the home page's): off refuses every connection
     let app_on = core.quick().app_on;
     entries.push(Entry::Divider);
     entries.push(Entry::Item {
-        label: tr(if app_on { "ProxyDock is on - turn off" } else { "ProxyDock is off - turn on" }),
+        label: tr(if app_on { "RouteDock is on - turn off" } else { "RouteDock is off - turn on" }),
         id: ID_APP_POWER,
     });
     if !cards.is_empty() {
@@ -591,7 +591,7 @@ fn menu_entries() -> (Vec<Entry>, Box<dyn Fn(u32)>) {
         entries.push(Entry::Divider);
         entries.push(Entry::Item { label: tr("PC proxy: {name} - turn off").replace("{name}", &name), id: ID_PC_OFF });
     }
-    let (registered, hidden) = proxydock_core::platform::startup_state();
+    let (registered, hidden) = routedock_core::platform::startup_state();
     let on_off = |b: bool| tr(if b { "On" } else { "Off" });
     entries.push(Entry::Divider);
     entries.push(Entry::Item {
@@ -640,7 +640,7 @@ fn menu_entries() -> (Vec<Entry>, Box<dyn Fn(u32)>) {
 fn first_instance() -> Option<windows_sys::Win32::Foundation::HANDLE> {
     use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError};
     use windows_sys::Win32::System::Threading::CreateMutexW;
-    let name = instance_name("Local\\ProxyDockRustCore");
+    let name = instance_name("Local\\RouteDockRustCore");
     let h = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
     if h.is_null() {
         return None;
@@ -657,9 +657,9 @@ fn first_instance() -> Option<windows_sys::Win32::Foundation::HANDLE> {
 /// started, this one ends; Err: the prompt was cancelled (this one goes on without the rights).
 fn relaunch_elevated(args: &[String], mutex: windows_sys::Win32::Foundation::HANDLE) -> Result<bool, String> {
     let glob =
-        proxydock_core::config::load_from(&proxydock_core::paths::config_path()).map(|l| l.global).unwrap_or_default();
+        routedock_core::config::load_from(&routedock_core::paths::config_path()).map(|l| l.global).unwrap_or_default();
     let elevated = args.iter().any(|a| a == "--elevated");
-    if glob.get("run_as_admin") != Some(&serde_json::json!(true)) || elevated || proxydock_core::manager::is_admin() {
+    if glob.get("run_as_admin") != Some(&serde_json::json!(true)) || elevated || routedock_core::manager::is_admin() {
         return Ok(false);
     }
     // (the copy must get the single-instance mutex; on an error this one takes it again)
@@ -667,7 +667,7 @@ fn relaunch_elevated(args: &[String], mutex: windows_sys::Win32::Foundation::HAN
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut extra = vec!["--elevated".to_string()];
     extra.extend(args.iter().filter(|a| *a == "--hidden" || *a == "--logs").cloned());
-    proxydock_core::singbox::helper::runas(&exe, &extra).map(|()| true)
+    routedock_core::singbox::helper::runas(&exe, &extra).map(|()| true)
 }
 
 #[cfg(windows)]
@@ -702,10 +702,10 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
             PostThreadMessageW(main_thread, WM_HOTKEYS, 0, 0);
         }),
     };
-    let core = match controller::spawn_with(proxydock_core::paths::config_path(), hooks) {
+    let core = match controller::spawn_with(routedock_core::paths::config_path(), hooks) {
         Ok(h) => h,
         Err(e) => {
-            eprintln!("ProxyDock: {e}");
+            eprintln!("RouteDock: {e}");
             return;
         }
     };
@@ -717,8 +717,8 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
     listen_for_installer(main_thread);
 
     let _tray = TrayIconBuilder::new()
-        .with_tooltip("ProxyDock")
-        .with_icon(Icon::from_rgba(proxydock::icon::rgba(32), 32, 32).unwrap())
+        .with_tooltip("RouteDock")
+        .with_icon(Icon::from_rgba(routedock::icon::rgba(32), 32, 32).unwrap())
         .build()
         .unwrap();
     TRAY_HWND.store(_tray.window_handle() as usize, std::sync::atomic::Ordering::Relaxed);
@@ -763,7 +763,7 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
             }
             if msg.hwnd.is_null() && msg.message == WM_TRAY_LOOK {
                 let look = TRAY_LOOK.lock().unwrap().clone();
-                let _ = _tray.set_icon(Some(Icon::from_rgba(proxydock::icon::rgba_look(32, &look), 32, 32).unwrap()));
+                let _ = _tray.set_icon(Some(Icon::from_rgba(routedock::icon::rgba_look(32, &look), 32, 32).unwrap()));
                 continue;
             }
             if msg.hwnd.is_null() && msg.message == WM_TOOLTIP {
@@ -779,15 +779,15 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) == Some(proxydock_core::singbox::helper::ARG) {
-        std::process::exit(proxydock_core::singbox::helper::main(&args[1..]));
+    if args.first().map(String::as_str) == Some(routedock_core::singbox::helper::ARG) {
+        std::process::exit(routedock_core::singbox::helper::main(&args[1..]));
     }
-    if args.first().map(String::as_str) == Some(proxydock_core::bypass::helper::ARG) {
-        std::process::exit(proxydock_core::bypass::helper::main(&args[1..]));
+    if args.first().map(String::as_str) == Some(routedock_core::bypass::helper::ARG) {
+        std::process::exit(routedock_core::bypass::helper::main(&args[1..]));
     }
     // the guard that puts the system proxy back if the copy that set it ends without doing it
-    if args.first().map(String::as_str) == Some(proxydock_core::pcguard::ARG) {
-        std::process::exit(proxydock_core::pcguard::main(&args[1..]));
+    if args.first().map(String::as_str) == Some(routedock_core::pcguard::ARG) {
+        std::process::exit(routedock_core::pcguard::main(&args[1..]));
     }
     if args.iter().any(|a| a == "--version") {
         // (a GUI program: the console it was started from, if any)
@@ -795,7 +795,7 @@ fn main() {
         unsafe {
             windows_sys::Win32::System::Console::AttachConsole(u32::MAX)
         };
-        println!("ProxyDock {}", proxydock_core::update::current_version());
+        println!("RouteDock {}", routedock_core::update::current_version());
         return;
     }
     #[cfg(not(windows))]
@@ -803,7 +803,7 @@ fn main() {
     // a restart that keeps the cards running: their engines are taken over before the old copy quits (it waits for
     // this, holding the single-instance mutex)
     let adopt_note = args.iter().position(|a| a == "--adopt").and_then(|i| args.get(i + 1)).and_then(|p| {
-        proxydock_core::handoff::receive(std::path::Path::new(p))
+        routedock_core::handoff::receive(std::path::Path::new(p))
             .err()
             .map(|e| tr("Could not take over the running proxies: {e}").replace("{e}", &e))
     });
@@ -823,10 +823,15 @@ fn main() {
         wake_first_instance(args.iter().any(|a| a == "--logs"));
         return;
     };
+    // the first start since the app was called ProxyDock: its settings
+    let taken_over = match routedock::previous::take_over() {
+        Ok(note) => note,
+        Err(e) => return routedock::previous::say(&e),
+    };
     // the previous version's start-at-login entry becomes ours (Python `migrate_autostart`); not for a run on
-    // another settings folder (PROXYDOCK_HOME: tests, portable), which must leave the user's login items alone
-    let migrated = std::env::var_os("PROXYDOCK_HOME").is_none()
-        && std::env::current_exe().is_ok_and(|exe| proxydock_core::platform::migrate_autostart(&exe));
+    // another settings folder (ROUTEDOCK_HOME: tests, portable), which must leave the user's login items alone
+    let migrated = std::env::var_os("ROUTEDOCK_HOME").is_none()
+        && std::env::current_exe().is_ok_and(|exe| routedock_core::platform::migrate_autostart(&exe));
     #[cfg(windows)]
     let note = match relaunch_elevated(&args, mutex) {
         Ok(true) => return,
@@ -846,11 +851,12 @@ fn main() {
     let note = match (note, migrated) {
         (Some(n), _) => Some(n),
         (None, _) if adopt_note.is_some() => adopt_note,
-        (None, true) => Some(tr("Moved the previous version's startup entry to ProxyDock")),
+        (None, _) if taken_over.is_some() => taken_over,
+        (None, true) => Some(tr("Moved the previous version's startup entry to RouteDock")),
         (None, false) => None,
     };
     if let Ok(exe) = std::env::current_exe() {
-        proxydock_core::pcguard::set_exe(exe);
+        routedock_core::pcguard::set_exe(exe);
     }
     // (a restart opens the window again unless it was started hidden)
     run_tray(

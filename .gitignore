@@ -13,7 +13,7 @@ env/
 # build output (PyInstaller)
 build/
 dist/
-# ProxyDock.spec is the build configuration and stays in the repo (no generic *.spec ignore rule)
+# RouteDock.spec is the build configuration and stays in the repo (no generic *.spec ignore rule)
 
 # archived single-file version (local only)
 legacy/

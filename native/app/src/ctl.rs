@@ -1,5 +1,5 @@
-//! Control from the command line (`proxydock-ctl`): the core leaves its IPC port and token in `ctl.json` beside
-//! the settings while it runs (readable by this user only); `proxydock-ctl` reads it, says hello as a control
+//! Control from the command line (`routedock-ctl`): the core leaves its IPC port and token in `ctl.json` beside
+//! the settings while it runs (readable by this user only); `routedock-ctl` reads it, says hello as a control
 //! client and sends one {"cmd": "ctl", "args": [...]}, printing the answer.
 
 use crate::ipc;
@@ -8,12 +8,12 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub const USAGE: &str = "usage: proxydock-ctl <command>
+pub const USAGE: &str = "usage: routedock-ctl <command>
   status                      cards, switches and hand-picked groups
   start|stop|restart <card>   a card by name (or \"all\")
   switch <name> on|off|toggle an IF switch
   group <name> <member>       the member a hand-picked group uses
-  on|off                      ProxyDock's own switch
+  on|off                      RouteDock's own switch
   profile [<name>]            the saved profiles, or switch to one
   profile-save <name>         save the board as a profile
   test <card>                 a connection test through a running card
@@ -29,7 +29,7 @@ fn file(config_path: &Path) -> PathBuf {
     config_path.with_file_name("ctl.json")
 }
 
-/// the port and token for `proxydock-ctl` (failing quietly: the window works without it)
+/// the port and token for `routedock-ctl` (failing quietly: the window works without it)
 pub fn publish(config_path: &Path, port: u16, token: &str) {
     let path = file(config_path);
     let text = json!({"port": port, "token": token, "pid": std::process::id()}).to_string();
@@ -53,12 +53,12 @@ pub fn unpublish(config_path: &Path, token: &str) {
     }
 }
 
-/// Sends `args` to the running ProxyDock whose settings are at `config_path`: (exit code, text to print)
+/// Sends `args` to the running RouteDock whose settings are at `config_path`: (exit code, text to print)
 pub fn send(config_path: &Path, args: &[String]) -> (i32, String) {
     if args.first().is_some_and(|a| matches!(a.as_str(), "-h" | "--help" | "help")) {
         return (0, USAGE.into());
     }
-    // (the file is read here: the running ProxyDock may not see this folder)
+    // (the file is read here: the running RouteDock may not see this folder)
     let read;
     let args: &[String] = match args {
         [cmd, path] if cmd == "import" => {
@@ -70,7 +70,7 @@ pub fn send(config_path: &Path, args: &[String]) -> (i32, String) {
         }
         _ => args,
     };
-    let not_running = || (3, "ProxyDock is not running".to_string());
+    let not_running = || (3, "RouteDock is not running".to_string());
     let Some(v) = std::fs::read_to_string(file(config_path)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
     else {
         return not_running();
@@ -80,7 +80,7 @@ pub fn send(config_path: &Path, args: &[String]) -> (i32, String) {
         return not_running();
     };
     let _ = s.set_read_timeout(Some(Duration::from_secs(30)));
-    let Ok(reader) = proxydock_core::net::clone_stream(&s) else { return not_running() };
+    let Ok(reader) = routedock_core::net::clone_stream(&s) else { return not_running() };
     if ipc::send(&mut s, &json!({"cmd": "hello", "token": token, "ctl": true})).is_err()
         || ipc::send(&mut s, &json!({"cmd": "ctl", "args": args})).is_err()
     {

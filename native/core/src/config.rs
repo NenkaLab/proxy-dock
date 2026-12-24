@@ -1,4 +1,4 @@
-//! Settings file (Python: `proxydock/config.py`): defaults, the lenient type check every field goes through,
+//! Settings file (Python: `routedock/config.py`): defaults, the lenient type check every field goes through,
 //! global settings validation and reading `config.json` (v3: `{"version", "global", "graph"}`).
 //!
 //! Values are kept as JSON maps for now, in the same shape as the Python app, so both apps read and write the
@@ -145,12 +145,12 @@ pub fn global_defaults() -> Map<String, Value> {
         // this device" lasts, and the remembered sessions ("token hash:expires") kept across restarts
         "web_ui_login": false, "web_ui_pass_hash": "", "web_ui_key_hash": "", "web_ui_remember_days": 30, "web_ui_sessions": [],
         "check_updates": true, "update_checked": 0,
-        // global hotkeys ("Ctrl+Alt+P"; "" = none): ProxyDock's switch, one IF switch, the next member of one group
+        // global hotkeys ("Ctrl+Alt+P"; "" = none): RouteDock's switch, one IF switch, the next member of one group
         "hotkey_app": "", "hotkey_switch": "", "hotkey_switch_id": "", "hotkey_group": "", "hotkey_group_id": "",
         // the log folder ("" = `logs` next to config.json) and its daily backup (logs-YYYY-MM-DD.tar.xz)
         "log_dir": "", "log_backup": false, "log_backup_dir": "", "log_backup_keep": 3, "log_backup_unit": "month",
         "log_backup_prune": true, "log_backup_last": "",
-        // the settings' own backup (ProxyDock-settings-YYYY-MM-DD.json): sealed to this PC unless "plain"
+        // the settings' own backup (RouteDock-settings-YYYY-MM-DD.json): sealed to this PC unless "plain"
         "settings_backup": false, "settings_backup_dir": "", "settings_backup_every": "week",
         "settings_backup_keep": 6, "settings_backup_unit": "month", "settings_backup_prune": true,
         "settings_backup_plain": false, "settings_backup_last": 0,
@@ -569,7 +569,7 @@ pub const IP_VERSIONS: [&str; 5] = ["auto", "prefer_ipv4", "prefer_ipv6", "ipv4"
 
 /// how a Block exit refuses besides the default (TCP reset, UDP ICMP unreachable). Connection: no answer at all,
 /// TCP closed with a FIN, TCP held open without a word (tarpit). DNS (a TUN card's lookups): "no such name", or
-/// the address 0.0.0.0 / ::. TLS: a TLS alert, or a certificate of ProxyDock's own. HTTP: a status code, or an
+/// the address 0.0.0.0 / ::. TLS: a TLS alert, or a certificate of RouteDock's own. HTTP: a status code, or an
 /// empty page.
 pub const BLOCK_METHODS: [&str; 9] =
     ["drop", "fin", "tarpit", "nxdomain", "null_ip", "tls_alert", "cert", "http_status", "http_empty"];
@@ -791,7 +791,7 @@ pub fn load_from(path: &std::path::Path) -> Result<Loaded, LoadError> {
         Ok(text) => {
             let loaded = parse(&text)?;
             if loaded.notes.from_v2 {
-                // kept so an older ProxyDock can still be used (Python `load`)
+                // kept so an older RouteDock can still be used (Python `load`)
                 let _ = std::fs::copy(path, path.with_file_name("config.v2.json"));
             }
             Ok(loaded)

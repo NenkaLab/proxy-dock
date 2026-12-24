@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{AnyElement, AppContext, Context, FocusHandle, Task, Window};
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::SettingsPage;
@@ -137,8 +137,8 @@ impl SettingsPage {
                 cx,
             ),
             Do::Backup => {
-                let day: String = proxydock_core::log::now_text().chars().take(10).collect();
-                let name = format!("ProxyDock-backup-{day}.json");
+                let day: String = routedock_core::log::now_text().chars().take(10).collect();
+                let name = format!("RouteDock-backup-{day}.json");
                 let path = cx.prompt_for_new_path(&start_in(&self.settings.backup_dir()), Some(&name));
                 cx.spawn(async move |this, cx| {
                     let Some(path) = path.await.ok().and_then(Result::ok).flatten() else { return };
@@ -223,7 +223,7 @@ mod tests {
     #[test]
     fn a_dialog_starts_in_a_folder_that_is_there() {
         let here = std::env::temp_dir();
-        let deep = here.join("proxydock-none").join("backups");
+        let deep = here.join("routedock-none").join("backups");
         assert_eq!(start_in(&deep.to_string_lossy()), here.ancestors().next().unwrap());
         assert!(start_in("").is_dir());
     }

@@ -73,7 +73,7 @@ fn no_text_is_written_in_one_language() {
 
 #[test]
 fn every_key_is_in_the_tables() {
-    let table = proxydock_core::i18n::load_table("ko");
+    let table = routedock_core::i18n::load_table("ko");
     let mut found = Vec::new();
     let mut keys = 0;
     for (path, code) in code().into_iter().filter(|(p, _)| p != "texts.rs") {
@@ -86,7 +86,7 @@ fn every_key_is_in_the_tables() {
             keys += 1;
             let key = string(&after[1..]);
             // (the app's name is the same everywhere)
-            if key != "ProxyDock" && !table.contains_key(&key) {
+            if key != "RouteDock" && !table.contains_key(&key) {
                 found.push(format!("{path}: {key}"));
             }
         }
@@ -98,8 +98,8 @@ fn every_key_is_in_the_tables() {
 /// (a word longer than the rail's line would be broken in the middle)
 #[test]
 fn the_navigation_has_short_words() {
-    for (code, _) in proxydock_core::i18n::LANGUAGES {
-        let labels = proxydock_core::i18n::in_language(code, crate::app_view::AppView::items);
+    for (code, _) in routedock_core::i18n::LANGUAGES {
+        let labels = routedock_core::i18n::in_language(code, crate::app_view::AppView::items);
         for label in labels.into_iter().map(|i| i.label) {
             assert!(label.split(' ').all(|w| w.chars().count() <= 14), "{code}: {label}");
         }

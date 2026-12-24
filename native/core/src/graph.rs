@@ -1,4 +1,4 @@
-//! Block graph (Python: `proxydock/graph.py`): inbound, outbound, router (and IF) and pass-through blocks plus
+//! Block graph (Python: `routedock/graph.py`): inbound, outbound, router (and IF) and pass-through blocks plus
 //! the PC block. This part is `validate()` - normalizing a graph read from the settings file: every node gets
 //! its defaults, broken links and loops are cut, wireless pairs get unique numbers.
 //!

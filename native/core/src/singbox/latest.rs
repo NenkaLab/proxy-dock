@@ -1,4 +1,4 @@
-//! Experimental setting "use the latest sing-box" (singbox_latest): ProxyDock downloads the newest SagerNet
+//! Experimental setting "use the latest sing-box" (singbox_latest): RouteDock downloads the newest SagerNet
 //! sing-box release, alpha / beta / rc included, into `<settings folder>/engines/sing-box/<version>/` and runs that
 //! one instead of the bundled version. At most one check a day; when a check or download fails the copy already
 //! there keeps working, and with none the bundled sing-box is used.
@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn bad_digest_is_refused_and_nothing_installed() {
-        let dir = std::env::temp_dir().join(format!("proxydock-latest-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("routedock-latest-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let list = json!([rel(
             "v1.15.0-alpha.13",

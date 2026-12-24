@@ -1,4 +1,4 @@
-# ProxyDock
+# RouteDock
 
 [English](../README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md)
 
@@ -24,7 +24,7 @@
   </picture>
 </p>
 
-使用说明：[Wiki](https://github.com/NenkaLab/proxy-dock/wiki/ProxyDock-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87)（[English](https://github.com/NenkaLab/proxy-dock/wiki)）。
+使用说明：[Wiki](https://github.com/NenkaLab/route-dock/wiki/RouteDock-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87)（[English](https://github.com/NenkaLab/route-dock/wiki)）。
 
 ## 功能
 
@@ -34,7 +34,7 @@
 - **链式**：让一个出站经过另一个出站，或经过 Tailscale、VPN 应用、Wi-Fi
 - **系统代理**：在卡片运行期间把它用作 Windows 系统代理
 - **常用工具**：分享链接、连接测试、日志和实时统计、当前连接、按时间的用量与每月上限、出站的速度（响应时间、下载、上传）/ IP / DNS 检查、画布便签、搜索和小地图、8 种语言、托盘、可置顶或半透明的窗口
-- **自动化**：卡片、开关和分组的计划；例程页面（连接到某个 Wi-Fi 或地址范围的网络时加载配置方案、打开或关闭开关）；全局快捷键；命令行（`proxydock-ctl`）
+- **自动化**：卡片、开关和分组的计划；例程页面（连接到某个 Wi-Fi 或地址范围的网络时加载配置方案、打开或关闭开关）；全局快捷键；命令行（`routedock-ctl`）
 - **其他设备**：分享链接和二维码、订阅地址、PAC 文件，以及在手机上控制卡片的网页控制台（可选择监听地址，端口可固定或自动）
 - **导入与复用**：把整份 Clash 或 sing-box 配置变成块；把块存为片段并再次插入
 - **备份**：按计划备份设置和日志（日志每天一个 tar.xz），按你选的天数、月数或年数保留
@@ -48,20 +48,22 @@
 
 ## 运行
 
-从 [Releases](https://github.com/NenkaLab/proxy-dock/releases) 下载。
+从 [Releases](https://github.com/NenkaLab/route-dock/releases) 下载。
 
-- **Windows 10 / 11**：`ProxyDock-<版本>-windows-x64-setup.exe` 为当前用户安装 (不需要管理员权限)；`.zip` 是同一个应用的
+- **Windows 10 / 11**：`RouteDock-<版本>-windows-x64-setup.exe` 为当前用户安装 (不需要管理员权限)；`.zip` 是同一个应用的
   文件夹版本。
-- **macOS** (Apple Silicon)：打开 `.dmg`，把 ProxyDock 拖到"应用程序"文件夹。没有经过 Apple 公证，第一次启动会被阻止：
+- **macOS** (Apple Silicon)：打开 `.dmg`，把 RouteDock 拖到"应用程序"文件夹。没有经过 Apple 公证，第一次启动会被阻止：
   打开"系统设置 → 隐私与安全性"，点**仍要打开** (从 macOS 15 起，右键 → 打开已不能绕过)；或在终端里清除下载标记：
   ```
-  xattr -dr com.apple.quarantine /Applications/ProxyDock.app
+  xattr -dr com.apple.quarantine /Applications/RouteDock.app
   ```
 - **Linux** (x64)：`.AppImage` 可直接运行 (先 `chmod +x`)；`.tar.gz` 是同一个应用的文件夹版本。
 
-设置保存在 `%APPDATA%\ProxyDock` (Windows)、`~/Library/Application Support/ProxyDock` (macOS) 或 `~/.config/ProxyDock`
-(Linux)，版本 4 直接读取 2.x 和 3.x 的设置。其余内容见应用内的**使用方法**页面。ProxyDock 从版本 3 起用 Rust 编写，2.x
-(Python 版) 在 [`old`](https://github.com/NenkaLab/proxy-dock/tree/old) 分支。
+设置保存在 `%APPDATA%\RouteDock` (Windows)、`~/Library/Application Support/RouteDock` (macOS) 或 `~/.config/RouteDock`
+(Linux)，版本 4 直接读取 2.x 和 3.x 的设置。其余内容见应用内的**使用方法**页面。RouteDock 从版本 3 起用 Rust 编写，2.x
+(Python 版) 在 [`old`](https://github.com/NenkaLab/route-dock/tree/old) 分支。
+
+RouteDock 在 4.1.0 及之前名为 **ProxyDock**。首次启动时会复制 ProxyDock 的设置，旧文件夹保留不动。
 
 ## 构建
 

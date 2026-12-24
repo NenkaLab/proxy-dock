@@ -3,7 +3,7 @@
 //! - close with a FIN: closed at once, the polite way (its side shuts down first: the client sees a FIN, not a reset)
 //! - tarpit: accepted and held open without a word, until the client gives up (at most HOLD_FOR)
 //! - TLS alert: a TLS client hello gets that alert back; anything else is closed with a FIN
-//! - certificate: TLS is answered with a certificate of ProxyDock's own for the name asked (the app shows a
+//! - certificate: TLS is answered with a certificate of RouteDock's own for the name asked (the app shows a
 //!   certificate error); plain HTTP gets "403 Forbidden"
 //! - HTTP status / empty page: plain HTTP gets that answer; TLS gets the alert "access denied" (an HTTPS page
 //!   cannot be answered without a certificate the app trusts)
@@ -188,7 +188,7 @@ fn http_answer(stream: &mut (impl Read + Write), mut got: Vec<u8>, code: u16) ->
         "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".to_string()
     } else {
         let reason = crate::config::BLOCK_STATUSES.iter().find(|(c, _)| *c == code).map_or("Forbidden", |(_, r)| *r);
-        let body = format!("{code} {reason}\nBlocked by ProxyDock\n");
+        let body = format!("{code} {reason}\nBlocked by RouteDock\n");
         format!(
             "HTTP/1.1 {code} {reason}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\n\
              Cache-Control: no-store\r\nConnection: close\r\n\r\n{}",
@@ -224,7 +224,7 @@ impl Write for Replay {
     }
 }
 
-/// TLS with a certificate of ProxyDock's own for the name the client asked for (the client normally stops at
+/// TLS with a certificate of RouteDock's own for the name the client asked for (the client normally stops at
 /// once: it does not trust it); a client that goes on anyway gets "403 Forbidden" to an HTTP request
 fn fake_tls(stream: TcpStream, first: Vec<u8>) {
     let Some(cfg) = FAKE.clone() else {
@@ -264,7 +264,7 @@ static FAKE: LazyLock<Option<Arc<rustls::ServerConfig>>> = LazyLock::new(|| {
     Some(Arc::new(cfg))
 });
 
-/// a certificate per name asked for, signed by itself (made once, kept while ProxyDock runs)
+/// a certificate per name asked for, signed by itself (made once, kept while RouteDock runs)
 struct FakeCerts {
     key: rcgen::KeyPair,
     signing: Arc<dyn rustls::sign::SigningKey>,
@@ -288,7 +288,7 @@ impl rustls::server::ResolvesServerCert for FakeCerts {
             return Some(c.clone());
         }
         let mut params = rcgen::CertificateParams::new(vec![name.clone()]).ok()?;
-        params.distinguished_name.push(rcgen::DnType::CommonName, format!("{name} (blocked by ProxyDock)"));
+        params.distinguished_name.push(rcgen::DnType::CommonName, format!("{name} (blocked by RouteDock)"));
         let now = time::OffsetDateTime::now_utc();
         params.not_before = now - time::Duration::days(1);
         params.not_after = now + time::Duration::days(30);
@@ -353,7 +353,7 @@ mod tests {
         s.write_all(b"GET /x HTTP/1.1\r\nHost: a.com\r\n\r\n").unwrap();
         let got = String::from_utf8(read_all(&mut s)).unwrap();
         assert!(got.starts_with("HTTP/1.1 451 Unavailable For Legal Reasons\r\n"), "{got}");
-        assert!(got.ends_with("Blocked by ProxyDock\n"));
+        assert!(got.ends_with("Blocked by RouteDock\n"));
         let mut s = connect(Mode::Http(200));
         s.write_all(b"GET /ad.js HTTP/1.1\r\nHost: a.com\r\n\r\n").unwrap();
         let got = String::from_utf8(read_all(&mut s)).unwrap();

@@ -9,7 +9,7 @@ use gpui::{
     MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Render, RenderImage, SharedString, Styled,
     Subscription, Window, anchored, canvas, deferred, div, img, point, prelude::*, px,
 };
-use proxydock_core::{
+use routedock_core::{
     colors::{self, Gamut},
     i18n::tr,
 };

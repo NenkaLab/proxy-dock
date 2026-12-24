@@ -1,4 +1,4 @@
-//! ProxyDock's side of the VPN bypass: one elevated helper per run of ProxyDock (started through UAC the first
+//! RouteDock's side of the VPN bypass: one elevated helper per run of RouteDock (started through UAC the first
 //! time a VM is needed), and which VMs are in use by which running cards.
 //!
 //! [`Hub::acquire`] is called before a card's sing-box starts, for each instance the card leaves through; it starts
@@ -238,7 +238,7 @@ impl Hub {
         self.used.get(name).map_or(0, |(n, _)| *n).saturating_sub(usize::from(self.manual.contains(name)))
     }
 
-    /// the VM runs for ProxyDock now (a card or the switch holds it)
+    /// the VM runs for RouteDock now (a card or the switch holds it)
     pub fn running(&self, name: &str) -> bool {
         self.used.contains_key(name)
     }
@@ -277,7 +277,7 @@ impl Hub {
     }
 
     /// A VM's speed limit, at once (Windows): also one kept running with no card ("Keep the VMs running"), which
-    /// ProxyDock no longer counts. With no helper running no VM runs: it gets the limit when it starts. Mbps, 0 = none.
+    /// RouteDock no longer counts. With no helper running no VM runs: it gets the limit when it starts. Mbps, 0 = none.
     pub fn bandwidth(&mut self, name: &str, mbps: u32) -> Result<(), String> {
         if !cfg!(windows) || self.conn.is_none() {
             return Ok(());
@@ -334,7 +334,7 @@ impl Hub {
     }
 
     /// Put this system's guest in place: Windows `<dir>/base.vhdx`, macOS `<dir>/mac/{vmlinux,initrd,opt.sqfs}` -
-    /// from PROXYDOCK_BYPASS_IMAGE or a build next to the program (`dist/bypass`), else downloaded from this
+    /// from ROUTEDOCK_BYPASS_IMAGE or a build next to the program (`dist/bypass`), else downloaded from this
     /// version's GitHub release (checked against its SHA256SUMS.txt). Every VM must be off: a running one uses it.
     fn ensure_image(&mut self, progress: &dyn Fn(&str)) -> Result<(), String> {
         let dir = self.dir();
@@ -370,10 +370,10 @@ fn image_ready(dir: &Path) -> bool {
     }
 }
 
-/// an image built on this PC: PROXYDOCK_BYPASS_IMAGE (a zip, or Windows' .vhdx itself), or dist/bypass/ above the
+/// an image built on this PC: ROUTEDOCK_BYPASS_IMAGE (a zip, or Windows' .vhdx itself), or dist/bypass/ above the
 /// program (development)
 fn local_image() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("PROXYDOCK_BYPASS_IMAGE").map(PathBuf::from).filter(|p| p.is_file()) {
+    if let Some(p) = std::env::var_os("ROUTEDOCK_BYPASS_IMAGE").map(PathBuf::from).filter(|p| p.is_file()) {
         return Some(p);
     }
     let exe = std::env::current_exe().ok()?;

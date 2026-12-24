@@ -6,7 +6,7 @@ use gpui::{
     AppContext, Context, Entity, EventEmitter, FocusHandle, IntoElement, ParentElement, Render, Role, SharedString,
     Styled, Window, div, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::{
@@ -180,7 +180,7 @@ impl LockGate {
         let page = div()
             .id("lock-screen")
             .role(Role::Main)
-            .aria_label(tr("ProxyDock is locked"))
+            .aria_label(tr("RouteDock is locked"))
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&scroll)
@@ -246,7 +246,7 @@ pub fn intro(badge: f32, why: String, c: &ColorRoles) -> [gpui::AnyElement; 3] {
             .type_style(if badge < 90. { typescale::TITLE_LARGE } else { typescale::HEADLINE_SMALL })
             .text_color(c.on_surface)
             .text_center()
-            .child(tr("ProxyDock is locked"))
+            .child(tr("RouteDock is locked"))
             .into_any_element(),
         div()
             .type_style(typescale::BODY_MEDIUM)
@@ -282,7 +282,7 @@ mod tests {
 
     fn open(cx: &mut TestAppContext) -> (Entity<LockGate>, Sent, FocusHandle, &mut VisualTestContext) {
         // (the language is the whole process's: the same one in every test that sets it)
-        proxydock_core::i18n::apply(&json!({"language": "ko"}));
+        routedock_core::i18n::apply(&json!({"language": "ko"}));
         cx.update(|cx| {
             cx.set_global(Theme::build(ThemeSettings::default(), WindowAppearance::Dark));
             crate::ui::text_field::bind_keys(cx);

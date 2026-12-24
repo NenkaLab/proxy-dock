@@ -1,7 +1,7 @@
 //! GeoIP / Geosite rule-sets for router rules (Python: `singbox/rulesets.py`; official SagerNet sing-geoip /
 //! sing-geosite builds).
 //!
-//! ProxyDock downloads them itself into one shared folder instead of letting sing-box fetch them: sing-box refuses
+//! RouteDock downloads them itself into one shared folder instead of letting sing-box fetch them: sing-box refuses
 //! to start when a remote rule-set cannot be downloaded on first use, and its download option is deprecated in
 //! 1.14. A file older than a day is refreshed; if that fails the last good copy keeps working (offline start).
 
@@ -180,7 +180,7 @@ pub fn needed(proxy: &Value) -> Vec<(String, String)> {
 /// fetch one URL's body (the downloader is replaceable for tests)
 pub type Fetch<'a> = &'a dyn Fn(&str) -> Result<Vec<u8>, String>;
 
-/// HTTPS GET with a 30 s timeout and the ProxyDock user agent
+/// HTTPS GET with a 30 s timeout and the RouteDock user agent
 pub fn http_get(url: &str) -> Result<Vec<u8>, String> {
     crate::http::get(url, "", Duration::from_secs(30), 64 << 20)
 }
@@ -318,7 +318,7 @@ mod tests {
         assert!(convert_list("<html><body>nope</body></html>").is_none());
         assert!(tag("list", "https://a/b").starts_with("list-") && tag("list", "x") != tag("list", "y"));
         // a local file and a web list, into the folder
-        let dir = std::env::temp_dir().join(format!("proxydock-rl-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("routedock-rl-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("mine.txt");
@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn downloads_refreshes_and_falls_back() {
-        let dir = std::env::temp_dir().join(format!("proxydock-rs-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("routedock-rs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let items = vec![
             ("geosite".to_string(), "cn".to_string()),

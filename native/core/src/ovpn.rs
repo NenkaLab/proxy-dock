@@ -10,11 +10,11 @@ use sha2::{Digest, Sha256};
 use std::net::IpAddr;
 
 /// the server certificate's name, which the devices check
-const SERVER_NAME: &str = "proxydock-openvpn";
+const SERVER_NAME: &str = "routedock-openvpn";
 /// the tunnel's IPv6 network: takes the devices' IPv6 in, so none goes beside the VPN (the card refuses it, or sends
 /// it on when [`ipv6`])
 pub const V6_NETWORK: &str = "fd77:10:77::1/64";
-const CA_NAME: &str = "ProxyDock OpenVPN CA";
+const CA_NAME: &str = "RouteDock OpenVPN CA";
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")

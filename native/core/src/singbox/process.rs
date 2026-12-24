@@ -260,7 +260,7 @@ struct Shared {
     hooks: Hooks,
     state: Mutex<State>,
     stopping: AtomicBool,
-    /// handed over to the next copy of ProxyDock: the process lives on, its end is not this copy's to report
+    /// handed over to the next copy of RouteDock: the process lives on, its end is not this copy's to report
     detached: AtomicBool,
     /// the automatic IP version's measuring (a card with such Direct exits)
     ipver: Mutex<Option<Arc<crate::ipver::Card>>>,
@@ -304,13 +304,13 @@ pub struct EngineEnv {
     pub rulesets: Vec<(String, String)>,
     /// (certificate, key) for https / hysteria2 inbounds
     pub cert: Option<(String, String)>,
-    /// ProxyDock's own engines: a TUN card routes them around itself
+    /// RouteDock's own engines: a TUN card routes them around itself
     pub exclude_paths: Vec<String>,
-    /// run sing-box through the administrator helper (a TUN card while ProxyDock is not elevated)
+    /// run sing-box through the administrator helper (a TUN card while RouteDock is not elevated)
     pub helper: Option<super::helper::Launch>,
     /// the VPN bypass VMs the card leaves through (started for it by the manager)
     pub bypass: Vec<(String, crate::bypass::hub::Endpoint)>,
-    /// ProxyDock's own switch: off = the card starts refusing every connection
+    /// RouteDock's own switch: off = the card starts refusing every connection
     pub app_on: bool,
 }
 
@@ -318,7 +318,7 @@ pub struct EngineEnv {
 enum Proc {
     Local(Child),
     Helper(super::helper::Conn),
-    /// taken over from the copy of ProxyDock that ran before a restart (`crate::handoff`)
+    /// taken over from the copy of RouteDock that ran before a restart (`crate::handoff`)
     Adopted(crate::handoff::Process),
 }
 
@@ -418,7 +418,7 @@ pub(crate) fn set_job(handle: usize) {
 
 #[cfg(windows)]
 pub(crate) fn attach_to_job(child: &Child) {
-    // a job object that kills its processes when ProxyDock's handle closes (even if ProxyDock crashes)
+    // a job object that kills its processes when RouteDock's handle closes (even if RouteDock crashes)
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::System::JobObjects::*;
     let job = *JOB.get_or_init(|| unsafe {
@@ -829,7 +829,7 @@ impl Engine {
         &self.shared.id
     }
 
-    /// ProxyDock's switch at run time: off refuses every new connection and closes the open ones; on lets them
+    /// RouteDock's switch at run time: off refuses every new connection and closes the open ones; on lets them
     /// through again (the Clash mode, no restart)
     pub fn set_app_on(&self, on: bool) -> Result<(), String> {
         let (port, secret) = (&self.api.0, &self.api.1);
@@ -994,7 +994,7 @@ impl Engine {
         out
     }
 
-    /// Hand this engine over to the next copy of ProxyDock (`crate::handoff`): its output stops being read here and
+    /// Hand this engine over to the next copy of RouteDock (`crate::handoff`): its output stops being read here and
     /// sing-box keeps running, its handles left open for the next copy to copy. None (and nothing changed) when it
     /// cannot be: sing-box run by the helper or by std's pipes.
     pub fn detach(&mut self) -> Option<crate::handoff::Detached> {
@@ -1205,7 +1205,7 @@ fn pid_path(config_path: &Path) -> PathBuf {
     config_path.with_extension("pid")
 }
 
-/// Linux / macOS: end the engines a crash left running (nothing like Windows' job ends them with ProxyDock). Each
+/// Linux / macOS: end the engines a crash left running (nothing like Windows' job ends them with RouteDock). Each
 /// started sing-box wrote `<id>.pid` (its pid and program); one still running that program and not taken over by
 /// this copy (`crate::handoff`) is ended. Returns how many were.
 #[cfg(unix)]
@@ -1492,7 +1492,7 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
             }
             Some(Reason::Banned) => Some(format!("{who} -> {target} {}", tr("blocked (temporarily banned IP)"))),
             Some(Reason::SelfPort) => Some(format!("{who} -> {target} {}", tr("blocked (this proxy's own port)"))),
-            Some(Reason::Off) => Some(format!("{who} -> {target} {}", tr("blocked (ProxyDock is switched off)"))),
+            Some(Reason::Off) => Some(format!("{who} -> {target} {}", tr("blocked (RouteDock is switched off)"))),
             Some(Reason::DnsRule(name)) => {
                 Some(format!("{who} -> {target} {}", tr("blocked by DNS rule '{name}'").replace("{name}", &name)))
             }

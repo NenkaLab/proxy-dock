@@ -212,7 +212,7 @@ impl Conn {
     /// Send a request (its body, if any, is sent by the caller) and read the answer's head
     fn send_head(&mut self, method: &str, t: &Target, body: Option<u64>, keep: bool) -> Result<(), String> {
         let mut head = format!(
-            "{method} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: ProxyDock\r\nAccept-Encoding: identity\r\nConnection: {}\r\n",
+            "{method} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: RouteDock\r\nAccept-Encoding: identity\r\nConnection: {}\r\n",
             t.path,
             t.host,
             if keep { "keep-alive" } else { "close" }

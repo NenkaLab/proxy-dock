@@ -1,4 +1,4 @@
-# ProxyDock
+# RouteDock
 
 [English](../README.md) · **한국어** · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md)
 
@@ -24,7 +24,7 @@
   </picture>
 </p>
 
-사용 안내: [위키](https://github.com/NenkaLab/proxy-dock/wiki/ProxyDock-%ED%95%9C%EA%B5%AD%EC%96%B4) (한국어, [English](https://github.com/NenkaLab/proxy-dock/wiki)).
+사용 안내: [위키](https://github.com/NenkaLab/route-dock/wiki/RouteDock-%ED%95%9C%EA%B5%AD%EC%96%B4) (한국어, [English](https://github.com/NenkaLab/route-dock/wiki)).
 
 ## 기능
 
@@ -34,7 +34,7 @@
 - **체인**: 출구를 다른 출구, 또는 Tailscale·VPN 앱·Wi-Fi를 거쳐 내보내기
 - **시스템 프록시**: 카드를 켜져 있는 동안 Windows 시스템 프록시로 사용
 - **편의 기능**: 공유 링크, 연결 테스트, 로그와 실시간 통계, 현재 연결 목록, 기간별 사용량과 월 한도, 출구 속도(응답 시간, 다운로드, 업로드)·IP·DNS 확인, 캔버스 메모·검색·미니맵, 8개 언어, 트레이, 맨 위에 고정하거나 투명하게 할 수 있는 창
-- **자동화**: 카드·스위치·그룹 일정, 루틴 페이지(Wi-Fi나 주소 범위의 네트워크에 연결되면 프로필 불러오기, 스위치 켜기·끄기), 전역 단축키, 명령줄(`proxydock-ctl`)
+- **자동화**: 카드·스위치·그룹 일정, 루틴 페이지(Wi-Fi나 주소 범위의 네트워크에 연결되면 프로필 불러오기, 스위치 켜기·끄기), 전역 단축키, 명령줄(`routedock-ctl`)
 - **다른 기기**: 공유 링크와 QR 코드, 다른 기기용 구독 주소, PAC 파일, 휴대폰에서 카드를 다루는 웹 대시보드(받을 주소와 고정·자동 포트를 정할 수 있음)
 - **가져오기와 재사용**: Clash·sing-box 설정 전체를 블록으로 가져오기, 블록을 스니펫으로 저장해 다시 넣기
 - **백업**: 설정과 로그를 일정에 맞춰 백업(로그는 하루에 tar.xz 하나), 고른 기간(일·개월·년) 동안 보관
@@ -48,21 +48,23 @@
 
 ## 실행
 
-[Releases](https://github.com/NenkaLab/proxy-dock/releases)에서 받습니다.
+[Releases](https://github.com/NenkaLab/route-dock/releases)에서 받습니다.
 
-- **Windows 10 / 11**: `ProxyDock-<버전>-windows-x64-setup.exe`가 현재 사용자에게 설치합니다(관리자 권한 필요 없음).
+- **Windows 10 / 11**: `RouteDock-<버전>-windows-x64-setup.exe`가 현재 사용자에게 설치합니다(관리자 권한 필요 없음).
   `.zip`은 같은 앱을 폴더로 담은 것입니다.
-- **macOS**(Apple Silicon): `.dmg`를 열어 ProxyDock을 응용 프로그램 폴더로 끌어 넣습니다. Apple 공증이 없어서 처음
+- **macOS**(Apple Silicon): `.dmg`를 열어 RouteDock을 응용 프로그램 폴더로 끌어 넣습니다. Apple 공증이 없어서 처음
   실행이 막힙니다. 시스템 설정 → 개인정보 보호 및 보안에서 **그래도 열기**를 누르거나(macOS 15부터는 오른쪽 클릭 →
   열기로는 열리지 않습니다), 터미널에서 다운로드 표시를 지웁니다:
   ```
-  xattr -dr com.apple.quarantine /Applications/ProxyDock.app
+  xattr -dr com.apple.quarantine /Applications/RouteDock.app
   ```
 - **Linux**(x64): `.AppImage`를 그대로 실행합니다(먼저 `chmod +x`). `.tar.gz`는 같은 앱을 폴더로 담은 것입니다.
 
-설정은 `%APPDATA%\ProxyDock`(Windows), `~/Library/Application Support/ProxyDock`(macOS),
-`~/.config/ProxyDock`(Linux)에 저장되며, 버전 4는 2.x와 3.x의 설정을 그대로 읽어 씁니다. 나머지는 앱의 **사용법**
-페이지에 있습니다. ProxyDock은 버전 3부터 Rust로 만들며, 2.x(Python 앱)는 [`old`](https://github.com/NenkaLab/proxy-dock/tree/old) 브랜치에 있습니다.
+설정은 `%APPDATA%\RouteDock`(Windows), `~/Library/Application Support/RouteDock`(macOS),
+`~/.config/RouteDock`(Linux)에 저장되며, 버전 4는 2.x와 3.x의 설정을 그대로 읽어 씁니다. 나머지는 앱의 **사용법**
+페이지에 있습니다. RouteDock은 버전 3부터 Rust로 만들며, 2.x(Python 앱)는 [`old`](https://github.com/NenkaLab/route-dock/tree/old) 브랜치에 있습니다.
+
+RouteDock의 이름은 4.1.0까지 **ProxyDock**이었습니다. 처음 시작할 때 ProxyDock의 설정을 복사하고 옛 폴더는 그대로 둡니다.
 
 ## 빌드
 

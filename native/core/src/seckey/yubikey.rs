@@ -1,6 +1,6 @@
 //! A YubiKey's HMAC-SHA1 challenge-response (slot 2, as KeePassXC and others use it): a fixed challenge goes in,
 //! the key answers with HMAC-SHA1(its secret, challenge) after a touch when the slot asks for one. The slot is set
-//! up with YubiKey Manager ("Challenge-response", HMAC-SHA1); ProxyDock does not write to the key.
+//! up with YubiKey Manager ("Challenge-response", HMAC-SHA1); RouteDock does not write to the key.
 //!
 //! The talk is the YubiKey's OTP interface: 8-byte HID feature reports carrying a 70-byte frame (64 bytes of data,
 //! the command, a CRC-16) seven bytes at a time, and the answer read back the same way ([`exchange`], over any
@@ -132,7 +132,7 @@ pub fn exchange(port: &mut dyn Port, cmd: u8, challenge: &[u8], len: usize) -> R
 /// a thread of its own.
 pub fn respond() -> Result<zeroize::Zeroizing<Vec<u8>>, KeyError> {
     if super::mock() {
-        return exchange(&mut SoftKey::new(b"proxydock mock yubikey"), CMD_HMAC_SLOT2, CHALLENGE, 20)
+        return exchange(&mut SoftKey::new(b"routedock mock yubikey"), CMD_HMAC_SLOT2, CHALLENGE, 20)
             .map(zeroize::Zeroizing::new);
     }
     let mut port = imp::open()?;

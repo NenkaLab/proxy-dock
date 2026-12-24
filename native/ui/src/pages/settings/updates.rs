@@ -1,7 +1,7 @@
 //! The update's dialogs: what is new, its download, installing it, one that failed. Drawn by the window.
 
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px};
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::SettingsPage;

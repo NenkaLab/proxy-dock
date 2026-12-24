@@ -1,7 +1,7 @@
 //! The core's "lock" object (controller/applock.rs `lock_json`) as the window needs it, and the words for its
 //! ways and refusals.
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::Value;
 
 /// A way to unlock that is typed or touched.
@@ -99,7 +99,7 @@ pub fn kind_title(kind: &str) -> String {
         "pin" => "PIN",
         "recovery" => "Recovery phrase",
         "keyfile" => "Key file",
-        "hello" => proxydock_core::hello::name(),
+        "hello" => routedock_core::hello::name(),
         "fido2" => "Security key (FIDO2)",
         "yubikey" => "YubiKey (challenge-response)",
         "passkey" => "Phone passkey (this PC)",
@@ -111,7 +111,7 @@ pub fn kind_title(kind: &str) -> String {
 
 /// a text with the system's own approval in it: Windows Hello, Touch ID or the fingerprint
 pub fn with_hello(text: &str) -> String {
-    tr(text).replace("{name}", &tr(proxydock_core::hello::name()))
+    tr(text).replace("{name}", &tr(routedock_core::hello::name()))
 }
 
 /// The words for a refusal.

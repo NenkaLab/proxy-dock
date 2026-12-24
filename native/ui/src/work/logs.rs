@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::Value;
 
 /// how many lines are kept

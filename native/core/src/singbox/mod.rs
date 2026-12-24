@@ -1,4 +1,4 @@
-//! Native engines (Python: `proxydock/singbox/`). Each running proxy card is one sing-box process.
+//! Native engines (Python: `routedock/singbox/`). Each running proxy card is one sing-box process.
 
 pub mod compile;
 pub mod guard;

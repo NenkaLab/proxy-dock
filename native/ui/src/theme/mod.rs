@@ -11,7 +11,7 @@ use gpui::{App, Global, WindowAppearance};
 pub use color::{ColorRoles, SchemeVariant};
 pub use tokens::{motion, shape, space, state, typescale};
 
-/// The colour ProxyDock used so far.
+/// The colour RouteDock used so far.
 pub const BRAND_SEED: u32 = 0x0061a4;
 
 /// Where the seed colour comes from.
@@ -57,7 +57,7 @@ impl Global for Theme {}
 
 /// A colour as the core keeps it ("#rrggbb" or "oklch(…)") as 0xRRGGBB.
 pub fn hex(color: &str) -> Option<u32> {
-    let shown = proxydock_core::colors::display_hex(color)?;
+    let shown = routedock_core::colors::display_hex(color)?;
     u32::from_str_radix(shown.trim_start_matches('#'), 16).ok()
 }
 

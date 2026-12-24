@@ -16,7 +16,7 @@ pub fn pac_text(t: &str, host: &str, port: u16) -> String {
     let proxy = if t == "socks5" { format!("SOCKS5 {addr}; SOCKS {addr}") } else { format!("PROXY {addr}") };
     // (no "; DIRECT" at the end: when the card is off, the web does not leak past it)
     format!(
-        r#"// ProxyDock
+        r#"// RouteDock
 function FindProxyForURL(url, host) {{
   if (isPlainHostName(host) || host == "localhost" || shExpMatch(host, "*.local") || shExpMatch(host, "*.lan"))
     return "DIRECT";

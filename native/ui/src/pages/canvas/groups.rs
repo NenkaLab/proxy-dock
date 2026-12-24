@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, AppContext, Context, Entity, Focusable, Hsla, IntoElement, ParentElement, Role, SharedString, Styled,
     WeakEntity, Window, div, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::{CanvasPage, FAR, act, lines};
 pub(super) use crate::canvas::relay::Renaming;

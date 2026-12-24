@@ -182,7 +182,7 @@ impl RenderOnce for Switch {
         if self.shown.is_some() || (self.disabled && self.part) {
             // (the row says so)
         } else if self.disabled {
-            el = el.aria_description(proxydock_core::i18n::tr("unavailable"));
+            el = el.aria_description(routedock_core::i18n::tr("unavailable"));
         } else {
             el = ripple::track(el, pressed)
                 .track_focus(&focus)

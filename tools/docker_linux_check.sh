@@ -1,7 +1,7 @@
 #!/bin/sh
 # The Linux checks CI runs (clippy, tests, a release build) in Docker, from Windows or macOS:
-#     docker run --rm -v "<repo>:/src" -v proxydock-cargo:/usr/local/cargo/registry \
-#         -v proxydock-target:/target -e CARGO_TARGET_DIR=/target rust:bookworm sh /src/tools/docker_linux_check.sh
+#     docker run --rm -v "<repo>:/src" -v routedock-cargo:/usr/local/cargo/registry \
+#         -v routedock-target:/target -e CARGO_TARGET_DIR=/target rust:bookworm sh /src/tools/docker_linux_check.sh
 # The build and the crates stay in the two volumes between runs. The engines for Linux land in bin/linux-amd64.
 set -e
 export DEBIAN_FRONTEND=noninteractive
@@ -17,11 +17,11 @@ fi
 cd native
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build --release -p proxydock
+cargo build --release -p routedock
 # (the window is a workspace of its own; its build folder too, when one is given)
 cd ui
 [ -n "$CARGO_TARGET_DIR" ] && export CARGO_TARGET_DIR="$CARGO_TARGET_DIR/ui"
 cargo clippy --all-targets -- -D warnings
 cargo test
-cargo build --release --bin proxydock-ui
+cargo build --release --bin routedock-ui
 echo "linux checks passed"

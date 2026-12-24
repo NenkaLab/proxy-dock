@@ -1,30 +1,30 @@
-﻿; ProxyDock Windows installer (Inno Setup 6). Built by: python tools/build_rust.py
-; which passes AppVersion, SourceDir (dist\rust\ProxyDock), OutputDir and OutputName.
-; Per-user install (no administrator): %LOCALAPPDATA%\Programs\ProxyDock. Settings stay in %APPDATA%\ProxyDock
+﻿; RouteDock Windows installer (Inno Setup 6). Built by: python tools/build_rust.py
+; which passes AppVersion, SourceDir (dist\rust\RouteDock), OutputDir and OutputName.
+; Per-user install (no administrator): %LOCALAPPDATA%\Programs\RouteDock. Settings stay in %APPDATA%\RouteDock
 ; and are kept on uninstall.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\dist\rust\ProxyDock"
+  #define SourceDir "..\dist\rust\RouteDock"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\dist\release"
 #endif
 #ifndef OutputName
-  #define OutputName "ProxyDock-setup"
+  #define OutputName "RouteDock-setup"
 #endif
 
 [Setup]
 AppId={{6F1B7E2A-3C4D-4E8F-9A1B-2C3D4E5F6A7B}
-AppName=ProxyDock
+AppName=RouteDock
 AppVersion={#AppVersion}
-AppVerName=ProxyDock {#AppVersion}
+AppVerName=RouteDock {#AppVersion}
 AppPublisher=NenkaLab
 AppPublisherURL=https://github.com/NenkaLab
-DefaultDirName={autopf}\ProxyDock
-DefaultGroupName=ProxyDock
+DefaultDirName={autopf}\RouteDock
+DefaultGroupName=RouteDock
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ; /ALLUSERS (used by the "Program Files" button) restarts setup as administrator
@@ -40,12 +40,17 @@ LZMAUseSeparateProcess=yes
 LZMADictionarySize=1048576
 LZMANumFastBytes=273
 SolidCompression=yes
-UninstallDisplayIcon={app}\ProxyDock.exe
-UninstallDisplayName=ProxyDock
-; running ProxyDock / sing-box / hysteria lock files in {app}: close them (and kill them if they will not close)
+UninstallDisplayIcon={app}\RouteDock.exe
+UninstallDisplayName=RouteDock
+; running RouteDock / sing-box / hysteria lock files in {app}: close them (and kill them if they will not close)
 CloseApplications=force
 RestartApplications=no
+; (numbers only: "4.1.0-rn" -> 4.1.0)
+#if Pos("-", AppVersion) > 0
+VersionInfoVersion={#Copy(AppVersion, 1, Pos("-", AppVersion) - 1)}
+#else
 VersionInfoVersion={#AppVersion}
+#endif
 ShowLanguageDialog=auto
 ; Inno Setup 6.7 turns on Windows' RedirectionGuard by default (Windows 11 / 10 22H2); on some Windows 10 PCs setup
 ; then would not start unless run in Windows 8 compatibility mode (which skips it). Per-user install: little to gain.
@@ -68,65 +73,65 @@ en.StartMenuIcon=Create a Start menu shortcut
 en.DirUser=AppData (this user only)
 en.NeedAdmin=Installing to Program Files needs administrator rights.%n%nRestart setup as administrator?
 en.RelaunchFailed=Could not restart setup as administrator. Right-click the setup file and choose 'Run as administrator'.
-en.WaitApp=Waiting for ProxyDock to close...
-en.CloseApp=ProxyDock is still running with administrator rights, so setup cannot replace its files.%n%nClose ProxyDock and update? (Windows will ask for permission.)
-en.AppRunning=ProxyDock is still running. Quit it from its tray icon and run setup again.
+en.WaitApp=Waiting for RouteDock to close...
+en.CloseApp=RouteDock is still running with administrator rights, so setup cannot replace its files.%n%nClose RouteDock and update? (Windows will ask for permission.)
+en.AppRunning=RouteDock is still running. Quit it from its tray icon and run setup again.
 ko.DirProgramFiles=Program Files (모든 사용자)
 ko.StartMenuIcon=시작 메뉴에 바로 가기 만들기
 ko.DirUser=AppData (현재 사용자만)
 ko.NeedAdmin=Program Files에 설치하려면 관리자 권한이 필요합니다.%n%n관리자 권한으로 설치를 다시 시작할까요?
 ko.RelaunchFailed=관리자 권한으로 설치를 다시 시작하지 못했습니다. 설치 파일을 마우스 오른쪽 버튼으로 클릭하고 '관리자 권한으로 실행'을 선택하세요.
-ko.WaitApp=ProxyDock이 종료되기를 기다리는 중...
-ko.CloseApp=ProxyDock이 관리자 권한으로 실행 중이라 파일을 바꿀 수 없습니다.%n%nProxyDock을 종료하고 업데이트할까요? (Windows가 권한을 묻습니다.)
-ko.AppRunning=ProxyDock이 아직 실행 중입니다. 트레이 아이콘에서 종료한 뒤 설치를 다시 실행하세요.
+ko.WaitApp=RouteDock이 종료되기를 기다리는 중...
+ko.CloseApp=RouteDock이 관리자 권한으로 실행 중이라 파일을 바꿀 수 없습니다.%n%nRouteDock을 종료하고 업데이트할까요? (Windows가 권한을 묻습니다.)
+ko.AppRunning=RouteDock이 아직 실행 중입니다. 트레이 아이콘에서 종료한 뒤 설치를 다시 실행하세요.
 ja.DirProgramFiles=Program Files (すべてのユーザー)
 ja.StartMenuIcon=スタート メニューにショートカットを作成する
 ja.DirUser=AppData (現在のユーザーのみ)
 ja.NeedAdmin=Program Files にインストールするには管理者権限が必要です。%n%n管理者としてセットアップを再起動しますか?
 ja.RelaunchFailed=管理者としてセットアップを再起動できませんでした。セットアップ ファイルを右クリックし、「管理者として実行」を選んでください。
-ja.WaitApp=ProxyDock の終了を待っています...
-ja.CloseApp=ProxyDock が管理者権限で実行中のため、ファイルを置き換えられません。%n%nProxyDock を終了して更新しますか? (Windows が許可を求めます。)
-ja.AppRunning=ProxyDock がまだ実行中です。トレイ アイコンから終了し、セットアップをもう一度実行してください。
+ja.WaitApp=RouteDock の終了を待っています...
+ja.CloseApp=RouteDock が管理者権限で実行中のため、ファイルを置き換えられません。%n%nRouteDock を終了して更新しますか? (Windows が許可を求めます。)
+ja.AppRunning=RouteDock がまだ実行中です。トレイ アイコンから終了し、セットアップをもう一度実行してください。
 de.DirProgramFiles=Program Files (alle Benutzer)
 de.StartMenuIcon=Verknüpfung im Startmenü erstellen
 de.DirUser=AppData (nur dieser Benutzer)
 de.NeedAdmin=Für die Installation in Program Files sind Administratorrechte nötig.%n%nSetup als Administrator neu starten?
 de.RelaunchFailed=Setup konnte nicht als Administrator neu gestartet werden. Klicken Sie mit der rechten Maustaste auf die Setup-Datei und wählen Sie „Als Administrator ausführen“.
-de.WaitApp=Warten, bis ProxyDock beendet ist...
-de.CloseApp=ProxyDock läuft noch mit Administratorrechten, daher kann Setup seine Dateien nicht ersetzen.%n%nProxyDock beenden und aktualisieren? (Windows fragt nach der Berechtigung.)
-de.AppRunning=ProxyDock läuft noch. Beenden Sie es über das Symbol im Infobereich und starten Sie Setup erneut.
+de.WaitApp=Warten, bis RouteDock beendet ist...
+de.CloseApp=RouteDock läuft noch mit Administratorrechten, daher kann Setup seine Dateien nicht ersetzen.%n%nRouteDock beenden und aktualisieren? (Windows fragt nach der Berechtigung.)
+de.AppRunning=RouteDock läuft noch. Beenden Sie es über das Symbol im Infobereich und starten Sie Setup erneut.
 fr.DirProgramFiles=Program Files (tous les utilisateurs)
 fr.StartMenuIcon=Créer un raccourci dans le menu Démarrer
 fr.DirUser=AppData (cet utilisateur)
 fr.NeedAdmin=L'installation dans Program Files nécessite des droits administrateur.%n%nRelancer l'installation en tant qu'administrateur ?
 fr.RelaunchFailed=Impossible de relancer l'installation en tant qu'administrateur. Faites un clic droit sur le fichier d'installation et choisissez « Exécuter en tant qu'administrateur ».
-fr.WaitApp=En attente de la fermeture de ProxyDock...
-fr.CloseApp=ProxyDock s'exécute encore avec des droits administrateur : l'installation ne peut pas remplacer ses fichiers.%n%nFermer ProxyDock et mettre à jour ? (Windows demandera l'autorisation.)
-fr.AppRunning=ProxyDock est toujours en cours d'exécution. Quittez-le depuis son icône de la zone de notification et relancez l'installation.
+fr.WaitApp=En attente de la fermeture de RouteDock...
+fr.CloseApp=RouteDock s'exécute encore avec des droits administrateur : l'installation ne peut pas remplacer ses fichiers.%n%nFermer RouteDock et mettre à jour ? (Windows demandera l'autorisation.)
+fr.AppRunning=RouteDock est toujours en cours d'exécution. Quittez-le depuis son icône de la zone de notification et relancez l'installation.
 es.DirProgramFiles=Program Files (todos los usuarios)
 es.StartMenuIcon=Crear un acceso directo en el menú Inicio
 es.DirUser=AppData (solo este usuario)
 es.NeedAdmin=Instalar en Program Files requiere permisos de administrador.%n%n¿Reiniciar la instalación como administrador?
 es.RelaunchFailed=No se pudo reiniciar la instalación como administrador. Haz clic derecho en el archivo de instalación y elige «Ejecutar como administrador».
-es.WaitApp=Esperando a que ProxyDock se cierre...
-es.CloseApp=ProxyDock sigue ejecutándose con permisos de administrador, así que la instalación no puede reemplazar sus archivos.%n%n¿Cerrar ProxyDock y actualizar? (Windows pedirá permiso.)
-es.AppRunning=ProxyDock sigue en ejecución. Ciérralo desde su icono de la bandeja y vuelve a ejecutar la instalación.
+es.WaitApp=Esperando a que RouteDock se cierre...
+es.CloseApp=RouteDock sigue ejecutándose con permisos de administrador, así que la instalación no puede reemplazar sus archivos.%n%n¿Cerrar RouteDock y actualizar? (Windows pedirá permiso.)
+es.AppRunning=RouteDock sigue en ejecución. Ciérralo desde su icono de la bandeja y vuelve a ejecutar la instalación.
 zh_CN.DirProgramFiles=Program Files (所有用户)
 zh_CN.StartMenuIcon=在开始菜单中创建快捷方式
 zh_CN.DirUser=AppData (仅当前用户)
 zh_CN.NeedAdmin=安装到 Program Files 需要管理员权限。%n%n以管理员身份重新启动安装程序?
 zh_CN.RelaunchFailed=无法以管理员身份重新启动安装程序。请右键单击安装文件并选择“以管理员身份运行”。
-zh_CN.WaitApp=正在等待 ProxyDock 退出...
-zh_CN.CloseApp=ProxyDock 仍以管理员权限运行，安装程序无法替换其文件。%n%n关闭 ProxyDock 并更新?(Windows 会请求权限。)
-zh_CN.AppRunning=ProxyDock 仍在运行。请从托盘图标退出它，然后重新运行安装程序。
+zh_CN.WaitApp=正在等待 RouteDock 退出...
+zh_CN.CloseApp=RouteDock 仍以管理员权限运行，安装程序无法替换其文件。%n%n关闭 RouteDock 并更新?(Windows 会请求权限。)
+zh_CN.AppRunning=RouteDock 仍在运行。请从托盘图标退出它，然后重新运行安装程序。
 zh_TW.DirProgramFiles=Program Files (所有使用者)
 zh_TW.StartMenuIcon=在開始功能表中建立捷徑
 zh_TW.DirUser=AppData (僅目前使用者)
 zh_TW.NeedAdmin=安裝到 Program Files 需要系統管理員權限。%n%n以系統管理員身分重新啟動安裝程式?
 zh_TW.RelaunchFailed=無法以系統管理員身分重新啟動安裝程式。請在安裝檔案上按滑鼠右鍵，然後選擇「以系統管理員身分執行」。
-zh_TW.WaitApp=正在等待 ProxyDock 結束...
-zh_TW.CloseApp=ProxyDock 仍以系統管理員權限執行，安裝程式無法取代其檔案。%n%n關閉 ProxyDock 並更新?(Windows 會要求權限。)
-zh_TW.AppRunning=ProxyDock 仍在執行。請從系統匣圖示結束它，然後重新執行安裝程式。
+zh_TW.WaitApp=正在等待 RouteDock 結束...
+zh_TW.CloseApp=RouteDock 仍以系統管理員權限執行，安裝程式無法取代其檔案。%n%n關閉 RouteDock 並更新?(Windows 會要求權限。)
+zh_TW.AppRunning=RouteDock 仍在執行。請從系統匣圖示結束它，然後重新執行安裝程式。
 
 [Tasks]
 Name: "startmenuicon"; Description: "{cm:StartMenuIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -135,29 +140,36 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [InstallDelete]
 ; files of an older version that the new one no longer ships (the Python app's runtime)
 Type: filesandordirs; Name: "{app}\_internal"
+; the programs and shortcuts under the app's name up to 4.1.0 (the same AppId: setup installs over it)
+Type: files; Name: "{app}\ProxyDock.exe"
+Type: files; Name: "{app}\proxydock-ui.exe"
+Type: files; Name: "{app}\proxydock-ctl.exe"
+Type: files; Name: "{app}\proxydock-update.exe"
+Type: files; Name: "{autoprograms}\ProxyDock.lnk"
+Type: files; Name: "{autodesktop}\ProxyDock.lnk"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\ProxyDock"; Filename: "{app}\ProxyDock.exe"; Tasks: startmenuicon
-Name: "{autodesktop}\ProxyDock"; Filename: "{app}\ProxyDock.exe"; Tasks: desktopicon
+Name: "{autoprograms}\RouteDock"; Filename: "{app}\RouteDock.exe"; Tasks: startmenuicon
+Name: "{autodesktop}\RouteDock"; Filename: "{app}\RouteDock.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\ProxyDock.exe"; Description: "{cm:LaunchProgram,ProxyDock}"; Flags: nowait postinstall skipifsilent
-; in-app update (ProxyDock runs setup with /SILENT ... /RELAUNCH=1, proxydock/update.py): start the new version again,
+Filename: "{app}\RouteDock.exe"; Description: "{cm:LaunchProgram,RouteDock}"; Flags: nowait postinstall skipifsilent
+; in-app update (RouteDock runs setup with /SILENT ... /RELAUNCH=1, routedock/update.py): start the new version again,
 ; as the user who started setup (not the administrator of an /ALLUSERS install)
-Filename: "{app}\ProxyDock.exe"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
+Filename: "{app}\RouteDock.exe"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
 
 [UninstallDelete]
-; left by in-place updates (proxydock-update.exe renames a running program to <name>.old before replacing it)
+; left by in-place updates (routedock-update.exe renames a running program to <name>.old before replacing it)
 Type: files; Name: "{app}\*.old"
 Type: files; Name: "{app}\*.old-new"
 Type: files; Name: "{app}\bin\windows-amd64\*.old"
 Type: files; Name: "{app}\bin\windows-amd64\*.old-new"
 
 [UninstallRun]
-Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM ProxyDock.exe"; Flags: runhidden; RunOnceId: "StopProxyDock"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM RouteDock.exe"; Flags: runhidden; RunOnceId: "StopRouteDock"
 
 [Code]
 const
@@ -196,20 +208,21 @@ var
   Bin: String;
 begin
   Bin := ExpandConstant('{app}\bin\windows-amd64\');
-  Result := FileInUse(ExpandConstant('{app}\ProxyDock.exe')) or FileInUse(ExpandConstant('{app}\proxydock-ui.exe')) or
+  Result := FileInUse(ExpandConstant('{app}\RouteDock.exe')) or FileInUse(ExpandConstant('{app}\routedock-ui.exe')) or
+    FileInUse(ExpandConstant('{app}\ProxyDock.exe')) or FileInUse(ExpandConstant('{app}\proxydock-ui.exe')) or
     FileInUse(Bin + 'sing-box.exe') or FileInUse(Bin + 'hysteria.exe');
 end;
 
-{ ProxyDock 3.8 and later quit cleanly when this event is set (main.rs quit_event_name builds the same name);
-  False: no such ProxyDock runs }
-function AskAppToQuit: Boolean;
+{ RouteDock (ProxyDock 3.8 and later) quits cleanly when this event is set (main.rs quit_event_name builds the same
+  name); False: no such program runs }
+function AskToQuit(Event: String): Boolean;
 var
   Name: String;
   H: THandle;
 begin
   Name := Lowercase(RemoveBackslash(ExpandConstant('{app}')));
   StringChangeEx(Name, '\', '/', True);
-  H := OpenEvent(EVENT_MODIFY_STATE, False, 'Local\ProxyDockQuit:' + Name);
+  H := OpenEvent(EVENT_MODIFY_STATE, False, 'Local\' + Event + ':' + Name);
   Result := (H <> 0) and (H <> THandle(-1));
   if Result then
   begin
@@ -218,7 +231,15 @@ begin
   end;
 end;
 
-{ up to Seconds for the install folder's programs to end, asking ProxyDock to quit every second }
+function AskAppToQuit: Boolean;
+var
+  Old: Boolean;
+begin
+  Old := AskToQuit('ProxyDockQuit');
+  Result := AskToQuit('RouteDockQuit') or Old;
+end;
+
+{ up to Seconds for the install folder's programs to end, asking RouteDock to quit every second }
 function WaitUntilFree(Seconds: Integer): Boolean;
 var
   I: Integer;
@@ -242,7 +263,7 @@ var
   Code: Integer;
   Script, Params: String;
 begin
-  Script := ExpandConstant('{tmp}\close-proxydock.ps1');
+  Script := ExpandConstant('{tmp}\close-routedock.ps1');
   SaveStringToFile(Script,
     'param([string]$Dir, [switch]$Admin)' + #13#10 +
     'if ($Admin) {' + #13#10 +
@@ -260,12 +281,12 @@ begin
   { (64-bit PowerShell: in the 32-bit one, setup's own kind, a 64-bit process has no Path) }
   Result := Exec(ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe'), Params, '', SW_HIDE,
     ewWaitUntilTerminated, Code) and (Code = 0);
-  Log(Format('Closing ProxyDock (elevated: %d): exit code %d', [Ord(Elevated), Code]));
+  Log(Format('Closing RouteDock (elevated: %d): exit code %d', [Ord(Elevated), Code]));
 end;
 
 { Before anything is copied (Restart Manager's own close comes later and cannot close a program running as
-  administrator: the copy then failed and setup rolled back). ProxyDock 3.8+ quits cleanly when asked; an older one is
-  closed; its elevated TUN / direct-line helper then stops its VMs and ends by itself. What still runs (ProxyDock
+  administrator: the copy then failed and setup rolled back). RouteDock 3.8+ quits cleanly when asked; an older one is
+  closed; its elevated TUN / direct-line helper then stops its VMs and ends by itself. What still runs (RouteDock
   started as administrator) is closed as administrator if the user agrees (Yes is also a silent in-app update's
   answer). Otherwise setup stops here with nothing changed. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -275,7 +296,7 @@ begin
   Result := '';
   if not AppInUse then
     Exit;
-  Log('ProxyDock is running: asking it to quit');
+  Log('RouteDock is running: asking it to quit');
   Desc := WizardForm.PageDescriptionLabel.Caption;
   WizardForm.PageDescriptionLabel.Caption := CustomMessage('WaitApp');
   if not (AskAppToQuit and WaitUntilFree(10)) then
@@ -283,7 +304,7 @@ begin
     CloseApp(False);
     if not WaitUntilFree(30) then
     begin
-      Log('ProxyDock did not end: offering to close it as administrator');
+      Log('RouteDock did not end: offering to close it as administrator');
       if SuppressibleMsgBox(CustomMessage('CloseApp'), mbConfirmation, MB_YESNO, IDYES) = IDYES then
         if CloseApp(True) then
           WaitUntilFree(15);
@@ -301,12 +322,12 @@ end;
 
 function ProgramFilesDir: String;
 begin
-  Result := ExpandConstant('{commonpf}\ProxyDock');
+  Result := ExpandConstant('{commonpf}\RouteDock');
 end;
 
 function UserDir: String;
 begin
-  Result := ExpandConstant('{userpf}\ProxyDock');
+  Result := ExpandConstant('{userpf}\RouteDock');
 end;
 
 function IsUnder(Path, Base: String): Boolean;
@@ -317,7 +338,7 @@ begin
 end;
 
 { start setup again with /ALLUSERS: Inno Setup asks for administrator rights itself (UAC), so the
-  "launch ProxyDock" checkbox at the end still runs the app as the normal user.
+  "launch RouteDock" checkbox at the end still runs the app as the normal user.
   Through "cmd /c start": starting the setup file directly from here (ShellExec or Exec) fails with
   error 5 (access denied) while this setup is running. }
 procedure RelaunchAsAdmin(Dir: String);
@@ -399,7 +420,7 @@ var
   Cmd: String;
 begin
   { remove "start at login" only if it points at this installation }
-  if (CurUninstallStep = usUninstall) and RegQueryStringValue(HKCU, RunKey, 'ProxyDock', Cmd) then
+  if (CurUninstallStep = usUninstall) and RegQueryStringValue(HKCU, RunKey, 'RouteDock', Cmd) then
     if Pos(Lowercase(ExpandConstant('{app}')), Lowercase(Cmd)) > 0 then
-      RegDeleteValue(HKCU, RunKey, 'ProxyDock');
+      RegDeleteValue(HKCU, RunKey, 'RouteDock');
 end;

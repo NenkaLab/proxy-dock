@@ -9,7 +9,7 @@
 
 use std::collections::BTreeSet;
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::geom::{Bezier, P, Rect, View};
 use super::groups::{Group, GroupOp, HEAD as HEADER, STANDIN};

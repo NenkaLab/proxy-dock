@@ -189,7 +189,7 @@ impl LockSettings {
                 let page = cx.entity().downgrade();
                 let what = match *kind {
                     "os" => tr("A password, PIN, key file or {name} opens it. \"This OS account\" and a trusted network open only the data, with nobody there: the proxies start, the window still asks")
-                        .replace("{name}", &tr(proxydock_core::hello::name())),
+                        .replace("{name}", &tr(routedock_core::hello::name())),
                     "network" => tr("Opens the data by itself while this PC is on a network that meets every condition given (an office, say). Anyone on that network can fake these, so use it where a locked window is enough"),
                     "tang" => tr("A company's Tang server (as Clevis uses for disks) opens the data by itself while this PC can reach it; the window still asks. Ask the administrator for the server's address and its signing key's thumbprint, and check that Look up shows the same one"),
                     _ => String::new(),
@@ -260,7 +260,7 @@ impl LockSettings {
                     .child(times)
             }
             Open::Admin => out
-                .child(note(tr("A new password only the admin knows. The ways there are now only open ProxyDock"), &c))
+                .child(note(tr("A new password only the admin knows. The ways there are now only open RouteDock"), &c))
                 .children(fields),
             Open::Pause { timed, on } => {
                 let modes = ButtonGroup::new("pause-mode", tr("Pause the lock"), usize::from(!*timed))

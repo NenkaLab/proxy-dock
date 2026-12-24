@@ -171,7 +171,7 @@ impl RenderOnce for Navigation {
         let root = div()
             .id("navigation")
             .role(Role::TabList)
-            .aria_label(proxydock_core::i18n::tr("Navigation"))
+            .aria_label(routedock_core::i18n::tr("Navigation"))
             .aria_size_of_set(n);
         let root = roving.keys(root);
         let corner = if kind == NavKind::Modal { shape::LARGE } else { px(0.) };

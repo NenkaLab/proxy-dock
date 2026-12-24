@@ -324,7 +324,7 @@ pub fn read_keyfile(path: &Path) -> std::io::Result<Zeroizing<Vec<u8>>> {
 pub fn new_keyfile(path: &Path) -> std::io::Result<()> {
     let bytes: Zeroizing<[u8; 64]> = Zeroizing::new(random());
     let text = Zeroizing::new(format!(
-        "ProxyDock key file: it opens the app lock. Keep it safe and do not edit it.\n{}\n",
+        "RouteDock key file: it opens the app lock. Keep it safe and do not edit it.\n{}\n",
         b64(&bytes[..])
     ));
     write_private(path, text.as_bytes())
@@ -585,7 +585,7 @@ impl Vault {
         let text = std::fs::read_to_string(path_in(dir)).map_err(|e| e.to_string())?;
         let v: Vault = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         if v.version > VERSION {
-            return Err(format!("lock file version {} (newer than this ProxyDock)", v.version));
+            return Err(format!("lock file version {} (newer than this RouteDock)", v.version));
         }
         Ok(v)
     }
@@ -1114,11 +1114,11 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 // Debug builds only: skip the lock while developing. In release builds none of this (not even the variables'
 // names) is compiled in; `release_has_no_bypass` checks it.
 
-/// PROXYDOCK_LOCK=off (debug builds): the lock screens are skipped
+/// ROUTEDOCK_LOCK=off (debug builds): the lock screens are skipped
 pub fn dev_skip_screens() -> bool {
     #[cfg(debug_assertions)]
     {
-        std::env::var("PROXYDOCK_LOCK").is_ok_and(|v| v == "off")
+        std::env::var("ROUTEDOCK_LOCK").is_ok_and(|v| v == "off")
     }
     #[cfg(not(debug_assertions))]
     {
@@ -1126,11 +1126,11 @@ pub fn dev_skip_screens() -> bool {
     }
 }
 
-/// PROXYDOCK_DEV_UNLOCK=<password> (debug builds): the settings open with it at start
+/// ROUTEDOCK_DEV_UNLOCK=<password> (debug builds): the settings open with it at start
 pub fn dev_unlock_password() -> Option<Zeroizing<String>> {
     #[cfg(debug_assertions)]
     {
-        std::env::var("PROXYDOCK_DEV_UNLOCK").ok().filter(|v| !v.is_empty()).map(Zeroizing::new)
+        std::env::var("ROUTEDOCK_DEV_UNLOCK").ok().filter(|v| !v.is_empty()).map(Zeroizing::new)
     }
     #[cfg(not(debug_assertions))]
     {
@@ -1250,7 +1250,7 @@ mod tests {
     }
 
     fn temp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("proxydock-lock-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("routedock-lock-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -1338,7 +1338,7 @@ mod tests {
         if crate::secret::protect("x").is_err() || boot_session().is_none() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("proxydock-pause-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("routedock-pause-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let (v, keys, _) = Vault::create(&pw("correct horse"), 12, Policy::default()).unwrap();
         // until turned back on, then a time ahead: the data key comes back, without the admin key
@@ -1439,7 +1439,7 @@ mod tests {
         let dir = temp("ways2");
         let (mut v, keys, _) = Vault::create(&pw("correct horse"), 12, Policy::default()).unwrap();
         // a key file made here, and any other file
-        let made = dir.join("proxydock.key");
+        let made = dir.join("routedock.key");
         new_keyfile(&made).unwrap();
         let file = Secret::of("keyfile", &made.display().to_string()).expect("readable");
         v.add(&keys, &file, "", true).unwrap();
@@ -1703,14 +1703,14 @@ mod tests {
     fn release_has_no_bypass() {
         // SAFETY of the test: only this test reads these variables
         unsafe {
-            std::env::set_var("PROXYDOCK_LOCK", "off");
-            std::env::set_var("PROXYDOCK_DEV_UNLOCK", "pw");
+            std::env::set_var("ROUTEDOCK_LOCK", "off");
+            std::env::set_var("ROUTEDOCK_DEV_UNLOCK", "pw");
         }
         assert_eq!(dev_skip_screens(), cfg!(debug_assertions));
         assert_eq!(dev_unlock_password().is_some(), cfg!(debug_assertions));
         unsafe {
-            std::env::remove_var("PROXYDOCK_LOCK");
-            std::env::remove_var("PROXYDOCK_DEV_UNLOCK");
+            std::env::remove_var("ROUTEDOCK_LOCK");
+            std::env::remove_var("ROUTEDOCK_DEV_UNLOCK");
         }
     }
 

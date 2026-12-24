@@ -17,9 +17,11 @@ pub const INET_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet 
 pub const INET_VALUES: [&str; 4] = ["ProxyEnable", "ProxyServer", "ProxyOverride", "AutoConfigURL"];
 /// inbounds Windows can use as the system proxy (WinINet's "socks=" is SOCKS4; a mixed port answers HTTP too)
 pub const PC_INBOUND_TYPES: [&str; 3] = ["http", "mixed", "socks4"];
-pub const FW_RULE: &str = "ProxyDock - Block External";
+pub const FW_RULE: &str = "RouteDock - Block External";
 /// rule names of earlier versions (removed with ours)
-pub const FW_OLD_RULES: [&str; 5] = [
+pub const FW_OLD_RULES: [&str; 7] = [
+    "ProxyDock - Block External",
+    "ProxyDock - Allow",
     "SOCKS5 Proxy - Block External",
     "Block SOCKS5 Proxy External",
     "Allow SOCKS5 Proxy Local",
@@ -71,16 +73,18 @@ pub fn set_test_dir(dir: &Path) {
     *TEST_DIR.write().unwrap() = Some(dir.to_path_buf());
 }
 
-/// the login-item file of `name` ("current" or the previous version's): macOS LaunchAgent plist, Linux autostart
+/// the login-item file of `name` (this app's, or one of [`OLD_STARTUP_NAMES`]): macOS LaunchAgent plist, Linux autostart
 /// .desktop (Python `MAC_AGENT`, `LINUX_AUTOSTART` and the OLD_ ones)
 #[cfg(not(windows))]
-fn login_item(old: bool) -> Option<PathBuf> {
+fn login_item(name: &str) -> Option<PathBuf> {
     let mac = cfg!(target_os = "macos");
-    let file = match (mac, old) {
-        (true, false) => "com.proxydock.app.plist",
-        (true, true) => "com.proxylocal.socks5.plist",
-        (false, false) => "proxydock.desktop",
-        (false, true) => "proxylocal.desktop",
+    let file = match (mac, name) {
+        (true, APP_ID) => "com.routedock.app.plist",
+        (true, crate::paths::PREVIOUS_APP_ID) => "com.proxydock.app.plist",
+        (true, _) => "com.proxylocal.socks5.plist",
+        (false, APP_ID) => "routedock.desktop",
+        (false, crate::paths::PREVIOUS_APP_ID) => "proxydock.desktop",
+        (false, _) => "proxylocal.desktop",
     };
     if let Some(d) = TEST_DIR.read().unwrap().as_ref() {
         return Some(d.join(file));
@@ -119,7 +123,7 @@ pub fn login_item_text(exe: &Path, hidden: bool, mac: bool) -> String {
         format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
              \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key>\
-             <string>com.proxydock.app</string><key>ProgramArguments</key><array>{args}</array><key>RunAtLoad</key>\
+             <string>com.routedock.app</string><key>ProgramArguments</key><array>{args}</array><key>RunAtLoad</key>\
              <true/></dict></plist>\n"
         )
     } else {
@@ -133,7 +137,7 @@ pub fn login_item_text(exe: &Path, hidden: bool, mac: bool) -> String {
         };
         let exec: Vec<String> = argv.iter().map(|a| quote(a)).collect();
         format!(
-            "[Desktop Entry]\nType=Application\nName=ProxyDock\nExec={}\nX-GNOME-Autostart-enabled=true\nTerminal=false\n",
+            "[Desktop Entry]\nType=Application\nName=RouteDock\nExec={}\nX-GNOME-Autostart-enabled=true\nTerminal=false\n",
             exec.join(" ")
         )
     }
@@ -239,7 +243,7 @@ mod reg {
     }
 }
 
-// --- start at login (Windows: HKCU Run value "ProxyDock") ---
+// --- start at login (Windows: HKCU Run value "RouteDock") ---
 
 /// the command that starts this program at login (Python `_launch_argv`)
 pub fn launch_command(exe: &Path, hidden: bool) -> String {
@@ -258,7 +262,7 @@ pub fn startup_command() -> Option<String> {
         reg::get(&k, APP_ID).and_then(|v| v.as_str().map(String::from))
     }
     #[cfg(not(windows))]
-    login_item(false).and_then(|p| std::fs::read_to_string(p).ok())
+    login_item(APP_ID).and_then(|p| std::fs::read_to_string(p).ok())
 }
 
 /// (registered, hidden) (Python `is_startup_registered` / `is_startup_hidden`)
@@ -283,7 +287,7 @@ pub fn set_startup(exe: &Path, register: bool, hidden: bool) -> Result<(), Strin
     }
     #[cfg(not(windows))]
     {
-        let Some(path) = login_item(false) else { return Err(tr("Windows only for now")) };
+        let Some(path) = login_item(APP_ID) else { return Err(tr("Windows only for now")) };
         if !register {
             return match std::fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
@@ -297,29 +301,37 @@ pub fn set_startup(exe: &Path, register: bool, hidden: bool) -> Result<(), Strin
     }
 }
 
-/// the previous version's (SOCKS5 Proxy) start-at-login value name
-pub const OLD_STARTUP_NAME: &str = "SOCKS5 Proxy";
+/// the start-at-login value names of the app's earlier names, the latest first
+pub const OLD_STARTUP_NAMES: [&str; 2] = [crate::paths::PREVIOUS_APP_ID, "SOCKS5 Proxy"];
 
-/// Python `migrate_autostart`: the previous version's start-at-login entry is removed and ProxyDock registered
-/// instead (keeping a hidden start). True when it was moved.
+/// The start-at-login entries under the app's earlier names are removed and RouteDock registered instead (hidden
+/// if the latest of them was). True when one was moved.
 pub fn migrate_autostart(exe: &Path) -> bool {
+    let mut found: Option<String> = None;
+    for name in OLD_STARTUP_NAMES {
+        if let Some(command) = take_old_startup(name) {
+            found.get_or_insert(command);
+        }
+    }
+    found.is_some_and(|c| set_startup(exe, true, c.contains("--hidden")).is_ok())
+}
+
+/// the start-at-login entry of an earlier name, removed; None when there is none (or it could not be removed)
+fn take_old_startup(name: &str) -> Option<String> {
     #[cfg(windows)]
     {
-        let Ok(k) = reg::open(&run_key(), false) else { return false };
-        let Some(old) = reg::get(&k, OLD_STARTUP_NAME).and_then(|v| v.as_str().map(String::from)) else { return false };
+        let k = reg::open(&run_key(), false).ok()?;
+        let old = reg::get(&k, name)?.as_str()?.to_string();
         drop(k);
-        let Ok(k) = reg::open(&run_key(), true) else { return false };
-        reg::delete(&k, OLD_STARTUP_NAME);
-        set_startup(exe, true, old.contains("--hidden")).is_ok()
+        reg::delete(&reg::open(&run_key(), true).ok()?, name);
+        Some(old)
     }
     #[cfg(not(windows))]
     {
-        let Some(old_path) = login_item(true) else { return false };
-        let Ok(old) = std::fs::read_to_string(&old_path) else { return false };
-        if std::fs::remove_file(&old_path).is_err() {
-            return false;
-        }
-        set_startup(exe, true, old.contains("--hidden")).is_ok()
+        let path = login_item(name)?;
+        let old = std::fs::read_to_string(&path).ok()?;
+        std::fs::remove_file(&path).ok()?;
+        Some(old)
     }
 }
 
@@ -713,7 +725,7 @@ mod sys {
     }
 }
 
-/// whether ProxyDock can set this computer's system proxy (Windows; macOS; Linux with GNOME or KDE)
+/// whether RouteDock can set this computer's system proxy (Windows; macOS; Linux with GNOME or KDE)
 pub fn system_proxy_supported() -> bool {
     #[cfg(windows)]
     return true;
@@ -779,27 +791,35 @@ fn set_system_proxy_unix(values: &Map<String, Value>) -> Result<(), String> {
         sys::run(&gnome_set_commands(values))?;
         done = true;
     }
-    if done { Ok(()) } else { Err(tr("This desktop has no system proxy setting ProxyDock can change")) }
+    if done { Ok(()) } else { Err(tr("This desktop has no system proxy setting RouteDock can change")) }
 }
 
-// --- Windows Firewall: block connections from other PCs to ProxyDock's programs ---
+// --- Windows Firewall: block connections from other PCs to RouteDock's programs ---
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// whether our block rule exists (Python `firewall_rule_exists`)
 pub fn firewall_rule_exists() -> bool {
+    rule_exists(FW_RULE)
+}
+
+/// whether there is a Windows Firewall rule of this name
+pub fn rule_exists(rule: &str) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         std::process::Command::new("netsh")
-            .args(["advfirewall", "firewall", "show", "rule", &format!("name={FW_RULE}")])
+            .args(["advfirewall", "firewall", "show", "rule", &format!("name={rule}")])
             .creation_flags(CREATE_NO_WINDOW)
             .output()
             .is_ok_and(|o| o.status.success())
     }
     #[cfg(not(windows))]
-    false
+    {
+        let _ = rule;
+        false
+    }
 }
 
 /// the commands for the elevated cmd.exe: old rules removed, then (block) one rule per program
@@ -884,25 +904,27 @@ mod tests {
     #[test]
     fn startup_and_system_proxy_on_test_keys() {
         let _turn = TEST_KEYS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let base = format!(r"Software\ProxyDockTest\{}", std::process::id());
+        let base = format!(r"Software\RouteDockTest\{}", std::process::id());
         set_test_keys(&format!(r"{base}\Run"), &format!(r"{base}\Inet"));
-        let exe = Path::new(r"C:\Apps\Proxy Dock\proxydock.exe");
+        let exe = Path::new(r"C:\Apps\Route Dock\routedock.exe");
         assert_eq!(startup_state(), (false, false));
         set_startup(exe, true, true).unwrap();
-        assert_eq!(startup_command().as_deref(), Some(r#""C:\Apps\Proxy Dock\proxydock.exe" --hidden"#));
+        assert_eq!(startup_command().as_deref(), Some(r#""C:\Apps\Route Dock\routedock.exe" --hidden"#));
         assert_eq!(startup_state(), (true, true));
         set_startup(exe, true, false).unwrap();
         assert_eq!(startup_state(), (true, false));
         set_startup(exe, false, false).unwrap();
         assert_eq!(startup_state(), (false, false));
-        // the previous version's entry moves to ProxyDock, keeping a hidden start (Python `migrate_autostart`)
+        // the previous version's entry moves to RouteDock, keeping a hidden start (Python `migrate_autostart`)
         let k = reg::open(&run_key(), true).unwrap();
-        reg::set_str(&k, OLD_STARTUP_NAME, r#""C:\old\socks5proxy.exe" --hidden"#).unwrap();
-        assert!(migrate_autostart(exe));
-        assert!(reg::get(&k, OLD_STARTUP_NAME).is_none());
-        assert_eq!(startup_state(), (true, true));
-        assert!(!migrate_autostart(exe), "nothing left to move");
-        set_startup(exe, false, false).unwrap();
+        for name in OLD_STARTUP_NAMES {
+            reg::set_str(&k, name, r#""C:\old\old.exe" --hidden"#).unwrap();
+            assert!(migrate_autostart(exe));
+            assert!(reg::get(&k, name).is_none());
+            assert_eq!(startup_state(), (true, true));
+            assert!(!migrate_autostart(exe), "nothing left to move");
+            set_startup(exe, false, false).unwrap();
+        }
 
         // the PC block: back up, apply (the user's exceptions kept), restore
         let mut before = Map::new();
@@ -925,13 +947,13 @@ mod tests {
         assert_eq!(system_proxy_server(&json!({"type": "socks4", "host": "::", "port": 1})).unwrap(), "socks=[::1]:1");
         assert!(system_proxy_server(&json!({"type": "socks5", "host": "127.0.0.1", "port": 1})).is_err());
         let cmds =
-            firewall_commands(true, &[PathBuf::from(r"C:\a\proxydock.exe"), PathBuf::from(r"C:\b\sing-box.exe")])
+            firewall_commands(true, &[PathBuf::from(r"C:\a\routedock.exe"), PathBuf::from(r"C:\b\sing-box.exe")])
                 .unwrap();
-        assert!(cmds.ends_with(r#"add rule name="ProxyDock - Block External" dir=in action=block program="C:\b\sing-box.exe" enable=yes"#), "{cmds}");
+        assert!(cmds.ends_with(r#"add rule name="RouteDock - Block External" dir=in action=block program="C:\b\sing-box.exe" enable=yes"#), "{cmds}");
         assert!(firewall_commands(true, &[PathBuf::from(r"C:\a&b\x.exe")]).is_err());
         // (the test keys go again)
         unsafe {
-            let w: Vec<u16> = r"Software\ProxyDockTest".encode_utf16().chain(Some(0)).collect();
+            let w: Vec<u16> = r"Software\RouteDockTest".encode_utf16().chain(Some(0)).collect();
             windows_sys::Win32::System::Registry::RegDeleteTreeW(
                 windows_sys::Win32::System::Registry::HKEY_CURRENT_USER,
                 w.as_ptr(),
@@ -946,21 +968,24 @@ mod login_item_tests {
 
     #[test]
     fn login_items_in_a_test_folder() {
-        let dir = std::env::temp_dir().join(format!("proxydock-login-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("routedock-login-{}", std::process::id()));
         set_test_dir(&dir);
-        let exe = Path::new("/opt/Proxy Dock/proxydock");
+        let exe = Path::new("/opt/Route Dock/routedock");
         assert_eq!(startup_state(), (false, false));
         set_startup(exe, true, true).unwrap();
         assert_eq!(startup_state(), (true, true));
         let text = startup_command().unwrap();
-        assert!(text.contains("Proxy Dock"), "{text}");
+        assert!(text.contains("Route Dock"), "{text}");
         set_startup(exe, false, false).unwrap();
         assert_eq!(startup_state(), (false, false));
         // the previous version's entry becomes ours, keeping a hidden start
-        std::fs::write(login_item(true).unwrap(), "x --hidden").unwrap();
-        assert!(migrate_autostart(exe));
-        assert_eq!(startup_state(), (true, true));
-        assert!(!login_item(true).unwrap().exists());
+        for name in OLD_STARTUP_NAMES {
+            std::fs::write(login_item(name).unwrap(), "x --hidden").unwrap();
+            assert!(migrate_autostart(exe));
+            assert_eq!(startup_state(), (true, true));
+            assert!(!login_item(name).unwrap().exists());
+            set_startup(exe, false, false).unwrap();
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -969,15 +994,15 @@ mod login_item_tests {
 mod login_text_tests {
     #[test]
     fn plist_and_desktop_entry() {
-        let exe = std::path::Path::new("/Applications/ProxyDock.app/Contents/MacOS/proxydock");
+        let exe = std::path::Path::new("/Applications/RouteDock.app/Contents/MacOS/routedock");
         let plist = super::login_item_text(exe, true, true);
         assert!(plist.contains(
-            "<string>/Applications/ProxyDock.app/Contents/MacOS/proxydock</string><string>--hidden</string>"
+            "<string>/Applications/RouteDock.app/Contents/MacOS/routedock</string><string>--hidden</string>"
         ));
         assert!(plist.contains("<key>RunAtLoad</key><true/>"));
-        let desktop = super::login_item_text(std::path::Path::new("/opt/it's here/proxydock"), false, false);
-        assert!(desktop.contains("Exec='/opt/it'\"'\"'s here/proxydock'\n"), "{desktop}");
-        assert!(desktop.starts_with("[Desktop Entry]\nType=Application\nName=ProxyDock\n"));
+        let desktop = super::login_item_text(std::path::Path::new("/opt/it's here/routedock"), false, false);
+        assert!(desktop.contains("Exec='/opt/it'\"'\"'s here/routedock'\n"), "{desktop}");
+        assert!(desktop.starts_with("[Desktop Entry]\nType=Application\nName=RouteDock\n"));
     }
 }
 

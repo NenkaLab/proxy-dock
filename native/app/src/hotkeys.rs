@@ -4,7 +4,7 @@
 use super::CORE;
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Mutex;

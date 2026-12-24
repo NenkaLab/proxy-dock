@@ -6,7 +6,7 @@ use gpui::{
     ParentElement, Render, Role, SharedString, SpringAnimation, Styled, Window, div, prelude::*, px,
 };
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use crate::{
     form::sheet::{EditorSheet, SheetClosed},
@@ -55,7 +55,7 @@ pub struct AppView {
     editor_closing: bool,
     qr_closing: bool,
     snack_seq: u64,
-    /// the way to the core (the window was started by ProxyDock)
+    /// the way to the core (the window was started by RouteDock)
     core: Option<crate::panel::link::Sender>,
     /// the block editor, while one is open
     editor: Option<(Entity<EditorSheet>, gpui::Subscription)>,
@@ -111,7 +111,7 @@ impl AppView {
         cx.subscribe(&logs, |this, _, e: &crate::pages::settings::Tell, cx| this.core_event(&e.0, cx)).detach();
         let core = connect_core(canvas.downgrade(), speed.downgrade(), cx);
         cx.subscribe(&speed, |this, _, _: &crate::pages::speed::Copied, cx| {
-            this.snack(proxydock_core::i18n::tr("Copied"), false, 4.0, cx)
+            this.snack(routedock_core::i18n::tr("Copied"), false, 4.0, cx)
         })
         .detach();
         let settings = cx.new(SettingsPage::new);
@@ -195,10 +195,10 @@ impl AppView {
         .detach();
         let awaiting_core = core.is_some();
         Self {
-            // (PROXYDOCK_PROTO_PAGE=n: at that page, for a picture of it); PROXYDOCK_PAGE is the tray's
-            page: crate::debug_env("PROXYDOCK_PROTO_PAGE")
+            // (ROUTEDOCK_PROTO_PAGE=n: at that page, for a picture of it); ROUTEDOCK_PAGE is the tray's
+            page: crate::debug_env("ROUTEDOCK_PROTO_PAGE")
                 .and_then(|n| n.parse().ok())
-                .or_else(|| Some(page_of(std::env::var("PROXYDOCK_PAGE").ok()?.parse().ok()?)))
+                .or_else(|| Some(page_of(std::env::var("ROUTEDOCK_PAGE").ok()?.parse().ok()?)))
                 .unwrap_or(0),
             home,
             profiles,
@@ -389,7 +389,7 @@ impl AppView {
     /// What the core tells the window besides the canvas (controller.rs's `ev`s):
     /// messages at the bottom, text onto the clipboard, a QR code, the blocks' latency badges.
     fn core_event(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
-        use proxydock_core::i18n::tr;
+        use routedock_core::i18n::tr;
         let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
         match v["ev"].as_str().unwrap_or("") {
             "info" => self.snack(s("message"), false, 4.0, cx),
@@ -616,7 +616,7 @@ impl AppView {
 
     /// The QR dialog over everything, while one is asked for.
     fn qr_dialog(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        use proxydock_core::i18n::tr;
+        use routedock_core::i18n::tr;
         let (title, text) = self.qr.clone()?;
         let close = cx.listener(|this, _: &gpui::ClickEvent, window, cx| this.close_dialog(window, cx));
         let copy_text = text.clone();
@@ -665,7 +665,7 @@ impl AppView {
         let popup = div()
             .id("opacity-popup")
             .role(Role::Group)
-            .aria_label(proxydock_core::i18n::tr("Opacity"))
+            .aria_label(routedock_core::i18n::tr("Opacity"))
             .occlude()
             .w(px(280.))
             .p(px(16.))
@@ -755,7 +755,7 @@ impl AppView {
             let button = ui::IconButton::new("nav-open", "menu", tr("Open navigation"));
             button.on_click(cx.listener(|this, _, window, cx| this.open_nav(window, cx)))
         });
-        let name = if menu.is_some() { Self::items()[self.page].label.clone() } else { "ProxyDock".into() };
+        let name = if menu.is_some() { Self::items()[self.page].label.clone() } else { "RouteDock".into() };
         let named = menu.is_some();
         let hidden = self.awaiting_core || self.lock.read(cx).locked();
         let update = if hidden { None } else { self.settings.read(cx).update_waiting() };
@@ -808,14 +808,14 @@ impl AppView {
             .when(WindowLook::available(), |d| {
                 let pinned = WindowLook::get(cx).pinned;
                 d.child(
-                    ui::IconButton::new("opacity", "opacity", proxydock_core::i18n::tr("Opacity"))
+                    ui::IconButton::new("opacity", "opacity", routedock_core::i18n::tr("Opacity"))
                         .on_click(cx.listener(|this, _, window, cx| this.open_opacity(window, cx))),
                 )
                 .child(
                     ui::IconButton::new(
                         "pin",
                         "push_pin",
-                        proxydock_core::i18n::tr(if pinned { "Stop keeping on top" } else { "Keep on top" }),
+                        routedock_core::i18n::tr(if pinned { "Stop keeping on top" } else { "Keep on top" }),
                     )
                     .selected(pinned)
                     .on_click(move |_, _, cx| WindowLook::set_pinned(!pinned, cx)),
@@ -824,7 +824,7 @@ impl AppView {
             .when(self.lock.read(cx).can_lock(), |d| {
                 let lock = self.lock.clone();
                 d.child(
-                    ui::IconButton::new("lock-now", "lock", proxydock_core::i18n::tr("Lock now"))
+                    ui::IconButton::new("lock-now", "lock", routedock_core::i18n::tr("Lock now"))
                         .on_click(move |_, _, cx| lock.update(cx, |l, _| l.lock_now())),
                 )
             })
@@ -950,7 +950,7 @@ impl Render for AppView {
         div()
             .id("root")
             .role(Role::Application)
-            .aria_label("ProxyDock")
+            .aria_label("RouteDock")
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &crate::Find, window, cx| {
                 if this.editor.is_some() || this.covered(cx) {
@@ -1008,7 +1008,7 @@ impl Render for AppView {
                         // (above the canvas's toolbar)
                         .bottom(px(under))
                         .child(ui::snackbar::Snackbar::new(seq, text).error(error).shown(shown).on_close(
-                            proxydock_core::i18n::tr("Close"),
+                            routedock_core::i18n::tr("Close"),
                             cx.listener(move |this, _: &gpui::ClickEvent, _, cx| this.unsnack(seq, cx)),
                         )),
                 )
@@ -1043,7 +1043,7 @@ impl Render for AppView {
     }
 }
 
-/// Started by ProxyDock as its window (PROXYDOCK_IPC): says hello as the window and keeps the canvas page fed with
+/// Started by RouteDock as its window (ROUTEDOCK_IPC): says hello as the window and keeps the canvas page fed with
 /// the core's canvas. Waiting runs on the background pool, so nothing polls; the core going away closes the app.
 fn connect_core(
     canvas: gpui::WeakEntity<CanvasPage>,
@@ -1077,7 +1077,7 @@ fn connect_core(
             let go_on = cx.update(|cx| match v["ev"].as_str().unwrap_or("") {
                 "hello" | "graph" => {
                     if v.get("language").is_some() {
-                        proxydock_core::i18n::apply(&v);
+                        routedock_core::i18n::apply(&v);
                     }
                     let _ = this.update(cx, |this, cx| {
                         this.home.update(cx, |p, cx| p.core_event(&v, cx));
@@ -1121,7 +1121,7 @@ fn connect_core(
                         .is_ok()
                 }
                 "language" => {
-                    proxydock_core::i18n::apply(&v);
+                    routedock_core::i18n::apply(&v);
                     cx.refresh_windows();
                     true
                 }

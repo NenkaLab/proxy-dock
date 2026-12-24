@@ -1,6 +1,6 @@
 //! The controller with a settings file of two cards, talked to like the window does (needs bin/<platform>/sing-box).
 
-use proxydock::{controller, ipc};
+use routedock::{controller, ipc};
 use serde_json::{Value, json};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -14,23 +14,23 @@ static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// (never the real settings).
 fn serial() -> std::sync::MutexGuard<'static, ()> {
     let g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let base = format!(r"Software\ProxyDockTest\ipc{}", std::process::id());
-    proxydock_core::platform::set_test_keys(&format!(r"{base}\Run"), &format!(r"{base}\Inet"));
+    let base = format!(r"Software\RouteDockTest\ipc{}", std::process::id());
+    routedock_core::platform::set_test_keys(&format!(r"{base}\Run"), &format!(r"{base}\Inet"));
     // (macOS / Linux: the login items in a temporary folder)
-    proxydock_core::platform::set_test_dir(
-        &std::env::temp_dir().join(format!("proxydock-ipc-login-{}", std::process::id())),
+    routedock_core::platform::set_test_dir(
+        &std::env::temp_dir().join(format!("routedock-ipc-login-{}", std::process::id())),
     );
     g
 }
 
 /// a port free for TCP and UDP both (cards listen on both; Windows keeps some ranges for UDP alone)
 fn free_port() -> u16 {
-    proxydock_core::util::free_port_tcp_udp([127, 0, 0, 1].into()).unwrap()
+    routedock_core::util::free_port_tcp_udp([127, 0, 0, 1].into()).unwrap()
 }
 
 fn singbox() -> Option<PathBuf> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
-    proxydock_core::singbox::find(proxydock_core::singbox::EXE, "", &[root])
+    routedock_core::singbox::find(routedock_core::singbox::EXE, "", &[root])
 }
 
 /// the window's side: (writer, messages from the core)
@@ -38,7 +38,7 @@ fn connect(h: &controller::Handle, token: &str) -> (TcpStream, Receiver<Value>) 
     let mut s = TcpStream::connect(("127.0.0.1", h.port)).unwrap();
     ipc::send(&mut s, &json!({"cmd": "hello", "token": token})).unwrap();
     let (tx, rx) = channel();
-    let r = proxydock_core::net::clone_stream(&s).unwrap();
+    let r = routedock_core::net::clone_stream(&s).unwrap();
     std::thread::spawn(move || {
         for v in ipc::messages(r) {
             if tx.send(v).is_err() {
@@ -69,7 +69,7 @@ fn window_protocol() {
         eprintln!("sing-box not found: skipped");
         return;
     };
-    let home = std::env::temp_dir().join(format!("proxydock-app-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-app-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let (p1, p2) = (free_port(), free_port());
@@ -87,7 +87,7 @@ fn window_protocol() {
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
     // the run folder and certificates go under the test folder too
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path).unwrap();
 
     // a wrong token gets nothing and is dropped
@@ -108,7 +108,7 @@ fn window_protocol() {
     }
     assert!(TcpStream::connect(("127.0.0.1", p1)).is_ok(), "autostart card not listening");
     // (the port opens a moment before the card is marked running)
-    let running = || h.cards().iter().any(|c| c.id == "a1" && c.state == proxydock_core::manager::State::Running);
+    let running = || h.cards().iter().any(|c| c.id == "a1" && c.state == routedock_core::manager::State::Running);
     while !running() && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -153,7 +153,7 @@ fn editing_saves_and_applies() {
         eprintln!("sing-box not found: skipped");
         return;
     };
-    let home = std::env::temp_dir().join(format!("proxydock-edit-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-edit-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let (p1, up) = (free_port(), free_port());
@@ -171,12 +171,12 @@ fn editing_saves_and_applies() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
     let until = Instant::now() + Duration::from_secs(10);
-    while !h.cards().iter().any(|c| c.state == proxydock_core::manager::State::Running) && Instant::now() < until {
+    while !h.cards().iter().any(|c| c.state == routedock_core::manager::State::Running) && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(100));
     }
 
@@ -232,7 +232,7 @@ fn editing_saves_and_applies() {
     );
 
     // the saved file reads back with the same password
-    let l = proxydock_core::config::load_from(&path).unwrap();
+    let l = routedock_core::config::load_from(&path).unwrap();
     assert_eq!(l.graph["inbounds"][0]["inbound"]["password"], "secret pw");
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
@@ -245,7 +245,7 @@ fn block_editor() {
         eprintln!("sing-box not found: skipped");
         return;
     };
-    let home = std::env::temp_dir().join(format!("proxydock-form-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-form-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let (p1, p2) = (free_port(), free_port());
@@ -260,7 +260,7 @@ fn block_editor() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -396,7 +396,7 @@ fn tls_once(name: &str) -> u16 {
 #[test]
 fn share_links_and_subscriptions() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-links-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-links-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({
@@ -473,7 +473,7 @@ fn share_links_and_subscriptions() {
     ipc::send(&mut w, &json!({"cmd": "edit_save", "id": "s", "values": {}})).unwrap();
     expect(&rx, 10, |v| v["ev"] == "form_saved").expect("saved");
     // (the servers are saved sealed, like passwords)
-    let g = proxydock_core::config::load_from(&path).unwrap().graph;
+    let g = routedock_core::config::load_from(&path).unwrap().graph;
     let servers: Value = serde_json::from_str(g["outbounds"][1]["outbound"]["sub_servers"].as_str().unwrap()).unwrap();
     assert_eq!(servers.as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap()).collect::<Vec<_>>(), ["A", "C"]);
     h.quit(Duration::from_secs(10));
@@ -487,7 +487,7 @@ fn connection_check_and_port_check() {
         eprintln!("sing-box not found: skipped");
         return;
     };
-    let home = std::env::temp_dir().join(format!("proxydock-probe-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-probe-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let busy = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -504,7 +504,7 @@ fn connection_check_and_port_check() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -544,7 +544,7 @@ fn connection_check_and_port_check() {
 #[test]
 fn undo_rename_duplicate_and_notices() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-undo-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-undo-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let port = free_port();
@@ -560,7 +560,7 @@ fn undo_rename_duplicate_and_notices() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let tray: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
     let notify: controller::Notify = {
         let tray = tray.clone();
@@ -630,7 +630,7 @@ fn undo_rename_duplicate_and_notices() {
 
     // "Save the log to a file": the settings changes are in it, one line each
     h.quit(Duration::from_secs(10));
-    let text = std::fs::read_to_string(home.join("logs").join("proxydock.log")).unwrap();
+    let text = std::fs::read_to_string(home.join("logs").join("routedock.log")).unwrap();
     assert!(text.lines().any(|l| l.ends_with("] SET   Saved proxy 'Exit'")), "{text}");
     assert!(text.lines().any(|l| l.ends_with("] SET   Undone")), "{text}");
     let _ = std::fs::remove_dir_all(&home);
@@ -641,7 +641,7 @@ fn undo_rename_duplicate_and_notices() {
 #[test]
 fn undo_restores_the_profile_of_the_board() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-undo-profile-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-undo-profile-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({
@@ -651,13 +651,13 @@ fn undo_restores_the_profile_of_the_board() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
-    let dir = proxydock_core::profiles::dir_of(&path);
+    let dir = routedock_core::profiles::dir_of(&path);
     // the block's name in a profile's file, and (the board's block, the current profile) as saved
-    let kept = |name: &str| proxydock_core::profiles::load(&dir, name).map(|g| g["outbounds"][0]["name"].clone());
+    let kept = |name: &str| routedock_core::profiles::load(&dir, name).map(|g| g["outbounds"][0]["name"].clone());
     let now = || {
         let c = saved(&path);
         let s = |v: &Value| v.as_str().unwrap_or("").to_string();
@@ -757,7 +757,7 @@ fn settings_page_and_latency() {
         eprintln!("sing-box not found: skipped");
         return;
     };
-    let home = std::env::temp_dir().join(format!("proxydock-settings-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-settings-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({
@@ -773,7 +773,7 @@ fn settings_page_and_latency() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -868,7 +868,7 @@ fn statistics_and_connection_test() {
         eprintln!("sing-box not found: skipped");
         return;
     };
-    let home = std::env::temp_dir().join(format!("proxydock-conn-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-conn-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let port = free_port();
@@ -882,11 +882,11 @@ fn statistics_and_connection_test() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
-    const BUILT_IN: usize = proxydock_core::probe::TEST_SITES.len();
+    const BUILT_IN: usize = routedock_core::probe::TEST_SITES.len();
     assert_eq!(hello["conn"]["sites"].as_array().unwrap().len(), BUILT_IN);
     assert_eq!(hello["conn"]["sites"][0], json!(["Global", "Google", "www.google.com", false]));
     assert_eq!(hello["history"]["meta"]["exits"][0], json!(["d", "Direct", ""]));
@@ -908,7 +908,7 @@ fn statistics_and_connection_test() {
 
     // the card runs: each second a point with every card, the total and the exit blocks
     let until = Instant::now() + Duration::from_secs(10);
-    while !h.cards().iter().any(|c| c.state == proxydock_core::manager::State::Running) && Instant::now() < until {
+    while !h.cards().iter().any(|c| c.state == routedock_core::manager::State::Running) && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(100));
     }
     let st = expect(&rx, 5, |v| v["ev"] == "stats").expect("stats");
@@ -940,10 +940,10 @@ fn statistics_and_connection_test() {
 #[cfg(windows)]
 #[test]
 fn pc_guard_puts_the_proxy_back_when_its_copy_ends() {
-    use proxydock_core::{pcguard, platform};
+    use routedock_core::{pcguard, platform};
     let _serial = serial();
-    pcguard::set_exe(PathBuf::from(env!("CARGO_BIN_EXE_proxydock")));
-    let home = std::env::temp_dir().join(format!("proxydock-pcguard-ipc-{}", std::process::id()));
+    pcguard::set_exe(PathBuf::from(env!("CARGO_BIN_EXE_routedock")));
+    let home = std::env::temp_dir().join(format!("routedock-pcguard-ipc-{}", std::process::id()));
     std::fs::create_dir_all(&home).unwrap();
     let marker = home.join(pcguard::FILE);
     let values = |enable: u64, server: &str| {
@@ -993,17 +993,17 @@ fn pc_guard_puts_the_proxy_back_when_its_copy_ends() {
 #[cfg(windows)]
 #[test]
 fn pc_block_and_start_at_login() {
-    use proxydock_core::platform;
+    use routedock_core::platform;
     let _serial = serial();
     let Some(exe) = singbox() else {
         eprintln!("sing-box not found: skipped");
         return;
     };
-    let home = std::env::temp_dir().join(format!("proxydock-pc-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-pc-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let port = free_port();
-    // the PC's own settings before ProxyDock
+    // the PC's own settings before RouteDock
     let mut before = serde_json::Map::new();
     before.insert("ProxyEnable".into(), json!(0));
     before.insert("ProxyServer".into(), json!("old.example:3128"));
@@ -1022,9 +1022,9 @@ fn pc_block_and_start_at_login() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     // (the guard runs as the real app)
-    proxydock_core::pcguard::set_exe(PathBuf::from(env!("CARGO_BIN_EXE_proxydock")));
+    routedock_core::pcguard::set_exe(PathBuf::from(env!("CARGO_BIN_EXE_routedock")));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1047,7 +1047,7 @@ fn pc_block_and_start_at_login() {
     assert_eq!((pc["applied"].clone(), pc["backup"]["ProxyServer"].clone()), (json!(true), json!("old.example:3128")));
     assert_eq!(h.pc_card().as_deref(), Some("web"));
     // ... and watched: the marker names this process and the server set
-    let marker = home.join(proxydock_core::pcguard::FILE);
+    let marker = home.join(routedock_core::pcguard::FILE);
     let m: Value = serde_json::from_str(&std::fs::read_to_string(&marker).expect("the guard's marker")).unwrap();
     assert_eq!((m["pid"].as_u64(), m["server"].clone()), (Some(std::process::id() as u64), json!(server)));
     assert_eq!(m["backup"]["ProxyServer"], json!("old.example:3128"));
@@ -1092,7 +1092,7 @@ fn pc_block_and_start_at_login() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
     unsafe {
-        let w: Vec<u16> = r"Software\ProxyDockTest".encode_utf16().chain(Some(0)).collect();
+        let w: Vec<u16> = r"Software\RouteDockTest".encode_utf16().chain(Some(0)).collect();
         windows_sys::Win32::System::Registry::RegDeleteTreeW(
             windows_sys::Win32::System::Registry::HKEY_CURRENT_USER,
             w.as_ptr(),
@@ -1103,7 +1103,7 @@ fn pc_block_and_start_at_login() {
 #[test]
 fn tray_switches_and_group_members() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-quick-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-quick-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({
@@ -1164,7 +1164,7 @@ fn tray_switches_and_group_members() {
     let mut s = TcpStream::connect(("127.0.0.1", h.port)).unwrap();
     ipc::send(&mut s, &json!({"cmd": "hello", "token": h.token, "panel": true})).unwrap();
     let (tx, rx) = channel();
-    let r = proxydock_core::net::clone_stream(&s).unwrap();
+    let r = routedock_core::net::clone_stream(&s).unwrap();
     std::thread::spawn(move || {
         for v in ipc::messages(r) {
             if tx.send(v).is_err() {
@@ -1190,7 +1190,7 @@ fn tray_switches_and_group_members() {
     // (the settings it follows for its colours may come along)
     let other = expect(&rx, 2, |v| !matches!(v["ev"].as_str(), Some("panel" | "settings")));
     assert!(other.is_none(), "the panel got a window event: {other:?}");
-    // "Open ProxyDock" / "Settings": the tray opens the window on that page
+    // "Open RouteDock" / "Settings": the tray opens the window on that page
     ipc::send(&mut s, &json!({"cmd": "open_window", "page": 4})).unwrap();
     assert_eq!(open_rx.recv_timeout(Duration::from_secs(5)), Ok(4));
     expect(&wrx, 5, |v| v["ev"] == "go" && v["page"] == json!(4)).expect("an open window turns to the page");
@@ -1205,7 +1205,7 @@ fn tray_switches_and_group_members() {
 #[test]
 fn settings_v2_become_a_graph() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-v2-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-v2-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     // two proxies through the same upstream: one shared outbound block
@@ -1232,7 +1232,7 @@ fn settings_v2_become_a_graph() {
         (json!("aaaaaaaa"), shared.clone())
     );
     assert_eq!(g["inbounds"][1]["target"], shared);
-    // the v2 file kept for an older ProxyDock
+    // the v2 file kept for an older RouteDock
     let kept: Value = serde_json::from_str(&std::fs::read_to_string(home.join("config.v2.json")).unwrap()).unwrap();
     assert_eq!(kept["version"], json!(2));
     assert_eq!(h.cards().len(), 2);
@@ -1242,22 +1242,22 @@ fn settings_v2_become_a_graph() {
 
 #[test]
 fn update_check_finds_a_newer_release() {
-    // (only debug builds read the release from PROXYDOCK_UPDATE_URL; a release build asks GitHub itself)
+    // (only debug builds read the release from ROUTEDOCK_UPDATE_URL; a release build asks GitHub itself)
     if !cfg!(debug_assertions) {
         eprintln!("release build: skipped");
         return;
     }
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-upd-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-upd-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");
     // no automatic check at startup in this test (switched off)
     std::fs::write(&path, json!({"version": 3, "global": {"check_updates": false}, "graph": {}}).to_string()).unwrap();
-    let release = json!({"tag_name": "v99.0.0", "name": "ProxyDock 99", "body": "**New**", "html_url": "https://github.com/x/releases/v99",
-                         "assets": [{"name": "ProxyDock-99.0.0-windows-x64-setup.exe", "browser_download_url": "https://dl/x", "size": 5242880}]});
+    let release = json!({"tag_name": "v99.0.0", "name": "RouteDock 99", "body": "**New**", "html_url": "https://github.com/x/releases/v99",
+                         "assets": [{"name": "RouteDock-99.0.0-windows-x64-setup.exe", "browser_download_url": "https://dl/x", "size": 5242880}]});
     // (debug builds read the release from here instead of GitHub)
-    unsafe { std::env::set_var("PROXYDOCK_UPDATE_URL", serve_once(release.to_string())) };
+    unsafe { std::env::set_var("ROUTEDOCK_UPDATE_URL", serve_once(release.to_string())) };
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1270,7 +1270,7 @@ fn update_check_finds_a_newer_release() {
     assert_eq!(u["update"]["release"]["asset"], Value::Null);
     assert!(expect(&rx, 5, |v| v["ev"] == "update_dialog").is_some());
     assert!(saved(&path)["global"]["update_checked"].as_i64().unwrap() > 0);
-    unsafe { std::env::remove_var("PROXYDOCK_UPDATE_URL") };
+    unsafe { std::env::remove_var("ROUTEDOCK_UPDATE_URL") };
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
@@ -1279,12 +1279,12 @@ fn update_check_finds_a_newer_release() {
 fn unreadable_settings_are_kept_aside() {
     // (Python `config.load`): a broken config.json is copied to config.json.broken and the app starts with defaults
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-broken-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-broken-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");
     std::fs::write(&path, "{ this is not json").unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1329,7 +1329,7 @@ fn speed_test_badge() {
         eprintln!("sing-box not found: skipped");
         return;
     };
-    let home = std::env::temp_dir().join(format!("proxydock-speed-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-speed-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let web = big_http(4_000_000);
@@ -1345,7 +1345,7 @@ fn speed_test_badge() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1388,7 +1388,7 @@ fn pac_file_while_the_card_runs() {
         eprintln!("sing-box not found: skipped");
         return;
     };
-    let home = std::env::temp_dir().join(format!("proxydock-pac-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-pac-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let (port, pac) = (free_port(), free_port());
@@ -1403,7 +1403,7 @@ fn pac_file_while_the_card_runs() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1436,7 +1436,7 @@ fn pac_file_while_the_card_runs() {
 #[test]
 fn hotkeys_are_saved_and_act() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-hotkeys-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-hotkeys-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({
@@ -1453,7 +1453,7 @@ fn hotkeys_are_saved_and_act() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let a = asked.clone();
     let hooks = controller::Hooks {
@@ -1506,7 +1506,7 @@ fn exit_watch_reports_a_dead_exit() {
         eprintln!("sing-box not found: skipped");
         return;
     };
-    let home = std::env::temp_dir().join(format!("proxydock-watch-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-watch-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({
@@ -1523,7 +1523,7 @@ fn exit_watch_reports_a_dead_exit() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let (ntx, nrx) = channel::<String>();
     let ntx = std::sync::Mutex::new(ntx);
     let notify: std::sync::Arc<dyn Fn(&str) + Send + Sync> =
@@ -1532,7 +1532,7 @@ fn exit_watch_reports_a_dead_exit() {
     let (mut w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
     let until = Instant::now() + Duration::from_secs(20);
-    while !h.cards().iter().any(|c| c.state == proxydock_core::manager::State::Running) {
+    while !h.cards().iter().any(|c| c.state == routedock_core::manager::State::Running) {
         assert!(Instant::now() < until, "the card did not start");
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -1560,14 +1560,14 @@ fn exit_watch_reports_a_dead_exit() {
 fn exit_ip_and_dns_real() {
     let _serial = serial();
     let Some(exe) = singbox() else { return };
-    let home = std::env::temp_dir().join(format!("proxydock-exitip-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-exitip-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({"version": 3, "global": {"singbox_path": exe.display().to_string()},
         "graph": {"outbounds": [{"id": "d", "name": "Direct", "outbound": {"type": "direct"}}]}});
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1586,7 +1586,7 @@ fn exit_ip_and_dns_real() {
 #[test]
 fn snippets_are_saved_inserted_and_deleted() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-snip-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-snip-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({"version": 3, "global": {}, "graph": {
@@ -1596,7 +1596,7 @@ fn snippets_are_saved_inserted_and_deleted() {
     }});
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1620,7 +1620,7 @@ fn snippets_are_saved_inserted_and_deleted() {
 #[test]
 fn rule_tester_finds_the_way() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-rt-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-rt-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({"version": 3, "global": {}, "graph": {
@@ -1633,7 +1633,7 @@ fn rule_tester_finds_the_way() {
     }});
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1655,10 +1655,10 @@ fn rule_tester_finds_the_way() {
 #[test]
 fn schedule_turns_a_switch_on() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-sched-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-sched-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
-    let (_, m) = proxydock_core::log::local_clock();
+    let (_, m) = routedock_core::log::local_clock();
     let at = format!("{:02}:{:02}", m / 60, m % 60);
     let settings = json!({"version": 3, "global": {}, "graph": {
         "routers": [{"id": "s", "name": "Kill", "style": "if", "switch": true, "switch_on": false,
@@ -1666,7 +1666,7 @@ fn schedule_turns_a_switch_on() {
     }});
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (_w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1679,12 +1679,12 @@ fn schedule_turns_a_switch_on() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
-/// `proxydock-ctl`: status, a switch, a group member, a card started and stopped, wrong names, and nothing to
+/// `routedock-ctl`: status, a switch, a group member, a card started and stopped, wrong names, and nothing to
 /// talk to after quitting
 #[test]
 fn command_line_control() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-ctl-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-ctl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let exe = singbox();
@@ -1702,9 +1702,9 @@ fn command_line_control() {
     }});
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
-    let run = |a: &[&str]| proxydock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    let run = |a: &[&str]| routedock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
     let (code, text) = run(&["status"]);
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("web") && text.contains("switch  Kill") && text.contains("group   Pick"), "{text}");
@@ -1718,7 +1718,7 @@ fn command_line_control() {
         assert_eq!(run(&["start", "web"]).0, 0);
         let up = (0..50).any(|_| {
             std::thread::sleep(Duration::from_millis(200));
-            h.cards().iter().any(|c| c.state == proxydock_core::manager::State::Running)
+            h.cards().iter().any(|c| c.state == routedock_core::manager::State::Running)
         });
         assert!(up, "the card runs");
         assert_eq!(run(&["stop", "web"]).0, 0);
@@ -1734,7 +1734,7 @@ fn command_line_control() {
 fn subscription_for_other_devices() {
     use std::io::{Read, Write};
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-subs-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-subs-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let port = free_port();
@@ -1743,7 +1743,7 @@ fn subscription_for_other_devices() {
         "graph": {}});
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (_w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1778,7 +1778,7 @@ fn subscription_for_other_devices() {
     let url = hello["settings"]["values"]["sub_serve_url"].as_str().unwrap().to_string();
     let made = url.rsplit('/').next().unwrap().to_string();
     assert_eq!(made.len(), 24, "{url} {}", hello["logs"]);
-    assert_eq!(proxydock_core::config::load_from(&path).unwrap().global["sub_serve_secret"], json!(made));
+    assert_eq!(routedock_core::config::load_from(&path).unwrap().global["sub_serve_secret"], json!(made));
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
@@ -1787,11 +1787,11 @@ fn subscription_for_other_devices() {
 #[test]
 fn usage_and_monthly_limit() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-usage-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-usage-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
-    let today = proxydock_core::usage::local_day(now);
+    let today = routedock_core::usage::local_day(now);
     let gb = 1024.0 * 1024.0 * 1024.0;
     std::fs::write(
         home.join("usage.json"),
@@ -1804,7 +1804,7 @@ fn usage_and_monthly_limit() {
         "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1825,7 +1825,7 @@ fn live_connections_listed_and_closed() {
     use std::io::{Read, Write};
     let _serial = serial();
     let Some(exe) = singbox() else { return };
-    let home = std::env::temp_dir().join(format!("proxydock-conns-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-conns-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     // a server that keeps the connection open
@@ -1852,13 +1852,13 @@ fn live_connections_listed_and_closed() {
         "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
     let up = (0..75).any(|_| {
         std::thread::sleep(Duration::from_millis(200));
-        h.cards().iter().any(|c| c.state == proxydock_core::manager::State::Running)
+        h.cards().iter().any(|c| c.state == routedock_core::manager::State::Running)
     });
     assert!(up, "the card runs");
     // SOCKS5 to the server, then some bytes
@@ -1905,12 +1905,12 @@ fn live_connections_listed_and_closed() {
 #[test]
 fn canvas_notes() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-notes-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-notes-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");
     std::fs::write(&path, json!({"version": 3, "global": {}, "graph": {}}).to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1936,12 +1936,12 @@ fn canvas_notes() {
 #[test]
 fn first_run_guide() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-welcome-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-welcome-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");
     std::fs::write(&path, json!({"version": 3, "global": {}, "graph": {}}).to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -1959,7 +1959,7 @@ fn first_run_guide() {
 #[test]
 fn proxy_step_by_step() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-wizard-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-wizard-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");
@@ -1967,13 +1967,13 @@ fn proxy_step_by_step() {
     let engine = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../bin")
         .join(folder)
-        .join(proxydock_core::singbox::EXE)
+        .join(routedock_core::singbox::EXE)
         .canonicalize()
         .unwrap_or_default();
     let engine = engine.to_string_lossy().trim_start_matches(r"\\?\").to_string();
     let settings = json!({"version": 3, "global": {"singbox_path": engine}, "graph": {}});
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -2009,7 +2009,7 @@ fn proxy_step_by_step() {
 #[test]
 fn profiles_switch_boards() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-prof-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-prof-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");
@@ -2017,10 +2017,10 @@ fn profiles_switch_boards() {
         "inbounds": [{"id": "a1", "name": "web", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port()}}],
         "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     // (a profile of an older version, its password as it is)
-    let dir = proxydock_core::profiles::dir_of(&path);
-    proxydock_core::profiles::save(&dir, "Old", &json!({})).unwrap();
+    let dir = routedock_core::profiles::dir_of(&path);
+    routedock_core::profiles::save(&dir, "Old", &json!({})).unwrap();
     let old = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
     let board = json!({"inbounds": [{"id": "s1", "name": "server", "target": "o", "inbound": {"type": "trojan", "port": free_port(), "srv_password": "plainsecret"}}],
         "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]});
@@ -2031,7 +2031,7 @@ fn profiles_switch_boards() {
     assert!(!std::fs::read_to_string(&old).unwrap().contains("plainsecret"), "sealed at the start");
     ipc::send(&mut w, &json!({"cmd": "profile_load", "name": "Old"})).unwrap();
     expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "Old").expect("switched");
-    let l = proxydock_core::config::load_from(&path).unwrap();
+    let l = routedock_core::config::load_from(&path).unwrap();
     assert_eq!(l.graph["inbounds"][0]["inbound"]["srv_password"], "plainsecret");
     ipc::send(&mut w, &json!({"cmd": "undo"})).unwrap();
     expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "").expect("back");
@@ -2044,7 +2044,7 @@ fn profiles_switch_boards() {
     assert_eq!(h.cards().len(), 2);
     ipc::send(&mut w, &json!({"cmd": "profile_save", "name": "Home"})).unwrap();
     expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "Home").expect("saved");
-    let run = |a: &[&str]| proxydock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    let run = |a: &[&str]| routedock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
     assert_eq!(run(&["profile"]), (0, "* Home\n  Work".into()));
     assert_eq!(run(&["profile", "work"]).0, 1, "names are exact");
     assert_eq!(run(&["profile", "Work"]).0, 0);
@@ -2064,12 +2064,12 @@ fn profiles_switch_boards() {
 #[test]
 fn network_rule_loads_a_profile() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-net-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-net-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");
-    proxydock_core::profiles::save(
-        &proxydock_core::profiles::dir_of(&path),
+    routedock_core::profiles::save(
+        &routedock_core::profiles::dir_of(&path),
         "Away",
         &json!({"outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}],
             "inbounds": [{"id": "a1", "name": "web", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port()}}]}),
@@ -2078,7 +2078,7 @@ fn network_rule_loads_a_profile() {
     let settings =
         json!({"version": 3, "global": {"network_rules": "# test\nNoSuchNet = Home\n* = Away"}, "graph": {}});
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (_w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -2109,17 +2109,17 @@ fn network_rule_loads_a_profile() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
-/// a whole Clash config as blocks: from the canvas menu (its text) and from proxydock-ctl (a file); a card on a
+/// a whole Clash config as blocks: from the canvas menu (its text) and from routedock-ctl (a file); a card on a
 /// port of its own that does not start by itself
 #[test]
 fn import_a_whole_config() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-imp-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-imp-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");
     std::fs::write(&path, json!({"version": 3, "global": {"welcome_done": true}, "graph": {}}).to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -2132,10 +2132,10 @@ fn import_a_whole_config() {
     assert_eq!(h.cards().len(), 1);
     ipc::send(&mut w, &json!({"cmd": "add", "what": "import", "text": "nope: 1", "x": 0, "y": 0})).unwrap();
     expect(&rx, 5, |v| v["ev"] == "error").expect("not a config");
-    // proxydock-ctl, from a file: a second card (a free port, a free name)
+    // routedock-ctl, from a file: a second card (a free port, a free name)
     let file = home.join("other.yaml");
     std::fs::write(&file, clash).unwrap();
-    let run = |a: &[&str]| proxydock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    let run = |a: &[&str]| routedock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
     let (code, out) = run(&["import", file.to_str().unwrap()]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("'other'"), "{out}");
@@ -2153,13 +2153,13 @@ fn import_a_whole_config() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
-/// the web dashboard: its state lists the card; its "start" starts it (as proxydock-ctl would); a wrong secret
+/// the web dashboard: its state lists the card; its "start" starts it (as routedock-ctl would); a wrong secret
 /// gets nothing
 #[test]
 fn web_dashboard_controls_cards() {
     use std::io::{Read, Write};
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-web-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-web-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");
@@ -2171,7 +2171,7 @@ fn web_dashboard_controls_cards() {
         "inbounds": [{"id": "a1", "name": "web", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port()}}],
         "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -2208,7 +2208,7 @@ fn web_dashboard_controls_cards() {
     }
     let body = r#"{"args":["start","a1"]}"#;
     let r = http(format!(
-        "POST /s3cr3t-s3cr3t/do HTTP/1.1\r\nConnection: close\r\nX-ProxyDock: 1\r\nContent-Length: {}\r\n\r\n{body}",
+        "POST /s3cr3t-s3cr3t/do HTTP/1.1\r\nConnection: close\r\nX-RouteDock: 1\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     ));
     assert!(r.starts_with("HTTP/1.1 202"), "{r}");
@@ -2228,19 +2228,19 @@ fn web_dashboard_controls_cards() {
 fn web_dashboard_https_sign_in_and_new_address() {
     use std::io::{Read, Write};
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-webtls-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-webtls-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");
     let (wport, cport, newport) = (free_port(), free_port(), free_port());
     let settings = json!({"version": 3, "global": {"web_ui": true, "web_ui_port": wport, "web_ui_secret": "s3cr3t-s3cr3t",
             "web_ui_host": "127.0.0.1", "welcome_done": true, "web_ui_tls": "self", "web_ui_cert_names": "localhost",
-            "web_ui_login": true, "web_ui_pass_hash": proxydock_core::webui::hash_password("correct horse")},
+            "web_ui_login": true, "web_ui_pass_hash": routedock_core::webui::hash_password("correct horse")},
         "graph": {
         "inbounds": [{"id": "a1", "name": "web", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": cport}}],
         "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let mut h = controller::spawn(path.clone()).unwrap();
     let (mut w, mut rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -2259,7 +2259,7 @@ fn web_dashboard_https_sign_in_and_new_address() {
     let get = |p: &str, extra: &str| http(format!("GET {p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n{extra}\r\n"));
     let post = |p: &str, body: &str, extra: &str| {
         http(format!(
-            "POST {p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-ProxyDock: 1\r\nContent-Length: {}\r\n{extra}\r\n{body}",
+            "POST {p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-RouteDock: 1\r\nContent-Length: {}\r\n{extra}\r\n{body}",
             body.len()
         ))
     };
@@ -2313,7 +2313,7 @@ fn web_dashboard_https_sign_in_and_new_address() {
     assert!(post("/s3cr3t-s3cr3t/do", &body, &bearer).starts_with("HTTP/1.1 202"));
     let until = Instant::now() + Duration::from_secs(5);
     // (a page in German: the note comes in English, the app's language, and in German)
-    let de = format!("{bearer}X-ProxyDock-Lang: de\r\n");
+    let de = format!("{bearer}X-RouteDock-Lang: de\r\n");
     let reply = loop {
         let st = get("/s3cr3t-s3cr3t/state", &de);
         let v: Value = serde_json::from_str(st.split("\r\n\r\n").nth(1).unwrap_or("null")).unwrap_or_default();
@@ -2325,7 +2325,7 @@ fn web_dashboard_https_sign_in_and_new_address() {
     assert_eq!(reply["ok"], json!(false), "{reply}");
     assert_eq!(reply["text"]["en"], json!("No card 'nothing'"), "{reply}");
     assert_eq!(reply["text"]["de"], json!("Keine Karte 'nothing'"), "{reply}");
-    let run = |a: &[&str]| proxydock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    let run = |a: &[&str]| routedock::ctl::send(&path, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
     assert_eq!(run(&["card", "web", "name", "renamed"]).0, 0);
     assert_eq!(run(&["card", "renamed", "port", "0"]).0, 1, "not a port");
     assert_eq!(run(&["set", "nothing", "on"]).0, 1);
@@ -2368,11 +2368,11 @@ fn web_dashboard_https_sign_in_and_new_address() {
     expect(&rx, 5, |v| v["ev"] == "settings" && v["settings"]["values"]["web_ui_key_set"] == json!(true))
         .expect("a key");
     let key = std::fs::read_to_string(&key_path).unwrap();
-    assert!(key.starts_with("ProxyDock dashboard key\n"), "{key}");
+    assert!(key.starts_with("RouteDock dashboard key\n"), "{key}");
     let body = json!({"key": key}).to_string();
     let ok = post(&format!("/{secret}/login"), &body, "");
     assert!(ok.starts_with("HTTP/1.1 200") && ok.contains("\"token\""), "{ok}");
-    let wrong = json!({"key": "ProxyDock dashboard key\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n"}).to_string();
+    let wrong = json!({"key": "RouteDock dashboard key\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n"}).to_string();
     assert!(post(&format!("/{secret}/login"), &wrong, "").starts_with("HTTP/1.1 401"));
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
@@ -2383,7 +2383,7 @@ fn web_dashboard_https_sign_in_and_new_address() {
 #[test]
 fn web_dashboard_port_reserved_or_automatic() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-webport-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-webport-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");
@@ -2394,7 +2394,7 @@ fn web_dashboard_port_reserved_or_automatic() {
         "inbounds": [{"id": "a1", "name": "taken", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": card_port}}],
         "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -2428,7 +2428,7 @@ fn web_dashboard_port_reserved_or_automatic() {
 #[test]
 fn routines_save_keeps_the_routines() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-routines-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-routines-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");
@@ -2437,7 +2437,7 @@ fn routines_save_keeps_the_routines() {
         json!({"version": 3, "global": {"welcome_done": true}, "graph": {"inbounds": [], "outbounds": []}}).to_string(),
     )
     .unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
@@ -2492,13 +2492,13 @@ fn routines_save_keeps_the_routines() {
 
 #[test]
 fn app_lock_phone_passkey() {
-    use proxydock_core::seckey::passkey::mock;
+    use routedock_core::seckey::passkey::mock;
     let b64 = |b: &[u8]| {
         use base64::Engine;
         base64::engine::general_purpose::STANDARD.encode(b)
     };
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-passkey-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-passkey-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({
@@ -2508,7 +2508,7 @@ fn app_lock_phone_passkey() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
@@ -2554,7 +2554,7 @@ fn app_lock_phone_passkey() {
 #[test]
 fn app_lock_second_step() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-otp-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-otp-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({
@@ -2564,7 +2564,7 @@ fn app_lock_second_step() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
@@ -2579,11 +2579,11 @@ fn app_lock_second_step() {
     // the QR code's secret, then its first code turns it on (confirmed like any change)
     ipc::send(&mut w, &json!({"cmd": "lock_otp_new"})).unwrap();
     let new = expect(&rx, 5, |v| v["ev"] == "lock_otp_new").expect("secret");
-    assert!(new["uri"].as_str().unwrap().starts_with("otpauth://totp/ProxyDock:"));
-    let secret = proxydock_core::totp::unbase32(new["secret"].as_str().unwrap()).unwrap();
+    assert!(new["uri"].as_str().unwrap().starts_with("otpauth://totp/RouteDock:"));
+    let secret = routedock_core::totp::unbase32(new["secret"].as_str().unwrap()).unwrap();
     let code = |step_ahead: i64| {
-        let step = proxydock_core::totp::step_of(proxydock_core::lock::now()) + step_ahead;
-        format!("{:06}", proxydock_core::totp::code_at(&secret, step))
+        let step = routedock_core::totp::step_of(routedock_core::lock::now()) + step_ahead;
+        format!("{:06}", routedock_core::totp::code_at(&secret, step))
     };
     ipc::send(&mut w, &json!({"cmd": "lock_otp_on", "code": "000000x", "when": "unlock"})).unwrap();
     assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
@@ -2617,14 +2617,14 @@ fn app_lock_second_step() {
     ipc::send(&mut w, &json!({"cmd": "lock_unlock", "kind": "recovery", "text": phrase})).unwrap();
     assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["policy"].get("otp").is_none()).is_some());
     h.quit(Duration::from_secs(10));
-    proxydock_core::lock::set_open(None);
+    routedock_core::lock::set_open(None);
     let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
 fn app_lock_pause() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-pause-ipc-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-pause-ipc-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({
@@ -2634,7 +2634,7 @@ fn app_lock_pause() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
@@ -2654,10 +2654,10 @@ fn app_lock_pause() {
     assert!(
         expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["paused"] == true && v["lock"]["pause_until"] == 0).is_some()
     );
-    assert!(home.join(proxydock_core::lock::PAUSE_FILE).exists() || proxydock_core::secret::protect("x").is_err());
+    assert!(home.join(routedock_core::lock::PAUSE_FILE).exists() || routedock_core::secret::protect("x").is_err());
     ipc::send(&mut w, &json!({"cmd": "lock_resume"})).unwrap();
     assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["paused"] == false).is_some());
-    assert!(!home.join(proxydock_core::lock::PAUSE_FILE).exists());
+    assert!(!home.join(routedock_core::lock::PAUSE_FILE).exists());
 
     // an hour (more than 30 days is cut to 30)
     ipc::send(&mut w, &json!({"cmd": "lock_pause", "minutes": 60})).unwrap();
@@ -2665,13 +2665,13 @@ fn app_lock_pause() {
     ipc::send(&mut w, &pw).unwrap();
     let paused = expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["paused"] == true).expect("paused");
     let until = paused["lock"]["pause_until"].as_i64().unwrap();
-    assert!((until - proxydock_core::lock::now() - 3600).abs() < 30, "{until}");
+    assert!((until - routedock_core::lock::now() - 3600).abs() < 30, "{until}");
 
     // the app restarts (the computer does not): open, still paused, the window not locked
-    if proxydock_core::secret::protect("x").is_ok() {
+    if routedock_core::secret::protect("x").is_ok() {
         h.quit(Duration::from_secs(10));
         drop(w);
-        proxydock_core::lock::set_open(None);
+        routedock_core::lock::set_open(None);
         let h2 = controller::spawn(path.clone()).unwrap();
         let (w2, rx2) = connect(&h2, &h2.token);
         let hello = expect(&rx2, 5, |v| v["ev"] == "hello").expect("hello");
@@ -2686,19 +2686,19 @@ fn app_lock_pause() {
             expect(&rx2, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == true && v["lock"]["paused"] == false)
                 .is_some()
         );
-        assert!(!home.join(proxydock_core::lock::PAUSE_FILE).exists());
+        assert!(!home.join(routedock_core::lock::PAUSE_FILE).exists());
         h2.quit(Duration::from_secs(10));
     } else {
         h.quit(Duration::from_secs(10));
     }
-    proxydock_core::lock::set_open(None);
+    routedock_core::lock::set_open(None);
     let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
 fn app_lock_tray_opens_alone() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-tray-lock-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-tray-lock-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({
@@ -2708,7 +2708,7 @@ fn app_lock_tray_opens_alone() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
@@ -2751,7 +2751,7 @@ fn app_lock_tray_opens_alone() {
     let mut s = TcpStream::connect(("127.0.0.1", h.port)).unwrap();
     ipc::send(&mut s, &json!({"cmd": "hello", "token": h.token, "panel": true})).unwrap();
     let (tx, prx) = channel();
-    let r = proxydock_core::net::clone_stream(&s).unwrap();
+    let r = routedock_core::net::clone_stream(&s).unwrap();
     std::thread::spawn(move || {
         for v in ipc::messages(r) {
             if tx.send(v).is_err() {
@@ -2783,14 +2783,14 @@ fn app_lock_tray_opens_alone() {
             .is_some()
     );
     h.quit(Duration::from_secs(10));
-    proxydock_core::lock::set_open(None);
+    routedock_core::lock::set_open(None);
     let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
 fn app_lock_locks_confirms_and_opens() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-lock-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-lock-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let settings = json!({
@@ -2804,8 +2804,8 @@ fn app_lock_locks_confirms_and_opens() {
     });
     let path = home.join("config.json");
     std::fs::write(&path, settings.to_string()).unwrap();
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
-    proxydock_core::profiles::save(&proxydock_core::profiles::dir_of(&path), "Work", &json!({"x": "profilesecret"}))
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
+    routedock_core::profiles::save(&routedock_core::profiles::dir_of(&path), "Work", &json!({"x": "profilesecret"}))
         .unwrap();
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
@@ -2832,8 +2832,8 @@ fn app_lock_locks_confirms_and_opens() {
     let phrase = expect(&rx, 5, |v| v["ev"] == "lock_phrase").expect("phrase")["phrase"].as_str().unwrap().to_string();
     assert_eq!(phrase.split(' ').count(), 12);
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(proxydock_core::lock::is_sealed(&text) && !text.contains("secretcard") && no_secrets(&text));
-    let profile = std::fs::read_dir(proxydock_core::profiles::dir_of(&path)).unwrap().next().unwrap().unwrap().path();
+    assert!(routedock_core::lock::is_sealed(&text) && !text.contains("secretcard") && no_secrets(&text));
+    let profile = std::fs::read_dir(routedock_core::profiles::dir_of(&path)).unwrap().next().unwrap().unwrap().path();
     assert!(!std::fs::read_to_string(profile).unwrap().contains("profilesecret"));
 
     // locked: the window's commands wait, a wrong password is counted
@@ -2875,7 +2875,7 @@ fn app_lock_locks_confirms_and_opens() {
     assert_eq!(again["cards"][0]["name"], "renamed");
 
     // a key file made here, and a trusted network that is not this one: confirmed like any change
-    let keyfile = home.join("ProxyDock.key");
+    let keyfile = home.join("RouteDock.key");
     let add = json!({"cmd": "lock_add", "kind": "keyfile", "text": keyfile.display().to_string(), "make": true});
     ipc::send(&mut w, &add).unwrap();
     assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
@@ -2927,7 +2927,7 @@ fn app_lock_locks_confirms_and_opens() {
             );
             h.quit(Duration::from_secs(10));
             drop(w);
-            proxydock_core::lock::set_open(None);
+            routedock_core::lock::set_open(None);
             let h = controller::spawn(path.clone()).unwrap();
             let (w, rx) = connect(&h, &h.token);
             let opened =
@@ -2945,23 +2945,23 @@ fn app_lock_locks_confirms_and_opens() {
     assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["enabled"] == false).is_some());
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("renamed") && no_secrets(&text), "plain again, but for the secrets");
-    let l = proxydock_core::config::load_from(&path).unwrap();
+    let l = routedock_core::config::load_from(&path).unwrap();
     assert_eq!(l.graph["inbounds"][1]["inbound"]["srv_password"], "srvsecret");
-    assert!(!proxydock_core::lock::enabled_in(&home));
+    assert!(!routedock_core::lock::enabled_in(&home));
     assert_eq!(
-        proxydock_core::profiles::load(&proxydock_core::profiles::dir_of(&path), "Work").unwrap()["x"],
+        routedock_core::profiles::load(&routedock_core::profiles::dir_of(&path), "Work").unwrap()["x"],
         "profilesecret"
     );
     h.quit(Duration::from_secs(10));
-    proxydock_core::lock::set_open(None);
+    routedock_core::lock::set_open(None);
     let _ = std::fs::remove_dir_all(&home);
 }
 
-/// The tray icon's look follows ProxyDock's switch: grey ("off") while it is off, back to "ok" when it is on.
+/// The tray icon's look follows RouteDock's switch: grey ("off") while it is off, back to "ok" when it is on.
 #[test]
 fn the_tray_look_follows_the_switch() {
     let _serial = serial();
-    let home = std::env::temp_dir().join(format!("proxydock-look-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("routedock-look-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("config.json");

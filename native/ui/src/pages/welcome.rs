@@ -2,7 +2,7 @@
 //! hello says so).
 
 use gpui::{AnyElement, Context, EventEmitter, IntoElement, KeyDownEvent, ParentElement, Styled, div, prelude::*, px};
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use crate::{
     theme::Theme,
@@ -82,8 +82,8 @@ impl Welcome {
                 .wrap()
                 .on_click(cx.listener(move |this, _, _, cx| this.choose(start, cx)))
         });
-        let dialog = Dialog::new("welcome", tr("Welcome to ProxyDock"))
-            .child(tr("ProxyDock runs proxies on this PC: a card takes connections in, blocks on the canvas decide where they go. How would you like to start?"))
+        let dialog = Dialog::new("welcome", tr("Welcome to RouteDock"))
+            .child(tr("RouteDock runs proxies on this PC: a card takes connections in, blocks on the canvas decide where they go. How would you like to start?"))
             // (on the dialog's own colour the rows need a step more)
             .child(div().pt(px(4.)).child(list(c.surface_container_highest, ways)))
             .action(tr("Skip"), cx.listener(|this, _, _, cx| this.choose(Start::Skip, cx)))

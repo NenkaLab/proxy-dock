@@ -153,7 +153,7 @@ pub enum Action {
         #[serde(default)]
         on: bool,
     },
-    /// ProxyDock's own switch
+    /// RouteDock's own switch
     Power {
         #[serde(default)]
         on: bool,

@@ -1,8 +1,8 @@
-//! Windows Firewall rules that shut other devices out (`proxydock_core::firewall`): looked for while something is
+//! Windows Firewall rules that shut other devices out (`routedock_core::firewall`): looked for while something is
 //! open to them, said on the card, in the log and in the settings, and taken away when the user allows it.
 
 use super::*;
-use proxydock_core::firewall::{self, Shut};
+use routedock_core::firewall::{self, Shut};
 
 /// how often the rules are read: Windows adds one when its prompt is answered, which it does not tell
 const LOOK_EVERY: Duration = Duration::from_secs(5);
@@ -121,7 +121,7 @@ impl Controller {
 }
 
 fn look(cards: &[Value], glob: &Map<String, Value>) -> Vec<Shut> {
-    use proxydock_core::singbox;
+    use routedock_core::singbox;
     let open =
         |on: &str, host: &str| glob[on] == json!(true) && !singbox::is_loopback_host(glob[host].as_str().unwrap_or(""));
     // (the app's own servers: they answer from this program)

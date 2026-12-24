@@ -1,9 +1,9 @@
-ProxyDock - Licenses
+RouteDock - Licenses
 
-[ProxyDock]
-- ProxyDock : GNU General Public License v3.0
+[RouteDock]
+- RouteDock : GNU General Public License v3.0
   Copyright (C) 2026 NenkaLab
-  Source code: https://github.com/NenkaLab/proxy-dock
+  Source code: https://github.com/NenkaLab/route-dock
   -> full GPL v3 text: LICENSE.txt (next to the program)
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GPL v3.
@@ -11,7 +11,7 @@ It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY.
 
 [Third-party components]
 
-This program (ProxyDock) includes the components below.
+This program (RouteDock) includes the components below.
 The full license texts are in the files in this folder.
 
 [Fonts and icons]

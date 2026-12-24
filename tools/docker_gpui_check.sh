@@ -1,7 +1,7 @@
 #!/bin/sh
 # Checks the window (native/ui) for the other systems in Docker, from Windows:
-#     docker run --rm -v "<repo>:/src" -v proxydock-cargo:/usr/local/cargo/registry \
-#         -v proxydock-gpui-target:/target -e CARGO_TARGET_DIR=/target rust:bookworm sh /src/tools/docker_gpui_check.sh
+#     docker run --rm -v "<repo>:/src" -v routedock-cargo:/usr/local/cargo/registry \
+#         -v routedock-gpui-target:/target -e CARGO_TARGET_DIR=/target rust:bookworm sh /src/tools/docker_gpui_check.sh
 # Linux: clippy and the tests. macOS: clippy only (its types and lints): C code and the shaders are replaced by empty
 # files and nothing is linked, so it says nothing about how it runs.
 # (To look at the window in a container: Mesa 25 of bookworm-backports; with bookworm's own Mesa 22 the software

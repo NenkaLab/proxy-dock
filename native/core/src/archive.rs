@@ -38,14 +38,14 @@ pub fn archive_path(out_dir: &Path, day: &str) -> PathBuf {
     out_dir.join(format!("logs-{day}.tar.xz"))
 }
 
-/// Pack `<log_dir>/events-<day>.log` and every `proxydock.log*` changed after `since_unix` into
+/// Pack `<log_dir>/events-<day>.log` and every `routedock.log*` changed after `since_unix` into
 /// `<out_dir>/logs-<day>.tar.xz` (written as `.tmp`, then renamed over any older one). `Ok(None)` when there is
 /// none of them.
 pub fn pack_logs(log_dir: &Path, day: &str, since_unix: i64, out_dir: &Path) -> Result<Option<PathBuf>, String> {
     if parse_day(day).is_none() {
         return Err(format!("not a date: {day}"));
     }
-    // each file read whole first: proxydock.log may grow while it is packed, and a tar entry's size is fixed
+    // each file read whole first: routedock.log may grow while it is packed, and a tar entry's size is fixed
     let mut files: Vec<(String, u64, Vec<u8>)> = Vec::new();
     let events = format!("events-{day}.log");
     if let Some(f) = read_file(&log_dir.join(&events)) {
@@ -56,7 +56,7 @@ pub fn pack_logs(log_dir: &Path, day: &str, since_unix: i64, out_dir: &Path) -> 
             rd.flatten()
                 .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
                 .filter_map(|e| e.file_name().into_string().ok())
-                .filter(|n| n == "proxydock.log" || n.starts_with("proxydock.log."))
+                .filter(|n| n == "routedock.log" || n.starts_with("routedock.log."))
                 .collect()
         })
         .unwrap_or_default();
@@ -280,7 +280,7 @@ mod tests {
             "logs-2025-01-01.tar.xz.tmp",
             "logs-2025-1-01.tar.xz",
             "logs-2025-02-30.tar.xz",
-            "ProxyDock-settings-2020-01-01.json",
+            "RouteDock-settings-2020-01-01.json",
             "notes.txt",
         ];
         for n in names {
@@ -299,12 +299,12 @@ mod tests {
         assert!(left(&dir).contains(&"logs-2026-12-01.tar.xz".to_string()));
         // a month back from 03-31 is 02-28: that day stays, the day before goes
         let dir2 = tmp_dir("prune-month");
-        for n in ["ProxyDock-settings-2026-02-27.json", "ProxyDock-settings-2026-02-28.json"] {
+        for n in ["RouteDock-settings-2026-02-27.json", "RouteDock-settings-2026-02-28.json"] {
             std::fs::write(dir2.join(n), n).unwrap();
         }
-        let gone = prune(&dir2, "ProxyDock-settings-", ".json", 1, Unit::Month, "2026-03-31");
-        assert_eq!(gone, vec![dir2.join("ProxyDock-settings-2026-02-27.json")]);
-        assert_eq!(left(&dir2), vec!["ProxyDock-settings-2026-02-28.json"]);
+        let gone = prune(&dir2, "RouteDock-settings-", ".json", 1, Unit::Month, "2026-03-31");
+        assert_eq!(gone, vec![dir2.join("RouteDock-settings-2026-02-27.json")]);
+        assert_eq!(left(&dir2), vec!["RouteDock-settings-2026-02-28.json"]);
         // years: everything dated logs before 2025-12-08 goes, nothing else
         let gone = prune(&dir, "logs-", ".tar.xz", 1, Unit::Year, "2026-12-08");
         assert!(gone.is_empty());
@@ -313,7 +313,7 @@ mod tests {
         assert_eq!(
             left(&dir),
             vec![
-                "ProxyDock-settings-2020-01-01.json",
+                "RouteDock-settings-2020-01-01.json",
                 "logs-2020-01-01.tar.xz",
                 "logs-2025-01-01.tar.xz.tmp",
                 "logs-2025-02-30.tar.xz",
@@ -334,8 +334,8 @@ mod tests {
         let full: Vec<u8> = (0..300_000u32).flat_map(|i| format!("line {i} {}\n", i % 97).into_bytes()).collect();
         std::fs::write(logs.join("events-2026-12-07.log"), &events).unwrap();
         std::fs::write(logs.join("events-2026-12-08.log"), "today").unwrap();
-        std::fs::write(logs.join("proxydock.log"), &full).unwrap();
-        std::fs::write(logs.join("proxydock.log.1"), b"older").unwrap();
+        std::fs::write(logs.join("routedock.log"), &full).unwrap();
+        std::fs::write(logs.join("routedock.log.1"), b"older").unwrap();
         std::fs::write(logs.join("other.txt"), b"not a log").unwrap();
 
         assert_eq!(unpacked_days(&logs, &out, "2026-12-08"), vec!["2026-12-07"]);
@@ -364,8 +364,8 @@ mod tests {
             got,
             vec![
                 ("events-2026-12-07.log".to_string(), events.into_bytes()),
-                ("proxydock.log".to_string(), full),
-                ("proxydock.log.1".to_string(), b"older".to_vec()),
+                ("routedock.log".to_string(), full),
+                ("routedock.log.1".to_string(), b"older".to_vec()),
             ]
         );
         let _ = std::fs::remove_dir_all(&logs);
@@ -375,7 +375,7 @@ mod tests {
     fn nothing_to_pack() {
         let logs = tmp_dir("pack-none");
         let out = logs.join("backup");
-        std::fs::write(logs.join("proxydock.log"), b"old").unwrap();
+        std::fs::write(logs.join("routedock.log"), b"old").unwrap();
         std::fs::write(logs.join("events-2026-12-06.log"), b"another day").unwrap();
         // no events file for the day, and the full log is not newer than `since`
         assert_eq!(pack_logs(&logs, "2026-12-07", i64::MAX, &out), Ok(None));

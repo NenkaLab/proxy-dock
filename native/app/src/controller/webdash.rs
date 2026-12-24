@@ -1,9 +1,9 @@
 //! The web dashboard's side of the controller: the server as the settings say (address, HTTPS certificate,
-//! sign-in), what the page shows, the commands only the dashboard and `proxydock-ctl` send, and Let's Encrypt.
+//! sign-in), what the page shows, the commands only the dashboard and `routedock-ctl` send, and Let's Encrypt.
 
 use super::*;
-use proxydock_core::dashcert::{self, CertInfo, Pem};
-use proxydock_core::webui::{self, Auth};
+use routedock_core::dashcert::{self, CertInfo, Pem};
+use routedock_core::webui::{self, Auth};
 
 /// lines of the log the page keeps
 const LOG_LINES: usize = 100;
@@ -98,7 +98,7 @@ impl Controller {
                 }
                 k
             },
-            from: proxydock_core::i18n::current(),
+            from: routedock_core::i18n::current(),
             made: HashMap::new(),
         });
         while self.web.log.len() > LOG_LINES {
@@ -121,7 +121,7 @@ impl Controller {
         let Some(s) = &self.webui else { return String::new() };
         let host = match self.glob["web_ui_tls"].as_str() {
             Some("acme") if s.tls_on() => {
-                proxydock_core::acme::domains(self.glob["web_ui_acme_domain"].as_str().unwrap_or(""))
+                routedock_core::acme::domains(self.glob["web_ui_acme_domain"].as_str().unwrap_or(""))
                     .into_iter()
                     .find(|d| !d.starts_with("*."))
                     .unwrap_or_default()
@@ -132,14 +132,14 @@ impl Controller {
         let host = if !host.is_empty() {
             host
         } else if s.ip.is_unspecified() {
-            proxydock_core::wg::local_lan_ip()
+            routedock_core::wg::local_lan_ip()
         } else {
             s.ip.to_string()
         };
         format!(
             "{}://{}/{}/",
             if s.tls_on() { "https" } else { "http" },
-            proxydock_core::net::host_port(&host, s.port as i64),
+            routedock_core::net::host_port(&host, s.port as i64),
             self.glob["web_ui_secret"].as_str().unwrap_or("")
         )
     }
@@ -181,7 +181,7 @@ impl Controller {
                 || std::net::TcpListener::bind((ip, port)).is_err()
                 || tls && std::net::UdpSocket::bind((ip, port)).is_err())
             && let Some(p) = (0..20)
-                .filter_map(|_| proxydock_core::util::free_port_tcp_udp(ip).ok())
+                .filter_map(|_| routedock_core::util::free_port_tcp_udp(ip).ok())
                 .find(|p| self.card_on_port(*p).is_none())
         {
             port = p;
@@ -218,13 +218,13 @@ impl Controller {
         let tx = std::sync::Mutex::new(self.tx.clone());
         let act: webui::Act = Box::new(move |args: Vec<String>| {
             let _ = tx.locked().send(Msg::Work(Box::new(move |c: &mut Controller| {
-                let ((ok, msg), keys) = proxydock_core::i18n::recording(|| c.ctl(&args));
+                let ((ok, msg), keys) = routedock_core::i18n::recording(|| c.ctl(&args));
                 // (the page's commands run after its request is answered: a failure, or a profile saved, comes
                 // back as a note on the page, in the page's language)
                 if !ok || args.first().is_some_and(|a| a == "profile-save") {
                     let seq = c.web.reply.as_ref().map_or(0, |r| r.0) + 1;
-                    let (text, from) = (msg.clone(), proxydock_core::i18n::current());
-                    let render: Render = Box::new(move || proxydock_core::i18n::retranslate(&text, &keys, &from));
+                    let (text, from) = (msg.clone(), routedock_core::i18n::current());
+                    let render: Render = Box::new(move || routedock_core::i18n::retranslate(&text, &keys, &from));
                     c.web.reply = Some((seq, ok, render));
                 }
                 c.app_log(
@@ -260,7 +260,7 @@ impl Controller {
                 let msg = format!(
                     "{}: {}",
                     tr("The web dashboard could not open its port"),
-                    proxydock_core::probe::describe_error(&e)
+                    routedock_core::probe::describe_error(&e)
                 );
                 self.app_log(Level::Warn, &msg);
                 self.broadcast(&json!({"ev": "error", "message": msg}));
@@ -312,14 +312,14 @@ impl Controller {
                     "autostart": p["autostart"] == json!(true), "rate": rate_text, "conns": conns})
             })
             .collect();
-        let exits: Vec<Value> = proxydock_core::probe::latency_targets(&self.graph)
+        let exits: Vec<Value> = routedock_core::probe::latency_targets(&self.graph)
             .iter()
             .map(|id| json!({"id": id, "name": self.graph_node_name(id)}))
             .collect();
-        let routines: Vec<Value> = proxydock_core::routines::load(&self.glob)
+        let routines: Vec<Value> = routedock_core::routines::load(&self.glob)
             .iter()
             .map(|r| {
-                let name = if r.name.trim().is_empty() { proxydock_core::routines::title(r) } else { r.name.clone() };
+                let name = if r.name.trim().is_empty() { routedock_core::routines::title(r) } else { r.name.clone() };
                 json!({"id": r.id, "name": name, "on": r.on, "active": self.routines_active.contains(&r.id)})
             })
             .collect();
@@ -329,13 +329,13 @@ impl Controller {
             .flatten()
             .collect();
         // (results and notes in the app's language and in each open page's)
-        let app_lang = proxydock_core::i18n::current();
+        let app_lang = routedock_core::i18n::current();
         let mut langs = srv.shared.locked().page_langs();
         if !langs.contains(&app_lang) {
             langs.push(app_lang.clone());
         }
         let in_langs = |f: &dyn Fn() -> String| -> serde_json::Map<String, Value> {
-            langs.iter().map(|l| (l.clone(), json!(proxydock_core::i18n::in_language(l, f)))).collect()
+            langs.iter().map(|l| (l.clone(), json!(routedock_core::i18n::in_language(l, f)))).collect()
         };
         let reply = match &self.web.reply {
             Some((seq, ok, text)) => json!({"seq": seq, "ok": ok, "text": in_langs(text)}),
@@ -345,7 +345,7 @@ impl Controller {
         for r in self.web.results.iter_mut() {
             for l in &langs {
                 if !r.made.contains_key(l) {
-                    let t = proxydock_core::i18n::in_language(l, &r.text);
+                    let t = routedock_core::i18n::in_language(l, &r.text);
                     r.made.insert(l.clone(), t);
                 }
             }
@@ -356,8 +356,8 @@ impl Controller {
         for l in self.web.log.iter_mut() {
             for lang in &langs {
                 if !l.made.contains_key(lang) {
-                    let t = proxydock_core::i18n::in_language(lang, || {
-                        proxydock_core::i18n::retranslate(&l.message, &l.keys, &l.from)
+                    let t = routedock_core::i18n::in_language(lang, || {
+                        routedock_core::i18n::retranslate(&l.message, &l.keys, &l.from)
                     });
                     l.made.insert(lang.clone(), t);
                 }
@@ -393,7 +393,7 @@ impl Controller {
             sh.secret = self.glob["web_ui_secret"].as_str().unwrap_or("").to_string();
             sh.state = state.to_string();
             // (made again when the app's language or its words change)
-            let key = format!("{} {}", proxydock_core::i18n::current(), proxydock_core::i18n::technical_terms());
+            let key = format!("{} {}", routedock_core::i18n::current(), routedock_core::i18n::technical_terms());
             if sh.texts.is_null() || self.web.texts_key != key {
                 sh.texts = webui::texts();
                 self.web.texts_key = key;
@@ -429,7 +429,7 @@ impl Controller {
         match cmd {
             // the address got out: a new secret path, and everyone signs in again
             "web_ui_rotate" => {
-                self.glob.insert("web_ui_secret".into(), json!(proxydock_core::util::random_hex(16)));
+                self.glob.insert("web_ui_secret".into(), json!(routedock_core::util::random_hex(16)));
                 self.web_sign_out_all();
                 self.glob_saved();
                 self.update_webui();
@@ -437,7 +437,7 @@ impl Controller {
                 self.send_settings();
             }
             "sub_serve_rotate" => {
-                self.glob.insert("sub_serve_secret".into(), json!(proxydock_core::util::random_hex(12)));
+                self.glob.insert("sub_serve_secret".into(), json!(routedock_core::util::random_hex(12)));
                 self.glob_saved();
                 self.update_subserve();
                 self.app_log(
@@ -455,7 +455,7 @@ impl Controller {
             "web_ui_key_make" => {
                 let path = v["path"].as_str().unwrap_or("");
                 let (text, hash) = webui::make_key();
-                match proxydock_core::tls::write_private(Path::new(path), text.as_bytes()) {
+                match routedock_core::tls::write_private(Path::new(path), text.as_bytes()) {
                     Ok(()) => {
                         self.glob.insert("web_ui_key_hash".into(), json!(hash));
                         self.web_sign_out_all();
@@ -500,7 +500,7 @@ impl Controller {
         true
     }
 
-    /// The commands only the dashboard and `proxydock-ctl` have (None: not one of them)
+    /// The commands only the dashboard and `routedock-ctl` have (None: not one of them)
     pub(super) fn web_ctl(&mut self, a: &[&str]) -> Option<(bool, String)> {
         let card_id = |c: &Controller, x: &str| {
             c.proxies
@@ -509,7 +509,7 @@ impl Controller {
                 .map(|p| (p["id"].as_str().unwrap_or("").to_string(), p["name"].as_str().unwrap_or("").to_string()))
         };
         let exit_id = |c: &Controller, x: &str| {
-            proxydock_core::probe::latency_targets(&c.graph)
+            routedock_core::probe::latency_targets(&c.graph)
                 .into_iter()
                 .find(|id| id == x || c.graph_node_name(id).eq_ignore_ascii_case(x))
         };
@@ -538,7 +538,7 @@ impl Controller {
                     if self.manager.state(&id) != State::Running {
                         return Some(not_running(&name));
                     }
-                    if let Some(Err(why)) = self.proxy(&id).map(|p| proxydock_core::probe::bridge_for(p, 1)) {
+                    if let Some(Err(why)) = self.proxy(&id).map(|p| routedock_core::probe::bridge_for(p, 1)) {
                         return Some((false, why));
                     }
                     self.test_speed(0, format!("card:{id}"));
@@ -567,7 +567,7 @@ impl Controller {
             }
             ["routine", x, w] => {
                 let Some(on) = on_off(w) else { return Some((false, crate::ctl::USAGE.to_string())) };
-                let mut list = proxydock_core::routines::load(&self.glob);
+                let mut list = routedock_core::routines::load(&self.glob);
                 let Some(r) = list.iter_mut().find(|r| r.id == *x || r.name.eq_ignore_ascii_case(x)) else {
                     return Some((false, tr("No routine '{name}'").replace("{name}", x)));
                 };
@@ -594,7 +594,7 @@ impl Controller {
                 let was = self.glob[field] == json!(true);
                 self.glob.insert(field.into(), json!(on));
                 if field == "sub_serve" && on && self.glob["sub_serve_secret"].as_str().unwrap_or("").is_empty() {
-                    self.glob.insert("sub_serve_secret".into(), json!(proxydock_core::util::random_hex(12)));
+                    self.glob.insert("sub_serve_secret".into(), json!(routedock_core::util::random_hex(12)));
                 }
                 self.glob_saved();
                 if field == "watch_exits" && on && !was {
@@ -646,7 +646,7 @@ impl Controller {
                         if (self.glob["web_ui"] == json!(true) && taken("web_ui_port"))
                             || (self.glob["sub_serve"] == json!(true) && taken("sub_serve_port"))
                         {
-                            return Some((false, tr("Port {port} is ProxyDock's own").replace("{port}", value)));
+                            return Some((false, tr("Port {port} is RouteDock's own").replace("{port}", value)));
                         }
                         let Some(n) = self
                             .graph
@@ -672,9 +672,9 @@ impl Controller {
                         (
                             true,
                             tr(if on {
-                                "'{name}' starts with ProxyDock"
+                                "'{name}' starts with RouteDock"
                             } else {
-                                "'{name}' no longer starts with ProxyDock"
+                                "'{name}' no longer starts with RouteDock"
                             })
                             .replace("{name}", &name),
                         )
@@ -735,7 +735,7 @@ impl Controller {
 
     /// The dashboard's fields of a settings save into `g`; Err: what to tell the user (nothing saved)
     pub(super) fn web_settings_save(&mut self, vals: &Value, g: &mut Map<String, Value>) -> Result<(), String> {
-        let text = |k: &str| proxydock_core::py::strip(vals[k].as_str().unwrap_or("")).to_string();
+        let text = |k: &str| routedock_core::py::strip(vals[k].as_str().unwrap_or("")).to_string();
         let tls = config::WEB_TLS.get(vals["web_ui_tls"].as_u64().unwrap_or(0) as usize).copied().unwrap_or("off");
         if tls == "files"
             && vals["web_ui"] == json!(true)
@@ -772,7 +772,7 @@ impl Controller {
         // (a token typed in replaces the saved one, sealed to this user; an empty field keeps it)
         let token = text("web_ui_acme_cf_token");
         if !token.is_empty() {
-            let sealed = proxydock_core::secret::protect(&token).map_err(|e| format!("{e:?}"))?;
+            let sealed = routedock_core::secret::protect(&token).map_err(|e| format!("{e:?}"))?;
             g.insert("web_ui_acme_cf_token".into(), json!(sealed));
         }
         if let Some(password) = password {
@@ -786,15 +786,15 @@ impl Controller {
         Ok(())
     }
 
-    fn acme_order(&self) -> Result<proxydock_core::acme::Order, String> {
-        use proxydock_core::acme::{Challenge, Order, domains};
+    fn acme_order(&self) -> Result<routedock_core::acme::Order, String> {
+        use routedock_core::acme::{Challenge, Order, domains};
         let g = &self.glob;
         if g["web_ui_acme_tos"] != json!(true) {
             return Err(tr("Agree to Let's Encrypt's terms first"));
         }
         let challenge = if g["web_ui_acme_challenge"] == "dns" {
             let sealed = g["web_ui_acme_cf_token"].as_str().unwrap_or("");
-            let token = proxydock_core::secret::unprotect(sealed).unwrap_or_default();
+            let token = routedock_core::secret::unprotect(sealed).unwrap_or_default();
             if token.is_empty() {
                 return Err(tr("Enter the Cloudflare API token"));
             }
@@ -838,7 +838,7 @@ impl Controller {
             let progress = move |s: String| {
                 let _ = txp.locked().send(Msg::Work(Box::new(move |c: &mut Controller| c.acme_status(s))));
             };
-            let r = proxydock_core::acme::issue(&order, &dir, &progress);
+            let r = routedock_core::acme::issue(&order, &dir, &progress);
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                 c.web.acme_busy = false;
                 match r {
@@ -877,7 +877,7 @@ impl Controller {
         }
         self.web.acme_next = Some(now + ACME_LOOK);
         let days = g["web_ui_acme_renew_days"].as_u64().unwrap_or(30) as u32;
-        if proxydock_core::acme::due(&self.certs(), days) {
+        if routedock_core::acme::due(&self.certs(), days) {
             self.app_log(Level::Info, &tr("Let's Encrypt: renewing the dashboard's certificate"));
             self.acme_issue(false);
         }

@@ -129,7 +129,7 @@ pub fn nice_top(top: f64) -> f64 {
 
 /// "1.5 MB/s" (one decimal above bytes, like the core's `fmt_size`).
 pub fn rate(b: f64) -> String {
-    format!("{}/s", proxydock_core::log::fmt_size(b))
+    format!("{}/s", routedock_core::log::fmt_size(b))
 }
 
 /// A rate on the chart's scale ("250 KB/s", not "250.0 KB/s").

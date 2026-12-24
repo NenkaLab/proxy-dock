@@ -547,7 +547,7 @@ impl ContextMenu {
             .role(if checked.is_some() { Role::MenuItemCheckBox } else { Role::MenuItem })
             // (GPUI has no "disabled" for screen readers: it is said)
             .aria_label(if disabled {
-                format!("{label}, {}", proxydock_core::i18n::tr("unavailable")).into()
+                format!("{label}, {}", routedock_core::i18n::tr("unavailable")).into()
             } else {
                 label.clone()
             })

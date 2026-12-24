@@ -1,4 +1,4 @@
-//! The window of an in-place update (proxydock-update.exe): the icon, what is being done, a bar, more to know and a
+//! The window of an in-place update (routedock-update.exe): the icon, what is being done, a bar, more to know and a
 //! button. No toolkit: the updater replaces the program's files and puts them back when that fails, so it stays
 //! small and needs no GPU. A layered window is drawn by the CPU (tiny-skia; the texts by GDI, which has a font for
 //! every language), to Material 3 Expressive's dialog, button, card and wavy progress indicator. Under the picture
@@ -288,7 +288,7 @@ pub fn run<T: Send + 'static>(_: &str, _: f32, work: impl FnOnce(Updates) -> T +
 mod system {
     use std::{ptr::null_mut, time::Instant};
 
-    use proxydock_core::i18n::tr;
+    use routedock_core::i18n::tr;
     use tiny_skia::{FilterQuality, Pattern, Pixmap, SpreadMode, Transform};
     use windows_sys::Win32::{
         Foundation::*,
@@ -310,7 +310,7 @@ mod system {
     const DONE: u32 = WM_APP + 1;
     const FRAME_MS: u32 = 16;
     const TIMER: usize = 1;
-    const CLASS: &str = "ProxyDockUpdate";
+    const CLASS: &str = "RouteDockUpdate";
 
     // (logical px) the window without its shadow, its corners and the space inside; M3's dialog
     const WIDTH: f32 = 400.0;
@@ -496,7 +496,7 @@ mod system {
                     null_mut(),
                 )
             };
-            let title = tr("ProxyDock update");
+            let title = tr("RouteDock update");
             let style = WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX;
             // (on the first window's display from the start: its scale)
             let at = before.unwrap_or((0, 0));
@@ -528,7 +528,7 @@ mod system {
                 icon: Pixmap::new(1, 1)?,
                 // (a debug build can be looked at in the other theme)
                 dark: layered::apps_dark()
-                    != (cfg!(debug_assertions) && std::env::var_os("PROXYDOCK_OTHER_THEME").is_some()),
+                    != (cfg!(debug_assertions) && std::env::var_os("ROUTEDOCK_OTHER_THEME").is_some()),
                 text_scale: text_scale.clamp(100, 225) as f32 / 100.0,
                 moves: moves != 0,
                 scale: GetDpiForWindow(w) as f32 / 96.0,
@@ -580,7 +580,7 @@ mod system {
     impl Window {
         /// The fonts and the icon at the display's scale.
         unsafe fn rescale(&mut self) {
-            let name = wide(match proxydock_core::i18n::current().as_str() {
+            let name = wide(match routedock_core::i18n::current().as_str() {
                 "ko" => "Malgun Gothic",
                 "ja" => "Yu Gothic UI",
                 "zh_CN" => "Microsoft YaHei UI",
@@ -1035,7 +1035,7 @@ mod tests {
         assert_eq!(within(35), "bin/windows-amd64/…/libcronet.dll");
         assert_eq!(within(20), "bin/…/libcronet.dll");
         assert_eq!(within(3), "…/libcronet.dll");
-        assert_eq!(short_path(Path::new("ProxyDock.exe"), |_| false), "ProxyDock.exe");
+        assert_eq!(short_path(Path::new("RouteDock.exe"), |_| false), "RouteDock.exe");
     }
 
     #[test]

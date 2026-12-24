@@ -1,7 +1,7 @@
-//! A newer release of ProxyDock, as the core tells it ("update", "update_progress", "update_ready"): what there is,
+//! A newer release of RouteDock, as the core tells it ("update", "update_progress", "update_ready"): what there is,
 //! and which question about it is open. The core looks, downloads, checks and installs.
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -116,7 +116,7 @@ impl Updates {
 
     pub fn title(&self) -> String {
         tr("{APP_NAME} {version} is available")
-            .replace("{APP_NAME}", "ProxyDock")
+            .replace("{APP_NAME}", "RouteDock")
             .replace("{version}", self.news["release"]["version"].as_str().unwrap_or(""))
     }
 
@@ -133,7 +133,7 @@ impl Updates {
             return (None, tr("Download and install") + &size.unwrap_or_default());
         }
         let url = r["url"].as_str().filter(|u| u.starts_with("https://"));
-        (Some(url.unwrap_or(proxydock_core::update::RELEASES_URL).into()), tr("Open the release page"))
+        (Some(url.unwrap_or(routedock_core::update::RELEASES_URL).into()), tr("Open the release page"))
     }
 
     pub fn file(&self) -> String {
@@ -152,13 +152,13 @@ impl Updates {
     /// What installing `path` does to what runs.
     pub fn install_text(path: &str) -> String {
         tr(if cfg!(target_os = "macos") {
-            "The disk image opens. Quit ProxyDock, then drag ProxyDock into Applications to replace the old version."
+            "The disk image opens. Quit RouteDock, then drag RouteDock into Applications to replace the old version."
         } else if cfg!(target_os = "linux") {
-            "The AppImage file is replaced with the new version and ProxyDock restarts. Running proxies stop until then."
+            "The AppImage file is replaced with the new version and RouteDock restarts. Running proxies stop until then."
         } else if path.ends_with(".zip") {
-            "ProxyDock restarts with the new version. Running proxies keep running."
+            "RouteDock restarts with the new version. Running proxies keep running."
         } else {
-            "ProxyDock closes, the installer updates it and then starts it again. Running proxies stop until then."
+            "RouteDock closes, the installer updates it and then starts it again. Running proxies stop until then."
         })
     }
 
@@ -222,6 +222,6 @@ mod tests {
         assert!(found().get().0.is_none());
         let mut u = Updates::default();
         u.read(&json!({"release": {"version": "1", "url": "file:///c:/x"}}));
-        assert_eq!(u.get().0.as_deref(), Some(proxydock_core::update::RELEASES_URL));
+        assert_eq!(u.get().0.as_deref(), Some(routedock_core::update::RELEASES_URL));
     }
 }

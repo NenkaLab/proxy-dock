@@ -1,7 +1,7 @@
 //! How the window itself looks: kept with the window, not by the core, so it is set at once.
 
 use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div, px};
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::SettingsPage;
 use crate::{

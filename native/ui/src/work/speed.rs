@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use proxydock_core::{i18n::tr, log::fmt_size};
+use routedock_core::{i18n::tr, log::fmt_size};
 use serde_json::{Value, json};
 
 /// a new run waits this long after the last one
@@ -171,7 +171,7 @@ pub fn size_parts(bytes: u64) -> (String, usize) {
 
 /// the size typed (`text` in unit `unit`) in bytes, within what the core takes; None if it is not a number
 pub fn size_bytes(text: &str, unit: usize) -> Option<u64> {
-    use proxydock_core::speedtest::{MAX_BYTES, MIN_BYTES};
+    use routedock_core::speedtest::{MAX_BYTES, MIN_BYTES};
     let v = text.trim().replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)?;
     let k = UNITS.get(unit).map_or(1 << 20, |u| u.1) as f64;
     Some(((v * k).round() as i64).clamp(MIN_BYTES, MAX_BYTES) as u64)

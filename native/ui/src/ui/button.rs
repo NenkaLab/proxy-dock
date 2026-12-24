@@ -295,7 +295,7 @@ impl RenderOnce for Button {
             });
 
         if self.disabled {
-            el = el.aria_description(proxydock_core::i18n::tr("unavailable"));
+            el = el.aria_description(routedock_core::i18n::tr("unavailable"));
         } else {
             el = ripple::track(el, pressed.clone())
                 .focusable()

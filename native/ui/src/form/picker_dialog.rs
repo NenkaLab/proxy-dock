@@ -10,7 +10,7 @@ use gpui::{
     ParentElement, PathPromptOptions, Render, RenderImage, SharedString, Styled, Subscription, Window, anchored,
     deferred, div, img, point, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::picker::{Picker, Row};
 use crate::{
@@ -53,7 +53,7 @@ impl PickerDialog {
         let sub = cx.subscribe(&search, |_, _, _: &TextChanged, cx| cx.notify());
         let icon_px = (32.0 * window.scale_factor()).ceil().clamp(16.0, 256.0) as u32;
         let read =
-            cx.background_executor().spawn(async move { proxydock_core::netinfo::running_programs_with_paths() });
+            cx.background_executor().spawn(async move { routedock_core::netinfo::running_programs_with_paths() });
         cx.spawn(async move |this, cx| {
             let running = read.await;
             let _ = this.update(cx, |this, cx| {
@@ -99,7 +99,7 @@ impl PickerDialog {
         let read = cx.background_executor().spawn(async move {
             todo.into_iter()
                 .map(|path| {
-                    let img = proxydock_core::progicon::exe_icon(&path, size)
+                    let img = routedock_core::progicon::exe_icon(&path, size)
                         .and_then(|(w, h, px)| crate::ui::pixels(w, h, px));
                     (path.to_lowercase(), img)
                 })
@@ -123,7 +123,7 @@ impl PickerDialog {
                 .into_iter()
                 .map(|p| {
                     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    (name, proxydock_core::progicon::program_of(&p))
+                    (name, routedock_core::progicon::program_of(&p))
                 })
                 .collect::<Vec<_>>()
         });
@@ -231,7 +231,7 @@ impl PickerDialog {
 
 /// An elevated window gets no drops from Explorer (Windows keeps them from a normal-level process): it says so.
 fn no_drop() -> bool {
-    cfg!(windows) && proxydock_core::manager::is_admin()
+    cfg!(windows) && routedock_core::manager::is_admin()
 }
 
 /// where a program runs from (and how many places more), or that it does not run now

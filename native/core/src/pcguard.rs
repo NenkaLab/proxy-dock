@@ -1,9 +1,9 @@
-//! The system proxy put back when ProxyDock ends without doing it itself (killed from the Task Manager, a crash):
-//! otherwise the PC keeps pointing its apps at a port nothing listens on, and has no internet until ProxyDock
+//! The system proxy put back when RouteDock ends without doing it itself (killed from the Task Manager, a crash):
+//! otherwise the PC keeps pointing its apps at a port nothing listens on, and has no internet until RouteDock
 //! starts again.
 //!
 //! While the system proxy is ours, a marker next to the settings (`pc-proxy.json`) holds the PC's own values, the
-//! server we set and the pid of the copy that set it. A small guard (ProxyDock started again with [`ARG`]) waits
+//! server we set and the pid of the copy that set it. A small guard (RouteDock started again with [`ARG`]) waits
 //! on a pipe from that copy; the pipe breaks when the copy ends, however it ends. The guard then reads the marker:
 //! gone means the copy put the settings back itself (or handed over to the next copy on a restart); there, and
 //! still ours, the PC's own values go back. A system proxy someone changed since is left as it is.
@@ -167,7 +167,7 @@ mod tests {
 
     /// the registry key of these tests (never the real Internet Settings)
     fn keys() {
-        let base = format!(r"Software\ProxyDockTest\pcguard{}", std::process::id());
+        let base = format!(r"Software\RouteDockTest\pcguard{}", std::process::id());
         platform::set_test_keys(&format!(r"{base}\Run"), &format!(r"{base}\Inet"));
     }
 
@@ -182,7 +182,7 @@ mod tests {
     fn the_guard_puts_back_only_what_is_still_ours() {
         let _turn = platform::TEST_KEYS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         keys();
-        let dir = std::env::temp_dir().join(format!("proxydock-pcguard-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("routedock-pcguard-{}", std::process::id()));
         let path = dir.join(FILE);
         let own = Value::Object(values(0, "old.example:3128"));
 
@@ -208,7 +208,7 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
         unsafe {
-            let w: Vec<u16> = format!(r"Software\ProxyDockTest\pcguard{}", std::process::id())
+            let w: Vec<u16> = format!(r"Software\RouteDockTest\pcguard{}", std::process::id())
                 .encode_utf16()
                 .chain(Some(0))
                 .collect();

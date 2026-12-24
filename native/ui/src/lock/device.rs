@@ -4,7 +4,7 @@
 use std::sync::mpsc::{Receiver, channel};
 
 use gpui::Window;
-use proxydock_core::{
+use routedock_core::{
     i18n::tr,
     seckey::{Zeroizing, fido, yubikey},
 };
@@ -58,7 +58,7 @@ pub fn ask(kind: &str, state: &LockState, window: &Window) -> Receiver<Answer> {
     let challenge = creds(std::slice::from_ref(&state.challenge)).pop().unwrap_or_default();
     let kind = kind.to_string();
     on_thread(move || match kind.as_str() {
-        "hello" => proxydock_core::hello::sign_text().map_err(|e| e.code()),
+        "hello" => routedock_core::hello::sign_text().map_err(|e| e.code()),
         "fido2" => fido::unlock_text(hwnd, &fido_creds).map_err(|e| e.code()),
         "passkey" => fido::passkey_unlock_text(hwnd, &phone_creds, &challenge).map_err(|e| e.code()),
         _ => yubikey::respond_text().map_err(|e| e.code()),

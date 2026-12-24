@@ -1,4 +1,4 @@
-# ProxyDock
+# RouteDock
 
 [English](../README.md) · [한국어](README.ko.md) · **日本語** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md)
 
@@ -24,7 +24,7 @@
   </picture>
 </p>
 
-使い方: [Wiki](https://github.com/NenkaLab/proxy-dock/wiki/ProxyDock-%E6%97%A5%E6%9C%AC%E8%AA%9E)（[English](https://github.com/NenkaLab/proxy-dock/wiki)）。
+使い方: [Wiki](https://github.com/NenkaLab/route-dock/wiki/RouteDock-%E6%97%A5%E6%9C%AC%E8%AA%9E)（[English](https://github.com/NenkaLab/route-dock/wiki)）。
 
 ## 機能
 
@@ -34,7 +34,7 @@
 - **チェーン**: 送信側を別の送信側、または Tailscale・VPN アプリ・Wi-Fi 経由で出す
 - **システムプロキシ**: カードを動作中だけ Windows のシステムプロキシとして使う
 - **便利な機能**: 共有リンク、接続テスト、ログとリアルタイム統計、接続一覧、期間ごとの使用量と月間上限、出口の速度 (応答時間・ダウンロード・アップロード)・IP・DNS チェック、キャンバスのメモ・検索・ミニマップ、8 言語、トレイ、最前面に固定したり透かしたりできるウィンドウ
-- **自動化**: カード・スイッチ・グループのスケジュール、ルーチンのページ (Wi-Fi やアドレス範囲のネットワークにつながったらプロファイルを読み込む、スイッチをオン・オフ)、グローバルショートカット、コマンドライン (`proxydock-ctl`)
+- **自動化**: カード・スイッチ・グループのスケジュール、ルーチンのページ (Wi-Fi やアドレス範囲のネットワークにつながったらプロファイルを読み込む、スイッチをオン・オフ)、グローバルショートカット、コマンドライン (`routedock-ctl`)
 - **他の機器**: 共有リンクと QR コード、サブスクリプションアドレス、PAC ファイル、スマホからカードを操作できる Web ダッシュボード (待ち受けるアドレスと固定・自動のポートを選べる)
 - **インポートと再利用**: Clash や sing-box の設定全体をブロックに変換、ブロックをスニペットとして保存して再び挿入
 - **バックアップ**: 設定とログをスケジュールでバックアップ (ログは 1 日 1 つの tar.xz)、選んだ日数・月数・年数だけ保管
@@ -49,21 +49,23 @@
 
 ## 実行
 
-[Releases](https://github.com/NenkaLab/proxy-dock/releases) から入手します。
+[Releases](https://github.com/NenkaLab/route-dock/releases) から入手します。
 
-- **Windows 10 / 11**: `ProxyDock-<バージョン>-windows-x64-setup.exe` が現在のユーザーにインストールします (管理者権限
+- **Windows 10 / 11**: `RouteDock-<バージョン>-windows-x64-setup.exe` が現在のユーザーにインストールします (管理者権限
   は不要)。`.zip` は同じアプリをフォルダーにしたものです。
-- **macOS** (Apple Silicon): `.dmg` を開いて ProxyDock をアプリケーションフォルダーへドラッグします。Apple の公証が
+- **macOS** (Apple Silicon): `.dmg` を開いて RouteDock をアプリケーションフォルダーへドラッグします。Apple の公証が
   ないため初回の起動がブロックされます。システム設定 → プライバシーとセキュリティ → **このまま開く** を押すか
   (macOS 15 以降は右クリック → 開く では開けません)、ターミナルでダウンロードの印を消してください:
   ```
-  xattr -dr com.apple.quarantine /Applications/ProxyDock.app
+  xattr -dr com.apple.quarantine /Applications/RouteDock.app
   ```
 - **Linux** (x64): `.AppImage` をそのまま実行します (先に `chmod +x`)。`.tar.gz` は同じアプリをフォルダーにしたものです。
 
-設定は `%APPDATA%\ProxyDock` (Windows)、`~/Library/Application Support/ProxyDock` (macOS)、`~/.config/ProxyDock`
+設定は `%APPDATA%\RouteDock` (Windows)、`~/Library/Application Support/RouteDock` (macOS)、`~/.config/RouteDock`
 (Linux) に保存されます。バージョン 4 は 2.x と 3.x の設定をそのまま読み込みます。詳しくはアプリの**使い方**ページを見て
-ください。ProxyDock はバージョン 3 から Rust で書かれています。2.x (Python 版) は [`old`](https://github.com/NenkaLab/proxy-dock/tree/old) ブランチにあります。
+ください。RouteDock はバージョン 3 から Rust で書かれています。2.x (Python 版) は [`old`](https://github.com/NenkaLab/route-dock/tree/old) ブランチにあります。
+
+RouteDock は 4.1.0 まで **ProxyDock** という名前でした。初回起動時に ProxyDock の設定をコピーし、古いフォルダーはそのまま残します。
 
 ## ビルド
 

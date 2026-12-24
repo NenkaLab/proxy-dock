@@ -29,7 +29,7 @@ use gpui::{
     WeakEntity, Window, actions, anchored, canvas, deferred, div, point, prelude::*, px,
 };
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use crate::{
     canvas::{
@@ -893,7 +893,7 @@ fn core_menu(
     at: gpui::Point<Pixels>,
     page: WeakEntity<CanvasPage>,
 ) -> Vec<MenuEntry> {
-    use proxydock_core::i18n::tr;
+    use routedock_core::i18n::tr;
     let (id, running, fill) = (n.id, n.status == Status::Running, n.fill);
     let core = |action: String| act(page.clone(), move |p| p.board.act(id, &action));
     let mut out = vec![];

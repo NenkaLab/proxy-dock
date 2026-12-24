@@ -1,6 +1,6 @@
-//! Finding a setting: by words in its name, in what it does or in where it is (as proxydock-ui.rs `find_settings`).
+//! Finding a setting: by words in its name, in what it does or in where it is (as routedock-ui.rs `find_settings`).
 
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::{Settings, Tab, bypass};

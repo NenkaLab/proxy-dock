@@ -3,7 +3,7 @@
 //! editor of those that need filling in. (On the example boards: three plain blocks, made here.)
 
 use gpui::{AppContext, Context, Window};
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::{CanvasPage, act};

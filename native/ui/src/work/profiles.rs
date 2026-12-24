@@ -1,7 +1,7 @@
 //! The profiles (whole boards kept under a name), pure: which there are, which one the board is, and what choosing,
 //! saving or deleting one asks first or tells the core (controller.rs `profile_command`).
 
-use proxydock_core::profiles::clean_name;
+use routedock_core::profiles::clean_name;
 use serde_json::{Value, json};
 
 #[derive(Debug, PartialEq, Clone)]

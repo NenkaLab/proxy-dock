@@ -44,7 +44,7 @@ pub fn clash(cards: &[Value], lan_ip: &str) -> String {
             "0.0.0.0" | "::" | "" => lan_ip.to_string(),
             h => h.to_string(),
         };
-        let name = p["name"].as_str().unwrap_or("ProxyDock").to_string();
+        let name = p["name"].as_str().unwrap_or("RouteDock").to_string();
         let port = ib["port"].as_i64().unwrap_or(0);
         let head = format!("  - name: {}\n    server: {}\n    port: {port}\n", yq(&name), yq(&host));
         let auth = ib["auth_enabled"] == Value::Bool(true);
@@ -125,16 +125,16 @@ pub fn clash(cards: &[Value], lan_ip: &str) -> String {
         proxies.push(head + &body);
         names.push(yq(&name));
     }
-    let mut out = String::from("# ProxyDock\nproxies:\n");
+    let mut out = String::from("# RouteDock\nproxies:\n");
     if proxies.is_empty() {
-        out = String::from("# ProxyDock\nproxies: []\n");
+        out = String::from("# RouteDock\nproxies: []\n");
     } else {
         out += &proxies.concat();
     }
     out += &format!(
-        "proxy-groups:\n  - name: ProxyDock\n    type: select\n    proxies: [{}]\nrules:\n  - MATCH,{}\n",
+        "proxy-groups:\n  - name: RouteDock\n    type: select\n    proxies: [{}]\nrules:\n  - MATCH,{}\n",
         if names.is_empty() { "DIRECT".to_string() } else { names.join(", ") },
-        if names.is_empty() { "DIRECT" } else { "ProxyDock" }
+        if names.is_empty() { "DIRECT" } else { "RouteDock" }
     );
     out
 }

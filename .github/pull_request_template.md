@@ -1,6 +1,6 @@
 ## What this changes
 
-<!-- What changes for someone using ProxyDock, and why. Link the issue if there is one: "Fixes #123". -->
+<!-- What changes for someone using RouteDock, and why. Link the issue if there is one: "Fixes #123". -->
 
 ## How I checked it
 

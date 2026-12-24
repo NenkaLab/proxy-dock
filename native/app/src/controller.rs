@@ -3,11 +3,11 @@
 //! process over ipc. Everything happens on one controller thread fed by a channel.
 
 use crate::{canvas, ipc};
-use proxydock_core::i18n::tr;
-use proxydock_core::log::{Entry, Level};
-use proxydock_core::manager::{self, Events, Manager, State};
-use proxydock_core::sync::Locked;
-use proxydock_core::{config, edit, form, graph, log};
+use routedock_core::i18n::tr;
+use routedock_core::log::{Entry, Level};
+use routedock_core::manager::{self, Events, Manager, State};
+use routedock_core::sync::Locked;
+use routedock_core::{config, edit, form, graph, log};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -84,7 +84,7 @@ pub struct Hooks {
     pub tooltip: Notify,
     /// the tray icon's look when it changes: "ok", "updating", "off" (switched off), "error" (a card failed)
     pub look: Notify,
-    /// open the window on page n (the tray's status panel: "Open ProxyDock", "Settings")
+    /// open the window on page n (the tray's status panel: "Open RouteDock", "Settings")
     pub open: Arc<dyn Fn(u32) + Send + Sync>,
     /// the global hotkeys changed: register them again (on the tray's thread)
     pub hotkeys: Arc<dyn Fn() + Send + Sync>,
@@ -113,7 +113,7 @@ const UPDATE_FIRST: Duration = Duration::from_secs(10);
 /// updates (Python `ui/updater.py`): the newer release found, what the About page says, a download in progress
 #[derive(Default)]
 struct UpdateState {
-    release: Option<proxydock_core::update::Release>,
+    release: Option<routedock_core::update::Release>,
     status: String,
     checking: bool,
     downloading: bool,
@@ -161,7 +161,7 @@ pub struct Quick {
     pub switches: Vec<(String, String, bool)>,
     /// groups that use the member picked by hand: (id, name, [(member id, name)], the member in use)
     pub groups: Vec<QuickGroup>,
-    /// ProxyDock's own switch (home page)
+    /// RouteDock's own switch (home page)
     pub app_on: bool,
 }
 
@@ -248,7 +248,7 @@ impl Handle {
         let _ = self.tx.send(Msg::Work(Box::new(|c: &mut Controller| c.broadcast(&json!({"ev": "close_window"})))));
     }
 
-    /// A restart that keeps the cards running (`proxydock_core::handoff`): the engines that can be are handed over
+    /// A restart that keeps the cards running (`routedock_core::handoff`): the engines that can be are handed over
     /// and the package for the next copy written. Its path, or None (then the restart stops and starts the cards).
     pub fn handoff(&self, timeout: Duration) -> Option<PathBuf> {
         let (t, r) = channel();
@@ -267,7 +267,7 @@ impl Handle {
         }
     }
 
-    /// PROXYDOCK_IPC for the window process
+    /// ROUTEDOCK_IPC for the window process
     pub fn ipc_env(&self) -> String {
         format!("{} {}", self.port, self.token)
     }
@@ -309,7 +309,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
     let (tx, rx) = channel();
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let port = listener.local_addr()?.port();
-    let token = proxydock_core::util::random_hex(16);
+    let token = routedock_core::util::random_hex(16);
     {
         let tx = tx.clone();
         std::thread::Builder::new().name("ipc-accept".into()).spawn(move || {
@@ -419,7 +419,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         net_looked: Instant::now(),
         // (the minute before now: what is due this minute still happens)
         sched_last: {
-            let (wd, m) = proxydock_core::log::local_clock();
+            let (wd, m) = routedock_core::log::local_clock();
             if m == 0 { ((wd + 6) % 7, 1439) } else { (wd, m - 1) }
         },
         watch_pending: std::collections::HashSet::new(),
@@ -446,7 +446,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         lock: Default::default(),
     };
     c.load();
-    c.usage = proxydock_core::usage::Usage::load(&c.config_path.with_file_name("usage.json"));
+    c.usage = routedock_core::usage::Usage::load(&c.config_path.with_file_name("usage.json"));
     c.apply_subserve();
     c.apply_webui();
     crate::ctl::publish(&c.config_path, port, &token);
@@ -476,7 +476,7 @@ struct Controller {
     /// they do
     waiting_link: HashSet<String>,
     /// cards with auto-restart that wait for a direct line VM switched off (its name -> card ids): they start
-    /// when it comes up, and stay "meant to run" meanwhile (also over a restart of ProxyDock)
+    /// when it comes up, and stay "meant to run" meanwhile (also over a restart of RouteDock)
     waiting_vm: HashMap<String, HashSet<String>>,
     /// the cards meant to run (running, starting, or failed and waiting to start again), kept in `running.json`:
     /// the ones with auto-restart start again at the next launch
@@ -527,8 +527,8 @@ struct Controller {
     hotkey_error: String,
     /// the running engines were handed over to the next copy (a restart): quitting leaves the system proxy set
     handing_off: bool,
-    /// the guard that puts the system proxy back if this copy ends without doing it (`proxydock_core::pcguard`)
-    pc_guard: Option<proxydock_core::pcguard::Guard>,
+    /// the guard that puts the system proxy back if this copy ends without doing it (`routedock_core::pcguard`)
+    pc_guard: Option<routedock_core::pcguard::Guard>,
     /// until when to look for the updater's report (it writes it once this copy is up)
     update_watch: Option<std::time::Instant>,
     /// the IF switch and group names Settings > Hotkeys was last sent
@@ -538,7 +538,7 @@ struct Controller {
     bypass_reason: Option<String>,
     /// the first check after startup is done (kept-on VMs start once)
     bypass_checked: bool,
-    /// ProxyDock's own switch (home page): off = every card refuses all connections
+    /// RouteDock's own switch (home page): off = every card refuses all connections
     app_on: bool,
     bypass_adapters: Vec<String>,
     bypass_working: bool,
@@ -561,20 +561,20 @@ struct Controller {
     /// the running test: (total, done, ok)
     latency_round: Option<(usize, usize, usize)>,
     /// download speed of outbound blocks: id -> (Mbit/s or the reason, what it depends on); one test at a time
-    speed: HashMap<String, (Result<proxydock_core::speedtest::Speed, String>, Value)>,
+    speed: HashMap<String, (Result<routedock_core::speedtest::Speed, String>, Value)>,
     speed_busy: Option<String>,
     /// exit watch: when it measures next, the exits it measures now, and each exit's (answering, failures in a row)
     next_watch: Instant,
     /// traffic over time (usage.json), and the minute it was last saved
-    usage: proxydock_core::usage::Usage,
+    usage: routedock_core::usage::Usage,
     usage_minute: i64,
     /// the subscription for other devices while it is on
-    subserve: Option<proxydock_core::subserve::Server>,
-    webui: Option<proxydock_core::webui::Server>,
+    subserve: Option<routedock_core::subserve::Server>,
+    webui: Option<routedock_core::webui::Server>,
     /// the dashboard's log, results, certificate and Let's Encrypt state
     web: webdash::WebDash,
     /// switching by network: the network last seen (None = act on the next look), a look under way, the next one
-    net_last: Option<proxydock_core::netwatch::NetState>,
+    net_last: Option<routedock_core::netwatch::NetState>,
     net_busy: bool,
     next_net: Instant,
     /// the routines active now (by id; routines.rs), and the minute they were last looked at for their times
@@ -798,7 +798,7 @@ impl Controller {
         self.graph = g;
         let mut switched = false;
         if let Some(mut name) = step.profile {
-            use proxydock_core::profiles;
+            use routedock_core::profiles;
             // (its file is gone: a board without a profile)
             if !name.is_empty() && profiles::load(&profiles::dir_of(&self.config_path), &name).is_none() {
                 name.clear();
@@ -822,7 +822,7 @@ impl Controller {
     fn settings_json(&self) -> Value {
         let g = &self.glob;
         let index = |list: &[&str], v: &Value| list.iter().position(|x| Some(*x) == v.as_str()).unwrap_or(0);
-        let codes: Vec<&str> = proxydock_core::i18n::LANGUAGES.iter().map(|(c, _)| *c).collect();
+        let codes: Vec<&str> = routedock_core::i18n::LANGUAGES.iter().map(|(c, _)| *c).collect();
         let scale = config::UI_SCALES.iter().position(|x| Some(*x) == g["ui_scale"].as_i64()).unwrap_or(1);
         let domains: Vec<&str> =
             g["allowed_domains"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
@@ -835,9 +835,9 @@ impl Controller {
                 "sub_serve": g["sub_serve"], "sub_serve_port": g["sub_serve_port"], "sub_serve_url": self.subserve_url(),
                 "web_ui": g["web_ui"], "web_ui_port": g["web_ui_port"], "web_ui_host": g["web_ui_host"], "web_ui_port_auto": g["web_ui_port_auto"], "web_ui_url": self.webui_url(),
                 "canvas_minimap": g["canvas_minimap"],
-                "routines": serde_json::to_value(proxydock_core::routines::load(g)).unwrap_or_default(),
+                "routines": serde_json::to_value(routedock_core::routines::load(g)).unwrap_or_default(),
                 "routines_active": self.routines_active.iter().collect::<Vec<_>>(),
-                "routines_problems": proxydock_core::routines::problems(&proxydock_core::routines::load(g)),
+                "routines_problems": routedock_core::routines::problems(&routedock_core::routines::load(g)),
                 "routine_targets": self.routine_targets(),
                 "network_now": self.net_last.as_ref().map(|n| n.label()).unwrap_or_default(),
                 "network_name": self.net_last.as_ref().map(|n| n.name()).unwrap_or_default(),
@@ -859,14 +859,14 @@ impl Controller {
                 "text_size": config::TEXT_SIZES.iter().position(|x| Some(*x) == g["text_size"].as_i64()).unwrap_or(1),
                 "ui_font": g["ui_font"], "mono_font": g["mono_font"],
             },
-            "languages": proxydock_core::i18n::LANGUAGES.iter().map(|(_, n)| *n).collect::<Vec<_>>(),
+            "languages": routedock_core::i18n::LANGUAGES.iter().map(|(_, n)| *n).collect::<Vec<_>>(),
             "themes": [tr("System"), tr("Light"), tr("Dark")],
             "text_sizes": config::TEXT_SIZES.iter().map(|s| format!("{s}%") + &if *s == 115 { tr(" (default)") } else { String::new() }).collect::<Vec<_>>(),
             "scales": config::UI_SCALES.iter().map(|s| format!("{s}%") + &if *s == 100 { tr(" (default)") } else { String::new() }).collect::<Vec<_>>(),
             "engine": self.engine_text,
-            "windows": proxydock_core::platform::supported(),
-            "startup_supported": proxydock_core::platform::startup_supported(),
-            "startup": {"registered": proxydock_core::platform::startup_state().0, "hidden": proxydock_core::platform::startup_state().1},
+            "windows": routedock_core::platform::supported(),
+            "startup_supported": routedock_core::platform::startup_supported(),
+            "startup": {"registered": routedock_core::platform::startup_state().0, "hidden": routedock_core::platform::startup_state().1},
             "firewall": self.firewall,
             "firewall_shut": self.firewall_json(),
             "log_dir": self.log_dir().display().to_string(),
@@ -964,14 +964,14 @@ impl Controller {
         self.send_settings();
     }
 
-    /// a global hotkey was pressed: "app" (ProxyDock's switch), "switch" (the chosen IF), "group" (next member)
+    /// a global hotkey was pressed: "app" (RouteDock's switch), "switch" (the chosen IF), "group" (next member)
     fn hotkey_pressed(&mut self, action: &str) {
         let q = self.quick.locked().clone();
         let text = match action {
             "app" => {
                 let on = !self.app_on;
                 self.home_power(on);
-                tr(if on { "ProxyDock switched on" } else { "ProxyDock switched off: every connection is refused" })
+                tr(if on { "RouteDock switched on" } else { "RouteDock switched off: every connection is refused" })
             }
             "switch" => {
                 // (the one chosen, else the first: what Settings shows)
@@ -1007,7 +1007,7 @@ impl Controller {
 
     /// Settings > Direct line: the VMs the user made, the choices and what is going on
     fn bypass_json(&self) -> Value {
-        use proxydock_core::bypass;
+        use routedock_core::bypass;
         let store = bypass::Store::load();
         // (the hub is busy while a VM starts: the counts are left out then)
         let hub = bypass::hub::hub().try_lock().ok();
@@ -1043,8 +1043,8 @@ impl Controller {
     fn refresh_bypass(&mut self) {
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let reason = proxydock_core::bypass::availability().err();
-            let adapters = proxydock_core::bypass::physical_adapters();
+            let reason = routedock_core::bypass::availability().err();
+            let adapters = routedock_core::bypass::physical_adapters();
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                 let first = !c.bypass_checked;
                 c.bypass_checked = true;
@@ -1062,7 +1062,7 @@ impl Controller {
     /// At startup, with "Keep the VMs running" on: the VMs that are switched on start (they would otherwise wait
     /// for a card; off, no administrator prompt comes at startup)
     fn start_kept_vms(&mut self) {
-        use proxydock_core::bypass;
+        use routedock_core::bypass;
         let store = bypass::Store::load();
         if !store.keep_running {
             return;
@@ -1088,7 +1088,7 @@ impl Controller {
 
     /// Settings > VPN bypass actions
     fn bypass_command(&mut self, v: &Value) {
-        use proxydock_core::bypass::{self, Consent, Instance, Store};
+        use routedock_core::bypass::{self, Consent, Instance, Store};
         let name = v["name"].as_str().unwrap_or("").to_string();
         if !name.is_empty() && !bypass::valid_name(&name) {
             self.broadcast(&json!({"ev": "error", "message": tr("A name: up to 24 letters, digits, spaces, - or _")}));
@@ -1190,7 +1190,7 @@ impl Controller {
             }
             // the speed limit (Windows): saved, and put on a running VM at once (one not running gets it at its start)
             "bypass_bandwidth" => {
-                if store.get(&name).is_none() || !proxydock_core::platform::supported() {
+                if store.get(&name).is_none() || !routedock_core::platform::supported() {
                     return;
                 }
                 let mbps = v["mbps"].as_u64().unwrap_or(0).min(bypass::MAX_MBPS as u64) as u32;
@@ -1356,9 +1356,9 @@ impl Controller {
         self.send_settings();
     }
 
-    /// the folder ProxyDock keeps its files in (config.json's)
+    /// the folder RouteDock keeps its files in (config.json's)
     fn data_dir(&self) -> PathBuf {
-        self.config_path.parent().map(Path::to_path_buf).unwrap_or_else(proxydock_core::paths::app_dir)
+        self.config_path.parent().map(Path::to_path_buf).unwrap_or_else(routedock_core::paths::app_dir)
     }
 
     /// the log folder: the one chosen in the settings, else `logs` next to config.json
@@ -1392,7 +1392,7 @@ impl Controller {
         if self.backup_busy {
             return;
         }
-        use proxydock_core::archive;
+        use routedock_core::archive;
         let today: String = log::now_text().chars().take(10).collect();
         let g = &self.glob;
         let unit = |k: &str| archive::Unit::from_str(g[k].as_str().unwrap_or("")).unwrap_or(archive::Unit::Month);
@@ -1487,16 +1487,16 @@ impl Controller {
             if let Some((text, out, prune, keep, unit, force)) = settings_job {
                 match text {
                     Ok(text) => {
-                        let path = out.join(format!("ProxyDock-settings-{today}.json"));
+                        let path = out.join(format!("RouteDock-settings-{today}.json"));
                         // (the same as the newest backup: nothing new to keep, unless asked)
-                        let same = newest_file(&out, "ProxyDock-settings-", ".json")
+                        let same = newest_file(&out, "RouteDock-settings-", ".json")
                             .and_then(|p| std::fs::read_to_string(p).ok())
                             .is_some_and(|t| t == text);
                         if same && !force {
                             settings_done = true;
                         } else {
                             let r = std::fs::create_dir_all(&out).map_err(|e| e.to_string()).and_then(|()| {
-                                proxydock_core::singbox::process::write_private(&path, &text).map_err(|e| e.to_string())
+                                routedock_core::singbox::process::write_private(&path, &text).map_err(|e| e.to_string())
                             });
                             match r {
                                 Ok(()) => {
@@ -1516,7 +1516,7 @@ impl Controller {
                     Err(e) => lines.push((Level::Warn, tr("Settings backup failed: {e}").replace("{e}", &e))),
                 }
                 if prune {
-                    let gone = archive::prune(&out, "ProxyDock-settings-", ".json", keep, unit, &today);
+                    let gone = archive::prune(&out, "RouteDock-settings-", ".json", keep, unit, &today);
                     if !gone.is_empty() {
                         lines.push((
                             Level::Info,
@@ -1603,7 +1603,7 @@ impl Controller {
         let domains: Vec<String> = text("allowed_domains")
             .replace(';', ",")
             .split(',')
-            .map(|d| proxydock_core::py::strip(d).to_string())
+            .map(|d| routedock_core::py::strip(d).to_string())
             .filter(|d| !d.is_empty())
             .collect();
         if domains.is_empty() {
@@ -1642,7 +1642,7 @@ impl Controller {
         let pick = |list: &[&str], k: &str| {
             list.get(vals[k].as_u64().unwrap_or(0) as usize).copied().unwrap_or(list[0]).to_string()
         };
-        let codes: Vec<&str> = proxydock_core::i18n::LANGUAGES.iter().map(|(c, _)| *c).collect();
+        let codes: Vec<&str> = routedock_core::i18n::LANGUAGES.iter().map(|(c, _)| *c).collect();
         let mut g = self.glob.clone();
         if let Err(e) = self.web_settings_save(vals, &mut g) {
             self.broadcast(&json!({"ev": "error", "message": format!("{}: {e}", tr("Web dashboard"))}));
@@ -1675,13 +1675,13 @@ impl Controller {
         }
         // (a secret for the subscription's address the first time it is turned on; kept after that)
         if vals["sub_serve"] == json!(true) && self.glob["sub_serve_secret"].as_str().unwrap_or("").is_empty() {
-            g.insert("sub_serve_secret".into(), json!(proxydock_core::util::random_hex(12)));
+            g.insert("sub_serve_secret".into(), json!(routedock_core::util::random_hex(12)));
         }
         if vals["web_ui"] == json!(true) && self.glob["web_ui_secret"].as_str().unwrap_or("").is_empty() {
-            g.insert("web_ui_secret".into(), json!(proxydock_core::util::random_hex(16)));
+            g.insert("web_ui_secret".into(), json!(routedock_core::util::random_hex(16)));
         }
         for k in ["log_dir", "log_backup_dir", "settings_backup_dir"] {
-            g.insert(k.into(), json!(proxydock_core::py::strip(vals[k].as_str().unwrap_or(""))));
+            g.insert(k.into(), json!(routedock_core::py::strip(vals[k].as_str().unwrap_or(""))));
         }
         g.insert("log_backup_unit".into(), json!(pick(&config::BACKUP_UNITS, "log_backup_unit")));
         g.insert("settings_backup_unit".into(), json!(pick(&config::BACKUP_UNITS, "settings_backup_unit")));
@@ -1709,7 +1709,7 @@ impl Controller {
         let size = config::TEXT_SIZES.get(vals["text_size"].as_u64().unwrap_or(1) as usize).copied().unwrap_or(115);
         g.insert("text_size".into(), json!(size));
         for k in ["ui_font", "mono_font"] {
-            g.insert(k.into(), json!(proxydock_core::py::strip(vals[k].as_str().unwrap_or(""))));
+            g.insert(k.into(), json!(routedock_core::py::strip(vals[k].as_str().unwrap_or(""))));
         }
         let scale = config::UI_SCALES.get(vals["ui_scale"].as_u64().unwrap_or(1) as usize).copied().unwrap_or(100);
         g.insert("ui_scale".into(), json!(scale));
@@ -1758,7 +1758,7 @@ impl Controller {
             self.engine_text = engine_text(&self.glob);
         }
         if self.glob["language"] != old["language"] || self.glob["tech_terms"] != old["tech_terms"] {
-            proxydock_core::i18n::apply(
+            routedock_core::i18n::apply(
                 &json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}),
             );
             let lang =
@@ -1777,10 +1777,10 @@ impl Controller {
     fn update_latest_singbox(&mut self) {
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let result = proxydock_core::singbox::latest::update(false);
+            let result = routedock_core::singbox::latest::update(false);
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                 match result {
-                    Ok(proxydock_core::singbox::latest::Outcome::Installed(v)) => {
+                    Ok(routedock_core::singbox::latest::Outcome::Installed(v)) => {
                         let msg = tr("Downloaded sing-box {version}; each proxy uses it from its next start")
                             .replace("{version}", &v.to_string());
                         c.app_log(Level::Setting, &msg);
@@ -1810,7 +1810,7 @@ impl Controller {
         if running.is_empty() || self.latency_round.is_some() || !self.watch_pending.is_empty() {
             return;
         }
-        let used = proxydock_core::probe::exits_in_use(&self.graph, &running);
+        let used = routedock_core::probe::exits_in_use(&self.graph, &running);
         let ids: Vec<String> = used.into_iter().filter(|i| !self.latency_busy.contains(i)).collect();
         if ids.is_empty() {
             return;
@@ -1841,7 +1841,7 @@ impl Controller {
     }
 
     fn test_latency(&mut self, keys: &[String]) {
-        let targets = proxydock_core::probe::latency_targets(&self.graph);
+        let targets = routedock_core::probe::latency_targets(&self.graph);
         let mut ids: Vec<String> = keys
             .iter()
             .map(|k| k.strip_suffix("/out").unwrap_or(k).to_string())
@@ -1870,8 +1870,8 @@ impl Controller {
             .map(|id| {
                 (
                     id.clone(),
-                    proxydock_core::probe::outbound_proxy(&self.graph, id),
-                    proxydock_core::probe::latency_key(&self.graph, id),
+                    routedock_core::probe::outbound_proxy(&self.graph, id),
+                    routedock_core::probe::latency_key(&self.graph, id),
                 )
             })
             .collect();
@@ -1883,7 +1883,7 @@ impl Controller {
             std::thread::spawn(move || {
                 loop {
                     let Some((id, p, key)) = queue.locked().pop() else { break };
-                    let r = proxydock_core::probe::check_outbound(&remote, &p, &glob, &format!("__latency_{id}__"));
+                    let r = routedock_core::probe::check_outbound(&remote, &p, &glob, &format!("__latency_{id}__"));
                     let ok = r.get("ok") == Some(&json!(true));
                     let ms =
                         if ok { r.get("total_ms").and_then(Value::as_f64).map(|m| m.round() as i64) } else { None };
@@ -1904,7 +1904,7 @@ impl Controller {
             self.send_to(n, &json!({"ev": "warn", "message": tr("A speed test is already running")}));
             return;
         }
-        use proxydock_core::{probe, speedtest};
+        use routedock_core::{probe, speedtest};
         const SPEED_ID: &str = "__speed__";
         let port = probe::free_local_port();
         let (card, name, key) = if let Some(id) = target.strip_prefix("exit:") {
@@ -1953,15 +1953,15 @@ impl Controller {
     /// "Check exit IP and DNS" on an outbound block: the address sites see through it and the DNS servers that
     /// look names up for it (bash.ws), shown to the window that asked
     fn check_exit(&mut self, n: u64, id: String) {
-        if !proxydock_core::probe::latency_targets(&self.graph).contains(&id) {
+        if !routedock_core::probe::latency_targets(&self.graph).contains(&id) {
             return;
         }
         let name = self.graph_node_name(&id);
         self.send_to(n, &json!({"ev": "info", "message": tr("Checking the exit's address and DNS servers…")}));
-        let proxy = proxydock_core::probe::outbound_proxy(&self.graph, &id);
+        let proxy = routedock_core::probe::outbound_proxy(&self.graph, &id);
         let (tx, remote, glob) = (self.tx.clone(), self.manager.remote(), self.glob.clone());
         std::thread::spawn(move || {
-            let r = proxydock_core::probe::exit_check(&remote, &proxy, &glob, &format!("__exitip_{id}__"));
+            let r = routedock_core::probe::exit_check(&remote, &proxy, &glob, &format!("__exitip_{id}__"));
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                 let title = name.clone();
                 match r.clone() {
@@ -1984,7 +1984,7 @@ impl Controller {
         &mut self,
         target: String,
         name: String,
-        r: Result<proxydock_core::speedtest::Speed, String>,
+        r: Result<routedock_core::speedtest::Speed, String>,
         key: Option<Value>,
     ) {
         self.speed_busy = None;
@@ -2011,7 +2011,7 @@ impl Controller {
     }
 
     fn graph_node_name(&self, id: &str) -> String {
-        proxydock_core::graph::find(&self.graph, id)
+        routedock_core::graph::find(&self.graph, id)
             .and_then(|(_, n)| n["name"].as_str().map(String::from))
             .unwrap_or_default()
     }
@@ -2053,7 +2053,7 @@ impl Controller {
         let mut badges = Map::new();
         for n in self.graph.get("outbounds").and_then(Value::as_array).into_iter().flatten() {
             let id = n["id"].as_str().unwrap_or("");
-            let key = || proxydock_core::probe::latency_key(&self.graph, id);
+            let key = || routedock_core::probe::latency_key(&self.graph, id);
             // (a speed result shows instead of the latency until the block changes)
             let speed = match self.speed.get(id) {
                 Some((Ok(s), k)) if *k == key() => Some((speed_badge(s), 1)),
@@ -2068,7 +2068,7 @@ impl Controller {
                 speed
             } else {
                 match self.latency.get(id) {
-                    Some((ok, ms, _, key)) if *key == proxydock_core::probe::latency_key(&self.graph, id) => {
+                    Some((ok, ms, _, key)) if *key == routedock_core::probe::latency_key(&self.graph, id) => {
                         Some(match (ok, ms) {
                             (true, Some(ms)) => (
                                 format!("{ms} ms"),
@@ -2107,13 +2107,13 @@ impl Controller {
     /// The PC block's state (Python `pc_status`): (off | waiting | applied | error | unsupported, text)
     fn pc_status(&self) -> (&'static str, String) {
         let pc = &self.graph["pc"];
-        if !proxydock_core::platform::system_proxy_supported() {
-            return ("unsupported", tr("This desktop has no system proxy setting ProxyDock can change"));
+        if !routedock_core::platform::system_proxy_supported() {
+            return ("unsupported", tr("This desktop has no system proxy setting RouteDock can change"));
         }
         let Some(p) = pc["inbound"].as_str().and_then(|id| self.proxy(id)) else {
             return ("off", tr("Not connected - the PC uses its own settings"));
         };
-        if let Err(e) = proxydock_core::platform::system_proxy_server(&p["inbound"]) {
+        if let Err(e) = routedock_core::platform::system_proxy_server(&p["inbound"]) {
             return ("error", e);
         }
         if pc["applied"] == json!(true) {
@@ -2128,7 +2128,7 @@ impl Controller {
     /// The system proxy follows the PC block (Python `_sync_pc`): set while its card runs, put back otherwise.
     /// True when it changed (the caller saves).
     fn sync_pc(&mut self) -> bool {
-        use proxydock_core::platform;
+        use routedock_core::platform;
         if !platform::system_proxy_supported() {
             return false;
         }
@@ -2185,13 +2185,13 @@ impl Controller {
 
     /// where the PC block's guard marker lives (next to the settings)
     fn pc_marker(&self) -> PathBuf {
-        self.config_path.with_file_name(proxydock_core::pcguard::FILE)
+        self.config_path.with_file_name(routedock_core::pcguard::FILE)
     }
 
     /// While the system proxy is ours: the marker says so (with the PC's own values) and a guard watches this copy,
     /// to put them back if it ends without doing it (killed, a crash).
     fn pc_guard_arm(&mut self) {
-        use proxydock_core::pcguard;
+        use routedock_core::pcguard;
         let pc = &self.graph["pc"];
         if pc["applied"] != json!(true) {
             return;
@@ -2211,12 +2211,12 @@ impl Controller {
         }
     }
 
-    /// the PC's settings from before ProxyDock changed them (Python `_pc_restore_backup`)
+    /// the PC's settings from before RouteDock changed them (Python `_pc_restore_backup`)
     fn pc_restore_backup(&mut self) {
-        proxydock_core::pcguard::disarm(&self.pc_marker());
+        routedock_core::pcguard::disarm(&self.pc_marker());
         let backup = self.graph["pc"]["backup"].clone();
         if let Value::Object(b) = &backup
-            && let Err(e) = proxydock_core::platform::set_system_proxy(b)
+            && let Err(e) = routedock_core::platform::set_system_proxy(b)
         {
             self.app_log(Level::Error, &tr("Could not change the system proxy: {e}").replace("{e}", &e));
         }
@@ -2227,7 +2227,7 @@ impl Controller {
 
     /// start at login, the PC block's off / restore, the firewall rule (from the window or the tray)
     fn platform_command(&mut self, v: &Value) {
-        use proxydock_core::platform;
+        use routedock_core::platform;
         let on = v["on"] == json!(true);
         match v["cmd"].as_str().unwrap_or("") {
             // Python `set_startup` / `set_hidden`
@@ -2351,7 +2351,7 @@ impl Controller {
                 self.app_log(Level::Setting, &msg);
                 self.graph_changed();
             }
-            // ProxyDock's own switch, from the tray menu
+            // RouteDock's own switch, from the tray menu
             "home_power" => self.home_power(on),
             "hotkey" => self.hotkey_pressed(v["action"].as_str().unwrap_or("")),
             // Python `firewall`: the rule changes through UAC, in the background
@@ -2363,8 +2363,8 @@ impl Controller {
                 self.firewall = None;
                 self.send_settings();
                 let mut programs: Vec<std::path::PathBuf> = std::env::current_exe().into_iter().collect();
-                programs.extend(proxydock_core::singbox::find_binary(&self.glob));
-                programs.extend(proxydock_core::singbox::find_hysteria(&self.glob));
+                programs.extend(routedock_core::singbox::find_binary(&self.glob));
+                programs.extend(routedock_core::singbox::find_hysteria(&self.glob));
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
                     let r = platform::firewall_apply(on, &programs);
@@ -2390,13 +2390,13 @@ impl Controller {
 
     /// whether the firewall rule exists, checked in the background (Python `refresh_firewall`)
     fn refresh_firewall(&mut self) {
-        if !proxydock_core::platform::supported() {
+        if !routedock_core::platform::supported() {
             return;
         }
         self.firewall = None;
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let exists = proxydock_core::platform::firewall_rule_exists();
+            let exists = routedock_core::platform::firewall_rule_exists();
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                 c.firewall = Some(exists);
                 c.send_settings();
@@ -2411,10 +2411,10 @@ impl Controller {
         std::thread::spawn(move || {
             let mut out = vec![];
             for (name, exe) in [
-                ("sing-box", proxydock_core::singbox::find_binary(&glob)),
-                ("Hysteria2", proxydock_core::singbox::find_hysteria(&glob)),
+                ("sing-box", routedock_core::singbox::find_binary(&glob)),
+                ("Hysteria2", routedock_core::singbox::find_hysteria(&glob)),
             ] {
-                let version = exe.as_deref().and_then(proxydock_core::singbox::core_version);
+                let version = exe.as_deref().and_then(routedock_core::singbox::core_version);
                 out.push(json!([name, exe.map(|e| e.display().to_string()), version]));
             }
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
@@ -2436,7 +2436,7 @@ impl Controller {
 
     /// what the window shows about updates: the status, and the newer release with what installing it does
     fn update_json(&self) -> Value {
-        use proxydock_core::update;
+        use routedock_core::update;
         let u = &self.update;
         let release = u.release.as_ref().map(|r| {
             let exe = std::env::current_exe().unwrap_or_default();
@@ -2465,12 +2465,12 @@ impl Controller {
         self.send_update();
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let r = proxydock_core::update::check();
+            let r = routedock_core::update::check();
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.on_update_checked(r, manual))));
         });
     }
 
-    fn on_update_checked(&mut self, r: Result<Option<proxydock_core::update::Release>, String>, manual: bool) {
+    fn on_update_checked(&mut self, r: Result<Option<routedock_core::update::Release>, String>, manual: bool) {
         self.update.checking = false;
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
         self.glob.insert("update_checked".into(), json!(now));
@@ -2490,8 +2490,8 @@ impl Controller {
                 self.update.status = tr("This is the latest version");
                 if manual {
                     let text = tr("{APP_NAME} {version} is the latest version")
-                        .replace("{APP_NAME}", "ProxyDock")
-                        .replace("{version}", proxydock_core::update::current_version());
+                        .replace("{APP_NAME}", "RouteDock")
+                        .replace("{version}", routedock_core::update::current_version());
                     self.broadcast(&json!({"ev": "info", "message": text}));
                 }
             }
@@ -2520,8 +2520,8 @@ impl Controller {
 
     /// Download the release file, check it, then the window asks before installing (Python `start_download`)
     /// the release file to download: the program archive (in place), or the installer after an in-place failure
-    fn update_asset(&self, rel: &proxydock_core::update::Release, os: &str, arch: &str, kind: &str) -> Option<String> {
-        use proxydock_core::update;
+    fn update_asset(&self, rel: &routedock_core::update::Release, os: &str, arch: &str, kind: &str) -> Option<String> {
+        use routedock_core::update;
         if self.update.no_in_place {
             update::pick_asset(rel, os, arch, kind)
         } else {
@@ -2530,7 +2530,7 @@ impl Controller {
     }
 
     fn download_update(&mut self) {
-        use proxydock_core::update;
+        use routedock_core::update;
         let Some(rel) = self.update.release.clone() else { return };
         let exe = std::env::current_exe().unwrap_or_default();
         let (os, arch) = update::platform_key();
@@ -2545,7 +2545,7 @@ impl Controller {
         self.send_update();
         let (tx, cancel) = (self.tx.clone(), self.update.cancel.clone());
         std::thread::spawn(move || {
-            let folder = std::env::temp_dir().join(format!("proxydock-update-{}", std::process::id()));
+            let folder = std::env::temp_dir().join(format!("routedock-update-{}", std::process::id()));
             let _ = std::fs::create_dir_all(&folder);
             let tx2 = tx.clone();
             let progress = move |done: u64, total: u64| {
@@ -2561,8 +2561,8 @@ impl Controller {
         });
     }
 
-    fn on_update_downloaded(&mut self, r: Result<std::path::PathBuf, proxydock_core::update::FetchError>) {
-        use proxydock_core::update::FetchError;
+    fn on_update_downloaded(&mut self, r: Result<std::path::PathBuf, routedock_core::update::FetchError>) {
+        use routedock_core::update::FetchError;
         self.update.downloading = false;
         self.send_update();
         match r {
@@ -2593,7 +2593,7 @@ impl Controller {
         let setup = std::path::Path::new(path);
         let app_dir =
             std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())).unwrap_or_default();
-        let kind = proxydock_core::update::install_kind(&std::env::current_exe().unwrap_or_default());
+        let kind = routedock_core::update::install_kind(&std::env::current_exe().unwrap_or_default());
         if !setup.is_file() || kind.is_none() {
             return;
         }
@@ -2614,7 +2614,7 @@ impl Controller {
             }
             Some("appimage") => {
                 let target = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from).unwrap_or_default();
-                match proxydock_core::update::replace_appimage(setup, &target) {
+                match routedock_core::update::replace_appimage(setup, &target) {
                     Ok(()) => (self.hooks.restart)(true),
                     Err(e) => fail(self, e.to_string()),
                 }
@@ -2622,7 +2622,7 @@ impl Controller {
             }
             _ => {}
         }
-        let cmd = proxydock_core::update::installer_command(setup, &app_dir, &proxydock_core::i18n::current());
+        let cmd = routedock_core::update::installer_command(setup, &app_dir, &routedock_core::i18n::current());
         self.app_log(Level::Info, &tr("Starting the installer: {path}").replace("{path}", path));
         let mut c = std::process::Command::new(&cmd[0]);
         c.args(&cmd[1..]);
@@ -2637,12 +2637,12 @@ impl Controller {
         }
     }
 
-    /// The in-place update of a Windows install (`proxydock_core::selfupdate`): the release unpacked, its changed
+    /// The in-place update of a Windows install (`routedock_core::selfupdate`): the release unpacked, its changed
     /// files put in place by its own updater while this copy still runs (elevated for Program Files: the prompt comes
     /// now, and a no changes nothing), then the cards handed over and the new updater restarts the app with them.
     fn install_in_place(&mut self, zip: PathBuf, app_dir: PathBuf) {
-        use proxydock_core::{selfupdate, update};
-        // (the release checked, or the version in the archive's name: "ProxyDock-<version>-windows-x64.zip")
+        use routedock_core::{selfupdate, update};
+        // (the release checked, or the version in the archive's name: "RouteDock-<version>-windows-x64.zip")
         let named = zip
             .file_name()
             .and_then(|n| n.to_str()?.split('-').nth(1).map(String::from))
@@ -2653,7 +2653,7 @@ impl Controller {
         self.app_log(Level::Info, &tr("Installing the update {version}…").replace("{version}", &version));
         self.update.installing = true;
         // (for the updater's window)
-        let (lang, running) = (proxydock_core::i18n::current(), self.manager.running_ids().len().to_string());
+        let (lang, running) = (routedock_core::i18n::current(), self.manager.running_ids().len().to_string());
         std::thread::spawn(move || {
             let record = config.with_file_name("update-swap.json");
             let swapped = (|| -> Result<bool, String> {
@@ -2682,11 +2682,11 @@ impl Controller {
                 ]
                 .map(String::from)
                 .to_vec();
-                let admin = update::under_program_files(&app_dir) && !proxydock_core::manager::is_admin();
+                let admin = update::under_program_files(&app_dir) && !routedock_core::manager::is_admin();
                 // (done once the record is there: the updater's window stays until the next one shows)
                 #[cfg(windows)]
                 let code = if admin {
-                    proxydock_core::singbox::helper::runas_wait_or(&updater, &args, || record.exists())?
+                    routedock_core::singbox::helper::runas_wait_or(&updater, &args, || record.exists())?
                 } else {
                     let mut c = std::process::Command::new(&updater);
                     use std::os::windows::process::CommandExt;
@@ -2724,7 +2724,7 @@ impl Controller {
 
     /// the files are in place: hand the cards over and let the new version's updater restart the app
     fn after_swap(&mut self, swapped: Result<bool, String>, app_dir: PathBuf, record: PathBuf) {
-        use proxydock_core::{handoff, selfupdate};
+        use routedock_core::{handoff, selfupdate};
         let admin = match swapped {
             Ok(a) => a,
             Err(e) if e == selfupdate::CANCELLED => {
@@ -2765,7 +2765,7 @@ impl Controller {
         if admin {
             args.push("--admin".into());
         }
-        args.extend(["--lang".into(), proxydock_core::i18n::current(), "--running".into(), running.to_string()]);
+        args.extend(["--lang".into(), routedock_core::i18n::current(), "--running".into(), running.to_string()]);
         args.push("--".into());
         args.extend(app_args(std::env::args().skip(1).collect()));
         let mut cmd = std::process::Command::new(app_dir.join(selfupdate::UPDATER));
@@ -2791,7 +2791,7 @@ impl Controller {
                 if let Some(p) = &package {
                     self.take_back(p);
                 }
-                let m = tr("Could not start the updater ({e}); restart ProxyDock to finish the update")
+                let m = tr("Could not start the updater ({e}); restart RouteDock to finish the update")
                     .replace("{e}", &e.to_string());
                 self.app_log(Level::Error, &m);
                 self.update_failed(m, "restart");
@@ -2814,8 +2814,8 @@ impl Controller {
     /// engines over again).
     fn take_back(&mut self, package: &std::path::Path) {
         self.handing_off = false;
-        let _ = proxydock_core::handoff::receive(package);
-        for id in proxydock_core::handoff::take_running() {
+        let _ = routedock_core::handoff::receive(package);
+        for id in routedock_core::handoff::take_running() {
             if let Some(p) = self.proxy(&id).cloned() {
                 let _ = self.manager.start(&p, &self.glob);
             }
@@ -2825,7 +2825,7 @@ impl Controller {
     /// What the updater reported (it writes it once this copy is up, so it is looked for every tick for a while),
     /// and its leftovers cleaned up once it has finished.
     fn report_update(&mut self) {
-        use proxydock_core::selfupdate;
+        use routedock_core::selfupdate;
         let path = selfupdate::result_path(&self.config_path);
         let found = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
         if let Some(v) = &found {
@@ -2837,7 +2837,7 @@ impl Controller {
                     .replace("{n}", &v["files"].as_u64().unwrap_or(0).to_string());
                 self.app_log(Level::Info, &m);
                 // (the updater's window has closed by now: this says it once more, where it stays to be seen)
-                self.notify_user(&tr("Updated ProxyDock to {version}").replace("{version}", &version));
+                self.notify_user(&tr("Updated RouteDock to {version}").replace("{version}", &version));
             } else {
                 let m = tr("The update to {version} did not start; the previous version was put back")
                     .replace("{version}", &version);
@@ -2889,7 +2889,7 @@ impl Controller {
             ),
         ] {
             if self.glob[on] == json!(true) && self.glob[key].as_str().unwrap_or("").is_empty() {
-                self.glob.insert(key.into(), json!(proxydock_core::util::random_hex(bytes)));
+                self.glob.insert(key.into(), json!(routedock_core::util::random_hex(bytes)));
                 self.app_log(Level::Setting, &tr(text));
                 renewed = true;
             }
@@ -2915,7 +2915,7 @@ impl Controller {
         match config::load_from(&self.config_path) {
             Ok(l) => {
                 self.glob = l.global;
-                proxydock_core::i18n::apply(
+                routedock_core::i18n::apply(
                     &json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}),
                 );
                 self.graph = graph::validate(&Value::Object(l.graph));
@@ -2928,7 +2928,7 @@ impl Controller {
                     self.save();
                 }
                 // (the same for the profiles)
-                let failed = proxydock_core::profiles::seal_plain(&proxydock_core::profiles::dir_of(&self.config_path));
+                let failed = routedock_core::profiles::seal_plain(&routedock_core::profiles::dir_of(&self.config_path));
                 if failed > 0 {
                     self.app_log(
                         Level::Warn,
@@ -2939,10 +2939,10 @@ impl Controller {
             Err(config::LoadError::Missing) => {
                 self.can_save = true;
                 // no settings yet: the previous version's (SOCKS5 Proxy), if it was used (Python `migrate_from_old`)
-                let old = proxydock_core::paths::old_app_dir();
+                let old = routedock_core::paths::old_app_dir();
                 if let Some((g, graph_old, n)) = old.as_deref().and_then(config::migrate_from_old) {
                     self.glob = g;
-                    proxydock_core::i18n::apply(
+                    routedock_core::i18n::apply(
                         &json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}),
                     );
                     self.graph = graph::validate(&Value::Object(graph_old));
@@ -2973,9 +2973,9 @@ impl Controller {
             }
         }
         if self.graph["pc"]["applied"] == json!(true) {
-            use proxydock_core::pcguard;
+            use routedock_core::pcguard;
             let server = self.graph["pc"]["server"].as_str().unwrap_or("").to_string();
-            if proxydock_core::handoff::pc_kept() {
+            if routedock_core::handoff::pc_kept() {
                 // a restart: the system proxy stays ours, watched by this copy now
                 self.pc_guard_arm();
             } else if self.pc_marker().exists() || pcguard::still_ours(&server) {
@@ -3001,7 +3001,7 @@ impl Controller {
         // (before the cards start: off, they start refusing)
         self.load_app_on();
         let auto: Vec<Value> = self.proxies.iter().filter(|p| p["autostart"] == json!(true)).cloned().collect();
-        // (cards with auto-restart that ran when ProxyDock last quit, or were killed with it: they start again)
+        // (cards with auto-restart that ran when RouteDock last quit, or were killed with it: they start again)
         let last = self.load_wanted();
         let again: Vec<Value> = self
             .proxies
@@ -3015,14 +3015,14 @@ impl Controller {
             let names: Vec<String> = again.iter().map(name_of).collect();
             self.app_log(
                 Level::Info,
-                &tr("Starting again the cards with auto-restart that ran when ProxyDock last quit: {names}")
+                &tr("Starting again the cards with auto-restart that ran when RouteDock last quit: {names}")
                     .replace("{names}", &names.join(", ")),
             );
         }
         // (a restart that kept the cards running: every card that ran starts again, taking its engine over)
-        let handed: HashSet<String> = proxydock_core::handoff::take_running().into_iter().collect();
+        let handed: HashSet<String> = routedock_core::handoff::take_running().into_iter().collect();
         let known: HashSet<String> = self.proxies.iter().filter_map(|p| p["id"].as_str().map(String::from)).collect();
-        proxydock_core::handoff::discard_except(&known);
+        routedock_core::handoff::discard_except(&known);
         let mut starting: HashSet<String> = HashSet::new();
         let carried: Vec<Value> =
             self.proxies.iter().filter(|p| p["id"].as_str().is_some_and(|id| handed.contains(id))).cloned().collect();
@@ -3166,9 +3166,9 @@ impl Controller {
     /// what the canvas's "add" menus offer: the inbound and outbound types with their names
     fn add_menu_json(&self) -> Value {
         let ib: Vec<Value> =
-            proxydock_core::config::INBOUND_TYPES.iter().map(|t| json!([t, edit::inbound_label(t)])).collect();
+            routedock_core::config::INBOUND_TYPES.iter().map(|t| json!([t, edit::inbound_label(t)])).collect();
         let ob: Vec<Value> =
-            proxydock_core::config::OUTBOUND_TYPES.iter().map(|t| json!([t, graph::outbound_label(t)])).collect();
+            routedock_core::config::OUTBOUND_TYPES.iter().map(|t| json!([t, graph::outbound_label(t)])).collect();
         let templates: Vec<Value> = edit::templates().into_iter().map(|(n, d, _, _)| json!([n, d])).collect();
         json!({"inbounds": ib, "outbounds": ob, "templates": templates, "snippets": self.snippet_names()})
     }
@@ -3179,7 +3179,7 @@ impl Controller {
     }
 
     fn snippet_names(&self) -> Vec<String> {
-        proxydock_core::snippets::load(&self.snippets_path())
+        routedock_core::snippets::load(&self.snippets_path())
             .iter()
             .map(|s| s["name"].as_str().unwrap_or("").to_string())
             .collect()
@@ -3188,11 +3188,11 @@ impl Controller {
     /// "Save as snippet" (the selected blocks) and deleting one: the file, then every window's menus
     fn snippet_command(&mut self, cmd: &str, v: &Value) {
         let path = self.snippets_path();
-        let mut list = proxydock_core::snippets::load(&path);
+        let mut list = routedock_core::snippets::load(&path);
         let msg = if cmd == "snippet_save" {
             let keys: Vec<&str> = v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-            let name = proxydock_core::snippets::default_name(&self.graph, &keys);
-            let Some(s) = proxydock_core::snippets::take(&self.graph, &keys, &name) else { return };
+            let name = routedock_core::snippets::default_name(&self.graph, &keys);
+            let Some(s) = routedock_core::snippets::take(&self.graph, &keys, &name) else { return };
             list.push(s);
             tr("Saved snippet '{name}'").replace("{name}", &name)
         } else {
@@ -3203,7 +3203,7 @@ impl Controller {
             let s = list.remove(i);
             tr("Deleted snippet '{name}'").replace("{name}", s["name"].as_str().unwrap_or(""))
         };
-        if let Err(e) = proxydock_core::snippets::save(&path, &list) {
+        if let Err(e) = routedock_core::snippets::save(&path, &list) {
             self.broadcast(&json!({"ev": "error", "message": format!("{}
 {e}", tr("Could not save the snippets"))}));
             return;
@@ -3338,9 +3338,9 @@ impl Controller {
         if kind == "inbound" {
             let ib = &node["inbound"];
             let host = ib["host"].as_str().unwrap_or("");
-            let local = host.eq_ignore_ascii_case("localhost") || proxydock_core::singbox::guard::is_loopback_ip(host);
+            let local = host.eq_ignore_ascii_case("localhost") || routedock_core::singbox::guard::is_loopback_ip(host);
             if !local
-                && proxydock_core::config::AUTH_INBOUND_TYPES.contains(&ib["type"].as_str().unwrap_or(""))
+                && routedock_core::config::AUTH_INBOUND_TYPES.contains(&ib["type"].as_str().unwrap_or(""))
                 && ib["auth_enabled"] != json!(true)
             {
                 // (Python: a warning bar over the window as the editor closes; sent after the "saved" message so it stays)
@@ -3402,7 +3402,7 @@ impl Controller {
         }
         let text = config::backup_text(&self.glob, &graph);
         let title = tr("Back up the settings");
-        match proxydock_core::singbox::process::write_private(std::path::Path::new(path), &text) {
+        match routedock_core::singbox::process::write_private(std::path::Path::new(path), &text) {
             Ok(()) => {
                 self.app_log(Level::Setting, &tr("Settings backed up to {path}").replace("{path}", path));
                 self.notice(client, true, &title, &tr("Settings backed up to {path}").replace("{path}", path));
@@ -3432,7 +3432,7 @@ impl Controller {
                     client,
                     false,
                     &title,
-                    &tr("This is not a ProxyDock settings file: {e}").replace("{e}", &e),
+                    &tr("This is not a RouteDock settings file: {e}").replace("{e}", &e),
                 );
                 return;
             }
@@ -3466,7 +3466,7 @@ impl Controller {
         let to_file = self.glob["log_to_file"] == json!(true);
         self.apply_file_logging(to_file);
         if self.glob["language"] != old["language"] || self.glob["tech_terms"] != old["tech_terms"] {
-            proxydock_core::i18n::apply(
+            routedock_core::i18n::apply(
                 &json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}),
             );
             let lang =
@@ -3507,7 +3507,7 @@ impl Controller {
         let id = node["id"].as_str().unwrap_or("").to_string();
         match action {
             "sub.update" => {
-                let url = proxydock_core::py::strip(node["outbound"]["sub_url"].as_str().unwrap_or("")).to_string();
+                let url = routedock_core::py::strip(node["outbound"]["sub_url"].as_str().unwrap_or("")).to_string();
                 let ua = node["outbound"]["sub_ua"].as_str().unwrap_or("").to_string();
                 if url.is_empty() {
                     self.notice(
@@ -3519,7 +3519,7 @@ impl Controller {
                     return None;
                 }
                 Some(Box::new(move || {
-                    let result = proxydock_core::subscription::update(&url, &ua);
+                    let result = routedock_core::subscription::update(&url, &ua);
                     Box::new(move |c: &mut Controller| {
                         let (ok, text) = match result {
                             Ok((fields, note)) => {
@@ -3538,7 +3538,7 @@ impl Controller {
             }
             "sni.detect" => {
                 let ob = node["outbound"].clone();
-                if proxydock_core::py::strip(ob["host"].as_str().unwrap_or("")).is_empty()
+                if routedock_core::py::strip(ob["host"].as_str().unwrap_or("")).is_empty()
                     || ob["port"].as_i64().unwrap_or(0) == 0
                 {
                     self.notice(
@@ -3550,13 +3550,13 @@ impl Controller {
                     return None;
                 }
                 Some(Box::new(move || {
-                    let result = proxydock_core::certinfo::detect(&ob);
+                    let result = routedock_core::certinfo::detect(&ob);
                     Box::new(move |c: &mut Controller| match result {
                         Ok(d) => {
                             if !d.sni.is_empty() {
                                 c.with_draft(client, &id, |n| n["outbound"]["sni"] = json!(d.sni));
                             }
-                            let (ok, title, text) = proxydock_core::certinfo::message(&d);
+                            let (ok, title, text) = routedock_core::certinfo::message(&d);
                             c.notice(client, ok, &title, &text);
                         }
                         Err(e) => c.notice(client, false, &tr("Detect from server"), &e),
@@ -3596,9 +3596,9 @@ impl Controller {
                 );
                 let check_id = format!("__check_{client}__");
                 Some(Box::new(move || {
-                    let out = proxydock_core::probe::check_outbound(&remote, &p, &glob, &check_id);
-                    let inb = inbound.then(|| proxydock_core::probe::check_inbound(&p, running));
-                    let (ok, text) = proxydock_core::probe::result_text(&ot, &out, inb);
+                    let out = routedock_core::probe::check_outbound(&remote, &p, &glob, &check_id);
+                    let inb = inbound.then(|| routedock_core::probe::check_inbound(&p, running));
+                    let (ok, text) = routedock_core::probe::result_text(&ot, &out, inb);
                     Box::new(move |c: &mut Controller| {
                         if c.drafts.get(&client).is_some_and(|(_, n)| n["id"] == json!(id)) {
                             c.probe_text.insert(client, (id.clone(), text.clone(), if ok { 1 } else { 2 }));
@@ -3615,7 +3615,7 @@ impl Controller {
     /// "Check availability" next to a card's port (Python `_check_port`)
     fn check_port(&mut self, client: u64, node: &Value) {
         let ib = &node["inbound"];
-        let host = match proxydock_core::py::strip(ib["host"].as_str().unwrap_or("")) {
+        let host = match routedock_core::py::strip(ib["host"].as_str().unwrap_or("")) {
             "" => "127.0.0.1".to_string(),
             h => h.to_string(),
         };
@@ -3629,7 +3629,7 @@ impl Controller {
             self.notice(client, true, &title, &tr("This proxy is running on this port."));
             return;
         }
-        let (ok, msg) = proxydock_core::probe::check_port(&host, port, proxydock_core::checks::udp_only(ib));
+        let (ok, msg) = routedock_core::probe::check_port(&host, port, routedock_core::checks::udp_only(ib));
         let title =
             tr("Port {port} ").replace("{port}", &port.to_string()) + &tr(if ok { "available" } else { "unavailable" });
         self.notice(client, ok, &title, &msg);
@@ -3673,7 +3673,7 @@ impl Controller {
             self.sub_busy.insert(id.clone());
             let tx = self.tx.clone();
             std::thread::spawn(move || {
-                let result = proxydock_core::subscription::update(&url, &ua);
+                let result = routedock_core::subscription::update(&url, &ua);
                 let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.on_sub_updated(&id, result))));
             });
         }
@@ -3685,7 +3685,7 @@ impl Controller {
             .proxies
             .iter()
             .filter(|p| self.manager.is_running(p["id"].as_str().unwrap_or("")))
-            .filter(|p| !proxydock_core::singbox::rulesets::needed(p).is_empty())
+            .filter(|p| !routedock_core::singbox::rulesets::needed(p).is_empty())
             .cloned()
             .collect();
         if running.is_empty() || self.rulesets_busy {
@@ -3698,10 +3698,10 @@ impl Controller {
                 let m = m.to_string();
                 let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.app_log(Level::Warn, &m))));
             };
-            proxydock_core::singbox::rulesets::refresh_in(
+            routedock_core::singbox::rulesets::refresh_in(
                 &dir,
                 &running,
-                &proxydock_core::singbox::rulesets::http_get,
+                &routedock_core::singbox::rulesets::http_get,
                 &warn,
             );
             let _ = tx.send(Msg::Work(Box::new(|c: &mut Controller| c.rulesets_busy = false)));
@@ -3731,7 +3731,7 @@ impl Controller {
             if n["id"] == json!(id) {
                 same = n["outbound"]["sub_servers"] == fields["sub_servers"];
                 for (k, v) in &fields {
-                    if !same || proxydock_core::subscription::INFO_FIELDS.contains(&k.as_str()) {
+                    if !same || routedock_core::subscription::INFO_FIELDS.contains(&k.as_str()) {
                         n["outbound"][k] = v.clone();
                     }
                 }
@@ -3779,7 +3779,7 @@ impl Controller {
                 if r.is_ok()
                     && s("from") == "pc"
                     && let Some(Err(e)) = graph::find(&self.graph, &s("to"))
-                        .map(|(_, b)| proxydock_core::platform::system_proxy_server(&b["inbound"]))
+                        .map(|(_, b)| routedock_core::platform::system_proxy_server(&b["inbound"]))
                 {
                     self.broadcast(&json!({"ev": "error", "message": format!("{}: {e}", tr("PC (system proxy)"))}));
                 }
@@ -3918,10 +3918,10 @@ impl Controller {
                 let key = s("key");
                 let changed = match v["out"].as_str() {
                     Some(out) => {
-                        proxydock_core::colors::output_color(&self.graph, &key, out) != s("color")
-                            && proxydock_core::colors::set_output_color(&mut self.graph, &key, out, &s("color"))
+                        routedock_core::colors::output_color(&self.graph, &key, out) != s("color")
+                            && routedock_core::colors::set_output_color(&mut self.graph, &key, out, &s("color"))
                     }
-                    None => proxydock_core::colors::set_color(
+                    None => routedock_core::colors::set_color(
                         &mut self.graph,
                         key.strip_suffix("/out").unwrap_or(&key),
                         &s("color"),
@@ -3945,7 +3945,7 @@ impl Controller {
 
     /// the profiles for the window: {list, current}
     fn profiles_json(&self) -> Value {
-        json!({"list": proxydock_core::profiles::list(&proxydock_core::profiles::dir_of(&self.config_path)),
+        json!({"list": routedock_core::profiles::list(&routedock_core::profiles::dir_of(&self.config_path)),
             "current": self.glob["profile"]})
     }
 
@@ -3963,7 +3963,7 @@ impl Controller {
     /// Save the board as a profile, switch to one (the board it leaves saved into its own profile first, the new
     /// board's autostart cards started), or delete one
     pub fn profile_command(&mut self, cmd: &str, name: &str) -> Result<(), String> {
-        use proxydock_core::profiles;
+        use routedock_core::profiles;
         let dir = profiles::dir_of(&self.config_path);
         let name = profiles::clean_name(name).ok_or_else(|| tr("A profile needs a name"))?;
         let current = self.current_profile();
@@ -4074,10 +4074,10 @@ impl Controller {
         let t = v["type"].as_str().unwrap_or("");
         let mut open = None;
         let id = match what {
-            "inbound" if proxydock_core::config::INBOUND_TYPES.contains(&t) => {
+            "inbound" if routedock_core::config::INBOUND_TYPES.contains(&t) => {
                 edit::add_inbound(&mut self.graph, t, x, y)
             }
-            "outbound" if proxydock_core::config::OUTBOUND_TYPES.contains(&t) => {
+            "outbound" if routedock_core::config::OUTBOUND_TYPES.contains(&t) => {
                 let id = edit::add_outbound(&mut self.graph, t, None, None, x, y);
                 if t != "direct" {
                     open = Some(id.clone());
@@ -4104,7 +4104,7 @@ impl Controller {
                 return Some(fresh.unwrap_or(id));
             }
             "wireless" => edit::add_wireless(&mut self.graph, x, y),
-            "link" => match proxydock_core::links::parse(v["text"].as_str().unwrap_or("").trim()) {
+            "link" => match routedock_core::links::parse(v["text"].as_str().unwrap_or("").trim()) {
                 Ok((fields, name)) => {
                     let id = edit::add_outbound(&mut self.graph, "", Some(&fields), Some(&name), x, y);
                     open = Some(id.clone());
@@ -4126,7 +4126,7 @@ impl Controller {
             "" => edit::add(&mut self.graph, v["kind"].as_i64().unwrap_or(2) as i32, x, y),
             // a canvas note where the menu was opened
             "note" => {
-                let note = json!({"id": proxydock_core::ids::new_id(), "x": x, "y": y, "text": ""});
+                let note = json!({"id": routedock_core::ids::new_id(), "x": x, "y": y, "text": ""});
                 self.graph.entry("notes").or_insert_with(|| json!([])).as_array_mut()?.push(note);
                 self.save();
                 self.send_canvas();
@@ -4143,9 +4143,9 @@ impl Controller {
             }
             // a saved snippet, its top-left corner where the menu was opened
             "snippet" => {
-                let list = proxydock_core::snippets::load(&self.snippets_path());
+                let list = routedock_core::snippets::load(&self.snippets_path());
                 let s = list.get(t.parse::<usize>().unwrap_or(usize::MAX))?;
-                if proxydock_core::snippets::insert(&mut self.graph, s, x, y).is_empty() {
+                if routedock_core::snippets::insert(&mut self.graph, s, x, y).is_empty() {
                     return None;
                 }
                 let name = s["name"].as_str().unwrap_or("");
@@ -4186,7 +4186,7 @@ impl Controller {
             }
             "pac" => {
                 let url =
-                    self.proxy(&bid).and_then(|p| proxydock_core::pac::pac_url(&p["inbound"])).unwrap_or_default();
+                    self.proxy(&bid).and_then(|p| routedock_core::pac::pac_url(&p["inbound"])).unwrap_or_default();
                 self.send_to(n, &json!({"ev": "show_text", "title": "", "text": url}));
                 return;
             }
@@ -4423,12 +4423,12 @@ impl Controller {
         let panel = self.panel_hello();
         let ids: Vec<(u64, bool)> = self.clients.iter().filter(|(_, c)| c.ready).map(|(n, c)| (*n, c.panel)).collect();
         for (n, is_panel) in ids {
-            // (proxydock-ctl clients are panels that ask for nothing: a hello does them no harm)
+            // (routedock-ctl clients are panels that ask for nothing: a hello does them no harm)
             self.send_to(n, if is_panel { &panel } else { &window });
         }
     }
 
-    /// what the tray's status panel shows: ProxyDock's switch, the cards, the rates and connections, the switch
+    /// what the tray's status panel shows: RouteDock's switch, the cards, the rates and connections, the switch
     /// blocks and the groups picked by hand
     fn panel_json(&self) -> Value {
         let (mut running, mut errors) = (0, 0);
@@ -4533,7 +4533,7 @@ impl Controller {
                 }
                 Msg::Quit(done) => {
                     self.restart_at.clear();
-                    self.manager.stop_all(Duration::from_secs(10), &tr("ProxyDock is quitting"));
+                    self.manager.stop_all(Duration::from_secs(10), &tr("RouteDock is quitting"));
                     // (handed over: the next copy carries on with the system proxy as it is)
                     if self.graph["pc"]["applied"] == json!(true) && !self.handing_off {
                         self.pc_restore_backup();
@@ -4542,14 +4542,14 @@ impl Controller {
                     }
                     // (handed over: the next copy writes the marker again and starts its own guard)
                     if self.handing_off {
-                        proxydock_core::pcguard::disarm(&self.pc_marker());
+                        routedock_core::pcguard::disarm(&self.pc_marker());
                     }
                     if let Some(g) = self.pc_guard.take() {
                         g.finish(Duration::from_secs(2));
                     }
                     crate::ctl::unpublish(&self.config_path, &self.token);
                     // (the app lock's keys go with it)
-                    proxydock_core::lock::set_open(None);
+                    routedock_core::lock::set_open(None);
                     let _ = self.usage.save(&self.config_path.with_file_name("usage.json"));
                     let _ = done.send(());
                     break;
@@ -4566,7 +4566,7 @@ impl Controller {
             let _ = s.shutdown(std::net::Shutdown::Both);
             return;
         }
-        let Ok(reader) = proxydock_core::net::clone_stream(&s) else { return };
+        let Ok(reader) = routedock_core::net::clone_stream(&s) else { return };
         let tx = self.tx.clone();
         let token = self.token.clone();
         std::thread::spawn(move || {
@@ -4600,7 +4600,7 @@ impl Controller {
         let ready = self.clients.get(&n).is_some_and(|c| c.ready);
         if !ready {
             if cmd == "hello" && ipc::same(v["token"].as_str().unwrap_or(""), &self.token) && v["ctl"] == json!(true) {
-                // `proxydock-ctl`: a bare hello; it follows nothing (as a status panel: few events)
+                // `routedock-ctl`: a bare hello; it follows nothing (as a status panel: few events)
                 if let Some(c) = self.clients.get_mut(&n) {
                     c.panel = true;
                     c.ready = ipc::send(&mut c.stream, &json!({"ev": "hello"})).is_ok();
@@ -4681,7 +4681,7 @@ impl Controller {
             "copy_client" => {
                 let url = self
                     .proxy(id)
-                    .map(|p| proxydock_core::links::client_url(p, &proxydock_core::wg::local_lan_ip()))
+                    .map(|p| routedock_core::links::client_url(p, &routedock_core::wg::local_lan_ip()))
                     .unwrap_or_default();
                 let is = |t: &str| self.proxy(id).is_some_and(|p| p["inbound"]["type"] == t);
                 let (tun, ovpn) = (is("tun"), is("openvpn"));
@@ -4721,7 +4721,7 @@ impl Controller {
             }
             // the Routines page: the routines as it has them (each change; the 3.12 rule text is taken too)
             "routines_save" => {
-                use proxydock_core::routines;
+                use routedock_core::routines;
                 let mut list: Vec<routines::Routine> = match v.get("routines") {
                     Some(r) => serde_json::from_value(r.clone()).unwrap_or_default(),
                     None => routines::from_legacy(v["text"].as_str().unwrap_or("")),
@@ -4793,7 +4793,7 @@ impl Controller {
             "firewall_allow" => self.firewall_allow(None),
             "home_power" => self.home_power(v["on"] == json!(true)),
             "hotkey_set" => self.hotkey_set(v),
-            // the status panel's "Open ProxyDock" / "Settings"
+            // the status panel's "Open RouteDock" / "Settings"
             "open_window" => self.open_window(v["page"].as_u64().unwrap_or(0) as u32),
             // "Restart now" (a new app scale: the window opens again) / the whole app
             "restart" => {
@@ -4869,7 +4869,7 @@ impl Controller {
         }
     }
 
-    /// ProxyDock's own switch (the home page): off = every card refuses all connections while keeping its own
+    /// RouteDock's own switch (the home page): off = every card refuses all connections while keeping its own
     /// on / off (a kill switch for the whole app), on = back to normal. Kept in home.json for the next start.
     fn home_power(&mut self, on: bool) {
         if self.app_on == on {
@@ -4882,7 +4882,7 @@ impl Controller {
         let _ = self.manager.set_app_on(on);
         self.app_log(
             Level::Setting,
-            &tr(if on { "ProxyDock switched on" } else { "ProxyDock switched off: every connection is refused" }),
+            &tr(if on { "RouteDock switched on" } else { "RouteDock switched off: every connection is refused" }),
         );
         self.send_settings();
     }
@@ -4900,9 +4900,9 @@ impl Controller {
         let running = self.manager.running_ids();
         let cards = self.manager.detach_all(Duration::from_secs(10));
         let package =
-            proxydock_core::handoff::Package { cards, running, pc_kept: self.graph["pc"]["applied"] == json!(true) };
-        let path = proxydock_core::handoff::package_path(&self.config_path);
-        match proxydock_core::handoff::write(&path, &package) {
+            routedock_core::handoff::Package { cards, running, pc_kept: self.graph["pc"]["applied"] == json!(true) };
+        let path = routedock_core::handoff::package_path(&self.config_path);
+        match routedock_core::handoff::write(&path, &package) {
             Ok(()) => {
                 self.handing_off = true;
                 self.app_log(
@@ -5006,7 +5006,7 @@ impl Controller {
                 self.restart_at.remove(id);
                 self.waiting_vm.entry(vm.clone()).or_default().insert(id.to_string());
                 let m = tr("Auto-restart waits for the direct line VM \"{name}\" to be switched on")
-                    .replace("{name}", &proxydock_core::bypass::label(&vm));
+                    .replace("{name}", &routedock_core::bypass::label(&vm));
                 self.card_log(&p, Level::Warn, &m);
             } else if p["auto_restart"] == json!(true) {
                 self.schedule_restart(&p);
@@ -5045,8 +5045,8 @@ impl Controller {
     /// A direct line VM came up (started, or restarted by its watchdog): the cards with auto-restart that wait
     /// for it start now (not at their next try); after a restart that moved its relay, the cards running through
     /// it start again to reach it there.
-    fn on_vm_event(&mut self, name: &str, ev: proxydock_core::bypass::health::VmEvent) {
-        use proxydock_core::bypass;
+    fn on_vm_event(&mut self, name: &str, ev: routedock_core::bypass::health::VmEvent) {
+        use routedock_core::bypass;
         let mut ids: Vec<String> = self.waiting_vm.remove(name).into_iter().flatten().collect();
         let uses = |p: &Value| bypass::instances_in(p).iter().any(|n| n == name);
         for p in self.proxies.iter().filter(|p| uses(p) && p["auto_restart"] == json!(true)) {
@@ -5236,9 +5236,9 @@ impl Controller {
     /// and the speed test's choices
     fn conn_sites_json(&self) -> Value {
         let sites: Vec<Value> =
-            proxydock_core::probe::test_sites(&self.glob).into_iter().map(|(g, n, h, a)| json!([g, n, h, a])).collect();
-        json!({"sites": sites, "running": self.conn_running, "workers": proxydock_core::probe::PROBE_WORKERS,
-               "cooldown": proxydock_core::probe::PROBE_COOLDOWN, "timeout": 8,
+            routedock_core::probe::test_sites(&self.glob).into_iter().map(|(g, n, h, a)| json!([g, n, h, a])).collect();
+        json!({"sites": sites, "running": self.conn_running, "workers": routedock_core::probe::PROBE_WORKERS,
+               "cooldown": routedock_core::probe::PROBE_COOLDOWN, "timeout": 8,
                "method": self.glob["test_method"].as_str().unwrap_or("auto"),
                "pings": self.glob["test_pings"].as_i64().unwrap_or(5),
                "speed": self.speed_json()})
@@ -5247,7 +5247,7 @@ impl Controller {
     /// The speed test's choices: its servers (grouped by region, the user's last), the one chosen, the size each
     /// way, the connections, the exits it can measure and whether one runs
     fn speed_json(&self) -> Value {
-        use proxydock_core::speedtest::{self, Kind};
+        use routedock_core::speedtest::{self, Kind};
         let (server, bytes, streams) = speedtest::settings(&self.glob);
         let servers: Vec<Value> = speedtest::servers(&self.glob)
             .iter()
@@ -5256,7 +5256,7 @@ impl Controller {
                        "custom": s.kind == Kind::Custom, "host": s.host()})
             })
             .collect();
-        let exits: Vec<Value> = proxydock_core::probe::latency_targets(&self.graph)
+        let exits: Vec<Value> = routedock_core::probe::latency_targets(&self.graph)
             .iter()
             .map(|id| json!([id, self.graph_node_name(id)]))
             .collect();
@@ -5266,7 +5266,7 @@ impl Controller {
 
     /// The speed test's and the connection test's choices, and the user's speed test servers
     fn speed_command(&mut self, n: u64, cmd: &str, v: &Value) {
-        use proxydock_core::speedtest;
+        use routedock_core::speedtest;
         let mut g = self.glob.clone();
         match cmd {
             "conn_pings" => {
@@ -5347,7 +5347,7 @@ impl Controller {
             self.broadcast(&msg);
             return;
         };
-        if proxydock_core::probe::test_sites(&self.glob).iter().any(|(_, _, h, _)| *h == host) {
+        if routedock_core::probe::test_sites(&self.glob).iter().any(|(_, _, h, _)| *h == host) {
             let msg = json!({"ev": "info", "message": format!("{}: {host}", tr("Already in the list"))});
             self.broadcast(&msg);
             return;
@@ -5385,10 +5385,10 @@ impl Controller {
         if self.manager.state(id) != State::Running {
             return Ok(());
         }
-        let port = proxydock_core::probe::free_local_port();
-        let bridge = proxydock_core::probe::bridge_for(&proxy, port)?;
+        let port = routedock_core::probe::free_local_port();
+        let bridge = routedock_core::probe::bridge_for(&proxy, port)?;
         let hosts: Vec<String> =
-            proxydock_core::probe::test_sites(&self.glob).into_iter().map(|(_, _, h, _)| h).collect();
+            routedock_core::probe::test_sites(&self.glob).into_iter().map(|(_, _, h, _)| h).collect();
         self.conn_running = true;
         self.conn_ok.clear();
         self.conn_pings.clear();
@@ -5404,7 +5404,7 @@ impl Controller {
         let method = self.glob["test_method"].as_str().unwrap_or("auto").to_string();
         let pings = self.glob["test_pings"].as_i64().unwrap_or(5).max(0) as usize;
         std::thread::spawn(move || {
-            use proxydock_core::{probe, speedtest};
+            use routedock_core::{probe, speedtest};
             let started = remote.start(&bridge, &glob).recv_timeout(Duration::from_secs(15)).unwrap_or(false);
             let mut err = String::new();
             if started {
@@ -5481,7 +5481,7 @@ impl Controller {
 
     /// a site's result; `again`: the same result once more with its pings (the second pass)
     fn on_conn_result(&mut self, row: usize, res: Map<String, Value>, again: bool) {
-        let (text, conn, total, ok) = proxydock_core::probe::site_result(&res);
+        let (text, conn, total, ok) = routedock_core::probe::site_result(&res);
         let pings = res.get("pings").cloned().unwrap_or(Value::Null);
         if ok && !again {
             self.conn_ok.push(res.get("total_ms").and_then(Value::as_f64).unwrap_or(0.0));
@@ -5493,9 +5493,9 @@ impl Controller {
         let at = |k: &str| res.get(k).cloned().unwrap_or(Value::Null);
         let timing = json!({"start": at("start_ms"), "tcp": at("tcp_ms"), "connect": at("connect_ms"), "tls": at("tls_ms"),
             "sent": at("sent_ms"), "first_byte": at("first_byte_ms"), "total": at("total_ms")});
-        let mut tip = proxydock_core::probe::site_tip(&res);
+        let mut tip = routedock_core::probe::site_tip(&res);
         if pings.is_object() {
-            let st = proxydock_core::speedtest::LatencyStats {
+            let st = routedock_core::speedtest::LatencyStats {
                 samples: pings["samples"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect(),
                 lost: pings["lost"].as_u64().unwrap_or(0) as usize,
             };
@@ -5556,8 +5556,8 @@ impl Controller {
     /// The schedules: everything due in the minutes since the last check (at most two hours back: a PC that slept
     /// longer starts from now)
     fn run_schedules(&mut self) {
-        use proxydock_core::schedule::{Action, due};
-        let now = proxydock_core::log::local_clock();
+        use routedock_core::schedule::{Action, due};
+        let now = routedock_core::log::local_clock();
         if now == self.sched_last {
             return;
         }
@@ -5607,7 +5607,7 @@ impl Controller {
         match &self.subserve {
             Some(s) => format!(
                 "http://{}/{}",
-                proxydock_core::net::host_port(&proxydock_core::wg::local_lan_ip(), s.port as i64),
+                routedock_core::net::host_port(&routedock_core::wg::local_lan_ip(), s.port as i64),
                 self.glob["sub_serve_secret"].as_str().unwrap_or("")
             ),
             None => String::new(),
@@ -5626,7 +5626,7 @@ impl Controller {
         let Some(port) = want else { return };
         // (every address, so other devices reach it; the tests keep it on this PC)
         let ip = self.glob["sub_serve_host"].as_str().and_then(|h| h.parse().ok()).unwrap_or([0, 0, 0, 0].into());
-        match proxydock_core::subserve::Server::start(ip, port) {
+        match routedock_core::subserve::Server::start(ip, port) {
             Ok(s) => {
                 self.subserve = Some(s);
                 self.update_subserve();
@@ -5637,7 +5637,7 @@ impl Controller {
                 let msg = format!(
                     "{}: {}",
                     tr("The subscription could not open its port"),
-                    proxydock_core::probe::describe_error(&e)
+                    routedock_core::probe::describe_error(&e)
                 );
                 self.app_log(Level::Warn, &msg);
                 (self.hooks.notify)(&msg);
@@ -5654,11 +5654,11 @@ impl Controller {
             .filter(|p| matches!(self.manager.state(p["id"].as_str().unwrap_or("")), State::Running))
             .cloned()
             .collect();
-        let lan = proxydock_core::wg::local_lan_ip();
+        let lan = routedock_core::wg::local_lan_ip();
         let mut c = srv.content.lock().unwrap_or_else(|e| e.into_inner());
         c.secret = self.glob["sub_serve_secret"].as_str().unwrap_or("").to_string();
-        c.links = proxydock_core::subserve::links(&running, &lan);
-        c.clash = proxydock_core::subserve::clash(&running, &lan);
+        c.links = routedock_core::subserve::links(&running, &lan);
+        c.clash = routedock_core::subserve::clash(&running, &lan);
     }
 
     /// Once a minute: the usage saved (old buckets and removed cards dropped) and the monthly limits checked
@@ -5679,10 +5679,10 @@ impl Controller {
             .collect();
         self.usage.trim(unix, &|k| cards.contains(k) || exits.contains(k));
         let _ = self.usage.save(&self.config_path.with_file_name("usage.json"));
-        let month = proxydock_core::usage::local_day(unix)[..7].to_string();
+        let month = routedock_core::usage::local_day(unix)[..7].to_string();
         for p in self.proxies.clone() {
             let id = p["id"].as_str().unwrap_or("").to_string();
-            let (limit, stop) = proxydock_core::usage::limit_of(&p["inbound"]);
+            let (limit, stop) = routedock_core::usage::limit_of(&p["inbound"]);
             if limit <= 0.0 {
                 continue;
             }
@@ -5695,7 +5695,7 @@ impl Controller {
                 self.usage.notified.insert(id.clone(), month.clone());
                 let msg = tr("'{name}' reached its monthly limit ({size})")
                     .replace("{name}", p["name"].as_str().unwrap_or(""))
-                    .replace("{size}", &proxydock_core::log::fmt_size(limit));
+                    .replace("{size}", &routedock_core::log::fmt_size(limit));
                 self.card_log(&p, Level::Warn, &msg);
                 (self.hooks.notify)(&msg);
             }
@@ -5771,7 +5771,7 @@ impl Controller {
                 json!({"up": s.iter().map(|x| x[0]).collect::<Vec<_>>(), "down": s.iter().map(|x| x[1]).collect::<Vec<_>>()})
             }
         };
-        let day = proxydock_core::usage::local_day(unix);
+        let day = routedock_core::usage::local_day(unix);
         let mut msg = msg;
         msg["ev"] = json!("usage_series");
         msg["range"] = json!(range);
@@ -5788,7 +5788,7 @@ impl Controller {
         if !self.net_watching {
             self.net_watching = true;
             let tx = std::sync::Mutex::new(self.tx.clone());
-            proxydock_core::netwatch::watch(move || {
+            routedock_core::netwatch::watch(move || {
                 let tx = tx.lock().unwrap_or_else(|e| e.into_inner());
                 let _ = tx.send(Msg::Work(Box::new(|c: &mut Controller| c.network_changed())));
             });
@@ -5801,7 +5801,7 @@ impl Controller {
         self.next_net = Instant::now() + Duration::from_secs(20);
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let now = proxydock_core::netwatch::current();
+            let now = routedock_core::netwatch::current();
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.network_seen(now))));
         });
     }
@@ -5815,13 +5815,13 @@ impl Controller {
         }
     }
 
-    fn network_seen(&mut self, now: proxydock_core::netwatch::NetState) {
+    fn network_seen(&mut self, now: routedock_core::netwatch::NetState) {
         self.net_busy = false;
         if self.net_last.as_ref() == Some(&now) {
             return;
         }
         let first = self.net_last.is_none();
-        if !first && !proxydock_core::routines::load(&self.glob).is_empty() {
+        if !first && !routedock_core::routines::load(&self.glob).is_empty() {
             self.app_log(Level::Setting, &tr("Network: {net}").replace("{net}", &now.label()));
         }
         self.net_last = Some(now);
@@ -5832,11 +5832,11 @@ impl Controller {
 
     /// Routines that look at the time: looked at again when the minute changes (between network looks too)
     fn routines_clock(&mut self) {
-        let clock = proxydock_core::log::local_clock();
+        let clock = routedock_core::log::local_clock();
         if clock == self.routines_minute || self.net_last.is_none() {
             return;
         }
-        if proxydock_core::routines::uses_time(&proxydock_core::routines::load(&self.glob)) && self.run_routines(false)
+        if routedock_core::routines::uses_time(&routedock_core::routines::load(&self.glob)) && self.run_routines(false)
         {
             self.send_settings();
         }
@@ -5845,10 +5845,10 @@ impl Controller {
     /// The routines on the networks now (the last look) and the time: what started runs its "then", what
     /// stopped its "otherwise" (on the first look only what started). Whether anything started or stopped.
     fn run_routines(&mut self, first: bool) -> bool {
-        use proxydock_core::routines::{self, Action, Now};
+        use routedock_core::routines::{self, Action, Now};
         let Some(net) = self.net_last.clone() else { return false };
         let list = routines::load(&self.glob);
-        let clock = proxydock_core::log::local_clock();
+        let clock = routedock_core::log::local_clock();
         self.routines_minute = clock;
         let active = routines::evaluate(&list, &Now { net: &net, weekday: clock.0, minute: clock.1 });
         let changes = routines::changes(&list, &self.routines_active, &active, first);
@@ -5995,18 +5995,18 @@ impl Controller {
             self.update.next_check = None;
             let unix =
                 std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-            if proxydock_core::update::due(&self.glob, unix) {
+            if routedock_core::update::due(&self.glob, unix) {
                 self.check_update(false);
             }
         }
         // the direct line watchdog: what it did goes to the log, a changed state to the window
-        for (level, m) in proxydock_core::bypass::health::take_logs() {
+        for (level, m) in routedock_core::bypass::health::take_logs() {
             self.app_log(level, &m);
         }
-        for (name, ev) in proxydock_core::bypass::health::take_events() {
+        for (name, ev) in routedock_core::bypass::health::take_events() {
             self.on_vm_event(&name, ev);
         }
-        let rev = proxydock_core::bypass::health::revision();
+        let rev = routedock_core::bypass::health::revision();
         if rev != self.bypass_health_rev {
             self.bypass_health_rev = rev;
             self.send_settings();
@@ -6049,12 +6049,12 @@ impl Controller {
             (self.hooks.look)(look);
             self.tray_look = look;
         }
-        let head = if updating { tr("Updating ProxyDock…") } else { "ProxyDock".to_string() };
+        let head = if updating { tr("Updating RouteDock…") } else { "RouteDock".to_string() };
         let tip = tr("{APP_NAME}\n{running} proxies running\n↓ {fmt_rate}  ↑ {fmt_rate2}  · connections {value}")
             .replace("{APP_NAME}", &head)
             .replace("{running}", &running.to_string())
-            .replace("{fmt_rate2}", &format!("{}/s", proxydock_core::log::fmt_size(up)))
-            .replace("{fmt_rate}", &format!("{}/s", proxydock_core::log::fmt_size(down)))
+            .replace("{fmt_rate2}", &format!("{}/s", routedock_core::log::fmt_size(up)))
+            .replace("{fmt_rate}", &format!("{}/s", routedock_core::log::fmt_size(down)))
             .replace("{value}", &conns.to_string());
         let tip = if self.app_on {
             tip
@@ -6062,7 +6062,7 @@ impl Controller {
             format!(
                 "{tip}
 {}",
-                tr("ProxyDock is off")
+                tr("RouteDock is off")
             )
         };
         let tip = if failed > 0 {
@@ -6085,15 +6085,15 @@ impl Controller {
 impl Controller {
     /// The canvas links a logged connection of card `id` went along (answered to the asking window only):
     /// the exit from the engine's recent connections, or the card's only exit.
-    /// `proxydock-ctl <args>`: (done, what to print). Cards, switches and groups by name (any case) or id.
+    /// `routedock-ctl <args>`: (done, what to print). Cards, switches and groups by name (any case) or id.
     /// A whole Clash / sing-box config as blocks with their top-left corner at x, y: what was made (for a toast),
     /// or why not
     fn import_config(&mut self, text: &str, name: &str, x: f64, y: f64) -> Result<String, String> {
         let name = if name.is_empty() { tr("Imported") } else { name.to_string() };
         let im =
-            proxydock_core::fullimport::import(text, &name).map_err(|e| format!("{}: {e}", tr("Cannot import")))?;
+            routedock_core::fullimport::import(text, &name).map_err(|e| format!("{}: {e}", tr("Cannot import")))?;
         let snip = json!({"graph": {"inbounds": im.inbounds, "outbounds": im.outbounds, "routers": im.routers}});
-        proxydock_core::snippets::insert(&mut self.graph, &snip, x, y);
+        routedock_core::snippets::insert(&mut self.graph, &snip, x, y);
         let mut msg = tr("Imported '{name}': {s} servers, {g} groups, {r} rules")
             .replace("{name}", &name)
             .replace("{s}", &im.servers.to_string())
@@ -6159,7 +6159,7 @@ impl Controller {
                 }
             }
             [] | ["status"] => {
-                let mut out = vec![format!("ProxyDock: {}", if self.app_on { "on" } else { "off" })];
+                let mut out = vec![format!("RouteDock: {}", if self.app_on { "on" } else { "off" })];
                 if let Some(p) = self.glob["profile"].as_str().filter(|p| !p.is_empty()) {
                     out.push(format!("profile {p}"));
                 }
@@ -6264,7 +6264,7 @@ impl Controller {
             }
             [state @ ("on" | "off")] => {
                 self.home_power(*state == "on");
-                (true, tr(if *state == "on" { "ProxyDock on" } else { "ProxyDock off" }))
+                (true, tr(if *state == "on" { "RouteDock on" } else { "RouteDock off" }))
             }
             _ => (false, crate::ctl::USAGE.to_string()),
         }
@@ -6274,7 +6274,7 @@ impl Controller {
     /// (port, program, client), as text, and that way's links lit on the canvas. Worked out in the background: names
     /// are looked up and GeoIP / Geosite data is read (downloaded when it is not here), as the card would.
     fn rule_test(&mut self, client: u64, v: &Value) {
-        use proxydock_core::{rulefacts, ruletest};
+        use routedock_core::{rulefacts, ruletest};
         let key = v["card"].as_str().unwrap_or("").to_string();
         let ask = v["ask"].clone();
         let answer = move |lines: Vec<String>, links: Vec<usize>| json!({"ev": "rule_test", "ask": ask, "text": lines.join("\n"), "links": links});
@@ -6294,7 +6294,7 @@ impl Controller {
         std::thread::spawn(move || {
             let Some(p) = rulefacts::asked_as(&graph, &key) else { return };
             let cfg = Value::Object(config::resolve(&p, &glob));
-            let run_dir = proxydock_core::singbox::guard::run_dir();
+            let run_dir = routedock_core::singbox::guard::run_dir();
             let mut facts = rulefacts::Real { proxy: &p, glob: &glob, ruleset_dir, run_dir };
             // (a router alone has no card's settings)
             let cfg = matches!(graph::find(&graph, &key), Some(("inbound", _))).then_some(&cfg);
@@ -6310,7 +6310,7 @@ impl Controller {
     /// Whether block `a` leads to block `b`, as the canvas is linked now
     fn link_check(&mut self, client: u64, v: &Value) {
         let s = |k: &str| v[k].as_str().unwrap_or("");
-        let Some(a) = proxydock_core::linkcheck::check(&self.view, &self.graph, s("a"), s("b")) else { return };
+        let Some(a) = routedock_core::linkcheck::check(&self.view, &self.graph, s("a"), s("b")) else { return };
         self.send_to(client, &a.to_json());
     }
 
@@ -6372,8 +6372,8 @@ impl Controller {
 
 /// the settings page's sing-box line: the program the cards use and its version
 fn engine_text(glob: &Map<String, Value>) -> String {
-    match proxydock_core::singbox::find_binary(glob) {
-        Some(exe) => match proxydock_core::singbox::version::of(&exe) {
+    match routedock_core::singbox::find_binary(glob) {
+        Some(exe) => match routedock_core::singbox::version::of(&exe) {
             Some(v) => format!("sing-box {v} · {}", exe.display()),
             None => exe.display().to_string(),
         },
@@ -6393,8 +6393,8 @@ fn push_point<T: Default + Clone>(h: &mut VecDeque<T>, v: T) {
 }
 
 /// What "Check exit IP and DNS" found, as the dialog shows it
-pub fn exit_info_text(info: &proxydock_core::probe::ExitInfo) -> String {
-    let line = |s: &proxydock_core::probe::Seen| {
+pub fn exit_info_text(info: &routedock_core::probe::ExitInfo) -> String {
+    let line = |s: &routedock_core::probe::Seen| {
         let mut l = s.ip.clone();
         let more: Vec<&str> = [s.country.as_str(), s.asn.as_str()].into_iter().filter(|x| !x.is_empty()).collect();
         if !more.is_empty() {
@@ -6434,7 +6434,7 @@ fn mbps_text(m: f64) -> String {
 }
 
 /// a block's badge after a speed test: "↓ 85 ↑ 20 Mbps" (just the download when the upload failed)
-fn speed_badge(s: &proxydock_core::speedtest::Speed) -> String {
+fn speed_badge(s: &routedock_core::speedtest::Speed) -> String {
     match &s.up {
         Ok(u) => format!("↓ {} ↑ {}", mbps_text(s.down.mbps).trim_end_matches(" Mbps"), mbps_text(u.mbps)),
         Err(_) => format!("↓ {}", mbps_text(s.down.mbps)),
@@ -6447,7 +6447,7 @@ fn ms_text(v: f64) -> String {
 }
 
 /// pings in a line: "median 41 ms · lowest 39 · jitter 3 ms · lost 0/10"
-pub fn ping_line(st: &proxydock_core::speedtest::LatencyStats) -> String {
+pub fn ping_line(st: &routedock_core::speedtest::LatencyStats) -> String {
     let (Some(med), Some(min), Some(jit)) = (st.median(), st.min(), st.jitter()) else {
         return tr("no answer ({lost} lost)").replace("{lost}", &st.lost.to_string());
     };
@@ -6461,9 +6461,9 @@ pub fn ping_line(st: &proxydock_core::speedtest::LatencyStats) -> String {
 
 /// the speed test's result, a line each (the log, "Copy result"): the server, idle pings and latency, the
 /// download and the upload with their pings under load
-pub fn speed_text(s: &proxydock_core::speedtest::Speed) -> String {
-    use proxydock_core::log::fmt_size;
-    let transfer = |t: &proxydock_core::speedtest::Transfer| {
+pub fn speed_text(s: &routedock_core::speedtest::Speed) -> String {
+    use routedock_core::log::fmt_size;
+    let transfer = |t: &routedock_core::speedtest::Transfer| {
         let mut l = format!(
             "{} · {}",
             mbps_text(t.mbps),
@@ -6533,7 +6533,7 @@ fn check_static(req: &Value) -> Result<(), String> {
 
 /// the first direct line VM this card leaves through that the user switched off (or never set up)
 fn vm_switched_off(p: &Value) -> Option<String> {
-    use proxydock_core::bypass;
+    use routedock_core::bypass;
     let names = bypass::instances_in(p);
     if names.is_empty() {
         return None;

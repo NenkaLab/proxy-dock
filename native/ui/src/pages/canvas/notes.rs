@@ -12,7 +12,7 @@ use gpui::{
     ParentElement, PathBuilder, Role, SharedString, Styled, Subscription, Window, canvas, div, point, prelude::*, px,
     size,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::json;
 
 use super::{CanvasPage, FAR, groups, map_color};

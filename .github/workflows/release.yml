@@ -104,7 +104,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: proxydock-${{ matrix.name }}
+          name: routedock-${{ matrix.name }}
           path: dist/release-rust/*
           retention-days: 1
           if-no-files-found: error
@@ -167,7 +167,7 @@ jobs:
           # a system whose build failed (Linux and macOS may) is said out loud, not left out quietly
           missing=""
           for sys in windows linux macos; do
-            found=(release/ProxyDock-*-"$sys"-*)
+            found=(release/RouteDock-*-"$sys"-*)
             if [ ${#found[@]} -eq 0 ]; then
               echo "::warning::no $sys build in this release (its build job failed)"
               missing="$missing $sys"
@@ -186,7 +186,7 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
             gh release create "$GITHUB_REF_NAME" "${files[@]}" \
-              --title "ProxyDock $version" --generate-notes $prerelease
+              --title "RouteDock $version" --generate-notes $prerelease
           fi
           if [ -n "$missing" ] && ! gh release view "$GITHUB_REF_NAME" --json body --jq .body | grep -q "Not in this release"; then
             # (on the release page too, so whoever downloads sees why their system has no file)

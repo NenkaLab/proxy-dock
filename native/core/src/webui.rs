@@ -3,7 +3,7 @@
 //! devices (`http(s)://<address>:<port>/<secret>/`); with sign-in on, the address alone is not enough.
 //!
 //! The page reads `<secret>/state` (JSON the app refreshes every second) and posts `<secret>/do` with
-//! `{"args": [...]}`, the words `proxydock-ctl` takes; only the commands in `ALLOWED` are passed on.
+//! `{"args": [...]}`, the words `routedock-ctl` takes; only the commands in `ALLOWED` are passed on.
 //!
 //! The server runs on its own small tokio runtime: over TCP HTTP/1.1 and HTTP/2 (ALPN), plain or TLS (1.3 first,
 //! 1.2 for older clients) on the same port; with a certificate browsers trust, HTTP/3 over QUIC on that port too,
@@ -39,7 +39,7 @@ pub const ALLOWED: [&str; 15] = [
 /// …and this one, which edits a card
 const CARD: &str = "card";
 
-/// what the page asked for: `proxydock-ctl` words
+/// what the page asked for: `routedock-ctl` words
 pub type Act = Box<dyn Fn(Vec<String>) + Send + Sync>;
 
 /// the largest request body taken
@@ -195,7 +195,7 @@ fn password_ok(stored: &str, password: &str) -> bool {
 pub fn make_key() -> (String, String) {
     use base64::Engine;
     let key = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(crate::util::random_bytes(32));
-    let text = format!("ProxyDock dashboard key\n{key}\n");
+    let text = format!("RouteDock dashboard key\n{key}\n");
     let h = key_hash(&text);
     (text, h)
 }
@@ -592,7 +592,7 @@ fn route(ctx: &Ctx, r: &Req, tls_on: bool) -> Resp {
     let get = r.method == "GET" || r.method == "HEAD";
     let post = r.method == "POST";
     // a page elsewhere cannot send this header without asking first (CORS): no forged posts
-    let ours = r.header("x-proxydock") == Some("1");
+    let ours = r.header("x-routedock") == Some("1");
     let token = r
         .header("authorization")
         .and_then(|a| a.strip_prefix("Bearer "))
@@ -623,7 +623,7 @@ fn route(ctx: &Ctx, r: &Req, tls_on: bool) -> Resp {
             if !signed_in(&mut sh) {
                 return ask(&sh);
             }
-            if let Some(l) = r.header("x-proxydock-lang") {
+            if let Some(l) = r.header("x-routedock-lang") {
                 sh.page_lang(l);
             }
             let s = if sh.state.is_empty() { "{}".to_string() } else { sh.state.clone() };
@@ -746,12 +746,12 @@ pub fn texts() -> Value {
 /// the dashboard's texts, by key, with `tr` for one language
 fn texts_in(tr: &dyn Fn(&str) -> String) -> Value {
     json!({
-        "title": "ProxyDock",
-        "on": tr("ProxyDock on"), "off": tr("ProxyDock off"),
+        "title": "RouteDock",
+        "on": tr("RouteDock on"), "off": tr("RouteDock off"),
         "cards": tr("Proxies"), "switches": tr("Switches"), "groups": tr("Groups"), "profiles": tr("Profiles"),
         "start": tr("Start"), "stop": tr("Stop"), "restart": tr("Restart"),
         "running": tr("Running"), "stopped": tr("Stopped"), "starting": tr("Starting"), "failed": tr("Failed"),
-        "offline": tr("ProxyDock does not answer"),
+        "offline": tr("RouteDock does not answer"),
         "home": tr("Home"), "actions": tr("Actions"), "log": tr("Log"), "settings": tr("Settings"),
         "test": tr("Connection test"), "speed": tr("Speed test"), "exit_ip": tr("Exit IP"),
         "close_conns": tr("Close all connections"), "start_all": tr("Start all"), "stop_all": tr("Stop all"),
@@ -759,10 +759,10 @@ fn texts_in(tr: &dyn Fn(&str) -> String) -> Value {
         "exits": tr("Exits"),
         "watch_exits": tr("Watch exits"), "sub_serve": tr("Subscription for other devices"),
         "save_profile": tr("Save as profile"), "profile_name": tr("Profile name"),
-        "edit": tr("Edit"), "name": tr("Name"), "port": tr("Port"), "autostart": tr("Start with ProxyDock"),
+        "edit": tr("Edit"), "name": tr("Name"), "port": tr("Port"), "autostart": tr("Start with RouteDock"),
         "save": tr("Save"), "cancel": tr("Cancel"), "conns": tr("Connections"),
         "login": tr("Sign in"), "password": tr("Password"), "key_file": tr("Key file"),
-        "or_key": tr("Or choose the key file ProxyDock made"),
+        "or_key": tr("Or choose the key file RouteDock made"),
         "remember": tr("Remember this device"),
         "cookie_note": tr("Keeps one cookie on this device to stay signed in; nothing else is stored or tracked. Without it, signing in lasts until this tab is closed."),
         "sign_out": tr("Sign out"), "wrong": tr("Wrong password or key"),
@@ -777,7 +777,7 @@ fn texts_in(tr: &dyn Fn(&str) -> String) -> Value {
 
 const PAGE: &str = r##"<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>ProxyDock</title>
+<meta name="robots" content="noindex"><title>RouteDock</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 163 163'%3E%3Cpath fill='%230078D4' d='M0 0h163v163H0z'/%3E%3Cg fill='%23D9D9D9'%3E%3Crect width='116' height='20' x='24' y='106' rx='6'/%3E%3Crect width='20' height='35' x='104' y='65' rx='6'/%3E%3Crect width='20' height='51' x='72' y='49' rx='6'/%3E%3Crect width='20' height='63' x='40' y='37' rx='6'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root{--bg:#f8f9ff;--card:#ffffff;--fg:#191c20;--dim:#43474e;--line:#c3c7cf;--pri:#0061a4;--on-pri:#fff;--ok:#1b7f3b;--bad:#ba1a1a;--sec:#d1e4ff}
@@ -818,7 +818,7 @@ dialog{border:0;border-radius:28px;background:var(--card);color:var(--fg);paddin
 .acts{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;flex-wrap:wrap}
 label.chk{display:flex;gap:8px;align-items:center}.note{font-size:12px;color:var(--dim)}
 </style></head><body><main>
-<h1><span class="grow" id="title">ProxyDock</span><span id="power"></span></h1>
+<h1><span class="grow" id="title">RouteDock</span><span id="power"></span></h1>
 <div id="err"></div><div id="offnote" class="warn" hidden></div><div id="body"></div><div id="toast" role="status" aria-live="polite" hidden></div>
 </main><nav id="nav" hidden></nav>
 <dialog id="dlg"></dialog>
@@ -834,7 +834,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const icon=n=>`<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="${I[n]||""}"/></svg>`;
 let tab=sessionStorage.getItem("pd_tab")||"home",S=null,busy=false,last="",need=null;
-const hdr=()=>{const h={"X-ProxyDock":"1","X-ProxyDock-Lang":LANG,"Content-Type":"application/json; charset=utf-8"};const t=sessionStorage.getItem("pd_token");if(t)h.Authorization="Bearer "+t;return h};
+const hdr=()=>{const h={"X-RouteDock":"1","X-RouteDock-Lang":LANG,"Content-Type":"application/json; charset=utf-8"};const t=sessionStorage.getItem("pd_token");if(t)h.Authorization="Bearer "+t;return h};
 async function post(p,body){return fetch(p,{method:"POST",headers:hdr(),body:JSON.stringify(body),credentials:"same-origin"})}
 async function act(args){busy=true;try{const r=await post("do",{args});if(r.status==401){busy=false;return load()}}catch(e){}busy=false;setTimeout(load,400)}
 function section(title,rows){return rows.length?`<h2>${esc(title)}</h2><div class="list">${rows.join("")}</div>`:""}
@@ -880,7 +880,7 @@ function settings(s){const g=s.settings||{};
 function navBar(){const tabs=[["home",T.home],["actions",T.actions],["log",T.log],["settings",T.settings]];
   $("#nav").innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${k==tab?'aria-current="page"':""}>${icon(k=="actions"?"bolt":k)}<span>${esc(l)}</span></button>`).join("");$("#nav").hidden=false}
 function render(s){S=s;
-  $("#power").innerHTML=sw(s.app_on,"ProxyDock",[s.app_on?"off":"on"]);$("#title").textContent=s.app_on?T.on:T.off;
+  $("#power").innerHTML=sw(s.app_on,"RouteDock",[s.app_on?"off":"on"]);$("#title").textContent=s.app_on?T.on:T.off;
   // (off: the cards run on but refuse every connection)
   $("#offnote").textContent=T.off_note;$("#offnote").hidden=!!s.app_on;navBar();
   $("#body").innerHTML=(tab=="actions"?actions:tab=="log"?logs:tab=="settings"?settings:home)(s)}
@@ -959,7 +959,7 @@ mod tests {
         http(
             port,
             &format!(
-                "POST {p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-ProxyDock: 1\r\nContent-Length: {}\r\n{extra}\r\n{body}",
+                "POST {p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-RouteDock: 1\r\nContent-Length: {}\r\n{extra}\r\n{body}",
                 body.len()
             ),
         )

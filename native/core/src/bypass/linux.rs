@@ -1,5 +1,5 @@
 //! The elevated side of the Direct line on Linux: no VM. Each instance is a network namespace
-//! (`proxydock-<slug>`) with its own copy of a physical network card - macvlan (bridge) for a wired card, ipvlan
+//! (`routedock-<slug>`) with its own copy of a physical network card - macvlan (bridge) for a wired card, ipvlan
 //! (L2) for Wi-Fi, which takes one MAC address only - so the host's routes, VPN and firewall rules (they live in the
 //! host's namespace) never see its traffic. Inside it run a DHCP client (or a fixed address) and the bundled sing-box
 //! as a SOCKS5 server on 127.0.0.1 with a random account; the helper relays a 127.0.0.1 port of the host to it (a
@@ -26,12 +26,12 @@ const SOCKS_PORT: u16 = 1080;
 /// the namespace of an instance
 pub fn ns_name(name: &str) -> String {
     if name.is_empty() {
-        "proxydock-shared".into()
+        "routedock-shared".into()
     } else {
         // (hex: any letters make a valid name; long names are cut, the hash keeps them apart)
         let hex = crate::util::hex(name.as_bytes());
         let short: String = hex.chars().take(24).collect();
-        format!("proxydock-{short}-{:08x}", fnv(name))
+        format!("routedock-{short}-{:08x}", fnv(name))
     }
 }
 
@@ -394,9 +394,9 @@ mod tests {
 
     #[test]
     fn names_fit_linux_limits() {
-        assert_eq!(ns_name(""), "proxydock-shared");
+        assert_eq!(ns_name(""), "routedock-shared");
         let long = ns_name("게임 서버 아주 긴 이름입니다");
-        assert!(long.starts_with("proxydock-") && long.len() < 64);
+        assert!(long.starts_with("routedock-") && long.len() < 64);
         assert_ne!(ns_name("a"), ns_name("b"));
         assert!(link_name("anything").len() <= 15);
         assert!(!valid_adapter("../etc"));

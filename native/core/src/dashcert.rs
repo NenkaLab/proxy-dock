@@ -151,7 +151,7 @@ pub struct Pem {
 
 fn read_pair(cert: &Path, key: &Path) -> Result<Pem, String> {
     let r = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
-    // (the key: sealed by the app lock when it is ProxyDock's own)
+    // (the key: sealed by the app lock when it is RouteDock's own)
     let k = crate::tls::read_key(key).map_err(|e| format!("{}: {e}", key.display()))?;
     Ok(Pem { cert: r(cert)?, key: k })
 }
@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn load_makes_and_keeps_a_self_signed_pair() {
-        let dir = std::env::temp_dir().join(format!("proxydock-dashcert-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("routedock-dashcert-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let g = |v: Value| v.as_object().unwrap().clone();
         assert_eq!(load(&g(json!({"web_ui_tls": "off"})), &dir).unwrap(), None);

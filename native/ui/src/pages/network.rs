@@ -1,7 +1,7 @@
 //! Network test: the connection test and the speed test, a tab each.
 
 use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px};
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 
 use super::{conn::ConnPage, page_title, speed::SpeedPage};
 use crate::ui::{Tabs, motion};

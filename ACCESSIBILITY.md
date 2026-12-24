@@ -1,6 +1,6 @@
 # Accessibility
 
-ProxyDock should be usable by everyone who needs it, including people who use a keyboard only, a screen reader,
+RouteDock should be usable by everyone who needs it, including people who use a keyboard only, a screen reader,
 a magnifier, large text or high contrast. It is maintained by one person, so this is a commitment to keep improving,
 not a claim that every barrier is gone. This page says what works today, what is known not to, and how to tell us
 about a barrier.
@@ -28,9 +28,9 @@ Linux.
 - Alt+1 to 8 open the pages; Ctrl+F searches, Ctrl+S saves or applies.
 - On the canvas, the arrow keys move the selected blocks; with Ctrl they go to the previous / next block along the links or
   to the block above / below. Enter edits, Shift+F10 opens the menu, F2 renames, Ctrl+D duplicates, Delete removes, Ctrl+Z / Ctrl+Y undo and redo.
-- Global hotkeys (set in Settings) turn ProxyDock on or off, flip an IF switch or move a group to its next member
+- Global hotkeys (set in Settings) turn RouteDock on or off, flip an IF switch or move a group to its next member
   without opening the window.
-- `proxydock-ctl` controls cards from the command line, and the web dashboard from a phone or another browser.
+- `routedock-ctl` controls cards from the command line, and the web dashboard from a phone or another browser.
 
 **Screen readers**
 
@@ -62,7 +62,7 @@ Linux.
 ## Reporting a barrier
 
 Open an issue with the
-[Accessibility barrier](https://github.com/NenkaLab/proxy-dock/issues/new?template=accessibility.yml) form. Say what
+[Accessibility barrier](https://github.com/NenkaLab/route-dock/issues/new?template=accessibility.yml) form. Say what
 you were trying to do, what got in the way, and the assistive technology you use; you do not need to know the cause.
 Barriers are labelled `accessibility` and are treated like bugs.
 

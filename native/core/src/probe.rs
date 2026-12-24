@@ -534,11 +534,11 @@ pub fn http_via_socks(
     socks_request(&mut s, &host, dest_port).map_err(fail)?;
     let head = if upload > 0 {
         format!(
-            "POST {target} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: ProxyDock\r\nContent-Type: application/octet-stream\r\nContent-Length: {upload}\r\nConnection: close\r\n\r\n"
+            "POST {target} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: RouteDock\r\nContent-Type: application/octet-stream\r\nContent-Length: {upload}\r\nConnection: close\r\n\r\n"
         )
     } else {
         format!(
-            "GET {target} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: ProxyDock\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
+            "GET {target} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: RouteDock\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
         )
     };
     let mut stream: Box<dyn Duplex> = if https {

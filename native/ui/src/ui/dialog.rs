@@ -295,7 +295,7 @@ pub fn question(
     let dialog = Dialog::new(id, yes.clone())
         .shown(shown)
         .child(div().max_w(px(420.)).child(text.into()))
-        .action(proxydock_core::i18n::tr("Cancel"), press(false))
+        .action(routedock_core::i18n::tr("Cancel"), press(false))
         .action(yes, press(true))
         .on_dismiss(press(false));
     div()

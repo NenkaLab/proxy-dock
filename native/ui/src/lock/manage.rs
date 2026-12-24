@@ -1,7 +1,7 @@
 //! What managing the lock needs, without a window: the ways as the settings list them, the policy's choices, the
 //! recovery phrase to check back, how long a pause is.
 
-use proxydock_core::{i18n::tr, lock, log::local_minute};
+use routedock_core::{i18n::tr, lock, log::local_minute};
 use serde_json::{Value, json};
 
 use super::state::{kind_icon, kind_title};
@@ -160,7 +160,7 @@ impl Manage {
             items: items.into_iter().map(|i| i.1).collect(),
         };
         let idle = if self.core["idle_known"] == json!(false) {
-            "After this long without using ProxyDock's window"
+            "After this long without using RouteDock's window"
         } else {
             "After this long without keyboard or mouse input"
         };
@@ -250,7 +250,7 @@ pub fn add_kinds(hello: bool, fido: bool) -> Vec<&'static str> {
     if fido {
         out.extend(["fido2", "passkey"]);
     }
-    out.extend(proxydock_core::seckey::yubikey::available().then_some("yubikey"));
+    out.extend(routedock_core::seckey::yubikey::available().then_some("yubikey"));
     out.extend(["network", "tang"]);
     out
 }
@@ -332,7 +332,7 @@ pub fn pause_text(min: i64) -> String {
         return tr("Choose one or more lengths of time: they add up");
     }
     tr("{time} in all · until {end}")
-        .replace("{time}", &proxydock_core::util::duration_text(min as u64 * 60))
+        .replace("{time}", &routedock_core::util::duration_text(min as u64 * 60))
         .replace("{end}", &local_minute(lock::now() + min * 60))
 }
 

@@ -1,13 +1,13 @@
 //! A Hysteria2 server card open to other PCs, run by the official Hysteria2 core (Python: `singbox/hysteria.py`).
 //!
 //! sing-box's Hysteria2 server does not report wrong passwords, so IP bans would not work there. The official core
-//! asks an HTTP auth server for every connection with the client address (`auth: type: http`), so ProxyDock
+//! asks an HTTP auth server for every connection with the client address (`auth: type: http`), so RouteDock
 //! answers those requests itself with the usual rules: repeated failures ban the IP (guard, shared with every
 //! other card) and at most MAX_QUIC_PER_IP connections per IP.
 //!
 //! Data path: client -QUIC-> hysteria server -SOCKS5 (127.0.0.1, random credentials)-> this card's own sing-box
 //! -> the card's outbound chain. sing-box applies the allow list, private network blocking and chains (UDP
-//! included), and its Clash API gives the statistics, so only authentication lives in hysteria + ProxyDock.
+//! included), and its Clash API gives the statistics, so only authentication lives in hysteria + RouteDock.
 
 use super::guard;
 use super::process::{Engine, EngineEnv, Hooks, START_TIMEOUT, StartError, Stats, start_error};
@@ -388,7 +388,7 @@ impl HyEngine {
         Ok(hy)
     }
 
-    /// ProxyDock's switch: the inner sing-box refuses what the Hysteria2 core hands it
+    /// RouteDock's switch: the inner sing-box refuses what the Hysteria2 core hands it
     pub fn set_app_on(&self, on: bool) -> Result<(), String> {
         self.inner.set_app_on(on)
     }

@@ -94,7 +94,7 @@ struct Raw {
     gateway: String,
 }
 
-/// adapters that are never "a network this PC is on": TUN (ProxyDock's own, VPNs), container and VM bridges
+/// adapters that are never "a network this PC is on": TUN (RouteDock's own, VPNs), container and VM bridges
 #[cfg_attr(windows, allow(dead_code))]
 fn virtual_name(alias: &str) -> bool {
     const SKIP: [&str; 16] = [

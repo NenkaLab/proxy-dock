@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, px};
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::{SettingsPage, Tell, actions::one_path};
@@ -49,7 +49,7 @@ impl SettingsPage {
         let make = Button::new("make-key", tr("Make key file")).style(ButtonStyle::Tonal).icon("key").on_click(
             cx.listener(|_, _, _, cx| {
                 let start = std::env::home_dir().unwrap_or_default();
-                let path = cx.prompt_for_new_path(&start, Some("proxydock-dashboard.key"));
+                let path = cx.prompt_for_new_path(&start, Some("routedock-dashboard.key"));
                 cx.spawn(async move |this, cx| {
                     let Some(path) = path.await.ok().and_then(Result::ok).flatten() else { return };
                     let _ = this.update(cx, |this, _| {

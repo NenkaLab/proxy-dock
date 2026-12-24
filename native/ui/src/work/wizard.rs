@@ -1,7 +1,7 @@
 //! A proxy made step by step: where it is used, where it goes, its name and port; then the core makes and runs it and
-//! says whether a site answered. Pure: `pages::wizard` draws it, the core's `proxydock_core::wizard` does the making.
+//! says whether a site answered. Pure: `pages::wizard` draws it, the core's `routedock_core::wizard` does the making.
 
-use proxydock_core::{i18n::tr, wizard};
+use routedock_core::{i18n::tr, wizard};
 use serde_json::{Value, json};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

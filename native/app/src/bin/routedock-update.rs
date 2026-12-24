@@ -1,15 +1,15 @@
-//! proxydock-update.exe: the in-place update of a Windows install, without stopping the running cards.
+//! routedock-update.exe: the in-place update of a Windows install, without stopping the running cards.
 //!
-//!   proxydock-update --swap --staging <dir> --app <dir> --record <file> --version <x.y.z>
+//!   routedock-update --swap --staging <dir> --app <dir> --record <file> --version <x.y.z>
 //!                    [--window] [--lang <code>] [--running <n>]
 //!       put the changed files of the unpacked release in place (the app runs it from the release, before it quits;
 //!       elevated for an install in Program Files) and write what it did into the record. --window: shown in a
 //!       window, where it can be cancelled; it stays until --restart-app shows its own (the app goes on as soon as
 //!       the record is there)
-//!   proxydock-update --rollback --app <dir> --record <file>
+//!   routedock-update --rollback --app <dir> --record <file>
 //!       put back what the record says was swapped
-//!   proxydock-update --restart-app --protocol <n> --app <dir> --config <file> --record <file> --pid <pid>
-//!                    [--package <file>] [--admin] [--lang <code>] [--running <n>] -- <ProxyDock's arguments>
+//!   routedock-update --restart-app --protocol <n> --app <dir> --config <file> --record <file> --pid <pid>
+//!                    [--package <file>] [--admin] [--lang <code>] [--running <n>] -- <RouteDock's arguments>
 //!       (the new version's updater, from the program folder) take the cards' engines over from the quitting app,
 //!       wait until it has ended, start the new version with them and check that it comes up; if it does not, put
 //!       the old files back and start the old version with the engines instead. The report goes into
@@ -17,9 +17,9 @@
 //!       window can be made).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use proxydock::update_window::{self, Button, Shown, Updates};
-use proxydock_core::i18n::tr;
-use proxydock_core::{handoff, selfupdate};
+use routedock::update_window::{self, Button, Shown, Updates};
+use routedock_core::i18n::tr;
+use routedock_core::{handoff, selfupdate};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -30,11 +30,11 @@ const FILES: f32 = 0.7;
 /// The app's language: as it says, else from its settings (an older app does not say it).
 fn language(args: &[String]) {
     if let Some(code) = arg(args, "--lang") {
-        proxydock_core::i18n::apply(&json!({"language": code}));
+        routedock_core::i18n::apply(&json!({"language": code}));
     } else if let Some(config) = arg(args, "--config")
-        && let Ok(l) = proxydock_core::config::load_from(Path::new(&config))
+        && let Ok(l) = routedock_core::config::load_from(Path::new(&config))
     {
-        proxydock_core::i18n::apply(&serde_json::Value::Object(l.global));
+        routedock_core::i18n::apply(&serde_json::Value::Object(l.global));
     }
 }
 
@@ -57,7 +57,7 @@ fn swap(args: &[String], staging: PathBuf, app: PathBuf, record: PathBuf, versio
     language(args);
     let info = running_text(args);
     let (s, a, r, v) = (staging.clone(), app.clone(), record.clone(), version.clone());
-    let done = update_window::run(&tr("ProxyDock update"), 0.0, move |ui| {
+    let done = update_window::run(&tr("RouteDock update"), 0.0, move |ui| {
         ui.step(0.0, tr("Checking the files…"));
         ui.info(info);
         ui.button(Button::Cancel);
@@ -95,7 +95,7 @@ fn swap(args: &[String], staging: PathBuf, app: PathBuf, record: PathBuf, versio
 fn restart_with_window(args: Vec<String>, app_args: Vec<String>) -> i32 {
     language(&args);
     let (a, b) = (args.clone(), app_args.clone());
-    let done = update_window::run(&tr("ProxyDock update"), FILES, move |ui| {
+    let done = update_window::run(&tr("RouteDock update"), FILES, move |ui| {
         ui.info(running_text(&a));
         let code = restart_app(&a, b, &ui);
         // (the last step stays a moment: done, or put back)
@@ -118,7 +118,7 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 
 fn main() {
     let all: Vec<String> = std::env::args().skip(1).collect();
-    // (ProxyDock's own arguments come after "--")
+    // (RouteDock's own arguments come after "--")
     let split = all.iter().position(|a| a == "--").unwrap_or(all.len());
     let (args, app_args) = (&all[..split], all.get(split + 1..).unwrap_or(&[]).to_vec());
     let path = |name: &str| arg(args, name).map(PathBuf::from);
@@ -138,7 +138,7 @@ fn main() {
     } else if args.iter().any(|a| a == "--restart-app") {
         restart_with_window(args.to_vec(), app_args)
     } else {
-        eprintln!("proxydock-update: run by ProxyDock to update it in place");
+        eprintln!("routedock-update: run by RouteDock to update it in place");
         2
     };
     std::process::exit(code);
@@ -184,9 +184,9 @@ fn came_up(config: &Path, child: &mut std::process::Child, timeout: Duration) ->
     false
 }
 
-/// ProxyDock started with the engines (the package) as the user's own program
+/// RouteDock started with the engines (the package) as the user's own program
 fn start_app(app: &Path, app_args: &[String], package: Option<&Path>) -> std::io::Result<std::process::Child> {
-    let exe = app.join(if cfg!(windows) { "ProxyDock.exe" } else { "proxydock" });
+    let exe = app.join(if cfg!(windows) { "RouteDock.exe" } else { "routedock" });
     let mut cmd = std::process::Command::new(exe);
     cmd.args(app_args).arg("--restart");
     if let Some(p) = package {
@@ -259,7 +259,7 @@ fn restart_app(args: &[String], app_args: Vec<String>, ui: &Updates) -> i32 {
         Err(_) => false,
     };
     if ok {
-        ui.step(1.0, tr("Updated ProxyDock to {version}").replace("{version}", &rec.version));
+        ui.step(1.0, tr("Updated RouteDock to {version}").replace("{version}", &rec.version));
         report(json!({"ok": true, "version": rec.version, "files": rec.files.len()}));
         let _ = std::fs::remove_dir_all(selfupdate::staging_dir(&config));
         let _ = std::fs::remove_file(&record);
@@ -272,7 +272,7 @@ fn restart_app(args: &[String], app_args: Vec<String>, ui: &Updates) -> i32 {
         {
             let me = std::env::current_exe().unwrap_or_default();
             let a = ["--rollback", "--app", &app.display().to_string(), "--record", &record.display().to_string()];
-            proxydock_core::singbox::helper::runas_wait(&me, &a.map(String::from)).is_ok_and(|c| c == 0)
+            routedock_core::singbox::helper::runas_wait(&me, &a.map(String::from)).is_ok_and(|c| c == 0)
         }
         #[cfg(not(windows))]
         false

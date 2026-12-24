@@ -4,7 +4,7 @@
 //! "oklch(L C H)" (`colors::store_color`).
 
 use crate::gamut::Monitor;
-use proxydock_core::colors::{self, Gamut, Lab};
+use routedock_core::colors::{self, Gamut, Lab};
 
 /// the colour spaces the picker offers
 pub const SPACES: [&str; 3] = ["RGB", "HSL", "OKLCH"];

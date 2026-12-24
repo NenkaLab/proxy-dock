@@ -1,7 +1,7 @@
 //! The update's window with made-up steps, to look at: `cargo run --example update_window -- [ko|de|…] [--fail]`.
 //! It is shown as an update does it: by two processes, one after the other.
-use proxydock::update_window::{Button, run};
-use proxydock_core::i18n::{self, tr};
+use routedock::update_window::{Button, run};
+use routedock_core::i18n::{self, tr};
 use std::time::Duration;
 
 fn main() {
@@ -11,10 +11,10 @@ fn main() {
     let lang = args.iter().find(|a| !a.starts_with("--")).map_or("en", |a| a);
     i18n::apply(&serde_json::json!({"language": lang}));
     let wait = |s: u64| std::thread::sleep(Duration::from_secs(s));
-    let title = tr("ProxyDock update");
+    let title = tr("RouteDock update");
     let kept = tr("{n} running proxies keep running").replace("{n}", "4");
     if !second {
-        let files = ["ProxyDock.exe", "bin/windows-amd64/libcronet.dll", "bin/…/sing-box.exe", "licenses/README.txt"];
+        let files = ["RouteDock.exe", "bin/windows-amd64/libcronet.dll", "bin/…/sing-box.exe", "licenses/README.txt"];
         let next = args.clone();
         let done = run(&title, 0.0, move |ui| {
             ui.step(0.0, tr("Checking the files…"));
@@ -54,7 +54,7 @@ fn main() {
             wait(2);
             ui.step(1.0, tr("The previous version was put back"));
         } else {
-            ui.step(1.0, tr("Updated ProxyDock to {version}").replace("{version}", "4.0.0"));
+            ui.step(1.0, tr("Updated RouteDock to {version}").replace("{version}", "4.0.0"));
         }
         ui.button(Button::Close);
         wait(3);

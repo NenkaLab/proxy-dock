@@ -1,10 +1,10 @@
 //! Administrator helper for TUN cards (Python: `singbox/helper.py`, same protocol).
 //!
-//! A TUN device needs administrator rights, but ProxyDock itself should not run elevated. When a TUN card starts
-//! and ProxyDock is not elevated, it starts `<ProxyDock> --tun-helper <port> <token> <config> <dir>` through UAC
+//! A TUN device needs administrator rights, but RouteDock itself should not run elevated. When a TUN card starts
+//! and RouteDock is not elevated, it starts `<RouteDock> --tun-helper <port> <token> <config> <dir>` through UAC
 //! ("runas"). The helper connects back to 127.0.0.1:<port>, proves itself with <token>, runs the card's sing-box
 //! (only the bundled binary, never a path from the unelevated settings or a downloaded one) and streams its output
-//! back. "STOP" or a closed connection (ProxyDock quit or crashed) stops sing-box, and the helper exits with it;
+//! back. "STOP" or a closed connection (RouteDock quit or crashed) stops sing-box, and the helper exits with it;
 //! the last line is EXIT_MARK + sing-box's exit code.
 
 use crate::i18n::tr;
@@ -17,7 +17,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-pub const EXIT_MARK: &[u8] = b"\x00PROXYDOCK-EXIT ";
+pub const EXIT_MARK: &[u8] = b"\x00ROUTEDOCK-EXIT ";
 /// the user may take a while to answer the UAC prompt
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
 /// the first command line argument of the helper mode
@@ -275,7 +275,7 @@ pub fn runas(program: &Path, args: &[String]) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| tr("A TUN card needs ProxyDock to run as root (pkexec was not found)"))?;
+        .map_err(|_| tr("A TUN card needs RouteDock to run as root (pkexec was not found)"))?;
     // (reaped when it ends; a refusal shows as the helper never connecting)
     std::thread::spawn(move || {
         let _ = child.wait();

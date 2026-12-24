@@ -1,11 +1,11 @@
-//! The real controller and engines with a window program, apart from the user's own ProxyDock: to look at a window
-//! with real data. `cargo run -p proxydock --example real_core -- <settings folder> [--exe <window>] [--lang ko]`
+//! The real controller and engines with a window program, apart from the user's own RouteDock: to look at a window
+//! with real data. `cargo run -p routedock --example real_core -- <settings folder> [--exe <window>] [--lang ko]`
 //!
 //! Settings, logs and certificates are in the folder given (a small board is made there the first time); start at
 //! login and the system proxy go to a test key, and there is no tray. A web server of its own on 127.0.0.1 is what
-//! the traffic goes to: nothing leaves this computer. `proxydock-ctl` with PROXYDOCK_HOME=<folder> talks to it. It ends
+//! the traffic goes to: nothing leaves this computer. `routedock-ctl` with ROUTEDOCK_HOME=<folder> talks to it. It ends
 //! with the window, or without one when a file "stop" is in the folder.
-use proxydock::{controller, ipc};
+use routedock::{controller, ipc};
 use serde_json::json;
 use std::{
     io::{Read, Write},
@@ -93,16 +93,16 @@ fn main() {
     std::fs::create_dir_all(&home).unwrap();
     let home = std::path::absolute(home).unwrap();
     // SAFETY: before any other thread is there
-    unsafe { std::env::set_var("PROXYDOCK_HOME", &home) };
-    let key = format!(r"Software\ProxyDockTest\real{}", std::process::id());
-    proxydock_core::platform::set_test_keys(&format!(r"{key}\Run"), &format!(r"{key}\Inet"));
-    proxydock_core::platform::set_test_dir(&home.join("login"));
-    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    unsafe { std::env::set_var("ROUTEDOCK_HOME", &home) };
+    let key = format!(r"Software\RouteDockTest\real{}", std::process::id());
+    routedock_core::platform::set_test_keys(&format!(r"{key}\Run"), &format!(r"{key}\Inet"));
+    routedock_core::platform::set_test_dir(&home.join("login"));
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let config = home.join("config.json");
     if !config.exists() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let exe = proxydock_core::singbox::find(proxydock_core::singbox::EXE, "", &[root]).expect("sing-box");
-        let free = || proxydock_core::util::free_port_tcp_udp([127, 0, 0, 1].into()).unwrap();
+        let exe = routedock_core::singbox::find(routedock_core::singbox::EXE, "", &[root]).expect("sing-box");
+        let free = || routedock_core::util::free_port_tcp_udp([127, 0, 0, 1].into()).unwrap();
         let lang = after("--lang").unwrap_or_else(|| "en".into());
         std::fs::write(&config, board(&lang, &exe, free).to_string()).unwrap();
     }

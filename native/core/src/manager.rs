@@ -46,12 +46,12 @@ enum Cmd {
     /// the card, why it stops ("" = said by the caller elsewhere)
     Stop(String, String, Option<Sender<()>>),
     StopAll(String, Sender<()>),
-    /// hand the running engines that can be over to the next copy of ProxyDock (`crate::handoff`)
+    /// hand the running engines that can be over to the next copy of RouteDock (`crate::handoff`)
     Detach(Sender<Vec<crate::handoff::Detached>>),
     Apply(Value, Glob, Option<Sender<()>>),
     ApplyGlobal(Glob, Vec<Value>),
     Died(String, u64, String),
-    /// ProxyDock's own switch (the home page): every running card refuses / lets through at once
+    /// RouteDock's own switch (the home page): every running card refuses / lets through at once
     AppSwitch(bool, Option<Sender<()>>),
     /// the manager is dropped (the worker holds a sender itself, so the channel never closes on its own)
     Quit,
@@ -216,7 +216,7 @@ impl Remote {
 }
 
 /// A card's engine settings (`<id>.json`, `<id>-hysteria.yaml`) hold its passwords and live only while it runs;
-/// ProxyDock deletes them when the card stops. Ones a crash or a power cut left behind are deleted at the next start
+/// RouteDock deletes them when the card stops. Ones a crash or a power cut left behind are deleted at the next start
 /// (before any card runs). Other files of the run folder (the bans, the IP version measurements) stay.
 pub fn remove_stale_engine_files(run_dir: &std::path::Path) -> usize {
     let Ok(rd) = std::fs::read_dir(run_dir) else { return 0 };
@@ -307,7 +307,7 @@ impl Manager {
         r
     }
 
-    /// ProxyDock's own on / off switch: off = every card (running ones and any that start later) refuses all
+    /// RouteDock's own on / off switch: off = every card (running ones and any that start later) refuses all
     /// connections while staying up, on = back to normal. The cards' own on / off is left as it is.
     pub fn set_app_on(&self, on: bool) -> Receiver<()> {
         let (t, r) = channel();
@@ -347,7 +347,7 @@ impl Manager {
         ids
     }
 
-    /// Hand the running engines that can be over to the next copy of ProxyDock (a restart): they leave the running
+    /// Hand the running engines that can be over to the next copy of RouteDock (a restart): they leave the running
     /// set without stopping (no "Stopped" in the log, their state left as it is). Waits at most `timeout`.
     pub fn detach_all(&self, timeout: Duration) -> Vec<crate::handoff::Detached> {
         let (t, r) = channel();
@@ -521,7 +521,7 @@ struct Worker {
     events: Events,
     folders: Folders,
     generation: u64,
-    /// ProxyDock's own switch (cards started while it is off start refusing everything)
+    /// RouteDock's own switch (cards started while it is off start refusing everything)
     app_on: bool,
 }
 

@@ -15,7 +15,7 @@ use gpui::{
     AnyElement, AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Point, Render, Role, ScrollHandle,
     SharedString, Styled, Subscription, Window, div, prelude::*, px,
 };
-use proxydock_core::i18n::tr;
+use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::{MAX_CONTENT, content_width};
@@ -542,7 +542,7 @@ impl Render for SettingsPage {
                 div()
                     .type_style(typescale::BODY_LARGE)
                     .text_color(c.on_surface_variant)
-                    .child(tr("The settings show here once ProxyDock is connected"))
+                    .child(tr("The settings show here once RouteDock is connected"))
                     .into_any_element(),
             ]);
         }
@@ -767,14 +767,14 @@ mod tests {
             let core = json!({"values": {"web_ui": true, "web_ui_login": true, "web_ui_tls": 3, "web_ui_url": "http://x/",
                 "web_ui_key_set": true, "web_ui_host": "0.0.0.0", "web_ui_port": 1, "sub_serve": true,
                 "sub_serve_url": "http://192.168.100.200:12345/a-long-secret", "sub_serve_port": 2, "log_to_file": true,
-                "log_backup": true, "log_backup_dir": "C:/Backups/ProxyDock", "backup_auto": true}});
+                "log_backup": true, "log_backup_dir": "C:/Backups/RouteDock", "backup_auto": true}});
             p.core_settings(&core, cx);
         });
         let mut seen = 0;
-        for (code, _) in proxydock_core::i18n::LANGUAGES {
+        for (code, _) in routedock_core::i18n::LANGUAGES {
             for (width, rem) in [(360., 16.), (360., 32.), (700., 16.), (1100., 16.)] {
                 for tab in [Tab::Proxy, Tab::Display, Tab::System, Tab::Remote, Tab::Logs] {
-                    proxydock_core::i18n::in_language(code, || {
+                    routedock_core::i18n::in_language(code, || {
                         cx.simulate_resize(gpui::size(px(width), px(9000.)));
                         page.update_in(cx, |p, window, cx| {
                             window.set_rem_size(px(rem));

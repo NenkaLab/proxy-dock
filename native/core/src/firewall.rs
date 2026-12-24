@@ -1,4 +1,4 @@
-//! Windows Firewall rules that keep other devices from a card without ProxyDock having asked for it. Windows makes
+//! Windows Firewall rules that keep other devices from a card without RouteDock having asked for it. Windows makes
 //! them when its permission prompt is closed or refused, one per program file: a new engine version is a new file,
 //! so it can happen again after an update. The rules are read without administrator rights; allowing the program
 //! asks for them (UAC).
@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 /// the name of the rule that lets a program in
-pub const ALLOW_RULE: &str = "ProxyDock - Allow";
+pub const ALLOW_RULE: &str = "RouteDock - Allow";
 
 /// network kinds, as Windows counts them (NET_FW_PROFILE_TYPE2)
 pub const DOMAIN: u8 = 1;

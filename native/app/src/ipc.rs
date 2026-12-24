@@ -1,7 +1,7 @@
-//! The connection between the core process (proxydock.exe, which runs the cards) and the window process
-//! (proxydock-ui.exe): one TCP connection on 127.0.0.1, one JSON object per line.
+//! The connection between the core process (routedock.exe, which runs the cards) and the window process
+//! (routedock-ui.exe): one TCP connection on 127.0.0.1, one JSON object per line.
 //!
-//! The core starts the window with PROXYDOCK_IPC="<port> <token>". The window's first line is
+//! The core starts the window with ROUTEDOCK_IPC="<port> <token>". The window's first line is
 //! {"cmd": "hello", "token": ...}; the core answers {"ev": "hello", ...} with everything to draw, then sends
 //! events ("card", "stats", "log") as they happen. Commands: start / stop (id), stop_all.
 
@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 
-pub const ENV: &str = "PROXYDOCK_IPC";
+pub const ENV: &str = "ROUTEDOCK_IPC";
 
 pub fn send(stream: &mut TcpStream, v: &Value) -> std::io::Result<()> {
     let mut line = serde_json::to_vec(v)?;

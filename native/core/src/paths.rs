@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-pub const APP_ID: &str = "ProxyDock";
+pub const APP_ID: &str = "RouteDock";
+/// the app's name up to 4.1.0: its settings folder is copied at the first start (`crate::previous`)
+pub const PREVIOUS_APP_ID: &str = "ProxyDock";
 /// settings folder name of the version before ProxyDock (SOCKS5 Proxy)
 pub const OLD_APP_ID: &str = "ProxyLocal";
 
@@ -21,18 +23,29 @@ pub fn app_dir_named(name: &str) -> PathBuf {
     base.join(name)
 }
 
-/// the settings folder; PROXYDOCK_HOME replaces it (tests, a portable copy)
+/// the settings folder; ROUTEDOCK_HOME replaces it (tests, a portable copy)
 pub fn app_dir() -> PathBuf {
-    match std::env::var_os("PROXYDOCK_HOME") {
+    match std::env::var_os("ROUTEDOCK_HOME") {
         Some(p) if !p.is_empty() => PathBuf::from(p),
         _ => app_dir_named(APP_ID),
     }
 }
 
-/// the previous version's (SOCKS5 Proxy) settings folder; None with PROXYDOCK_HOME (tests, a portable copy: never
+/// The settings folder under the app's previous name. None with ROUTEDOCK_HOME, as in [`old_app_dir`] (debug builds:
+/// ROUTEDOCK_OLD_HOME names one, to try the move out).
+pub fn previous_app_dir() -> Option<PathBuf> {
+    match std::env::var_os("ROUTEDOCK_HOME") {
+        Some(p) if !p.is_empty() => std::env::var_os("ROUTEDOCK_OLD_HOME")
+            .filter(|p| cfg!(debug_assertions) && !p.is_empty())
+            .map(PathBuf::from),
+        _ => Some(app_dir_named(PREVIOUS_APP_ID)),
+    }
+}
+
+/// the first version's (SOCKS5 Proxy) settings folder; None with ROUTEDOCK_HOME (tests, a portable copy: never
 /// the user's real folder)
 pub fn old_app_dir() -> Option<PathBuf> {
-    match std::env::var_os("PROXYDOCK_HOME") {
+    match std::env::var_os("ROUTEDOCK_HOME") {
         Some(p) if !p.is_empty() => None,
         _ => Some(app_dir_named(OLD_APP_ID)),
     }
