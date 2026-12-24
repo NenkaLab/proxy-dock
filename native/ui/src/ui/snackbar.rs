@@ -11,6 +11,9 @@ use gpui::{
 use super::{Icon, StyledExt, elevation, focus_ring_inside};
 use crate::theme::{Theme, shape, state, typescale};
 
+/// the least it is wide, with the room at its sides
+pub const LEAST: f32 = 240.0 + 2.0 * 16.0;
+
 type CloseHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 #[derive(IntoElement)]
@@ -61,6 +64,7 @@ impl RenderOnce for Snackbar {
             .id(SharedString::from(format!("snackbar-{}", self.seq)))
             .role(if self.error { Role::Alert } else { Role::Status })
             .aria_label(self.text.clone())
+            .debug_selector(|| "snackbar".into())
             .occlude()
             .flex()
             .items_center()

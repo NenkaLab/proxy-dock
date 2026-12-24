@@ -897,7 +897,7 @@ impl Render for AppView {
             .when(!full, |d| d.child(ui::scrollbar::over(format!("content-{}", self.page), &scroll)))
             .when_some(self.editor.as_ref().map(|(e, _)| e.clone()), |d, e| {
                 // (it slides in from the right edge, or rises from below when it is the whole content)
-                let w = SHEET_W.min(width - 96.);
+                let w = sheet_width(width);
                 let from =
                     if nav_kind == NavKind::Modal { ui::motion::From::Below(48.) } else { ui::motion::From::Right(w) };
                 let sheet = div().absolute().top_0().bottom_0().right_0().child(ui::motion::appear(
@@ -938,6 +938,14 @@ impl Render for AppView {
             _ if full => 96.,
             _ => 24.,
         };
+        // (in the middle of the content: beside the navigation, and beside the editor while it is open, if there is room)
+        let room = self.snack.is_some().then(|| {
+            let left = if hidden { 0. } else { ui::nav::width(nav_kind) };
+            let beside = !hidden && nav_kind != NavKind::Modal && self.editor.is_some() && !self.editor_closing;
+            let sheet = if beside { sheet_width(width) } else { 0. };
+            let right = if width - left - sheet >= ui::snackbar::LEAST { sheet } else { 0. };
+            [("snack-left", left), ("snack-right", right)].map(|(id, to)| ui::motion::length(id, px(to), window, cx))
+        });
         let asked = [update.is_some(), question.is_some(), profile.is_some(), routine.is_some()];
         self.asking = asked.contains(&true)
             || welcome.is_some()
@@ -999,12 +1007,12 @@ impl Render for AppView {
             .type_style(typescale::BODY_MEDIUM)
             .child(self.title_bar(window, cx))
             .child(body)
-            .when_some(self.snack.clone(), |d, (seq, text, error, shown)| {
+            .when_some(self.snack.clone().zip(room), |d, ((seq, text, error, shown), [left, right])| {
                 d.child(
                     div()
                         .absolute()
-                        .left_0()
-                        .right_0()
+                        .left(left)
+                        .right(right)
                         // (above the canvas's toolbar)
                         .bottom(px(under))
                         .child(ui::snackbar::Snackbar::new(seq, text).error(error).shown(shown).on_close(
@@ -1180,6 +1188,10 @@ fn page_of(tray: u64) -> usize {
 
 /// the editor sheet's width on a window wide enough to keep the canvas beside it
 const SHEET_W: f32 = 400.0;
+
+fn sheet_width(window: f32) -> f32 {
+    SHEET_W.min(window - 96.)
+}
 
 #[cfg(test)]
 mod tests {
@@ -1434,6 +1446,38 @@ mod tests {
         cx.executor().advance_clock(ui::motion::EXIT * 2);
         settle(cx);
         view.read_with(cx, |v, _| assert!(!v.asking));
+    }
+
+    #[gpui::test]
+    fn a_message_is_in_the_middle_of_what_the_editor_leaves(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        view.update(cx, |v, _| {
+            v.core = Some(crate::panel::link::Sender::unheard());
+            v.awaiting_core = false;
+        });
+        let form = serde_json::json!({"ev": "form", "id": "a", "kind": "outbound", "fields": []});
+        // (the window's width, the navigation's, and the editor's where a message fits beside it)
+        for (w, nav, sheet) in [(1300., 240., 400.), (1000., 96., 400.), (700., 96., 0.), (500., 0., 0.)] {
+            cx.simulate_resize(gpui::size(px(w), px(800.)));
+            view.update(cx, |v, cx| v.snack("Saved", false, 60.0, cx));
+            let middle = |cx: &mut gpui::VisualTestContext| {
+                cx.executor().advance_clock(ui::motion::EXIT * 2);
+                cx.run_until_parked();
+                f32::from(cx.debug_bounds("snackbar").unwrap().center().x)
+            };
+            let near = |a: f32, b: f32| assert!((a - b).abs() < 1.0, "{w}: {a} {b}");
+            near(middle(cx), (nav + w) / 2.0);
+            view.update(cx, |v, cx| v.core_event(&form, cx));
+            near(middle(cx), (nav + w - sheet) / 2.0);
+            view.update(cx, |v, cx| v.core_event(&serde_json::json!({"ev": "form_saved"}), cx));
+            near(middle(cx), (nav + w) / 2.0);
+            view.read_with(cx, |v, _| assert!(v.editor.is_none()));
+        }
     }
 
     #[gpui::test]

@@ -17,8 +17,18 @@ use crate::{
     theme::{Theme, look::tall, motion, shape, state, typescale},
 };
 
-/// an expanded rail's width
+/// an expanded rail's width, and a collapsed one's
 pub const EXPANDED: f32 = 240.0;
+const RAIL: f32 = 96.0;
+
+/// How much of the window's left the navigation takes from the content.
+pub fn width(kind: NavKind) -> f32 {
+    match kind {
+        NavKind::Modal => 0.0,
+        NavKind::Rail => RAIL,
+        NavKind::ExpandedRail => EXPANDED,
+    }
+}
 
 #[derive(Clone)]
 pub struct NavItem {
@@ -184,7 +194,7 @@ impl RenderOnce for Navigation {
                 root.flex()
                     .flex_col()
                     .items_center()
-                    .w(px(96.))
+                    .w(px(RAIL))
                     .h_full()
                     .overflow_y_scroll()
                     .track_scroll(&scroll)
