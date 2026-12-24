@@ -206,6 +206,7 @@ impl SpeedTest {
                 self.cards.clear();
                 self.phases.clear();
                 self.server_text.clear();
+                self.text.clear();
                 self.up_empty = tr("After the download");
                 self.now = Now { value: "…".into(), ..Now::default() };
                 self.heading = tr("Testing '{name}'…").replace("{name}", v["name"].as_str().unwrap_or(""));
@@ -366,6 +367,7 @@ impl SpeedTest {
                 failed: true,
             }];
             self.now = Now { value: "✕".into(), unit: String::new(), sub: err };
+            self.up_empty.clear();
             self.heading.clear();
             return;
         }
@@ -683,6 +685,11 @@ mod tests {
         assert_eq!(s.cooldown(t0 + Duration::from_millis(500)), 10);
         assert!(!s.button(t0 + Duration::from_secs(3)).1);
         assert_eq!(s.button(t0 + COOLDOWN), (tr("Test again"), true));
+        // one that fails leaves nothing of the last one to copy, and promises no upload
+        s.text = "95 Mbps".into();
+        s.apply(&json!({"ev": "speed_start", "target": "exit:lax", "name": "LA"}), t0);
+        s.apply(&json!({"ev": "speed_result", "name": "LA", "ok": false, "error": "timeout"}), t0);
+        assert!(s.text.is_empty() && s.up_empty.is_empty() && s.cards[0].failed);
     }
 
     #[test]
