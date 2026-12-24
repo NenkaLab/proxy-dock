@@ -1,4 +1,5 @@
-//! Listening sockets: AF_VSOCK (Hyper-V sockets as the Linux guest sees them) or, for tests, TCP on 127.0.0.1.
+//! Listening sockets: AF_VSOCK (Hyper-V sockets as the Linux guest sees them) or TCP (QEMU on Windows, which has no
+//! vsock, and tests).
 
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -54,9 +55,9 @@ pub enum Listener {
 }
 
 impl Listener {
-    pub fn bind(tcp: bool, port: u32) -> io::Result<Listener> {
-        if tcp {
-            return Ok(Listener::Tcp(TcpListener::bind(("127.0.0.1", port as u16))?));
+    pub fn bind(tcp: Option<&str>, port: u32) -> io::Result<Listener> {
+        if let Some(address) = tcp {
+            return Ok(Listener::Tcp(TcpListener::bind((address, port as u16))?));
         }
         unsafe {
             let fd = libc::socket(libc::AF_VSOCK, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0);

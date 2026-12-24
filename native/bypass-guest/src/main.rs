@@ -10,8 +10,10 @@
 //! host's VPN. Hyper-V sockets go over VMBus, not IP, so the host's VPN (or its "block LAN" option) does not see
 //! the host<->VM link either.
 //!
-//! `--tcp` listens on 127.0.0.1 TCP ports instead of vsock and `--no-net` leaves the network alone: for tests in an
-//! ordinary Linux container.
+//! `--tcp` listens on TCP ports instead of vsock: for QEMU on Windows, which has no vsock (PD_LISTEN: the address of the
+//! VM's second card, which only the host reaches), and for tests (127.0.0.1). Any program on the host could connect to
+//! those, so with PD_TOKEN set every connection must send that line first. `--no-net` leaves the network alone: for
+//! tests in an ordinary Linux container.
 
 mod net;
 mod sock;
@@ -29,7 +31,10 @@ pub const CONTROL_PORT: u32 = 20548;
 pub const DATA_PORT: u32 = 20549;
 
 pub struct Opts {
-    pub tcp: bool,
+    /// the address to listen on with TCP, None = vsock
+    pub tcp: Option<String>,
+    /// what a connection must send first
+    pub token: Option<String>,
     pub no_net: bool,
     pub singbox: String,
     pub socks_port: u16,
@@ -41,7 +46,8 @@ impl Opts {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
         Opts {
-            tcp: args.iter().any(|a| a == "--tcp"),
+            tcp: args.iter().any(|a| a == "--tcp").then(|| env("PD_LISTEN", "127.0.0.1")),
+            token: Some(env("PD_TOKEN", "")).filter(|t| !t.is_empty()),
             no_net: args.iter().any(|a| a == "--no-net"),
             singbox: env("PD_SINGBOX", "/usr/bin/sing-box"),
             socks_port: env("PD_SOCKS_PORT", "1080").parse().unwrap_or(1080),
@@ -68,7 +74,7 @@ fn main() {
     let opts = Opts::parse();
     let _ = std::fs::create_dir_all(&opts.run_dir);
     let agent = Arc::new(Agent {
-        net: Mutex::new(net::Net::new(opts.no_net)),
+        net: Mutex::new(net::Net::new(opts.no_net, opts.tcp.is_some())),
         opts,
         started: Instant::now(),
         singbox_up: AtomicBool::new(false),
@@ -86,13 +92,18 @@ fn main() {
     let a = agent.clone();
     std::thread::spawn(move || supervise_singbox(&a));
 
-    let data = sock::Listener::bind(agent.opts.tcp, DATA_PORT).unwrap_or_else(|e| fatal(&format!("data port: {e}")));
-    let socks_port = agent.opts.socks_port;
+    let data = sock::Listener::bind(agent.opts.tcp.as_deref(), DATA_PORT).unwrap_or_else(|e| fatal(&format!("data port: {e}")));
+    let a = agent.clone();
     std::thread::spawn(move || {
         loop {
             match data.accept() {
-                Ok(c) => {
-                    std::thread::spawn(move || relay(c, socks_port));
+                Ok(mut c) => {
+                    let a = a.clone();
+                    std::thread::spawn(move || {
+                        if admitted(&mut *c, a.opts.token.as_deref()) {
+                            relay(c, a.opts.socks_port)
+                        }
+                    });
                 }
                 Err(e) => {
                     log(&format!("data accept: {e}"));
@@ -103,12 +114,16 @@ fn main() {
     });
 
     let control =
-        sock::Listener::bind(agent.opts.tcp, CONTROL_PORT).unwrap_or_else(|e| fatal(&format!("control port: {e}")));
+        sock::Listener::bind(agent.opts.tcp.as_deref(), CONTROL_PORT).unwrap_or_else(|e| fatal(&format!("control port: {e}")));
     loop {
         match control.accept() {
-            Ok(c) => {
+            Ok(mut c) => {
                 let a = agent.clone();
-                std::thread::spawn(move || serve_control(&a, c));
+                std::thread::spawn(move || {
+                    if admitted(&mut *c, a.opts.token.as_deref()) {
+                        serve_control(&a, c)
+                    }
+                });
             }
             Err(e) => {
                 log(&format!("control accept: {e}"));
@@ -116,6 +131,18 @@ fn main() {
             }
         }
     }
+}
+
+/// The connection sent the token as its first line (or none is asked for). Read a byte at a time: what follows is not
+/// ours to take.
+fn admitted(c: &mut (impl Read + ?Sized), token: Option<&str>) -> bool {
+    let Some(token) = token else { return true };
+    let mut line = vec![];
+    let mut b = [0u8; 1];
+    while line.len() <= token.len() && c.read_exact(&mut b).is_ok() && b[0] != b'\n' {
+        line.push(b[0]);
+    }
+    line.len() == token.len() && line.iter().zip(token.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
 }
 
 fn fatal(msg: &str) -> ! {
@@ -312,6 +339,18 @@ fn meminfo() -> (u64, u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_connection_shows_the_token_first() {
+        let mut c = &b"abc\nrest"[..];
+        assert!(admitted(&mut c, Some("abc")));
+        assert_eq!(c, b"rest");
+        for bad in ["abd\n", "ab\n", "abcd\n", "\n", ""] {
+            assert!(!admitted(&mut bad.as_bytes(), Some("abc")), "{bad:?}");
+        }
+        let mut c = &b"x"[..];
+        assert!(admitted(&mut c, None) && c == b"x");
+    }
 
     #[test]
     fn config_has_the_account_only_when_set() {

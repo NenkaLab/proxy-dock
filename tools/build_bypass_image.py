@@ -3,7 +3,9 @@
     python tools/build_bypass_image.py [--arch x64|arm64] [--test]
 
   x64    Windows Hyper-V: a disk image (GRUB on an EFI partition, kernel, initramfs, squashfs with sing-box)
-         -> dist/bypass/routedock-bypass-x64.vhdx and routedock-bypass-x64.zip (the release file)
+         -> dist/bypass/routedock-bypass-x64.vhdx and routedock-bypass-x64.zip (the release file); and for QEMU on
+         Windows, which boots Linux itself: the kernel, the initramfs and the squashfs
+         -> dist/bypass/routedock-bypass-qemu-x64.zip (vmlinuz, initrd, opt.sqfs)
   arm64  macOS Virtualization.framework (Apple silicon), which boots Linux itself: the uncompressed kernel Image,
          the initramfs and the squashfs -> dist/bypass/routedock-bypass-arm64.zip (vmlinux, initrd, opt.sqfs)
 
@@ -118,6 +120,12 @@ def main():
         files["vhdx"] = {"name": name, "bytes": os.path.getsize(vhdx), "sha256": write_sha(vhdx)}
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             z.write(vhdx, name)
+        qemu_name = f"routedock-bypass-qemu-{a.arch}.zip"
+        qemu_path = os.path.join(OUT, qemu_name)
+        with zipfile.ZipFile(qemu_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for part in ("vmlinuz", "initrd", "opt.sqfs"):
+                z.write(os.path.join(work, part), part)
+        files["qemu"] = {"name": qemu_name, "bytes": os.path.getsize(qemu_path), "sha256": write_sha(qemu_path)}
     else:
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             for part in ("vmlinux", "initrd", "opt.sqfs"):

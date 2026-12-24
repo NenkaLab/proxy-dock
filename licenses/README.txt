@@ -27,6 +27,8 @@ The full license texts are in the files in this folder.
   -> sing-box-GPL-3.0.txt
 - Hysteria2 (official core) : MIT
   -> Hysteria-MIT.txt
+- QEMU : GPL v2 (not included: downloaded only when you press Download in Settings > Direct line, on Windows)
+  -> its license texts come with it; its source is on the same release page (routedock-qemu-source.zip)
 
 [Rust libraries]
 - The Rust crates the app is built from (GPUI, rustls, ring, tray-icon, serde, ...), each with its license:

@@ -61,14 +61,17 @@ fn same_subnet(a: Ipv4Addr, b: Ipv4Addr, prefix: u8) -> bool {
 
 pub struct Net {
     dry: bool,
+    /// ask the DHCP server to answer by broadcast: the host puts its own MAC on the wire (QEMU), so an answer sent to
+    /// this card's MAC would not get here
+    broadcast: bool,
     mode: Mode,
     dhcp: Option<Child>,
     error: Option<String>,
 }
 
 impl Net {
-    pub fn new(dry: bool) -> Net {
-        Net { dry, mode: Mode::Dhcp, dhcp: None, error: None }
+    pub fn new(dry: bool, broadcast: bool) -> Net {
+        Net { dry, broadcast, mode: Mode::Dhcp, dhcp: None, error: None }
     }
 
     pub fn apply(&mut self, mode: &Mode) -> Result<(), String> {
@@ -92,6 +95,7 @@ impl Net {
                 let c = Command::new("udhcpc")
                     .args(["-f", "-S", "-i", IFACE, "-T", "3", "-A", "5", "-s", DHCP_SCRIPT])
                     .args(["-x", "hostname:routedock-bypass"])
+                    .args(self.broadcast.then_some("-B"))
                     .stdout(Stdio::null())
                     .spawn()
                     .map_err(|e| format!("cannot start udhcpc: {e}"))?;

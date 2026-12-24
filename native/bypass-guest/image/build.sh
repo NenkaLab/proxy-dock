@@ -2,14 +2,15 @@
 # Runs in alpine (see tools/build_bypass_image.py). Inputs: /guest (native/bypass-guest), /agent/pd-agent,
 # /singbox/sing-box (+ LICENSE). Output and /out/manifest.env:
 #   x86_64 (Hyper-V): /out/disk.img (raw, GPT: 1 = EFI system partition with GRUB, kernel and initramfs,
-#                     2 = squashfs with sing-box)
+#                     2 = squashfs with sing-box); for QEMU on Windows, which boots Linux itself: /out/vmlinuz,
+#                     /out/initrd and /out/opt.sqfs
 #   aarch64 (macOS Virtualization.framework, which boots Linux itself): /out/vmlinux (the uncompressed Image),
 #                     /out/initrd and /out/opt.sqfs
 set -eu
 ARCH=$(uname -m)
 if [ "$ARCH" = x86_64 ]; then
     apk add --no-cache linux-virt kmod grub-efi mtools sgdisk squashfs-tools cpio > /dev/null
-    MODULES="hv_utils af_packet vsock hv_sock hv_storvsc sd_mod squashfs"
+    MODULES="hv_utils af_packet vsock hv_sock hv_storvsc sd_mod virtio_pci virtio_net virtio_blk squashfs"
 else
     apk add --no-cache linux-virt kmod squashfs-tools cpio > /dev/null
     MODULES="af_packet vsock vmw_vsock_virtio_transport virtio_net virtio_blk squashfs"
@@ -58,6 +59,9 @@ if [ "$ARCH" = x86_64 ]; then
     mcopy -i /out/disk.img@@1M /boot/vmlinuz-virt ::/vmlinuz
     mcopy -i /out/disk.img@@1M /tmp/initrd ::/initrd
     dd if=/tmp/opt.sqfs of=/out/disk.img bs=1M seek=$((1 + ESP)) conv=notrunc status=none
+    cp /boot/vmlinuz-virt /out/vmlinuz
+    cp /tmp/initrd /out/initrd
+    cp /tmp/opt.sqfs /out/opt.sqfs
 else
     # Alpine's arm64 kernel is an EFI "zimg" wrapper around a gzip Image; Virtualization.framework wants the Image
     OFF=$(od -A n -t u4 -j 8 -N 4 /boot/vmlinuz-virt | tr -d ' ')

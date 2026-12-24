@@ -5,7 +5,8 @@ name: Release
 # (tools/build_rust.py; the same file names as the Python app's). The version is native/Cargo.toml's
 # ([workspace.package]); the tag must match it. "Run workflow" builds without releasing.
 # The Direct line VM images (tools/build_bypass_image.py, Docker: x64 for Windows Hyper-V, arm64 for macOS) go into
-# the same release: the app downloads its own the first time a VM is prepared. (Linux needs none.)
+# the same release: the app downloads its own the first time a VM is prepared. (Linux needs none.) So do QEMU, which runs
+# that VM on Windows where Hyper-V does not work, and its source, as the GPL asks (tools/build_qemu.py).
 # (The Python app up to 2.6.0 is on the `old` branch, with its own release workflow.)
 on:
   push:
@@ -141,8 +142,38 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  qemu:
+    name: build (QEMU for Windows)
+    runs-on: ubuntu-latest
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      # the sources (200 MB): fetched again only when their list changes; their hashes are checked every time
+      - uses: actions/cache@v6
+        with:
+          path: dist/qemu/src
+          key: qemu-sources-${{ hashFiles('tools/build_qemu.py') }}
+
+      - name: QEMU and its source
+        run: python tools/build_qemu.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: routedock-qemu
+          path: |
+            dist/bypass/routedock-qemu-*.zip
+            dist/bypass/routedock-qemu-*.zip.sha256
+          retention-days: 1
+          if-no-files-found: error
+
   release:
-    needs: [build, bypass-image]
+    needs: [build, bypass-image, qemu]
     if: startsWith(github.ref, 'refs/tags/v') && !cancelled()
     runs-on: ubuntu-latest
     steps:
@@ -171,6 +202,13 @@ jobs:
             if [ ${#found[@]} -eq 0 ]; then
               echo "::warning::no $sys build in this release (its build job failed)"
               missing="$missing $sys"
+            fi
+          done
+          # (without these the app cannot get what it runs a direct line's VM with)
+          for f in routedock-bypass-x64 routedock-bypass-arm64 routedock-bypass-qemu-x64 routedock-qemu-x64 routedock-qemu-source; do
+            if [ ! -f "release/$f.zip" ]; then
+              echo "::warning::no $f.zip in this release (its build job failed)"
+              missing="$missing $f.zip"
             fi
           done
           if [ -n "$missing" ]; then

@@ -1,6 +1,6 @@
 #!/bin/sh
 # /init of the Direct line VM (initramfs). Loads the few drivers that are modules, mounts the read-only squashfs
-# with sing-box (Hyper-V: the disk's second partition; macOS Virtualization.framework: a disk of its own) and
+# with sing-box (Hyper-V: the disk's second partition; macOS Virtualization.framework and QEMU: a disk of its own) and
 # keeps pd-agent running.
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 mkdir -p /proc /sys /dev
@@ -8,8 +8,8 @@ mount -t proc proc /proc
 mount -t sysfs sys /sys
 mount -t devtmpfs dev /dev
 mkdir -p /tmp /run/routedock /opt
-# (the ones a build does not have are skipped: Hyper-V's on arm64, virtio's on x64)
-for m in hv_utils af_packet vsock hv_sock hv_storvsc sd_mod virtio_net virtio_blk vmw_vsock_virtio_transport squashfs; do
+# (the ones a build does not have are skipped: Hyper-V's on arm64)
+for m in virtio_pci hv_utils af_packet vsock hv_sock hv_storvsc sd_mod virtio_net virtio_blk vmw_vsock_virtio_transport squashfs; do
     modprobe -q "$m"
 done
 ip link set lo up
@@ -20,8 +20,18 @@ OPT=/dev/sda2
 [ -b /dev/sda2 ] || OPT=/dev/vda
 mount -t squashfs -o ro "$OPT" /opt || echo "pd-init: cannot mount $OPT" > /dev/console
 export PD_SINGBOX=/opt/sing-box
+# QEMU on Windows (no vsock): the kernel command line brings a token, and a second card reaches the host only
+# (native/core/src/bypass/qemu.rs)
+MODE=
+for a in $(cat /proc/cmdline); do
+    case "$a" in pd.token=*) export PD_TOKEN="${a#pd.token=}" PD_LISTEN=192.0.2.15; MODE=--tcp ;; esac
+done
+if [ -n "$MODE" ]; then
+    ip link set eth1 up
+    ip addr add 192.0.2.15/24 dev eth1
+fi
 while true; do
-    /sbin/pd-agent 2> /dev/console
+    /sbin/pd-agent $MODE 2> /dev/console
     # anything it started would keep the SOCKS port or eth0 busy for the next run
     killall sing-box udhcpc 2> /dev/null
     sleep 1
