@@ -75,6 +75,8 @@ const ICONS: &[(&str, &[u8])] = icons![
     "drag_indicator",
     "password",
     "pin",
+    "visibility",
+    "visibility_off",
     "fingerprint",
     "passkey",
     "smartphone",

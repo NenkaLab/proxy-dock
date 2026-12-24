@@ -192,13 +192,21 @@ impl LockForm {
         }
     }
 
+    #[cfg(test)]
+    pub fn typed(&self) -> Entity<TextField> {
+        self.field().clone()
+    }
+
     fn asks_itself(&self) -> bool {
         self.step == Step::Way && self.way().is_some_and(Way::asks_itself)
     }
 
     fn clear(&mut self, cx: &mut Context<Self>) {
         for f in [&self.secret, &self.code] {
-            f.update(cx, |f, cx| f.set_text("", cx));
+            f.update(cx, |f, cx| {
+                f.set_text("", cx);
+                f.conceal();
+            });
         }
     }
 

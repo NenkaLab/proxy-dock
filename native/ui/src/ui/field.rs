@@ -7,7 +7,7 @@ use gpui::{
     Styled, div, prelude::*, px,
 };
 
-use super::{StyledExt, focus_ring_inside, layered};
+use super::{IconButton, StyledExt, focus_ring_inside, layered};
 use crate::theme::{ColorRoles, motion, shape, state, typescale};
 
 /// How high it is without high letters, as M3 gives it.
@@ -17,6 +17,8 @@ const EDGE: f32 = 8.0;
 /// beside what is in it, and beside the text under it
 pub const PAD: f32 = 16.0;
 const CORNER: Pixels = shape::LARGE;
+/// from the field's end to what is entered when a button is there: its icon (24) with `PAD` on both sides
+pub const PAST_BUTTON: f32 = PAD + 24.0 + PAD;
 
 // Its measures are in rems: they grow with the text in it, and with how high the language's lines are.
 const fn rems(px: f32) -> Rems {
@@ -55,7 +57,7 @@ pub struct Look {
 }
 
 impl Look {
-    fn container(self, c: &ColorRoles) -> Hsla {
+    pub fn container(self, c: &ColorRoles) -> Hsla {
         match (self.disabled, self.error) {
             (true, _) => c.on_surface.opacity(0.04),
             (_, true) => c.error_container,
@@ -107,6 +109,22 @@ pub trait FieldExt: Styled + InteractiveElement + FluentBuilder + Sized {
 }
 
 impl<E: Styled + InteractiveElement + FluentBuilder> FieldExt for E {}
+
+/// An icon button over the field's end (a sibling of the field's box, both in something `relative`). A press on it is
+/// not one on the field, and leaves the keyboard focus where it is.
+pub fn end_button(button: IconButton, look: Look, c: &ColorRoles) -> impl IntoElement {
+    div()
+        .absolute()
+        .top_0()
+        // (the button reaches 8 past its icon on each side)
+        .right(px(PAD - 8.0))
+        .h(height())
+        .flex()
+        .items_center()
+        .block_mouse_except_scroll()
+        .capture_any_mouse_down(|_, window, _| window.prevent_default())
+        .child(button.on(look.container(c), look.label(c)))
+}
 
 /// The label: in the middle while the field is empty and rests (`up` false), else at the top, over what is entered.
 pub fn label(id: impl Into<ElementId>, text: impl Into<SharedString>, color: Hsla, up: bool) -> impl IntoElement {
