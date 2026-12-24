@@ -137,7 +137,7 @@ impl EditorSheet {
         self.core.send(&self.draft.action(action, clipboard));
     }
 
-    #[cfg(test)]
+    /// Whether its program picker is open.
     pub fn picking(&self) -> bool {
         self.picker.is_some()
     }
@@ -242,7 +242,7 @@ impl EditorSheet {
         }
     }
 
-    fn save(&mut self, cx: &mut Context<Self>) {
+    pub fn save(&mut self, cx: &mut Context<Self>) {
         self.draft.errors.clear();
         self.core.send(&self.draft.save());
         cx.notify();

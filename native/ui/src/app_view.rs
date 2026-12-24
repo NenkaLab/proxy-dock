@@ -2,8 +2,8 @@
 //! navigation and the current page, laid out by the window's size class.
 
 use gpui::{
-    AnimationExt as _, AnimationPhase, AnyView, App, AppContext, Context, Entity, FocusHandle, IntoElement,
-    ParentElement, Render, Role, SharedString, SpringAnimation, Styled, Window, div, prelude::*, px,
+    AnimationExt as _, AnimationPhase, AnyView, App, AppContext, Context, Entity, FocusHandle, Focusable as _,
+    IntoElement, ParentElement, Render, Role, SharedString, SpringAnimation, Styled, Window, div, prelude::*, px,
 };
 
 use routedock_core::i18n::tr;
@@ -61,6 +61,10 @@ pub struct AppView {
     editor: Option<(Entity<EditorSheet>, gpui::Subscription)>,
     /// what came from the core for the editor, applied when drawing (making the sheet needs the window)
     editor_in: Vec<EditorIn>,
+    /// another page was asked for with unsaved changes in the editor: the question about them
+    leaving: Option<Leaving>,
+    /// the page to go to once the editor's changes are saved
+    after_save: Option<usize>,
     /// a client's QR code the core asked to show: (title, text)
     qr: Option<(SharedString, SharedString)>,
     /// the dialog holds the keyboard while open (Escape closes it), then gives it back to where it was
@@ -180,7 +184,7 @@ impl AppView {
         .detach();
         let home = cx.new(|_| HomePage::new(core.clone(), profiles.clone()));
         cx.subscribe_in(&home, window, |this, _, e: &crate::pages::home::Open, window, cx| {
-            this.page = match e {
+            let to = match e {
                 crate::pages::home::Open::NewProxy => return this.wizard.update(cx, |w, cx| w.open(window, cx)),
                 crate::pages::home::Open::Stats => STATS_PAGE,
                 crate::pages::home::Open::Conns => CONNS_PAGE,
@@ -190,7 +194,7 @@ impl AppView {
                     SETTINGS_PAGE
                 }
             };
-            cx.notify();
+            this.turn_to(to, window, cx);
         })
         .detach();
         let awaiting_core = core.is_some();
@@ -219,6 +223,8 @@ impl AppView {
             core,
             editor: None,
             editor_in: Vec::new(),
+            leaving: None,
+            after_save: None,
             qr: None,
             dialog_focus: cx.focus_handle(),
             focus_before: None,
@@ -287,6 +293,7 @@ impl AppView {
         if self.lock.read(cx).locked() {
             self.qr = None;
             self.focus_before = None;
+            self.leaving = None;
             self.profiles.update(cx, |p, _| p.drop_question());
             self.routines.update(cx, |p, _| p.drop_question());
             self.settings.update(cx, |p, cx| {
@@ -312,6 +319,7 @@ impl AppView {
                     let e = cx.new(|cx| EditorSheet::new(form, core, window, cx));
                     let sub = cx.subscribe(&e, |this, _, _: &SheetClosed, cx| {
                         this.editor_closing = true;
+                        this.after_save = None;
                         this.after_exit(cx, |this| {
                             if this.editor_closing {
                                 this.editor = None;
@@ -323,13 +331,121 @@ impl AppView {
                     self.editor = Some((e, sub));
                 }
                 (EditorIn::Pick(field), Some((e, _))) => e.update(cx, |e, cx| e.open_picker(&field, window, cx)),
-                (EditorIn::Errors(errors), Some((e, _))) => e.update(cx, |e, cx| e.errors(errors, cx)),
-                // (unsaved changes stay, with the page turned beside or under them)
-                (EditorIn::Leave, Some((e, _))) if !e.read(cx).dirty() => e.update(cx, |e, cx| e.close(window, cx)),
-                (EditorIn::Saved, Some((e, _))) => e.update(cx, |e, cx| e.done(window, cx)),
+                (EditorIn::Errors(errors), Some((e, _))) => {
+                    e.update(cx, |e, cx| e.errors(errors, cx));
+                    // (not saved: it stays, with what is wrong)
+                    self.after_save = None;
+                }
+                (EditorIn::Saved, Some((e, _))) => {
+                    let e = e.clone();
+                    // (saved while the question was open: that answers it)
+                    let asked = self.leaving.as_ref().filter(|l| !l.closing).map(|l| l.to);
+                    match self.after_save.take().or(asked) {
+                        Some(to) => {
+                            self.close_leaving(window, cx);
+                            self.leave_to(to, Some(e), true, window, cx);
+                        }
+                        None => e.update(cx, |e, cx| e.done(window, cx)),
+                    }
+                }
+                (EditorIn::Leave(to), _) => self.turn_to(to, window, cx),
                 _ => {}
             }
         }
+    }
+
+    /// Turns to page `to`. An open block editor closes; with unsaved changes in it, the user is asked first.
+    fn turn_to(&mut self, to: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if to == self.page {
+            return;
+        }
+        self.after_save = None;
+        let editor = self.editor.as_ref().filter(|_| !self.editor_closing).map(|(e, _)| e.clone());
+        if editor.as_ref().is_some_and(|e| e.read(cx).dirty()) {
+            // (asked already: only for another page)
+            let back = match self.leaving.take().filter(|l| !l.closing) {
+                Some(l) => l.back,
+                None => window.focused(cx),
+            };
+            self.leaving = Some(Leaving { to, back, closing: false });
+            cx.notify();
+        } else {
+            self.leave_to(to, editor, false, window, cx);
+        }
+    }
+
+    /// Shows page `to` and closes `editor`, which is `saved` or has nothing to save. The keyboard stays where it
+    /// was, unless that goes with the editor.
+    fn leave_to(
+        &mut self,
+        to: usize,
+        editor: Option<Entity<EditorSheet>>,
+        saved: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.page = to;
+        if let Some(e) = editor {
+            let inside = e.focus_handle(cx).contains_focused(window, cx);
+            let at = window.focused(cx).filter(|_| !inside).unwrap_or_else(|| self.focus.clone());
+            e.update(cx, |e, cx| if saved { e.done(window, cx) } else { e.close(window, cx) });
+            window.focus(&at, cx);
+        }
+        cx.notify();
+    }
+
+    /// The question about unsaved changes goes (it fades away), and the keyboard is back where it was.
+    fn close_leaving(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<usize> {
+        let l = self.leaving.as_mut().filter(|l| !l.closing)?;
+        l.closing = true;
+        let (to, back) = (l.to, l.back.take());
+        if let Some(back) = back {
+            window.focus(&back, cx);
+        }
+        self.after_exit(cx, |this| {
+            this.leaving.take_if(|l| l.closing);
+        });
+        cx.notify();
+        Some(to)
+    }
+
+    fn answer_leaving(&mut self, what: Leave, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(to) = self.close_leaving(window, cx) else { return };
+        let Some(e) = self.editor.as_ref().filter(|_| !self.editor_closing).map(|(e, _)| e.clone()) else {
+            return self.leave_to(to, None, false, window, cx);
+        };
+        match what {
+            // (on with it: the keyboard in the editor)
+            Leave::Stay => {
+                let focus = e.focus_handle(cx);
+                if !focus.contains_focused(window, cx) {
+                    window.focus(&focus, cx);
+                }
+            }
+            Leave::Drop => self.leave_to(to, Some(e), false, window, cx),
+            // (there once the core has them; what it refuses is shown in the editor)
+            Leave::Save => {
+                self.after_save = Some(to);
+                e.update(cx, |e, cx| e.save(cx));
+            }
+        }
+    }
+
+    fn leave_dialog(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        use routedock_core::i18n::tr;
+        let l = self.leaving.as_ref()?;
+        let this = cx.entity().downgrade();
+        let answers = [("Keep editing", Leave::Stay), ("Discard", Leave::Drop), ("Save", Leave::Save)];
+        Some(ui::dialog::choice(
+            "leave-editor",
+            tr("Save the changes?"),
+            tr("This block has changes that are not saved. Without saving, they are lost when you leave the page."),
+            answers.map(|(label, it)| (tr(label).into(), it)),
+            !l.closing,
+            move |it, window, cx| {
+                let _ = this.update(cx, |this, cx| this.answer_leaving(it, window, cx));
+            },
+        ))
     }
 
     /// Runs `f` once what is leaving has gone (`motion::EXIT` from now).
@@ -400,8 +516,7 @@ impl AppView {
             }
             // the tray opened this window on a page (it is in front already)
             "go" => {
-                self.page = page_of(v["page"].as_u64().unwrap_or(0));
-                self.editor_in.push(EditorIn::Leave);
+                self.editor_in.push(EditorIn::Leave(page_of(v["page"].as_u64().unwrap_or(0))));
                 cx.notify();
             }
             "restart_needed" => self.snack(s("message"), false, 8.0, cx),
@@ -470,7 +585,7 @@ impl AppView {
             // the speed test: its choices and a run's progress; started from a block's menu here, it comes forward
             "speed_info" | "speed_open" | "speed_start" | "speed_progress" | "speed_result" => {
                 if self.speed.update(cx, |p, cx| p.core_event(v, cx)) {
-                    self.page = NETWORK_PAGE;
+                    self.editor_in.push(EditorIn::Leave(NETWORK_PAGE));
                     self.network.update(cx, |p, cx| p.show_speed(cx));
                     cx.notify();
                 }
@@ -850,9 +965,8 @@ impl Render for AppView {
 
         let nav = Navigation::new(nav_kind, Self::items(), self.page).on_select(cx.listener(
             |this, page: &usize, window, cx| {
-                this.page = *page;
                 this.close_nav(window, cx);
-                cx.notify();
+                this.turn_to(*page, window, cx);
             },
         ));
 
@@ -930,6 +1044,7 @@ impl Render for AppView {
         let welcome = if hidden { None } else { self.welcome.update(cx, |w, cx| w.dialog(cx)) };
         let wizard = if hidden { None } else { self.wizard.update(cx, |w, cx| w.dialog(cx)) };
         let consent = if hidden { None } else { self.settings.update(cx, |p, cx| p.vm_dialog(cx)) };
+        let leave = if hidden { None } else { self.leave_dialog(cx) };
         let lock_dialog = if hidden { None } else { lock_page.update(cx, |p, cx| p.dialog(window, cx)) };
 
         // (what is at the page's lower edge, which a message goes over)
@@ -952,6 +1067,7 @@ impl Render for AppView {
             || wizard.is_some()
             || consent.is_some()
             || lock_dialog.is_some()
+            || leave.is_some()
             || self.qr.is_some()
             || over.is_some();
 
@@ -985,11 +1101,11 @@ impl Render for AppView {
                     _ => {}
                 }
             }))
-            .on_action(cx.listener(|this, to: &crate::GoTo, _, cx| {
+            .on_action(cx.listener(|this, to: &crate::GoTo, window, cx| {
                 let page = to.0 - 1;
-                if page < Self::items().len() && this.editor.is_none() && !this.covered(cx) {
-                    this.page = page;
-                    cx.notify();
+                let picking = this.editor.as_ref().is_some_and(|(e, _)| e.read(cx).picking());
+                if page < Self::items().len() && !picking && !this.covered(cx) {
+                    this.turn_to(page, window, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &crate::CloseWindow, window, cx| {
@@ -1027,6 +1143,7 @@ impl Render for AppView {
             .children(question)
             .children(profile)
             .children(routine)
+            .children(leave)
             .children(consent)
             .children(update)
             .children(welcome)
@@ -1160,8 +1277,23 @@ enum EditorIn {
     /// choose programs for this field (a rule for programs was just added)
     Pick(String),
     Saved,
-    /// another page was asked for
-    Leave,
+    /// this page was asked for
+    Leave(usize),
+}
+
+/// The question about the editor's unsaved changes, before page `to` is shown.
+struct Leaving {
+    to: usize,
+    /// where the keyboard was
+    back: Option<FocusHandle>,
+    closing: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Leave {
+    Stay,
+    Drop,
+    Save,
 }
 
 /// the pages, by their place in the navigation (the home page is 0)
@@ -1481,24 +1613,98 @@ mod tests {
     }
 
     #[gpui::test]
-    fn another_page_closes_the_editor_unless_it_has_changes(cx: &mut TestAppContext) {
+    fn another_page_closes_the_editor_and_asks_about_its_changes(cx: &mut TestAppContext) {
         cx.update(|cx| {
             let t = Theme::build(Default::default(), cx.window_appearance());
             cx.set_global(t);
+            cx.set_reduce_motion(true);
+            crate::bind_keys(cx);
         });
         let (view, cx) = cx.add_window_view(AppView::new);
-        view.update(cx, |v, _| v.core = Some(crate::panel::link::Sender::unheard()));
-        for dirty in [false, true] {
-            let form = serde_json::json!({"ev": "form", "id": "a", "kind": "outbound", "dirty": dirty, "fields": []});
-            view.update(cx, |v, cx| v.core_event(&form, cx));
+        let (core, heard) = crate::panel::link::Sender::heard();
+        heard.set_read_timeout(Some(std::time::Duration::from_millis(100))).unwrap();
+        // the editor's commands since the last time
+        let sent = || {
+            let (mut all, mut buf) = (vec![], [0; 4096]);
+            while let Ok(n @ 1..) = std::io::Read::read(&mut &heard, &mut buf) {
+                all.extend_from_slice(&buf[..n]);
+            }
+            let said = String::from_utf8(all).unwrap();
+            let said = said.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()["cmd"].clone());
+            said.filter(|c| c.as_str().unwrap().starts_with("edit_")).collect::<Vec<_>>()
+        };
+        view.update(cx, |v, _| (v.core, v.awaiting_core) = (Some(core), false));
+        let wait = |cx: &mut gpui::VisualTestContext| {
             cx.run_until_parked();
-            view.read_with(cx, |v, _| assert!(v.editor.is_some() && !v.editor_closing));
-            view.update(cx, |v, cx| v.core_event(&serde_json::json!({"ev": "go", "page": 2}), cx));
-            cx.run_until_parked();
+            // (a dialog takes the keyboard a frame after it is drawn)
+            cx.update(|window, cx| window.simulate_next_frame(cx));
             cx.executor().advance_clock(ui::motion::EXIT * 2);
             cx.run_until_parked();
-            view.read_with(cx, |v, _| assert_eq!((v.page, v.editor.is_some()), (LOGS_PAGE, dirty)));
-        }
+        };
+        let says = |v: serde_json::Value, cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |view, cx| view.core_event(&v, cx));
+            wait(cx);
+        };
+        // on the canvas with the editor open
+        let open = |dirty: bool, cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |v, _| v.page = CANVAS_PAGE);
+            says(serde_json::json!({"ev": "form", "id": "a", "kind": "outbound", "dirty": dirty, "fields": []}), cx);
+            view.read_with(cx, |v, _| assert!(v.editor.is_some() && !v.editor_closing));
+        };
+        // (the page, whether the editor is open, whether it asks)
+        let now = |cx: &mut gpui::VisualTestContext| {
+            view.read_with(cx, |v, _| (v.page, v.editor.is_some(), v.leaving.is_some()))
+        };
+        let answer = |it: Leave, cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| view.update(cx, |v, cx| v.answer_leaving(it, window, cx)));
+            wait(cx);
+        };
+        let go = serde_json::json!({"ev": "go", "page": 2});
+        // nothing to save: closed, by the tray's way and by the keys
+        open(false, cx);
+        says(go.clone(), cx);
+        assert_eq!(now(cx), (LOGS_PAGE, false, false));
+        open(false, cx);
+        cx.simulate_keystrokes("alt-2");
+        wait(cx);
+        assert_eq!((now(cx), sent()), ((STATS_PAGE, false, false), vec!["edit_close".into(); 2]));
+        // changes: asked, and Escape goes on with them; the canvas's own place asks nothing
+        open(true, cx);
+        cx.simulate_keystrokes("alt-4");
+        assert_eq!(now(cx), (CANVAS_PAGE, true, false));
+        cx.simulate_keystrokes("alt-2");
+        wait(cx);
+        assert_eq!(now(cx), (CANVAS_PAGE, true, true));
+        cx.simulate_keystrokes("escape");
+        wait(cx);
+        assert_eq!((now(cx), sent()), ((CANVAS_PAGE, true, false), vec![]));
+        cx.update(|window, cx| {
+            let editor = view.read(cx).editor.as_ref().unwrap().0.focus_handle(cx);
+            assert!(editor.contains_focused(window, cx), "the keyboard is in the editor again");
+        });
+        // dropped
+        says(go.clone(), cx);
+        answer(Leave::Drop, cx);
+        assert_eq!((now(cx), sent()), ((LOGS_PAGE, false, false), vec!["edit_close".into()]));
+        // saved: there once the core has them, and not when it refuses
+        open(true, cx);
+        says(go.clone(), cx);
+        answer(Leave::Save, cx);
+        assert_eq!((now(cx), sent()), ((CANVAS_PAGE, true, false), vec!["edit_save".into()]));
+        says(serde_json::json!({"ev": "form_errors", "errors": ["No"]}), cx);
+        says(serde_json::json!({"ev": "form_saved"}), cx);
+        assert_eq!(now(cx), (CANVAS_PAGE, false, false), "a later save does not turn the page");
+        open(true, cx);
+        says(go.clone(), cx);
+        answer(Leave::Save, cx);
+        says(serde_json::json!({"ev": "form_saved"}), cx);
+        assert_eq!(now(cx), (LOGS_PAGE, false, false));
+        // saved while it asks: that answers it
+        open(true, cx);
+        says(go, cx);
+        assert_eq!(now(cx), (CANVAS_PAGE, true, true));
+        says(serde_json::json!({"ev": "form_saved"}), cx);
+        assert_eq!(now(cx), (LOGS_PAGE, false, false));
     }
 
     #[gpui::test]

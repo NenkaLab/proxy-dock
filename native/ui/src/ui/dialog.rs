@@ -287,24 +287,35 @@ pub fn question(
     shown: bool,
     answer: impl Fn(bool, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    let (yes, answer) = (yes.into(), Rc::new(answer));
-    let press = |yes: bool| {
+    let (yes, no) = (yes.into(), routedock_core::i18n::tr("Cancel").into());
+    choice(id, yes.clone(), text, [(no, false), (yes, true)], shown, answer)
+}
+
+/// A question over everything with an answer for each button, the last one the main. Escape and a press beside it
+/// give the first.
+pub fn choice<T: Copy + 'static, const N: usize>(
+    id: &'static str,
+    title: impl Into<SharedString>,
+    text: impl Into<SharedString>,
+    answers: [(SharedString, T); N],
+    shown: bool,
+    answer: impl Fn(T, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let (none, answer) = (answers[0].1, Rc::new(answer));
+    let press = |it: T| {
         let answer = answer.clone();
-        move |_: &ClickEvent, window: &mut Window, cx: &mut App| answer(yes, window, cx)
+        move |_: &ClickEvent, window: &mut Window, cx: &mut App| answer(it, window, cx)
     };
-    let dialog = Dialog::new(id, yes.clone())
-        .shown(shown)
-        .child(div().max_w(px(420.)).child(text.into()))
-        .action(routedock_core::i18n::tr("Cancel"), press(false))
-        .action(yes, press(true))
-        .on_dismiss(press(false));
+    let dialog =
+        Dialog::new(id, title).shown(shown).child(div().max_w(px(420.)).child(text.into())).on_dismiss(press(none));
+    let dialog = answers.into_iter().fold(dialog, |d, (label, it)| d.action(label, press(it)));
     div()
         .absolute()
         .inset_0()
         .on_key_down(move |e: &gpui::KeyDownEvent, window, cx| {
             if e.keystroke.key == "escape" {
                 cx.stop_propagation();
-                answer(false, window, cx);
+                answer(none, window, cx);
             }
         })
         .child(dialog)
