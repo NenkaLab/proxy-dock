@@ -404,7 +404,17 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
             ("listen_port", get(ib, "port")?.clone()),
         ])
     };
-    let users = || -> R<Value> { Ok(json!([{"username": get(ib, "username")?, "password": get(ib, "password")?}])) };
+    // A server's sign-in, never an empty one: sing-box would run the server and let in whoever sends an empty one too.
+    // It is empty when the saved one could not be decrypted, on another PC.
+    let not_empty = |v: String, why: &str| -> R<Value> {
+        if v.is_empty() { Err(BuildError::Unsupported(tr(why))) } else { Ok(json!(v)) }
+    };
+    let filled = |k: &str, why: &str| -> R<Value> { not_empty(st(get(ib, k)?).to_string(), why) };
+    let users = || -> R<Value> {
+        let password =
+            filled("password", "Enter a username and password to enable authentication (255 bytes max each)")?;
+        Ok(json!([{"username": get(ib, "username")?, "password": password}]))
+    };
     match t {
         // a DNS server: every query that comes is answered by the DNS section (route: hijack-dns)
         "dns" => Ok(obj(base("direct")?)),
@@ -447,7 +457,8 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
         }
         "hysteria2" => {
             let mut d = base("hysteria2")?;
-            d.push(("users", json!([{"password": get(ib, "hy2_password")?}])));
+            let password = filled("hy2_password", "The Hysteria2 password must be at least 8 characters")?;
+            d.push(("users", json!([{"password": password}])));
             d.push(("tls", cert_tls()?));
             if let Some(p) = opt(ib, "hy2_obfs_password") {
                 d.push(("obfs", json!({"type": "salamander", "password": p})));
@@ -462,22 +473,10 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
         }
         "vless" | "vmess" | "trojan" | "tuic" | "anytls" => {
             let mut d = base(t)?;
-            // (an empty one is refused: sing-box would run the server and let in whoever sends an empty one too. It
-            // is empty when the saved one could not be decrypted, on another PC)
             let uuid = || -> R<Value> {
-                match strip(st(get(ib, "srv_uuid")?)) {
-                    id if id.is_empty() => {
-                        Err(BuildError::Unsupported(tr("Server: the user UUID is not valid (click 'Generate')")))
-                    }
-                    id => Ok(json!(id)),
-                }
+                not_empty(strip(st(get(ib, "srv_uuid")?)), "Server: the user UUID is not valid (click 'Generate')")
             };
-            let password = || -> R<Value> {
-                match get(ib, "srv_password")? {
-                    p if truthy(p) => Ok(p.clone()),
-                    _ => Err(BuildError::Unsupported(tr("Server: enter a password (or click 'Generate')"))),
-                }
-            };
+            let password = || filled("srv_password", "Server: enter a password (or click 'Generate')");
             let sec = ib.get("srv_security").and_then(Value::as_str).unwrap_or("tls");
             let user = match t {
                 "vless" => {
@@ -2092,9 +2091,15 @@ mod tests {
             ("tuic", "srv_password"),
             ("trojan", "srv_password"),
             ("anytls", "srv_password"),
+            ("hysteria2", "hy2_password"),
+            ("socks5", "password"),
+            ("http", "password"),
+            ("https", "password"),
+            ("mixed", "password"),
         ] {
             let mut ib = json!({"type": t, "host": "0.0.0.0", "port": 8443, "srv_security": "tls",
-                "srv_uuid": "0b5b8d9e-1234-4567-89ab-0123456789ab", "srv_password": "pw"});
+                "srv_uuid": "0b5b8d9e-1234-4567-89ab-0123456789ab", "srv_password": "pw",
+                "hy2_password": "hy2 password", "auth_enabled": true, "username": "u", "password": "pw"});
             assert!(inbound(&ib, Some(("c", "k"))).is_ok(), "{t}");
             ib[field] = json!("");
             assert!(matches!(inbound(&ib, Some(("c", "k"))), Err(BuildError::Unsupported(_))), "{t} without {field}");
