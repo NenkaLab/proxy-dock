@@ -1918,7 +1918,13 @@ impl Controller {
                 self.send_to(n, &json!({"ev": "warn", "message": tr("Start the card first")}));
                 return;
             }
-            (probe::bridge_as(&proxy, port, SPEED_ID), name_of(&proxy), None)
+            match probe::bridge_as(&proxy, port, SPEED_ID) {
+                Ok(bridge) => (bridge, name_of(&proxy), None),
+                Err(why) => {
+                    self.send_to(n, &json!({"ev": "warn", "message": why}));
+                    return;
+                }
+            }
         } else {
             return;
         };
@@ -4739,7 +4745,11 @@ impl Controller {
                 }
                 (self.hooks.restart)(app);
             }
-            "conn_test" => self.conn_test(id),
+            "conn_test" => {
+                if let Err(why) = self.conn_test(id) {
+                    self.send_to(n, &json!({"ev": "warn", "message": why}));
+                }
+            }
             "speed_test" => self.test_speed(n, v["target"].as_str().unwrap_or("").to_string()),
             // the speed test's choices and the user's servers (kept in the settings)
             "speed_settings" | "conn_pings" | "speed_server_add" | "speed_server_remove" => {
@@ -5306,15 +5316,18 @@ impl Controller {
     }
 
     /// "Start test": a temporary SOCKS5 bridge to the running card, then every site over HTTPS through it, 6 at
-    /// a time; each result as it comes (Python `ConnTestInterface._start` / `_on_result` / `_on_done`)
-    fn conn_test(&mut self, id: &str) {
+    /// a time; each result as it comes (Python `ConnTestInterface._start` / `_on_result` / `_on_done`). Err: why that
+    /// card cannot be tested.
+    fn conn_test(&mut self, id: &str) -> Result<(), String> {
         if self.conn_running {
-            return;
+            return Ok(());
         }
-        let Some(proxy) = self.proxy(id).cloned() else { return };
+        let Some(proxy) = self.proxy(id).cloned() else { return Ok(()) };
         if self.manager.state(id) != State::Running {
-            return;
+            return Ok(());
         }
+        let port = proxydock_core::probe::free_local_port();
+        let bridge = proxydock_core::probe::bridge_for(&proxy, port)?;
         let hosts: Vec<String> =
             proxydock_core::probe::test_sites(&self.glob).into_iter().map(|(_, _, h, _)| h).collect();
         self.conn_running = true;
@@ -5333,11 +5346,7 @@ impl Controller {
         let pings = self.glob["test_pings"].as_i64().unwrap_or(5).max(0) as usize;
         std::thread::spawn(move || {
             use proxydock_core::{probe, speedtest};
-            let port = probe::free_local_port();
-            let started = remote
-                .start(&probe::bridge_for(&proxy, port), &glob)
-                .recv_timeout(Duration::from_secs(15))
-                .unwrap_or(false);
+            let started = remote.start(&bridge, &glob).recv_timeout(Duration::from_secs(15)).unwrap_or(false);
             let mut err = String::new();
             if started {
                 // the exit's first connection (its handshake, a QUIC session) is not the first site's to pay
@@ -5408,6 +5417,7 @@ impl Controller {
             let _ = remote.stop(probe::BRIDGE_ID).recv_timeout(Duration::from_secs(5));
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.on_conn_done(err))));
         });
+        Ok(())
     }
 
     /// a site's result; `again`: the same result once more with its pings (the second pass)

@@ -31,6 +31,11 @@
   "easy": "Une sortie Blocage refuse toutes les connexions, il n'y a donc rien à vérifier.",
   "prof": "Un outbound Blocage refuse toutes les connexions, il n'y a donc rien à vérifier."
  },
+ "A DNS server card only answers lookups, so sites cannot be tested through it": "Une carte serveur DNS ne répond qu'aux requêtes de noms ; impossible de tester des sites par elle",
+ "A DNS server card only answers lookups; another inbound cannot relay into it": {
+  "easy": "Une carte serveur DNS ne répond qu'aux requêtes de noms ; une autre entrée ne peut pas y relayer",
+  "prof": "Une carte serveur DNS ne répond qu'aux requêtes de noms ; un autre inbound ne peut pas y relayer"
+ },
  "A TUN card captures apps on this PC directly; there is no address for clients": "Une carte TUN capture directement les applications de ce PC ; il n'y a pas d'adresse pour les clients",
  "A TUN card needs ProxyDock to run as root": "Une carte TUN nécessite d'exécuter ProxyDock en root",
  "A TUN card takes traffic from apps; another inbound cannot relay into it": {
@@ -52,6 +57,11 @@
  "A pass-through lane can only go to an outbound block, a router or another pass-through": {
   "easy": "Une voie de passe-plat ne peut aller que vers un bloc sortant, un routeur ou un autre passe-plat",
   "prof": "Une voie de relais ne peut aller que vers un bloc outbound, un routeur ou un autre relais"
+ },
+ "A port forward only reaches its one address, so sites cannot be tested through it": "Une redirection de port n'atteint que son adresse ; impossible de tester des sites par elle",
+ "A port forward sends everything to one address; another inbound cannot relay into it": {
+  "easy": "Une redirection de port envoie tout à une seule adresse ; une autre entrée ne peut pas y relayer",
+  "prof": "Une redirection de port envoie tout à une seule adresse ; un autre inbound ne peut pas y relayer"
  },
  "A router rule can only go to an outbound block, another router or a pass-through": {
   "easy": "Une règle de routeur ne peut aller que vers un bloc sortant, un autre routeur ou un passe-plat",
@@ -185,6 +195,7 @@
   "prof": "Se connecter à ce serveur en passant par un autre bloc outbound (ex. un tunnel à travers le proxy de l'entreprise). Modifiable aussi sur le canevas."
  },
  "Connected · {note}": "Connecté · {note}",
+ "Connected, but the way to an exit is cut - {why}": "Connecté, mais le chemin vers une sortie est coupé - {why}",
  "Connecting…": "Connexion…",
  "Connection check ": "Vérification de connexion ",
  "Connection failures": "Échecs de connexion",
@@ -916,6 +927,8 @@
   "easy": "entrée",
   "prof": "inbound"
  },
+ "its input '{lane}' leads to no output": "l'entrée '{lane}' ne mène à aucune sortie",
+ "its output '{output}' is not connected": "sortie '{output}' non connectée",
  "max {fmt_rate}": "max {fmt_rate}",
  "members": "membres",
  "mixed (recommended)": "mixed (recommandé)",
@@ -927,6 +940,7 @@
  "not a rule-set file": "ce n'est pas un fichier rule-set",
  "not connected": "non connecté",
  "not used": "non utilisé",
+ "nothing is connected after it": "rien n'est connecté après",
  "off": "éteint",
  "on": "allumé",
  "out": "sortie",
@@ -944,6 +958,7 @@
  "sing-box did not start in time": "sing-box n'a pas démarré à temps",
  "sing-box exited (code {code})": "sing-box s'est arrêté (code {code})",
  "sing-box was not found": "sing-box introuvable",
+ "stops at '{name}'": "s'arrête à '{name}'",
  "succeeded": "réussie",
  "the chosen network interface does not exist (renamed or removed?)": "l'interface réseau choisie n'existe pas (renommée ou supprimée ?)",
  "the chosen network interface may be disconnected": "l'interface réseau choisie est peut-être déconnectée",

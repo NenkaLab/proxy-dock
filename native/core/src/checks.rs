@@ -467,7 +467,7 @@ pub fn check_proxy(p: &Value, others: &[Value]) -> Vec<String> {
         ));
     }
     if p["unlinked"] == Value::Bool(true) {
-        errs.push(unlinked_error());
+        errs.push(unlinked_error(p));
     }
     let it = s(ib, "type");
     let tun = it == "tun";
@@ -574,8 +574,14 @@ pub fn check_proxy(p: &Value, others: &[Value]) -> Vec<String> {
     errs
 }
 
-pub fn unlinked_error() -> String {
-    tr("Not connected to an outbound - connect it on the canvas or choose one in the editor")
+/// what an "unlinked" card (`graph::compile`) lacks: a link, or the rest of the way behind it
+pub fn unlinked_error(p: &Value) -> String {
+    match (p["cut"][0].as_str(), p["cut"][1].as_str()) {
+        (Some(at), Some(missing)) => {
+            t1("Connected, but the way to an exit is cut - {why}", "why", &format!("{at}: {missing}"))
+        }
+        _ => tr("Not connected to an outbound - connect it on the canvas or choose one in the editor"),
+    }
 }
 
 /// One router rule's conditions (Python `match_errors`).

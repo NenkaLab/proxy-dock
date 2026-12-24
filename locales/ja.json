@@ -28,6 +28,11 @@
  "127.0.0.1 = this PC only, 0.0.0.0 = allow other PCs (check authentication and firewall)": "127.0.0.1 = この PC のみ、0.0.0.0 = 他の PC も許可 (認証・ファイアウォールを確認)",
  "2022 ciphers use a base64 key - click 'Generate' after changing the cipher": "2022 方式は base64 鍵 - 方式を変えたら「生成」",
  "A Block outbound refuses every connection, so there is nothing to check.": "ブロックはすべての接続を拒否するため、確認することはありません。",
+ "A DNS server card only answers lookups, so sites cannot be tested through it": "DNS サーバーカードは名前の問い合わせにだけ答えるため、このカードではサイトをテストできません",
+ "A DNS server card only answers lookups; another inbound cannot relay into it": {
+  "easy": "DNS サーバーカードは名前の問い合わせにだけ答えます。別の受信側から中継することはできません",
+  "prof": "DNS サーバーカードは名前の問い合わせにだけ答えます。別のインバウンドからリレーすることはできません"
+ },
  "A TUN card captures apps on this PC directly; there is no address for clients": "TUN カードはこの PC のアプリを直接捕まえるため、クライアントに入れるアドレスはありません",
  "A TUN card needs ProxyDock to run as root": "TUN カードには ProxyDock を root で実行する必要があります",
  "A TUN card takes traffic from apps; another inbound cannot relay into it": {
@@ -49,6 +54,11 @@
  "A pass-through lane can only go to an outbound block, a router or another pass-through": {
   "easy": "パススルーのレーンは送信側ブロック、ルーター、別のパススルーにのみ接続できます",
   "prof": "パススルーのレーンはアウトバウンドブロック、ルーター、別のパススルーにのみ接続できます"
+ },
+ "A port forward only reaches its one address, so sites cannot be tested through it": "ポート転送は決まった 1 つのアドレスにしかつながらないため、このカードではサイトをテストできません",
+ "A port forward sends everything to one address; another inbound cannot relay into it": {
+  "easy": "ポート転送はすべての接続を決まった 1 つのアドレスへ送ります。別の受信側から中継することはできません",
+  "prof": "ポート転送はすべての接続を決まった 1 つのアドレスへ送ります。別のインバウンドからリレーすることはできません"
  },
  "A router rule can only go to an outbound block, another router or a pass-through": {
   "easy": "ルーターのルールは送信側ブロック、別のルーター、パススルーにのみ接続できます",
@@ -191,6 +201,7 @@
   "prof": "このサーバーに別のアウトバウンドブロックを経由して接続します (例: 会社のプロキシ越しのトンネル)。キャンバスでも変更できます。"
  },
  "Connected · {note}": "接続済み · {note}",
+ "Connected, but the way to an exit is cut - {why}": "接続されていますが、出口までの経路が途切れています - {why}",
  "Connecting…": "接続中…",
  "Connection check ": "接続確認 ",
  "Connection failures": "接続失敗",
@@ -928,6 +939,8 @@
   "easy": "受信側",
   "prof": "インバウンド"
  },
+ "its input '{lane}' leads to no output": "入力 '{lane}' がどの出力にもつながっていません",
+ "its output '{output}' is not connected": "出力 '{output}' が未接続",
  "max {fmt_rate}": "最大 {fmt_rate}",
  "members": "メンバー",
  "mixed (recommended)": "mixed (推奨)",
@@ -942,6 +955,7 @@
  "not a rule-set file": "rule-set ファイルではありません",
  "not connected": "未接続",
  "not used": "未使用",
+ "nothing is connected after it": "その先に接続がありません",
  "off": "オフにしました",
  "on": "オンにしました",
  "out": "出力",
@@ -968,6 +982,7 @@
  "sing-box did not start in time": "sing-box が時間内に起動しませんでした",
  "sing-box exited (code {code})": "sing-box が終了しました (コード {code})",
  "sing-box was not found": "sing-box が見つかりません",
+ "stops at '{name}'": "'{name}' で途切れています",
  "succeeded": "成功",
  "the chosen network interface does not exist (renamed or removed?)": "選んだネットワークインターフェースがありません (名前の変更または削除?)",
  "the chosen network interface may be disconnected": "選んだネットワークインターフェースが切断されている可能性があります",

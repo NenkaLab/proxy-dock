@@ -438,21 +438,7 @@ pub fn summary(proxy: &Value) -> String {
 fn summary_of(proxy: &Value, kind_: Kind) -> String {
     let ib = &proxy["inbound"];
     let t = ib["type"].as_str().unwrap_or("");
-    let kind = match t {
-        "socks5" => "SOCKS5".to_string(),
-        "socks4" => "SOCKS4".into(),
-        "http" => "HTTP".into(),
-        "https" => "HTTPS".into(),
-        "mixed" => "SOCKS5 + HTTP".into(),
-        "shadowsocks" => "Shadowsocks".into(),
-        "hysteria2" => "Hysteria2".into(),
-        "wireguard" => "WireGuard".into(),
-        "openvpn" => "OpenVPN".into(),
-        "forward" => tr("Port forward"),
-        "tun" => "TUN".into(),
-        "dns" => tr("DNS server"),
-        other => other.into(),
-    };
+    let kind = crate::edit::inbound_label(t);
     let port = ib["port"].as_i64().unwrap_or(0);
     let where_ = match t {
         "tun" => format!("{} · {}", tr("all apps"), ib["tun_stack"].as_str().unwrap_or("mixed")),
@@ -460,6 +446,10 @@ fn summary_of(proxy: &Value, kind_: Kind) -> String {
         "openvpn" => format!("{} {port}", crate::ovpn::network(ib).to_uppercase()),
         _ => host_port(ib["host"].as_str().unwrap_or(""), port),
     };
+    if proxy["unlinked"] == Value::Bool(true) {
+        // (its outbound is a stand-in, "direct")
+        return format!("{kind} {where_} → {}", tr("not connected"));
+    }
     let mut parts = vec![];
     let mut ob = Some(&proxy["outbound"]);
     while let Some(o) = ob.filter(|o| o.is_object()) {
