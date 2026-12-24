@@ -6418,7 +6418,12 @@ impl Controller {
         let (graph, glob, ruleset_dir) = (self.graph.clone(), self.glob.clone(), self.manager.ruleset_dir.clone());
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let Some(p) = rulefacts::asked_as(&graph, &key) else { return };
+            let Some(p) = rulefacts::asked_as(&graph, &key) else {
+                // (deleted meanwhile: whoever asked waits for an answer)
+                let said = answer(vec![tr("The rule test starts at a card, a router or an IF")], vec![]);
+                let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.send_to(client, &said))));
+                return;
+            };
             let cfg = Value::Object(config::resolve(&p, &glob));
             let run_dir = routedock_core::singbox::guard::run_dir();
             let mut facts = rulefacts::Real { proxy: &p, glob: &glob, ruleset_dir, run_dir };

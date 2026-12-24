@@ -3,7 +3,7 @@
 //! each link crossing its edge. Pure, like the board.
 
 use super::{
-    board::{Board, Edit, Kind, Node, Side, Tone},
+    board::{Board, Edit, End, Kind, Node, Side, Tone},
     geom::{P, Rect},
 };
 
@@ -27,6 +27,10 @@ pub struct Group {
     pub standin: Option<u32>,
     pub standin_at: P,
     pub hidden: Vec<(String, f32, f32)>,
+    /// collapsed: its blocks, which are not among the board's
+    pub inside: Vec<Node>,
+    /// collapsed: the block and lane behind each of its lanes, inputs and outputs (None: a block made here)
+    pub lanes: [Vec<Option<End>>; 2],
     /// collapsed: the core's numbers of the links inside
     pub hidden_wires: Vec<usize>,
     /// its ports in the order its settings give them, inputs and outputs
@@ -44,6 +48,8 @@ impl Group {
             standin: None,
             standin_at: (0.0, 0.0),
             hidden: Vec::new(),
+            inside: Vec::new(),
+            lanes: Default::default(),
             hidden_wires: Vec::new(),
             ports: Default::default(),
         }
@@ -182,6 +188,21 @@ impl Board {
         }
     }
 
+    /// The block that shows for `key`: itself, or the collapsed group's it is in.
+    pub fn shown_as(&self, key: &str) -> Option<&Node> {
+        let folded = || self.groups.iter().find(|g| g.hidden.iter().any(|h| h.0 == key))?.standin;
+        self.nodes.iter().find(|n| n.key == key).or_else(|| self.node(folded()?))
+    }
+
+    /// The selected blocks' keys in the settings; a collapsed group's block means those in it.
+    pub fn selected_keys(&self) -> Vec<String> {
+        let keys = |&id: &u32| match self.groups.iter().find(|g| g.standin == Some(id)) {
+            Some(g) => g.hidden.iter().map(|h| h.0.clone()).collect(),
+            None => self.key(id).into_iter().collect::<Vec<_>>(),
+        };
+        self.selected.iter().flat_map(keys).collect()
+    }
+
     /// The collapsed groups' blocks that were moved: their hidden blocks moved by as much (key, x, y).
     pub(super) fn standins_moved(&mut self) -> Vec<(String, f32, f32)> {
         let mut at = Vec::new();
@@ -224,6 +245,7 @@ impl Board {
                 _ => {}
             }
         }
+        let lanes = [&ins, &outs].map(|l| l.iter().map(|&(id, lane)| Some((self.key(id)?, lane))).collect());
         let in_names: Vec<String> = ins.iter().map(|e| title(self, e.0)).collect();
         let out_names: Vec<String> = outs.iter().map(|e| title(self, e.0)).collect();
         let hidden: Vec<(String, f32, f32)> = members
@@ -252,12 +274,15 @@ impl Board {
                 l.to = (s, k);
             }
         }
-        self.nodes.retain(|n| !inside(n.id));
+        let (within, rest) = std::mem::take(&mut self.nodes).into_iter().partition(|n| inside(n.id));
+        self.nodes = rest;
         self.selected.retain(|id| !inside(*id));
         let g = &mut self.groups[i];
         g.standin = Some(s);
         g.standin_at = (r.x, r.y);
         g.hidden = hidden;
+        g.inside = within;
+        g.lanes = lanes;
         g.hidden_wires = hidden_wires;
     }
 }
@@ -364,6 +389,63 @@ mod tests {
         b.selected = [s].into();
         b.delete_selected();
         assert_eq!(b.take_edits(), vec![Edit::Group { group: "g".into(), op: GroupOp::Delete }]);
+    }
+
+    #[test]
+    fn links_at_a_collapsed_groups_edge_are_those_of_its_blocks() {
+        let folded = || {
+            let (mut b, [card, .., out]) = grouped();
+            b.groups[0].collapsed = true;
+            b.collapse(0, "");
+            let s = b.groups[0].standin.unwrap();
+            (b, card, s, out)
+        };
+        let end = |k: &str| (k.to_string(), 0);
+        let at = |b: &Board, node: u32, side: Side| b.node(node).unwrap().pin(side, 0);
+        let drag = |b: &mut Board, from: P, to: P| {
+            b.press(from, &V, Button::Left, NO);
+            b.drag(to, &mut V.clone());
+            b.release(to, &V, NO);
+        };
+        let away = (3000.0, 3000.0);
+        // picked up at its input and dropped on nothing: cut; drawn again: linked
+        let (mut b, card, s, out) = folded();
+        let input = at(&b, s, Side::In);
+        drag(&mut b, input, away);
+        assert_eq!(b.take_edits(), [Edit::Disconnect { from: end("card"), to: end("a") }]);
+        let output = at(&b, card, Side::Out);
+        drag(&mut b, output, input);
+        assert_eq!(b.take_edits(), [Edit::Connect { from: end("card"), to: end("a") }]);
+        // selected and deleted, or all of the group's cut
+        b.selected_links = b.links.iter().filter(|l| l.to.0 == out).map(|l| l.id).collect();
+        b.delete_selected();
+        assert_eq!(b.take_edits(), [Edit::Delete { keys: vec![], links: vec![(end("b"), end("out"))] }]);
+        let (mut b, _, s, _) = folded();
+        b.selected = [s].into();
+        assert!(b.disconnect_selected());
+        assert_eq!(b.take_edits().len(), 2);
+    }
+
+    #[test]
+    fn what_is_done_to_a_collapsed_groups_block_is_done_to_its_blocks() {
+        let (mut b, [card, ..]) = grouped();
+        b.groups[0].collapsed = true;
+        b.collapse(0, "");
+        let s = b.groups[0].standin.unwrap();
+        assert_eq!(b.shown_as("a").map(|n| n.id), Some(s));
+        assert_eq!(b.shown_as("card").map(|n| n.id), Some(card));
+        assert!(b.shown_as("gone").is_none());
+        b.selected = [card, s].into();
+        assert_eq!(b.selected_keys(), ["card", "a", "b"]);
+        // (coloured: the group keeps its own colour)
+        b.fill_selected(Some(0x112233));
+        assert_eq!(b.take_edits(), [Edit::Fill { keys: vec!["card".into()], color: Some(0x112233) }]);
+        // copied: only what is on the board is copied here, the rest comes from the core
+        let n = b.nodes.len();
+        b.selected = [s].into();
+        assert!(b.duplicate_selected());
+        assert_eq!(b.take_edits(), [Edit::Duplicate(vec!["a".into(), "b".into()])]);
+        assert_eq!(b.nodes.len(), n);
     }
 
     #[test]

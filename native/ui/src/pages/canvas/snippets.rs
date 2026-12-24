@@ -6,10 +6,7 @@ use routedock_core::i18n::tr;
 use serde_json::{Value, json};
 
 use super::{CanvasPage, act};
-use crate::{
-    canvas::{board::Kind, geom::P},
-    ui::menu::MenuEntry,
-};
+use crate::{canvas::geom::P, ui::menu::MenuEntry};
 
 impl CanvasPage {
     /// The saved ones' names, in the core's order.
@@ -19,11 +16,9 @@ impl CanvasPage {
         }
     }
 
-    /// The selected blocks a snippet can hold (not the PC, not a group's port: that belongs to its group).
+    /// The selected blocks a snippet can hold (not the PC), those in a collapsed group too.
     fn snippet_keys(&self) -> Vec<String> {
-        let own = |k: Kind| !matches!(k, Kind::Pc | Kind::Group);
-        let picked = self.board.nodes.iter().filter(|n| self.board.selected.contains(&n.id) && own(n.kind));
-        picked.map(|n| n.key.clone()).filter(|k| !k.is_empty()).collect()
+        self.board.selected_keys().into_iter().filter(|k| k != "pc").collect()
     }
 
     /// "Save as snippet", for the selected blocks.

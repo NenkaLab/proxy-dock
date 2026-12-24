@@ -465,9 +465,9 @@ impl CanvasPage {
         self.view.pan = (w / 2.0 - (r.x + r.w / 2.0) * z, h / 2.0 - (r.y + r.h / 2.0) * z);
     }
 
-    /// Selects the block behind `key` and brings it to the middle of the view.
+    /// Selects the block behind `key` (in a collapsed group: the group's) and brings it to the middle of the view.
     pub fn go_to(&mut self, key: &str) -> bool {
-        let Some(n) = self.board.nodes.iter().find(|n| n.key == key) else { return false };
+        let Some(n) = self.board.shown_as(key) else { return false };
         let (id, r) = (n.id, n.rect());
         self.center(&r);
         self.board.selected = [id].into();
@@ -694,8 +694,7 @@ impl CanvasPage {
 
     /// Measures the selected blocks' latency, or (none selected) every one's.
     fn test_latency(&mut self) {
-        let keys: Vec<&str> =
-            self.board.selected.iter().filter_map(|&id| Some(self.board.node(id)?.key.as_str())).collect();
+        let keys = self.board.selected_keys();
         self.send(serde_json::json!({"cmd": "latency", "keys": keys}));
     }
 
@@ -808,7 +807,7 @@ impl CanvasPage {
         }
     }
 
-    fn mouse_up(&mut self, e: &MouseUpEvent, cx: &mut Context<Self>) {
+    fn mouse_up(&mut self, e: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.notes_pointer_up(self.local(e.position)) {
             cx.notify();
             return;
@@ -816,7 +815,7 @@ impl CanvasPage {
         if self.board.gesture != Gesture::Idle {
             self.board.release(self.local(e.position), &self.view, mods(&e.modifiers));
             if e.button == MouseButton::Left {
-                self.inspect_release(self.local(e.position), cx);
+                self.inspect_release(e.position, window, cx);
             }
             self.flush();
             if let Some(c) = self.pending.take() {
@@ -1615,9 +1614,9 @@ impl Render for CanvasPage {
                             pm.update(cx, |p, cx| p.mouse_move(e, cx));
                         }
                     });
-                    window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
+                    window.on_mouse_event(move |e: &MouseUpEvent, phase, window, cx| {
                         if phase == DispatchPhase::Bubble {
-                            pu.update(cx, |p, cx| p.mouse_up(e, cx));
+                            pu.update(cx, |p, cx| p.mouse_up(e, window, cx));
                         }
                     });
                     window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {

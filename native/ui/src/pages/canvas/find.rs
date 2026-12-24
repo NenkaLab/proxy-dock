@@ -9,7 +9,7 @@ use routedock_core::i18n::tr;
 
 use super::{CanvasPage, NEAR, adding::short, inspect::BELOW};
 use crate::{
-    canvas::board::Node,
+    canvas::board::{Board, Node},
     theme::{Theme, typescale},
     ui::{IconButton, SearchBar, StyledExt, TextField, elevation, motion, text_field::TextChanged},
 };
@@ -28,19 +28,21 @@ pub(super) struct Finder {
     pub(super) closing: bool,
 }
 
-/// The blocks that have all the words of `text` in their name or what they say, from the top left on.
-fn found(nodes: &[Node], text: &str) -> Vec<u32> {
+/// The blocks that have all the words of `text` in their name or what they say, from the top left on. A collapsed
+/// group's block has them too when one inside does.
+fn found(board: &Board, text: &str) -> Vec<u32> {
     let words: Vec<String> = text.to_lowercase().split_whitespace().map(String::from).collect();
     if words.is_empty() {
         return vec![];
     }
-    let has = |n: &&Node| {
+    let has = |n: &Node| {
         let lines = n.lines.iter().map(|l| l.0.as_str());
         let all: Vec<&str> = [n.title.as_str(), n.detail.as_str()].into_iter().chain(lines).collect();
         let all = all.join(" ").to_lowercase();
         words.iter().all(|w| all.contains(w.as_str()))
     };
-    let mut hits: Vec<&Node> = nodes.iter().filter(has).collect();
+    let inside = |id: u32| board.groups.iter().filter(move |g| g.standin == Some(id)).flat_map(|g| &g.inside);
+    let mut hits: Vec<&Node> = board.nodes.iter().filter(|n| has(n) || inside(n.id).any(has)).collect();
     hits.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
     hits.into_iter().map(|n| n.id).collect()
 }
@@ -82,7 +84,7 @@ impl CanvasPage {
     /// Shows the first block found (`back` None: the text changed), or the one after / before the one shown.
     fn find(&mut self, back: Option<bool>, cx: &mut Context<Self>) {
         let Some(f) = &mut self.finder else { return };
-        let hits = found(&self.board.nodes, f.field.read(cx).text());
+        let hits = found(&self.board, f.field.read(cx).text());
         let n = hits.len();
         let at = match back {
             _ if n == 0 => 0,
@@ -228,6 +230,16 @@ mod tests {
         page.read_with(cx, |p, _| {
             let r = p.view.rect_to_screen(&p.board.node(*p.board.selected.first().unwrap()).unwrap().rect());
             assert!((r.x + r.w / 2.0 - 400.0).abs() < 1.0 && r.y > 0.0, "{r:?}");
+        });
+        // (one in a collapsed group: the group's block, which stands in for it)
+        page.update(cx, |p, cx| {
+            let node = |key: &str, title: &str| json!({"key": key, "kind": 1, "title": title});
+            let group = json!({"id": "g", "name": "Box", "members": ["b", "c"], "collapsed": true});
+            let nodes = [node("a", "Web two"), node("b", "Web one"), node("c", "Mail")];
+            p.core_canvas(&json!({"nodes": nodes, "links": [], "groups": [group]}), cx);
+            assert_eq!(found(&p.board, "mail"), [p.board.groups[0].standin.unwrap()]);
+            assert_eq!(found(&p.board, "web").len(), 2);
+            assert!(p.go_to("c") && p.go_to("a") && !p.go_to("x"));
         });
         cx.simulate_keystrokes("escape");
         cx.executor().advance_clock(motion::EXIT * 2);

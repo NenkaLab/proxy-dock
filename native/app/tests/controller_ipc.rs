@@ -1647,6 +1647,10 @@ fn rule_tester_finds_the_way() {
     let b = ask(&mut w, "example.org");
     assert!(b["text"].as_str().unwrap().contains("Home"), "{b}");
     assert_ne!(a["links"], b["links"]);
+    // (a block that has gone meanwhile is answered too: the window waits for it)
+    ipc::send(&mut w, &json!({"cmd": "rule_test", "card": "gone", "host": "a.test", "port": "443", "ask": 7})).unwrap();
+    let c = expect(&rx, 5, |v| v["ev"] == "rule_test").expect("answer");
+    assert!(c["ask"] == 7 && c["links"] == json!([]), "{c}");
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }

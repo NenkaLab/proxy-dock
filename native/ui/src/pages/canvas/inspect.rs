@@ -20,7 +20,7 @@ use crate::{
     canvas::{
         board::{Hit, Node, Pin},
         geom::{P, Rect},
-        groups::STANDIN,
+        groups::{Group, STANDIN},
     },
     theme::{ColorRoles, Theme, shape, typescale},
     ui::{
@@ -248,11 +248,32 @@ impl CanvasPage {
         }
     }
 
-    pub(super) fn inspect_release(&mut self, s: P, cx: &mut Context<Self>) {
+    /// It came up at `at` (window coordinates).
+    pub(super) fn inspect_release(&mut self, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let s = self.local(at);
         let Some((from, Some(key))) = self.inspect.as_mut().and_then(|i| i.pressed.take()) else { return };
         if (s.0 - from.0).hypot(s.1 - from.1) < STILL {
-            self.pick(key, cx);
+            self.pick_at(key, at, window, cx);
         }
+    }
+
+    /// The block (or group) `key` pressed at `at`. The rules are asked of a block, so a group gives the one inside
+    /// that has any, or a menu of them there.
+    fn pick_at(&mut self, key: String, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let rules = self.inspect.as_ref().is_some_and(|i| i.what == What::Rules);
+        let mut inside = key.strip_prefix(STANDIN).filter(|_| rules).map_or(vec![], |g| self.asked_inside(g));
+        if inside.len() < 2 {
+            return self.pick(inside.pop().map_or(key, |b| b.0), cx);
+        }
+        let page = cx.entity().downgrade();
+        let row = |(key, name): (String, String)| {
+            let page = page.clone();
+            MenuEntry::item(name, move |_: &mut Window, cx: &mut gpui::App| {
+                let _ = page.update(cx, |p, cx| p.pick(key.clone(), cx));
+            })
+        };
+        let entries = inside.into_iter().map(row).collect();
+        self.show_menu(entries, at, gpui::Anchor::TopLeft, window, cx);
     }
 
     /// The block `key` picked: A, then B (which a further one replaces); or the block whose rules are asked.
@@ -273,26 +294,40 @@ impl CanvasPage {
             }
             What::Rules => {
                 let text = tr("The rule test starts at a card, a router or an IF");
-                (i.ruled, i.waiting) = (Some(Said { text, ..Default::default() }), false);
+                (i.asked, i.ruled, i.waiting) = (None, Some(Said { text, ..Default::default() }), false);
                 self.light_only(vec![]);
             }
         }
         cx.notify();
     }
 
-    pub(super) fn pick_block(&mut self, id: u32, cx: &mut Context<Self>) {
-        if let Some(key) = self.board.node(id).map(|n| n.key.clone()).filter(|k| !k.is_empty()) {
-            self.pick(key, cx);
-        }
+    /// Block `id` picked by the keyboard or a screen reader.
+    pub(super) fn pick_block(&mut self, id: u32, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(key) = self.board.node(id).map(|n| n.key.clone()).filter(|k| !k.is_empty()) else { return };
+        let (Some(b), Some((x, y))) = (self.bounds, self.under_title(id)) else { return };
+        self.pick_at(key, b.origin + gpui::point(px(x), px(y)), window, cx);
     }
 
     fn askable(&self, key: &str) -> bool {
-        self.asked_blocks().any(|n| n.key == key)
+        self.asked_blocks().any(|(n, _)| n.key == key)
+    }
+
+    /// Every block, those in a collapsed group with that group.
+    fn all_blocks(&self) -> impl Iterator<Item = (&Node, Option<&Group>)> {
+        let folded = self.mine.groups.iter().flat_map(|g| g.inside.iter().map(move |n| (n, Some(g))));
+        self.mine.nodes.iter().map(|n| (n, None)).chain(folded)
     }
 
     /// The blocks the rule tester can start at (those in a collapsed group too).
-    fn asked_blocks(&self) -> impl Iterator<Item = &Node> {
-        self.mine.nodes.iter().filter(|n| n.menu.as_ref().is_some_and(|m| m.rules))
+    fn asked_blocks(&self) -> impl Iterator<Item = (&Node, Option<&Group>)> {
+        self.all_blocks().filter(|(n, _)| n.menu.as_ref().is_some_and(|m| m.rules))
+    }
+
+    /// Those of them in the group `id`, collapsed or open: their keys and names.
+    fn asked_inside(&self, id: &str) -> Vec<(String, String)> {
+        let Some(g) = self.mine.groups.iter().find(|g| g.key == id) else { return vec![] };
+        let inside = self.asked_blocks().filter(|(n, _)| g.members.contains(&n.id));
+        inside.map(|(n, _)| (n.key.clone(), n.title.clone())).collect()
     }
 
     /// What is called `key` now (None: it is gone).
@@ -300,7 +335,7 @@ impl CanvasPage {
         if let Some(id) = key.strip_prefix(STANDIN) {
             return self.board.groups.iter().find(|g| g.key == id).map(|g| g.name.clone());
         }
-        self.mine.nodes.iter().find(|n| n.key == key).map(|n| n.title.clone())
+        self.all_blocks().find(|(n, _)| n.key == key).map(|(n, _)| n.title.clone())
     }
 
     // ---- questions and answers ----
@@ -318,7 +353,7 @@ impl CanvasPage {
 
     /// Asks the core which way the site goes; or which box is wrong and why.
     fn ask_rules(&mut self, cx: &mut Context<Self>) -> Result<(), (usize, String)> {
-        let first = self.asked_blocks().next().map(|n| n.key.clone());
+        let first = self.asked_blocks().next().map(|(n, _)| n.key.clone());
         let known = self.inspect.as_ref().is_some_and(|i| self.askable(&i.from));
         let Some(i) = &mut self.inspect else { return Ok(()) };
         let Some(from) = known.then(|| i.from.clone()).or(first) else { return Ok(()) };
@@ -376,6 +411,8 @@ impl CanvasPage {
     /// The board came anew, wired otherwise: what was asked is asked again.
     pub(super) fn inspect_again(&mut self) {
         let Some(i) = &self.inspect else { return };
+        // (a block that has gone answers nothing)
+        let asks = i.asked.as_ref().map(|q| self.askable(q["card"].as_str().unwrap_or("")));
         let gone = i.ends.each_ref().map(|e| e.as_ref().is_some_and(|k| self.name_of(k).is_none()));
         let Some(i) = &mut self.inspect else { return };
         for (end, gone) in i.ends.iter_mut().zip(gone) {
@@ -386,7 +423,10 @@ impl CanvasPage {
         if let Some(empty) = i.ends.iter().position(Option::is_none) {
             i.next = empty;
         }
-        let ruled = i.ruled.take_if(|r| !r.wires.is_empty()).is_some();
+        if asks == Some(false) {
+            (i.asked, i.ruled, i.waiting) = (None, None, false);
+        }
+        let ruled = i.asked.is_some() && (i.ruled.take().is_some() || i.waiting);
         if i.what == What::Link || i.linked.is_some() {
             self.ask_link();
         }
@@ -468,17 +508,10 @@ impl CanvasPage {
         };
         let place = |key: &str| -> Option<Rect> {
             let b = &self.board;
-            if let Some(n) = b.nodes.iter().find(|n| n.key == key) {
-                return Some(n.rect());
-            }
-            match key.strip_prefix(STANDIN) {
-                Some(id) => b.group_rect(b.groups.iter().position(|g| g.key == id)?),
-                // (in a collapsed group: at the block that stands in for it)
-                None => {
-                    let g = b.groups.iter().find(|g| g.hidden.iter().any(|h| h.0 == key))?;
-                    b.node(g.standin?).map(Node::rect)
-                }
-            }
+            // (in a collapsed group: at the block that stands in for it)
+            let open =
+                || b.group_rect(b.groups.iter().position(|g| Some(g.key.as_str()) == key.strip_prefix(STANDIN))?);
+            b.shown_as(key).map(Node::rect).or_else(open)
         };
         let mark = |(key, n): (&String, usize)| {
             let r = self.view.rect_to_screen(&place(key)?).inflate(3.0);
@@ -692,8 +725,13 @@ impl CanvasPage {
     }
 
     fn rules_body(&self, i: &Inspect, wide: bool, c: &ColorRoles, cx: &mut Context<Self>) -> AnyElement {
+        // (one that is not seen on the board: with the group it is in)
+        let name = |n: &Node, g: Option<&Group>| match g {
+            Some(g) => format!("{} · {}", n.title, g.name),
+            None => n.title.clone(),
+        };
         let blocks: Vec<(String, SharedString)> =
-            self.asked_blocks().map(|n| (n.key.clone(), n.title.clone().into())).collect();
+            self.asked_blocks().map(|(n, g)| (n.key.clone(), name(n, g).into())).collect();
         if blocks.is_empty() {
             return div()
                 .type_style(typescale::BODY_MEDIUM)
@@ -842,6 +880,13 @@ mod tests {
         };
         let nodes: Vec<Value> = keys.iter().enumerate().map(node).collect();
         json!({"nodes": nodes, "links": [{"from": "a", "out": 0, "to": "b", "in": 0}]})
+    }
+
+    /// a, b and c with some of them in a collapsed group
+    fn folded(members: &[&str]) -> Value {
+        let mut v = board(&["a", "b", "c"]);
+        v["groups"] = json!([{"id": "g", "name": "Home", "members": members, "collapsed": true}]);
+        v
     }
 
     fn frames(cx: &mut VisualTestContext) {
@@ -993,5 +1038,88 @@ mod tests {
             p.run_rules(window, cx);
             assert!(p.inspect.as_ref().unwrap().more);
         });
+    }
+
+    #[gpui::test]
+    fn rules_are_asked_of_a_block_in_a_collapsed_group(cx: &mut TestAppContext) {
+        let (page, cx) = open(cx, 1000., 800.);
+        let from = |cx: &mut VisualTestContext| page.read_with(cx, |p, _| p.inspect.as_ref().unwrap().from.clone());
+        let press = |cx: &mut VisualTestContext| {
+            let at = head(&page, cx, "group:g");
+            cx.simulate_click(at, Modifiers::default());
+            frames(cx);
+        };
+        // one that has rules: the group's block gives it, and it is still among those to choose from
+        page.update_in(cx, |p, window, cx| {
+            p.core_canvas(&folded(&["b", "c"]), cx);
+            p.open_inspect(What::Rules, None, window, cx);
+            let all: Vec<_> = p.asked_blocks().map(|(n, g)| (n.key.as_str(), g.map(|g| g.name.as_str()))).collect();
+            assert_eq!(all, [("a", None), ("c", Some("Home"))]);
+        });
+        frames(cx);
+        press(cx);
+        assert_eq!(from(cx), "c");
+        page.read_with(cx, |p, _| assert!(p.menu.is_none()));
+        // several: a menu of them, by the pointer and by the keyboard
+        page.update(cx, |p, cx| p.core_canvas(&folded(&["a", "b", "c"]), cx));
+        frames(cx);
+        press(cx);
+        assert_eq!(from(cx), "c", "nothing is picked yet");
+        page.read_with(cx, |p, _| assert!(p.menu.is_some()));
+        cx.simulate_keystrokes("down enter");
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        frames(cx);
+        let first = from(cx);
+        page.update_in(cx, |p, window, cx| {
+            assert!(p.menu.is_none());
+            let id = p.board.groups[0].standin.unwrap();
+            p.pick_block(id, window, cx);
+            assert!(p.menu.is_some());
+        });
+        assert_eq!(first, "a");
+        cx.simulate_keystrokes("escape");
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        frames(cx);
+        // none: said in words
+        page.update(cx, |p, cx| p.core_canvas(&folded(&["b"]), cx));
+        frames(cx);
+        press(cx);
+        page.read_with(cx, |p, _| {
+            let i = p.inspect.as_ref().unwrap();
+            assert!(i.from == "a" && i.ruled.is_some() && p.menu.is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn rules_are_asked_again_when_the_board_changes(cx: &mut TestAppContext) {
+        let (page, cx) = open(cx, 1000., 800.);
+        page.update_in(cx, |p, window, cx| {
+            p.open_inspect(What::Rules, None, window, cx);
+            p.inspect.as_ref().unwrap().fields[HOST].clone().update(cx, |f, cx| f.set_text("x.test", cx));
+            p.pick("c".into(), cx);
+            let round = p.inspect.as_ref().unwrap().round;
+            // (the card refused it: no way is lit)
+            p.inspect_answer(&json!({"ev": "rule_test", "ask": round, "text": "No", "links": []}), cx);
+            let mut wired = board(&["a", "b", "c"]);
+            wired["links"] = json!([]);
+            p.core_canvas(&wired, cx);
+            let i = p.inspect.as_ref().unwrap();
+            assert!(i.waiting && i.round == round + 1);
+            // the block asked has gone: nothing is waited for
+            p.core_canvas(&board(&["a", "b"]), cx);
+            let i = p.inspect.as_ref().unwrap();
+            assert!(!i.waiting && i.ruled.is_none() && i.round == round + 1);
+        });
+    }
+
+    #[gpui::test]
+    fn an_end_stays_when_its_group_is_collapsed(cx: &mut TestAppContext) {
+        let (page, cx) = open(cx, 1000., 800.);
+        page.update_in(cx, |p, window, cx| {
+            p.open_inspect(What::Link, Some("a".into()), window, cx);
+            p.pick("b".into(), cx);
+            p.core_canvas(&folded(&["b", "c"]), cx);
+        });
+        assert_eq!(ends(&page, cx), (Some("a".into()), Some("b".into()), 1));
     }
 }

@@ -14,7 +14,7 @@ use super::CanvasPage;
 use crate::{
     canvas::{
         board::{Gesture, Hit},
-        geom::Rect,
+        geom::{P, Rect},
         groups::GroupOp,
         walk::{self, Way},
     },
@@ -87,13 +87,13 @@ impl CanvasPage {
         };
     }
 
-    pub(super) fn open_current(&mut self, window: &Window, cx: &mut Context<Self>) {
+    pub(super) fn open_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.takes_keys(window, cx) || !self.on_core() {
             return;
         }
         let Some(id) = self.current() else { return };
         if self.inspecting() {
-            self.pick_block(id, cx);
+            self.pick_block(id, window, cx);
         } else {
             self.open_block(id);
         }
@@ -107,18 +107,21 @@ impl CanvasPage {
         }
     }
 
+    /// Where block `id`'s menu goes when no pointer says so: under its title (from the canvas's corner).
+    pub(super) fn under_title(&self, id: u32) -> Option<P> {
+        let n = self.board.node(id)?;
+        let r = self.view.rect_to_screen(&n.rect());
+        Some((r.x + r.w / 4.0, r.y + (n.head() * self.view.zoom).min(r.h)))
+    }
+
     fn menu_on(&mut self, id: Option<u32>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(b) = self.bounds else { return };
         if let Some(id) = id {
             self.put_on(id, cx);
         }
         let (w, h) = self.size();
-        let (hit, (x, y)) = match id.and_then(|id| self.board.node(id)) {
-            Some(n) => {
-                let r = self.view.rect_to_screen(&n.rect());
-                let head = (n.head() * self.view.zoom).min(r.h);
-                (Hit::Node(n.id), (r.x + r.w / 4.0, r.y + head))
-            }
+        let (hit, (x, y)) = match id.and_then(|id| Some((id, self.under_title(id)?))) {
+            Some((id, at)) => (Hit::Node(id), at),
             None => (Hit::Empty, (w / 2.0, h / 2.0)),
         };
         self.open_menu_for(hit, b.origin + point(px(x), px(y)), window, cx);
@@ -195,7 +198,7 @@ impl CanvasPage {
                 window.focus(&p.focus, cx);
                 p.put_on(id, cx);
                 if click && p.inspecting() {
-                    p.pick_block(id, cx);
+                    p.pick_block(id, window, cx);
                 }
             });
         }

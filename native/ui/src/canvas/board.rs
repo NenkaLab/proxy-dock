@@ -677,7 +677,7 @@ impl Board {
                 if made.is_some() && !saved {
                     self.push_undo(before);
                 }
-                let now = (self.end(o.node, o.lane), self.end(i.node, i.lane));
+                let now = (self.end(o), self.end(i));
                 let lifted = self.lifted.take();
                 // (put back where it was: nothing changed)
                 if lifted != now.0.clone().zip(now.1.clone()) {
@@ -818,12 +818,14 @@ impl Board {
             return false;
         }
         self.save();
-        let keys: Vec<String> = self.selected.iter().filter_map(|&id| self.key(id)).collect();
+        let keys = self.selected_keys();
         if !keys.is_empty() {
             self.edits.push(Edit::Duplicate(keys));
         }
         let mut map = std::collections::BTreeMap::new();
-        let copies: Vec<Node> = self.nodes.iter().filter(|n| self.selected.contains(&n.id)).cloned().collect();
+        // (a collapsed group's blocks are not on the board: their copies come from the core)
+        let here = |n: &&Node| self.selected.contains(&n.id) && !n.key.starts_with(STANDIN);
+        let copies: Vec<Node> = self.nodes.iter().filter(here).cloned().collect();
         for mut n in copies {
             let old = n.id;
             n.id = self.next_id;
@@ -963,12 +965,14 @@ impl Board {
 
     /// The selected blocks take fill colour `color` (None: their kind's again).
     pub fn fill_selected(&mut self, color: Option<u32>) -> bool {
-        if !self.nodes.iter().any(|n| self.selected.contains(&n.id) && n.fill != color) {
+        // (a collapsed group's block has the group's colour)
+        let takes = |n: &Node, picked: &BTreeSet<u32>| picked.contains(&n.id) && !n.key.starts_with(STANDIN);
+        if !self.nodes.iter().any(|n| takes(n, &self.selected) && n.fill != color) {
             return false;
         }
         self.save();
         let mut keys = vec![];
-        for n in self.nodes.iter_mut().filter(|n| self.selected.contains(&n.id)) {
+        for n in self.nodes.iter_mut().filter(|n| takes(n, &self.selected)) {
             n.fill = color;
             if !n.key.is_empty() {
                 keys.push(n.key.clone());
@@ -987,18 +991,22 @@ impl Board {
         std::mem::take(&mut self.edits)
     }
 
-    /// block `id`'s key in the settings (None: no such block, or one made here)
     /// the block's key in the settings (None: made here, or a collapsed group's block)
     pub(super) fn key(&self, id: u32) -> Option<String> {
         self.node(id).map(|n| n.key.clone()).filter(|k| !k.is_empty() && !k.starts_with(STANDIN))
     }
 
-    fn end(&self, id: u32, lane: usize) -> Option<End> {
-        self.key(id).map(|k| (k, lane))
+    /// Pin `p` as the settings know it (a collapsed group's: the pin inside that it stands for).
+    fn end(&self, p: Pin) -> Option<End> {
+        match self.groups.iter().find(|g| g.standin == Some(p.node)) {
+            Some(g) => g.lanes[p.side as usize].get(p.lane)?.clone(),
+            None => self.key(p.node).map(|k| (k, p.lane)),
+        }
     }
 
     fn ends(&self, l: &Link) -> Option<(End, End)> {
-        Some((self.end(l.from.0, l.from.1)?, self.end(l.to.0, l.to.1)?))
+        let pin = |side, (node, lane)| self.end(Pin { node, side, lane });
+        Some((pin(Side::Out, l.from)?, pin(Side::In, l.to)?))
     }
 
     /// the selection has been moved: where its blocks are now (a collapsed group's: its hidden blocks)
