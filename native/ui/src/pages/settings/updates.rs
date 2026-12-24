@@ -45,7 +45,12 @@ impl SettingsPage {
         }
     }
 
-    pub(super) fn show_update(&mut self, cx: &mut Context<Self>) {
+    /// The version to get, as the title bar's button names it (none: nothing newer, as far as the core knows).
+    pub fn update_waiting(&self) -> Option<String> {
+        self.settings.updates.has_release().then(|| self.settings.updates.title())
+    }
+
+    pub fn show_update(&mut self, cx: &mut Context<Self>) {
         self.stage(Some(Stage::Release), cx);
     }
 

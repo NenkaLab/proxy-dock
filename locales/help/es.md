@@ -333,7 +333,7 @@ La versión del sing-box incluido está en **Acerca de**. **Usar el último sing
 
 ## Actualizaciones (Sistema e inicio)
 
-**Buscar actualizaciones al iniciar** (una vez al día, solo envía la versión de la aplicación) y un botón **Comprobar ahora**. Una versión nueva se descarga para este PC, se verifica con SHA256SUMS y se instala. Solo funciona desde una copia instalada, y el instalador cierra un ProxyDock en marcha antes de cambiar archivos. Si se ejecuta como administrador, se te pregunta si cerrarlo.
+**Buscar actualizaciones al iniciar** (una vez al día, solo envía la versión de la aplicación) y un botón **Comprobar ahora**. Una versión nueva se descarga para este PC, se verifica con SHA256SUMS y se instala. Solo funciona desde una copia instalada, y el instalador cierra un ProxyDock en marcha antes de cambiar archivos. Si se ejecuta como administrador, se te pregunta si cerrarlo. Mientras haya una versión más nueva, la barra de título muestra un botón de descarga relleno: enseña las novedades.
 
 ## Barra de título
 

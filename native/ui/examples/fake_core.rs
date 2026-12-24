@@ -1367,7 +1367,10 @@ fn serve_window(
                 "stats": {"": {"up": 3.1e7, "down": 1.4e9, "tcp": 0, "udp": 0}},
                 "history": stat_history(&graph.lock().unwrap()),
                 "lock": lock.as_ref().map_or(json!({}), FakeLock::json),
-                "update": {"status": "", "busy": false, "release": null, "current": "4.0.0", "failure": update_failed.then(
+                // (--update: a newer version is known already)
+                "update": {"status": "", "busy": false, "release": args.iter().any(|a| a == "--update").then(||
+                    json!({"version": "4.1.0", "asset": "ProxyDock-4.1.0-windows-x64.zip", "size": 48_234_496, "url": "",
+                        "notes": "## New\n- **Hotkeys** for the switches"})), "current": "4.0.0", "failure": update_failed.then(
                     || json!({"message": "The new files could not be put in place", "action": "setup"}))},
                 "profiles": {"list": profiles.keys().collect::<Vec<_>>(), "current": profile},
                 "settings": settings}),

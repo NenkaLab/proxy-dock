@@ -333,7 +333,7 @@ The version of the bundled sing-box is under **About**. **Use the latest sing-bo
 
 ## Updates (System and startup)
 
-**Check for updates at start** (once a day, sends only the app version) and a **Check now** button. A new version is downloaded for this PC, verified with SHA256SUMS and installed. This works only from an installed copy, and the installer closes a running ProxyDock before changing files. If it runs as administrator, you are asked whether to quit it.
+**Check for updates at start** (once a day, sends only the app version) and a **Check now** button. A new version is downloaded for this PC, verified with SHA256SUMS and installed. This works only from an installed copy, and the installer closes a running ProxyDock before changing files. If it runs as administrator, you are asked whether to quit it. While there is a newer version, the title bar has a filled download button: it shows what is new.
 
 ## Title bar
 

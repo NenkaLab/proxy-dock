@@ -757,6 +757,8 @@ impl AppView {
         });
         let name = if menu.is_some() { Self::items()[self.page].label.clone() } else { "ProxyDock".into() };
         let named = menu.is_some();
+        let hidden = self.awaiting_core || self.lock.read(cx).locked();
+        let update = if hidden { None } else { self.settings.read(cx).update_waiting() };
         div()
             .id("titlebar")
             .flex()
@@ -793,6 +795,16 @@ impl AppView {
                         )
                     }),
             )
+            // (only while there is a newer version, and then the bar's one filled button)
+            .when_some(update, |d, name| {
+                let settings = self.settings.clone();
+                let button = ui::IconButton::new("title-update", "download", name)
+                    .style(ui::icon_button::IconButtonStyle::Filled)
+                    .size(ui::ButtonSize::ExtraSmall)
+                    .on_click(move |_, _, cx| settings.update(cx, |p, cx| p.show_update(cx)));
+                let place = div().flex_none().px(px(4.)).debug_selector(|| "title-update".into()).child(button);
+                d.child(ui::motion::appear(place, "title-update-in", true, ui::motion::From::Fade))
+            })
             .when(WindowLook::available(), |d| {
                 let pinned = WindowLook::get(cx).pinned;
                 d.child(
@@ -1456,6 +1468,31 @@ mod tests {
             {"id": "a", "group": "G", "name": "Near"}], "server": "a", "bytes": 5 << 20, "streams": 8, "exits": []}}});
         view.update(cx, |v, cx| v.conn_event(&hello, cx));
         view.read_with(cx, |v, cx| assert_eq!(v.speed.read(cx).choices(), (1, 5 << 20, 8)));
+    }
+
+    #[gpui::test]
+    fn the_title_bar_has_a_button_for_a_newer_version(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            cx.set_reduce_motion(true);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        let news = |view: &Entity<AppView>, release: serde_json::Value, cx: &mut gpui::VisualTestContext| {
+            let v = serde_json::json!({"ev": "update", "update": {"release": release, "current": "4.0.0"}});
+            view.update(cx, |v2, cx| {
+                v2.awaiting_core = false;
+                v2.settings.update(cx, |p, cx| p.update_event(&v, cx));
+            });
+            cx.run_until_parked();
+        };
+        news(&view, serde_json::Value::Null, cx);
+        assert!(cx.debug_bounds("title-update").is_none());
+        news(&view, serde_json::json!({"version": "4.1.0", "notes": ""}), cx);
+        let at = cx.debug_bounds("title-update").unwrap().center();
+        cx.simulate_click(at, gpui::Modifiers::default());
+        cx.run_until_parked();
+        view.update(cx, |v, cx| assert!(v.settings.update(cx, |p, cx| p.update_dialog(cx)).is_some()));
     }
 
     #[gpui::test]

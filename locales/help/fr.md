@@ -333,7 +333,7 @@ La version du sing-box fourni est indiquée sous **À propos**. **Utiliser le de
 
 ## Mises à jour (Système et démarrage)
 
-**Rechercher les mises à jour au démarrage** (une fois par jour, n'envoie que la version de l'application) et un bouton **Vérifier maintenant**. Une nouvelle version est téléchargée pour ce PC, vérifiée avec SHA256SUMS et installée. Cela ne marche que depuis une copie installée, et l'installateur ferme un ProxyDock en cours avant de modifier les fichiers. S'il tourne en administrateur, on vous demande s'il faut le quitter.
+**Rechercher les mises à jour au démarrage** (une fois par jour, n'envoie que la version de l'application) et un bouton **Vérifier maintenant**. Une nouvelle version est téléchargée pour ce PC, vérifiée avec SHA256SUMS et installée. Cela ne marche que depuis une copie installée, et l'installateur ferme un ProxyDock en cours avant de modifier les fichiers. S'il tourne en administrateur, on vous demande s'il faut le quitter. Tant qu'une version plus récente existe, la barre de titre affiche un bouton de téléchargement plein : il montre les nouveautés.
 
 ## Barre de titre
 

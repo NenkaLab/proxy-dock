@@ -16,6 +16,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "sticky_note",
     "menu",
     "minimap",
+    "download",
     "home",
     "tune",
     "monitoring",
