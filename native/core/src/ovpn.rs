@@ -11,7 +11,8 @@ use std::net::IpAddr;
 
 /// the server certificate's name, which the devices check
 const SERVER_NAME: &str = "proxydock-openvpn";
-/// the tunnel's IPv6 network: takes the devices' IPv6 in, so none goes beside the VPN (the card refuses it)
+/// the tunnel's IPv6 network: takes the devices' IPv6 in, so none goes beside the VPN (the card refuses it, or sends
+/// it on when [`ipv6`])
 pub const V6_NETWORK: &str = "fd77:10:77::1/64";
 const CA_NAME: &str = "ProxyDock OpenVPN CA";
 
@@ -36,6 +37,11 @@ pub fn devices(ib: &Value) -> Vec<Value> {
 /// "udp" or "tcp"
 pub fn network(ib: &Value) -> &'static str {
     if s(ib, "ovpn_network") == "tcp" { "tcp" } else { "udp" }
+}
+
+/// whether the devices may use IPv6 through the tunnel (else it is refused and names are answered with IPv4)
+pub fn ipv6(ib: &Value) -> bool {
+    s(ib, "ovpn_ipv6") == "allow"
 }
 
 /// The tunnel network of `ovpn_address`: IPv4, /16 to /29 (what an OpenVPN server hands out from). None: not valid.

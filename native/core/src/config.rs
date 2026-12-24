@@ -168,6 +168,7 @@ pub fn inbound_defaults() -> Map<String, Value> {
         "wg_peers": "", "wg_endpoint": "", "wg_mtu": 1408, "fwd_host": "", "fwd_port": 0, "fwd_network": "tcp",
         // an OpenVPN server: its certificates and its devices (JSON texts, ovpn.rs), the tunnel network
         "ovpn_network": "udp", "ovpn_address": "10.77.0.1/24", "ovpn_endpoint": "",
+        "ovpn_ipv6": "refuse",
         "ovpn_pki": "", "ovpn_peers": "",
         "sniff": false,
         // a VLESS / VMess / Trojan / TUIC / AnyTLS server: its user, its protection (VLESS, VMess) and REALITY's

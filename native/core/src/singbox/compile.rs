@@ -1716,9 +1716,12 @@ pub fn route(
     if ib["type"] == json!("openvpn") {
         // the devices' DNS (any server they ask): answered here, so names work whatever DNS this PC may reach
         add(json!({"port": 53, "action": "hijack-dns"}), None);
-        // IPv6 comes into the tunnel only so that it does not leave the device beside the VPN. Refused at once (before
-        // the sniffing accepts it): this PC may have none, and names are answered with IPv4 addresses (see `compile`)
-        add(json!({"ip_version": 6, "action": "reject"}), None);
+        if !crate::ovpn::ipv6(ib) {
+            // IPv6 comes into the tunnel only so that it does not leave the device beside the VPN. Refused at once
+            // (before the sniffing accepts it), and names are answered with IPv4 addresses (see `build`): the way out
+            // may have no IPv6, and a device whose connection was accepted does not try IPv4 instead
+            add(json!({"ip_version": 6, "action": "reject"}), None);
+        }
     }
     if tun || ib.get("sniff").is_some_and(truthy) {
         // apps connect by IP: sniff for the domain so domain rules work
@@ -2010,7 +2013,7 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
         conf["endpoints"] = Value::Array(endpoints);
     }
     if let Some(mut d) = dns_conf {
-        if proxy["inbound"]["type"] == json!("openvpn") {
+        if proxy["inbound"]["type"] == json!("openvpn") && !crate::ovpn::ipv6(&proxy["inbound"]) {
             d["strategy"] = json!("ipv4_only"); // (`route` refuses its devices' IPv6)
         }
         conf["dns"] = d;
@@ -2308,6 +2311,10 @@ mod tests {
         assert_eq!(rules[2], json!({"action": "sniff"}));
         assert_eq!(c["dns"]["strategy"], json!("ipv4_only"));
         assert!(reasons.iter().flatten().any(|r| matches!(r, Reason::Private)));
+        g["inbounds"][0]["inbound"]["ovpn_ipv6"] = json!("allow");
+        let (c, _) = cfg(&g).unwrap();
+        assert_eq!(c["route"]["rules"][1], json!({"action": "sniff"}), "IPv6 goes on to the card's rules");
+        assert_ne!(c["dns"]["strategy"], json!("ipv4_only"));
     }
 
     #[test]

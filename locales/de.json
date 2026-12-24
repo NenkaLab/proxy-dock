@@ -95,6 +95,7 @@
  "All": "Alle",
  "All (app + all proxies)": "Alle (App + alle Proxys)",
  "All problems": "Alle Probleme",
+ "Allow": "Erlauben",
  "Allowed IPs": "Erlaubte IPs",
  "Allowed domains": "Zugelassene Domains",
  "Already in the list": "Schon in der Liste",
@@ -432,6 +433,7 @@
   "prof": "IF: wählen, wohin 'then' geht"
  },
  "IP / range": "IP / Bereich",
+ "IPv6 of the devices": "IPv6 der Geräte",
  "Idle timeout (s)": "Leerlauf-Timeout (s)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "Beendet er sich selbst oder startet nicht (Engine beendet, Port belegt), nach 3 s erneut versuchen, dann seltener bis zu einmal pro Minute",
  "If set, only a certificate with this fingerprint is accepted": {
@@ -676,7 +678,9 @@
  "Redo": "Wiederholen",
  "Redone": "Wiederholt",
  "Refresh the list": "Liste aktualisieren",
+ "Refuse": "Ablehnen",
  "Refuse connections to loopback and private IPs": "Verbindungen zu Loopback- und privaten IPs ablehnen",
+ "Refuse: sites open over IPv4, and no IPv6 leaves the device outside the VPN. Allow: sites are reached over IPv6 too. Allow it only when the exit has IPv6 (Direct: this PC's internet), or sites may not open": "Ablehnen: Seiten öffnen über IPv4, und kein IPv6 verlässt das Gerät am VPN vorbei. Erlauben: Seiten werden auch über IPv6 erreicht. Nur erlauben, wenn der Ausgang IPv6 hat (Direkt: das Internet dieses PCs), sonst öffnen Seiten womöglich nicht",
  "Refuses connections to loopback, private and link-local addresses": "Lehnt Verbindungen zu Loopback-, privaten und Link-Local-Adressen ab",
  "Refuses every connection (use it as a router target)": "Lehnt jede Verbindung ab (als Router-Ziel verwenden)",
  "Releases": "Releases",

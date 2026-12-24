@@ -83,6 +83,7 @@
  "All": "全部",
  "All (app + all proxies)": "全部 (應用程式 + 所有代理)",
  "All problems": "所有問題",
+ "Allow": "允許",
  "Allowed IPs": "允許的 IP",
  "Allowed domains": "允許的網域",
  "Already in the list": "已在清單中",
@@ -360,6 +361,7 @@
   "prof": "IF: 請選擇「then」時送往哪裡"
  },
  "IP / range": "IP / 範圍",
+ "IPv6 of the devices": "裝置的 IPv6",
  "Idle timeout (s)": "閒置逾時 (秒)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "如果它自行停止或啟動失敗 (引擎結束、連接埠被占用)，3 秒後重試，之後逐漸拉長間隔，最多每分鐘一次",
  "If set, only a certificate with this fingerprint is accepted": "填寫後只接受此指紋的憑證",
@@ -595,7 +597,12 @@
  "Redo": "重做",
  "Redone": "已重做",
  "Refresh the list": "重新整理清單",
+ "Refuse": "拒絕",
  "Refuse connections to loopback and private IPs": "拒絕連線到迴路位址和私人 IP",
+ "Refuse: sites open over IPv4, and no IPv6 leaves the device outside the VPN. Allow: sites are reached over IPv6 too. Allow it only when the exit has IPv6 (Direct: this PC's internet), or sites may not open": {
+  "easy": "拒絕: 網站透過 IPv4 開啟，裝置的 IPv6 不會外洩到 VPN 之外。允許: 也透過 IPv6 連到網站。僅在傳出端支援 IPv6 時允許 (直連即本機的網際網路)，否則網站可能打不開",
+  "prof": "拒絕: 網站透過 IPv4 開啟，裝置的 IPv6 不會外洩到 VPN 之外。允許: 也透過 IPv6 連到網站。僅在出站支援 IPv6 時允許 (直連即本機的網際網路)，否則網站可能打不開"
+ },
  "Refuses connections to loopback, private and link-local addresses": "拒絕連線到迴路、私人和連結本機位址",
  "Refuses every connection (use it as a router target)": "拒絕所有連線 (當作路由目標使用)",
  "Releases": "發行版本",

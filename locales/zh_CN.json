@@ -68,6 +68,7 @@
  "All": "全部",
  "All (app + all proxies)": "全部 (应用 + 所有代理)",
  "All problems": "所有问题",
+ "Allow": "允许",
  "Allowed IPs": "允许的 IP",
  "Allowed domains": "允许的域名",
  "Already in the list": "已在列表中",
@@ -321,6 +322,7 @@
   "prof": "IF: 请选择“则”发往哪里"
  },
  "IP / range": "IP / 范围",
+ "IPv6 of the devices": "设备的 IPv6",
  "Idle timeout (s)": "空闲超时 (秒)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "如果它自行停止或启动失败 (引擎退出、端口被占用)，3 秒后重试，之后逐渐拉长间隔，最多每分钟一次",
  "If set, only a certificate with this fingerprint is accepted": "填写后只接受此指纹的证书",
@@ -508,7 +510,9 @@
  "Redo": "重做",
  "Redone": "已重做",
  "Refresh the list": "刷新列表",
+ "Refuse": "拒绝",
  "Refuse connections to loopback and private IPs": "拒绝连接到回环地址和私有 IP",
+ "Refuse: sites open over IPv4, and no IPv6 leaves the device outside the VPN. Allow: sites are reached over IPv6 too. Allow it only when the exit has IPv6 (Direct: this PC's internet), or sites may not open": "拒绝: 网站通过 IPv4 打开，设备的 IPv6 不会泄漏到 VPN 之外。允许: 也通过 IPv6 访问网站。仅在出站支持 IPv6 时允许 (直连即本机的互联网)，否则网站可能打不开",
  "Refuses connections to loopback, private and link-local addresses": "拒绝连接到回环、私有和链路本地地址",
  "Refuses every connection (use it as a router target)": {
   "easy": "拒绝所有连接 (作为路由目标使用)",

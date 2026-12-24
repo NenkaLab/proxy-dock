@@ -86,6 +86,7 @@
  "All": "すべて",
  "All (app + all proxies)": "すべて (アプリ + 全プロキシ)",
  "All problems": "問題すべて",
+ "Allow": "許可",
  "Allowed IPs": "許可 IP",
  "Allowed domains": "許可ドメイン",
  "Already in the list": "すでに一覧にあります",
@@ -378,6 +379,7 @@
   "prof": "IF: 「then」の送り先を選んでください"
  },
  "IP / range": "IP / 範囲",
+ "IPv6 of the devices": "デバイスの IPv6",
  "Idle timeout (s)": "アイドルタイムアウト (秒)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "勝手に止まったり起動に失敗したりしたら (エンジン終了、ポート使用中)、3 秒後に再試行し、間隔を広げながら最大 1 分ごとに試します",
  "If set, only a certificate with this fingerprint is accepted": "入力するとこのフィンガープリントの証明書のみ許可します",
@@ -607,7 +609,12 @@
  "Redo": "やり直す",
  "Redone": "やり直しました",
  "Refresh the list": "一覧を更新",
+ "Refuse": "拒否",
  "Refuse connections to loopback and private IPs": "ループバック・プライベート IP への接続を拒否",
+ "Refuse: sites open over IPv4, and no IPv6 leaves the device outside the VPN. Allow: sites are reached over IPv6 too. Allow it only when the exit has IPv6 (Direct: this PC's internet), or sites may not open": {
+  "easy": "拒否: サイトは IPv4 で開き、デバイスの IPv6 が VPN の外に漏れません。許可: IPv6 でも接続します。送信側に IPv6 があるときだけ許可してください (直接接続はこの PC のインターネット)。ないとサイトが開かないことがあります",
+  "prof": "拒否: サイトは IPv4 で開き、デバイスの IPv6 が VPN の外に漏れません。許可: IPv6 でも接続します。アウトバウンドに IPv6 があるときだけ許可してください (直接接続はこの PC のインターネット)。ないとサイトが開かないことがあります"
+ },
  "Refuses connections to loopback, private and link-local addresses": "ループバック・プライベート IP・リンクローカルアドレスへの接続を拒否します",
  "Refuses every connection (use it as a router target)": "すべての接続を拒否します (Router の送り先に使います)",
  "Releases": "リリース",

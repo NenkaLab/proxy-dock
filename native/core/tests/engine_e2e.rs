@@ -1961,8 +1961,9 @@ fn echo_internet() -> u16 {
                 s.read_exact(&mut hello)?;
                 s.read_exact(&mut vec![0u8; hello[1] as usize])?;
                 s.write_all(&[5, 0])?;
-                // (IPv4 addresses only: what the test asks for)
-                s.read_exact(&mut [0u8; 10])?;
+                let mut head = [0u8; 4];
+                s.read_exact(&mut head)?;
+                s.read_exact(&mut vec![0u8; if head[3] == 4 { 18 } else { 6 }])?; // (an address and a port)
                 s.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0])?;
                 let mut buf = [0u8; 4096];
                 loop {
@@ -2016,16 +2017,21 @@ impl Device {
         Device(cmd.spawn().unwrap(), port)
     }
 
-    /// whether 192.0.2.`last` echoes through the tunnel, asked until it does or `secs` are over
-    fn reaches(&self, last: u8, secs: u64) -> bool {
+    /// whether `ip` echoes through the tunnel, asked until it does or `secs` are over
+    fn reaches(&self, ip: &str, secs: u64) -> bool {
+        let to = match ip.parse().unwrap() {
+            std::net::IpAddr::V4(a) => [&[5, 1, 0, 1][..], &a.octets(), &[0, 80]].concat(),
+            std::net::IpAddr::V6(a) => [&[5, 1, 0, 4][..], &a.octets(), &[0, 80]].concat(),
+        };
         let once = || -> std::io::Result<bool> {
             let mut s = TcpStream::connect(("127.0.0.1", self.1))?;
             s.set_read_timeout(Some(Duration::from_secs(3)))?;
             s.write_all(&[5, 1, 0])?;
             s.read_exact(&mut [0u8; 2])?;
-            s.write_all(&[5, 1, 0, 1, 192, 0, 2, last, 0, 80])?;
-            let mut rep = [0u8; 10];
+            s.write_all(&to)?;
+            let mut rep = [0u8; 4];
             s.read_exact(&mut rep)?;
+            s.read_exact(&mut vec![0u8; if rep[3] == 4 { 18 } else { 6 }])?;
             Ok(rep[1] == 0 && echoes(&mut s))
         };
         let until = Instant::now() + Duration::from_secs(secs);
@@ -2042,7 +2048,8 @@ impl Device {
 }
 
 /// An OpenVPN server card, over UDP and TCP: a device connects with its .ovpn file, the Router decides where its
-/// traffic goes, and a device removed from the card is refused (its certificate is still a valid one).
+/// traffic goes, and a device removed from the card is refused (its certificate is still a valid one). The devices'
+/// IPv6 follows the same rules when the card allows it (here: over UDP), else it is refused.
 #[test]
 fn openvpn_server_card_takes_its_devices_and_follows_rules() {
     use proxydock_core::ovpn;
@@ -2052,9 +2059,9 @@ fn openvpn_server_card_takes_its_devices_and_follows_rules() {
         return;
     }
     let internet = echo_internet();
-    for net in ["udp", "tcp"] {
+    for (net, ipv6) in [("udp", "allow"), ("tcp", "refuse")] {
         let dir = temp_dir(&format!("ovpn-{net}"));
-        let mut ib = json!({"type": "openvpn", "host": "127.0.0.1", "port": free_port(), "ovpn_network": net,
+        let mut ib = json!({"type": "openvpn", "host": "127.0.0.1", "port": free_port(), "ovpn_network": net, "ovpn_ipv6": ipv6,
             "ovpn_pki": ovpn::new_pki().unwrap()});
         let (phone, lost) = (ovpn::new_device(&ib, "phone").unwrap(), ovpn::new_device(&ib, "lost").unwrap());
         ib["ovpn_peers"] = json!(json!([phone]).to_string());
@@ -2062,7 +2069,7 @@ fn openvpn_server_card_takes_its_devices_and_follows_rules() {
             "inbounds": [{"id": "card1", "name": "vpn", "target": "r1", "inbound": ib}],
             "outbounds": [{"id": "out1", "outbound": {"type": "socks5", "host": "127.0.0.1", "port": internet}},
                 {"id": "out2", "outbound": {"type": "block"}}],
-            "routers": [{"id": "r1", "rules": [{"id": "x", "name": "no", "match": {"ip_cidr": ["192.0.2.9/32"]}, "target": "out2"}], "default": "out1"}],
+            "routers": [{"id": "r1", "rules": [{"id": "x", "name": "no", "match": {"ip_cidr": ["192.0.2.9/32", "2001:db8::9/128"]}, "target": "out2"}], "default": "out1"}],
         }));
         assert!(
             proxydock_core::checks::check_proxy(&p, &[]).is_empty(),
@@ -2074,14 +2081,16 @@ fn openvpn_server_card_takes_its_devices_and_follows_rules() {
         let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
         let conf = |d: &Value| ovpn::client_conf(&p["inbound"], d, "127.0.0.1");
         let good = Device::connect(&dir, "phone", &conf(&phone));
-        assert!(good.reaches(1, 15), "{net}: {:?}", log.0.lock().unwrap());
-        assert!(!good.reaches(9, 0), "{net}: the rule blocks this address");
+        assert!(good.reaches("192.0.2.1", 15), "{net}: {:?}", log.0.lock().unwrap());
+        assert!(!good.reaches("192.0.2.9", 0), "{net}: the rule blocks this address");
+        assert_eq!(good.reaches("2001:db8::1", if ipv6 == "allow" { 5 } else { 0 }), ipv6 == "allow", "{net}");
+        assert!(!good.reaches("2001:db8::9", 0), "{net}: the rule blocks this address");
         let has = |lv: Level, text: &str| log.wait_for(|(l, m)| *l == lv && m.contains(text), 5);
         assert!(has(Level::Tcp, "10.77.0.2:") && has(Level::Tcp, "-> 192.0.2.1:80"), "{:?}", log.0.lock().unwrap());
         assert!(engine.stats().blocked > 0, "a refused connection is counted: {:?}", engine.stats());
         let gone = Device::connect(&dir, "lost", &conf(&lost));
-        assert!(!gone.reaches(1, 5), "{net}: a removed device got in");
-        assert!(good.reaches(1, 5), "{net}: the other device is still connected");
+        assert!(!gone.reaches("192.0.2.1", 5), "{net}: a removed device got in");
+        assert!(good.reaches("192.0.2.1", 5), "{net}: the other device is still connected");
         drop((good, gone));
         engine.stop();
         assert!(died.lock().unwrap().is_empty());

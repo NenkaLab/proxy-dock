@@ -618,6 +618,13 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     );
     b.add("ovpn_address", "Tunnel network · address for devices", "Devices get addresses from this network, in the order they connect. The second box is the address devices use to reach this PC (empty = this PC's LAN IP; for the internet use your public IP or DDNS name and forward the port on the router)", Kind::Text, ovpn);
     b.add("ovpn_endpoint", "", "", Kind::Text, ovpn);
+    b.add(
+        "ovpn_ipv6",
+        "IPv6 of the devices",
+        "Refuse: sites open over IPv4, and no IPv6 leaves the device outside the VPN. Allow: sites are reached over IPv6 too. Allow it only when the exit has IPv6 (Direct: this PC's internet), or sites may not open",
+        choice(&[("refuse", tr("Refuse")), ("allow", tr("Allow"))]),
+        ovpn,
+    );
     b.push(field(
         "",
         "Devices",

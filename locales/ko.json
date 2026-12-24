@@ -86,6 +86,7 @@
  "All": "전체",
  "All (app + all proxies)": "전체 (앱 + 모든 프록시)",
  "All problems": "문제 전체",
+ "Allow": "허용",
  "Allowed IPs": "허용 IP",
  "Allowed domains": "허용 도메인",
  "Already in the list": "이미 목록에 있음",
@@ -384,6 +385,7 @@
   "prof": "IF: 'then'으로 보낼 곳을 고르세요"
  },
  "IP / range": "IP / 대역",
+ "IPv6 of the devices": "기기의 IPv6",
  "Idle timeout (s)": "유휴 타임아웃(초)",
  "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute": "저절로 멈추거나 시작에 실패하면(엔진 종료, 포트 사용 중) 3초 뒤 다시 시도하고, 점점 간격을 늘려 최대 1분마다 시도합니다",
  "If set, only a certificate with this fingerprint is accepted": {
@@ -619,7 +621,12 @@
  "Redo": "다시 실행",
  "Redone": "다시 실행함",
  "Refresh the list": "목록 새로 고침",
+ "Refuse": "거부",
  "Refuse connections to loopback and private IPs": "루프백·사설 IP 로의 연결 거부",
+ "Refuse: sites open over IPv4, and no IPv6 leaves the device outside the VPN. Allow: sites are reached over IPv6 too. Allow it only when the exit has IPv6 (Direct: this PC's internet), or sites may not open": {
+  "easy": "거부: 사이트가 IPv4로 열리고, 기기의 IPv6가 VPN 밖으로 새지 않습니다. 허용: IPv6로도 접속합니다. 내보내는 쪽에 IPv6가 있을 때만 허용하세요(직접 연결은 이 PC의 인터넷). 없으면 사이트가 열리지 않을 수 있습니다",
+  "prof": "거부: 사이트가 IPv4로 열리고, 기기의 IPv6가 VPN 밖으로 새지 않습니다. 허용: IPv6로도 접속합니다. 아웃바운드에 IPv6가 있을 때만 허용하세요(직접 연결은 이 PC의 인터넷). 없으면 사이트가 열리지 않을 수 있습니다"
+ },
  "Refuses connections to loopback, private and link-local addresses": "루프백·사설 IP·링크로컬 주소로의 연결을 거부합니다",
  "Refuses every connection (use it as a router target)": "모든 연결을 거부합니다 (라우터 대상으로 쓰세요)",
  "Releases": "릴리스",
