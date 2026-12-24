@@ -80,6 +80,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "fingerprint",
     "passkey",
     "smartphone",
+    "qr_code",
     "home_filled",
     "account_tree_filled",
     "speed_filled",

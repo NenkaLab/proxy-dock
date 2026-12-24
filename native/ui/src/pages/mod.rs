@@ -21,7 +21,7 @@ use gpui::{App, Div, IntoElement, ParentElement, Role, SharedString, Styled, Win
 use crate::{
     layout::{NavKind, SizeClass},
     theme::{Theme, typescale},
-    ui::StyledExt,
+    ui::{RowAction, StyledExt, row_actions::titled},
 };
 
 /// The widest a page's content gets; wider windows centre it.
@@ -54,53 +54,51 @@ pub fn page_title(text: impl Into<SharedString>, cx: &App) -> impl IntoElement {
 
 /// A titled section: returns the column to put its content in.
 pub fn section(title: impl Into<SharedString>, cx: &App) -> Div {
-    section_with(title, None, cx)
+    section_with(title, Vec::new(), cx)
 }
 
-/// A section with `end` (a button for all of it) at its title's end.
-pub fn section_with(title: impl Into<SharedString>, end: Option<gpui::AnyElement>, cx: &App) -> Div {
+/// A section with buttons (for all of it) at its title's end.
+pub fn section_with(title: impl Into<SharedString>, actions: Vec<RowAction>, cx: &App) -> Div {
     let title = title.into();
     let c = Theme::colors(cx);
+    let style = typescale::TITLE_MEDIUM.emphasized();
+    let head = div()
+        .id(SharedString::from(format!("section-{title}")))
+        .role(Role::Heading)
+        .aria_level(2)
+        .aria_label(title.clone())
+        .type_style(style)
+        .text_color(c.on_surface_variant)
+        .child(title.clone());
     // (as high with the button as without: what is under it stays put)
-    let row = div().flex().items_center().justify_between().h(px(24.));
-    div().flex().flex_col().gap(px(12.)).child(
-        row.child(
-            div()
-                .id(SharedString::from(format!("section-{title}")))
-                .role(Role::Heading)
-                .aria_level(2)
-                .aria_label(title.clone())
-                .type_style(typescale::TITLE_MEDIUM.emphasized())
-                .text_color(c.on_surface_variant)
-                .child(title),
-        )
-        .children(end),
-    )
+    div().flex().flex_col().gap(px(12.)).child(titled(title, style, head, actions).height(px(24.)))
 }
 
 /// A group of settings: its title (with `end` at the row's end), what is in it goes under that.
 pub fn group(title: impl Into<SharedString>, end: Option<gpui::AnyElement>, cx: &App) -> Div {
-    let (c, title) = (Theme::colors(cx), title.into());
-    div().w_full().flex().flex_col().gap(crate::theme::space::M).child(
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(
-                div()
-                    .id(SharedString::from(format!("group-{title}")))
-                    .debug_selector(|| "group-title".into())
-                    // (a long title goes on in the next line instead of over what is beside the group)
-                    .min_w_0()
-                    .role(Role::Heading)
-                    .aria_level(2)
-                    .aria_label(title.clone())
-                    .type_style(typescale::TITLE_SMALL)
-                    .text_color(c.primary)
-                    .child(title),
-            )
-            .children(end),
-    )
+    let head = div().flex().items_center().justify_between().child(group_title(title.into(), cx)).children(end);
+    div().w_full().flex().flex_col().gap(crate::theme::space::M).child(head)
+}
+
+/// A group with buttons (for all of it) at its title's end.
+pub fn group_with(title: impl Into<SharedString>, actions: Vec<RowAction>, cx: &App) -> Div {
+    let title = title.into();
+    let head = titled(title.clone(), typescale::TITLE_SMALL, group_title(title, cx), actions);
+    div().w_full().flex().flex_col().gap(crate::theme::space::M).child(head)
+}
+
+fn group_title(title: SharedString, cx: &App) -> impl IntoElement + use<> {
+    div()
+        .id(SharedString::from(format!("group-{title}")))
+        .debug_selector(|| "group-title".into())
+        // (a long title goes on in the next line instead of over what is beside the group)
+        .min_w_0()
+        .role(Role::Heading)
+        .aria_level(2)
+        .aria_label(title.clone())
+        .type_style(typescale::TITLE_SMALL)
+        .text_color(Theme::colors(cx).primary)
+        .child(title)
 }
 
 #[cfg(test)]

@@ -16,7 +16,7 @@ use crate::{
     theme::{Theme, shape, typescale},
     ui::{
         Button, ButtonStyle, Checkbox, Dropdown, Icon, IconButton, LinearProgress, ListItem, StyledExt, TextField,
-        dialog::Dialog, list_item::list, mark, motion, text_field::TextChanged,
+        dialog::Dialog, list_item::list, mark, motion, row_actions::with_field, text_field::TextChanged,
     },
     work::settings::bypass::{Address, Tone, Vm, Vms, amounts, check_address, consent_text, set_address, texts},
 };
@@ -222,27 +222,19 @@ impl SettingsPage {
         field.update(cx, |f, _| f.set_supporting(Some(help.into()), wrong.is_some()));
         let empty = field.read(cx).text().trim().is_empty();
         let typing = field.clone();
+        let add = Button::new("vm-add", tr("Add"))
+            .icon("add")
+            .style(ButtonStyle::Tonal)
+            .disabled(empty)
+            .on_click(cx.listener(|this, _, window, cx| this.add_vm(window, cx)));
         let row = div()
-            .flex()
-            .items_start()
-            .gap(px(8.))
             .on_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
                 if e.keystroke.key == "enter" && typing.read(cx).is_focused(window) {
                     cx.stop_propagation();
                     this.add_vm(window, cx);
                 }
             }))
-            .child(div().flex_1().min_w(px(0.)).child(field))
-            .child(
-                // (in the middle of the box, not of its help too)
-                div().flex_none().h(crate::ui::field::height()).flex().items_center().child(
-                    Button::new("vm-add", tr("Add"))
-                        .icon("add")
-                        .style(ButtonStyle::Tonal)
-                        .disabled(empty)
-                        .on_click(cx.listener(|this, _, window, cx| this.add_vm(window, cx))),
-                ),
-            );
+            .child(with_field("vm-add-row", field, add));
         let row = mark::around(row, self.find.mark("vm-add"), window, cx);
         group(title, None, cx).child(row).into_any_element()
     }

@@ -757,4 +757,49 @@ mod tests {
             assert_eq!((text(p, cx).as_str(), p.settings.changed()), ("", false));
         });
     }
+
+    /// In every language, in the narrowest window and with the text twice as large: what a row with buttons says has
+    /// room beside or over them, and they are in the row.
+    #[gpui::test]
+    fn a_row_with_buttons_can_be_read(cx: &mut TestAppContext) {
+        let (page, cx) = page(cx);
+        page.update(cx, |p, cx| {
+            let core = json!({"values": {"web_ui": true, "web_ui_login": true, "web_ui_tls": 3, "web_ui_url": "http://x/",
+                "web_ui_key_set": true, "web_ui_host": "0.0.0.0", "web_ui_port": 1, "sub_serve": true,
+                "sub_serve_url": "http://192.168.100.200:12345/a-long-secret", "sub_serve_port": 2, "log_to_file": true,
+                "log_backup": true, "log_backup_dir": "C:/Backups/ProxyDock", "backup_auto": true}});
+            p.core_settings(&core, cx);
+        });
+        let mut seen = 0;
+        for (code, _) in proxydock_core::i18n::LANGUAGES {
+            for (width, rem) in [(360., 16.), (360., 32.), (700., 16.), (1100., 16.)] {
+                for tab in [Tab::Proxy, Tab::Display, Tab::System, Tab::Remote, Tab::Logs] {
+                    proxydock_core::i18n::in_language(code, || {
+                        cx.simulate_resize(gpui::size(px(width), px(9000.)));
+                        page.update_in(cx, |p, window, cx| {
+                            window.set_rem_size(px(rem));
+                            p.show(tab, cx);
+                        });
+                        for _ in 0..3 {
+                            cx.update(|window, cx| window.simulate_next_frame(cx));
+                            cx.run_until_parked();
+                        }
+                        let rows = page.update(cx, |p, _| p.settings.sections(tab)).into_iter().flat_map(|s| s.rows);
+                        for row in rows {
+                            let id = |part: &str| -> &'static str { format!("{part}-set-{}", row.key).leak() };
+                            let Some(texts) = cx.debug_bounds(id("texts")) else { continue };
+                            let buttons = cx.debug_bounds(id("actions")).unwrap();
+                            let case = format!("{code}, {width} wide, rem {rem}, {}: {texts:?} {buttons:?}", row.key);
+                            assert!(texts.size.width >= px((9. * rem).min(width - 64.) - 1.), "{case}");
+                            assert!(buttons.right() <= px(width - 32. + 1.), "{case}");
+                            let apart = buttons.left() >= texts.right() || buttons.top() >= texts.bottom();
+                            assert!(apart, "{case}");
+                            seen += 1;
+                        }
+                    });
+                }
+            }
+        }
+        assert!(seen > 8 * 4 * 5, "{seen}");
+    }
 }
