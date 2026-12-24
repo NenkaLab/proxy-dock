@@ -73,6 +73,7 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 ## Regrouper des blocs
 
 - Sélectionnez plusieurs blocs et regroupez-les pour leur donner un nom et une couleur. Replié, un groupe devient un bloc unique (bouton de dépliage ou double-clic). Le bouton de repli de son en-tête le replie.
+- Maintenez **Alt** et déposez un bloc dans la boîte d'un groupe pour l'y mettre, ou en dehors pour l'en retirer. Sans Alt, le bloc est seulement déplacé. **Retirer du groupe**, dans le menu du clic droit du bloc, le fait aussi. Ses lignes restent reliées.
 - Ajoutez des ports avec **Ajouter un port d'entrée / Ajouter un port de sortie** dans l'en-tête du groupe. Le regroupement crée un port pour chaque ligne qui franchit la bordure. Un port est un passage à une voie, donc sans coût à l'exécution.
 - Clic droit sur la boîte du groupe ou sur un groupe replié : renommer, couleur, replier/déplier, réglages (ordre des ports, suppression) et dissocier. Dissocier garde reliées les lignes qui passaient par les ports.
 - Blocs qui se chevauchent : celui qui est sélectionné passe au premier plan. Sélectionner un bloc d'un groupe fait monter tout le groupe. Les blocs cachés par le cadre d’un groupe transparaissent, flous et assombris ; cliquez sur l’un d’eux pour le ramener devant.

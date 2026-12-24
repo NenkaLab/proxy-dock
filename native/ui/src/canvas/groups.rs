@@ -120,8 +120,20 @@ impl Board {
         true
     }
 
-    /// Group `i`'s box while it is open: around its blocks, the header on top.
+    /// Group `i`'s box while it is open: around its blocks, the header on top. While Alt lifts blocks off it: as it
+    /// was before.
     pub fn group_rect(&self, i: usize) -> Option<Rect> {
+        match &self.homes {
+            Some(homes) if self.alt && self.selected_group.is_none() => *homes.get(i)?,
+            _ => self.box_of(i),
+        }
+    }
+
+    pub(super) fn boxes(&self) -> Vec<Option<Rect>> {
+        (0..self.groups.len()).map(|i| self.box_of(i)).collect()
+    }
+
+    fn box_of(&self, i: usize) -> Option<Rect> {
         let g = self.groups.get(i).filter(|g| !g.collapsed)?;
         let r = g.members.iter().filter_map(|&id| self.node(id)).map(Node::rect).reduce(|a, b| a.union(&b))?;
         Some(Rect::new(r.x - PAD, r.y - PAD - HEAD, r.w + 2.0 * PAD, r.h + 2.0 * PAD + HEAD))
@@ -162,30 +174,85 @@ impl Board {
         true
     }
 
-    /// The blocks just moved, each dropped with its middle in another group's box: into that group. (Not when a
-    /// whole group was moved by its header.)
-    pub(super) fn dropped_on_group(&mut self) {
-        if self.selected_group.is_some() {
-            return;
-        }
-        let moved: Vec<u32> = self.selected.iter().copied().collect();
-        for id in moved {
-            let (Some(key), Some(r)) = (self.key(id), self.node(id).map(Node::rect)) else { continue };
+    /// Whether Alt is held now; true when that changes what is seen.
+    pub fn hold_alt(&mut self, alt: bool) -> bool {
+        std::mem::replace(&mut self.alt, alt) != alt && self.homes.is_some()
+    }
+
+    /// The blocks being moved whose group changes if they are dropped here with Alt, each with the group whose box
+    /// its middle is in (None: none's). (Not when a whole group is moved by its header; a port stays its group's.)
+    fn regroups(&self) -> Vec<(u32, Option<usize>)> {
+        let Some(homes) = self.homes.as_ref().filter(|_| self.selected_group.is_none()) else { return vec![] };
+        // (the topmost box is the one seen there)
+        let open: Vec<usize> = self.stack().iter().rev().filter_map(|l| l.group).collect();
+        let picked = self.selected.iter().filter_map(|&id| self.node(id));
+        let to = |n: &Node| {
+            let r = n.rect();
             let middle = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-            let own = self.group_of(id);
-            let Some(to) = (0..self.groups.len())
-                .rev()
-                .filter(|&i| Some(i) != own)
-                .find(|&i| self.group_rect(i).is_some_and(|r| r.contains(middle)))
-            else {
-                continue;
-            };
-            if let Some(o) = own {
-                self.groups[o].members.retain(|&m| m != id);
+            open.iter().copied().find(|&g| homes.get(g).copied().flatten().is_some_and(|r| r.contains(middle)))
+        };
+        picked
+            .filter(|n| n.port.is_none() && self.key(n.id).is_some())
+            .map(|n| (n.id, to(n)))
+            .filter(|&(id, to)| to != self.group_of(id))
+            .collect()
+    }
+
+    /// What Alt does, or would do, to the blocks being moved: into that group, or (None) out of theirs.
+    pub fn regrouping(&self) -> Option<(bool, Option<usize>)> {
+        let all = self.regroups();
+        let into = all.iter().find_map(|r| r.1);
+        (!all.is_empty()).then_some((self.alt, into))
+    }
+
+    /// Whether blocks go into group `i` if they are dropped now.
+    pub fn takes_drop(&self, i: usize) -> bool {
+        self.alt && self.regroups().iter().any(|r| r.1 == Some(i))
+    }
+
+    /// The blocks just moved, dropped with Alt: into the group whose box they are on, or out of theirs.
+    pub(super) fn regroup(&mut self) {
+        let mut out = vec![];
+        for (id, to) in self.regroups() {
+            let Some(key) = self.key(id) else { continue };
+            for g in &mut self.groups {
+                g.members.retain(|&m| m != id);
             }
-            self.groups[to].members.push(id);
-            self.edits.push(Edit::GroupAdd { group: self.groups[to].key.clone(), key });
+            match to {
+                Some(to) => {
+                    self.groups[to].members.push(id);
+                    self.edits.push(Edit::GroupAdd { group: self.groups[to].key.clone(), key });
+                }
+                None => out.push(key),
+            }
         }
+        if !out.is_empty() {
+            self.edits.push(Edit::GroupRemove(out));
+        }
+    }
+
+    /// The selected blocks that are in an open group and can leave it (not its ports).
+    fn leaving(&self) -> impl Iterator<Item = u32> {
+        let picked = self.selected.iter().filter_map(|&id| self.node(id));
+        picked.filter(|n| n.port.is_none() && self.key(n.id).is_some() && self.group_of(n.id).is_some()).map(|n| n.id)
+    }
+
+    pub fn can_leave_group(&self) -> bool {
+        self.leaving().next().is_some()
+    }
+
+    /// Takes the selected blocks out of their groups, where they are.
+    pub fn leave_group(&mut self) -> bool {
+        let ids: Vec<u32> = self.leaving().collect();
+        let keys: Vec<String> = ids.iter().filter_map(|&id| self.key(id)).collect();
+        if keys.is_empty() {
+            return false;
+        }
+        for g in &mut self.groups {
+            g.members.retain(|m| !ids.contains(m));
+        }
+        self.edits.push(Edit::GroupRemove(keys));
+        true
     }
 
     /// The block that shows for `key`: itself, or the collapsed group's it is in.
@@ -296,7 +363,8 @@ mod tests {
     };
 
     const V: View = View { pan: (0.0, 0.0), zoom: 1.0 };
-    const NO: Mods = Mods { shift: false, ctrl: false };
+    const NO: Mods = Mods { shift: false, ctrl: false, alt: false };
+    const ALT: Mods = Mods { alt: true, ..NO };
 
     /// card -> a, a -> b, b -> out; a and b in group "g"
     fn grouped() -> (Board, [u32; 4]) {
@@ -336,19 +404,96 @@ mod tests {
         assert_eq!(b.hit((r.x + 5.0, r.y + HEAD + 5.0), 1.0), crate::canvas::board::Hit::Empty);
     }
 
+    /// block `id` dragged by its top left corner so that its middle is at `to`
+    fn carry(b: &mut Board, id: u32, to: P, view: &mut View) -> P {
+        let r = b.node(id).unwrap().rect();
+        let from = (r.x + 10.0, r.y + 10.0);
+        let to = (to.0 - r.w / 2.0 + 10.0, to.1 - r.h / 2.0 + 10.0);
+        b.press(from, view, Button::Left, NO);
+        b.drag(to, view);
+        to
+    }
+
     #[test]
-    fn a_block_dropped_in_a_box_joins_the_group() {
+    fn a_block_dropped_in_a_box_with_alt_joins_the_group() {
         let (mut b, [card, ..]) = grouped();
         let r = b.group_rect(0).unwrap();
-        let c = b.node(card).unwrap().rect();
-        let from = (c.x + 10.0, c.y + 10.0);
-        let to = (r.x + r.w / 2.0 - c.w / 2.0 + 10.0, r.y + r.h / 2.0 - c.h / 2.0 + 10.0);
-        b.press(from, &V, Button::Left, NO);
-        b.drag(to, &mut V.clone());
-        b.release(to, &V, NO);
+        let middle = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+        // without Alt it is only moved
+        let at = carry(&mut b, card, middle, &mut V.clone());
+        assert_eq!((b.regrouping(), b.takes_drop(0)), (Some((false, Some(0))), false));
+        b.release(at, &V, NO);
+        assert!(matches!(&b.take_edits()[..], [Edit::Move(_)]));
+        assert!(!b.groups[0].members.contains(&card) && b.regrouping().is_none());
+        // with it (pressed on the way): into the group
+        let at = carry(&mut b, card, middle, &mut V.clone());
+        assert!(b.hold_alt(true) && b.takes_drop(0) && !b.hold_alt(true));
+        b.release(at, &V, ALT);
         let edits = b.take_edits();
         assert!(edits.contains(&Edit::GroupAdd { group: "g".into(), key: "card".into() }), "{edits:?}");
         assert!(b.groups[0].members.contains(&card));
+    }
+
+    #[test]
+    fn a_block_dragged_out_of_its_box_with_alt_leaves_the_group() {
+        let away = (3000.0, 3000.0);
+        // without Alt the box goes along
+        let (mut b, [_, a, ..]) = grouped();
+        let home = b.group_rect(0).unwrap();
+        let at = carry(&mut b, a, away, &mut V.clone());
+        assert!(b.group_rect(0).unwrap().contains(away));
+        assert_eq!(b.regrouping(), Some((false, None)));
+        // with it the box stays as it was, and the block is out when it is dropped
+        b.hold_alt(true);
+        assert_eq!((b.group_rect(0), b.regrouping()), (Some(home), Some((true, None))));
+        b.release(at, &V, ALT);
+        assert!(matches!(&b.take_edits()[..], [Edit::Move(_), Edit::GroupRemove(k)] if k == &["a"]));
+        assert!(!b.groups[0].members.contains(&a));
+        assert!(!b.group_rect(0).unwrap().contains(away));
+        // dropped in the box it came from, or Alt let go before: still in it
+        let (mut b, [_, a, bb, _]) = grouped();
+        let at = carry(&mut b, a, (home.x + home.w / 2.0, home.y + home.h / 2.0), &mut V.clone());
+        assert!(b.regrouping().is_none());
+        b.release(at, &V, ALT);
+        let at = carry(&mut b, bb, away, &mut V.clone());
+        b.hold_alt(true);
+        b.release(at, &V, NO);
+        assert_eq!(b.groups[0].members, [a, bb]);
+        assert!(b.take_edits().iter().all(|e| matches!(e, Edit::Move(_))));
+        // Esc: back where it was
+        let was = b.node(a).unwrap().rect();
+        carry(&mut b, a, (0.0, 0.0), &mut V.clone());
+        b.cancel();
+        assert_eq!((b.node(a).unwrap().rect(), b.regrouping()), (was, None));
+        assert!(b.take_edits().is_empty());
+    }
+
+    #[test]
+    fn a_port_and_a_whole_group_do_not_change_groups() {
+        let away = (3000.0, 3000.0);
+        let (mut b, [card, a, bb, _]) = grouped();
+        b.nodes.iter_mut().find(|n| n.id == a).unwrap().port = Some(Side::In);
+        let at = carry(&mut b, a, away, &mut V.clone());
+        b.hold_alt(true);
+        assert!(b.regrouping().is_none());
+        b.release(at, &V, ALT);
+        assert_eq!(b.groups[0].members, [a, bb]);
+        // from the menu: the blocks chosen that are in a group, but not its port
+        b.take_edits();
+        b.selected = [card, a].into();
+        assert!(!b.can_leave_group() && !b.leave_group());
+        b.selected = [card, a, bb].into();
+        assert!(b.can_leave_group() && b.leave_group());
+        assert_eq!(b.take_edits(), [Edit::GroupRemove(vec!["b".into()])]);
+        // by its header: all of it moves
+        let (mut b, [_, a, bb, _]) = grouped();
+        let r = b.group_rect(0).unwrap();
+        b.press((r.x + 30.0, r.y + 10.0), &V, Button::Left, ALT);
+        b.hold_alt(true);
+        b.drag(away, &mut V.clone());
+        assert!(b.regrouping().is_none() && b.group_rect(0).unwrap().contains(away));
+        b.release(away, &V, ALT);
+        assert_eq!(b.groups[0].members, [a, bb]);
     }
 
     #[test]

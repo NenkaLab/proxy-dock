@@ -538,8 +538,11 @@ impl CanvasPage {
             self.board.links.iter().filter(|l| self.board.link_on(l, g, &world, &above)).map(|l| l.id).collect();
         let (on, under): (Vec<usize>, Vec<usize>) = (0..look.shown.len()).partition(|&i| on.contains(&look.shown[i]));
         let under = under.into_iter().filter(|&i| look.links[i].0.bounds().intersects(&rect)).collect();
-        let selected = self.board.selected_group == Some(g);
+        // (one that blocks are about to go into stands out as a chosen one does, and is filled too)
+        let takes = self.board.takes_drop(g);
+        let selected = self.board.selected_group == Some(g) || takes;
         let (tint, outline, title) = groups::colors(self.board.groups[g].color, selected, c, look.tints);
+        let tint = if takes { c.primary.opacity(0.16) } else { tint };
         let name = (z < FAR).then(|| {
             let w = (self.board.groups[g].name.chars().count() as f32 * 12.0).clamp(48.0, world.w * 0.6);
             let h = 14.0_f32.max(3.0 / z);

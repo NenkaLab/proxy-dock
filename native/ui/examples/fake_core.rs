@@ -685,6 +685,10 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
                 return false;
             }
         }
+        "group_remove" => {
+            let keys: Vec<&str> = v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            return edit::take_from_groups(g, &keys);
+        }
         "ungroup" => return edit::ungroup(g, &s("id")),
         "group_delete" => return edit::delete_group(g, &s("id")),
         "group_port_add" => return edit::add_group_port(g, &s("id"), &s("side"), f("x"), f("y")).is_some(),

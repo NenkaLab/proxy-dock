@@ -73,6 +73,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 ## Blöcke gruppieren
 
 - Wähle mehrere Blöcke und gruppiere sie, um ihnen Namen und Farbe zu geben. Eingeklappt wird die Gruppe zu einem Stellvertreter-Block (Ausklapp-Knopf oder Doppelklick). Der Einklapp-Knopf in der Kopfzeile klappt sie wieder ein.
+- Lege einen Block mit gedrückter **Alt**-Taste im Gruppenkasten ab, um ihn in die Gruppe aufzunehmen, oder außerhalb, um ihn herauszunehmen. Ohne Alt wird er nur verschoben. Das geht auch mit **Aus der Gruppe nehmen** im Rechtsklickmenü des Blocks. Seine Linien bleiben verbunden.
 - Füge Ports mit **Eingangsport hinzufügen / Ausgangsport hinzufügen** in der Gruppenkopfzeile hinzu. Beim Gruppieren entsteht für jede Linie, die die Grenze kreuzt, ein Port. Ein Port ist eine Durchleitung mit einer Spur und kostet zur Laufzeit nichts.
 - Rechtsklick auf den Gruppenkasten oder eine eingeklappte Gruppe: Umbenennen, Farbe, Ein-/Ausklappen, Einstellungen (Portreihenfolge, Löschen) und Gruppierung auflösen. Beim Auflösen bleiben Linien, die durch Ports liefen, verbunden.
 - Überlappende Blöcke: Der gewählte kommt nach oben. Wählst du einen Block in einer Gruppe, kommt die ganze Gruppe nach oben. Blöcke, die der Rahmen einer Gruppe verdeckt, scheinen unscharf und abgedunkelt durch; ein Klick holt sie nach vorn.

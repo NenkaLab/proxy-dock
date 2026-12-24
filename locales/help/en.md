@@ -73,6 +73,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 ## Group blocks
 
 - Select several blocks and group them to give them a name and a colour. Collapsed, a group becomes one proxy block (expand button or double-click). The fold button in its header folds it again.
+- Hold **Alt** and drop a block on a group's box to put it in the group, or outside the box to take it out. Without Alt a block only moves. **Take out of the group** in a block's right-click menu does it too. Its lines stay connected.
 - Add ports with **Add input port / Add output port** in the group header. Grouping creates a port for each line that crosses the border. A port is a one-lane pass-through, so it costs nothing at run time.
 - Right-click a group box or a collapsed group for rename, colour, collapse / expand, settings (port order, delete) and ungroup. Ungrouping keeps the lines that passed through the ports connected.
 - Overlapping blocks: the selected one comes to the top. Selecting a block in a group brings the whole group up. Blocks a group's box covers show through it blurred and dimmed; click one to bring it forward.

@@ -527,7 +527,8 @@ impl CanvasPage {
                 if let Some(n) = self.board.node(id).filter(|n| n.menu.is_some() && self.on_core()) {
                     let m = n.menu.as_ref().expect("filtered");
                     let tail = m.tail;
-                    let mut entries = core_menu(n, m, self.board.selected.len(), at, page.clone());
+                    let leave = self.board.can_leave_group();
+                    let mut entries = core_menu(n, m, self.board.selected.len(), leave, at, page.clone());
                     if tail {
                         // (between Duplicate and Delete)
                         entries.insert(entries.len() - 1, self.snippet_entry(cx));
@@ -795,6 +796,7 @@ impl CanvasPage {
                 // the button came up where we did not see it
                 self.board.release(s, &self.view, mods(&e.modifiers));
             } else {
+                self.board.hold_alt(e.modifiers.alt);
                 self.board.drag(s, &mut self.view);
             }
             cx.notify();
@@ -889,6 +891,7 @@ fn core_menu(
     n: &Node,
     m: &board::CoreMenu,
     selected: usize,
+    leave: bool,
     at: gpui::Point<Pixels>,
     page: WeakEntity<CanvasPage>,
 ) -> Vec<MenuEntry> {
@@ -952,6 +955,9 @@ fn core_menu(
             }
         };
         out.push(item);
+        if e.action == "group.make" && leave {
+            out.push(groups::leave_entry(&page));
+        }
         if e.action == "toggle" {
             out.extend(lines::card_entries(n, &page));
         }
@@ -1012,7 +1018,7 @@ fn act(page: WeakEntity<CanvasPage>, f: impl Fn(&mut CanvasPage) -> bool + 'stat
 }
 
 fn mods(m: &Modifiers) -> Mods {
-    Mods { shift: m.shift, ctrl: if cfg!(target_os = "macos") { m.platform } else { m.control } }
+    Mods { shift: m.shift, ctrl: if cfg!(target_os = "macos") { m.platform } else { m.control }, alt: m.alt }
 }
 
 /// How a block is coloured. Its surface and text: the theme's, or with a fill colour of its own (the core's
@@ -1723,6 +1729,12 @@ impl Render for CanvasPage {
                     t.board.nudge(0.0, GRID);
                 });
             }))
+            // (Alt pressed or let go while the pointer rests)
+            .on_modifiers_changed(cx.listener(|t, e: &gpui::ModifiersChangedEvent, _, cx| {
+                if t.board.hold_alt(e.modifiers.alt) {
+                    cx.notify();
+                }
+            }))
             .relative()
             .size_full()
             .overflow_hidden()
@@ -1752,6 +1764,7 @@ impl Render for CanvasPage {
             )
             .children((!self.inspecting()).then(|| self.toolbar(window, cx)))
             .children(self.focus_frame(&c, window))
+            .children(self.regroup_hint(&c))
             .when_some(self.menu.as_ref(), |d, (menu, at, _)| {
                 d.child(
                     deferred(
@@ -1794,6 +1807,74 @@ mod tests {
 
     use super::*;
     use crate::canvas::board::Status;
+
+    #[gpui::test]
+    fn alt_and_the_menu_change_a_blocks_group(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            cx.set_reduce_motion(true);
+            crate::ui::menu::bind_keys(cx);
+        });
+        let (page, cx) = cx.add_window_view(|_, cx| CanvasPage::new(cx));
+        cx.simulate_resize(gpui::size(px(1200.), px(900.)));
+        let menu = json!({"head": [{"action": "group.make", "title": "Group blocks"}], "cut": true, "tail": true});
+        let node =
+            |key: &str, x: f32, y: f32| json!({"key": key, "kind": 1, "title": key, "x": x, "y": y, "menu": menu});
+        let nodes = [node("a", 0., 0.), node("b", 0., 300.), node("c", 700., 0.)];
+        let group = json!({"id": "g", "name": "Box", "members": ["a", "b"]});
+        let (core, mut heard) = crate::panel::link::Sender::heard();
+        heard.set_read_timeout(Some(std::time::Duration::from_millis(300))).unwrap();
+        // what the core was told about groups since the last time
+        let mut regrouped = || {
+            let (mut all, mut buf) = (vec![], [0; 4096]);
+            while let Ok(n @ 1..) = std::io::Read::read(&mut heard, &mut buf) {
+                all.extend_from_slice(&buf[..n]);
+            }
+            let said = String::from_utf8(all).unwrap();
+            let said = said.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap());
+            said.filter(|v| v["cmd"].as_str().unwrap().starts_with("group")).collect::<Vec<_>>()
+        };
+        page.update_in(cx, |p, window, cx| {
+            p.core = Some(core);
+            p.core_canvas(&json!({"nodes": nodes, "links": [], "groups": [group]}), cx);
+            window.focus(&p.focus, cx);
+        });
+        cx.run_until_parked();
+        let at = |cx: &mut gpui::VisualTestContext, key: &str| {
+            page.read_with(cx, |p, _| {
+                let r = p.view.rect_to_screen(&p.board.nodes.iter().find(|n| n.key == key).unwrap().rect());
+                p.bounds.unwrap().origin + point(px(r.x + r.w / 2.), px(r.y + r.h / 2.))
+            })
+        };
+        let (none, alt) = (Modifiers::default(), Modifiers { alt: true, ..Default::default() });
+        let hint = |cx: &mut gpui::VisualTestContext| {
+            cx.run_until_parked();
+            cx.debug_bounds("regroup-hint").is_some()
+        };
+        // c onto a, in the box: the hint, then Alt pressed without the pointer moving
+        let (from, to) = (at(cx, "c"), at(cx, "a"));
+        cx.simulate_mouse_down(from, MouseButton::Left, none);
+        assert!(!hint(cx));
+        cx.simulate_mouse_move(to, MouseButton::Left, none);
+        assert!(hint(cx) && page.read_with(cx, |p, _| !p.board.takes_drop(0)));
+        cx.simulate_modifiers_change(alt);
+        assert!(hint(cx) && page.read_with(cx, |p, _| p.board.takes_drop(0)));
+        cx.simulate_mouse_up(to, MouseButton::Left, alt);
+        assert!(!hint(cx));
+        assert_eq!(regrouped(), [json!({"cmd": "group_add", "id": "g", "key": "c"})]);
+        // out again from the menu: the row after "Group blocks" (which one block alone cannot do)
+        let on = at(cx, "c");
+        cx.simulate_mouse_down(on, MouseButton::Right, none);
+        cx.simulate_mouse_up(on, MouseButton::Right, none);
+        cx.run_until_parked();
+        cx.simulate_keystrokes("down down enter");
+        cx.executor().advance_clock(crate::ui::motion::EXIT * 2);
+        cx.run_until_parked();
+        assert_eq!(regrouped(), [json!({"cmd": "group_remove", "keys": ["c"]})]);
+        // (in none now: its menu has no such row)
+        assert!(page.read_with(cx, |p, _| !p.board.can_leave_group()));
+    }
 
     #[gpui::test]
     fn a_cards_news_reaches_its_block(cx: &mut TestAppContext) {

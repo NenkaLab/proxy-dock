@@ -207,6 +207,8 @@ pub struct Link {
 pub struct Mods {
     pub shift: bool,
     pub ctrl: bool,
+    /// blocks dropped with it change their group (`groups`)
+    pub alt: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -344,6 +346,8 @@ pub enum Edit {
         group: String,
         key: String,
     },
+    /// blocks out of the groups they are in
+    GroupRemove(Vec<String>),
     /// an IF block's switch turned
     Switch {
         key: String,
@@ -377,6 +381,10 @@ pub struct Board {
     pub groups: Vec<Group>,
     /// the group whose header was pressed last (drawn selected; its menu)
     pub selected_group: Option<usize>,
+    /// Alt is held
+    pub(super) alt: bool,
+    /// the open groups' boxes as they were when the blocks being moved were picked up
+    pub(super) homes: Option<Vec<Option<Rect>>>,
 }
 
 impl Default for Board {
@@ -395,6 +403,8 @@ impl Default for Board {
             lifted: None,
             groups: Vec::new(),
             selected_group: None,
+            alt: false,
+            homes: None,
         }
     }
 }
@@ -626,6 +636,7 @@ impl Board {
                 *last = w;
                 if !*moved {
                     *moved = true;
+                    self.homes = Some(self.boxes());
                     self.save();
                 }
                 self.move_selected(dx, dy);
@@ -669,6 +680,7 @@ impl Board {
 
     pub fn release(&mut self, s: P, view: &View, mods: Mods) {
         let w = view.to_world(s);
+        self.alt = mods.alt;
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
             Gesture::Wire { from, over: Some(to), saved, .. } => {
                 let (o, i) = if from.side == Side::Out { (from, to) } else { (to, from) };
@@ -697,7 +709,10 @@ impl Board {
             }
             Gesture::Move { moved: true, .. } => {
                 self.moved();
-                self.dropped_on_group();
+                if mods.alt {
+                    self.regroup();
+                }
+                self.homes = None;
             }
             // (a press on the dot without a drag changes nothing)
             Gesture::Lane { node, input, over, moved: true, .. } => {
@@ -750,12 +765,13 @@ impl Board {
         self.gesture = Gesture::Wire { from, to, over: None, saved: true };
     }
 
-    /// Stops what the pointer was doing (Esc, focus lost); a link picked up is left where it went.
+    /// Stops what the pointer was doing (Esc, focus lost); what was picked up is back where it was.
     pub fn cancel(&mut self) {
-        if let Gesture::Wire { saved: true, .. } = self.gesture {
+        if let Gesture::Wire { saved: true, .. } | Gesture::Move { moved: true, .. } = self.gesture {
             self.undo_once();
         }
         self.lifted = None;
+        self.homes = None;
         self.gesture = Gesture::Idle;
     }
 
@@ -1060,7 +1076,7 @@ mod tests {
     use super::*;
 
     const V: View = View { pan: (0.0, 0.0), zoom: 1.0 };
-    const NO: Mods = Mods { shift: false, ctrl: false };
+    const NO: Mods = Mods { shift: false, ctrl: false, alt: false };
 
     /// card (0,0) → router (400,0) with two rule outputs; outbound at (800,0)
     fn board() -> (Board, u32, u32, u32) {
@@ -1153,7 +1169,7 @@ mod tests {
         assert!(b.undo());
         assert_eq!(b.node(card).unwrap().x, 0.0);
         // ctrl adds
-        b.press((500.0, 30.0), &v, Button::Left, Mods { ctrl: true, shift: false });
+        b.press((500.0, 30.0), &v, Button::Left, Mods { ctrl: true, ..NO });
         b.release((500.0, 30.0), &v, NO);
         assert_eq!(b.selected, BTreeSet::from([card, r]));
         // a box over the right two

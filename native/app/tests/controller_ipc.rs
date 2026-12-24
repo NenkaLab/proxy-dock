@@ -1655,6 +1655,35 @@ fn rule_tester_finds_the_way() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// a block taken out of its group: the board without it comes back, and one undo puts it in again
+#[test]
+fn a_block_leaves_its_group() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("routedock-leave-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({"version": 3, "global": {}, "graph": {
+        "outbounds": [{"id": "w", "name": "W", "outbound": {"type": "direct"}},
+                      {"id": "d", "name": "D", "outbound": {"type": "direct"}}],
+        "groups": [{"id": "g", "name": "Box", "members": ["w", "d"]}],
+    }});
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let mut then = |cmd: Value, members: Value| {
+        ipc::send(&mut w, &cmd).unwrap();
+        let there = |v: &Value| v["ev"] == "graph" && v["canvas"]["groups"][0]["members"] == members;
+        expect(&rx, 5, there).unwrap_or_else(|| panic!("{cmd}: no board with {members}"));
+    };
+    then(json!({"cmd": "group_remove", "keys": ["w"]}), json!(["d"]));
+    then(json!({"cmd": "undo"}), json!(["w", "d"]));
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 /// a switch whose schedule turns it on at this minute is on soon after the start (and the schedule is kept)
 #[test]
 fn schedule_turns_a_switch_on() {

@@ -73,6 +73,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 ## Agrupar bloques
 
 - Selecciona varios bloques y agrúpalos para darles nombre y color. Plegado, un grupo se convierte en un bloque único (botón de desplegar o doble clic). El botón de plegar de su cabecera lo vuelve a plegar.
+- Mantén pulsado **Alt** y suelta un bloque en la caja de un grupo para meterlo, o fuera de ella para sacarlo. Sin Alt, el bloque solo se mueve. También puedes usar **Sacar del grupo** en el menú contextual del bloque. Sus líneas siguen conectadas.
 - Añade puertos con **Añadir puerto de entrada / Añadir puerto de salida** en la cabecera del grupo. Al agrupar se crea un puerto por cada línea que cruza el borde. Un puerto es un paso de un solo carril, así que no cuesta nada al ejecutar.
 - Clic derecho en la caja del grupo o en un grupo plegado: renombrar, color, plegar/desplegar, ajustes (orden de puertos, eliminar) y desagrupar. Al desagrupar se mantienen conectadas las líneas que pasaban por los puertos.
 - Bloques superpuestos: el seleccionado pasa al frente. Si seleccionas un bloque de un grupo, sube todo el grupo. Los bloques que tapa el marco de un grupo se ven a través de él borrosos y atenuados; haz clic en uno para traerlo al frente.

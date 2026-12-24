@@ -361,7 +361,7 @@ mod tests {
             page.update(cx, |p, cx| {
                 let at = point(px(300.), px(300.));
                 let node = p.board.node(1).unwrap();
-                let entries = crate::pages::canvas::core_menu(node, &menu, 1, at, cx.entity().downgrade());
+                let entries = crate::pages::canvas::core_menu(node, &menu, 1, false, at, cx.entity().downgrade());
                 let menu = cx.new(|cx| crate::ui::menu::ContextMenu::new(entries, window, cx));
                 let sub = cx.subscribe(&menu, |_, _, _: &gpui::DismissEvent, _| {});
                 p.menu = Some((menu, at, sub));

@@ -300,6 +300,7 @@ pub fn command(e: &Edit) -> Option<Value> {
         },
         Edit::MakeGroup(keys) => json!({"cmd": "group", "keys": keys}),
         Edit::GroupAdd { group, key } => json!({"cmd": "group_add", "id": group, "key": key}),
+        Edit::GroupRemove(keys) => json!({"cmd": "group_remove", "keys": keys}),
         Edit::Group { group, op } => match op {
             GroupOp::Ungroup => json!({"cmd": "ungroup", "id": group}),
             GroupOp::Delete => json!({"cmd": "group_delete", "id": group}),

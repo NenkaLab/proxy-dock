@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, Focusable, Hsla, IntoElement, ParentElement, Role, SharedString, Styled,
-    WeakEntity, Window, div, prelude::*, px,
+    WeakEntity, Window, anchored, deferred, div, point, prelude::*, px,
 };
 use routedock_core::i18n::tr;
 
@@ -19,13 +19,13 @@ pub(super) enum RenameTarget {
 }
 use crate::{
     canvas::{
-        board::Side,
+        board::{Gesture, Side},
         geom::Rect,
         groups::{GroupOp, HEAD, STANDIN},
         lines::Colored,
         stack::Layer,
     },
-    theme::{ColorRoles, color::Custom, typescale},
+    theme::{ColorRoles, color::Custom, shape, typescale},
     ui::{
         StyledExt,
         dialog::Dialog,
@@ -100,7 +100,47 @@ pub(super) fn menu(
     out
 }
 
+/// The menu row that takes the selected blocks out of their group.
+pub(super) fn leave_entry(page: &WeakEntity<CanvasPage>) -> MenuEntry {
+    MenuEntry::item(tr("Take out of the group"), act(page.clone(), |p| p.board.leave_group())).icon("logout")
+}
+
 impl CanvasPage {
+    /// Beside the pointer while blocks are moved to where their group can change: what Alt does to them there.
+    pub(super) fn regroup_hint(&self, c: &ColorRoles) -> Option<impl IntoElement + use<>> {
+        let Gesture::Move { last, .. } = self.board.gesture else { return None };
+        let (alt, into) = self.board.regrouping()?;
+        let name = into.and_then(|i| self.board.groups.get(i)).map(|g| g.name.clone());
+        let text = match (alt, name) {
+            (false, Some(name)) => tr("Hold Alt and drop to put it in “{name}”").replace("{name}", &name),
+            (false, None) => tr("Hold Alt and drop to take it out of the group"),
+            (true, Some(name)) => tr("Drop to put it in “{name}”").replace("{name}", &name),
+            (true, None) => tr("Drop to take it out of the group"),
+        };
+        let (at, origin) = (self.view.to_screen(last), self.bounds?.origin);
+        let tip = div()
+            .debug_selector(|| "regroup-hint".into())
+            .max_w(px(320.))
+            .px(px(8.))
+            .py(px(4.))
+            .rounded(shape::EXTRA_SMALL)
+            .bg(c.inverse_surface)
+            .text_color(c.inverse_on_surface)
+            .type_style(typescale::BODY_SMALL)
+            .line_clamp(3)
+            .child(text);
+        Some(
+            deferred(
+                anchored()
+                    // (clear of the pointer's own shape)
+                    .position(origin + point(px(at.0 + 16.), px(at.1 + 20.)))
+                    .snap_to_window_with_margin(px(8.))
+                    .child(tip),
+            )
+            .priority(1),
+        )
+    }
+
     /// Whether nothing lies over the right end of the header of the group at level `k`, where its buttons are.
     pub(super) fn head_clear(&self, stack: &[Layer], k: usize) -> bool {
         let Some(r) = stack[k].group.and_then(|g| self.board.group_rect(g)) else { return false };

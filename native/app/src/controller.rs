@@ -4010,6 +4010,14 @@ impl Controller {
                 self.auto_ports(&s("id"));
                 Ok(())
             }
+            // blocks dragged out of their group, or taken out from the menu
+            "group_remove" => {
+                let keys: Vec<&str> = v["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+                if !edit::take_from_groups(&mut self.graph, &keys) {
+                    return;
+                }
+                Ok(())
+            }
             "ungroup" | "group_delete" | "group_color" | "group_collapse" => {
                 let id = s("id");
                 let changed = match cmd {
@@ -4869,7 +4877,7 @@ impl Controller {
             }
             "move" | "connect" | "disconnect" | "lane_map" | "delete" | "duplicate" | "rename" | "color" | "fill"
             | "group" | "ungroup" | "group_delete" | "group_color" | "group_collapse" | "group_add"
-            | "group_port_add" => self.edit(cmd, v),
+            | "group_remove" | "group_port_add" => self.edit(cmd, v),
             "add" => {
                 // (Python opens the editor for a new outbound other than Direct, and for a router / IF)
                 if let Some(open) = self.add_block(v) {

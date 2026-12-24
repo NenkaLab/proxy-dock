@@ -302,6 +302,7 @@ pub fn add_to_group(g: &mut Obj, gid: &str, key: &str) -> bool {
     if !g.get("groups").and_then(Value::as_array).is_some_and(|a| a.iter().any(|x| x["id"] == json!(gid))) {
         return false;
     }
+    let old = group_of(g, key);
     for x in groups_mut(g).iter_mut() {
         let target = x["id"] == json!(gid);
         if let Some(m) = x["members"].as_array_mut() {
@@ -311,8 +312,102 @@ pub fn add_to_group(g: &mut Obj, gid: &str, key: &str) -> bool {
             }
         }
     }
+    for gid in old.iter().map(String::as_str).chain([gid]) {
+        straighten(g, gid, key);
+    }
+    drop_empty_groups(g);
     graph::clean_groups(g);
     true
+}
+
+/// Blocks `keys` out of the groups they are in; their links stay. A group left without blocks goes. False when
+/// none was in one.
+pub fn take_from_groups(g: &mut Obj, keys: &[&str]) -> bool {
+    let from: Vec<(String, &str)> = keys.iter().filter_map(|k| Some((group_of(g, k)?, *k))).collect();
+    if from.is_empty() {
+        return false;
+    }
+    for x in groups_mut(g).iter_mut() {
+        if let Some(m) = x["members"].as_array_mut() {
+            m.retain(|k| !keys.iter().any(|key| k == key));
+        }
+    }
+    for (gid, key) in &from {
+        straighten(g, gid, key);
+    }
+    drop_empty_groups(g);
+    graph::clean_groups(g);
+    true
+}
+
+/// Block `key` has crossed group `gid`'s edge: its links that ran through a port and no longer cross the edge go
+/// straight to where the port led. A port left without a use goes.
+fn straighten(g: &mut Obj, gid: &str, key: &str) {
+    let strs = |v: &Value| -> Vec<String> {
+        v.as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect()
+    };
+    let Some(row) = group_mut(g, gid).map(|x| x.clone()) else { return };
+    let inside = strs(&row["members"]).iter().any(|k| k == key);
+    for side in ["in", "out"] {
+        for port in strs(&row["ports"][side]) {
+            let Some(p) = graph::find(g, &port).map(|(_, n)| n.clone()) else { continue };
+            let (Some(lane), to) = (p["inputs"][0]["id"].as_str().map(String::from), p["outputs"][0]["target"].clone())
+            else {
+                continue;
+            };
+            // (what an input port leads to is inside, what an output port leads to outside)
+            if leads_to(g, &to, key) && inside != (side == "in") {
+                delete(g, &port);
+            // (what feeds an input port is outside, what feeds an output port inside)
+            } else if !to.is_null() && inside == (side == "in") && relink(g, key, &lane, &to) && !fed(g, &lane) {
+                delete(g, &port);
+            }
+        }
+    }
+}
+
+/// whether link target `t` (a block's id or a pass-through lane's) is canvas block `key`
+fn leads_to(g: &Obj, t: &Value, key: &str) -> bool {
+    let relay = || graph::find(g, key).filter(|(k, _)| *k == "relay").map(|(_, n)| n);
+    t == key || relay().is_some_and(|n| n["inputs"].as_array().into_iter().flatten().any(|x| x["id"] == *t))
+}
+
+/// the link targets that leave canvas block `n` (a card's, a router's or a pass-through's)
+fn targets_mut(n: &mut Value) -> Vec<&mut Value> {
+    let Some(n) = n.as_object_mut() else { return vec![] };
+    let mut out = vec![];
+    for (k, v) in n.iter_mut() {
+        match k.as_str() {
+            "target" | "default" => out.push(v),
+            "rules" | "outputs" => {
+                out.extend(v.as_array_mut().into_iter().flatten().filter_map(|x| x.get_mut("target")));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Block `key`'s links to `from` lead to `to` now; false when it had none.
+fn relink(g: &mut Obj, key: &str, from: &str, to: &Value) -> bool {
+    let (nid, out_half) = block_of(key);
+    let mut any = false;
+    for list in ["inbounds", "routers", "relays"] {
+        // (a wireless pair's links leave its other half)
+        let own = |n: &&mut Value| n["id"] == nid && (n["wireless"] == json!(true)) == out_half;
+        for t in arr(g, list).iter_mut().filter(own).flat_map(targets_mut).filter(|t| **t == from) {
+            *t = to.clone();
+            any = true;
+        }
+    }
+    any
+}
+
+/// whether a link leads to lane `lane`
+fn fed(g: &mut Obj, lane: &str) -> bool {
+    ["inbounds", "routers", "relays"]
+        .iter()
+        .any(|list| arr(g, list).iter_mut().flat_map(targets_mut).any(|t| *t == lane))
 }
 
 /// the group goes, its blocks stay where they are; its ports go too, what ran through them joined up
@@ -1505,8 +1600,52 @@ mod tests {
         assert!(add_to_group(&mut g, &id2, "b"));
         assert_eq!(group_of(&g, "b"), Some(id2.clone()));
         assert!(!add_to_group(&mut g, &id2, "b"), "already in it");
-        assert!(ungroup(&mut g, &id2));
+        // taken out: in none, and a group whose last block goes does too
+        assert!(take_from_groups(&mut g, &["b", "d", "nope"]));
+        assert_eq!((group_of(&g, "b"), g["groups"][0]["members"].clone()), (None, json!(["s"])));
+        assert!(!take_from_groups(&mut g, &["b"]), "in none");
+        assert!(take_from_groups(&mut g, &["s"]));
         assert!(!g.contains_key("groups"));
+    }
+
+    #[test]
+    fn a_block_out_of_its_group_keeps_its_links_without_the_ports() {
+        // a -> [in] -> r (group: r, s), r's default -> [out] -> d
+        let made = || {
+            let mut g = sample();
+            let gid = group_blocks(&mut g, &["r", "s"]).unwrap();
+            let i = add_group_port(&mut g, &gid, "in", 0.0, 0.0).unwrap();
+            let o = add_group_port(&mut g, &gid, "out", 0.0, 0.0).unwrap();
+            connect(&mut g, "a", 0, &i, 0).unwrap();
+            connect(&mut g, &i, 0, "r", 0).unwrap();
+            connect(&mut g, "r", 1, &o, 0).unwrap();
+            connect(&mut g, &o, 0, "d", 0).unwrap();
+            (g, gid, i, o)
+        };
+        let to = |g: &Obj, key: &str, field: &str| graph::find(g, key).unwrap().1[field].clone();
+        let straight = |g: &Obj| (to(g, "a", "target"), to(g, "r", "default")) == (json!("r"), json!("d"));
+        // the block the ports were for leaves: they go, its links stay
+        let (mut g, _, i, o) = made();
+        assert!(take_from_groups(&mut g, &["r"]) && straight(&g));
+        assert!(graph::find(&g, &i).is_none() && graph::find(&g, &o).is_none());
+        assert_eq!(g["groups"][0]["members"], json!(["s"]));
+        // another one leaves: the ports stay as they are
+        let (mut g, _, i, o) = made();
+        assert!(take_from_groups(&mut g, &["s"]) && !straight(&g));
+        assert!(graph::find(&g, &i).is_some() && graph::find(&g, &o).is_some());
+        // the last one leaves too: the group goes with its ports
+        assert!(take_from_groups(&mut g, &["r"]) && straight(&g) && !g.contains_key("groups"));
+        // what fed the input port, and what the output port led to, come in: no port between them
+        let (mut g, gid, i, o) = made();
+        assert!(add_to_group(&mut g, &gid, "a") && add_to_group(&mut g, &gid, "d") && straight(&g));
+        assert!(graph::find(&g, &i).is_none() && graph::find(&g, &o).is_none());
+        // a port that others still use stays for them
+        let (mut g, gid, i, _) = made();
+        let other = json!({"id": "a2", "name": "A2", "target": to(&g, "a", "target"), "inbound": {}});
+        arr(&mut g, "inbounds").push(other);
+        assert!(add_to_group(&mut g, &gid, "a"));
+        assert_eq!(to(&g, "a", "target"), json!("r"));
+        assert!(graph::find(&g, &i).is_some() && to(&g, "a2", "target") != json!("r"));
     }
 
     #[test]
