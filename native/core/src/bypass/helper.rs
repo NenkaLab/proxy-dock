@@ -224,14 +224,20 @@ mod imp {
 
         pub fn handle(&mut self, req: &Value) -> Result<Value, String> {
             let name = name_of(req)?;
+            let mbps = |k: &str| req[k].as_u64().unwrap_or(0).min(MAX_MBPS as u64) as u32;
             match req["op"].as_str().unwrap_or("") {
                 "prepare" => self.prepare(&name, req["adapter"].as_str().unwrap_or(""), req["memory_mb"].as_u64()),
                 "start" => {
-                    // (the limit stays in the VM's settings; a failure here is no reason to leave the line off)
-                    let _ = set_bandwidth(&name, req["max_mbps"].as_u64().unwrap_or(0));
-                    self.start(&name, &req["net"])
+                    let r = self.start(&name, &req["net"])?;
+                    if let Some(relay) = self.started.get(&name) {
+                        relay.limit(mbps("max_mbps"));
+                    }
+                    Ok(r)
                 }
-                "bandwidth" => set_bandwidth(&name, req["mbps"].as_u64().unwrap_or(0)).map(|()| json!({})),
+                "bandwidth" => {
+                    self.started.get(&name).ok_or_else(|| tr("The VM is not running"))?.limit(mbps("mbps"));
+                    Ok(json!({}))
+                }
                 "stop" => {
                     self.stop(&name);
                     Ok(json!({}))
@@ -371,6 +377,8 @@ Get-VMHardDiskDrive -VM $vm | Remove-VMHardDiskDrive
 if (Test-Path -LiteralPath {disk}) {{ Remove-Item -LiteralPath {disk} -Force }}
 New-VHD -Path {disk} -ParentPath {base} -Differencing | Out-Null
 Add-VMHardDiskDrive -VM $vm -Path {disk}
+# (up to 4.1.1 the speed limit was here, which leaves downloads alone; now the relay keeps it)
+Get-VMNetworkAdapter -VM $vm | Set-VMNetworkAdapter -MaximumBandwidth 0 -ErrorAction SilentlyContinue
 Set-VMFirmware -VM $vm -FirstBootDevice (Get-VMHardDiskDrive -VM $vm | Select-Object -First 1)
 try {{ Start-VM -VM $vm }} catch {{ Write-Output ('!start|' + ($_.Exception.Message -replace '\s+', ' ')); exit 0 }}
 "#,
@@ -463,16 +471,6 @@ if ($switch -and $switch.StartsWith('ProxyDock (')) {{
             ))?;
             Ok(json!({}))
         }
-    }
-
-    /// the VM's network card carries at most `mbps` (0 = no limit): Hyper-V's maximum bandwidth, on or off
-    fn set_bandwidth(name: &str, mbps: u64) -> Result<(), String> {
-        let bits = mbps.min(MAX_MBPS as u64) * 1_000_000;
-        powershell(&format!(
-            "Get-VMNetworkAdapter -VMName {} | Set-VMNetworkAdapter -MaximumBandwidth {bits}",
-            q(&vm_name(name))
-        ))
-        .map(|_| ())
     }
 }
 

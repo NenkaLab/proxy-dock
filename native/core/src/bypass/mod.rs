@@ -43,7 +43,7 @@ pub const IFACE: &str = "@bypass";
 pub const MIN_MEMORY_MB: u32 = 200;
 pub const MAX_MEMORY_MB: u32 = 2048;
 pub const DEFAULT_MEMORY_MB: u32 = 200;
-/// the speed limits offered for a VM's network card, Mbps (0 = none; Windows: Hyper-V's maximum bandwidth)
+/// the speed limits offered for a VM's network card, Mbps in each direction (0 = none; Windows)
 pub const BANDWIDTH_MBPS: [u32; 8] = [0, 10, 20, 50, 100, 200, 500, 1000];
 pub const MAX_MBPS: u32 = 100_000;
 /// Hyper-V socket ports of pd-agent in the VM

@@ -3,13 +3,13 @@
 //!
 //!     ROUTEDOCK_BYPASS_ADAPTER=Wi-Fi cargo run -p routedock-core --example bypass_e2e
 //!
-//! Prepares the shared VM on that network card (image from dist/bypass), runs a SOCKS5 card whose Direct exit is
-//! `@bypass` and a UDP forward card (DNS to 8.8.8.8 through the VM), prints what the exits see, stops the cards (the
-//! VM stops with them) and removes the VM and the switch RouteDock made. Settings and disks go to temporary
-//! folders (ROUTEDOCK_HOME, ROUTEDOCK_BYPASS_DIR).
+//! Prepares a VM of its own ([`NAME`]) on that network card (image from dist/bypass), runs a SOCKS5 card whose Direct
+//! exit is that VM and a UDP forward card (DNS to 8.8.8.8 through it), prints what the exits see, tries a speed limit
+//! and a restart, stops the cards (the VM stops with them) and removes the VM, and the switch RouteDock made when no
+//! other VM is on it. Settings and disks go to temporary folders (ROUTEDOCK_HOME, ROUTEDOCK_BYPASS_DIR).
 //!
 //! ROUTEDOCK_BYPASS_ENGINE=qemu: the same in QEMU (no UAC, nothing changed in Hyper-V; needs Npcap and
-//! dist/bypass/routedock-qemu-x64.zip and routedock-bypass-qemu-x64.zip), and a restart, a speed limit and going back.
+//! dist/bypass/routedock-qemu-x64.zip and routedock-bypass-qemu-x64.zip), and going back.
 //! ROUTEDOCK_BYPASS_ENGINE=auto: "Automatic" with a Hyper-V helper that has no administrator rights, so that Hyper-V
 //! refuses and QEMU takes over (an account in "Hyper-V Administrators" would not be refused).
 use routedock_core::bypass::{self, Consent, Instance, Store, hub};
@@ -21,6 +21,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+/// not the shared VM: in Hyper-V that is the one an installed RouteDock uses, and this would delete it
+const NAME: &str = "E2E";
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
 }
@@ -28,7 +31,7 @@ fn root() -> PathBuf {
 fn card(id: &str, inbound: Value) -> Value {
     let g = graph::validate(&json!({
         "inbounds": [{"id": id, "name": id, "inbound": inbound, "target": "o"}],
-        "outbounds": [{"id": "o", "outbound": {"type": "direct", "interface": "@bypass"}}],
+        "outbounds": [{"id": "o", "outbound": {"type": "direct", "interface": bypass::iface_for(NAME)}}],
     }));
     Value::Object(graph::compile(&g).remove(0))
 }
@@ -77,7 +80,7 @@ fn main() {
         }
     }
     println!("physical adapters: {:?}", bypass::physical_adapters());
-    let mut inst = Instance::new("", &adapter);
+    let mut inst = Instance::new(NAME, &adapter);
     // ROUTEDOCK_BYPASS_STATIC=<address/prefix>,<gateway>,<dns>: a fixed address instead of DHCP
     if let Ok(st) = std::env::var("ROUTEDOCK_BYPASS_STATIC") {
         let p: Vec<&str> = st.split(',').collect();
@@ -103,6 +106,7 @@ fn main() {
         println!("what runs the VMs now: {:?}", bypass::check());
         println!("prepare: {r:?} ({:.1}s)", t.elapsed().as_secs_f64());
         if r.is_err() {
+            println!("remove: {:?}", h.remove(NAME, !qemu));
             return;
         }
     }
@@ -174,37 +178,50 @@ fn main() {
     for (_, m) in bypass::health::take_logs() {
         println!("  health: {m}");
     }
-    println!("status: {:?}", hub::hub().lock().unwrap().status(""));
-    if qemu {
-        let speed = |what: &str| {
-            let out = curl(&[
-                "-s",
-                "-o",
-                "NUL",
-                "-m",
-                "20",
-                "-w",
-                "%{speed_download}",
-                "-x",
-                "socks5h://127.0.0.1:27180",
-                "https://speed.cloudflare.com/__down?bytes=10000000",
-            ]);
-            println!("{what}: {:.1} Mbps", out.parse::<f64>().unwrap_or(0.0) * 8.0 / 1e6);
-        };
-        hub::hub().lock().unwrap().bandwidth("", 20).unwrap();
-        speed("limited to 20 Mbps");
-        hub::hub().lock().unwrap().bandwidth("", 0).unwrap();
-        let t = Instant::now();
-        let r = hub::hub().lock().unwrap().restart("", &inst.net_request());
-        println!("restart: {:?} ({:.1}s)", r.map(|r| r["status"]["ip"].clone()), t.elapsed().as_secs_f64());
-        speed("the same card after the restart");
-        println!("changing over while a card runs: {:?}", hub::hub().lock().unwrap().set_mode(bypass::Mode::HyperV));
-    }
+    println!("status: {:?}", hub::hub().lock().unwrap().status(NAME));
+    let speed = |what: &str| {
+        let out = curl(&[
+            "-s",
+            "-o",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+            "-m",
+            "20",
+            "-w",
+            "%{speed_download}",
+            "-x",
+            "socks5h://127.0.0.1:27180",
+            "https://speed.cloudflare.com/__down?bytes=10000000",
+        ]);
+        println!("{what}: {:.1} Mbps", out.parse::<f64>().unwrap_or(0.0) * 8.0 / 1e6);
+    };
+    hub::hub().lock().unwrap().bandwidth(NAME, 20).unwrap();
+    speed("limited to 20 Mbps");
+    hub::hub().lock().unwrap().bandwidth(NAME, 0).unwrap();
+    let t = Instant::now();
+    let r = hub::hub().lock().unwrap().restart(NAME, &inst.net_request());
+    println!("restart: {:?} ({:.1}s)", r.map(|r| r["status"]["ip"].clone()), t.elapsed().as_secs_f64());
+    speed("the same card after the restart");
+    let other = if qemu { bypass::Mode::HyperV } else { bypass::Mode::Qemu };
+    let body = std::env::temp_dir().join(format!("routedock-bypass-e2e-{}.bin", std::process::id()));
+    std::fs::write(&body, vec![0u8; 10_000_000]).unwrap();
+    let up = |what: &str| {
+        let data = format!("@{}", body.display());
+        let nul = if cfg!(windows) { "NUL" } else { "/dev/null" };
+        let to = "https://speed.cloudflare.com/__up";
+        let proxy = "socks5h://127.0.0.1:27180";
+        let args = ["-s", "-o", nul, "-m", "20", "-w", "%{speed_upload}", "-x", proxy, "--data-binary", &data, to];
+        println!("{what}: {:.1} Mbps", curl(&args).parse::<f64>().unwrap_or(0.0) * 8.0 / 1e6);
+    };
+    up("up, no limit");
+    hub::hub().lock().unwrap().bandwidth(NAME, 20).unwrap();
+    up("up, limited to 20 Mbps");
+    let _ = std::fs::remove_file(&body);
+    println!("changing over while a card runs: {:?}", hub::hub().lock().unwrap().set_mode(other));
     m.stop("dns").recv().unwrap();
-    println!("in use after one card stopped: {}", hub::hub().lock().unwrap().in_use(""));
+    println!("in use after one card stopped: {}", hub::hub().lock().unwrap().in_use(NAME));
     m.stop("socks").recv().unwrap();
-    println!("status after both stopped: {:?}", hub::hub().lock().unwrap().status("").map(|v| v["vm"].clone()));
-    println!("remove: {:?}", hub::hub().lock().unwrap().remove("", !qemu));
+    println!("status after both stopped: {:?}", hub::hub().lock().unwrap().status(NAME).map(|v| v["vm"].clone()));
+    println!("remove: {:?}", hub::hub().lock().unwrap().remove(NAME, !qemu));
     #[cfg(windows)]
     if qemu {
         println!("QEMU deleted: {:?}, {}", hub::hub().lock().unwrap().remove_qemu(), hub::qemu_state());
