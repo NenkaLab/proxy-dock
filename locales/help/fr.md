@@ -57,7 +57,7 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 - Ajoutez des blocs avec le bouton **+** de la barre d'outils ou par un clic droit sur un endroit vide. Faites glisser la broche de sortie d'un bloc vers la broche d'entrée d'un autre pour les relier.
 - Un double-clic modifie un bloc, la molette zoome, glisser avec le bouton du milieu déplace la vue. Glisser sur un endroit vide sélectionne plusieurs blocs.
 - Menu du clic droit d'un bloc : modifier, renommer, dupliquer, supprimer, copier l'adresse/le lien pour les clients, utiliser comme proxy du PC, choisir le membre du groupe, interrupteur IF, couleur du bloc, etc.
-- **Extraits** : sélectionnez des blocs, puis Plus d’options → **Enregistrer comme extrait**. Le menu du canevas vide → Extraits en place une copie à l’endroit cliqué, autant de fois que voulu (nouveaux noms et ports, liens entre eux conservés). Les mots de passe et clés ne sont pas gardés : saisissez-les à nouveau. Stockés dans snippets.json à côté des réglages.
+- **Extraits** : sélectionnez des blocs, puis clic droit sur l’un d’eux → **Enregistrer comme extrait**. Le menu du canevas vide → Extraits en place une copie à l’endroit cliqué, autant de fois que voulu (nouveaux noms et ports, liens entre eux conservés). Les mots de passe et clés ne sont pas gardés : saisissez-les à nouveau. Stockés dans snippets.json à côté des réglages.
 - **Mode inspection** (barre d'outils, menu du canevas vide ou clic droit sur un bloc) : le canevas est seulement observé, et un dock en bas remplace la barre d'outils jusqu'à ce que vous appuyiez sur son X ou sur Échap. **Vérifier une liaison** : cliquez sur le bloc de départ (A), puis sur celui à atteindre (B). Il est indiqué si A mène à B, par quels blocs, ou pourquoi rien ne passe pour l'instant (un interrupteur, une règle sans condition), et le chemin est éclairé. **Tester les règles** : choisissez une carte, un routeur ou un IF et saisissez un site ou une adresse (et un port, un programme, une adresse de client). La règle qui le prend, ou le chemin par défaut, est indiquée. Les noms sont résolus avec le DNS de la carte ; GeoIP / GeoSite et les listes de règles sont vérifiés avec les mêmes fichiers que la carte (téléchargés s'ils manquent).
 - **Planifications** : une carte (démarrer / arrêter à), un interrupteur IF (activer / désactiver à) et un groupe choisi à la main (membres selon l’heure, p. ex. `08:00 Work, 18:00 Home`) ont une section Planification dans leur éditeur : tous les jours, en semaine ou le week-end, selon l’horloge de ce PC, tant que ProxyDock tourne.
 - Un bloc affiche son état, une ligne d'info, des noms de ports et un badge de latence. **Lancer**, **Démarrer avec l'application** et **Redémarrer automatiquement** sont dans son menu du clic droit.
@@ -190,13 +190,13 @@ Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent 
 ## IF
 
 - Une condition sépare le trafic en **then / else**.
-- En mode **interrupteur manuel**, il n'y a pas de condition : allumé, tout va vers then ; éteint, vers else. C'est un kill switch pratique. Basculez-le sur le bloc, dans l'accueil ou depuis le menu et la fenêtre d'état de la zone de notification.
+- En mode **interrupteur manuel**, il n'y a pas de condition : allumé, tout va vers then ; éteint, vers else. C'est un kill switch pratique. Basculez-le sur le bloc, dans l'accueil ou depuis le menu et la fenêtre d'état de la zone de notification. Les cartes en cours ne redémarrent pas : seules les connexions qui prennent désormais un autre chemin sont fermées. (Si un seul côté utilise une machine virtuelle de Ligne directe, la carte redémarre.)
 
 ## Groupe
 
 - **auto** : utilise le membre le plus rapide. Vous réglez l'adresse de test, l'intervalle (10 à 3600 s) et la tolérance (0 à 5000 ms). Il ne change que si un autre membre est plus rapide de plus que la tolérance.
 - **failover** : utilise le premier membre qui fonctionne. Quand il échoue, il passe au suivant et y reste jusqu'à ce que celui-ci échoue aussi.
-- **select** : utilise le membre que vous choisissez, que vous changez dans l'éditeur, dans le menu du clic droit du bloc ou dans la zone de notification (les cartes en cours redémarrent).
+- **select** : utilise le membre que vous choisissez, que vous changez dans l'éditeur, dans le menu du clic droit du bloc ou dans la zone de notification. Les cartes en cours ne redémarrent pas : seules les connexions passant par ce groupe sont fermées, et les nouvelles utilisent le nouveau membre.
 - Choisissez les membres dans l'éditeur ou reliez-les sur le canevas à la sortie **members** du groupe. Un groupe sans membre est une erreur. Il n'y a pas de répartition de charge.
 
 ## Bloc DNS
@@ -268,7 +268,7 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Listes de règles** (condition de routeur « Liste de règles (URL ou fichier) ») : une adresse web ou un fichier contenant un rule-set sing-box (.srs ou .json), un rule-provider Clash, une liste AdGuard / Adblock ou un fichier hosts. ProxyDock la convertit en rule-set ; une liste web est rafraîchie chaque jour (la dernière copie sert hors ligne), un fichier est relu à chaque démarrage.
 
-- **Notes, recherche et mini-carte du canevas** (clic droit sur le canevas vide) : « Ajouter une note » pose du texte libre (déplacez-la par sa bande du haut) ; Ctrl+F trouve des blocs par nom ou texte, Entrée passe au suivant ; « Mini-carte » montre tout le tableau dans un coin, un clic y mène.
+- **Notes, recherche et mini-carte du canevas** : « Note », dans le menu du clic droit du canevas vide, pose du texte libre (déplacez-la par sa bande du haut) ; Ctrl+F trouve des blocs par nom ou texte, Entrée passe au suivant ; « Mini-carte », dans la barre d'outils (dans son menu « Plus d'options » si la fenêtre est étroite), montre tout le tableau dans un coin, un clic y mène.
 
 - **Un nouveau proxy, pas à pas** : s’ouvre depuis le guide sur un tableau vide, depuis les proxys de l’accueil et par **Nouveau proxy, pas à pas...** dans le menu du canevas. Choisissez qui l’utilise, par où il sort, puis son nom et son port ; ProxyDock le crée, le démarre et vérifie la connexion. Depuis le guide, vous pouvez aussi explorer vous-même.
 

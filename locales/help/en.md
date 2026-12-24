@@ -57,7 +57,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 - Add blocks with the **+** button of the toolbar, or by right-clicking an empty spot. Drag a block's output pin to another block's input pin to link them.
 - Double-click a block to edit, use the wheel to zoom, and drag with the middle mouse button to pan. Drag over an empty spot to select several blocks.
 - Right-click menu of a block: edit, rename, duplicate, delete, copy address/link for clients, use as the PC proxy, choose group member, IF switch, block colour and more.
-- **Snippets**: select blocks, then More options → **Save as snippet**. The empty canvas's menu → Snippets puts a copy where you clicked, any number of times (new names and ports, the links among them kept). Passwords and keys are not kept: type them again. They are stored in snippets.json beside the settings.
+- **Snippets**: select blocks, right-click one of them → **Save as snippet**. The empty canvas's menu → Snippets puts a copy where you clicked, any number of times (new names and ports, the links among them kept). Passwords and keys are not kept: type them again. They are stored in snippets.json beside the settings.
 - **Inspection mode** (toolbar, the empty canvas's menu, or right-click a block): the board is only looked at, and a dock at the bottom replaces the toolbar until you press its X or Esc. **Check a connection**: press the block to start from (A), then the one it should reach (B). It says whether A leads to B, by which blocks, or why nothing passes now (a switch, a rule without conditions), and lights the way. **Test rules**: choose a card, router or IF and type a site or address (and a port, program, client address). It names the rule that takes it, or the default way. Names are looked up with the card's own DNS, and GeoIP / GeoSite and rule lists are checked with the same files the card uses (downloaded if missing).
 - **Schedules**: a card (start / stop at), an IF switch (turn on / off at) and a hand-picked group (members by time, e.g. `08:00 Work, 18:00 Home`) have a Schedule section in their editor: every day, weekdays or the weekend, by this PC's clock, while ProxyDock runs.
 - A block shows its state, an info line, port names and a latency badge. **Run**, **Start with the app** and **Restart automatically** are in its right-click menu.
@@ -190,13 +190,13 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 ## IF
 
 - One condition splits traffic into **then / else**.
-- In **manual switch** mode there is no condition: switched on, everything goes to then; off, to else. This makes a handy kill switch. Flip it on the block, on Home, or from the tray menu and status window.
+- In **manual switch** mode there is no condition: switched on, everything goes to then; off, to else. This makes a handy kill switch. Flip it on the block, on Home, or from the tray menu and status window. Running cards do not restart: only the connections that now go another way are closed. (When just one side uses a Direct line VM, the card does restart.)
 
 ## Group
 
 - **auto**: uses the fastest member. You set the test address, the interval (10 to 3600 s) and the tolerance (0 to 5000 ms). It only switches when another member is faster by more than the tolerance.
 - **failover**: uses the first member that works. When it fails it moves to the next and stays there until that one fails too.
-- **select**: uses the member you choose, which you change in the editor, in the block's right-click menu or in the tray (running cards restart).
+- **select**: uses the member you choose, which you change in the editor, in the block's right-click menu or in the tray. Running cards do not restart: only the connections through this group are closed, and new ones use the new member.
 - Pick the members in the editor or link them on the canvas to the group's **members** output. A group with no members is an error. There is no load balancing.
 
 ## DNS block
@@ -268,7 +268,7 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Rule lists** (router condition "Rule list (URL or file)"): a web address or a file of a sing-box rule-set (.srs or .json), a Clash rule-provider, an AdGuard / Adblock list or a hosts file. ProxyDock converts it to a rule-set; a web list is refreshed daily (the last copy keeps working offline), a file is read again at each start.
 
-- **Canvas notes, search and minimap** (empty canvas right-click): "Add a note" puts free text on the board (move it by its top strip); Ctrl+F finds blocks by name or text and goes to each match with Enter; "Minimap" shows the whole board in the corner, click it to go there.
+- **Canvas notes, search and minimap**: "Note" in the empty canvas's right-click menu puts free text on the board (move it by its top strip); Ctrl+F finds blocks by name or text and goes to each match with Enter; "Minimap" on the toolbar (in a narrow window, in its "More options" menu) shows the whole board in the corner, click it to go there.
 
 - **A new proxy, step by step**: opens from the guide on an empty board, from the proxies on Home, and from **New proxy, step by step...** in the canvas menu. Choose who uses it, where it goes out, and its name and port; ProxyDock makes it, starts it and checks the connection. From the guide you can also explore the canvas yourself.
 

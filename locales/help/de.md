@@ -57,7 +57,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 - Füge Blöcke mit der Schaltfläche **+** in der Werkzeugleiste oder per Rechtsklick auf eine leere Stelle hinzu. Ziehe den Ausgangs-Pin eines Blocks auf den Eingangs-Pin eines anderen, um sie zu verbinden.
 - Doppelklick bearbeitet einen Block, das Mausrad zoomt, Ziehen mit der mittleren Maustaste verschiebt die Ansicht. Ziehen über eine leere Stelle wählt mehrere Blöcke aus.
 - Rechtsklick-Menü eines Blocks: Bearbeiten, Umbenennen, Duplizieren, Löschen, Adresse/Link für Clients kopieren, Als PC-Proxy verwenden, Gruppenmitglied wählen, IF-Schalter, Blockfarbe u. a.
-- **Bausteine**: Blöcke auswählen, dann Weitere Optionen → **Als Baustein speichern**. Das Menü der leeren Fläche → Bausteine fügt eine Kopie an der Klickstelle ein, beliebig oft (neue Namen und Ports, die Verbindungen untereinander bleiben). Passwörter und Schlüssel werden nicht gespeichert: neu eingeben. Gespeichert in snippets.json neben den Einstellungen.
+- **Bausteine**: Blöcke auswählen, dann Rechtsklick auf einen davon → **Als Baustein speichern**. Das Menü der leeren Fläche → Bausteine fügt eine Kopie an der Klickstelle ein, beliebig oft (neue Namen und Ports, die Verbindungen untereinander bleiben). Passwörter und Schlüssel werden nicht gespeichert: neu eingeben. Gespeichert in snippets.json neben den Einstellungen.
 - **Prüfmodus** (Werkzeugleiste, Menü der leeren Fläche oder Rechtsklick auf einen Block): Die Fläche wird nur betrachtet, und unten steht statt der Werkzeugleiste ein Dock, bis du sein X oder Esc drückst. **Verbindung prüfen**: erst den Startblock (A), dann den Zielblock (B) anklicken. Es sagt, ob A zu B führt, über welche Blöcke, oder warum derzeit nichts durchgeht (ein Schalter, eine Regel ohne Bedingung), und hebt den Weg hervor. **Regeln testen**: Karte, Router oder IF wählen und Seite oder Adresse eingeben (auch Port, Programm, Client-Adresse). Es nennt die Regel, die es nimmt, oder den Standardweg. Namen werden mit dem DNS der Karte aufgelöst, GeoIP / GeoSite und Regellisten mit denselben Dateien geprüft wie bei der Karte (fehlende werden heruntergeladen).
 - **Zeitpläne**: Eine Karte (Starten / Stoppen um), ein IF-Schalter (Ein- / Ausschalten um) und eine von Hand gewählte Gruppe (Mitglieder nach Uhrzeit, z. B. `08:00 Work, 18:00 Home`) haben im Editor einen Abschnitt Zeitplan: jeden Tag, werktags oder am Wochenende, nach der Uhr dieses PCs, solange ProxyDock läuft.
 - Ein Block zeigt seinen Zustand, eine Infozeile, Portnamen und ein Latenz-Abzeichen. **Starten**, **Mit der App starten** und **Automatisch neu starten** stehen in seinem Rechtsklick-Menü.
@@ -190,13 +190,13 @@ Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Ne
 ## IF
 
 - Eine Bedingung teilt den Verkehr in **then / else**.
-- Im Modus **manueller Schalter** gibt es keine Bedingung: Eingeschaltet geht alles nach then, ausgeschaltet nach else. Das ergibt einen praktischen Kill-Switch. Du schaltest ihn am Block, auf der Startseite oder im Tray-Menü und Statusfenster.
+- Im Modus **manueller Schalter** gibt es keine Bedingung: Eingeschaltet geht alles nach then, ausgeschaltet nach else. Das ergibt einen praktischen Kill-Switch. Du schaltest ihn am Block, auf der Startseite oder im Tray-Menü und Statusfenster. Laufende Karten starten nicht neu: Nur die Verbindungen, die jetzt einen anderen Weg nehmen, werden getrennt. (Nutzt nur eine Seite eine Direktleitung-VM, startet die Karte doch neu.)
 
 ## Gruppe
 
 - **auto**: nutzt das schnellste Mitglied. Du legst Testadresse, Intervall (10 bis 3600 s) und Toleranz (0 bis 5000 ms) fest. Es wechselt nur, wenn ein anderes Mitglied um mehr als die Toleranz schneller ist.
 - **failover**: nutzt das erste funktionierende Mitglied. Fällt es aus, geht es zum nächsten und bleibt dort, bis auch dieses ausfällt.
-- **select**: nutzt das Mitglied, das du wählst. Du wechselst es im Editor, im Rechtsklick-Menü des Blocks oder im Tray (laufende Karten starten neu).
+- **select**: nutzt das Mitglied, das du wählst. Du wechselst es im Editor, im Rechtsklick-Menü des Blocks oder im Tray. Laufende Karten starten nicht neu: Nur die Verbindungen über diese Gruppe werden getrennt, neue nutzen das neue Mitglied.
 - Wähle die Mitglieder im Editor oder verbinde sie auf der Leinwand mit dem Ausgang **members** der Gruppe. Eine Gruppe ohne Mitglieder ist ein Fehler. Es gibt keine Lastverteilung.
 
 ## DNS-Block
@@ -268,7 +268,7 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 - **Regellisten** (Router-Bedingung „Regelliste (URL oder Datei)“): eine Webadresse oder Datei mit einem sing-box-Regelsatz (.srs oder .json), einem Clash-rule-provider, einer AdGuard-/Adblock-Liste oder einer hosts-Datei. ProxyDock wandelt sie in einen Regelsatz um; eine Webliste wird täglich erneuert (offline gilt die letzte Kopie), eine Datei bei jedem Start neu gelesen.
 
-- **Canvas-Notizen, Suche und Minikarte** (Rechtsklick auf die leere Fläche): „Notiz hinzufügen“ legt freien Text aufs Brett (an der oberen Leiste verschieben); Strg+F findet Blöcke nach Name oder Text, Enter springt zum nächsten Treffer; „Minikarte“ zeigt das ganze Brett in der Ecke, ein Klick springt dorthin.
+- **Canvas-Notizen, Suche und Minikarte**: „Notiz“ im Rechtsklick-Menü der leeren Fläche legt freien Text aufs Brett (an der oberen Leiste verschieben); Strg+F findet Blöcke nach Name oder Text, Enter springt zum nächsten Treffer; „Minikarte“ in der Werkzeugleiste (im schmalen Fenster in ihrem Menü „Weitere Optionen“) zeigt das ganze Brett in der Ecke, ein Klick springt dorthin.
 
 - **Neuer Proxy, Schritt für Schritt**: öffnet sich über die Einführung bei leerer Fläche, bei den Proxys auf der Startseite und über **Neuer Proxy, Schritt für Schritt...** im Menü der Fläche. Wähle, wer ihn nutzt, wohin er geht, dazu Name und Port; ProxyDock legt ihn an, startet ihn und prüft die Verbindung. In der Einführung kannst du dich auch selbst umsehen.
 

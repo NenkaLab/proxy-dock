@@ -57,7 +57,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 - Añade bloques con el botón **+** de la barra de herramientas o con clic derecho en un lugar vacío. Arrastra el pin de salida de un bloque al pin de entrada de otro para unirlos.
 - Doble clic edita un bloque, la rueda hace zoom y arrastrar con el botón central desplaza la vista. Arrastrar sobre un lugar vacío selecciona varios bloques.
 - Menú de clic derecho de un bloque: editar, renombrar, duplicar, eliminar, copiar dirección/enlace para clientes, usar como proxy del PC, elegir miembro del grupo, interruptor IF, color del bloque y más.
-- **Fragmentos**: selecciona bloques y luego Más opciones → **Guardar como fragmento**. El menú del lienzo vacío → Fragmentos pone una copia donde hiciste clic, cuantas veces quieras (nombres y puertos nuevos, se conservan los enlaces entre ellos). Las contraseñas y claves no se guardan: escríbelas de nuevo. Se guardan en snippets.json junto a los ajustes.
+- **Fragmentos**: selecciona bloques y haz clic derecho en uno de ellos → **Guardar como fragmento**. El menú del lienzo vacío → Fragmentos pone una copia donde hiciste clic, cuantas veces quieras (nombres y puertos nuevos, se conservan los enlaces entre ellos). Las contraseñas y claves no se guardan: escríbelas de nuevo. Se guardan en snippets.json junto a los ajustes.
 - **Modo de inspección** (barra de herramientas, menú del lienzo vacío o clic derecho en un bloque): el lienzo solo se observa, y un panel abajo sustituye a la barra de herramientas hasta que pulses su X o Esc. **Comprobar una conexión**: pulsa el bloque de partida (A) y luego el que debe alcanzar (B). Indica si A lleva a B, por qué bloques, o por qué ahora no pasa nada (un interruptor, una regla sin condición), e ilumina el camino. **Probar reglas**: elige una tarjeta, un router o un IF y escribe un sitio o dirección (y un puerto, programa o dirección de cliente). Indica la regla que lo toma, o el camino predeterminado. Los nombres se resuelven con el DNS de la tarjeta, y GeoIP / GeoSite y las listas de reglas se comprueban con los mismos archivos que usa la tarjeta (se descargan si faltan).
 - **Programaciones**: una tarjeta (iniciar / detener a las), un interruptor IF (encender / apagar a las) y un grupo elegido a mano (miembros por hora, p. ej. `08:00 Work, 18:00 Home`) tienen una sección Programación en su editor: todos los días, entre semana o el fin de semana, según el reloj de este PC, mientras ProxyDock está abierto.
 - Un bloque muestra su estado, una línea de información, nombres de puertos y una insignia de latencia. **Ejecutar**, **Iniciar con la aplicación** y **Reiniciar automáticamente** están en su menú de clic derecho.
@@ -190,13 +190,13 @@ Los campos del editor que necesitan el motor sing-box incluido lo indican: elegi
 ## IF
 
 - Una condición divide el tráfico en **then / else**.
-- En el modo de **interruptor manual** no hay condición: encendido, todo va a then; apagado, a else. Es un kill switch muy práctico. Lo cambias en el bloque, en Inicio o desde el menú y la ventana de estado de la bandeja.
+- En el modo de **interruptor manual** no hay condición: encendido, todo va a then; apagado, a else. Es un kill switch muy práctico. Lo cambias en el bloque, en Inicio o desde el menú y la ventana de estado de la bandeja. Las tarjetas en marcha no se reinician: solo se cierran las conexiones que ahora van por otro camino. (Si solo un lado usa una máquina virtual de Línea directa, la tarjeta sí se reinicia.)
 
 ## Grupo
 
 - **auto**: usa el miembro más rápido. Defines la dirección de prueba, el intervalo (10 a 3600 s) y la tolerancia (0 a 5000 ms). Solo cambia cuando otro miembro es más rápido por más que la tolerancia.
 - **failover**: usa el primer miembro que funciona. Cuando falla, pasa al siguiente y se queda ahí hasta que también falle.
-- **select**: usa el miembro que eliges, que cambias en el editor, en el menú de clic derecho del bloque o en la bandeja (las tarjetas en marcha se reinician).
+- **select**: usa el miembro que eliges, que cambias en el editor, en el menú de clic derecho del bloque o en la bandeja. Las tarjetas en marcha no se reinician: solo se cierran las conexiones que pasan por este grupo, y las nuevas usan el nuevo miembro.
 - Elige los miembros en el editor o únelos en el lienzo a la salida **members** del grupo. Un grupo sin miembros es un error. No hay reparto de carga.
 
 ## Bloque DNS
@@ -268,7 +268,7 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Listas de reglas** (condición del router «Lista de reglas (URL o archivo)»): una dirección web o un archivo con un rule-set de sing-box (.srs o .json), un rule-provider de Clash, una lista AdGuard / Adblock o un archivo hosts. ProxyDock la convierte en un rule-set; una lista web se renueva cada día (sin conexión se usa la última copia) y un archivo se vuelve a leer en cada inicio.
 
-- **Notas, búsqueda y minimapa del lienzo** (clic derecho en el lienzo vacío): «Añadir una nota» coloca texto libre (muévela por su franja superior); Ctrl+F busca bloques por nombre o texto e Intro va a cada coincidencia; «Minimapa» muestra todo el tablero en una esquina y un clic lleva allí.
+- **Notas, búsqueda y minimapa del lienzo**: «Nota», en el menú de clic derecho del lienzo vacío, coloca texto libre (muévela por su franja superior); Ctrl+F busca bloques por nombre o texto e Intro va a cada coincidencia; «Minimapa», en la barra de herramientas (en su menú «Más opciones» si la ventana es estrecha), muestra todo el tablero en una esquina y un clic lleva allí.
 
 - **Un proxy nuevo, paso a paso**: se abre desde la guía con el tablero vacío, desde los proxys de Inicio y desde **Nuevo proxy, paso a paso...** en el menú del lienzo. Elige quién lo usa, por dónde sale, y su nombre y puerto; ProxyDock lo crea, lo inicia y comprueba la conexión. Desde la guía también puedes explorar el lienzo por tu cuenta.
 
