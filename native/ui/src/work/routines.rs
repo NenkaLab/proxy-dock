@@ -581,6 +581,8 @@ mod tests {
 
     #[test]
     fn a_new_one_gets_an_id_and_says_what_is_wrong() {
+        // (the language is the whole process's, and other tests set it too: always to this one)
+        routedock_core::i18n::apply(&json!({"language": "ko"}));
         let mut p = page();
         p.edit(None);
         let d = p.draft.as_mut().unwrap();

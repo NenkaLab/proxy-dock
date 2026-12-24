@@ -652,6 +652,8 @@ mod tests {
 
     #[test]
     fn a_run_goes_from_start_to_its_result_and_then_waits() {
+        // (the language is the whole process's, and other tests set it too: always to this one)
+        routedock_core::i18n::apply(&json!({"language": "ko"}));
         let t0 = Instant::now();
         let mut s = SpeedTest::default();
         s.apply(&info(), t0);
@@ -742,6 +744,8 @@ mod tests {
 
     #[test]
     fn running_cards_come_first_and_the_choice_stays() {
+        // (the language is the whole process's, and other tests set it too: always to this one)
+        routedock_core::i18n::apply(&json!({"language": "ko"}));
         let t0 = Instant::now();
         let mut s = SpeedTest::default();
         s.apply(&info(), t0);

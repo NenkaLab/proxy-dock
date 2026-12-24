@@ -440,6 +440,8 @@ mod tests {
 
     #[test]
     fn qemu_is_told_of_where_it_helps() {
+        // (the language is the whole process's, and other tests set it too: always to this one)
+        routedock_core::i18n::apply(&json!({"language": "ko"}));
         let vms = |more: Value| {
             let mut v = json!({"available": true, "mode": "auto", "engine": "hyper-v"});
             more.as_object().unwrap().iter().for_each(|(k, x)| v[k] = x.clone());

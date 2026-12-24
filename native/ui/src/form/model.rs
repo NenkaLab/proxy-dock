@@ -337,6 +337,8 @@ mod tests {
 
     #[test]
     fn every_field_of_a_pair_has_a_name() {
+        // (the language is the whole process's, and other tests set it too: always to this one)
+        routedock_core::i18n::apply(&json!({"language": "ko"}));
         let f = |key: &str, label: &str, kind: &str| json!({"key": key, "label": label, "kind": kind});
         let form = parse(&json!({"fields": [
             f("host", "Server address · port", "text"), f("port", "", "int"),

@@ -516,6 +516,8 @@ mod tests {
 
     #[test]
     fn figures() {
+        // (the language is the whole process's, and other tests set it too: always to this one)
+        routedock_core::i18n::apply(&json!({"language": "ko"}));
         assert_eq!(thousands(1_234_567), "1,234,567");
         assert_eq!(top(0.0), 1024.0);
         assert_eq!(top(3.1 * 1024.0 * 1024.0), 4.0 * 1024.0 * 1024.0);
