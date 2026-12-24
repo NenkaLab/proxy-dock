@@ -2976,6 +2976,29 @@ mod tests {
         }
     }
 
+    /// What the editor hides as a password is saved encrypted too: a new field of that kind belongs in
+    /// `SECRET_FIELDS`
+    #[test]
+    fn hidden_fields_are_saved_sealed() {
+        let g = g();
+        let glob = crate::config::validate_global(&json!({}));
+        let mut seen = std::collections::HashSet::new();
+        for (kind, id, types) in
+            [("inbound", "a", &crate::config::INBOUND_TYPES[..]), ("outbound", "d", &crate::config::OUTBOUND_TYPES[..])]
+        {
+            for t in types {
+                let mut n = node(&g, id);
+                n[kind]["type"] = json!(t);
+                for f in form(&g, &glob, kind, &n).into_iter().filter(|f| matches!(f.kind, Kind::Secret)) {
+                    let name = f.key.rsplit('.').next().unwrap().to_string();
+                    assert!(crate::secret::SECRET_FIELDS.contains(&name.as_str()), "{t}: {} is saved as it is", f.key);
+                    seen.insert(name);
+                }
+            }
+        }
+        assert!(seen.contains("srv_password") && seen.contains("ssh_key_passphrase"), "{seen:?}");
+    }
+
     #[test]
     fn cards_targets_and_overrides() {
         let g = g();

@@ -462,8 +462,22 @@ pub fn inbound(ib: &Value, cert: Option<(&str, &str)>) -> R<Value> {
         }
         "vless" | "vmess" | "trojan" | "tuic" | "anytls" => {
             let mut d = base(t)?;
-            let uuid = || -> R<Value> { Ok(json!(strip(st(get(ib, "srv_uuid")?)))) };
-            let password = || -> R<Value> { Ok(get(ib, "srv_password")?.clone()) };
+            // (an empty one is refused: sing-box would run the server and let in whoever sends an empty one too. It
+            // is empty when the saved one could not be decrypted, on another PC)
+            let uuid = || -> R<Value> {
+                match strip(st(get(ib, "srv_uuid")?)) {
+                    id if id.is_empty() => {
+                        Err(BuildError::Unsupported(tr("Server: the user UUID is not valid (click 'Generate')")))
+                    }
+                    id => Ok(json!(id)),
+                }
+            };
+            let password = || -> R<Value> {
+                match get(ib, "srv_password")? {
+                    p if truthy(p) => Ok(p.clone()),
+                    _ => Err(BuildError::Unsupported(tr("Server: enter a password (or click 'Generate')"))),
+                }
+            };
             let sec = ib.get("srv_security").and_then(Value::as_str).unwrap_or("tls");
             let user = match t {
                 "vless" => {
@@ -2068,6 +2082,24 @@ mod shadowtls_and_hysteria1_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_without_its_secret_does_not_start() {
+        for (t, field) in [
+            ("vless", "srv_uuid"),
+            ("vmess", "srv_uuid"),
+            ("tuic", "srv_uuid"),
+            ("tuic", "srv_password"),
+            ("trojan", "srv_password"),
+            ("anytls", "srv_password"),
+        ] {
+            let mut ib = json!({"type": t, "host": "0.0.0.0", "port": 8443, "srv_security": "tls",
+                "srv_uuid": "0b5b8d9e-1234-4567-89ab-0123456789ab", "srv_password": "pw"});
+            assert!(inbound(&ib, Some(("c", "k"))).is_ok(), "{t}");
+            ib[field] = json!("");
+            assert!(matches!(inbound(&ib, Some(("c", "k"))), Err(BuildError::Unsupported(_))), "{t} without {field}");
+        }
+    }
 
     #[test]
     fn programs_match_case_blind() {

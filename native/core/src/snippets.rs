@@ -249,6 +249,20 @@ mod tests {
         assert!(take(&g, &["pc"], "x").is_none());
     }
 
+    /// a server card's sign-in and key stay out of the snippets file, which is plain text
+    #[test]
+    fn a_server_cards_secrets_are_emptied() {
+        let g = graph::validate(&json!({"inbounds": [{"id": "a", "name": "A", "inbound": {"type": "vless",
+            "port": 8443, "srv_uuid": "id", "srv_password": "pw", "reality_private_key": "key",
+            "reality_short_id": "ab12"}}]}));
+        let snip = take(&g, &["a"], "My").unwrap();
+        let ib = &snip["graph"]["inbounds"][0]["inbound"];
+        for k in ["srv_uuid", "srv_password", "reality_private_key"] {
+            assert_eq!(ib[k], "", "{k}");
+        }
+        assert_eq!(ib["reality_short_id"], "ab12");
+    }
+
     #[test]
     fn names() {
         let g = graph::validate(&json!({"outbounds": [

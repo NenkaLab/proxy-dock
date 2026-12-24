@@ -14,10 +14,14 @@ mod key;
 pub use key::{forget_named, named as named_secret};
 
 /// Fields saved encrypted (subscription URLs carry tokens, the server list has passwords).
-pub const SECRET_FIELDS: [&str; 14] = [
+pub const SECRET_FIELDS: [&str; 17] = [
     "password",
     // (VLESS, VMess and TUIC sign in with it: a password by another name)
     "uuid",
+    // (the same of a VLESS, VMess, Trojan, TUIC or AnyTLS server card, and REALITY's key)
+    "srv_uuid",
+    "srv_password",
+    "reality_private_key",
     "ss_password",
     "hy2_password",
     "hy2_obfs_password",
