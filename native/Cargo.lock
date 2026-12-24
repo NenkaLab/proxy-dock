@@ -2627,7 +2627,7 @@ dependencies = [
 
 [[package]]
 name = "proxydock"
-version = "4.0.0"
+version = "4.1.0"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",
@@ -2646,7 +2646,7 @@ dependencies = [
 
 [[package]]
 name = "proxydock-core"
-version = "4.0.0"
+version = "4.1.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",

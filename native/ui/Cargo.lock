@@ -4907,7 +4907,7 @@ dependencies = [
 
 [[package]]
 name = "proxydock-core"
-version = "4.0.0"
+version = "4.1.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
