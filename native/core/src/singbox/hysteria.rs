@@ -69,7 +69,8 @@ impl Shared {
             return false;
         }
         let want = self.inbound.locked()["hy2_password"].as_str().unwrap_or("").to_string();
-        if same(password.as_bytes(), want.as_bytes()) {
+        // (an empty one lets nobody in: it is empty when the saved one could not be decrypted)
+        if !want.is_empty() && same(password.as_bytes(), want.as_bytes()) {
             return true;
         }
         self.blocked.fetch_add(1, Ordering::Relaxed);
@@ -256,6 +257,9 @@ impl HyEngine {
         hooks: Hooks,
         hysteria: &Path,
     ) -> Result<HyEngine, StartError> {
+        if proxy["inbound"]["hy2_password"].as_str().unwrap_or("").is_empty() {
+            return Err(StartError::Other(tr("The Hysteria2 password must be at least 8 characters")));
+        }
         let id = proxy["id"].as_str().unwrap_or("").to_string();
         let cfg = config::resolve(proxy, glob);
         let cert = env.cert.clone().ok_or_else(|| StartError::Other(crate::i18n::tr("No certificate")))?;
@@ -551,6 +555,7 @@ mod tests {
             s.handle(json!({"msg": "client connected", "addr": "[::1]:1"}).as_object().unwrap());
         }
         assert!(s.check_auth("[::1]:5", "pw"));
+        assert!(!shared("").check_auth("198.51.100.9:1", ""), "no password: nobody");
     }
 
     #[test]

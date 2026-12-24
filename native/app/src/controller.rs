@@ -2858,6 +2858,18 @@ impl Controller {
         self.broadcast(&msg);
     }
 
+    /// Secrets of the board that could not be decrypted (another user's or PC's) are empty now: said in the log
+    fn warn_undecryptable(&mut self, notes: &config::LoadNotes) {
+        for (id, failed) in &notes.undecryptable {
+            // (the card's name when there is one, else its id)
+            let name = self.proxy(id).map(name_of).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
+            let msg = tr("Could not decrypt the saved {field} of '{name}': enter it again")
+                .replace("{field}", &failed.field)
+                .replace("{name}", &name);
+            self.app_log(Level::Warn, &msg);
+        }
+    }
+
     /// settings file -> global settings and the compiled cards; then the autostart cards start
     fn load(&mut self) {
         if !self.lock_start() {
@@ -2873,19 +2885,20 @@ impl Controller {
                 );
                 self.graph = graph::validate(&Value::Object(l.graph));
                 self.can_save = true;
-                for (id, failed) in &l.notes.undecryptable {
-                    // (the card's name when there is one, else its id)
-                    let name = self.proxy(id).map(name_of).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
-                    let msg = tr("Could not decrypt the saved {field} of '{name}': enter it again")
-                        .replace("{field}", &failed.field)
-                        .replace("{name}", &name);
-                    self.app_log(Level::Warn, &msg);
-                }
+                self.warn_undecryptable(&l.notes);
                 let to_file = self.glob["log_to_file"] == json!(true);
                 self.apply_file_logging(to_file);
                 if l.notes.needs_save {
                     // plain-text passwords of an older version: saved sealed right away (as the Python app does)
                     self.save();
+                }
+                // (the same for the profiles)
+                let failed = proxydock_core::profiles::seal_plain(&proxydock_core::profiles::dir_of(&self.config_path));
+                if failed > 0 {
+                    self.app_log(
+                        Level::Warn,
+                        &tr("{n} profiles or key files could not be encrypted").replace("{n}", &failed.to_string()),
+                    );
                 }
             }
             Err(config::LoadError::Missing) => {
@@ -3926,10 +3939,13 @@ impl Controller {
                 tr("Saved profile '{name}'").replace("{name}", &name)
             }
             "profile_load" => {
-                let loaded = profiles::load(&dir, &name)
+                let (loaded, notes) = profiles::load_noted(&dir, &name)
                     .ok_or_else(|| tr("There is no profile '{name}'").replace("{name}", &name))?;
-                if !current.is_empty() && current != name {
-                    let _ = profiles::save(&dir, &current, &graph);
+                if !current.is_empty()
+                    && current != name
+                    && let Err(e) = profiles::save(&dir, &current, &graph)
+                {
+                    self.app_log(Level::Warn, &format!("{}: {e}", tr("Could not save the profile")));
                 }
                 self.graph = graph::validate(&loaded);
                 self.glob.insert("profile".into(), json!(name));
@@ -3937,6 +3953,7 @@ impl Controller {
                 self.switched_from = (current != name).then_some(current);
                 self.graph_changed();
                 self.switched_from = None;
+                self.warn_undecryptable(&notes);
                 for p in self.proxies.clone() {
                     let id = p["id"].as_str().unwrap_or("");
                     if p["autostart"] == json!(true)

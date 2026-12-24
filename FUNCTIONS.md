@@ -73,7 +73,7 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
 - **설정 파일**: `%APPDATA%\ProxyDock`(Windows), `~/Library/Application Support/ProxyDock`(macOS),
   `~/.config/ProxyDock`(Linux). 환경 변수 `PROXYDOCK_HOME`으로 다른 폴더를 쓰면 포터블로 쓰거나 따로 하나 더 띄울 수
   있습니다. 2.x(Python 앱)의 설정을 그대로 읽습니다.
-- **비밀값 암호화**: 비밀번호·키·구독 주소는 암호화해 저장합니다. Windows는 DPAPI, macOS는 로그인 키체인의 키,
+- **비밀값 암호화**: 비밀번호·키·구독 주소는 설정과 프로필에 암호화해 저장합니다. Windows는 DPAPI, macOS는 로그인 키체인의 키,
   Linux는 Secret Service(GNOME 키링·KWallet, `secret-tool`)의 키를 씁니다. 키를 둘 곳이 없는 Linux(키링 없는 세션)와
   `PROXYDOCK_HOME`에서는 설정 폴더의 `secret.key`(사용자만 읽기)를 씁니다. 이때는 `config.json`만 복사해서는 비밀번호가
   새지 않는 정도입니다.
@@ -800,7 +800,7 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 - **첫 실행 안내·단계별 만들기**: hello의 `welcome`(설정 `welcome_done`이 false이고 inbounds·outbounds·routers가 비었을 때).
   `core/src/wizard.rs`가 블록을 만들고 검사, 컨트롤러 명령 `wizard_info`·`wizard_make`, 이벤트 `wizard`(refused / made / failed /
   checked).
-- **프로필**: `core/src/profiles.rs`(`profiles/<slug>-<hash>.json` = {name, graph}), 설정 `profile`(지금 이름). 명령
+- **프로필**: `core/src/profiles.rs`(`profiles/<slug>-<hash>.json` = {name, graph}, 비밀값은 `config.json`처럼 암호화), 설정 `profile`(지금 이름). 명령
   profile_save/load/delete, 전환 때 떠나는 보드를 자기 프로필에 먼저 저장, autostart 카드 시작.
 - **루틴**: 설정 `routines`(JSON 목록, `core/src/routines.rs`): 루틴마다 id·이름·켜짐·`fallback`(그 밖의 모든 네트워크)·
   `when`(그룹: `all` AND/OR + 조건 목록, 조건은 `not` 가능, 종류 wired / wifi(이름, 비면 아무 Wi-Fi) / network / range /

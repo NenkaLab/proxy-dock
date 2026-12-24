@@ -724,7 +724,7 @@ pub fn parse(text: &str) -> Result<Loaded, LoadError> {
         return Ok(Loaded { global, graph: crate::graph::from_proxies(&proxies), notes });
     }
     let mut graph = raw.get("graph").and_then(Value::as_object).cloned().unwrap_or_default();
-    let mut notes = LoadNotes::default();
+    let notes = unseal_graph(&mut graph);
     for (key, field) in [("inbounds", "inbound"), ("outbounds", "outbound")] {
         let items: Vec<Value> = graph
             .get(key)
@@ -735,11 +735,8 @@ pub fn parse(text: &str) -> Result<Loaded, LoadError> {
             .into_iter()
             .map(|mut item| {
                 let node = item.as_object_mut().unwrap();
-                let id = node.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-                let (plain, legacy, failed) = secret::unseal(node.get(field).unwrap_or(&Value::Null));
-                notes.needs_save |= legacy;
-                notes.undecryptable.extend(failed.into_iter().map(|f| (id.clone(), f)));
-                let settings = if field == "inbound" { validate_inbound(&plain) } else { validate_outbound(&plain) };
+                let raw = node.get(field).unwrap_or(&Value::Null);
+                let settings = if field == "inbound" { validate_inbound(raw) } else { validate_outbound(raw) };
                 node.insert(field.into(), Value::Object(settings));
                 item
             })
@@ -1077,24 +1074,42 @@ pub enum SaveError {
 /// what the app lock binds the settings file's encryption to
 pub const LOCK_WHAT: &str = "config";
 
+/// a graph's blocks that have settings, and which: inbounds and outbounds
+const SETTINGS_OF: [(&str, &str); 2] = [("inbounds", "inbound"), ("outbounds", "outbound")];
+
+/// The secrets of every inbound and outbound block sealed. Ones sealed already stay as they are.
+pub fn seal_graph(graph: &mut Map<String, Value>) -> Result<(), SaveError> {
+    for (key, field) in SETTINGS_OF {
+        for item in graph.get_mut(key).and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(Value::Object(settings)) = item.get_mut(field) {
+                *settings = secret::seal(settings).map_err(|e| SaveError::Seal(format!("{e:?}")))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The other way: the secrets as they are, and what was found (`needs_save`: some were not sealed).
+pub fn unseal_graph(graph: &mut Map<String, Value>) -> LoadNotes {
+    let mut notes = LoadNotes::default();
+    for (key, field) in SETTINGS_OF {
+        for item in graph.get_mut(key).and_then(Value::as_array_mut).into_iter().flatten() {
+            let id = item.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+            let Some(settings) = item.get_mut(field) else { continue };
+            let (plain, legacy, failed) = secret::unseal(settings);
+            *settings = plain;
+            notes.needs_save |= legacy;
+            notes.undecryptable.extend(failed.into_iter().map(|f| (id.clone(), f)));
+        }
+    }
+    notes
+}
+
 /// The settings file's contents for global settings and a (validated) graph: secrets of every inbound and
 /// outbound block sealed (Python `config.save`).
 pub fn save_text(glob: &Map<String, Value>, graph: &Map<String, Value>) -> Result<String, SaveError> {
     let mut g = graph.clone();
-    for (key, field) in [("inbounds", "inbound"), ("outbounds", "outbound")] {
-        let Some(items) = g.get(key).and_then(Value::as_array).cloned() else { continue };
-        let mut sealed = vec![];
-        for mut item in items {
-            if let Some(node) = item.as_object_mut()
-                && let Some(Value::Object(settings)) = node.get(field)
-            {
-                let s = secret::seal(settings).map_err(|e| SaveError::Seal(format!("{e:?}")))?;
-                node.insert(field.into(), Value::Object(s));
-            }
-            sealed.push(item);
-        }
-        g.insert(key.into(), Value::Array(sealed));
-    }
+    seal_graph(&mut g)?;
     let data = json!({"version": 3, "global": glob, "graph": g});
     let text = py_json(&data);
     // (the app lock: the whole file encrypted with the data key)

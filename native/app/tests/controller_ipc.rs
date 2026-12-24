@@ -1998,9 +1998,25 @@ fn profiles_switch_boards() {
         "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
     std::fs::write(&path, settings.to_string()).unwrap();
     proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    // (a profile of an older version, its password as it is)
+    let dir = proxydock_core::profiles::dir_of(&path);
+    proxydock_core::profiles::save(&dir, "Old", &json!({})).unwrap();
+    let old = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+    let board = json!({"inbounds": [{"id": "s1", "name": "server", "target": "o", "inbound": {"type": "trojan", "port": free_port(), "srv_password": "plainsecret"}}],
+        "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]});
+    std::fs::write(&old, json!({"name": "Old", "graph": board}).to_string()).unwrap();
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    assert!(!std::fs::read_to_string(&old).unwrap().contains("plainsecret"), "sealed at the start");
+    ipc::send(&mut w, &json!({"cmd": "profile_load", "name": "Old"})).unwrap();
+    expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "Old").expect("switched");
+    let l = proxydock_core::config::load_from(&path).unwrap();
+    assert_eq!(l.graph["inbounds"][0]["inbound"]["srv_password"], "plainsecret");
+    ipc::send(&mut w, &json!({"cmd": "undo"})).unwrap();
+    expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "").expect("back");
+    ipc::send(&mut w, &json!({"cmd": "profile_delete", "name": "Old"})).unwrap();
+    expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["list"] == json!([])).expect("deleted");
     ipc::send(&mut w, &json!({"cmd": "profile_save", "name": "Work"})).unwrap();
     expect(&rx, 5, |v| v["ev"] == "profiles" && v["profiles"]["current"] == "Work").expect("saved");
     ipc::send(&mut w, &json!({"cmd": "add", "what": "template", "index": 1})).unwrap();
