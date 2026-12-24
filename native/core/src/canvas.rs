@@ -67,12 +67,17 @@ pub struct Link {
     pub color: String,
     /// a mix of several colours (Python draws it dashed)
     pub mixed: bool,
+    /// its own shape ("" = the board's) and the points it bends at (`lines`)
+    pub shape: String,
+    pub points: Vec<(f64, f64)>,
 }
 
 #[derive(Default, Debug)]
 pub struct View {
     pub nodes: Vec<Node>,
     pub links: Vec<Link>,
+    /// the shape of the links without one of their own (`lines::SHAPES`; "" = "curve")
+    pub shape: String,
     /// (card id, exit block id, sent there by a router rule) -> indexes into links that this card's traffic going
     /// that way runs along (a rule and the default can both lead to one exit, on different links)
     pub paths: HashMap<Way, Vec<usize>>,
@@ -590,7 +595,10 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
             return;
         }
         let (color, parts) = wire(colour_key);
-        v.links.push(Link { from: from.into(), out, to, inp, color, mixed: parts.len() > 1 });
+        // (the PC's has no colour)
+        let source = crate::lines::Source(if colour_key.is_empty() { from } else { colour_key }.into(), None);
+        let (shape, points) = crate::lines::of(g, &crate::lines::key(&source, target.unwrap_or("")));
+        v.links.push(Link { from: from.into(), out, to, inp, color, mixed: parts.len() > 1, shape, points });
     };
     for b in list(g, "inbounds") {
         link(s(b, "id"), 0, b.get("target").and_then(Value::as_str), s(b, "id"), &mut v);
@@ -627,6 +635,7 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
     if let Some(pc) = g.get("pc").and_then(Value::as_object) {
         link("pc", 0, pc.get("inbound").and_then(Value::as_str), "", &mut v);
     }
+    v.shape = crate::lines::board_shape(g).into();
     v.paths = paths(&v);
     v
 }
@@ -786,9 +795,12 @@ pub fn to_json(v: &View, states: &dyn Fn(&str) -> &'static str) -> Value {
     let links: Vec<Value> = v
         .links
         .iter()
-        .map(|l| json!({"from": l.from, "out": l.out, "to": l.to, "in": l.inp, "color": l.color, "mixed": l.mixed}))
+        .map(|l| {
+            json!({"from": l.from, "out": l.out, "to": l.to, "in": l.inp, "color": l.color, "mixed": l.mixed,
+                "shape": l.shape, "points": l.points})
+        })
         .collect();
-    json!({"nodes": nodes, "links": links})
+    json!({"nodes": nodes, "links": links, "line_shape": v.shape})
 }
 
 #[cfg(test)]

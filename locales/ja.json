@@ -2502,5 +2502,13 @@
  "ProxyDock is still running. Quit it from its tray icon, then start RouteDock again": "ProxyDock がまだ実行中です。トレイ アイコンから終了し、RouteDock をもう一度起動してください",
  "Could not copy the settings of ProxyDock: {e}": "ProxyDock の設定をコピーできませんでした: {e}",
  "ProxyDock is called RouteDock now. Its settings were copied; the old folder stays: {dir}": "ProxyDock は RouteDock に名前が変わりました。設定はコピー済みで、古いフォルダーはそのまま残っています: {dir}",
- "Turn \"Block external access\" on again: the firewall rule was for the old program": "「外部からの接続をブロック」をもう一度オンにしてください。ファイアウォールの規則は以前のプログラム用でした"
+ "Turn \"Block external access\" on again: the firewall rule was for the old program": "「外部からの接続をブロック」をもう一度オンにしてください。ファイアウォールの規則は以前のプログラム用でした",
+ "Curves": "曲線",
+ "Right angles": "直角",
+ "Straight lines": "直線",
+ "Same as the canvas": "キャンバスと同じ",
+ "Line shape": "線の形",
+ "Add a bend point": "折れ点を追加",
+ "Remove the bend point": "折れ点を外す",
+ "Remove all bend points": "折れ点をすべて外す"
 }

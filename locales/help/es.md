@@ -67,6 +67,8 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 - Haz clic en un pin de entrada para recoger su línea. **Agarra la propia línea y arrastra** para mover solo esa línea a otro pin. Un pin puede tener varias líneas.
 - Se mueve el extremo más cercano a donde la agarraste, así que si la agarras cerca del extremo de salida puedes pasarla a otra salida.
 - Si la sueltas en un punto vacío, la línea se corta. Un simple clic la selecciona.
+- **Haz doble clic en una línea** para añadir un punto de quiebre y arrástralo para que la línea rodee los bloques. Se alinea con el punto o pin vecino (con **Alt** queda libre). Selecciona un punto y pulsa **Supr** para quitarlo; la línea sigue conectada.
+- Clic derecho en un punto vacío → **Forma de las líneas** las dibuja como curvas, en ángulos rectos o rectas. El menú contextual de una línea cambia solo la forma de esa línea.
 - Las líneas se engrosan con el tráfico por segundo y fluyen puntos por las que llevan tráfico. Una línea hacia Block muestra un pulso por cada conexión bloqueada.
 - Clic derecho en una línea de conexión del registro → **Mostrar su ruta en el lienzo** resalta el camino que siguió esa conexión.
 

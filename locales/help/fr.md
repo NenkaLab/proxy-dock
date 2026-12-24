@@ -67,6 +67,8 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 - Cliquez sur une broche d'entrée pour saisir sa ligne. **Saisissez la ligne elle-même et faites glisser** pour déplacer seulement cette ligne vers une autre broche. Une broche peut porter plusieurs lignes.
 - L'extrémité la plus proche de l'endroit saisi se déplace ; en saisissant près de l'extrémité de sortie, vous pouvez la passer sur une autre sortie.
 - Déposée sur un endroit vide, la ligne est coupée. Un simple clic la sélectionne.
+- **Double-cliquez sur une ligne** pour ajouter un point de pliure, puis faites-le glisser pour contourner les blocs. Il s'aligne sur le point ou la broche voisine (librement avec **Alt**). Sélectionnez un point et appuyez sur **Suppr** pour le retirer ; la ligne reste reliée.
+- Clic droit sur un endroit vide → **Forme des lignes** les dessine en courbes, à angles droits ou droites. Le menu du clic droit d'une ligne ne change que la forme de celle-ci.
 - Les lignes s'épaississent avec le trafic par seconde et des points circulent sur celles qui portent du trafic. Une ligne vers Block affiche une impulsion pour chaque connexion bloquée.
 - Clic droit sur une ligne de connexion dans le journal → **Afficher son chemin sur le canevas** met en évidence le chemin de cette connexion.
 

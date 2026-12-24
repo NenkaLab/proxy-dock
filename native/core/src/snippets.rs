@@ -93,6 +93,7 @@ pub fn take(g: &Obj, keys: &[&str], name: &str) -> Option<Value> {
         let list = LISTS.iter().find(|(k, _)| *k == kind).unwrap().1;
         out.entry(list).or_insert_with(|| json!([])).as_array_mut().unwrap().push(n);
     }
+    crate::lines::copy(g, &mut out, &HashMap::new(), (-x0, -y0));
     Some(json!({"name": name, "graph": out}))
 }
 
@@ -164,6 +165,9 @@ pub fn insert(g: &mut Obj, snip: &Value, x: f64, y: f64) -> Vec<String> {
             made.push(n["id"].as_str().unwrap_or("").to_string());
             g.entry(list).or_insert_with(|| json!([])).as_array_mut().unwrap().push(n);
         }
+    }
+    if let Some(src) = src.as_object() {
+        crate::lines::copy(src, g, &map, (x, y));
     }
     made
 }

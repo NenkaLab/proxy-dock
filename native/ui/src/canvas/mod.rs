@@ -1,6 +1,7 @@
 //! The node canvas, apart from how it is drawn: geometry (view, curves) and the board (blocks, links,
 //! selection, gestures, undo). `pages/canvas.rs` draws it with GPUI.
 
+pub mod bends;
 pub mod board;
 pub mod flow;
 pub mod geom;

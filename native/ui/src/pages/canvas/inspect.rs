@@ -235,7 +235,7 @@ impl CanvasPage {
             Hit::Pin(Pin { node, .. }) | Hit::Dot(Pin { node, .. }) | Hit::OutDot(Pin { node, .. }) => node,
             Hit::Node(id) | Hit::Fold(id) | Hit::Switch(id) => id,
             Hit::Group(i) => return Some(format!("{STANDIN}{}", self.board.groups[i].key)),
-            Hit::Link(_) | Hit::Empty => return None,
+            Hit::Link(_) | Hit::Bend { .. } | Hit::Empty => return None,
         };
         self.board.node(id).map(|n| n.key.clone()).filter(|k| !k.is_empty())
     }

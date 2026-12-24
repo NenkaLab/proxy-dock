@@ -6,6 +6,7 @@
 
 mod a11y;
 mod adding;
+mod bends;
 pub use adding::NewProxy;
 mod find;
 mod groups;
@@ -232,6 +233,7 @@ impl CanvasPage {
                 .filter(|l| self.board.selected_links.contains(&l.id))
                 .map(|l| (key_of(&self.board, l.from.0), l.from.1, key_of(&self.board, l.to.0), l.to.1))
                 .collect();
+            let bend = self.board.bend().map(|b| b.1);
             let way = self.way.take();
             let (flow, old) = (std::mem::take(&mut self.flow), std::mem::take(&mut self.board));
             self.show();
@@ -259,6 +261,9 @@ impl CanvasPage {
                 })
                 .map(|l| l.id)
                 .collect();
+            if let (Some(i), Some(&link)) = (bend, self.board.selected_links.first()) {
+                self.board.pick_link(link, Some(i));
+            }
             // (what is asked in the inspection goes by the switches too)
             let switches = |b: &Board| b.nodes.iter().map(|n| (n.key.clone(), n.switch)).collect::<Vec<_>>();
             if self.inspecting() && !(same && switches(&old) == switches(&self.board)) {
@@ -591,14 +596,12 @@ impl CanvasPage {
                 }
             }
             Hit::Link(id) => {
-                self.board.selected.clear();
-                self.board.selected_links = [id].into();
-                vec![
-                    MenuEntry::item(tr("Delete the link"), act(page.clone(), |p| p.board.delete_selected()))
-                        .icon("delete")
-                        .shortcut("Delete")
-                        .danger(),
-                ]
+                self.board.pick_link(id, None);
+                self.link_menu(id, None, w, &page)
+            }
+            Hit::Bend { link, point } => {
+                self.board.pick_link(link, Some(point));
+                self.link_menu(link, Some(point), w, &page)
             }
             Hit::Empty | Hit::Group(_) => {
                 let mut entries = self.add_entries(w, cx);
@@ -717,13 +720,14 @@ impl CanvasPage {
                 .disabled(self.board.nodes.is_empty()),
             MenuEntry::item(
                 latency,
-                act(page, |p| {
+                act(page.clone(), |p| {
                     p.test_latency();
                     false
                 }),
             )
             .icon("network_check")
             .disabled(busy || !self.on_core()),
+            self.shape_entry(&page),
         ]
     }
 
@@ -748,6 +752,16 @@ impl CanvasPage {
             self.board.press(s, &self.view, board::Button::Middle, mods(&e.modifiers));
             cx.notify();
             return;
+        }
+        // a link double-clicked: it bends there
+        if e.button == MouseButton::Left && e.click_count == 2 {
+            let w = self.view.to_world(self.local(e.position));
+            if let Hit::Link(id) = self.board.hit(w, self.view.zoom) {
+                self.board.cancel();
+                self.board.add_bend(id, w);
+                cx.notify();
+                return;
+            }
         }
         // a block double-clicked on the user's board: the core opens its editor
         if e.button == MouseButton::Left && e.click_count == 2 && self.on_core() {
@@ -836,12 +850,12 @@ impl CanvasPage {
 
     fn cursor(&self) -> CursorStyle {
         match (&self.board.gesture, self.hover) {
-            (Gesture::Pan { .. }, _) | (Gesture::Move { .. }, _) => CursorStyle::ClosedHand,
-            (_, Hit::Empty | Hit::Link(_)) if self.inspecting() => CursorStyle::Arrow,
+            (Gesture::Pan { .. } | Gesture::Move { .. } | Gesture::Bend { .. }, _) => CursorStyle::ClosedHand,
+            (_, Hit::Empty | Hit::Link(_) | Hit::Bend { .. }) if self.inspecting() => CursorStyle::Arrow,
             _ if self.inspecting() => CursorStyle::PointingHand,
             (Gesture::Wire { .. } | Gesture::Lane { .. }, _) | (_, Hit::Pin(_)) => CursorStyle::Crosshair,
             (_, Hit::Dot(p)) if p.side == Side::In => CursorStyle::Crosshair,
-            (_, Hit::Link(_) | Hit::Group(_)) => CursorStyle::OpenHand,
+            (_, Hit::Link(_) | Hit::Bend { .. } | Hit::Group(_)) => CursorStyle::OpenHand,
             (_, Hit::Fold(_) | Hit::Switch(_) | Hit::OutDot(_)) => CursorStyle::PointingHand,
             _ => CursorStyle::Arrow,
         }

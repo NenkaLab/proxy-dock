@@ -1973,6 +1973,60 @@ fn canvas_notes() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// links' shapes and the points they bend at: saved, undone in one step, kept when their blocks are grouped
+#[test]
+fn canvas_link_lines() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("routedock-lines-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    let graph = json!({
+        "inbounds": [{"id": "a", "name": "A", "inbound": {"type": "socks5", "port": 1080}, "target": "r"}],
+        "outbounds": [{"id": "d", "name": "D", "outbound": {"type": "direct"}, "pos": [900, 0]}],
+        "routers": [{"id": "r", "name": "R", "rules": [], "default": "d", "pos": [500, 0]}],
+    });
+    std::fs::write(&path, json!({"version": 3, "global": {}, "graph": graph}).to_string()).unwrap();
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let saved = || -> Value {
+        std::thread::sleep(Duration::from_millis(400));
+        serde_json::from_str::<Value>(&std::fs::read_to_string(&path).unwrap()).unwrap()["graph"].clone()
+    };
+    let mut say = |v: Value| ipc::send(&mut w, &v).unwrap();
+    say(json!({"cmd": "line_shape", "shape": "square"}));
+    say(json!({"cmd": "line", "from": "a", "out": 0, "to": "r", "in": 0, "shape": "", "points": [[300, 40]]}));
+    say(json!({"cmd": "line", "from": "r", "out": 0, "to": "d", "in": 0, "shape": "straight", "points": [[800, 90]]}));
+    // a block moved with a point: one step
+    say(json!({"cmd": "move", "blocks": [{"key": "a", "x": 0, "y": 70}],
+        "lines": [{"from": "a", "out": 0, "to": "r", "in": 0, "points": [[310, 45]]}]}));
+    let g = saved();
+    assert_eq!(g["line_shape"], "square");
+    assert_eq!(g["lines"]["a>r"], json!({"points": [[310.0, 45.0]]}));
+    say(json!({"cmd": "undo"}));
+    let back = expect(&rx, 5, |v| v["ev"] == "graph").expect("the board as it was");
+    let links = back["canvas"]["links"].as_array().unwrap();
+    assert_eq!(links.iter().find(|l| l["from"] == "a").unwrap()["points"], json!([[300.0, 40.0]]));
+    assert_eq!(back["canvas"]["line_shape"], "square");
+    assert_eq!(back["canvas"]["nodes"].as_array().unwrap().iter().find(|n| n["key"] == "a").unwrap()["y"], 0.0);
+    // grouped: the link from outside goes through a port now and bends where it did, the one inside moves along
+    say(json!({"cmd": "group", "keys": ["r", "d"]}));
+    let g = saved();
+    let port = g["inbounds"][0]["target"].as_str().unwrap();
+    assert_ne!(port, "r");
+    assert_eq!(g["lines"][format!("a>{port}")], json!({"points": [[300.0, 40.0]]}));
+    assert_eq!(g["lines"]["r/default>d"], json!({"shape": "straight", "points": [[1040.0, 90.0]]}));
+    // the port gone again: still there
+    let id = g["groups"][0]["id"].clone();
+    say(json!({"cmd": "ungroup", "id": id}));
+    let g = saved();
+    assert_eq!((&g["inbounds"][0]["target"], &g["lines"]["a>r"]["points"]), (&json!("r"), &json!([[300.0, 40.0]])));
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 /// the first-run guide: offered while the board is empty, not again once answered
 #[test]
 fn first_run_guide() {

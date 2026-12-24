@@ -1,5 +1,5 @@
 //! The canvas's model and its pointer gestures, pure: blocks with input and output lanes, links from an output
-//! lane to an input lane, the selection, undo / redo, and what a press, a drag and a release do. The view only
+//! lane to an input lane (their lines: `bends`), the selection, undo / redo, and what a press, a drag and a release do. The view only
 //! draws this and feeds it screen points; everything here is tested without a window.
 //!
 //! Gestures: left on an output pin drags a new link (on an input pin with links, it picks
@@ -11,7 +11,8 @@ use std::collections::BTreeSet;
 
 use routedock_core::i18n::tr;
 
-use super::geom::{Bezier, P, Rect, View};
+use super::bends::Bent;
+use super::geom::{P, Rect, Shape, View};
 use super::groups::{Group, GroupOp, HEAD as HEADER, STANDIN};
 
 pub const NODE_W: f32 = 240.0;
@@ -201,6 +202,9 @@ pub struct Link {
     pub color: Option<u32>,
     /// several colours come together here (drawn dashed)
     pub mixed: bool,
+    /// its line's own shape (None: the board's), and the points it bends at, from its output on
+    pub shape: Option<Shape>,
+    pub points: Vec<P>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -232,6 +236,11 @@ pub enum Hit {
     /// the dot with an output's link colour (`lines`)
     OutDot(Pin),
     Link(u32),
+    /// one of the points a link bends at
+    Bend {
+        link: u32,
+        point: usize,
+    },
     /// a canvas group's header (by its index in `Board::groups`)
     Group(usize),
     Empty,
@@ -264,6 +273,14 @@ pub enum Gesture {
         link: u32,
         at: P,
     },
+    /// a point of a link pressed at `at` (screen); `off`: from the pointer to it (world)
+    Bend {
+        link: u32,
+        point: usize,
+        at: P,
+        off: P,
+        moved: bool,
+    },
     /// a pass-through's inside wire drawn from input lane `input` to the pointer (world); `over` = the output
     /// lane it would land on
     Lane {
@@ -279,6 +296,7 @@ pub enum Gesture {
 struct Snapshot {
     nodes: Vec<Node>,
     links: Vec<Link>,
+    shape: Shape,
 }
 
 /// A lane of a block in the settings: (block key, lane).
@@ -288,12 +306,23 @@ pub type End = (String, usize);
 /// Blocks made here only (no key) are left out.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
-    /// blocks now at these places
-    Move(Vec<(String, f32, f32)>),
+    /// blocks now at these places, links bending at these points
+    Move(Vec<(String, f32, f32)>, Vec<Bent>),
+    /// (`shape`: a line's own, taken along from another pin)
     Connect {
         from: End,
         to: End,
+        shape: Option<Shape>,
     },
+    /// a link's line: its own shape (None: the board's) and the points it bends at
+    Line {
+        from: End,
+        to: End,
+        shape: Option<Shape>,
+        points: Vec<P>,
+    },
+    /// the shape of the links without one of their own
+    BoardShape(Shape),
     Disconnect {
         from: End,
         to: End,
@@ -365,8 +394,12 @@ pub struct Board {
     /// in drawing order: the last is on top
     pub nodes: Vec<Node>,
     pub links: Vec<Link>,
+    /// how the links' lines go, but for those with a shape of their own
+    pub shape: Shape,
     pub selected: BTreeSet<u32>,
     pub selected_links: BTreeSet<u32>,
+    /// the point picked last, while its link is the one selected (`bend`)
+    pub(super) picked_bend: Option<(u32, usize)>,
     pub gesture: Gesture,
     /// the colours of one's own that are beyond sRGB, as the core keeps them (`Board::stored`)
     pub wide: std::collections::HashMap<super::lines::Colored, String>,
@@ -377,6 +410,8 @@ pub struct Board {
     pub(super) edits: Vec<Edit>,
     /// the link picked up by the pointer, as it was (passed on as cut once it lands elsewhere or is dropped)
     lifted: Option<(End, End)>,
+    /// the shape and the points it had
+    lifted_line: Option<(Option<Shape>, Vec<P>)>,
     /// canvas groups (boxes around blocks), as the core sends them
     pub groups: Vec<Group>,
     /// the group whose header was pressed last (drawn selected; its menu)
@@ -393,7 +428,9 @@ impl Default for Board {
             nodes: Vec::new(),
             links: Vec::new(),
             selected: BTreeSet::new(),
+            shape: Shape::default(),
             selected_links: BTreeSet::new(),
+            picked_bend: None,
             gesture: Gesture::Idle,
             wide: Default::default(),
             undo: Vec::new(),
@@ -401,6 +438,7 @@ impl Default for Board {
             next_id: 1,
             edits: Vec::new(),
             lifted: None,
+            lifted_line: None,
             groups: Vec::new(),
             selected_group: None,
             alt: false,
@@ -458,7 +496,17 @@ impl Board {
         }
         let id = self.next_id;
         self.next_id += 1;
-        self.links.push(Link { id, from, to, rate: 0.0, wire: None, color: None, mixed: false });
+        self.links.push(Link {
+            id,
+            from,
+            to,
+            rate: 0.0,
+            wire: None,
+            color: None,
+            mixed: false,
+            shape: None,
+            points: vec![],
+        });
         Some(id)
     }
 
@@ -470,15 +518,10 @@ impl Board {
         self.node(p.node).map(|n| n.pin(p.side, p.lane))
     }
 
-    pub fn link_curve(&self, l: &Link) -> Option<Bezier> {
-        let a = self.node(l.from.0)?.pin(Side::Out, l.from.1);
-        let b = self.node(l.to.0)?.pin(Side::In, l.to.1);
-        Some(Bezier::link(a, b, 1.0))
-    }
-
-    /// The box around every block (None when empty).
+    /// The box around every block and every point of a link (None when empty).
     pub fn bounds(&self) -> Option<Rect> {
-        self.nodes.iter().map(Node::rect).reduce(|a, b| a.union(&b))
+        let points = self.links.iter().flat_map(|l| &l.points).map(|p| Rect::new(p.0, p.1, 0.0, 0.0));
+        self.nodes.iter().map(Node::rect).chain(points).reduce(|a, b| a.union(&b))
     }
 
     // ---- hit testing (world coordinates; `zoom` turns the screen tolerances into world ones) ----
@@ -501,8 +544,8 @@ impl Board {
                 && let Some(r) = self.group_rect(g).filter(|r| r.contains(w))
             {
                 let above = super::stack::loose_above(&stack, k);
-                if let Some(id) = self.link_at(w, zoom, |l| self.link_on(l, g, &r, &above)) {
-                    return Hit::Link(id);
+                if let Some(hit) = self.link_at(w, zoom, |l| self.link_on(l, g, &r, &above)) {
+                    return hit;
                 }
                 if w.1 <= r.y + HEADER {
                     return Hit::Group(g);
@@ -513,15 +556,15 @@ impl Board {
         if covered {
             return Hit::Empty;
         }
-        self.link_at(w, zoom, |_| true).map_or(Hit::Empty, Hit::Link)
+        self.link_at(w, zoom, |_| true).unwrap_or(Hit::Empty)
     }
 
-    /// the link at `w`, of those that are `on` there
-    fn link_at(&self, w: P, zoom: f32, on: impl Fn(&Link) -> bool) -> Option<u32> {
+    /// the link at `w`, or the point of one, of those that are `on` there
+    fn link_at(&self, w: P, zoom: f32, on: impl Fn(&Link) -> bool) -> Option<Hit> {
         let lr = LINK_HIT / zoom;
-        let near =
-            |l: &&Link| self.link_curve(l).is_some_and(|b| b.bounds().inflate(lr).contains(w) && b.distance(w) <= lr);
-        self.links.iter().rev().filter(|l| on(l)).find(near).map(|l| l.id)
+        let near = |l: &&Link| self.line(l).is_some_and(|r| r.bounds().inflate(lr).contains(w) && r.nearest(w).1 <= lr);
+        let line = || self.links.iter().rev().filter(|l| on(l)).find(near).map(|l| Hit::Link(l.id));
+        self.bend_at(w, zoom, &on).or_else(line)
     }
 
     /// what of block `n` is at `w`: its pins first (they sit on its edges)
@@ -572,7 +615,7 @@ impl Board {
                     if let Some(i) = self.links.iter().rposition(|l| l.to == (p.node, p.lane)) {
                         self.save();
                         let l = self.links.remove(i);
-                        self.lifted = self.ends(&l);
+                        self.lift(&l);
                         let from = Pin { node: l.from.0, side: Side::Out, lane: l.from.1 };
                         Gesture::Wire { from, to: w, over: Some(p), saved: true }
                     } else {
@@ -594,6 +637,11 @@ impl Board {
                     Gesture::Move { last: w, moved: false }
                 }
                 Hit::Link(id) => Gesture::PressLink { link: id, at: s },
+                Hit::Bend { link, point } => {
+                    self.pick_link(link, Some(point));
+                    let p = self.link(link).expect("just hit").points[point];
+                    Gesture::Bend { link, point, at: s, off: (p.0 - w.0, p.1 - w.1), moved: false }
+                }
                 Hit::Fold(id) => {
                     self.toggle_fold(id);
                     Gesture::Idle
@@ -674,6 +722,17 @@ impl Board {
                     self.drag(s, view);
                 }
             }
+            Gesture::Bend { link, point, at, off, moved } => {
+                let (id, i, to, first) = (*link, *point, (w.0 + off.0, w.1 + off.1), !*moved);
+                if first && (s.0 - at.0).abs() + (s.1 - at.1).abs() <= 3.0 {
+                    return;
+                }
+                *moved = true;
+                if first {
+                    self.save();
+                }
+                self.drag_bend(id, i, to, view.zoom);
+            }
             Gesture::Idle => {}
         }
     }
@@ -691,18 +750,26 @@ impl Board {
                 }
                 let now = (self.end(o), self.end(i));
                 let lifted = self.lifted.take();
+                // (it keeps its shape, and its points only where they belong)
+                let (shape, points) = self.lifted_line.take().unwrap_or_default();
+                let back = lifted.is_some() && lifted == now.0.clone().zip(now.1.clone());
+                if let Some(l) = self.links.iter_mut().find(|l| Some(l.id) == made) {
+                    l.shape = shape;
+                    l.points = if back { points } else { vec![] };
+                }
                 // (put back where it was: nothing changed)
                 if lifted != now.0.clone().zip(now.1.clone()) {
                     if let Some((from, to)) = lifted {
                         self.edits.push(Edit::Disconnect { from, to });
                     }
                     if let (Some(_), (Some(from), Some(to))) = (made, now) {
-                        self.edits.push(Edit::Connect { from, to });
+                        self.edits.push(Edit::Connect { from, to, shape });
                     }
                 }
             }
             Gesture::Wire { .. } => {
                 // a picked-up link dropped on nothing: cut
+                self.lifted_line = None;
                 if let Some((from, to)) = self.lifted.take() {
                     self.edits.push(Edit::Disconnect { from, to });
                 }
@@ -714,6 +781,7 @@ impl Board {
                 }
                 self.homes = None;
             }
+            Gesture::Bend { link, moved: true, .. } => self.bend_moved(link),
             // (a press on the dot without a drag changes nothing)
             Gesture::Lane { node, input, over, moved: true, .. } => {
                 self.set_lane(node, input, over);
@@ -735,6 +803,7 @@ impl Board {
                     self.selected_links.clear();
                 }
                 self.selected_links.insert(link);
+                self.picked_bend = None;
             }
             _ => {}
         }
@@ -759,18 +828,33 @@ impl Board {
             Pin { node: l.to.0, side: Side::In, lane: l.to.1 }
         };
         self.save();
-        self.lifted = self.ends(&l);
+        self.lift(&l);
         self.links.remove(i);
         self.selected_links.remove(&id);
         self.gesture = Gesture::Wire { from, to, over: None, saved: true };
     }
 
+    /// link `l` is taken off and follows the pointer
+    fn lift(&mut self, l: &Link) {
+        self.lifted = self.ends(l);
+        self.lifted_line = Some((l.shape, l.points.clone()));
+    }
+
+    /// The shape of the link being drawn: the board's, or that of the link picked up.
+    pub fn drawn_shape(&self) -> Shape {
+        self.lifted_line.as_ref().and_then(|l| l.0).unwrap_or(self.shape)
+    }
+
     /// Stops what the pointer was doing (Esc, focus lost); what was picked up is back where it was.
     pub fn cancel(&mut self) {
-        if let Gesture::Wire { saved: true, .. } | Gesture::Move { moved: true, .. } = self.gesture {
+        if let Gesture::Wire { saved: true, .. }
+        | Gesture::Move { moved: true, .. }
+        | Gesture::Bend { moved: true, .. } = self.gesture
+        {
             self.undo_once();
         }
         self.lifted = None;
+        self.lifted_line = None;
         self.homes = None;
         self.gesture = Gesture::Idle;
     }
@@ -790,10 +874,15 @@ impl Board {
             n.x += dx;
             n.y += dy;
         }
+        let picked = self.selected.clone();
+        self.shift_bends(dx, dy, |id| picked.contains(&id));
     }
 
     /// Moves the selection by a step (the arrow keys).
     pub fn nudge(&mut self, dx: f32, dy: f32) {
+        if self.nudge_bend(dx, dy) {
+            return;
+        }
         if !self.selected.is_empty() {
             self.save();
             self.move_selected(dx, dy);
@@ -805,8 +894,11 @@ impl Board {
         self.selected = self.nodes.iter().map(|n| n.id).collect();
     }
 
-    /// Deletes the selected blocks (with their links) and links.
+    /// Deletes the selected blocks (with their links) and links, or only the selected point of one.
     pub fn delete_selected(&mut self) -> bool {
+        if self.delete_bend() {
+            return true;
+        }
         if self.selected.is_empty() && self.selected_links.is_empty() {
             return false;
         }
@@ -860,6 +952,7 @@ impl Board {
             self.next_id += 1;
             l.from.0 = map[&l.from.0];
             l.to.0 = map[&l.to.0];
+            l.points.iter_mut().for_each(|p| *p = (p.0 + 32.0, p.1 + 32.0));
             self.links.push(l);
         }
         self.selected = map.values().copied().collect();
@@ -906,7 +999,7 @@ impl Board {
     // ---- undo ----
 
     fn snapshot(&self) -> Snapshot {
-        Snapshot { nodes: self.nodes.clone(), links: self.links.clone() }
+        Snapshot { nodes: self.nodes.clone(), links: self.links.clone(), shape: self.shape }
     }
 
     fn push_undo(&mut self, s: Snapshot) {
@@ -926,6 +1019,7 @@ impl Board {
     fn restore(&mut self, s: Snapshot) {
         self.nodes = s.nodes;
         self.links = s.links;
+        self.shape = s.shape;
         self.selected.retain(|id| self.nodes.iter().any(|n| n.id == *id));
         self.selected_links.retain(|id| self.links.iter().any(|l| l.id == *id));
     }
@@ -1020,7 +1114,7 @@ impl Board {
         }
     }
 
-    fn ends(&self, l: &Link) -> Option<(End, End)> {
+    pub(super) fn ends(&self, l: &Link) -> Option<(End, End)> {
         let pin = |side, (node, lane)| self.end(Pin { node, side, lane });
         Some((pin(Side::Out, l.from)?, pin(Side::In, l.to)?))
     }
@@ -1033,9 +1127,12 @@ impl Board {
             .filter(|n| self.selected.contains(&n.id) && !n.key.is_empty() && !n.key.starts_with(STANDIN))
             .map(|n| (n.key.clone(), n.x, n.y))
             .collect();
-        at.extend(self.standins_moved());
+        let mut lines = self.bent(|id| self.selected.contains(&id));
+        let (blocks, inside) = self.standins_moved();
+        at.extend(blocks);
+        lines.extend(inside);
         if !at.is_empty() {
-            self.edits.push(Edit::Move(at));
+            self.edits.push(Edit::Move(at, lines));
         }
     }
 
@@ -1109,7 +1206,7 @@ mod tests {
         b.connect((card, 0), (r, 0));
         assert_eq!(b.hit(pin(&b, card, Side::Out, 0), 1.0), Hit::Pin(Pin { node: card, side: Side::Out, lane: 0 }));
         assert_eq!(b.hit((120.0, 30.0), 1.0), Hit::Node(card));
-        let mid = b.link_curve(&b.links[0]).unwrap().at(0.5);
+        let mid = b.line(&b.links[0]).unwrap().at(0.5);
         assert_eq!(b.hit(mid, 1.0), Hit::Link(b.links[0].id));
         assert_eq!(b.hit((300.0, 400.0), 1.0), Hit::Empty);
         // far out the pin's reach is wider in world units
@@ -1201,7 +1298,7 @@ mod tests {
     fn a_link_is_selected_by_clicking_it() {
         let (mut b, card, r, _) = board();
         let id = b.connect((card, 0), (r, 0)).unwrap();
-        let mid = b.link_curve(&b.links[0]).unwrap().at(0.5);
+        let mid = b.line(&b.links[0]).unwrap().at(0.5);
         let v = V;
         b.press(mid, &v, Button::Left, NO);
         b.release(mid, &v, NO);
@@ -1216,7 +1313,7 @@ mod tests {
         let id = b.connect((card, 0), (r, 0)).unwrap();
         let mut v = V;
         // pressed near the router's end, dragged to the outbound's input: the card now leads there
-        let near_in = b.link_curve(&b.links[0]).unwrap().at(0.8);
+        let near_in = b.line(&b.links[0]).unwrap().at(0.8);
         b.press(near_in, &v, Button::Left, NO);
         b.drag((near_in.0, near_in.1 + 30.0), &mut v);
         assert!(b.links.is_empty(), "lifted");
@@ -1228,7 +1325,7 @@ mod tests {
         assert_eq!(b.links[0].id, id, "one undo puts the old link back");
 
         // pressed near the card's end, dropped on the router's second output: the router's rule leads in
-        let near_out = b.link_curve(&b.links[0]).unwrap().at(0.2);
+        let near_out = b.line(&b.links[0]).unwrap().at(0.2);
         b.press(near_out, &v, Button::Left, NO);
         b.drag((near_out.0, near_out.1 - 30.0), &mut v);
         let to = pin(&b, r, Side::Out, 1);
@@ -1247,7 +1344,7 @@ mod tests {
         b.connect((other, 0), (r, 0));
         let mut v = V;
         // the first link (the card's), not the last
-        let p = b.link_curve(&b.links[0]).unwrap().at(0.85);
+        let p = b.line(&b.links[0]).unwrap().at(0.85);
         assert_eq!(b.hit(p, 1.0), Hit::Link(b.links[0].id));
         b.press(p, &v, Button::Left, NO);
         b.drag((p.0, p.1 + 20.0), &mut v);
@@ -1334,14 +1431,14 @@ mod tests {
         b.press(pin(&b, card, Side::Out, 0), &V, Button::Left, NO);
         b.drag(pin(&b, r, Side::In, 0), &mut V.clone());
         b.release(pin(&b, r, Side::In, 0), &V, NO);
-        assert_eq!(b.take_edits(), vec![Edit::Connect { from: end("card", 0), to: end("r", 0) }]);
+        assert_eq!(b.take_edits(), vec![Edit::Connect { from: end("card", 0), to: end("r", 0), shape: None }]);
         assert!(b.take_edits().is_empty(), "taken once");
         // a block dragged: where the selection is now
         let at = (r_rect(&b, r).x + 100.0, r_rect(&b, r).y + 20.0);
         b.press(at, &V, Button::Left, NO);
         b.drag((at.0 + 30.0, at.1 + 10.0), &mut V.clone());
         b.release((at.0 + 30.0, at.1 + 10.0), &V, NO);
-        assert_eq!(b.take_edits(), vec![Edit::Move(vec![("r".into(), 430.0, 10.0)])]);
+        assert_eq!(b.take_edits(), vec![Edit::Move(vec![("r".into(), 430.0, 10.0)], vec![])]);
         // a click without a drag moves nothing
         b.press(at, &V, Button::Left, NO);
         b.release(at, &V, NO);

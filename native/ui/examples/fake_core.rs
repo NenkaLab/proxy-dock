@@ -7,7 +7,7 @@
 //!
 //! With --window it starts the window instead (as the tray's "Open"): answers its hello with the canvas of
 //! `sample-graph.json` built by the core as controller.rs does, does the window's canvas edits (move, connect,
-//! disconnect, delete, duplicate, add, undo, redo) with the core's own edit functions and sends the canvas back,
+//! disconnect, bend, delete, duplicate, add, undo, redo) with the core's own edit functions and sends the canvas back,
 //! and every 3 s starts or stops a card (ev "graph" each time).
 
 #[path = "fake/bypass.rs"]
@@ -612,11 +612,17 @@ fn edit(g: &mut Graph, v: &Value) -> bool {
                     m["y"].as_f64().unwrap_or(0.0),
                 );
             }
+            for l in v["lines"].as_array().into_iter().flatten() {
+                routedock_core::lines::edit(g, l);
+            }
         }
+        "line" => return routedock_core::lines::edit(g, v),
+        "line_shape" => return routedock_core::lines::set_board_shape(g, &s("shape")),
         "connect" => {
             if let Err(e) = edit::connect(g, &s("from"), n("out"), &s("to"), n("in")) {
                 println!("  refused: {e}");
             }
+            routedock_core::lines::edit(g, v);
         }
         "disconnect" => {
             let _ = edit::disconnect(g, &s("from"), n("out"), &s("to"), n("in"));
@@ -1247,6 +1253,17 @@ fn serve_window(
     if std::env::args().any(|a| a == "--grouped") {
         let g = routedock_core::graph::validate(&raw);
         raw = Value::Object(grouped(g));
+    }
+    // (--bent: links at right angles, some with points they bend at, one straight, one a curve)
+    if std::env::args().any(|a| a == "--bent") {
+        raw["line_shape"] = json!("square");
+        raw["lines"] = json!({
+            "pc>mixed": {"points": [[-60, 200]]},
+            "lan>router1": {"points": [[330, 340], [560, 460]]},
+            "O1>tokyo": {"points": [[1480, -80], [1700, 60]]},
+            "router1/k3>block": {"shape": "straight"},
+            "O2>direct": {"shape": "curve", "points": [[1500, -40], [1100, -40]]},
+        });
     }
     // (--empty: nothing on the board yet, with the first-run guide)
     let empty = std::env::args().any(|a| a == "--empty");
@@ -2061,7 +2078,7 @@ fn serve_window(
                     redo.clear();
                 }
                 // (a move is saved only: the window already shows it)
-                done && cmd != "move"
+                done && !matches!(cmd, "move" | "line" | "line_shape")
             }
         };
         send(json!({"ev": "undo", "undo": !undo.is_empty(), "redo": !redo.is_empty()}));

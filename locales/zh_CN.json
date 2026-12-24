@@ -2373,5 +2373,13 @@
  "ProxyDock is still running. Quit it from its tray icon, then start RouteDock again": "ProxyDock 仍在运行。请从托盘图标退出它，然后重新启动 RouteDock",
  "Could not copy the settings of ProxyDock: {e}": "无法复制 ProxyDock 的设置：{e}",
  "ProxyDock is called RouteDock now. Its settings were copied; the old folder stays: {dir}": "ProxyDock 现已更名为 RouteDock。设置已复制，旧文件夹仍保留：{dir}",
- "Turn \"Block external access\" on again: the firewall rule was for the old program": "请重新开启“阻止外部访问”：防火墙规则针对的是旧程序"
+ "Turn \"Block external access\" on again: the firewall rule was for the old program": "请重新开启“阻止外部访问”：防火墙规则针对的是旧程序",
+ "Curves": "曲线",
+ "Right angles": "直角",
+ "Straight lines": "直线",
+ "Same as the canvas": "与画布相同",
+ "Line shape": "连线形状",
+ "Add a bend point": "添加折点",
+ "Remove the bend point": "移除折点",
+ "Remove all bend points": "移除所有折点"
 }

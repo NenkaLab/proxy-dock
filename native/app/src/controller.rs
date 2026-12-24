@@ -7,7 +7,7 @@ use routedock_core::i18n::tr;
 use routedock_core::log::{Entry, Level};
 use routedock_core::manager::{self, Events, Manager, State};
 use routedock_core::sync::Locked;
-use routedock_core::{config, edit, form, graph, log};
+use routedock_core::{config, edit, form, graph, lines, log};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -3214,6 +3214,7 @@ impl Controller {
         graph::clean_groups(&mut self.graph);
         graph::clean_fills(&mut self.graph);
         graph::clean_relay_ui(&mut self.graph);
+        lines::clean(&mut self.graph);
         self.rebuild();
         self.update_subserve();
         let mut alive = std::collections::HashSet::new();
@@ -3908,9 +3909,24 @@ impl Controller {
                         m["y"].as_f64().unwrap_or(0.0),
                     );
                 }
+                for l in v["lines"].as_array().into_iter().flatten() {
+                    lines::edit(&mut self.graph, l);
+                }
                 // positions only: saved (the window already shows them)
                 self.rebuild();
                 self.save();
+                return;
+            }
+            // a link's own shape and the points it bends at, or the shape of the board's (the window shows them)
+            "line" | "line_shape" => {
+                let changed = match cmd {
+                    "line" => lines::edit(&mut self.graph, v),
+                    _ => lines::set_board_shape(&mut self.graph, &s("shape")),
+                };
+                if changed {
+                    self.rebuild();
+                    self.save();
+                }
                 return;
             }
             "connect" => {
@@ -3921,6 +3937,10 @@ impl Controller {
                         .map(|(_, b)| routedock_core::platform::system_proxy_server(&b["inbound"]))
                 {
                     self.broadcast(&json!({"ev": "error", "message": format!("{}: {e}", tr("PC (system proxy)"))}));
+                }
+                // (a link moved to another pin keeps its shape)
+                if r.is_ok() {
+                    lines::edit(&mut self.graph, v);
                 }
                 r
             }
@@ -4471,6 +4491,14 @@ impl Controller {
                 for (key, x, y) in &positions {
                     edit::move_block(&mut self.graph, key, x + shift, *y);
                 }
+                // (the links between them bend where they did)
+                for l in &self.view.links {
+                    if !l.points.is_empty() && members.contains(&l.from) && members.contains(&l.to) {
+                        let points: Vec<_> = l.points.iter().map(|p| (p.0 + shift, p.1)).collect();
+                        let ends = (l.from.as_str(), l.out, l.to.as_str(), l.inp);
+                        lines::set(&mut self.graph, ends, &json!({"points": points}));
+                    }
+                }
             }
             let before = self.graph.clone();
             let Some(p) = edit::add_group_port(&mut self.graph, gid, side, x, y) else { continue };
@@ -4481,6 +4509,14 @@ impl Controller {
                 && edit::connect(&mut self.graph, &p, 0, &to, inp).is_ok();
             if !ok {
                 self.graph = before;
+                continue;
+            }
+            // (the part outside goes the way the whole link did)
+            for (f, o) in &srcs {
+                let was = (f.as_str(), *o, to.as_str(), inp);
+                let now =
+                    if side == "in" { (f.as_str(), *o, p.as_str(), 0) } else { (p.as_str(), 0, to.as_str(), inp) };
+                lines::carry(&before, was, &mut self.graph, now);
             }
         }
     }
@@ -4889,9 +4925,9 @@ impl Controller {
                 *self.shared_glob.locked() = self.glob.clone();
                 self.save();
             }
-            "move" | "connect" | "disconnect" | "lane_map" | "delete" | "duplicate" | "rename" | "color" | "fill"
-            | "group" | "ungroup" | "group_delete" | "group_color" | "group_collapse" | "group_add"
-            | "group_remove" | "group_port_add" => self.edit(cmd, v),
+            "line" | "line_shape" | "move" | "connect" | "disconnect" | "lane_map" | "delete" | "duplicate"
+            | "rename" | "color" | "fill" | "group" | "ungroup" | "group_delete" | "group_color" | "group_collapse"
+            | "group_add" | "group_remove" | "group_port_add" => self.edit(cmd, v),
             "add" => {
                 // (Python opens the editor for a new outbound other than Direct, and for a router / IF)
                 if let Some(open) = self.add_block(v) {

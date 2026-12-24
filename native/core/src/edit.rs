@@ -359,8 +359,11 @@ fn straighten(g: &mut Obj, gid: &str, key: &str) {
             if leads_to(g, &to, key) && inside != (side == "in") {
                 delete(g, &port);
             // (what feeds an input port is outside, what feeds an output port inside)
-            } else if !to.is_null() && inside == (side == "in") && relink(g, key, &lane, &to) && !fed(g, &lane) {
-                delete(g, &port);
+            } else if !to.is_null() && inside == (side == "in") {
+                crate::lines::join(g, &lane);
+                if relink(g, key, &lane, &to) && !fed(g, &lane) {
+                    delete(g, &port);
+                }
             }
         }
     }
@@ -646,6 +649,7 @@ pub fn delete(g: &mut Obj, key: &str) {
         let own: Vec<Value> = gone["inputs"].as_array().into_iter().flatten().map(|x| x["id"].clone()).collect();
         for x in gone["inputs"].as_array().into_iter().flatten() {
             let t = x["out"].as_str().and_then(|o| outs.get(o)).cloned().unwrap_or(Value::Null);
+            crate::lines::join(g, x["id"].as_str().unwrap_or(""));
             replace.insert(x["id"].as_str().unwrap_or("").to_string(), if own.contains(&t) { Value::Null } else { t });
         }
     }

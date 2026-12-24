@@ -2688,5 +2688,13 @@
  "ProxyDock is still running. Quit it from its tray icon, then start RouteDock again": "ProxyDock läuft noch. Beenden Sie es über das Tray-Symbol und starten Sie RouteDock erneut",
  "Could not copy the settings of ProxyDock: {e}": "Die Einstellungen von ProxyDock konnten nicht kopiert werden: {e}",
  "ProxyDock is called RouteDock now. Its settings were copied; the old folder stays: {dir}": "ProxyDock heißt jetzt RouteDock. Die Einstellungen wurden kopiert, der alte Ordner bleibt: {dir}",
- "Turn \"Block external access\" on again: the firewall rule was for the old program": "Schalten Sie „Externen Zugriff blockieren“ wieder ein: Die Firewallregel galt für das alte Programm"
+ "Turn \"Block external access\" on again: the firewall rule was for the old program": "Schalten Sie „Externen Zugriff blockieren“ wieder ein: Die Firewallregel galt für das alte Programm",
+ "Curves": "Kurven",
+ "Right angles": "Rechte Winkel",
+ "Straight lines": "Gerade Linien",
+ "Same as the canvas": "Wie die Arbeitsfläche",
+ "Line shape": "Linienform",
+ "Add a bend point": "Knickpunkt hinzufügen",
+ "Remove the bend point": "Knickpunkt entfernen",
+ "Remove all bend points": "Alle Knickpunkte entfernen"
 }

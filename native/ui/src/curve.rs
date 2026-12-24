@@ -45,6 +45,37 @@ pub fn spline(pts: &[Pt], closed: bool) -> Vec<Cubic> {
         .collect()
 }
 
+/// The cubic spline through `pts`, however unevenly spaced, with the slope `ends` at both its first and its last
+/// point (length 1 = as fast as the points are apart). Its first and second derivatives carry on over every point.
+pub fn through(pts: &[Pt], ends: Pt) -> Vec<Cubic> {
+    let n = pts.len();
+    if n < 2 {
+        return Vec::new();
+    }
+    let wide: Vec<f32> = pts.windows(2).map(|p| (p[1].0 - p[0].0).hypot(p[1].1 - p[0].1).max(1e-3)).collect();
+    let steep = |i: usize| ((pts[i + 1].0 - pts[i].0) / wide[i], (pts[i + 1].1 - pts[i].1) / wide[i]);
+    // the slopes `m`, from the rows  r m[i-1] + 2 (l + r) m[i] + l m[i+1] = 3 (r steep[i-1] + l steep[i]),
+    // l and r being the widths before and after: each row taken out of the next, then solved from the end
+    let mut m = vec![ends; n];
+    let mut up = vec![0.0_f32; n];
+    for i in 1..n - 1 {
+        let ((l, r), (a, b)) = ((wide[i - 1], wide[i]), (steep(i - 1), steep(i)));
+        let own = 2.0 * (l + r) - r * up[i - 1];
+        up[i] = l / own;
+        let row = |a: f32, b: f32, before: f32| (3.0 * (r * a + l * b) - r * before) / own;
+        m[i] = (row(a.0, b.0, m[i - 1].0), row(a.1, b.1, m[i - 1].1));
+    }
+    for i in (1..n - 1).rev() {
+        m[i] = (m[i].0 - up[i] * m[i + 1].0, m[i].1 - up[i] * m[i + 1].1);
+    }
+    (0..n - 1)
+        .map(|i| {
+            let (p, q, t) = (pts[i], pts[i + 1], wide[i] / 3.0);
+            Cubic((p.0 + m[i].0 * t, p.1 + m[i].1 * t), (q.0 - m[i + 1].0 * t, q.1 - m[i + 1].1 * t), q)
+        })
+        .collect()
+}
+
 /// A chart's line through `line` (x rising, however unevenly) as its heights at `k` even places from the first x to
 /// the last. It goes through every value and never past one (no peak that was not measured), its first and second
 /// derivatives carrying on: fifth-degree pieces, level where the values turn.
@@ -151,7 +182,15 @@ pub mod tests {
         let line = spline(&round, true);
         let (turn, bend) = jumps(round[0], &line, true);
         assert!(line.len() == 12 && turn < 1e-3 && bend < 1e-2, "{turn} {bend}");
+        // through points unevenly apart, leaving and arriving level
+        let far = [(0.0, 0.0), (10.0, 80.0), (200.0, 90.0), (210.0, 20.0), (150.0, 0.0)];
+        let line = through(&far, (1.5, 0.0));
+        assert_eq!(line.iter().map(|c| c.2).collect::<Vec<_>>(), far[1..]);
+        let (turn, bend) = jumps(far[0], &line, false);
+        assert!(turn < 1e-3 && bend < 1e-3, "{turn} {bend}");
+        assert!(line[0].0.0 > 0.0 && line[0].0.1 == 0.0 && line[3].1.0 < 150.0 && line[3].1.1 == 0.0);
         // (nothing to draw)
+        assert!(through(&open[..1], (1.0, 0.0)).is_empty());
         assert!(spline(&open[..1], false).is_empty() && spline(&open[..2], true).is_empty());
     }
 

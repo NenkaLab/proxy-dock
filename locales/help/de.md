@@ -67,6 +67,8 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 - Ein Klick auf einen Eingangs-Pin nimmt dessen Linie auf. **Fasse die Linie selbst und ziehe**, um nur diese Linie an einen anderen Pin zu verschieben. Ein Pin darf mehrere Linien haben.
 - Das Ende, das näher an der gegriffenen Stelle liegt, bewegt sich. Greifst du nah am Ausgangsende, lässt sie sich an einen anderen Ausgang legen.
 - Auf einer leeren Stelle losgelassen, wird die Linie getrennt. Ein einfacher Klick wählt sie aus.
+- Ein **Doppelklick auf eine Linie** fügt einen Knickpunkt hinzu; ziehe ihn, um die Linie um Blöcke herumzuführen. Er rastet auf der Höhe des benachbarten Punkts oder Pins ein (mit **Alt** frei). Wähle einen Punkt und drücke **Entf**, um ihn zu entfernen; die Linie bleibt verbunden.
+- Rechtsklick auf eine leere Stelle → **Linienform** zeichnet die Linien als Kurven, im rechten Winkel oder gerade. Das Rechtsklickmenü einer Linie gibt nur dieser eine andere Form.
 - Linien werden mit dem Verkehr pro Sekunde dicker, und Punkte fließen entlang von Linien mit Verkehr. Eine Linie zu Block zeigt für jede blockierte Verbindung einen Impuls.
 - Rechtsklick auf eine Verbindungszeile im Protokoll → **Weg auf der Arbeitsfläche zeigen** hebt den Weg dieser Verbindung hervor.
 

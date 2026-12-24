@@ -3,6 +3,7 @@
 //! each link crossing its edge. Pure, like the board.
 
 use super::{
+    bends::Bent,
     board::{Board, Edit, End, Kind, Node, Side, Tone},
     geom::{P, Rect},
 };
@@ -27,6 +28,8 @@ pub struct Group {
     pub standin: Option<u32>,
     pub standin_at: P,
     pub hidden: Vec<(String, f32, f32)>,
+    /// collapsed: the links inside that bend somewhere, as they were
+    pub hidden_lines: Vec<Bent>,
     /// collapsed: its blocks, which are not among the board's
     pub inside: Vec<Node>,
     /// collapsed: the block and lane behind each of its lanes, inputs and outputs (None: a block made here)
@@ -48,6 +51,7 @@ impl Group {
             standin: None,
             standin_at: (0.0, 0.0),
             hidden: Vec::new(),
+            hidden_lines: Vec::new(),
             inside: Vec::new(),
             lanes: Default::default(),
             hidden_wires: Vec::new(),
@@ -114,7 +118,10 @@ impl Board {
             })
             .collect();
         if !moves.is_empty() {
-            self.edits.push(Edit::Move(moves));
+            let there = |id| moved.iter().any(|m| m.0 == id);
+            self.shift_bends(PORT_SHIFT, 0.0, there);
+            let lines = self.bent(there);
+            self.edits.push(Edit::Move(moves, lines));
         }
         self.edits.push(Edit::Group { group: key, op: GroupOp::AddPort { side, at } });
         true
@@ -270,9 +277,10 @@ impl Board {
         self.selected.iter().flat_map(keys).collect()
     }
 
-    /// The collapsed groups' blocks that were moved: their hidden blocks moved by as much (key, x, y).
-    pub(super) fn standins_moved(&mut self) -> Vec<(String, f32, f32)> {
-        let mut at = Vec::new();
+    /// The collapsed groups' blocks that were moved: their hidden blocks moved by as much (key, x, y), and the links
+    /// between those.
+    pub(super) fn standins_moved(&mut self) -> (Vec<(String, f32, f32)>, Vec<Bent>) {
+        let (mut at, mut lines) = (Vec::new(), Vec::new());
         for gi in 0..self.groups.len() {
             let Some(s) = self.groups[gi].standin.filter(|s| self.selected.contains(s)) else { continue };
             let Some((x, y)) = self.node(s).map(|n| (n.x, n.y)) else { continue };
@@ -287,8 +295,12 @@ impl Board {
                 h.2 += dy;
                 at.push(h.clone());
             }
+            for l in &mut g.hidden_lines {
+                l.2.iter_mut().for_each(|p| *p = (p.0 + dx, p.1 + dy));
+                lines.push(l.clone());
+            }
         }
-        at
+        (at, lines)
     }
 
     /// Group `i` (collapsed) shown as one block where its blocks were: its blocks hidden, a lane for each link
@@ -321,6 +333,7 @@ impl Board {
             .filter(|n| !n.key.is_empty())
             .map(|n| (n.key.clone(), n.x, n.y))
             .collect();
+        let hidden_lines = self.bent(inside);
         let in_refs: Vec<&str> = in_names.iter().map(String::as_str).collect();
         let out_refs: Vec<&str> = out_names.iter().map(String::as_str).collect();
         let s = self.add(Kind::Group, &name, "", (r.x, r.y), &in_refs, &out_refs);
@@ -348,6 +361,7 @@ impl Board {
         g.standin = Some(s);
         g.standin_at = (r.x, r.y);
         g.hidden = hidden;
+        g.hidden_lines = hidden_lines;
         g.inside = within;
         g.lanes = lanes;
         g.hidden_wires = hidden_wires;
@@ -399,7 +413,7 @@ mod tests {
         assert_eq!((b.node(a).unwrap().x, b.node(bb).unwrap().y), (450.0, 310.0));
         let edits = b.take_edits();
         assert_eq!(edits.len(), 1);
-        assert!(matches!(&edits[0], Edit::Move(at) if at.len() == 2));
+        assert!(matches!(&edits[0], Edit::Move(at, _) if at.len() == 2));
         // the box's body is not the header: a selection box starts there
         assert_eq!(b.hit((r.x + 5.0, r.y + HEAD + 5.0), 1.0), crate::canvas::board::Hit::Empty);
     }
@@ -423,7 +437,7 @@ mod tests {
         let at = carry(&mut b, card, middle, &mut V.clone());
         assert_eq!((b.regrouping(), b.takes_drop(0)), (Some((false, Some(0))), false));
         b.release(at, &V, NO);
-        assert!(matches!(&b.take_edits()[..], [Edit::Move(_)]));
+        assert!(matches!(&b.take_edits()[..], [Edit::Move(..)]));
         assert!(!b.groups[0].members.contains(&card) && b.regrouping().is_none());
         // with it (pressed on the way): into the group
         let at = carry(&mut b, card, middle, &mut V.clone());
@@ -447,7 +461,7 @@ mod tests {
         b.hold_alt(true);
         assert_eq!((b.group_rect(0), b.regrouping()), (Some(home), Some((true, None))));
         b.release(at, &V, ALT);
-        assert!(matches!(&b.take_edits()[..], [Edit::Move(_), Edit::GroupRemove(k)] if k == &["a"]));
+        assert!(matches!(&b.take_edits()[..], [Edit::Move(..), Edit::GroupRemove(k)] if k == &["a"]));
         assert!(!b.groups[0].members.contains(&a));
         assert!(!b.group_rect(0).unwrap().contains(away));
         // dropped in the box it came from, or Alt let go before: still in it
@@ -459,7 +473,7 @@ mod tests {
         b.hold_alt(true);
         b.release(at, &V, NO);
         assert_eq!(b.groups[0].members, [a, bb]);
-        assert!(b.take_edits().iter().all(|e| matches!(e, Edit::Move(_))));
+        assert!(b.take_edits().iter().all(|e| matches!(e, Edit::Move(..))));
         // Esc: back where it was
         let was = b.node(a).unwrap().rect();
         carry(&mut b, a, (0.0, 0.0), &mut V.clone());
@@ -530,7 +544,10 @@ mod tests {
         // moved: its blocks move by as much; deleted: the group goes
         b.selected = [s].into();
         b.nudge(10.0, 0.0);
-        assert_eq!(b.take_edits(), vec![Edit::Move(vec![("a".into(), 410.0, 0.0), ("b".into(), 410.0, 300.0)])]);
+        assert_eq!(
+            b.take_edits(),
+            vec![Edit::Move(vec![("a".into(), 410.0, 0.0), ("b".into(), 410.0, 300.0)], vec![])]
+        );
         b.selected = [s].into();
         b.delete_selected();
         assert_eq!(b.take_edits(), vec![Edit::Group { group: "g".into(), op: GroupOp::Delete }]);
@@ -560,7 +577,7 @@ mod tests {
         assert_eq!(b.take_edits(), [Edit::Disconnect { from: end("card"), to: end("a") }]);
         let output = at(&b, card, Side::Out);
         drag(&mut b, output, input);
-        assert_eq!(b.take_edits(), [Edit::Connect { from: end("card"), to: end("a") }]);
+        assert_eq!(b.take_edits(), [Edit::Connect { from: end("card"), to: end("a"), shape: None }]);
         // selected and deleted, or all of the group's cut
         b.selected_links = b.links.iter().filter(|l| l.to.0 == out).map(|l| l.id).collect();
         b.delete_selected();
@@ -619,7 +636,7 @@ mod tests {
         // (the blocks move right, the port goes where they began)
         assert_eq!(b.node(a).map(|n| n.x), Some(400.0 + PORT_SHIFT));
         let edits = b.take_edits();
-        assert_eq!(edits[0], Edit::Move(vec![("a".into(), 620.0, 0.0), ("b".into(), 620.0, 300.0)]));
+        assert_eq!(edits[0], Edit::Move(vec![("a".into(), 620.0, 0.0), ("b".into(), 620.0, 300.0)], vec![]));
         assert_eq!(
             edits[1],
             Edit::Group {

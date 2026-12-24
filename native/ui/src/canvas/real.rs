@@ -7,7 +7,9 @@ use routedock_core::canvas::View;
 use serde_json::{Value, json};
 
 use super::{
+    bends::Bent,
     board::{Board, CoreMenu, Edit, End, Kind, MenuItem, Side, Status, Tone},
+    geom::Shape,
     groups::{Group, GroupOp},
     lines::{Card, Colored, Out},
 };
@@ -79,8 +81,11 @@ pub fn board(v: &View) -> Board {
             link.color = hex(&l.color);
             link.mixed = l.mixed;
             link.wire = Some(i);
+            link.shape = Shape::of(&l.shape);
+            link.points = l.points.iter().map(|p| (p.0 as f32, p.1 as f32)).collect();
         }
     }
+    b.shape = Shape::of(&v.shape).unwrap_or_default();
     b
 }
 
@@ -186,7 +191,7 @@ pub fn from_json(c: &Value) -> Board {
     let labels = |v: &Value, k: &str| -> Vec<String> {
         v[k].as_array().into_iter().flatten().map(|x| x.as_str().unwrap_or("").to_string()).collect()
     };
-    let mut v = View::default();
+    let mut v = View { shape: str_(c, "line_shape"), ..Default::default() };
     let mut states: HashMap<String, String> = HashMap::new();
     let mut menus: HashMap<String, CoreMenu> = HashMap::new();
     let mut cards: HashMap<String, Card> = HashMap::new();
@@ -243,6 +248,8 @@ pub fn from_json(c: &Value) -> Board {
             inp: num(l, "in"),
             color: str_(l, "color"),
             mixed: l["mixed"] == Value::Bool(true),
+            shape: str_(l, "shape"),
+            points: serde_json::from_value(l["points"].clone()).unwrap_or_default(),
         });
     }
     let mut b = board(&v);
@@ -260,15 +267,37 @@ pub fn from_json(c: &Value) -> Board {
 /// An edit as the window's command to the core (controller.rs `edit` / `add_block`); None: nothing to send.
 pub fn command(e: &Edit) -> Option<Value> {
     let lane = |(from, to): (&End, &End)| json!({"from": from.0, "out": from.1, "to": to.0, "in": to.1});
+    let shape = |s: &Option<Shape>| json!(s.map_or("", Shape::key));
     Some(match e {
-        Edit::Move(at) => {
-            json!({"cmd": "move", "blocks": at.iter().map(|(k, x, y)| json!({"key": k, "x": x, "y": y})).collect::<Vec<_>>()})
-        }
-        Edit::Connect { from, to } => {
-            let mut v = lane((from, to));
-            v["cmd"] = json!("connect");
+        Edit::Move(at, lines) => {
+            let at: Vec<_> = at.iter().map(|(k, x, y)| json!({"key": k, "x": x, "y": y})).collect();
+            let mut v = json!({"cmd": "move", "blocks": at});
+            if !lines.is_empty() {
+                let line = |(from, to, points): &Bent| {
+                    let mut v = lane((from, to));
+                    v["points"] = json!(points);
+                    v
+                };
+                v["lines"] = lines.iter().map(line).collect();
+            }
             v
         }
+        Edit::Connect { from, to, shape: own } => {
+            let mut v = lane((from, to));
+            v["cmd"] = json!("connect");
+            if own.is_some() {
+                v["shape"] = shape(own);
+            }
+            v
+        }
+        Edit::Line { from, to, shape: own, points } => {
+            let mut v = lane((from, to));
+            v["cmd"] = json!("line");
+            v["shape"] = shape(own);
+            v["points"] = json!(points);
+            v
+        }
+        Edit::BoardShape(s) => json!({"cmd": "line_shape", "shape": s.key()}),
         Edit::Disconnect { from, to } => {
             let mut v = lane((from, to));
             v["cmd"] = json!("disconnect");
@@ -423,15 +452,26 @@ mod tests {
     fn edits_as_the_cores_commands() {
         let e = |k: &str, l: usize| (k.to_string(), l);
         assert_eq!(
-            command(&Edit::Connect { from: e("a", 1), to: e("b", 0) }).unwrap(),
+            command(&Edit::Connect { from: e("a", 1), to: e("b", 0), shape: None }).unwrap(),
             json!({"cmd": "connect", "from": "a", "out": 1, "to": "b", "in": 0})
         );
+        let bent = Edit::Line { from: e("a", 1), to: e("b", 0), shape: Some(Shape::Square), points: vec![(1.5, 2.0)] };
+        assert_eq!(
+            command(&bent).unwrap(),
+            json!({"cmd": "line", "from": "a", "out": 1, "to": "b", "in": 0, "shape": "square", "points": [[1.5, 2.0]]})
+        );
+        assert_eq!(
+            command(&Edit::Move(vec![], vec![(e("a", 1), e("b", 0), vec![(1.5, 2.0)])])).unwrap(),
+            json!({"cmd": "move", "blocks": [],
+                "lines": [{"from": "a", "out": 1, "to": "b", "in": 0, "points": [[1.5, 2.0]]}]})
+        );
+        assert_eq!(command(&Edit::BoardShape(Shape::Curve)).unwrap(), json!({"cmd": "line_shape", "shape": "curve"}));
         assert_eq!(
             command(&Edit::Delete { keys: vec!["x".into()], links: vec![(e("a", 0), e("b", 2))] }).unwrap(),
             json!({"cmd": "delete", "keys": ["x"], "links": [{"from": "a", "out": 0, "to": "b", "in": 2}]})
         );
         assert_eq!(
-            command(&Edit::Move(vec![("a".into(), 10.0, -4.5)])).unwrap(),
+            command(&Edit::Move(vec![("a".into(), 10.0, -4.5)], vec![])).unwrap(),
             json!({"cmd": "move", "blocks": [{"key": "a", "x": 10.0, "y": -4.5}]})
         );
         assert_eq!(command(&Edit::Add { kind: Kind::Router, at: (1.0, 2.0) }).unwrap()["what"], "if");

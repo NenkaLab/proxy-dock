@@ -1,6 +1,9 @@
 //! The canvas's geometry, pure: the view (pan and zoom) between world and screen coordinates, zooming at a
-//! point, fitting a box, and the links' curves (sideways cubic béziers, as slint-node-editor's `path.rs` draws
-//! them) with their hit test and the way along them that traffic takes.
+//! point, fitting a box, and the links' lines (a sideways cubic bézier, as slint-node-editor's `path.rs` draws it,
+//! right angles or straight, by way of the points they bend at) with their hit test and the way along them that
+//! traffic takes.
+
+use crate::curve::{Cubic, through};
 
 pub type P = (f32, f32);
 
@@ -97,8 +100,42 @@ const STRAIGHT: f32 = 20.0;
 /// the least sideways reach of a link's control points (world units)
 pub const MIN_REACH: f32 = 50.0;
 
-/// A link's curve: the control points share their end's height and reach sideways, so a link leaves an output
-/// to the right and enters an input from the left.
+/// how far a link at right angles goes straight on from a pin before it turns, and at least
+const STUB: f32 = 24.0;
+/// how far from a corner its rounding starts
+const ROUND: f32 = 16.0;
+/// less than this off is level
+const LEVEL: f32 = 0.5;
+
+/// How a link gets from pin to pin.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shape {
+    #[default]
+    Curve,
+    /// level and upright pieces only
+    Square,
+    Straight,
+}
+
+impl Shape {
+    pub const ALL: [Shape; 3] = [Shape::Curve, Shape::Square, Shape::Straight];
+
+    /// the core's name for it
+    pub fn key(self) -> &'static str {
+        match self {
+            Shape::Curve => "curve",
+            Shape::Square => "square",
+            Shape::Straight => "straight",
+        }
+    }
+
+    pub fn of(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.key() == key)
+    }
+}
+
+/// One piece of a link. The one of a link with no bends: the control points share their end's height and reach
+/// sideways, so it leaves an output to the right and enters an input from the left.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bezier {
     pub p0: P,
@@ -115,14 +152,26 @@ impl Bezier {
         let dist = (dx * dx + dy * dy).sqrt();
         let t = STRAIGHT * scale;
         if dist < t {
-            return Self { p0: a, p1: a, p2: b, p3: b };
+            return Self::line(a, b);
         }
         let reach = (dx.abs() * 0.5).max(MIN_REACH * scale) * ((dist - t) / (3.0 * t)).clamp(0.0, 1.0);
         Self { p0: a, p1: (a.0 + reach, a.1), p2: (b.0 - reach, b.1), p3: b }
     }
 
+    /// Straight from `a` to `b`.
+    pub fn line(a: P, b: P) -> Self {
+        Self { p0: a, p1: a, p2: b, p3: b }
+    }
+
+    pub fn is_line(&self) -> bool {
+        self.p0 == self.p1 && self.p2 == self.p3
+    }
+
     pub fn at(&self, t: f32) -> P {
         let u = 1.0 - t;
+        if self.is_line() {
+            return (u * self.p0.0 + t * self.p3.0, u * self.p0.1 + t * self.p3.1);
+        }
         let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
         (
             a * self.p0.0 + b * self.p1.0 + c * self.p2.0 + d * self.p3.0,
@@ -131,12 +180,12 @@ impl Bezier {
     }
 
     /// `n` + 1 points along the curve, ends included.
-    pub fn points(&self, n: usize) -> Vec<P> {
+    fn points(&self, n: usize) -> Vec<P> {
         (0..=n).map(|i| self.at(i as f32 / n as f32)).collect()
     }
 
     /// The box around the control points (the curve lies inside it).
-    pub fn bounds(&self) -> Rect {
+    fn bounds(&self) -> Rect {
         let xs = [self.p0.0, self.p1.0, self.p2.0, self.p3.0];
         let ys = [self.p0.1, self.p1.1, self.p2.1, self.p3.1];
         let (x0, x1) = (xs.iter().copied().fold(f32::MAX, f32::min), xs.iter().copied().fold(f32::MIN, f32::max));
@@ -144,65 +193,230 @@ impl Bezier {
         Rect::new(x0, y0, x1 - x0, y1 - y0)
     }
 
-    /// The shortest distance from `p` to the curve (over 32 segments).
-    pub fn distance(&self, p: P) -> f32 {
-        let pts = self.points(32);
-        pts.windows(2).map(|s| seg_distance(p, s[0], s[1])).fold(f32::MAX, f32::min)
+    /// The point of the curve nearest to `p` (over 32 segments).
+    fn nearest(&self, p: P) -> P {
+        let pts = self.points(if self.is_line() { 1 } else { 32 });
+        let on = pts.windows(2).map(|s| seg_nearest(p, s[0], s[1]));
+        on.min_by(|a, b| apart(*a, p).total_cmp(&apart(*b, p))).unwrap_or(self.p0)
     }
 
     fn slope(&self, t: f32) -> P {
+        if self.is_line() {
+            return (self.p3.0 - self.p0.0, self.p3.1 - self.p0.1);
+        }
         let u = 1.0 - t;
         let (a, b, c) = (3.0 * u * u, 6.0 * u * t, 3.0 * t * t);
         let d = |p0: f32, p1: f32, p2: f32, p3: f32| a * (p1 - p0) + b * (p2 - p1) + c * (p3 - p2);
         (d(self.p0.0, self.p1.0, self.p2.0, self.p3.0), d(self.p0.1, self.p1.1, self.p2.1, self.p3.1))
     }
+}
 
-    pub fn track(self) -> Track {
-        let pts = self.points(TRACK);
-        let mut lens = vec![0.0];
-        for s in pts.windows(2) {
-            lens.push(lens[lens.len() - 1] + (s[1].0 - s[0].0).hypot(s[1].1 - s[0].1));
+/// A link's whole line, from its output to its input.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Route {
+    pieces: Vec<Bezier>,
+    /// which stretch each piece is on: 0 up to the first point it bends at, 1 on to the second, …
+    legs: Vec<usize>,
+}
+
+impl Route {
+    /// The line from an output at `a` to an input at `b` through `points`. `scale`: how many of their units one
+    /// world unit is. `aside`: how far off the middle (world) a link at right angles without points turns.
+    pub fn link(shape: Shape, a: P, points: &[P], b: P, scale: f32, aside: f32) -> Self {
+        match shape {
+            Shape::Curve if points.is_empty() => Self { pieces: vec![Bezier::link(a, b, scale)], legs: vec![0] },
+            Shape::Curve => {
+                let all: Vec<P> = [a].iter().chain(points).chain([&b]).copied().collect();
+                // (as far out of the pins as a link without points)
+                let line = through(&all, (1.5, 0.0));
+                let pieces = all.iter().zip(line).map(|(&p0, Cubic(p1, p2, p3))| Bezier { p0, p1, p2, p3 }).collect();
+                Self { pieces, legs: (0..=points.len()).collect() }
+            }
+            Shape::Straight => {
+                Self::cornered(a, points.iter().chain([&b]).copied().enumerate().map(|(i, p)| (p, i)), scale)
+            }
+            Shape::Square => Self::cornered(a, square(a, points, b, scale, aside).into_iter(), scale),
         }
-        Track { curve: self, lens }
+    }
+
+    /// Straight from `a` to each of `to` (with its leg) in turn, the corners rounded.
+    fn cornered(a: P, to: impl Iterator<Item = (P, usize)>, scale: f32) -> Self {
+        let mut way = vec![(a, 0)];
+        for (p, leg) in to {
+            // (not a step on the spot)
+            if apart(p, way[way.len() - 1].0) > 1e-3 {
+                way.push((p, leg));
+            }
+        }
+        let mut out = Self { pieces: vec![], legs: vec![] };
+        let mut from = a;
+        for i in 1..way.len() {
+            let (p, leg) = way[i];
+            let before = way[i - 1].0;
+            let corner = way.get(i + 1).and_then(|(next, _)| {
+                let (l, r) = (apart(before, p), apart(p, *next));
+                let (u, v) = (((p.0 - before.0) / l, (p.1 - before.1) / l), ((next.0 - p.0) / r, (next.1 - p.1) / r));
+                let k = (ROUND * scale).min(l / 2.0).min(r / 2.0);
+                // (none where it goes straight on, or back)
+                ((u.0 * v.1 - u.1 * v.0).abs() > 0.02)
+                    .then_some(((p.0 - u.0 * k, p.1 - u.1 * k), (p.0 + v.0 * k, p.1 + v.1 * k)))
+            });
+            let to = corner.map_or(p, |c| c.0);
+            if apart(from, to) > 1e-3 {
+                out.pieces.push(Bezier::line(from, to));
+                out.legs.push(leg);
+            }
+            from = to;
+            // (both handles on the corner: it bends out of the one line and into the other from nothing)
+            if let Some((c0, c1)) = corner {
+                out.pieces.push(Bezier { p0: c0, p1: p, p2: p, p3: c1 });
+                out.legs.push(leg);
+                from = c1;
+            }
+        }
+        if out.pieces.is_empty() {
+            out.pieces.push(Bezier::line(a, a));
+            out.legs.push(0);
+        }
+        out
+    }
+
+    pub fn pieces(&self) -> &[Bezier] {
+        &self.pieces
+    }
+
+    /// A box the line is in.
+    pub fn bounds(&self) -> Rect {
+        self.pieces.iter().map(Bezier::bounds).reduce(|a, b| a.union(&b)).unwrap_or(Rect::new(0.0, 0.0, 0.0, 0.0))
+    }
+
+    /// The point of the line nearest to `p`, how far that is, and the stretch it is on: where among the points a new
+    /// one there goes.
+    pub fn nearest(&self, p: P) -> (P, f32, usize) {
+        let all = self.pieces.iter().zip(&self.legs).map(|(b, leg)| {
+            let at = b.nearest(p);
+            (at, apart(at, p), *leg)
+        });
+        all.min_by(|a, b| a.1.total_cmp(&b.1)).expect("a line has a piece")
+    }
+
+    pub fn track(&self) -> Track {
+        // (a curve is measured in more steps when it is all there is)
+        let steps = if self.pieces.len() == 1 { 48 } else { 16 };
+        let mut lens = vec![0.0];
+        for b in &self.pieces {
+            for s in b.points(steps).windows(2) {
+                lens.push(lens[lens.len() - 1] + apart(s[0], s[1]));
+            }
+        }
+        Track { pieces: self.pieces.clone(), steps, lens }
+    }
+
+    /// The point `t` (0 … 1) of the way through the pieces.
+    #[cfg(test)]
+    pub fn at(&self, t: f32) -> P {
+        let t = t * self.pieces.len() as f32;
+        let i = (t as usize).min(self.pieces.len() - 1);
+        self.pieces[i].at(t - i as f32)
     }
 }
 
-/// how many pieces a curve's length is measured in
-const TRACK: usize = 48;
+/// Where a link at right angles turns or bends, with the stretch each piece up to there is on. It leaves its output to
+/// the right and comes to its input from the left. At one of `points` it turns, if it has to anywhere.
+fn square(a: P, points: &[P], b: P, scale: f32, aside: f32) -> Vec<(P, usize)> {
+    let stub = STUB * scale;
+    let near = |a: f32, b: f32| (a - b).abs() < LEVEL * scale;
+    let (out, into) = (a.0 + stub, b.0 - stub);
+    let Some((&first, rest)) = points.split_first() else {
+        let turns = if near(a.1, b.1) && b.0 >= a.0 {
+            vec![]
+        } else if out <= into {
+            let x = ((a.0 + b.0) / 2.0 + aside * scale).clamp(out, into);
+            vec![(x, a.1), (x, b.1)]
+        } else {
+            // (back to the left: round between the two heights)
+            let y = (a.1 + b.1) / 2.0;
+            vec![(out, a.1), (out, y), (into, y), (into, b.1)]
+        };
+        return turns.into_iter().chain([b]).map(|p| (p, 0)).collect();
+    };
+    // (whether it came to the point it is at sideways: it leaves the other way)
+    let (turns, sideways) = if near(first.1, a.1) && first.0 >= a.0 {
+        (vec![], true)
+    } else if first.0 >= out {
+        (vec![(first.0, a.1)], false)
+    } else {
+        (vec![(out, a.1), (out, first.1)], true)
+    };
+    let mut way: Vec<(P, usize)> = turns.into_iter().chain([first]).map(|p| (p, 0)).collect();
+    let (mut at, mut sideways) = (first, sideways);
+    for (i, &p) in rest.iter().enumerate() {
+        if near(p.1, at.1) || near(p.0, at.0) {
+            sideways = near(p.1, at.1);
+        } else {
+            way.push((if sideways { (at.0, p.1) } else { (p.0, at.1) }, i + 1));
+        }
+        way.push((p, i + 1));
+        at = p;
+    }
+    // (never straight back over the way it came to its last point)
+    let from = way.iter().rev().map(|w| w.0).chain([a]).find(|p| !near(p.0, at.0) || !near(p.1, at.1)).unwrap_or(a);
+    let back = |to: f32, at: f32, from: f32| !near(to, at) && !near(from, at) && (to > at) == (from > at);
+    let turns = if near(at.1, b.1) && at.0 <= b.0 {
+        vec![(at.0, b.1)]
+    } else if at.0 <= into {
+        if !sideways && back(b.1, at.1, from.1) {
+            let x = ((at.0 + b.0) / 2.0).min(into);
+            vec![(x, at.1), (x, b.1)]
+        } else {
+            vec![(at.0, b.1)]
+        }
+    } else if sideways && back(into, at.0, from.0) {
+        let y = (at.1 + b.1) / 2.0;
+        vec![(at.0, y), (into, y), (into, b.1)]
+    } else {
+        vec![(into, at.1), (into, b.1)]
+    };
+    way.extend(turns.into_iter().chain([b]).map(|p| (p, points.len())));
+    way
+}
 
-/// A curve to move along by length.
+/// A line to move along by length.
 pub struct Track {
-    curve: Bezier,
-    /// the length up to each of the points
+    pieces: Vec<Bezier>,
+    /// how many steps each piece is measured in
+    steps: usize,
+    /// the length up to the end of each step
     lens: Vec<f32>,
 }
 
 impl Track {
     pub fn len(&self) -> f32 {
-        self.lens[TRACK]
+        self.lens[self.lens.len() - 1]
     }
 
-    /// The point `d` along the curve and the way it goes there (a unit vector).
+    /// The point `d` along the line and the way it goes there (a unit vector).
     pub fn at(&self, d: f32) -> (P, P) {
-        let k = self.lens.partition_point(|l| *l < d).clamp(1, TRACK);
-        let piece = (self.lens[k] - self.lens[k - 1]).max(1e-6);
-        let t = (k as f32 - 1.0 + ((d - self.lens[k - 1]) / piece).clamp(0.0, 1.0)) / TRACK as f32;
-        let (mut x, mut y) = self.curve.slope(t);
-        // (a short link's ends stand still: its handles are on them)
-        if x.hypot(y) < 1e-3 {
-            (x, y) = (self.curve.p3.0 - self.curve.p0.0, self.curve.p3.1 - self.curve.p0.1);
-        }
+        let k = self.lens.partition_point(|l| *l < d).clamp(1, self.lens.len() - 1);
+        let step = (self.lens[k] - self.lens[k - 1]).max(1e-6);
+        let b = &self.pieces[(k - 1) / self.steps];
+        let t = (((k - 1) % self.steps) as f32 + ((d - self.lens[k - 1]) / step).clamp(0.0, 1.0)) / self.steps as f32;
+        let (x, y) = b.slope(t);
         let l = x.hypot(y).max(1e-6);
-        (self.curve.at(t), (x / l, y / l))
+        (b.at(t), (x / l, y / l))
     }
 }
 
-fn seg_distance(p: P, a: P, b: P) -> f32 {
+pub fn apart(a: P, b: P) -> f32 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+/// the point of the straight piece from `a` to `b` nearest to `p`
+fn seg_nearest(p: P, a: P, b: P) -> P {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let len2 = dx * dx + dy * dy;
     let t = if len2 == 0.0 { 0.0 } else { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0) };
-    let (x, y) = (a.0 + dx * t - p.0, a.1 + dy * t - p.1);
-    (x * x + y * y).sqrt()
+    (a.0 + dx * t, a.1 + dy * t)
 }
 
 #[cfg(test)]
@@ -246,25 +460,110 @@ mod tests {
         assert_eq!(b.p1.1, 0.0);
         assert_eq!(b.p2.1, 100.0);
         assert!(b.p1.0 > 0.0 && b.p2.0 < 300.0);
-        assert!(b.distance(b.at(0.37)) < 0.5);
-        assert!(b.distance((150.0, -80.0)) > 40.0);
+        let r = bent(Shape::Curve, (0.0, 0.0), &[], (300.0, 100.0));
+        assert_eq!(r.pieces(), [b]);
+        assert!(r.nearest(b.at(0.37)).1 < 0.5);
+        assert!(r.nearest((150.0, -80.0)).1 > 40.0);
         // very short: straight
         let s = Bezier::link((0.0, 0.0), (5.0, 5.0), 1.0);
         assert_eq!((s.p1, s.p2), (s.p0, s.p3));
     }
 
+    fn bent(shape: Shape, a: P, points: &[P], b: P) -> Route {
+        Route::link(shape, a, points, b, 1.0, 0.0)
+    }
+
+    /// the way through the pieces of a link at right angles: "h" / "v" for each straight one
+    fn turns(r: &Route) -> String {
+        let lines = r.pieces().iter().filter(|b| b.is_line());
+        lines
+            .map(|b| match ((b.p3.0 - b.p0.0).abs() < 0.01, (b.p3.1 - b.p0.1).abs() < 0.01) {
+                (true, false) => 'v',
+                (false, true) => 'h',
+                _ => '?',
+            })
+            .collect()
+    }
+
     #[test]
-    fn a_track_goes_along_the_curve_by_length() {
-        let t = Bezier::link((0.0, 0.0), (200.0, 0.0), 1.0).track();
+    fn right_angles_turn_halfway_or_at_the_points() {
+        let (a, b) = ((0.0, 0.0), (400.0, 200.0));
+        let r = bent(Shape::Square, a, &[], b);
+        assert_eq!(turns(&r), "hvh");
+        assert!(r.nearest((200.0, 100.0)).1 < 0.01, "in the middle");
+        // (several from one block's outputs turn beside each other, not on one line)
+        assert!(Route::link(Shape::Square, a, &[], b, 1.0, 12.0).nearest((212.0, 100.0)).1 < 0.01);
+        // the picture: over to the point, down to the next, on to the input
+        let r = bent(Shape::Square, a, &[(100.0, 0.0), (100.0, 200.0)], b);
+        assert_eq!(turns(&r), "hvh");
+        assert_eq!([(50.0, 0.0), (100.0, 90.0), (300.0, 200.0)].map(|p| r.nearest(p).2), [0, 1, 2]);
+        // a point anywhere: the line goes through or turns there
+        for p in [(100.0, 80.0), (-60.0, 80.0), (390.0, -50.0), (500.0, 100.0), (10.0, 0.0), (60.0, 200.3)] {
+            for q in [None, Some((250.0, 120.0)), Some((-90.0, 300.0)), Some((p.0, 170.0))] {
+                let points: Vec<P> = [p].into_iter().chain(q).collect();
+                let r = bent(Shape::Square, a, &points, b);
+                assert!(!turns(&r).contains('?'), "{points:?}: {}", turns(&r));
+                // (a rounded corner is that near its corner)
+                assert!(points.iter().all(|p| r.nearest(*p).1 < 3.0), "{points:?}");
+                let (first, last) = (r.pieces()[0], r.pieces()[r.pieces().len() - 1]);
+                assert!(first.slope(0.0).0 > 0.0 && last.slope(1.0).0 > 0.0, "{points:?}");
+            }
+        }
+        // the last point past the input's height, or past the input: round, not back over itself
+        assert_eq!(turns(&bent(Shape::Square, a, &[(100.0, 300.0)], b)), "hvhvh");
+        assert_eq!(turns(&bent(Shape::Square, a, &[(500.0, 0.0)], b)), "hvhvh");
+        // back to the left without points
+        assert_eq!(turns(&bent(Shape::Square, b, &[], a)), "hvhvh");
+        assert_eq!(turns(&bent(Shape::Square, a, &[], (400.0, 0.0))), "h");
+    }
+
+    #[test]
+    fn lines_with_points_go_through_them_without_a_kink() {
+        let (a, b, points) = ((0.0, 0.0), (500.0, 100.0), [(120.0, 200.0), (300.0, -80.0)]);
+        for shape in Shape::ALL {
+            let r = bent(shape, a, &points, b);
+            assert_eq!((r.pieces()[0].p0, r.pieces()[r.pieces().len() - 1].p3), (a, b));
+            assert!(points.iter().all(|p| r.nearest(*p).1 < 4.0), "{shape:?}");
+            let line: Vec<Cubic> =
+                r.pieces().iter().map(|b| if b.is_line() { thirds(b) } else { Cubic(b.p1, b.p2, b.p3) }).collect();
+            let (turn, bend) = crate::curve::tests::jumps(a, &line, false);
+            assert!(turn < 1e-2 && bend < 1e-3, "{shape:?}: {turn} {bend}");
+            // the same line at another scale
+            let big = Route::link(shape, a, &points.map(|p| (p.0 * 2.0, p.1 * 2.0)), (1000.0, 200.0), 2.0, 0.0);
+            assert!((big.track().len() - 2.0 * r.track().len()).abs() < 0.5, "{shape:?}");
+        }
+        // straight without points: nothing but the line; points on one spot and none left over are no trouble
+        assert_eq!(bent(Shape::Straight, a, &[], b).pieces(), [Bezier::line(a, b)]);
+        assert_eq!(bent(Shape::Straight, a, &[a, b, b], b).pieces(), [Bezier::line(a, b)]);
+        assert_eq!(bent(Shape::Straight, a, &[], a).track().len(), 0.0);
+    }
+
+    /// a straight piece with its handles at its thirds
+    fn thirds(b: &Bezier) -> Cubic {
+        let at = |t| b.at(t);
+        Cubic(at(1.0 / 3.0), at(2.0 / 3.0), b.p3)
+    }
+
+    #[test]
+    fn a_track_goes_along_the_line_by_length() {
+        // round two corners, each a little shorter than its two sides
+        let r = bent(Shape::Square, (0.0, 0.0), &[], (200.0, 200.0));
+        let t = r.track();
+        assert!(t.len() < 400.0 && t.len() > 380.0);
+        assert!(close(t.at(40.0).0, (40.0, 0.0)) && close(t.at(40.0).1, (1.0, 0.0)));
+        assert!(close(t.at(t.len() / 2.0).1, (0.0, 1.0)) && close(t.at(t.len()).0, (200.0, 200.0)));
+
+        let link = |b| bent(Shape::Curve, (0.0, 0.0), &[], b);
+        let t = link((200.0, 0.0)).track();
         assert!((t.len() - 200.0).abs() < 1e-2);
         for d in [0.0, 50.0, 100.0, 200.0] {
             let (p, dir) = t.at(d);
             assert!((p.0 - d).abs() < 0.2 && close(dir, (1.0, 0.0)), "{d}: {p:?} {dir:?}");
         }
         // a bent one: level at its ends, down in between; a short one: straight
-        let t = Bezier::link((0.0, 0.0), (300.0, 300.0), 1.0).track();
+        let t = link((300.0, 300.0)).track();
         assert!(t.at(0.0).1.1 < 0.01 && t.at(t.len()).1.1 < 0.01 && t.at(t.len() / 2.0).1.1 > 0.7);
-        assert!(close(Bezier::link((0.0, 0.0), (0.0, 10.0), 1.0).track().at(0.0).1, (0.0, 1.0)));
+        assert!(close(link((0.0, 10.0)).track().at(0.0).1, (0.0, 1.0)));
     }
 
     #[test]

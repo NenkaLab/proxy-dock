@@ -67,6 +67,8 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 - Click an input pin to pick up its line. **Grab a line itself and drag** to move only that line to another pin. A pin may hold several lines.
 - The end nearer to where you grabbed moves, so grabbing close to the output end lets you move it to another output.
 - Drop it on an empty spot to cut the line. A plain click selects it.
+- **Double-click a line** to add a bend point, and drag the point to lead the line around blocks. It snaps level with the point or pin next to it (hold **Alt** to place it freely). Select a point and press **Delete** to remove it; the line stays connected.
+- Right-click an empty spot → **Line shape** draws the lines as curves, at right angles or straight. A line's own right-click menu gives just that line another shape.
 - Lines get thicker with the traffic per second and dots flow along lines that carry traffic. A line to Block shows a pulse for each blocked connection.
 - Right-click a connection line in the log → **Show its way on the canvas** to highlight the path that connection took.
 

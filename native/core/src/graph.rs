@@ -880,6 +880,13 @@ pub fn validate(raw: &Value) -> Obj {
         }
     }
     clean_relay_ui(&mut g);
+    // how links are drawn (Rust app only): the board's shape, and links' own with the points they bend at
+    for k in ["line_shape", "lines"] {
+        if let Some(v) = r.get(k) {
+            g.insert(k.into(), v.clone());
+        }
+    }
+    crate::lines::clean(&mut g);
     // canvas notes (Rust app only): [{id, x, y, text}]
     if let Some(notes) = r.get("notes").and_then(Value::as_array) {
         let kept: Vec<Value> = notes.iter().filter_map(clean_note).collect();

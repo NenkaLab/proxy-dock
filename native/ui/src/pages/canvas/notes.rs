@@ -18,7 +18,7 @@ use serde_json::json;
 use super::{CanvasPage, FAR, groups, map_color};
 use crate::{
     canvas::{
-        board::{Node, Side},
+        board::Node,
         geom::{P, Rect},
         notes::{self, MAP_H, MAP_W, Map, NOTE_H, NOTE_W, Note},
         stack::Layer,
@@ -326,13 +326,17 @@ impl CanvasPage {
             Some((m.to_map(&self.board.group_rect(g)?), fill, outline))
         });
         let groups: Vec<(Rect, Hsla, Hsla)> = groups.collect();
-        let pin = |side: Side, (id, lane): (u32, usize)| {
-            let p = self.board.node(id)?.pin(side, lane);
+        let spot = |p: P| {
             let r = m.to_map(&Rect::new(p.0, p.1, 0.0, 0.0));
-            Some((r.x, r.y))
+            (r.x, r.y)
         };
-        let links = self.board.links.iter().filter_map(|l| Some((pin(Side::Out, l.from)?, pin(Side::In, l.to)?)));
-        let links: Vec<(P, P)> = links.collect();
+        // (from corner to corner: this small a curve is not seen)
+        let links = self.board.links.iter().filter_map(|l| self.board.line(l));
+        let links = links.map(|r| {
+            let ends = r.pieces().iter().map(|b| spot(b.p3));
+            [spot(r.pieces()[0].p0)].into_iter().chain(ends).collect()
+        });
+        let links: Vec<Vec<P>> = links.collect();
         let seen = |n: &Node| self.seen(n.id);
         let blocks = self.board.nodes.iter().map(|n| (m.to_map(&n.rect()), map_color(n, c, tints).opacity(seen(n))));
         let blocks: Vec<(Rect, Hsla)> = blocks.collect();
@@ -379,9 +383,9 @@ impl CanvasPage {
                             }
                             // (all in one path)
                             let mut wires = PathBuilder::stroke(px(1.));
-                            for (a, e) in &links {
-                                wires.move_to(o + point(px(a.0), px(a.1)));
-                                wires.line_to(o + point(px(e.0), px(e.1)));
+                            for line in &links {
+                                wires.move_to(o + point(px(line[0].0), px(line[0].1)));
+                                line[1..].iter().for_each(|p| wires.line_to(o + point(px(p.0), px(p.1))));
                             }
                             if let Some(p) = (!links.is_empty()).then(|| wires.build().ok()).flatten() {
                                 window.paint_path(p, link_c.opacity(0.6));

@@ -17,9 +17,10 @@ use gpui::{
 use super::{CanvasPage, FAR, GRID, block_colors, groups, status_color, tone_color};
 use crate::{
     canvas::{
+        bends,
         board::{self, Gesture, Hit, Node, Side, Status},
         flow,
-        geom::{Bezier, P, Rect},
+        geom::{P, Rect, Route},
         stack::{Layer, loose_above},
     },
     curve::Cubic,
@@ -38,8 +39,8 @@ const CORNER: f32 = 12.0;
 
 /// a fin's outline in canvas pixels: its first point and the curves from it
 type Fin = (P, Vec<Cubic>);
-/// (curve in canvas pixels, colour, width, dashed: several colours meet)
-type Line = (Bezier, Hsla, f32, bool);
+/// (line in canvas pixels, colour, width, dashed: several colours meet)
+type Line = (Route, Hsla, f32, bool);
 
 /// What the paint step draws.
 pub(super) struct Scene {
@@ -61,6 +62,18 @@ struct Lines {
     dots: Vec<(usize, P)>,
     dot_r: f32,
     dot_color: Hsla,
+    /// the points the links bend at, each on its link's line
+    bends: Vec<Bend>,
+}
+
+/// A point a link bends at: a little box with a dot of the link's colour in it.
+struct Bend {
+    line: usize,
+    rect: Rect,
+    fill: Hsla,
+    outline: Hsla,
+    width: f32,
+    dot: Hsla,
 }
 
 /// One level of the stack, under its blocks' elements.
@@ -101,7 +114,7 @@ struct Panel {
 
 /// Over the blocks: the link being drawn (whether it would land) and the selection box.
 pub(super) struct Top {
-    wire: Option<(Bezier, bool)>,
+    wire: Option<(Route, bool)>,
     selection: Option<Rect>,
     color: Hsla,
 }
@@ -134,14 +147,22 @@ fn quad(at: Bounds<Pixels>, corner: f32, fill: Hsla, width: f32, outline: Hsla, 
     window.paint_quad(gpui::quad(at, px(corner), fill, px(width), outline, BorderStyle::default()));
 }
 
-fn stroke(b: &Bounds<Pixels>, bz: &Bezier, width: f32, dash: bool, color: Hsla, window: &mut Window) {
+fn stroke(b: &Bounds<Pixels>, line: &Route, width: f32, dash: bool, color: Hsla, window: &mut Window) {
     let at = |p: P| point(b.origin.x + px(p.0), b.origin.y + px(p.1));
     let mut p = PathBuilder::stroke(px(width));
     if dash {
         p = p.dash_array(&[px(6.), px(5.)]);
     }
-    p.move_to(at(bz.p0));
-    p.cubic_bezier_to(at(bz.p3), at(bz.p1), at(bz.p2));
+    for (i, bz) in line.pieces().iter().enumerate() {
+        if i == 0 {
+            p.move_to(at(bz.p0));
+        }
+        if bz.is_line() {
+            p.line_to(at(bz.p3));
+        } else {
+            p.cubic_bezier_to(at(bz.p3), at(bz.p1), at(bz.p2));
+        }
+    }
     if let Ok(path) = p.build() {
         window.paint_path(path, color);
     }
@@ -158,7 +179,7 @@ impl Lines {
         let at = |p: P| point(b.origin.x + px(p.0), b.origin.y + px(p.1));
         let wanted = |i: usize| only.is_none_or(|o| o.contains(&i));
         let mut fins = self.fins.iter().peekable();
-        for (i, (bz, color, width, dash)) in self.links.iter().enumerate() {
+        for (i, (line, color, width, dash)) in self.links.iter().enumerate() {
             while let Some((_, group, color)) = fins.next_if(|f| f.0 == i) {
                 if !wanted(i) {
                     continue;
@@ -176,8 +197,14 @@ impl Lines {
                 }
             }
             if wanted(i) {
-                stroke(b, bz, *width, *dash, *color, window);
+                stroke(b, line, *width, *dash, *color, window);
             }
+        }
+        for p in self.bends.iter().filter(|p| wanted(p.line)) {
+            let (r, d) = (&p.rect, p.rect.w * 0.45);
+            quad(within(b, r), r.w * 0.3, p.fill, p.width, p.outline, window);
+            let dot = Rect::new(r.x + (r.w - d) / 2.0, r.y + (r.h - d) / 2.0, d, d);
+            quad(within(b, &dot), d / 2.0, p.dot, 0.0, gpui::transparent_black(), window);
         }
         let r = self.dot_r;
         for (_, d) in self.dots.iter().filter(|d| wanted(d.0)) {
@@ -217,11 +244,11 @@ impl Panel {
     /// What it covers, blurred.
     fn soft(&self, b: &Bounds<Pixels>, lines: &Lines, window: &mut Window) {
         for &i in &self.under {
-            let (bz, color, width, _) = &lines.links[i];
+            let (line, color, width, _) = &lines.links[i];
             // (one over another: fainter to the edge)
             for k in (1..=SOFT).rev() {
                 let more = self.blur * k as f32 / SOFT as f32;
-                stroke(b, bz, width + more, false, color.opacity(0.055), window);
+                stroke(b, line, width + more, false, color.opacity(0.055), window);
             }
         }
         for (r, corner, color) in &self.behind {
@@ -259,8 +286,8 @@ impl Level {
 
 impl Top {
     pub fn paint(&self, b: &Bounds<Pixels>, window: &mut Window) {
-        if let Some((bz, landed)) = &self.wire {
-            stroke(b, bz, 2.0, !landed, self.color, window);
+        if let Some((line, landed)) = &self.wire {
+            stroke(b, line, 2.0, !landed, self.color, window);
         }
         if let Some(r) = &self.selection {
             quad(within(b, r), 4.0, self.color.opacity(0.08), 1.0, self.color, window);
@@ -343,14 +370,17 @@ impl CanvasPage {
         let mut shown = Vec::new();
         let mut fins = Vec::new();
         let mut dots = Vec::new();
+        let mut boxes = Vec::new();
+        let bend = self.board.bend();
         for l in &self.board.links {
-            let (Some(a), Some(b)) = (self.board.node(l.from.0), self.board.node(l.to.0)) else { continue };
-            let bz = Bezier::link(v.to_screen(a.pin(Side::Out, l.from.1)), v.to_screen(b.pin(Side::In, l.to.1)), z);
-            if !bz.bounds().inflate(8.0).intersects(&screen) {
+            let Some(line) = self.board.route(l, &v) else { continue };
+            if !line.bounds().inflate(8.0).intersects(&screen) {
                 continue;
             }
-            let selected = self.board.selected_links.contains(&l.id);
-            let hovered = self.hover == Hit::Link(l.id);
+            // (a point of it selected: that is what the keys act on)
+            let on_bend = bend.filter(|b| b.0 == l.id).map(|b| b.1);
+            let selected = self.board.selected_links.contains(&l.id) && on_bend.is_none();
+            let hovered = self.hover == Hit::Link(l.id) || on_bend.is_some();
             let own = l.color.and_then(|k| tints.get(&k)).map_or(c.outline, |t| t.accent);
             let (color, width) = if selected {
                 (c.primary, (3.0 * z).max(2.0))
@@ -371,7 +401,7 @@ impl CanvasPage {
             let flow = self.flow.get(l.id).filter(|_| traffic);
             let width = flow.map_or(width, |f| width.max(f.width * z));
             if let Some(f) = flow {
-                let track = bz.track();
+                let track = line.track();
                 let total = track.len() / z;
                 lens.insert(l.id, total);
                 // coming down in a stronger shade: told apart by the side and by the colour
@@ -391,7 +421,21 @@ impl CanvasPage {
                 let on = f.pulses.iter().filter(|d| (0.0..total).contains(*d));
                 dots.extend(on.map(|d| (links.len(), track.at(d * z).0)));
             }
-            links.push((bz, color, width, l.mixed));
+            for (i, p) in l.points.iter().enumerate().filter(|_| z >= bends::SEEN) {
+                let ((x, y), d) = (v.to_screen(*p), bends::BOX * z);
+                let picked = on_bend == Some(i) || selected;
+                let lit = picked || self.hover == Hit::Bend { link: l.id, point: i };
+                let outline = if picked { c.primary } else { c.on_surface_variant };
+                boxes.push(Bend {
+                    line: links.len(),
+                    rect: Rect::new(x - d / 2.0, y - d / 2.0, d, d),
+                    fill: c.surface_container_highest.opacity(color.a),
+                    outline: if lit { outline } else { color },
+                    width: if lit { 2.0 } else { 1.0 },
+                    dot: if picked { c.primary } else { color },
+                });
+            }
+            links.push((line, color, width, l.mixed));
             shown.push(l.id);
         }
         self.flow.arrived(|id| lens.get(&id).copied());
@@ -403,7 +447,7 @@ impl CanvasPage {
                     Some(q) => (q, p),
                     None => (a, b),
                 };
-                (Bezier::link(v.to_screen(a), v.to_screen(b), z), over.is_some())
+                (Route::link(self.board.drawn_shape(), v.to_screen(a), &[], v.to_screen(b), z, 0.0), over.is_some())
             }),
             _ => None,
         };
@@ -412,7 +456,14 @@ impl CanvasPage {
         Scene {
             grid,
             grid_color: c.outline_variant,
-            lines: Rc::new(Lines { links, fins, dots, dot_r: (4.0 * z).max(1.5), dot_color: c.on_surface }),
+            lines: Rc::new(Lines {
+                links,
+                fins,
+                dots,
+                dot_r: (4.0 * z).max(1.5),
+                dot_color: c.on_surface,
+                bends: boxes,
+            }),
             levels,
             flowing: flowing || lighting,
             top: Top { wire, selection: self.board.selection_box().map(|r| v.rect_to_screen(&r)), color: c.primary },
