@@ -264,7 +264,10 @@ impl Render for PickerDialog {
         };
         let chosen_scroll = crate::ui::focus::scroll("pick-chosen", window, cx);
         let bar = |id: &'static str, scroll: &gpui::ScrollHandle| {
-            crate::ui::scrollbar::over(id, scroll).behind(c.surface_container).rounded(shape::LARGE)
+            crate::ui::scrollbar::over(id, scroll)
+                .behind(c.surface_container)
+                .rounded(shape::LARGE)
+                .cut(c.surface_container_high)
         };
         // (files dropped anywhere on it are added; over the rule's list it lights up to say so)
         let mut top = list("pick-chosen", 200.)

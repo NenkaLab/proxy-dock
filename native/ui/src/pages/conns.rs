@@ -150,8 +150,8 @@ impl ConnsPage {
                     this.ask();
                 }
             }))
-            .child(div().size_full().rounded(shape::LARGE).overflow_hidden().child(rows))
-            .child(scrollbar::over("conn-list", &base))
+            .child(rows)
+            .child(scrollbar::over("conn-list", &base).rounded(shape::LARGE).cut(c.surface))
             .when(!empty.is_empty(), |d| {
                 d.child(
                     div()

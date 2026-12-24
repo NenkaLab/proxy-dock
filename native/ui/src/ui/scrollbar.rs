@@ -4,11 +4,13 @@
 //! finds its place from the handle. The bar is a thin line until the pointer comes to it; then it widens and can be
 //! dragged, and a press beside its thumb goes there. The wheel goes on to what is under it. At an edge the content
 //! goes on past, it fades into the colour `behind` it. `.sideways()` is the same for what scrolls to the side.
+//! `.rounded(r).cut(color)` also cuts what scrolls to round corners, which GPUI does not (it clips to rectangles).
 
 use gpui::{
-    App, Bounds, DispatchPhase, Hitbox, HitboxBehavior, Hsla, IntoElement, ListState, MouseButton, MouseDownEvent,
-    MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, RenderOnce, ScrollHandle, SharedString, Styled, Window,
-    canvas, fill, linear_color_stop, linear_gradient, point, px, size,
+    App, BorderStyle, Bounds, ContentMask, DispatchPhase, Hitbox, HitboxBehavior, Hsla, IntoElement, ListState,
+    MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, RenderOnce,
+    ScrollHandle, SharedString, Styled, Window, canvas, fill, linear_color_stop, linear_gradient, point, px, quad,
+    size,
 };
 
 use super::motion;
@@ -38,6 +40,12 @@ pub fn thumb(track: f32, view: f32, hidden: f32, at: f32) -> Option<(f32, f32)> 
 /// How far to scroll for the thumb, `len` long, to start at `start`.
 fn scrolled(track: f32, hidden: f32, start: f32, len: f32) -> f32 {
     hidden * (start / (track - len).max(1.0)).clamp(0.0, 1.0)
+}
+
+/// What of `b` is outside its round corners, once painted within `b` only: a frame around it whose inner edge is
+/// the rounded one.
+fn outside_corners(b: Bounds<Pixels>, radius: Pixels, color: Hsla) -> PaintQuad {
+    quad(b.dilate(radius), radius * 2., gpui::transparent_black(), radius, color, BorderStyle::Solid)
 }
 
 /// What scrolls: an element with a handle (`uniform_list`: its base handle), or a `list`.
@@ -107,13 +115,16 @@ pub struct Over {
     what: Scrolls,
     behind: Option<Hsla>,
     radius: Pixels,
+    cut: Option<Hsla>,
+    inset: Pixels,
     bar: bool,
     sideways: bool,
 }
 
 /// The scrollbar and the edge protection of `what`, on the window's own surface unless `behind` says otherwise.
 pub fn over(id: impl Into<SharedString>, what: impl Into<Scrolls>) -> Over {
-    Over { id: id.into(), what: what.into(), behind: None, radius: px(0.), bar: true, sideways: false }
+    let (behind, radius, cut, inset) = (None, px(0.), None, px(0.));
+    Over { id: id.into(), what: what.into(), behind, radius, cut, inset, bar: true, sideways: false }
 }
 
 impl Over {
@@ -140,6 +151,18 @@ impl Over {
         self.radius = radius.into();
         self
     }
+
+    /// Cuts what scrolls to its round corners, by painting `color` (what is around it) over what is outside them.
+    pub fn cut(mut self, color: Hsla) -> Self {
+        self.cut = Some(color);
+        self
+    }
+
+    /// What scrolls keeps this far from its sides (the bar does not): its corners and edges are there.
+    pub fn inset(mut self, sides: impl Into<Pixels>) -> Self {
+        self.inset = sides.into();
+        self
+    }
 }
 
 impl RenderOnce for Over {
@@ -152,6 +175,7 @@ impl RenderOnce for Over {
         let color = if used { c.on_surface_variant } else { c.outline };
         let color = motion::color(&format!("{}-bar", self.id), color, window, cx);
         let (radius, what, bar, sideways) = (self.radius, self.what, self.bar, self.sideways);
+        let (cut, sides) = (self.cut, self.inset);
         // the bar keeps off the corners
         let inset = f32::from(radius).max(GAP);
         let laid = what.clone();
@@ -177,6 +201,14 @@ impl RenderOnce for Over {
                 let (b, track, hidden, thumb) = place(&what);
                 let Some((start, len)) = thumb else { return };
                 let (_, at) = what.place(sideways);
+                // (where the content is: the bar's own place is `outer`)
+                let outer = b;
+                let mut b = b;
+                if sideways {
+                    b = Bounds::new(point(b.left(), b.top() + sides), size(b.size.width, b.size.height - sides * 2.));
+                } else {
+                    b = Bounds::new(point(b.left() + sides, b.top()), size(b.size.width - sides * 2., b.size.height));
+                }
                 // the edges: more of the colour the further there is to go
                 let fade = FADE.min(f32::from(if sideways { b.size.width } else { b.size.height }) / 4.);
                 let edges = if sideways {
@@ -204,9 +236,17 @@ impl RenderOnce for Over {
                         270 => [&mut corners.top_right, &mut corners.bottom_right],
                         _ => [&mut corners.top_left, &mut corners.top_right],
                     };
-                    (*one, *other) = (radius, radius);
+                    // (what is cut round afterwards is not rounded twice: the content would show along the curve)
+                    let round = if cut.is_some() { px(0.) } else { radius };
+                    (*one, *other) = (round, round);
                     window.paint_quad(fill(Bounds::new(from, part_size), paint).corner_radii(corners));
                 }
+                if let Some(color) = cut {
+                    window.with_content_mask(Some(ContentMask { bounds: b }), |window| {
+                        window.paint_quad(outside_corners(b, radius, color));
+                    });
+                }
+                let b = outer;
                 let Some(hitbox) = hitbox else { return };
                 let thumb = if sideways {
                     let at = point(b.left() + px(inset + start), b.bottom() - px(GAP) - wide);

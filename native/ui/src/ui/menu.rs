@@ -68,6 +68,8 @@ const ROW_END_CORNER: Pixels = shape::MEDIUM;
 const MIN_W: f32 = 112.0;
 /// a longer label is cut (unless the menu is asked to be wider, as a drop-down is by its field)
 const MAX_W: f32 = 280.0;
+/// above and below what scrolls in a menu: its square clip stays within the menu's own round corners
+const SCROLL_PAD: f32 = 6.0;
 /// kept free above and below a menu as tall as the window
 const MARGIN: f32 = 8.0;
 /// how long the pointer may rest on a row on its way to the submenu
@@ -684,7 +686,7 @@ fn ends(entries: &[MenuEntry], i: usize) -> (bool, bool) {
 
 /// A menu (or submenu) of `rows`, one per entry and each a child of the scroll (so any can be scrolled to). The
 /// groups are painted by their rows; with one group (or when it scrolls) the surface is the menu's own, so its
-/// corners stay while the rows scroll.
+/// corners stay while the rows scroll (in a box of its own within it, cut round by `scroll_over`).
 fn surface(
     id: &'static str,
     entries: &[MenuEntry],
@@ -698,7 +700,8 @@ fn surface(
     let c = Theme::colors(cx);
     let seps: Vec<bool> = entries.iter().map(|e| matches!(e, MenuEntry::Separator)).collect();
     // (a drop-down, or one that scrolls, is a single surface with lines between its groups)
-    let split = may_split && groups(&seps).len() > 1 && full_height(entries, tall(ROW, cx), tall(CAPTION, cx)) <= max_h;
+    let scrolls = full_height(entries, tall(ROW, cx), tall(CAPTION, cx)) > max_h;
+    let split = may_split && groups(&seps).len() > 1 && !scrolls;
     let n = rows.len();
     let cells = rows.into_iter().enumerate().map(|(i, row)| {
         if seps[i] {
@@ -729,13 +732,27 @@ fn surface(
         .min_w(min_w)
         .max_w(min_w.max(tall(MAX_W, cx)))
         .max_h(max_h)
-        .overflow_y_scroll()
-        .track_scroll(scroll)
+        .when(scrolls, |d| d.py(px(SCROLL_PAD)))
         .rounded(outer)
         .when(!split, |d| d.bg(c.surface_container_low))
         .shadow(elevation(c, 2))
         .occlude()
-        .children(cells.collect::<Vec<_>>())
+        .child(
+            div()
+                .id(SharedString::from(format!("{id}-rows")))
+                .flex()
+                .flex_col()
+                .min_h_0()
+                .overflow_y_scroll()
+                .track_scroll(scroll)
+                .children(cells.collect::<Vec<_>>()),
+        )
+}
+
+/// The scrollbar of a menu that scrolls; its rows fade at its edges and are cut to corners that follow the menu's.
+fn scroll_over(id: &'static str, scroll: &gpui::ScrollHandle, c: &crate::theme::ColorRoles) -> scrollbar::Over {
+    let on = c.surface_container_low;
+    scrollbar::over(id, scroll).behind(on).inset(px(PAD)).rounded(CORNER - px(PAD)).cut(on)
 }
 
 impl Render for ContextMenu {
@@ -755,7 +772,7 @@ impl Render for ContextMenu {
             // (measured around the scroll, not in it)
             let sub = div()
                 .child(sub)
-                .child(scrollbar::over("submenu", &self.sub_scroll).behind(c.surface_container_low).rounded(CORNER))
+                .child(scroll_over("submenu", &self.sub_scroll, &c))
                 .child(canvas(move |b, _, _| sb.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full());
             let key = SharedString::from(format!("submenu-{}-{}", cx.entity_id(), self.sub.unwrap_or(0)));
             deferred(
@@ -781,9 +798,7 @@ impl Render for ContextMenu {
                 }
                 t.dismiss(cx);
             }));
-        let menu = div()
-            .child(menu)
-            .child(scrollbar::over("menu", &self.scroll).behind(c.surface_container_low).rounded(CORNER));
+        let menu = div().child(menu).child(scroll_over("menu", &self.scroll, &c));
         // (the submenu beside the unfold, not in it: the unfold's clip would hide it)
         div()
             // (the keys here, over both: the focus is in one or the other)
@@ -959,6 +974,28 @@ mod tests {
             use gpui::{ParentElement, Styled};
             gpui::div().size_full().flex().justify_end().child(self.0.clone())
         }
+    }
+
+    /// GPUI clips to rectangles: what scrolls in a menu may not reach past the menu's round corners.
+    #[gpui::test]
+    fn rows_that_scroll_stay_within_the_round_corners(cx: &mut gpui::TestAppContext) {
+        use super::{CORNER, ContextMenu, PAD, Theme, bind_keys};
+        cx.update(|cx| {
+            cx.set_global(Theme::build(Default::default(), gpui::WindowAppearance::Dark));
+            cx.set_reduce_motion(true);
+            bind_keys(cx);
+        });
+        let (menu, cx) = cx.add_window_view(|window, cx| {
+            let items = (0..20).map(|_| MenuEntry::item("x", |_, _| {}).checked(true)).collect();
+            ContextMenu::new(items, window, cx).max_height(px(300.))
+        });
+        cx.run_until_parked();
+        let (rows, hidden) = menu.read_with(cx, |m, _| (m.scroll.bounds(), m.scroll.max_offset().y));
+        // (the menu is 300 high, and its rows' box in the middle of it)
+        let above = (px(300.) - rows.size.height) / 2.;
+        assert!(hidden > px(0.) && above > px(0.));
+        let (x, y) = (f32::from(CORNER) - PAD, f32::from(CORNER - above));
+        assert!(x.hypot(y) <= f32::from(CORNER), "{above} above the rows");
     }
 
     #[gpui::test]
