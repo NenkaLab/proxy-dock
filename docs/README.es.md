@@ -68,8 +68,8 @@ Descárgala de [Releases](https://github.com/NenkaLab/proxy-dock/releases):
 - **Linux** (x64): el `.AppImage` se ejecuta tal cual (antes `chmod +x`); el `.tar.gz` es la misma aplicación como carpeta.
 
 Los ajustes se guardan en `%APPDATA%\ProxyDock` (Windows), `~/Library/Application Support/ProxyDock` (macOS) o
-`~/.config/ProxyDock` (Linux); la versión 3 sigue usando los ajustes de la 2.x. La página **Cómo usar** de la aplicación
-explica el resto. ProxyDock 3 es una reescritura en Rust; la 2.x (la aplicación Python) está en la rama [`old`](https://github.com/NenkaLab/proxy-dock/tree/old).
+`~/.config/ProxyDock` (Linux); la versión 4 sigue usando los ajustes de la 2.x y la 3.x. La página **Cómo usar** de la aplicación
+explica el resto. ProxyDock está escrito en Rust desde la versión 3; la 2.x (la aplicación Python) está en la rama [`old`](https://github.com/NenkaLab/proxy-dock/tree/old).
 
 ## Compilar
 

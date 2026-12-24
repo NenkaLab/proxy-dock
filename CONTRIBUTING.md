@@ -15,7 +15,7 @@ not tried yet (macOS, Linux), a translation, the docs. By taking part you agree 
 
 ## Getting set up
 
-ProxyDock 3 is written in Rust (`native/`); the window (`native/ui`) uses [GPUI](https://github.com/zed-industries/gpui). You need Rust (rustup
+ProxyDock is written in Rust (`native/`); the window (`native/ui`) uses [GPUI](https://github.com/zed-industries/gpui). You need Rust (rustup
 installs the version in `native/rust-toolchain.toml` on the first build) and Python 3 (for the engine download
 script only).
 

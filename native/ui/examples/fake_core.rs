@@ -1222,6 +1222,11 @@ fn serve_window(
         "switch_on": true, "rules": [{"id": "w1", "match": {}, "target": "tokyo"}], "default": "direct",
         "pos": [380, -300]}),
     );
+    // (--readme: the board of the README's pictures, in English, with every card running)
+    let readme = std::env::args().any(|a| a == "--readme");
+    if readme {
+        raw = serde_json::from_str(include_str!("readme-graph.json")).unwrap();
+    }
     // (--grouped: a group with ports, lying over blocks that are not in it)
     if std::env::args().any(|a| a == "--grouped") {
         let g = proxydock_core::graph::validate(&raw);
@@ -1238,7 +1243,8 @@ fn serve_window(
     let app_on = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let (mut undo, mut redo): (Vec<Graph>, Vec<Graph>) = (vec![], vec![]);
     let mut snippets: Vec<Value> = vec![];
-    let running = Arc::new(Mutex::new(vec!["mixed".to_string()]));
+    let on: &[&str] = if readme { &["browser", "apps", "Phone"] } else { &["mixed"] };
+    let running = Arc::new(Mutex::new(on.iter().map(|s| s.to_string()).collect::<Vec<_>>()));
     // the open editor's block: (its id, its kind, the block as opened, the draft)
     // the profiles, by name, and the one the board is (--no-profile: none yet)
     let mut profiles: std::collections::BTreeMap<String, Graph> = Default::default();
@@ -1284,6 +1290,23 @@ fn serve_window(
             {"id": "bad", "name": "", "on": true, "when": {"all": true, "items": [{"if": "range", "cidr": "10.0"}]},
                 "then": [{"do": "switch", "name": "업무 시간", "on": true}], "otherwise": []}]),
     );
+    if readme {
+        // (the pictures show the font of an English Windows)
+        settings["values"]["ui_font"] = json!("Segoe UI");
+        fake_routines(
+            &mut settings,
+            json!([
+                {"id": "work", "name": "At the office", "on": true, "when": {"all": true, "items": [{"if": "wired"},
+                    {"if": "range", "cidr": "10.20.0.0/16"}, {"if": "days", "days": 31}]},
+                    "then": [{"do": "profile", "name": "Office"}, {"do": "notify", "text": "Office network"}],
+                    "otherwise": [{"do": "profile", "name": "Home"}]},
+                {"id": "night", "name": "Night", "on": true, "when": {"all": true, "items": [
+                    {"if": "time", "from": "22:00", "to": "06:00"}]},
+                    "then": [{"do": "card", "id": "Phone", "start": false}], "otherwise": []}]),
+        );
+        settings["routine_targets"]["cards"] = json!([{"id": "Phone", "name": "Phone"}]);
+        settings["routine_targets"]["switches"] = json!(["Kill switch"]);
+    }
     settings["hotkeys"] = json!({"app": "Ctrl+Alt+P", "switch": "", "group": "", "switches": ["업무 시간", "IF 2"],
         "groups": [], "switch_index": 0, "group_index": 0, "error": ""});
     let update_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));

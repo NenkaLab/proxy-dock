@@ -61,8 +61,8 @@
 - **Linux**(x64): `.AppImage`를 그대로 실행합니다(먼저 `chmod +x`). `.tar.gz`는 같은 앱을 폴더로 담은 것입니다.
 
 설정은 `%APPDATA%\ProxyDock`(Windows), `~/Library/Application Support/ProxyDock`(macOS),
-`~/.config/ProxyDock`(Linux)에 저장되며, 버전 3은 2.x의 설정을 그대로 읽어 씁니다. 나머지는 앱의 **사용법**
-페이지에 있습니다. ProxyDock 3은 Rust로 새로 만든 버전이며, 2.x(Python 앱)는 [`old`](https://github.com/NenkaLab/proxy-dock/tree/old) 브랜치에 있습니다.
+`~/.config/ProxyDock`(Linux)에 저장되며, 버전 4는 2.x와 3.x의 설정을 그대로 읽어 씁니다. 나머지는 앱의 **사용법**
+페이지에 있습니다. ProxyDock은 버전 3부터 Rust로 만들며, 2.x(Python 앱)는 [`old`](https://github.com/NenkaLab/proxy-dock/tree/old) 브랜치에 있습니다.
 
 ## 빌드
 

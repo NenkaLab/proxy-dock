@@ -1,6 +1,6 @@
 # ProxyDock 기능 정리
 
-ProxyDock 3(Rust + GPUI) 기준입니다. 프록시 엔진은 [sing-box](https://github.com/SagerNet/sing-box)이고, 외부에 연
+ProxyDock 4(Rust + GPUI) 기준입니다. 프록시 엔진은 [sing-box](https://github.com/SagerNet/sing-box)이고, 외부에 연
 Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리스에 들어 있습니다.
 
 이 문서는 세 부분과 부록으로 나뉩니다.

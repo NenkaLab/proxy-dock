@@ -2,7 +2,7 @@
 
 [← README](../README.md)
 
-ProxyDock 3 is written in Rust (`native/`): `proxydock.exe` is the tray and the proxy core, `proxydock-ui.exe` the
+ProxyDock is written in Rust (`native/`): `proxydock.exe` is the tray and the proxy core, `proxydock-ui.exe` the
 window (GPUI, `native/ui`, a workspace of its own). Windows is the tried system; Linux and macOS build (the tray uses the system's own menu there)
 but are not tried on real machines yet. The Python app it replaced (2.x) is on the
 [`old`](https://github.com/NenkaLab/proxy-dock/tree/old) branch.

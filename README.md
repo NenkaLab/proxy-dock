@@ -66,8 +66,8 @@ From [Releases](https://github.com/NenkaLab/proxy-dock/releases):
 - **Linux** (x64): the `.AppImage` runs as it is (`chmod +x` it first); the `.tar.gz` is the same app as a folder.
 
 Settings are saved in `%APPDATA%\ProxyDock` (Windows), `~/Library/Application Support/ProxyDock` (macOS) or
-`~/.config/ProxyDock` (Linux); version 3 reads and keeps the settings of 2.x. The **How to use** page in the app
-explains the rest. ProxyDock 3 is a rewrite in Rust; 2.x (the Python app) is on the [`old`](https://github.com/NenkaLab/proxy-dock/tree/old) branch.
+`~/.config/ProxyDock` (Linux); version 4 reads and keeps the settings of 2.x and 3.x. The **How to use** page in the app
+explains the rest. ProxyDock is written in Rust since version 3; 2.x (the Python app) is on the [`old`](https://github.com/NenkaLab/proxy-dock/tree/old) branch.
 
 ## Building
 

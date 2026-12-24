@@ -60,7 +60,7 @@
 - **Linux** (x64)：`.AppImage` 可直接运行 (先 `chmod +x`)；`.tar.gz` 是同一个应用的文件夹版本。
 
 设置保存在 `%APPDATA%\ProxyDock` (Windows)、`~/Library/Application Support/ProxyDock` (macOS) 或 `~/.config/ProxyDock`
-(Linux)，版本 3 直接读取 2.x 的设置。其余内容见应用内的**使用方法**页面。ProxyDock 3 是用 Rust 重写的版本，2.x
+(Linux)，版本 4 直接读取 2.x 和 3.x 的设置。其余内容见应用内的**使用方法**页面。ProxyDock 从版本 3 起用 Rust 编写，2.x
 (Python 版) 在 [`old`](https://github.com/NenkaLab/proxy-dock/tree/old) 分支。
 
 ## 构建

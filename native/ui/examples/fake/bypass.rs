@@ -27,7 +27,7 @@ fn healthy() -> Value {
 }
 
 fn vm(name: &str) -> Value {
-    json!({"name": name, "label": name, "adapter": "이더넷", "memory_mb": 200, "ip_mode": "dhcp", "address": "",
+    json!({"name": name, "label": name, "adapter": "Ethernet", "memory_mb": 200, "ip_mode": "dhcp", "address": "",
         "gateway": "", "dns": "", "ready": false, "enabled": true, "in_use": 0, "running": false,
         "auto_recover": true, "max_mbps": 0, "health": health("off", "Not running", "", "")})
 }
@@ -35,7 +35,10 @@ fn vm(name: &str) -> Value {
 /// (--no-hyperv: not available on this PC)
 pub fn new() -> Vms {
     let none = std::env::args().any(|a| a == "--no-hyperv");
-    let (mut a, mut b) = (vm("직결 1"), vm("Wi-Fi 회선"));
+    // (--readme: the English names of the README's pictures)
+    let readme = std::env::args().any(|a| a == "--readme");
+    let (one, two) = if readme { ("Line 1", "Wi-Fi line") } else { ("직결 1", "Wi-Fi 회선") };
+    let (mut a, mut b) = (vm(one), vm(two));
     for (k, v) in [("ready", json!(true)), ("running", json!(true)), ("health", healthy())] {
         a[k] = v.clone();
         b[k] = v;
@@ -48,7 +51,7 @@ pub fn new() -> Vms {
     b["health"] = health("bad", "Gateway does not answer", "", &format!("{} 192.168.0.52/24", tr("Address")));
     Arc::new(Mutex::new(json!({"available": !none,
         "reason": if none { "이 PC에서는 Hyper-V를 쓸 수 없습니다 (시험용 문구)" } else { "" },
-        "adapters": ["이더넷", "Wi-Fi"], "memories": [200, 256, 384, 512, 768, 1024, 2048],
+        "adapters": ["Ethernet", "Wi-Fi"], "memories": [200, 256, 384, 512, 768, 1024, 2048],
         "bandwidths": proxydock_core::bypass::BANDWIDTH_MBPS, "keep_running": false, "working": false,
         "progress": "", "items": if none { json!([]) } else { json!([a, b]) }})))
 }

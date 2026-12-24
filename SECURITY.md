@@ -2,13 +2,13 @@
 
 ## Supported versions
 
-Security fixes go into the latest 3.x release only. Please update to the newest version on
+Security fixes go into the latest 4.x release only. Please update to the newest version on
 [Releases](https://github.com/NenkaLab/proxy-dock/releases) before reporting.
 
 | Version | Supported |
 | --- | --- |
-| Latest 3.x | Yes |
-| Older 3.x | No: update to the latest |
+| Latest 4.x | Yes |
+| 3.x and older 4.x | No: update to the latest |
 | 2.x (the Python app, [`old`](https://github.com/NenkaLab/proxy-dock/tree/old) branch) | No |
 
 ## Reporting a vulnerability

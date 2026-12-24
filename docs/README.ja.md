@@ -62,8 +62,8 @@
 - **Linux** (x64): `.AppImage` をそのまま実行します (先に `chmod +x`)。`.tar.gz` は同じアプリをフォルダーにしたものです。
 
 設定は `%APPDATA%\ProxyDock` (Windows)、`~/Library/Application Support/ProxyDock` (macOS)、`~/.config/ProxyDock`
-(Linux) に保存されます。バージョン 3 は 2.x の設定をそのまま読み込みます。詳しくはアプリの**使い方**ページを見て
-ください。ProxyDock 3 は Rust で作り直した版で、2.x (Python 版) は [`old`](https://github.com/NenkaLab/proxy-dock/tree/old) ブランチにあります。
+(Linux) に保存されます。バージョン 4 は 2.x と 3.x の設定をそのまま読み込みます。詳しくはアプリの**使い方**ページを見て
+ください。ProxyDock はバージョン 3 から Rust で書かれています。2.x (Python 版) は [`old`](https://github.com/NenkaLab/proxy-dock/tree/old) ブランチにあります。
 
 ## ビルド
 
