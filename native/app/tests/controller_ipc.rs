@@ -1749,6 +1749,9 @@ fn subscription_for_other_devices() {
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
     let url = hello["settings"]["values"]["sub_serve_url"].as_str().unwrap().to_string();
     assert!(url.ends_with(&format!(":{port}/s3cret")), "{url}");
+    assert!(!std::fs::read_to_string(&path).unwrap().contains("s3cret"), "saved sealed");
+    let logs = hello["logs"].to_string();
+    assert!(logs.contains(&format!(":{port}/…")) && !logs.contains("s3cret"), "not in the log: {logs}");
     let get = |p: &str| {
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         write!(s, "GET {p} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
@@ -1759,6 +1762,23 @@ fn subscription_for_other_devices() {
     assert!(get("/s3cret").starts_with("HTTP/1.1 200"));
     assert!(get("/s3cret/clash").contains("proxies: []"));
     assert!(get("/other").starts_with("HTTP/1.1 404"));
+    h.quit(Duration::from_secs(10));
+
+    // its secret cannot be decrypted (the settings of another PC): a new address, kept
+    let sealed = if cfg!(windows) { "sub_serve_secret_dpapi" } else { "sub_serve_secret_sealed" };
+    let mut settings = settings;
+    settings["global"].as_object_mut().unwrap().remove("sub_serve_secret");
+    settings["global"][sealed] = json!("AAAA");
+    // (another port: this process may still be closing the first one)
+    settings["global"]["sub_serve_port"] = json!(free_port());
+    std::fs::write(&path, settings.to_string()).unwrap();
+    let h = controller::spawn(path.clone()).unwrap();
+    let (_w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let url = hello["settings"]["values"]["sub_serve_url"].as_str().unwrap().to_string();
+    let made = url.rsplit('/').next().unwrap().to_string();
+    assert_eq!(made.len(), 24, "{url} {}", hello["logs"]);
+    assert_eq!(proxydock_core::config::load_from(&path).unwrap().global["sub_serve_secret"], json!(made));
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }

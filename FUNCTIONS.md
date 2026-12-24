@@ -73,7 +73,7 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
 - **설정 파일**: `%APPDATA%\ProxyDock`(Windows), `~/Library/Application Support/ProxyDock`(macOS),
   `~/.config/ProxyDock`(Linux). 환경 변수 `PROXYDOCK_HOME`으로 다른 폴더를 쓰면 포터블로 쓰거나 따로 하나 더 띄울 수
   있습니다. 2.x(Python 앱)의 설정을 그대로 읽습니다.
-- **비밀값 암호화**: 비밀번호·키·구독 주소는 설정과 프로필에 암호화해 저장합니다. Windows는 DPAPI, macOS는 로그인 키체인의 키,
+- **비밀값 암호화**: 비밀번호·키·구독 주소와 웹 대시보드·기기용 구독의 비밀 경로는 설정과 프로필에 암호화해 저장합니다. Windows는 DPAPI, macOS는 로그인 키체인의 키,
   Linux는 Secret Service(GNOME 키링·KWallet, `secret-tool`)의 키를 씁니다. 키를 둘 곳이 없는 Linux(키링 없는 세션)와
   `PROXYDOCK_HOME`에서는 설정 폴더의 `secret.key`(사용자만 읽기)를 씁니다. 이때는 `config.json`만 복사해서는 비밀번호가
   새지 않는 정도입니다.

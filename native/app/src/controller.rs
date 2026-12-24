@@ -2870,6 +2870,36 @@ impl Controller {
         }
     }
 
+    /// The dashboard or the subscription is on but its secret path is gone (it could not be decrypted: the settings
+    /// of another PC). Nothing is served without one, so a new one is made. Returns whether one was.
+    fn renew_lost_addresses(&mut self) -> bool {
+        let mut renewed = false;
+        for (on, key, bytes, text) in [
+            ("web_ui", "web_ui_secret", 16, "Web dashboard: a new address was made; the old one no longer works"),
+            (
+                "sub_serve",
+                "sub_serve_secret",
+                12,
+                "Subscription for other devices: a new address was made; the old one no longer works",
+            ),
+        ] {
+            if self.glob[on] == json!(true) && self.glob[key].as_str().unwrap_or("").is_empty() {
+                self.glob.insert(key.into(), json!(proxydock_core::util::random_hex(bytes)));
+                self.app_log(Level::Setting, &tr(text));
+                renewed = true;
+            }
+        }
+        renewed
+    }
+
+    /// an address for the log, which may be a plain file: without its secret path
+    fn address_for_log(&self, url: &str, key: &str) -> String {
+        match self.glob[key].as_str() {
+            Some(secret) if !secret.is_empty() => url.replace(secret, "…"),
+            _ => url.to_string(),
+        }
+    }
+
     /// settings file -> global settings and the compiled cards; then the autostart cards start
     fn load(&mut self) {
         if !self.lock_start() {
@@ -2888,7 +2918,7 @@ impl Controller {
                 self.warn_undecryptable(&l.notes);
                 let to_file = self.glob["log_to_file"] == json!(true);
                 self.apply_file_logging(to_file);
-                if l.notes.needs_save {
+                if self.renew_lost_addresses() || l.notes.needs_save {
                     // plain-text passwords of an older version: saved sealed right away (as the Python app does)
                     self.save();
                 }
@@ -3415,6 +3445,7 @@ impl Controller {
             pc.extend(live);
         }
         let old = std::mem::replace(&mut self.glob, config::validate_global(&Value::Object(l.global)));
+        self.renew_lost_addresses();
         *self.shared_glob.locked() = self.glob.clone();
         self.graph = g;
         // (the backup's current profile comes with it)
@@ -5588,10 +5619,8 @@ impl Controller {
             Ok(s) => {
                 self.subserve = Some(s);
                 self.update_subserve();
-                self.app_log(
-                    Level::Setting,
-                    &tr("Subscription for other devices: {url}").replace("{url}", &self.subserve_url()),
-                );
+                let url = self.address_for_log(&self.subserve_url(), "sub_serve_secret");
+                self.app_log(Level::Setting, &tr("Subscription for other devices: {url}").replace("{url}", &url));
             }
             Err(e) => {
                 let msg = format!(
