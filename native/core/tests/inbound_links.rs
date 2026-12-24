@@ -244,3 +244,31 @@ fn types_are_named_alike_everywhere() {
         assert!(manager::summary(&compiled(&g, &id)).starts_with(&format!("{label} ")), "{t}");
     }
 }
+
+/// The connection and speed tests of a card: through the card itself, or, where it is no proxy, by the same way out;
+/// never Direct in silence.
+#[test]
+fn a_cards_test_goes_its_way_or_says_why_not() {
+    for t in config::INBOUND_TYPES {
+        let mut g = board(t);
+        wire(&mut g, &[("c", 0, "router", 0), ("router", 0, "direct", 0), ("router", 1, "exit", 0)]);
+        let p = compiled(&g, "c");
+        let bridge = proxydock_core::probe::bridge_as(&p, 4000, "test");
+        if t == "forward" || t == "dns" {
+            assert!(bridge.is_err_and(|e| e.contains("cannot be tested")), "{t}");
+            continue;
+        }
+        let b = bridge.unwrap();
+        assert_eq!(
+            (&b["id"], &b["inbound"]["type"], &b["inbound"]["port"]),
+            (&json!("test"), &json!("socks5"), &json!(4000))
+        );
+        if t == "tun" || t == "wireguard" {
+            assert_eq!((&b["outbound"], &b["routes"], &b["dns"]), (&p["outbound"], &p["routes"], &p["dns"]), "{t}");
+            assert_eq!(b["routes"].as_array().unwrap().len(), 1, "{t}");
+        } else {
+            assert_eq!((&b["outbound"]["host"], &b["outbound"]["port"]), (&json!("127.0.0.1"), &json!(1080)), "{t}");
+        }
+        assert_eq!(checks::outbound_errors(&b["outbound"]), Vec::<String>::new(), "{t}");
+    }
+}

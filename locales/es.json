@@ -31,6 +31,7 @@
   "easy": "Una salida Bloquear rechaza todas las conexiones, así que no hay nada que comprobar.",
   "prof": "Un outbound Bloquear rechaza todas las conexiones, así que no hay nada que comprobar."
  },
+ "A DNS server card only answers lookups, so sites cannot be tested through it": "Una tarjeta de servidor DNS solo responde consultas de nombres, así que no se pueden probar sitios a través de ella",
  "A DNS server card only answers lookups; another inbound cannot relay into it": {
   "easy": "Una tarjeta de servidor DNS solo responde consultas de nombres; otra entrada no puede retransmitir hacia ella",
   "prof": "Una tarjeta de servidor DNS solo responde consultas de nombres; otro inbound no puede hacer relay hacia ella"
@@ -57,6 +58,7 @@
   "easy": "Un carril de paso directo solo puede ir a un bloque de salida, un router u otro paso directo",
   "prof": "Un carril de relay solo puede ir a un bloque outbound, un router u otro relay"
  },
+ "A port forward only reaches its one address, so sites cannot be tested through it": "Un reenvío de puerto solo llega a su única dirección, así que no se pueden probar sitios a través de él",
  "A port forward sends everything to one address; another inbound cannot relay into it": {
   "easy": "Un reenvío de puerto envía todo a una sola dirección; otra entrada no puede retransmitir hacia él",
   "prof": "Un reenvío de puerto envía todo a una sola dirección; otro inbound no puede hacer relay hacia él"

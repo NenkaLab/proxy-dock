@@ -28,6 +28,7 @@
  "127.0.0.1 = this PC only, 0.0.0.0 = allow other PCs (check authentication and firewall)": "127.0.0.1 = 僅這台電腦，0.0.0.0 = 允許其他電腦 (請檢查驗證和防火牆)",
  "2022 ciphers use a base64 key - click 'Generate' after changing the cipher": "2022 方式使用 base64 金鑰 - 變更方式後請按「產生」",
  "A Block outbound refuses every connection, so there is nothing to check.": "封鎖區塊會拒絕所有連線，因此不需要檢查。",
+ "A DNS server card only answers lookups, so sites cannot be tested through it": "DNS 伺服器卡片只回答網域名稱查詢，無法透過它測試網站",
  "A DNS server card only answers lookups; another inbound cannot relay into it": {
   "easy": "DNS 伺服器卡片只回答網域名稱查詢，其他傳入端不能中繼到它",
   "prof": "DNS 伺服器卡片只回答網域名稱查詢，其他入站不能中繼到它"
@@ -48,6 +49,7 @@
   "easy": "直通通道只能連接到出站區塊、路由器或其他直通",
   "prof": "透通通道只能連接到出站區塊、路由器或其他透通"
  },
+ "A port forward only reaches its one address, so sites cannot be tested through it": "連接埠轉送只能到達一個固定位址，無法透過它測試網站",
  "A port forward sends everything to one address; another inbound cannot relay into it": {
   "easy": "連接埠轉送會把所有連線送往一個固定位址，其他傳入端不能中繼到它",
   "prof": "連接埠轉送會把所有連線送往一個固定位址，其他入站不能中繼到它"

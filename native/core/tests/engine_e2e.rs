@@ -1527,6 +1527,40 @@ fn server_card_roundtrip(name: &str, mut ib: Value, cert_dir: &std::path::Path) 
     r
 }
 
+/// The connection test of a TUN or WireGuard card, which is no proxy to connect to: its stand-in follows the card's
+/// rules to its exits (here one that lets through and Block).
+#[test]
+fn a_test_through_a_card_that_is_no_proxy() {
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let (open, shut) = (echo_server(), echo_server());
+    for t in ["tun", "wireguard"] {
+        let p = card_graph(json!({
+            "inbounds": [{"id": "card1", "name": "c", "inbound": {"type": t, "port": 51820}, "target": "r"}],
+            "routers": [{"id": "r", "rules": [{"id": "x", "match": {"port": [open.to_string()]}, "target": "d"}], "default": "b"}],
+            "outbounds": [{"id": "d", "outbound": {"type": "direct"}}, {"id": "b", "outbound": {"type": "block"}}],
+        }));
+        let port = free_port();
+        let bridge = proxydock_core::probe::bridge_for(&p, port).unwrap();
+        let (hooks, log, _) = Log::hooks();
+        let glob = config::validate_global(&json!({}));
+        let mut e = Engine::start(&bridge, &glob, &env(&temp_dir(&format!("standin-{t}"))), hooks).expect("start");
+        let mut got = [0u8; 8];
+        let mut talk = |to: u16| -> std::io::Result<[u8; 8]> {
+            let mut s = socks5_noauth(port, to)?;
+            s.write_all(b"hi")?;
+            s.read_exact(&mut got)?;
+            Ok(got)
+        };
+        assert_eq!(talk(open).unwrap_or_else(|x| panic!("{t}: {x} {:?}", log.0.lock().unwrap())), *b"echo: hi");
+        assert!(talk(shut).is_err(), "{t}: went past the card's rules");
+        e.stop();
+    }
+}
+
 /// VLESS (TLS, REALITY, none), VMess, Trojan, TUIC, AnyTLS and Hysteria2 (obfs) server cards, each used through its own
 /// share link and by another card linked to it
 #[test]

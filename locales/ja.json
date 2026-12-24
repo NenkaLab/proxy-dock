@@ -28,6 +28,7 @@
  "127.0.0.1 = this PC only, 0.0.0.0 = allow other PCs (check authentication and firewall)": "127.0.0.1 = この PC のみ、0.0.0.0 = 他の PC も許可 (認証・ファイアウォールを確認)",
  "2022 ciphers use a base64 key - click 'Generate' after changing the cipher": "2022 方式は base64 鍵 - 方式を変えたら「生成」",
  "A Block outbound refuses every connection, so there is nothing to check.": "ブロックはすべての接続を拒否するため、確認することはありません。",
+ "A DNS server card only answers lookups, so sites cannot be tested through it": "DNS サーバーカードは名前の問い合わせにだけ答えるため、このカードではサイトをテストできません",
  "A DNS server card only answers lookups; another inbound cannot relay into it": {
   "easy": "DNS サーバーカードは名前の問い合わせにだけ答えます。別の受信側から中継することはできません",
   "prof": "DNS サーバーカードは名前の問い合わせにだけ答えます。別のインバウンドからリレーすることはできません"
@@ -54,6 +55,7 @@
   "easy": "パススルーのレーンは送信側ブロック、ルーター、別のパススルーにのみ接続できます",
   "prof": "パススルーのレーンはアウトバウンドブロック、ルーター、別のパススルーにのみ接続できます"
  },
+ "A port forward only reaches its one address, so sites cannot be tested through it": "ポート転送は決まった 1 つのアドレスにしかつながらないため、このカードではサイトをテストできません",
  "A port forward sends everything to one address; another inbound cannot relay into it": {
   "easy": "ポート転送はすべての接続を決まった 1 つのアドレスへ送ります。別の受信側から中継することはできません",
   "prof": "ポート転送はすべての接続を決まった 1 つのアドレスへ送ります。別のインバウンドからリレーすることはできません"

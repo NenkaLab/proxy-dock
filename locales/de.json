@@ -37,6 +37,7 @@
   "easy": "Ein Block-Ausgang lehnt jede Verbindung ab, es gibt also nichts zu prüfen.",
   "prof": "Ein Block-Outbound lehnt jede Verbindung ab, es gibt also nichts zu prüfen."
  },
+ "A DNS server card only answers lookups, so sites cannot be tested through it": "Eine DNS-Server-Karte beantwortet nur Namensabfragen, daher lassen sich keine Websites darüber testen",
  "A DNS server card only answers lookups; another inbound cannot relay into it": {
   "easy": "Eine DNS-Server-Karte beantwortet nur Namensabfragen; ein anderer Eingang kann nicht dorthin weiterleiten",
   "prof": "Eine DNS-Server-Karte beantwortet nur Namensabfragen; ein anderer Inbound kann nicht dorthin weiterleiten"
@@ -63,6 +64,7 @@
   "easy": "Eine Durchleitungsspur kann nur zu einem Ausgangsblock, einem Router oder einer anderen Durchleitung führen",
   "prof": "Eine Relay-Spur kann nur zu einem Outbound-Block, einem Router oder einem anderen Relay führen"
  },
+ "A port forward only reaches its one address, so sites cannot be tested through it": "Eine Portweiterleitung erreicht nur ihre eine Adresse, daher lassen sich keine Websites darüber testen",
  "A port forward sends everything to one address; another inbound cannot relay into it": {
   "easy": "Eine Portweiterleitung schickt alles an eine feste Adresse; ein anderer Eingang kann nicht dorthin weiterleiten",
   "prof": "Eine Portweiterleitung schickt alles an eine feste Adresse; ein anderer Inbound kann nicht dorthin weiterleiten"

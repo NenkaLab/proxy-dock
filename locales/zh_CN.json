@@ -25,6 +25,7 @@
  "127.0.0.1 = this PC only, 0.0.0.0 = allow other PCs (check authentication and firewall)": "127.0.0.1 = 仅本机，0.0.0.0 = 允许其他电脑 (请检查认证和防火墙)",
  "2022 ciphers use a base64 key - click 'Generate' after changing the cipher": "2022 方式使用 base64 密钥 - 更改方式后请点击'生成'",
  "A Block outbound refuses every connection, so there is nothing to check.": "阻止块会拒绝所有连接，因此无需检查。",
+ "A DNS server card only answers lookups, so sites cannot be tested through it": "DNS 服务器卡片只回答域名查询，无法通过它测试网站",
  "A DNS server card only answers lookups; another inbound cannot relay into it": "DNS 服务器卡片只回答域名查询，其他入站不能中继到它",
  "A TUN card captures apps on this PC directly; there is no address for clients": "TUN 卡片直接捕获本机应用，没有给客户端用的地址",
  "A TUN card needs ProxyDock to run as root": "TUN 卡片需要以 root 身份运行 ProxyDock",
@@ -36,6 +37,7 @@
   "easy": "直通通道只能连接到出站块、路由器或其他直通",
   "prof": "中继通道只能连接到出站块、路由器或其他中继"
  },
+ "A port forward only reaches its one address, so sites cannot be tested through it": "端口转发只能到达一个固定地址，无法通过它测试网站",
  "A port forward sends everything to one address; another inbound cannot relay into it": "端口转发把所有连接发往一个固定地址，其他入站不能中继到它",
  "A router rule can only go to an outbound block, another router or a pass-through": {
   "easy": "路由规则只能连接到出站块、其他路由器或直通",

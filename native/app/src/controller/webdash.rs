@@ -524,7 +524,9 @@ impl Controller {
                 if self.conn_running {
                     return Some((false, tr("A connection test is already running")));
                 }
-                self.conn_test(&id);
+                if let Err(why) = self.conn_test(&id) {
+                    return Some((false, why));
+                }
                 (true, tr("Testing the connection of '{name}'").replace("{name}", &name))
             }
             ["speed", x] => {
@@ -534,6 +536,9 @@ impl Controller {
                 if let Some((id, name)) = card_id(self, x) {
                     if self.manager.state(&id) != State::Running {
                         return Some(not_running(&name));
+                    }
+                    if let Some(Err(why)) = self.proxy(&id).map(|p| proxydock_core::probe::bridge_for(p, 1)) {
+                        return Some((false, why));
                     }
                     self.test_speed(0, format!("card:{id}"));
                     (true, tr("Measuring the speed of '{name}'").replace("{name}", &name))

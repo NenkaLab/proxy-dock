@@ -31,6 +31,7 @@
   "easy": "Une sortie Blocage refuse toutes les connexions, il n'y a donc rien à vérifier.",
   "prof": "Un outbound Blocage refuse toutes les connexions, il n'y a donc rien à vérifier."
  },
+ "A DNS server card only answers lookups, so sites cannot be tested through it": "Une carte serveur DNS ne répond qu'aux requêtes de noms ; impossible de tester des sites par elle",
  "A DNS server card only answers lookups; another inbound cannot relay into it": {
   "easy": "Une carte serveur DNS ne répond qu'aux requêtes de noms ; une autre entrée ne peut pas y relayer",
   "prof": "Une carte serveur DNS ne répond qu'aux requêtes de noms ; un autre inbound ne peut pas y relayer"
@@ -57,6 +58,7 @@
   "easy": "Une voie de passe-plat ne peut aller que vers un bloc sortant, un routeur ou un autre passe-plat",
   "prof": "Une voie de relais ne peut aller que vers un bloc outbound, un routeur ou un autre relais"
  },
+ "A port forward only reaches its one address, so sites cannot be tested through it": "Une redirection de port n'atteint que son adresse ; impossible de tester des sites par elle",
  "A port forward sends everything to one address; another inbound cannot relay into it": {
   "easy": "Une redirection de port envoie tout à une seule adresse ; une autre entrée ne peut pas y relayer",
   "prof": "Une redirection de port envoie tout à une seule adresse ; un autre inbound ne peut pas y relayer"
