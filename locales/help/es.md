@@ -379,6 +379,7 @@ Aunque una VPN, TUN u otra aplicación retenga toda la red del PC, poner la **In
 - En **Ajustes > Línea directa**, añade una máquina virtual con un nombre, elige su tarjeta de red (cableada / Wi-Fi), memoria (200 a 2048 MB) y dirección (DHCP, o dirección fija, puerta de enlace y DNS) y pulsa **Crear**. Aparece una advertencia al crearla por primera vez y al cambiar la tarjeta de red; debes marcar la casilla que acepta la responsabilidad para que [Crear] funcione.
 - Después elige «Línea directa (nombre)» como interfaz de red de un bloque de salida. El editor muestra una advertencia ⚠ de que tu IP real queda expuesta.
 - Puedes tener varias máquinas virtuales. Al eliminar una se borran la máquina virtual y el conmutador virtual que RouteDock creó para ella.
+- **Cómo se ejecutan las VM** (Windows): **Automático** usa Hyper-V y, donde no funciona, QEMU una vez que lo hayas descargado. **Rápido (Hyper-V)** necesita Windows Pro o superior y virtualización. Si falla a menudo, elige **Compatible (QEMU)**: funciona también en Windows Home y sin virtualización, pero necesita una descarga adicional (el botón está justo debajo) y el controlador de red gratuito Npcap, que instalas tú desde npcap.com. Usa más memoria y procesador.
 
 ## Ajustes y estado de la máquina virtual
 
@@ -393,14 +394,14 @@ Aunque una VPN, TUN u otra aplicación retenga toda la red del PC, poner la **In
 
 | Plataforma | Cómo funciona |
 |---|---|
-| Windows | Una diminuta máquina virtual Linux en un conmutador puente de Hyper-V (Pro / Enterprise / Education). Necesita permiso de administrador |
+| Windows | Una diminuta máquina virtual Linux en un conmutador puente de Hyper-V (Pro / Enterprise / Education). Necesita permiso de administrador para Hyper-V. O la misma máquina en QEMU, unida a la tarjeta mediante Npcap, sin permiso de administrador |
 | Linux | Sin máquina virtual: un espacio de nombres de red (macvlan, ipvlan para Wi-Fi). Necesita `ip` (iproute2) y pkexec. Probado solo en un contenedor |
 | macOS (Apple Silicon) | Una máquina virtual de Virtualization.framework. Aún no probado en un Mac real |
 
 ## Precauciones
 
 - Este tráfico muestra tu dirección IP real, y el kill switch y la protección DNS de la VPN no lo cubren. Con una VPN de empresa o escuela puede incumplir sus normas, y eres responsable de lo que resulte de activarlo.
-- Una máquina virtual aparece en tu router como un dispositivo nuevo (su propia MAC e IP). Un proveedor que da una sola dirección por línea puede no darle una.
+- Una máquina virtual aparece en tu router como un dispositivo nuevo (su propia MAC e IP). Un proveedor que da una sola dirección por línea puede no darle una. En QEMU comparte la MAC de la tarjeta de red y solo tiene una IP propia (IPv4).
 
 # Solución de problemas
 
@@ -418,7 +419,7 @@ Aunque una VPN, TUN u otra aplicación retenga toda la red del PC, poner la **In
 | IPv6 deja de funcionar con TUN | Desactiva strict route |
 | Solo fallan algunas aplicaciones | Cambia la pila de red de TUN |
 | El puerto cambió | Si otro programa tomó un puerto que la aplicación había elegido, esta arranca de nuevo en otro |
-| Una máquina virtual de Línea directa no está lista | ¿Está activado Hyper-V (Pro o superior), permitiste derechos de administrador? Mira el estado y pulsa **Comprobar ahora** |
+| Una máquina virtual de Línea directa no está lista | ¿Está activado Hyper-V (Pro o superior), permitiste derechos de administrador? Mira el estado y pulsa **Comprobar ahora** Si Hyper-V no funciona en este PC, elige **Compatible (QEMU)** en Cómo se ejecutan las VM |
 | La actualización no se instala | Solo funciona desde una copia instalada. Si RouteDock se ejecuta como administrador, acepta el aviso de cierre |
 
 ## Atajos

@@ -45,7 +45,7 @@ Guía: [la wiki](https://github.com/NenkaLab/route-dock/wiki) (inglés, coreano,
 - **Copias de seguridad**: los ajustes y los registros copiados según un horario (los registros en un tar.xz al día), conservados
   tantos días, meses o años como elijas
 - **Línea directa**: los bloques elegidos salen directamente por una tarjeta de red, saltándose una VPN, un TUN o
-  cualquier app que tome la red de todo el PC, sin su túnel dividido (Windows: una pequeña VM de Hyper-V; Linux: un
+  cualquier app que tome la red de todo el PC, sin su túnel dividido (Windows: una pequeña VM de Hyper-V o QEMU; Linux: un
   espacio de nombres de red; macOS: una pequeña VM, aún sin probar), con un vigilante que recupera una VM que
   perdió internet y un límite de velocidad por VM
 - **Inicio**: un interruptor para toda la app (apagado rechaza toda conexión, un kill switch; cada tarjeta mantiene
@@ -91,7 +91,8 @@ Comprobaciones antes de publicar: [TESTING.md](../TESTING.md) (en coreano).
 - Las tarjetas de servidor VLESS, VMess, Trojan, TUIC y AnyTLS no tienen transporte WebSocket ni gRPC.
 - Los atajos globales en Linux solo funcionan en X11, no en Wayland.
 - En Linux, las rutinas leen el nombre del Wi-Fi con NetworkManager (`nmcli`); sin él, usa un rango de direcciones.
-- Línea directa: en Windows necesita Hyper-V (Pro, Enterprise o Education) y permisos de administrador; cada VM
+- Línea directa: en Windows necesita Hyper-V (Pro, Enterprise o Education) y permisos de administrador, o
+  QEMU (una descarga adicional en los ajustes, con Npcap instalado por ti; también en Home); cada VM
   aparece en tu router como un dispositivo nuevo (sus propias direcciones MAC e IP), y un proveedor que da una sola
   dirección por línea puede no darle ninguna. Su tráfico muestra tu IP real y ninguna VPN lo protege: eres
   responsable de usarla (la app pide tu consentimiento antes de crear una VM).

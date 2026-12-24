@@ -379,6 +379,7 @@ Selbst wenn ein VPN, TUN oder eine andere App das gesamte Netz des PCs hält, sc
 - Füge unter **Einstellungen > Direktleitung** eine VM mit Namen hinzu, wähle ihre Netzwerkkarte (kabelgebunden / WLAN), Speicher (200 bis 2048 MB) und Adresse (DHCP oder feste Adresse, Gateway und DNS) und drücke **Erstellen**. Beim ersten Erstellen und beim Wechsel der Netzwerkkarte erscheint eine Warnung; du musst das Kästchen zur Übernahme der Verantwortung ankreuzen, bevor [Erstellen] funktioniert.
 - Wähle dann „Direktleitung (Name)“ als Netzwerkschnittstelle eines Ausgangs-Blocks. Der Editor zeigt eine ⚠-Warnung, dass deine echte IP offenliegt.
 - Du kannst mehrere VMs haben. Beim Löschen verschwinden die VM und der virtuelle Switch, den RouteDock dafür angelegt hat.
+- **So laufen die VMs** (Windows): **Automatisch** nutzt Hyper-V und, wo das nicht funktioniert, QEMU, sobald du es heruntergeladen hast. **Schnell (Hyper-V)** braucht Windows Pro oder höher und Virtualisierung. Schlägt es immer wieder fehl, wähle **Kompatibel (QEMU)**: Das läuft auch unter Windows Home und ohne Virtualisierung, braucht aber einen zusätzlichen Download (der Knopf ist gleich darunter) und den kostenlosen Netzwerktreiber Npcap, den du selbst von npcap.com installierst. Es verbraucht mehr Arbeitsspeicher und Prozessorzeit.
 
 ## VM-Einstellungen und Zustand
 
@@ -393,14 +394,14 @@ Selbst wenn ein VPN, TUN oder eine andere App das gesamte Netz des PCs hält, sc
 
 | Plattform | Funktionsweise |
 |---|---|
-| Windows | Eine winzige Linux-VM an einem Hyper-V-Bridge-Switch (Pro / Enterprise / Education). Braucht Administratorrechte |
+| Windows | Eine winzige Linux-VM an einem Hyper-V-Bridge-Switch (Pro / Enterprise / Education). Braucht Administratorrechte für Hyper-V. Oder dieselbe VM in QEMU, über Npcap mit der Karte verbunden, ohne Administratorrechte |
 | Linux | Keine VM: ein Netzwerk-Namespace (macvlan, bei WLAN ipvlan). Braucht `ip` (iproute2) und pkexec. Nur in einem Container getestet |
 | macOS (Apple Silicon) | Eine Virtualization.framework-VM. Noch nicht auf einem echten Mac getestet |
 
 ## Hinweise
 
 - Dieser Verkehr zeigt deine echte IP-Adresse, und Kill-Switch und DNS-Schutz des VPNs greifen nicht. Bei einem Firmen- oder Schul-VPN kann das gegen deren Regeln verstoßen; du bist für die Folgen des Einschaltens verantwortlich.
-- Eine VM erscheint im Router als neues Gerät (eigene MAC und IP). Ein Anbieter, der pro Anschluss nur eine Adresse vergibt, vergibt ihr womöglich keine.
+- Eine VM erscheint im Router als neues Gerät (eigene MAC und IP). Ein Anbieter, der pro Anschluss nur eine Adresse vergibt, vergibt ihr womöglich keine. In QEMU teilt sie sich die MAC mit der Netzwerkkarte und hat nur eine eigene IP (IPv4).
 
 # Fehlerbehebung
 
@@ -418,7 +419,7 @@ Selbst wenn ein VPN, TUN oder eine andere App das gesamte Netz des PCs hält, sc
 | IPv6 geht mit TUN nicht mehr | Schalte Strict Route aus |
 | Nur manche Apps verhalten sich falsch | Ändere den TUN-Netzwerkstack |
 | Der Port hat sich geändert | Nimmt ein anderes Programm einen Port, den die App selbst gewählt hatte, startet sie auf einem neuen |
-| Eine Direktleitung-VM ist nicht bereit | Ist Hyper-V an (Pro oder höher), hast du Administratorrechte erlaubt? Sieh dir den Zustand an und drücke **Jetzt prüfen** |
+| Eine Direktleitung-VM ist nicht bereit | Ist Hyper-V an (Pro oder höher), hast du Administratorrechte erlaubt? Sieh dir den Zustand an und drücke **Jetzt prüfen** Funktioniert Hyper-V auf diesem PC nicht, wähle unter „So laufen die VMs“ **Kompatibel (QEMU)** |
 | Das Update lässt sich nicht installieren | Es geht nur von einer installierten Kopie. Läuft RouteDock als Administrator, bestätige die Beenden-Abfrage |
 
 ## Tastenkürzel

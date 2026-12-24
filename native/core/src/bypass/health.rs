@@ -305,14 +305,6 @@ pub(crate) fn stopped(name: &str) {
     });
 }
 
-/// every VM stopped (the helper is gone)
-pub(crate) fn all_stopped() {
-    let names: Vec<String> = store().map.locked().keys().cloned().collect();
-    for n in names {
-        stopped(&n);
-    }
-}
-
 /// Check now (the window's "Check now", or a card's failures).
 pub fn check_now(name: &str) {
     update(name, |h| h.next_check = Some(Instant::now()));

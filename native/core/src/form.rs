@@ -39,7 +39,7 @@ fn iface_choices(current: &str) -> Kind {
         let store = crate::bypass::Store::load();
         for n in store.instances.iter().map(|i| i.name.clone()) {
             let mut label = tr("Direct line ({name})").replace("{name}", &crate::bypass::label(&n));
-            if !store.get(&n).is_some_and(|i| i.consented()) {
+            if !store.get(&n).is_some_and(|i| i.ready(crate::bypass::likely())) {
                 label += &format!(" · {}", tr("set up in Settings > Direct line"));
             }
             o.push((crate::bypass::iface_for(&n), label));

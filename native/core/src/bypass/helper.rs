@@ -13,17 +13,22 @@
 //! * `restart {name, net}`: power the VM off and start it again on a fresh disk, keeping its relay port and account
 //!   (the cards that use it go on without a restart)
 //!
+//! With QEMU chosen instead of Hyper-V ([`super::qemu`]) the same requests go to a helper without administrator rights.
+//!
 //! While a request runs the helper may send `{"progress": "..."}` lines (what it is doing) before the reply.
 //!
 //! Everything goes through PowerShell's Hyper-V module with every value quoted as a PowerShell literal. When the
 //! connection closes (RouteDock quit or crashed) the helper stops the VMs it started and exits.
 
+#[cfg(windows)]
+use crate::i18n::tr;
 use crate::sync::Locked;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// where [`progress`] lines go (the connection to RouteDock while a request runs)
@@ -34,6 +39,17 @@ pub fn progress(text: &str) {
     if let Some(w) = PROGRESS.locked().as_mut() {
         let _ = w.write_all(format!("{}\n", json!({"progress": text})).as_bytes());
     }
+}
+
+/// the request that runs failed because of what runs the VMs (see [`fault`])
+static FAULT: AtomicBool = AtomicBool::new(false);
+
+/// Marks an error as Hyper-V's own (it cannot make, start or reach the VM), not the line's or the settings': with
+/// "Automatic" chosen QEMU takes over then.
+#[cfg(windows)]
+pub fn fault(e: String) -> String {
+    FAULT.store(true, Ordering::SeqCst);
+    e
 }
 
 /// the first command line argument of the helper mode
@@ -88,7 +104,28 @@ pub fn base_path(dir: &Path) -> PathBuf {
     dir.join("base.vhdx")
 }
 
-/// The helper side (runs elevated): `args` = port, token, dir.
+/// the instance a request names
+#[cfg(windows)]
+pub fn name_of(req: &Value) -> Result<String, String> {
+    let n = req["name"].as_str().unwrap_or("").to_string();
+    if n.is_empty() || super::valid_name(&n) { Ok(n) } else { Err(tr("Invalid name")) }
+}
+
+/// Which step of a Hyper-V script failed (it prints `!<step>|<Windows' message>` and stops there), in words.
+#[cfg(windows)]
+fn failed_step(out: &str, adapter: &str) -> Option<String> {
+    let (step, e) = out.lines().map(str::trim).find_map(|l| l.strip_prefix('!')?.split_once('|'))?;
+    let text = match step {
+        "switch" => tr(
+            "Hyper-V could not connect a virtual switch to the network card {adapter}: {e}\nAnother program's network driver (a VPN, a virtual machine program) or the card's own driver may be in the way: try another network card, or update the driver",
+        ),
+        "start" => tr("Hyper-V could not start the VM: {e}"),
+        _ => tr("Hyper-V could not create the VM: {e}"),
+    };
+    Some(text.replace("{adapter}", adapter).replace("{e}", e.trim()))
+}
+
+/// The helper side: `args` = port, token, dir, the language, how the VMs run ([`super::Engine`]).
 pub fn main(args: &[String]) -> i32 {
     let [port, token, dir, rest @ ..] = args else { return 2 };
     if let Some(lang) = rest.first() {
@@ -101,27 +138,41 @@ pub fn main(args: &[String]) -> i32 {
     if sock.write_all(format!("{token}\n").as_bytes()).is_err() {
         return 1;
     }
-    serve(sock, PathBuf::from(dir));
+    let engine = super::Engine::of(rest.get(1).map_or("", String::as_str));
+    serve(sock, PathBuf::from(dir), engine);
     0
 }
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-fn serve(mut sock: TcpStream, _dir: PathBuf) {
+fn serve(mut sock: TcpStream, _dir: PathBuf, _engine: super::Engine) {
     let _ = sock.write_all(b"{\"ok\":false,\"error\":\"not on Windows\"}\n");
 }
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-fn serve(sock: TcpStream, dir: PathBuf) {
-    let mut w = match crate::net::clone_stream(&sock) {
-        Ok(w) => w,
-        Err(_) => return,
-    };
+fn serve(sock: TcpStream, dir: PathBuf, engine: super::Engine) {
+    // (closed only once every VM is stopped: RouteDock waits for that)
+    let _open = crate::net::clone_stream(&sock);
+    #[cfg(windows)]
+    if engine == super::Engine::Qemu {
+        let mut h = super::qemu::Helper::new(dir);
+        answer(sock, |req| h.handle(req));
+        return h.stop_all();
+    }
+    let _ = engine;
     #[cfg(windows)]
     let mut h = imp::Helper::new(dir);
     #[cfg(target_os = "linux")]
     let mut h = super::linux::Helper::new(dir);
     #[cfg(target_os = "macos")]
     let mut h = super::macos::Helper::new(dir);
+    answer(sock, |req| h.handle(req));
+    h.stop_all();
+}
+
+/// One reply for each request, until RouteDock goes.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+fn answer(sock: TcpStream, mut handle: impl FnMut(&Value) -> Result<Value, String>) {
+    let Ok(mut w) = crate::net::clone_stream(&sock) else { return };
     for line in BufReader::new(sock).lines() {
         let Ok(line) = line else { break };
         let req: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
@@ -129,64 +180,41 @@ fn serve(sock: TcpStream, dir: PathBuf) {
             break;
         }
         *PROGRESS.locked() = crate::net::clone_stream(&w).ok();
-        let result = h.handle(&req);
+        FAULT.store(false, Ordering::SeqCst);
+        let result = handle(&req);
         *PROGRESS.locked() = None;
         let reply = match result {
             Ok(mut v) => {
                 v["ok"] = json!(true);
                 v
             }
-            Err(e) => json!({"ok": false, "error": e}),
+            Err(e) => json!({"ok": false, "error": e, "fault": FAULT.load(Ordering::SeqCst)}),
         };
         if w.write_all(format!("{reply}\n").as_bytes()).is_err() {
             break;
         }
     }
-    h.stop_all();
 }
 
 #[cfg(windows)]
 mod imp {
+    use super::super::guest::{Link, Relay, agent, set_auth, set_net, wait_address};
     use super::super::hvsock;
-    use super::super::{CONTROL_PORT, DATA_PORT, MAX_MBPS, clamp_memory, valid_name, vm_name};
-    use super::{base_path, disk_path, powershell, q};
+    use super::super::{CONTROL_PORT, DATA_PORT, MAX_MBPS, clamp_memory, vm_name};
+    use super::{base_path, disk_path, failed_step, fault, name_of, powershell, q};
     use crate::i18n::tr;
     use serde_json::{Value, json};
     use std::collections::HashMap;
-    use std::io::{BufRead, BufReader, Write};
-    use std::net::{Shutdown, TcpListener, TcpStream};
     use std::path::PathBuf;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
 
     const GUEST_SERVICES: &str =
         r"HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Virtualization\GuestCommunicationServices";
 
-    struct Relay {
-        port: u16,
-        stop: Arc<AtomicBool>,
-        /// the VM it reaches and the account its SOCKS5 server asks for (kept over a renew or a restart)
-        vm_id: String,
-        user: String,
-        pass: String,
-    }
-
-    impl Drop for Relay {
-        fn drop(&mut self) {
-            self.stop.store(true, Ordering::SeqCst);
-        }
-    }
-
     pub struct Helper {
         dir: PathBuf,
         /// instance name -> its relay, for the VMs this helper started
         started: HashMap<String, Relay>,
-    }
-
-    fn name_of(req: &Value) -> Result<String, String> {
-        let n = req["name"].as_str().unwrap_or("").to_string();
-        if n.is_empty() || valid_name(&n) { Ok(n) } else { Err(tr("Invalid name")) }
     }
 
     impl Helper {
@@ -236,7 +264,10 @@ foreach ($g in @({services})) {{
 $nic = Get-NetAdapter -Physical -Name {adapter}
 $sw = Get-VMSwitch -SwitchType External -ErrorAction SilentlyContinue |
     Where-Object {{ $_.NetAdapterInterfaceDescription -eq $nic.InterfaceDescription }} | Select-Object -First 1
-if (-not $sw) {{ $sw = New-VMSwitch -Name ('ProxyDock (' + $nic.Name + ')') -NetAdapterName $nic.Name -AllowManagementOS $true }}
+try {{
+    if (-not $sw) {{ $sw = New-VMSwitch -Name ('ProxyDock (' + $nic.Name + ')') -NetAdapterName $nic.Name -AllowManagementOS $true }}
+}} catch {{ Write-Output ('!switch|' + ($_.Exception.Message -replace '\s+', ' ')); exit 0 }}
+try {{
 $vm = Get-VM -Name {vm} -ErrorAction SilentlyContinue
 if (-not $vm) {{
     $vm = New-VM -Name {vm} -Generation 2 -MemoryStartupBytes ({mb} * 1MB) -NoVHD -SwitchName $sw.Name
@@ -249,6 +280,7 @@ if (-not $vm) {{
     Get-VMNetworkAdapter -VM $vm | Connect-VMNetworkAdapter -SwitchName $sw.Name
 }}
 Set-VM -VM $vm -StaticMemory -MemoryStartupBytes ({mb} * 1MB)
+}} catch {{ Write-Output ('!create|' + ($_.Exception.Message -replace '\s+', ' ')); exit 0 }}
 Write-Output $vm.Id.Guid
 Write-Output $sw.Name
 "#,
@@ -258,6 +290,9 @@ Write-Output $sw.Name
                 vm = q(&vm_name(name)),
             );
             let out = powershell(&script)?;
+            if let Some(e) = failed_step(&out, adapter) {
+                return Err(fault(e));
+            }
             let mut lines = out.lines().map(str::trim).filter(|l| !l.is_empty());
             let id = lines.next().unwrap_or("").to_string();
             let switch = lines.next().unwrap_or("").to_string();
@@ -282,7 +317,7 @@ Write-Output $sw.Name
             let pass = crate::util::random_hex(24);
             let (id, status) = self.boot(name, net, &user, &pass)?;
             self.started.remove(name);
-            let relay = relay(id.clone(), user.clone(), pass.clone())?;
+            let relay = Relay::start(Link::HyperV(id.clone()), user.clone(), pass.clone())?;
             let port = relay.port;
             self.started.insert(name.to_string(), relay);
             Ok(json!({"port": port, "user": user, "pass": pass, "vm_id": id, "status": status}))
@@ -290,30 +325,25 @@ Write-Output $sw.Name
 
         /// The address again (`net`: DHCP asks anew; a fixed one is set again), the VM left running.
         fn renew(&mut self, name: &str, net: &Value) -> Result<Value, String> {
-            let id = self.started.get(name).map(|r| r.vm_id.clone()).ok_or_else(|| tr("The VM is not running"))?;
+            let link = self.started.get(name).map(Relay::link).ok_or_else(|| tr("The VM is not running"))?;
             super::progress(&tr("Asking for an address again..."));
-            let r = agent(&id, net)?;
-            if r["ok"] != json!(true) {
-                return Err(r["error"].as_str().unwrap_or("network").to_string());
-            }
-            let status = wait_address(&id, Duration::from_secs(30))?;
+            set_net(&link, net)?;
+            let status = wait_address(&link, Duration::from_secs(30))?;
             Ok(json!({"status": status}))
         }
 
         /// Off and on again on a fresh disk; the relay port and the account stay, so its cards go on as they were.
         fn restart(&mut self, name: &str, net: &Value) -> Result<Value, String> {
-            let (old_id, user, pass) = match self.started.get(name) {
-                Some(r) => (r.vm_id.clone(), r.user.clone(), r.pass.clone()),
+            let (user, pass) = match self.started.get(name) {
+                Some(r) => (r.user.clone(), r.pass.clone()),
                 None => return Err(tr("The VM is not running")),
             };
             super::progress(&tr("Turning the VM off..."));
             self.power_off(name);
             let (id, status) = self.boot(name, net, &user, &pass)?;
-            if id != old_id {
+            if let Some(r) = self.started.get(name) {
                 // (made anew meanwhile: the relay must reach the new one)
-                self.started.remove(name);
-                let relay = relay(id.clone(), user, pass)?;
-                self.started.insert(name.to_string(), relay);
+                r.moved(Link::HyperV(id));
             }
             let port = self.started.get(name).map(|r| r.port);
             Ok(json!({"port": port, "status": status}))
@@ -334,7 +364,7 @@ Write-Output $sw.Name
                 // a fresh differencing disk every start: the image is never written, and a newer image is picked
                 // up without anything left over from the old one
                 let disk = disk_path(&self.dir, name);
-                powershell(&format!(
+                let out = powershell(&format!(
                     r#"
 $vm = Get-VM -Name {vm}
 Get-VMHardDiskDrive -VM $vm | Remove-VMHardDiskDrive
@@ -342,33 +372,32 @@ if (Test-Path -LiteralPath {disk}) {{ Remove-Item -LiteralPath {disk} -Force }}
 New-VHD -Path {disk} -ParentPath {base} -Differencing | Out-Null
 Add-VMHardDiskDrive -VM $vm -Path {disk}
 Set-VMFirmware -VM $vm -FirstBootDevice (Get-VMHardDiskDrive -VM $vm | Select-Object -First 1)
-Start-VM -VM $vm
+try {{ Start-VM -VM $vm }} catch {{ Write-Output ('!start|' + ($_.Exception.Message -replace '\s+', ' ')); exit 0 }}
 "#,
                     vm = q(&vm_name(name)),
                     disk = q(&disk.display().to_string()),
                     base = q(&base_path(&self.dir).display().to_string()),
                 ))?;
+                if let Some(e) = failed_step(&out, "") {
+                    return Err(fault(e));
+                }
             }
             super::progress(&tr("Waiting for the VM to answer..."));
+            let link = Link::HyperV(id.clone());
             let until = Instant::now() + Duration::from_secs(60);
             loop {
-                let e = match agent(&id, &json!({"op": "status"})) {
+                let e = match agent(&link, &json!({"op": "status"})) {
                     Ok(_) => break,
                     Err(e) => e,
                 };
                 if Instant::now() > until {
-                    return Err(tr("The direct line VM did not answer: {e}").replace("{e}", &e));
+                    return Err(fault(tr("The direct line VM did not answer: {e}").replace("{e}", &e)));
                 }
                 std::thread::sleep(Duration::from_millis(500));
             }
-            set_auth(&id, user, pass)?;
-            if net.is_object() {
-                let r = agent(&id, net)?;
-                if r["ok"] != json!(true) {
-                    return Err(r["error"].as_str().unwrap_or("network").to_string());
-                }
-            }
-            let status = wait_address(&id, Duration::from_secs(40))?;
+            set_auth(&link, user, pass)?;
+            set_net(&link, net)?;
+            let status = wait_address(&link, Duration::from_secs(40))?;
             Ok((id, status))
         }
 
@@ -383,7 +412,7 @@ Start-VM -VM $vm
             if state == "Off" {
                 return;
             }
-            let _ = agent(&id, &json!({"op": "poweroff"}));
+            let _ = agent(&Link::HyperV(id), &json!({"op": "poweroff"}));
             for _ in 0..10 {
                 std::thread::sleep(Duration::from_secs(1));
                 if self.vm(name).ok().flatten().is_none_or(|(_, s)| s == "Off") {
@@ -403,7 +432,7 @@ Start-VM -VM $vm
         fn status(&mut self, name: &str) -> Result<Value, String> {
             let Some((id, state)) = self.vm(name)? else { return Ok(json!({"vm": Value::Null})) };
             let agent_status = if state == "Running" {
-                agent(&id, &json!({"op": "status"})).map(|r| r["status"].clone()).ok()
+                agent(&Link::HyperV(id.clone()), &json!({"op": "status"})).map(|r| r["status"].clone()).ok()
             } else {
                 None
             };
@@ -436,32 +465,6 @@ if ($switch -and $switch.StartsWith('ProxyDock (')) {{
         }
     }
 
-    /// Wait until pd-agent has an address, a gateway and its SOCKS5 server (DHCP may take a few seconds).
-    fn wait_address(id: &str, wait: Duration) -> Result<Value, String> {
-        super::progress(&tr("Getting an address..."));
-        let until = Instant::now() + wait;
-        loop {
-            let r = agent(id, &json!({"op": "status"}))?;
-            if r["status"]["ip"].is_string()
-                && r["status"]["gateway"].is_string()
-                && r["status"]["singbox"] == json!(true)
-            {
-                return Ok(r["status"].clone());
-            }
-            if Instant::now() > until {
-                let why = r["status"]["error"].as_str().map(String::from).unwrap_or_else(|| {
-                    if r["status"]["link"] == json!(false) {
-                        tr("the network card has no connection")
-                    } else {
-                        tr("no address from DHCP")
-                    }
-                });
-                return Err(tr("The direct line VM got no network: {e}").replace("{e}", &why));
-            }
-            std::thread::sleep(Duration::from_millis(500));
-        }
-    }
-
     /// the VM's network card carries at most `mbps` (0 = no limit): Hyper-V's maximum bandwidth, on or off
     fn set_bandwidth(name: &str, mbps: u64) -> Result<(), String> {
         let bits = mbps.min(MAX_MBPS as u64) * 1_000_000;
@@ -471,79 +474,22 @@ if ($switch -and $switch.StartsWith('ProxyDock (')) {{
         ))
         .map(|_| ())
     }
-
-    /// give pd-agent's SOCKS5 server its account and wait until it runs again with it
-    fn set_auth(id: &str, user: &str, pass: &str) -> Result<(), String> {
-        super::progress(&tr("Starting the VM's proxy..."));
-        let r = agent(id, &json!({"op": "socks_auth", "user": user, "pass": pass}))?;
-        if r["ok"] != json!(true) {
-            return Err(r["error"].as_str().unwrap_or("socks_auth").to_string());
-        }
-        // (sing-box in the VM restarts with the account: wait until it runs again)
-        let until = Instant::now() + Duration::from_secs(10);
-        while Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(300));
-            if agent(id, &json!({"op": "status"})).is_ok_and(|r| r["status"]["singbox"] == json!(true)) {
-                break;
-            }
-        }
-        Ok(())
-    }
-
-    /// one request to pd-agent's control port
-    fn agent(vm_id: &str, req: &Value) -> Result<Value, String> {
-        let s = hvsock::connect_vm(vm_id, CONTROL_PORT, Duration::from_secs(3)).map_err(|e| e.to_string())?;
-        let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
-        (&s).write_all(format!("{req}\n").as_bytes()).map_err(|e| e.to_string())?;
-        let mut line = String::new();
-        BufReader::new(&s).read_line(&mut line).map_err(|e| e.to_string())?;
-        serde_json::from_str(&line).map_err(|e| e.to_string())
-    }
-
-    /// 127.0.0.1:<port> -> the VM's data port, one Hyper-V socket per connection
-    fn relay(vm_id: String, user: String, pass: String) -> Result<Relay, String> {
-        let l = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-        let port = l.local_addr().map_err(|e| e.to_string())?.port();
-        l.set_nonblocking(true).map_err(|e| e.to_string())?;
-        let stop = Arc::new(AtomicBool::new(false));
-        let st = stop.clone();
-        let id = vm_id.clone();
-        std::thread::spawn(move || {
-            while !st.load(Ordering::SeqCst) {
-                match l.accept() {
-                    Ok((c, _)) => {
-                        let id = id.clone();
-                        std::thread::spawn(move || pipe_to_vm(c, &id));
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        std::thread::sleep(Duration::from_millis(50))
-                    }
-                    Err(_) => std::thread::sleep(Duration::from_millis(200)),
-                }
-            }
-        });
-        Ok(Relay { port, stop, vm_id, user, pass })
-    }
-
-    fn pipe_to_vm(c: TcpStream, vm_id: &str) {
-        let _ = c.set_nonblocking(false);
-        let _ = c.set_nodelay(true);
-        let Ok(v) = hvsock::connect_vm(vm_id, DATA_PORT, Duration::from_secs(5)) else { return };
-        let (Ok(mut c2), Ok(mut v2)) = (crate::net::clone_stream(&c), crate::net::clone_stream(&v)) else { return };
-        let t = std::thread::spawn(move || {
-            let _ = std::io::copy(&mut c2, &mut v2);
-            let _ = v2.shutdown(Shutdown::Write);
-        });
-        let (mut v, mut c) = (v, c);
-        let _ = std::io::copy(&mut v, &mut c);
-        let _ = c.shutdown(Shutdown::Write);
-        let _ = t.join();
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_failed_step_is_told_in_words() {
+        assert_eq!(failed_step("0f3c\nExternal", "Wi-Fi"), None);
+        let e = failed_step("!switch|No access.\r\n", "Wi-Fi").unwrap();
+        assert!(e.contains("Wi-Fi: No access.") && !e.contains('!'));
+        // as the scripts print it: one line whatever Windows says
+        let out = powershell("try { throw \"a`nb\" } catch { Write-Output ('!start|' + ($_.Exception.Message -replace '\\s+', ' ')); exit 0 }").unwrap();
+        assert!(failed_step(&out, "").unwrap().ends_with("a b"), "{out}");
+    }
 
     #[test]
     fn quoting_and_paths() {

@@ -87,7 +87,8 @@ Alpine `linux-virt` kernel with a busybox initramfs and the musl build of sing-b
 `bin/linux-<arch>-musl`) on a read-only squashfs.
 
 - **x64** (Windows Hyper-V, bridged to a physical card through an External switch): a disk with GRUB on an EFI
-  partition -> `dist/bypass/routedock-bypass-x64.vhdx` and `routedock-bypass-x64.zip`.
+  partition -> `dist/bypass/routedock-bypass-x64.vhdx` and `routedock-bypass-x64.zip`. The same kernel, initramfs and
+  squashfs for QEMU, which starts the kernel itself -> `routedock-bypass-qemu-x64.zip`.
 - **arm64** (macOS Virtualization.framework on Apple Silicon, which boots Linux itself): the uncompressed kernel
   Image, the initramfs and the squashfs -> `dist/bypass/routedock-bypass-arm64.zip`. The app bundle is signed
   (ad hoc) with the `com.apple.security.virtualization` entitlement (`tools/build_rust.py`). Not tried on a Mac
@@ -95,8 +96,20 @@ Alpine `linux-virt` kernel with a busybox initramfs and the musl build of sing-b
 - **Linux** needs no image: the helper makes a network namespace with a macvlan (Wi-Fi: ipvlan) copy of the card
   and runs sing-box in it.
 
+QEMU itself, for Windows PCs where Hyper-V does not work, is built from source too:
+
+```powershell
+python tools/build_qemu.py
+```
+
+It fetches QEMU, GLib, libslirp and what they need (200 MB, into `dist/qemu/src`; the versions and hashes are at the top
+of the script) and cross-compiles them in a `debian:trixie` container (`native/qemu/build.sh`) into one static program with
+only the devices the VM has (`native/qemu/devices.mak`) -> `dist/bypass/routedock-qemu-x64.zip` (3 MB). The sources and
+the recipe -> `routedock-qemu-source.zip`: QEMU is under the GPL v2, so a release must always carry both. Before moving to
+a new QEMU, check its tarball against the signature next to it on download.qemu.org.
+
 Each file gets a `.sha256` and `manifest-<arch>.json`. The installers do not include them: the release workflow
-builds both on Linux and attaches the zips, and RouteDock downloads its own version's the first time a VM is
+builds them on Linux and attaches the zips, and RouteDock downloads its own version's the first time a VM is
 prepared (checked against `SHA256SUMS.txt`). A development build finds `dist/bypass` above the program instead, or
 the file `ROUTEDOCK_BYPASS_IMAGE` names.
 
@@ -112,6 +125,13 @@ End to end on a PC with Hyper-V (asks for UAC, creates and then removes a switch
 
 ```powershell
 $env:ROUTEDOCK_BYPASS_ADAPTER = "Wi-Fi"; cargo run -p routedock-core --example bypass_e2e
+```
+
+The same in QEMU, without UAC (needs Npcap installed, and both QEMU zips in `dist/bypass`). `auto` instead of `qemu`
+lets Hyper-V refuse first, so that QEMU takes over:
+
+```powershell
+$env:ROUTEDOCK_BYPASS_ENGINE = "qemu"; $env:ROUTEDOCK_BYPASS_ADAPTER = "Ethernet"; cargo run -p routedock-core --example bypass_e2e
 ```
 
 Linux, in a privileged container (a firewall rule blocks the container's own namespace, as a VPN's kill switch

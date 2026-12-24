@@ -379,6 +379,7 @@ Même quand un VPN, TUN ou une autre application tient tout le réseau du PC, r�
 - Dans **Réglages > Ligne directe**, ajoutez une machine virtuelle avec un nom, choisissez sa carte réseau (filaire / Wi-Fi), sa mémoire (200 à 2048 Mo) et son adresse (DHCP, ou adresse fixe, passerelle et DNS), puis appuyez sur **Créer**. Un avertissement apparaît à la première création et quand vous changez la carte réseau ; vous devez cocher la case qui accepte la responsabilité pour que [Créer] fonctionne.
 - Choisissez ensuite « Ligne directe (nom) » comme interface réseau d'un bloc de sortie. L'éditeur affiche un avertissement ⚠ indiquant que votre vraie IP est exposée.
 - Vous pouvez avoir plusieurs machines virtuelles. En supprimer une retire la machine virtuelle et le commutateur virtuel que RouteDock a créé pour elle.
+- **Mode d'exécution des VM** (Windows) : **Automatique** utilise Hyper-V et, là où il ne marche pas, QEMU une fois que vous l'avez téléchargé. **Rapide (Hyper-V)** demande Windows Professionnel ou supérieur et la virtualisation. S'il échoue souvent, choisissez **Compatible (QEMU)** : il marche aussi sous Windows Famille et sans virtualisation, mais demande un téléchargement supplémentaire (le bouton est juste en dessous) et le pilote réseau gratuit Npcap, à installer vous-même depuis npcap.com. Il utilise plus de mémoire et de processeur.
 
 ## Réglages et état de la machine virtuelle
 
@@ -393,14 +394,14 @@ Même quand un VPN, TUN ou une autre application tient tout le réseau du PC, r�
 
 | Plateforme | Fonctionnement |
 |---|---|
-| Windows | Une minuscule machine virtuelle Linux sur un commutateur en pont Hyper-V (Pro / Enterprise / Education). Nécessite l'autorisation d'administrateur |
+| Windows | Une minuscule machine virtuelle Linux sur un commutateur en pont Hyper-V (Pro / Enterprise / Education). Nécessite l'autorisation d'administrateur pour Hyper-V. Ou la même machine dans QEMU, reliée à la carte par Npcap, sans autorisation d'administrateur |
 | Linux | Pas de machine virtuelle : un espace de noms réseau (macvlan, ipvlan pour le Wi-Fi). Nécessite `ip` (iproute2) et pkexec. Essayé seulement dans un conteneur |
 | macOS (Apple Silicon) | Une machine virtuelle Virtualization.framework. Pas encore essayée sur un vrai Mac |
 
 ## Précautions
 
 - Ce trafic montre votre vraie adresse IP, et le kill switch et la protection DNS du VPN ne le couvrent pas. Avec un VPN d'entreprise ou d'école, cela peut enfreindre leurs règles, et vous êtes responsable de ce qui résulte de son activation.
-- Une machine virtuelle apparaît sur votre routeur comme un nouvel appareil (sa propre MAC et sa propre IP). Un fournisseur qui ne donne qu'une adresse par ligne peut ne pas lui en donner.
+- Une machine virtuelle apparaît sur votre routeur comme un nouvel appareil (sa propre MAC et sa propre IP). Un fournisseur qui ne donne qu'une adresse par ligne peut ne pas lui en donner. Dans QEMU, elle partage la MAC de la carte réseau et n'a que sa propre IP (IPv4).
 
 # Dépannage
 
@@ -418,7 +419,7 @@ Même quand un VPN, TUN ou une autre application tient tout le réseau du PC, r�
 | IPv6 ne marche plus avec TUN | Désactivez strict route |
 | Seules certaines applications se comportent mal | Changez la pile réseau de TUN |
 | Le port a changé | Si un autre programme a pris un port que l'application avait choisi elle-même, elle redémarre sur un nouveau |
-| Une machine virtuelle de Ligne directe n'est pas prête | Hyper-V est-il activé (Pro ou supérieur), avez-vous autorisé les droits d'administrateur ? Regardez l'état et appuyez sur **Vérifier maintenant** |
+| Une machine virtuelle de Ligne directe n'est pas prête | Hyper-V est-il activé (Pro ou supérieur), avez-vous autorisé les droits d'administrateur ? Regardez l'état et appuyez sur **Vérifier maintenant** Si Hyper-V ne marche pas sur ce PC, choisissez **Compatible (QEMU)** dans Mode d'exécution des VM |
 | La mise à jour ne s'installe pas | Cela ne marche que depuis une copie installée. Si RouteDock tourne en administrateur, acceptez l'invite de fermeture |
 
 ## Raccourcis

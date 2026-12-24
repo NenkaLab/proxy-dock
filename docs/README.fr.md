@@ -44,7 +44,7 @@ Guide : [le wiki](https://github.com/NenkaLab/route-dock/wiki) (anglais, coréen
 - **Sauvegardes** : les réglages et les journaux sauvegardés selon un calendrier (les journaux en un tar.xz par jour),
   conservés autant de jours, de mois ou d'années que vous le choisissez
 - **Ligne directe** : les blocs choisis sortent directement par une carte réseau, en passant outre un VPN, un TUN ou
-  toute app qui prend en charge le réseau de tout le PC, sans son split tunneling (Windows : une petite VM Hyper-V ;
+  toute app qui prend en charge le réseau de tout le PC, sans son split tunneling (Windows : une petite VM Hyper-V ou QEMU ;
   Linux : un espace de noms réseau ; macOS : une petite VM, pas encore essayée), avec un gardien qui rétablit une VM
   qui a perdu internet et une limite de débit par VM
 - **Page d'accueil** : un interrupteur pour toute l'app (désactivé, il refuse toute connexion, un kill switch ; chaque
@@ -91,7 +91,8 @@ Vérifications avant une version : [TESTING.md](../TESTING.md) (en coréen).
 - Les cartes serveur VLESS, VMess, Trojan, TUIC et AnyTLS n'ont pas de transport WebSocket ni gRPC.
 - Les raccourcis globaux sous Linux ne marchent qu'avec X11, pas avec Wayland.
 - Sous Linux, les routines lisent le nom du Wi-Fi avec `iw`, `iwgetid` ou NetworkManager (`nmcli`) ; sans eux, filaire / Wi-Fi, plages d'adresses et passerelles fonctionnent toujours. Sous macOS 14 et plus, le nom du Wi-Fi peut être masqué sans accès à la localisation ; utilisez plutôt la passerelle.
-- Ligne directe : sous Windows elle demande Hyper-V (Pro, Entreprise ou Éducation) et les droits d'administrateur ;
+- Ligne directe : sous Windows elle demande Hyper-V (Pro, Entreprise ou Éducation) et les droits d'administrateur,
+  ou QEMU (un téléchargement supplémentaire dans les paramètres, avec Npcap installé par vous ; aussi sous Famille) ;
   chaque VM apparaît sur votre routeur comme un nouvel appareil (ses propres adresses MAC et IP), et un fournisseur
   qui ne donne qu'une adresse par ligne risque de ne pas lui en donner. Son trafic montre votre vraie adresse IP et
   aucun VPN ne le protège : vous êtes responsable de son usage (l'app demande votre accord avant de créer une VM).

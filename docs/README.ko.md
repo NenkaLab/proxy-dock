@@ -39,7 +39,7 @@
 - **가져오기와 재사용**: Clash·sing-box 설정 전체를 블록으로 가져오기, 블록을 스니펫으로 저장해 다시 넣기
 - **백업**: 설정과 로그를 일정에 맞춰 백업(로그는 하루에 tar.xz 하나), 고른 기간(일·개월·년) 동안 보관
 - **회선 직결**: 고른 블록만 네트워크 카드로 바로 내보내기. PC 전체 네트워크를 잡는 VPN, TUN, 다른 앱을 그 앱의
-  스플릿 터널링 없이 건너뜀 (Windows: 작은 Hyper-V VM, Linux: 네트워크 네임스페이스, macOS: 작은 VM, 아직 미시험). 인터넷이 끊긴 VM을 되살리는
+  스플릿 터널링 없이 건너뜀 (Windows: 작은 Hyper-V 또는 QEMU VM, Linux: 네트워크 네임스페이스, macOS: 작은 VM, 아직 미시험). 인터넷이 끊긴 VM을 되살리는
   감시와 VM별 최대 속도 포함
 - **홈 화면**: 앱 전체 스위치(끄면 모든 연결 거부, 킬 스위치. 각 카드의 켜짐/꺼짐은 그대로), 카드 상태, 실시간
   트래픽, 회선 직결 VM
@@ -82,7 +82,8 @@ RouteDock의 이름은 4.1.0까지 **ProxyDock**이었습니다. 처음 시작�
 - VLESS·VMess·Trojan·TUIC·AnyTLS 서버 카드는 WebSocket·gRPC 전송을 지원하지 않습니다.
 - Linux의 전역 단축키는 X11에서만 동작합니다(Wayland 미지원).
 - Linux의 루틴은 Wi-Fi 이름을 NetworkManager(`nmcli`)로 읽습니다. 없으면 주소 범위로 맞추세요.
-- 회선 직결: Windows에서는 Hyper-V(Pro, Enterprise, Education)와 관리자 권한이 필요합니다. VM마다 공유기에 새
+- 회선 직결: Windows에서는 Hyper-V(Pro, Enterprise, Education)와 관리자 권한, 또는 QEMU(설정에서 추가 다운로드,
+  Npcap은 직접 설치. Home도 가능)가 필요합니다. VM마다 공유기에 새
   기기(새 MAC·IP 주소)로 보이고, 회선당 주소를 하나만 주는 인터넷 회사라면 주소를 받지 못할 수 있습니다. 이
   트래픽은 실제 IP 주소가 드러나며 VPN이 보호하지 않습니다. 사용에 대한 책임은 사용자에게 있습니다(앱이 VM을
   만들기 전에 동의를 받습니다).

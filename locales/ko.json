@@ -106,6 +106,7 @@
   "easy": "OpenVPN 서버는 기기에서 트래픽을 받습니다. 다른 받는 쪽이 이쪽으로 중계할 수 없습니다",
   "prof": "OpenVPN 서버는 기기에서 트래픽을 받습니다. 다른 인바운드가 이쪽으로 릴레이할 수 없습니다"
  },
+ "An additional download is needed (about 50 MB, once)": "추가 다운로드가 필요합니다 (약 50MB, 한 번만)",
  "Another TUN card is already running; only one can run at a time": "다른 TUN 카드가 이미 실행 중입니다. 한 번에 하나만 켤 수 있습니다",
  "Another program (or another running proxy) is already using this port.": "다른 프로그램(또는 실행 중인 다른 프록시)이 이미 이 포트를 쓰고 있습니다.",
  "Anyone on the same network can use this proxy. Turning on user authentication is recommended.": "같은 네트워크의 누구나 이 프록시를 쓸 수 있습니다. 사용자 인증을 켜는 것을 권장합니다.",
@@ -137,6 +138,7 @@
  "Brazil": "브라질",
  "Browse": "찾기",
  "Brutal: enter your real line speed to push through lossy networks. 0 = automatic (BBR)": "Brutal: 실제 회선 속도를 넣으면 손실이 많은 망에서도 밀어붙입니다. 0 = 자동 (BBR)",
+ "Built into Windows Pro and up, and the lightest": "Windows Pro 이상에 들어 있고 가장 가볍습니다",
  "Built-in · {builtin_mono}": "내장 · {builtin_mono}",
  "Built-in · {builtin_ui}": "내장 · {builtin_ui}",
  "Canada": "캐나다",
@@ -151,6 +153,8 @@
  "Cannot use the clipboard": "클립보드를 쓸 수 없음",
  "Canvas": "캔버스",
  "Certificate not verified (no local root certificate)": "인증서 확인 불가 (로컬 루트 인증서 없음)",
+ "Changing over...": "바꾸는 중...",
+ "Check again": "다시 확인",
  "Check availability": "사용 가능 확인",
  "Check connection": "연결 확인",
  "Check for updates": "업데이트 확인",
@@ -178,6 +182,7 @@
  "Combined": "합계",
  "Comma separated · * = all · *.example.com = including subdomains": "쉼표로 구분 · * = 전체 · *.example.com = 하위 도메인 포함",
  "Command not supported": "지원하지 않는 명령",
+ "Compatible (QEMU)": "호환 (QEMU)",
  "Condition": "조건",
  "Congestion control · UDP relay": {
   "easy": "혼잡 제어 · UDP 중계",
@@ -249,6 +254,8 @@
  "Default": "기본",
  "Default SOCKS5": "기본 SOCKS5",
  "Delete": "삭제",
+ "Delete the downloaded QEMU? Direct line VMs that run in it stop, and it has to be downloaded again before it can be used.": "다운로드한 QEMU를 삭제할까요? QEMU로 실행 중인 회선 직결 VM은 멈추고, 다시 쓰려면 다시 다운로드해야 합니다.",
+ "Deleting QEMU...": "QEMU 삭제 중...",
  "Destination port": "목적지 포트",
  "Destinations sent into the tunnel. 0.0.0.0/0, ::/0 = everything": "터널로 보낼 목적지. 0.0.0.0/0, ::/0 = 전부",
  "Details": "자세히",
@@ -260,6 +267,7 @@
  "Direct = connect straight from this PC. The others go through another proxy/server": "Direct = 이 PC 에서 바로 연결. 나머지는 다른 프록시/서버를 거칩니다",
  "Direct from this PC": "이 PC 에서 바로 연결",
  "Direct is the end of a chain": "Direct 는 체인의 끝입니다",
+ "Direct line: Hyper-V did not work, so the VMs run in QEMU now ({e})": "회선 직결: Hyper-V가 되지 않아 이제 VM을 QEMU로 실행합니다 ({e})",
  "Disconnect": "연결 해제",
  "Disconnect all links": "모든 연결 끊기",
  "Display": "화면",
@@ -270,7 +278,11 @@
  "Download": "다운로드",
  "Download and install": "다운로드 후 설치",
  "Download failed: {e}": "다운로드 실패: {e}",
+ "Downloaded": "다운로드됨",
  "Downloaded and verified (SHA-256): {path}": "다운로드 및 검증 완료 (SHA-256): {path}",
+ "Downloaded by another version of RouteDock. It works; download it again to have the newest": "다른 버전의 RouteDock이 다운로드했습니다. 그대로 써도 되고, 최신으로 바꾸려면 다시 다운로드하세요",
+ "Downloading QEMU...": "QEMU 다운로드 중...",
+ "Downloading QEMU... {pct}%": "QEMU 다운로드 중... {pct}%",
  "Downloading the update": "업데이트 다운로드 중",
  "Downloading {name}": "{name} 다운로드 중",
  "Downloads the newest sing-box release from GitHub (checked once a day, SHA-256 verified) and runs it instead of the bundled version. Pre-releases can have bugs or change behaviour. Certificate pinning needs sing-box 1.15 or later.": {
@@ -322,6 +334,9 @@
   "prof": "순서대로 페일오버"
  },
  "Fake-IP DNS": "Fake-IP DNS",
+ "Fast (Hyper-V)": "고속 (Hyper-V)",
+ "Fast (Hyper-V) where it works, otherwise Compatible (QEMU) once it is downloaded.": "고속(Hyper-V)을 먼저 쓰고, 안 되면 호환(QEMU)을 씁니다(다운로드해 둔 경우).",
+ "Now: {engine}": "지금: {engine}",
  "Fastest": "가장 빠른 것",
  "Fastest automatically": "가장 빠른 서버 자동",
  "Fastest automatically measures the servers every few minutes and moves away from ones that stop working": "몇 분마다 서버들을 재 보고, 멈춘 서버는 피해서 가장 빠른 서버를 씁니다",
@@ -337,7 +352,50 @@
   "prof": "핑거프린트 · ALPN"
  },
  "Firewall change failed": "방화벽 설정 실패",
+ "How the VMs run": "VM 실행 방식",
+ "Hyper-V could not connect a virtual switch to the network card {adapter}: {e}\nAnother program's network driver (a VPN, a virtual machine program) or the card's own driver may be in the way: try another network card, or update the driver": {
+  "easy": "Hyper-V가 네트워크 카드 {adapter}에 가상 스위치를 연결하지 못했습니다: {e}\n다른 프로그램(VPN, 가상 머신)의 네트워크 드라이버나 카드 자체 드라이버가 막고 있을 수 있습니다. 다른 네트워크 카드를 고르거나 드라이버를 업데이트해 보세요",
+  "prof": "Hyper-V가 네트워크 어댑터 {adapter}에 가상 스위치를 연결하지 못했습니다: {e}\n다른 프로그램(VPN, 가상 머신)의 네트워크 드라이버나 카드 자체 드라이버가 막고 있을 수 있습니다. 다른 네트워크 어댑터를 고르거나 드라이버를 업데이트해 보세요"
+ },
+ "Hyper-V could not create the VM: {e}": "Hyper-V가 VM을 만들지 못했습니다: {e}",
+ "Hyper-V could not start the VM: {e}": "Hyper-V가 VM을 시작하지 못했습니다: {e}",
+ "Hyper-V is installed, but its hypervisor is not running. Restart the PC; if that does not help, run \"bcdedit /set hypervisorlaunchtype auto\" as administrator and restart again": "Hyper-V는 설치되어 있지만 하이퍼바이저가 실행되고 있지 않습니다. PC를 다시 시작하세요. 그래도 안 되면 관리자 권한으로 \"bcdedit /set hypervisorlaunchtype auto\"를 실행하고 다시 시작하세요",
+ "Hyper-V is not installed. Open \"Turn Windows features on or off\", turn on Hyper-V and restart the PC": "Hyper-V가 설치되어 있지 않습니다. \"Windows 기능 켜기/끄기\"를 열어 Hyper-V를 켜고 PC를 다시 시작하세요",
+ "Hyper-V's service (Hyper-V Virtual Machine Management) is not running. Restart the PC, or start it in Windows' Services": "Hyper-V 서비스(Hyper-V 가상 컴퓨터 관리)가 실행되고 있지 않습니다. PC를 다시 시작하거나 Windows의 서비스에서 시작하세요",
+ "If Fast (Hyper-V) keeps failing, choose Compatible (QEMU)": "고속(Hyper-V)에서 오류가 자주 나면 호환(QEMU)을 고르세요",
+ "Installed": "설치됨",
+ "Network driver (Npcap)": "네트워크 드라이버 (Npcap)",
+ "No answer: trying again without hardware acceleration...": "응답이 없어 하드웨어 가속 없이 다시 시도하는 중...",
+ "Not installed. Get it from npcap.com and install it yourself (RouteDock may not bring it along), then press Check again": "설치되어 있지 않습니다. npcap.com에서 받아 직접 설치한 뒤 다시 확인을 누르세요 (RouteDock에 함께 담아 배포할 수 없는 프로그램입니다)",
+ "Npcap could not open the network card {adapter}: {e}": {
+  "easy": "Npcap이 네트워크 카드 {adapter}을(를) 열지 못했습니다: {e}",
+  "prof": "Npcap이 네트워크 어댑터 {adapter}을(를) 열지 못했습니다: {e}"
+ },
+ "Npcap is not installed. QEMU needs it to reach the network card directly": {
+  "easy": "Npcap이 설치되어 있지 않습니다. QEMU가 네트워크 카드에 직접 닿으려면 필요합니다",
+  "prof": "Npcap이 설치되어 있지 않습니다. QEMU가 네트워크 어댑터에 직접 닿으려면 필요합니다"
+ },
+ "QEMU could not be downloaded: {e}": "QEMU를 다운로드하지 못했습니다: {e}",
+ "QEMU did not start: {e}": "QEMU가 시작되지 않았습니다: {e}",
+ "QEMU is a free program that runs the same small VM without Hyper-V, also on Windows Home and where virtualization is turned off. The traffic still leaves straight through the network card, past the VPN.\n• Each VM takes about 250 to 400 MB of memory. Without virtualization it is slower.\n• Nothing is changed in Hyper-V, and you can go back or delete the download here at any time.": {
+  "easy": "QEMU는 Hyper-V 없이 같은 작은 VM을 실행하는 무료 프로그램입니다. Windows Home이나 가상화가 꺼진 PC에서도 됩니다. 트래픽은 똑같이 VPN을 건너뛰고 네트워크 카드로 바로 나갑니다.\n• VM마다 메모리를 250~400MB쯤 씁니다. 가상화가 없으면 더 느립니다.\n• Hyper-V는 아무것도 바꾸지 않습니다. 언제든 여기서 되돌리거나 다운로드한 파일을 삭제할 수 있습니다.",
+  "prof": "QEMU는 Hyper-V 없이 같은 작은 VM을 실행하는 무료 프로그램입니다. Windows Home이나 가상화가 꺼진 PC에서도 됩니다. 트래픽은 똑같이 VPN을 건너뛰고 네트워크 어댑터로 바로 나갑니다.\n• VM마다 메모리를 250~400MB쯤 씁니다. 가상화가 없으면 더 느립니다.\n• Hyper-V는 아무것도 바꾸지 않습니다. 언제든 여기서 되돌리거나 다운로드한 파일을 삭제할 수 있습니다."
+ },
+ "QEMU is not downloaded yet": "아직 QEMU를 다운로드하지 않았습니다",
+ "RouteDock will run a small virtual machine on this PC in QEMU (memory: {memory} MB, and QEMU's own on top) and connect it to the network card {adapter} through Npcap.\n\n• The traffic of the blocks that use this exit does not go through the VPN running on this PC: it leaves straight through your real internet line. The sites you reach and your internet provider see your real IP address, and the VPN's kill switch and DNS protection do not apply to it.\n• It gets an IP address of its own from your router, and shares the network card's MAC address. If your provider gives only one address per line, it may not get one.\n• With a company or school VPN, getting around it like this may break their rules.\n\nYou are responsible for what follows from allowing this (your real IP address being seen, breaking a policy, network problems and the like). RouteDock does not protect the traffic that leaves through this exit.": {
+  "easy": "RouteDock이 이 PC에서 작은 가상 머신(메모리 {memory}MB, QEMU 자체 사용량은 별도)을 QEMU로 실행하고 Npcap을 통해 네트워크 카드 {adapter}에 연결합니다.\n\n• 이 출구를 쓰는 블록의 트래픽은 이 PC에 켜진 VPN을 거치지 않고 실제 인터넷 회선으로 바로 나갑니다. 접속하는 사이트와 인터넷 회사(ISP)는 실제 IP 주소를 보게 되고, VPN의 킬스위치·DNS 보호도 적용되지 않습니다.\n• 공유기에서 별도의 IP 주소를 받고, MAC 주소는 네트워크 카드와 같은 것을 씁니다. 회선당 주소를 하나만 주는 인터넷 회사라면 주소를 받지 못할 수 있습니다.\n• 회사·학교 VPN이라면 이렇게 우회하는 것이 정책 위반일 수 있습니다.\n\n이 기능을 허용해서 생기는 결과(실제 IP 노출, 정책 위반, 네트워크 문제 등)는 사용자 책임입니다. RouteDock은 이 출구로 나가는 트래픽을 보호하지 않습니다.",
+  "prof": "RouteDock이 이 PC에서 작은 가상 머신(메모리 {memory}MB, QEMU 자체 사용량은 별도)을 QEMU로 실행하고 Npcap을 통해 네트워크 어댑터 {adapter}에 연결합니다.\n\n• 이 출구를 쓰는 블록의 트래픽은 이 PC에 켜진 VPN을 거치지 않고 실제 인터넷 회선으로 바로 나갑니다. 접속하는 사이트와 인터넷 회사(ISP)는 실제 IP 주소를 보게 되고, VPN의 킬 스위치·DNS 보호도 적용되지 않습니다.\n• 공유기에서 별도의 IP 주소를 받고, MAC 주소는 네트워크 어댑터와 같은 것을 씁니다. 회선당 주소를 하나만 주는 인터넷 회사라면 주소를 받지 못할 수 있습니다.\n• 회사·학교 VPN이라면 이렇게 우회하는 것이 정책 위반일 수 있습니다.\n\n이 기능을 허용해서 생기는 결과(실제 IP 노출, 정책 위반, 네트워크 문제 등)는 사용자 책임입니다. RouteDock은 이 출구로 나가는 트래픽을 보호하지 않습니다."
+ },
+ "Runs in: {engine}": "실행 방식: {engine}",
+ "The network card {adapter} was not found": {
+  "easy": "네트워크 카드 {adapter}을(를) 찾을 수 없습니다",
+  "prof": "네트워크 어댑터 {adapter}을(를) 찾을 수 없습니다"
+ },
+ "This is Windows Home, which has no Hyper-V (it needs Windows Pro, Enterprise or Education)": "이 PC는 Windows Home이라 Hyper-V가 없습니다 (Windows Pro, Enterprise, Education 필요)",
+ "Unpacking QEMU...": "QEMU 압축을 푸는 중...",
+ "Virtualization is turned off in this PC's firmware (BIOS/UEFI). Turn on Intel VT-x or AMD-V (SVM) there, then start the PC again": "이 PC의 펌웨어(BIOS/UEFI)에서 가상화가 꺼져 있습니다. 거기서 Intel VT-x 또는 AMD-V(SVM)를 켠 뒤 PC를 다시 시작하세요",
  "Windows Firewall blocks other devices": "Windows 방화벽이 다른 기기를 막음",
+ "Works without Hyper-V, also on Windows Home. It needs an additional download, and uses more memory and processor time": "Hyper-V 없이, Windows Home에서도 됩니다. 추가 다운로드가 필요하고 메모리와 CPU를 더 씁니다",
  "domain networks": "도메인 네트워크",
  "private networks": "개인 네트워크",
  "public networks": "공용 네트워크",
@@ -1113,8 +1171,6 @@
  "Gateway": "게이트웨이",
  "Gateway: like 192.168.0.1": "게이트웨이: 192.168.0.1 형식",
  "Getting the VM image...": "VM 이미지를 준비하는 중...",
- "Hyper-V is not installed (it needs Windows Pro, Enterprise or Education)": "Hyper-V가 설치되어 있지 않습니다 (Windows Pro, Enterprise, Education 필요)",
- "Hyper-V is turned off (Windows features: Hyper-V)": "Hyper-V가 꺼져 있습니다 (Windows 기능: Hyper-V)",
  "I understand the above and agree that I am responsible for what follows": "위 내용을 이해했으며, 그 결과에 대한 책임이 저에게 있다는 데 동의합니다",
  "Invalid name": "잘못된 이름",
  "Keep the VMs running": "VM 계속 켜 두기",
@@ -1164,9 +1220,9 @@
   "easy": "이름을 정한 뒤 아래에서 네트워크 카드와 메모리를 고르고 [만들기]를 누르세요. VM마다 주소를 따로 받습니다.",
   "prof": "이름을 정한 뒤 아래에서 네트워크 어댑터와 메모리를 고르고 [만들기]를 누르세요. VM마다 주소를 따로 받습니다."
  },
- "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine (Hyper-V) connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": {
-  "easy": "고른 블록만 네트워크 카드로 바로 내보냅니다. PC 전체 네트워크를 잡는 VPN, TUN, 다른 앱을 그 앱의 스플릿 터널링 없이 건너뜁니다. 카드에 직접 연결한 작은 가상 머신(Hyper-V)이 그 트래픽을 내보냅니다. 여기서 VM을 만들고(여러 개 가능) 블록의 네트워크 인터페이스에서 이름으로 고르세요.",
-  "prof": "고른 블록만 네트워크 어댑터로 바로 내보냅니다. PC 전체 네트워크를 잡는 VPN, TUN, 다른 앱을 그 앱의 스플릿 터널링 없이 건너뜁니다. 어댑터에 직접 연결한 작은 가상 머신(Hyper-V)이 그 트래픽을 내보냅니다. 여기서 VM을 만들고(여러 개 가능) 블록의 네트워크 인터페이스에서 이름으로 고르세요."
+ "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": {
+  "easy": "고른 블록만 네트워크 카드로 바로 내보냅니다. PC 전체 네트워크를 잡는 VPN, TUN, 다른 앱을 그 앱의 스플릿 터널링 없이 건너뜁니다. 카드에 직접 연결한 작은 가상 머신이 그 트래픽을 내보냅니다. 여기서 VM을 만들고(여러 개 가능) 블록의 네트워크 인터페이스에서 이름으로 고르세요.",
+  "prof": "고른 블록만 네트워크 어댑터로 바로 내보냅니다. PC 전체 네트워크를 잡는 VPN, TUN, 다른 앱을 그 앱의 스플릿 터널링 없이 건너뜁니다. 어댑터에 직접 연결한 작은 가상 머신이 그 트래픽을 내보냅니다. 여기서 VM을 만들고(여러 개 가능) 블록의 네트워크 인터페이스에서 이름으로 고르세요."
  },
  "VM name": "VM 이름",
  "Direct line VMs": "회선 직결 VM",

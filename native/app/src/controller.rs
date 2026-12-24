@@ -387,11 +387,15 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         update_watch: None,
         hotkey_targets: vec![],
         bypass_reason: Some(String::new()),
+        bypass_code: "",
         bypass_checked: false,
         app_on: true,
         bypass_adapters: vec![],
         bypass_working: false,
         bypass_progress: String::new(),
+        bypass_failed: String::new(),
+        bypass_cancel: Arc::default(),
+        bypass_getting: false,
         bypass_health_rev: 0,
         panel_point: Value::Null,
         fw_busy: false,
@@ -536,6 +540,8 @@ struct Controller {
     /// VPN bypass (Settings > VPN bypass): why it cannot run here (None = it can), the physical network cards,
     /// a VM being prepared / removed and what it is doing
     bypass_reason: Option<String>,
+    /// which reason (`bypass::Trouble`)
+    bypass_code: &'static str,
     /// the first check after startup is done (kept-on VMs start once)
     bypass_checked: bool,
     /// RouteDock's own switch (home page): off = every card refuses all connections
@@ -543,6 +549,11 @@ struct Controller {
     bypass_adapters: Vec<String>,
     bypass_working: bool,
     bypass_progress: String,
+    /// what Hyper-V said when a VM could not be made or started (told in the settings, with what else there is)
+    bypass_failed: String,
+    /// stops the download of QEMU
+    bypass_cancel: Arc<std::sync::atomic::AtomicBool>,
+    bypass_getting: bool,
     /// the direct line watchdog's revision last sent to the window
     bypass_health_rev: u64,
     /// the last second's rates, for the status panel
@@ -1011,6 +1022,7 @@ impl Controller {
         let store = bypass::Store::load();
         // (the hub is busy while a VM starts: the counts are left out then)
         let hub = bypass::hub::hub().try_lock().ok();
+        let engine = bypass::likely();
         let items: Vec<Value> = store
             .instances
             .iter()
@@ -1018,7 +1030,8 @@ impl Controller {
                 json!({
                     "name": i.name, "label": bypass::label(&i.name), "adapter": i.adapter,
                     "memory_mb": i.memory_mb, "ip_mode": i.ip_mode, "address": i.address, "gateway": i.gateway,
-                    "dns": i.dns, "ready": i.consented(), "enabled": i.enabled,
+                    "dns": i.dns, "ready": i.ready(engine), "enabled": i.enabled,
+                    "engine": hub.as_ref().and_then(|h| h.engine_of(&i.name)).map_or("", |e| e.key()),
                     "in_use": hub.as_ref().map_or(0, |h| h.in_use(&i.name)),
                     "running": hub.as_ref().is_some_and(|h| h.running(&i.name)),
                     "auto_recover": i.auto_recover, "max_mbps": i.max_mbps,
@@ -1029,6 +1042,7 @@ impl Controller {
         json!({
             "available": self.bypass_reason.is_none(),
             "reason": self.bypass_reason.clone().unwrap_or_default(),
+            "code": self.bypass_code,
             "adapters": self.bypass_adapters,
             "memories": BYPASS_MEMORY,
             "bandwidths": bypass::BANDWIDTH_MBPS,
@@ -1036,20 +1050,38 @@ impl Controller {
             "working": self.bypass_working,
             "progress": self.bypass_progress,
             "items": items,
+            "mode": store.mode.key(),
+            "engine": engine.key(),
+            "failed": self.bypass_failed,
+            "fallback": store.fallback,
+            "qemu": self.qemu_json(),
         })
+    }
+
+    /// QEMU for the direct line on this PC (null where there is none)
+    fn qemu_json(&self) -> Value {
+        #[cfg(windows)]
+        {
+            use routedock_core::bypass::{hub, npcap};
+            json!({"files": hub::qemu_state(), "npcap": npcap::installed(), "page": npcap::PAGE,
+                "getting": self.bypass_getting})
+        }
+        #[cfg(not(windows))]
+        Value::Null
     }
 
     /// whether Hyper-V is there and the physical network cards, asked in the background
     fn refresh_bypass(&mut self) {
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let reason = routedock_core::bypass::availability().err();
+            let trouble = routedock_core::bypass::check().err();
             let adapters = routedock_core::bypass::physical_adapters();
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                 let first = !c.bypass_checked;
                 c.bypass_checked = true;
-                let ok = reason.is_none();
-                c.bypass_reason = reason;
+                let ok = trouble.is_none();
+                c.bypass_code = trouble.as_ref().map_or("", |t| t.code);
+                c.bypass_reason = trouble.map(|t| t.text);
                 c.bypass_adapters = adapters;
                 c.send_settings();
                 if first && ok {
@@ -1068,7 +1100,7 @@ impl Controller {
             return;
         }
         let names: Vec<String> =
-            store.instances.iter().filter(|i| i.enabled && i.consented()).map(|i| i.name.clone()).collect();
+            store.instances.iter().filter(|i| i.enabled && i.ready(bypass::likely())).map(|i| i.name.clone()).collect();
         if names.is_empty() {
             return;
         }
@@ -1083,6 +1115,33 @@ impl Controller {
                     c.send_settings();
                 })));
             }
+        });
+    }
+
+    /// Hyper-V could not make or start a VM: kept for the settings, which say what else there is.
+    fn hyper_v_failed(&mut self, e: String) {
+        if routedock_core::platform::supported() && routedock_core::bypass::likely().key() == "hyper-v" {
+            self.bypass_failed = e;
+        }
+    }
+
+    /// Something for the direct line done apart from this thread (`bypass_working` is set); what goes wrong is told.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn bypass_work(&self, work: impl FnOnce() -> Result<(), String> + Send + 'static) {
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let r = work();
+            let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
+                c.bypass_working = false;
+                c.bypass_getting = false;
+                c.bypass_progress = String::new();
+                if let Err(e) = r {
+                    c.app_log(Level::Error, &format!("{}: {e}", tr("Direct line")));
+                    c.broadcast(&json!({"ev": "error", "message": e}));
+                }
+                c.refresh_bypass();
+                c.send_settings();
+            })));
         });
     }
 
@@ -1171,6 +1230,7 @@ impl Controller {
                             Err(e) => {
                                 c.app_log(Level::Error, &format!("{label}: {e}"));
                                 c.broadcast(&json!({"ev": "error", "message": e}));
+                                c.hyper_v_failed(e);
                             }
                         }
                         c.send_settings();
@@ -1277,7 +1337,7 @@ impl Controller {
                 if !inst.consented() {
                     // the window asks first (the warning with its check box)
                     self.broadcast(&json!({"ev": "bypass_consent", "name": name, "adapter": inst.adapter,
-                        "memory_mb": inst.memory_mb}));
+                        "memory_mb": inst.memory_mb, "engine": bypass::likely().key()}));
                     return;
                 }
                 store.put(inst.clone());
@@ -1301,6 +1361,7 @@ impl Controller {
                     let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                         c.bypass_working = false;
                         c.bypass_progress = String::new();
+                        c.bypass_failed = String::new();
                         let label = bypass::label(&inst.name);
                         match r {
                             Ok(_) => c.app_log(
@@ -1313,28 +1374,92 @@ impl Controller {
                                     .replace("{e}", &e);
                                 c.app_log(Level::Error, &m);
                                 c.broadcast(&json!({"ev": "error", "message": m}));
+                                c.hyper_v_failed(e);
                             }
                         }
+                        // (what runs the VMs may be another now)
+                        c.refresh_bypass();
                         c.send_settings();
                     })));
                 });
+                return;
+            }
+            "bypass_mode" => {
+                let mode = bypass::Mode::of(v["mode"].as_str().unwrap_or(""));
+                if self.bypass_working || mode == store.mode || !routedock_core::platform::supported() {
+                    return;
+                }
+                self.bypass_working = true;
+                self.bypass_progress = tr("Changing over...");
+                self.bypass_failed = String::new();
+                self.send_settings();
+                self.bypass_work(move || bypass::hub::hub().locked().set_mode(mode));
+                return;
+            }
+            #[cfg(windows)]
+            "bypass_qemu_get" => {
+                if self.bypass_working {
+                    return;
+                }
+                self.bypass_working = true;
+                self.bypass_getting = true;
+                self.bypass_progress = tr("Downloading QEMU...");
+                self.bypass_cancel.store(false, std::sync::atomic::Ordering::SeqCst);
+                self.send_settings();
+                let (cancel, tx) = (self.bypass_cancel.clone(), self.tx.clone());
+                self.bypass_work(move || {
+                    let say = |m: String| {
+                        let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
+                            c.bypass_progress = m;
+                            c.send_settings();
+                        })));
+                    };
+                    let files = bypass::hub::get_qemu(
+                        &|pct| say(tr("Downloading QEMU... {pct}%").replace("{pct}", &pct.to_string())),
+                        &|| cancel.load(std::sync::atomic::Ordering::SeqCst),
+                    );
+                    let files = match files {
+                        Ok(f) => f,
+                        Err(routedock_core::update::FetchError::Cancelled) => return Ok(()),
+                        Err(routedock_core::update::FetchError::Failed(e)) => {
+                            return Err(tr("QEMU could not be downloaded: {e}").replace("{e}", &e));
+                        }
+                    };
+                    say(tr("Unpacking QEMU..."));
+                    bypass::hub::hub().locked().install_qemu(&files)
+                });
+                return;
+            }
+            "bypass_qemu_cancel" => {
+                self.bypass_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+                return;
+            }
+            #[cfg(windows)]
+            "bypass_qemu_remove" => {
+                if self.bypass_working {
+                    return;
+                }
+                self.bypass_working = true;
+                self.bypass_progress = tr("Deleting QEMU...");
+                self.send_settings();
+                self.bypass_work(|| bypass::hub::hub().locked().remove_qemu());
                 return;
             }
             "bypass_remove" => {
                 if self.bypass_working {
                     return;
                 }
-                let had_vm = inst.consent.is_some();
+                let made = inst.made;
                 store.remove(&name);
                 if let Err(e) = store.save() {
                     return error(self, format!("{}: {e}", tr("Save failed")));
                 }
-                if had_vm {
+                if inst.consent.is_some() {
                     self.bypass_working = true;
                     self.bypass_progress = tr("Removing the VM...");
                     let tx = self.tx.clone();
                     std::thread::spawn(move || {
-                        let r = bypass::hub::hub().locked().remove(&name);
+                        let r = bypass::hub::hub().locked().remove(&name, made);
                         let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                             c.bypass_working = false;
                             c.bypass_progress = String::new();
@@ -4789,7 +4914,8 @@ impl Controller {
             "startup" | "startup_hidden" | "pc_off" | "pc_restore" | "firewall" | "set_switch" | "set_flag"
             | "select_member" => self.platform_command(v),
             "bypass_refresh" | "bypass_keep" | "bypass_add" | "bypass_set" | "bypass_prepare" | "bypass_remove"
-            | "bypass_enable" | "bypass_auto" | "bypass_check" | "bypass_bandwidth" => self.bypass_command(v),
+            | "bypass_enable" | "bypass_auto" | "bypass_check" | "bypass_bandwidth" | "bypass_mode"
+            | "bypass_qemu_get" | "bypass_qemu_cancel" | "bypass_qemu_remove" => self.bypass_command(v),
             "firewall_allow" => self.firewall_allow(None),
             "home_power" => self.home_power(v["on"] == json!(true)),
             "hotkey_set" => self.hotkey_set(v),

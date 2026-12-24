@@ -11,7 +11,11 @@
 //!   starts the VMs and relays 127.0.0.1 ports to them over Hyper-V sockets. [`hub`] is RouteDock's side.
 //! * A card's sing-box reaches its VM as a `socks` outbound (UDP over TCP) on that port, with an account the VM
 //!   asks for, so no other program on the PC can use the way out.
+//! * Where Hyper-V does not work ([`check`] says why) the VMs run in QEMU instead ([`qemu`]) once the user has
+//!   downloaded it in the settings, or always if they choose so ([`Mode`]).
 
+#[cfg(windows)]
+mod guest;
 pub mod health;
 pub mod helper;
 pub mod hub;
@@ -21,10 +25,18 @@ pub mod hvsock;
 pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(windows)]
+pub mod npcap;
+#[cfg(windows)]
+mod pump;
+#[cfg(windows)]
+pub mod qemu;
 
 use crate::i18n::tr;
+use crate::sync::Locked;
 use serde_json::{Value, json};
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 /// what an outbound's `interface` starts with when it leaves through a bypass VM
 pub const IFACE: &str = "@bypass";
@@ -42,6 +54,57 @@ pub const DATA_PORT: u32 = 20549;
 pub const IMAGE_NAME: &str = "routedock-bypass-x64.vhdx";
 pub const IMAGE_ZIP: &str =
     if cfg!(target_os = "macos") { "routedock-bypass-arm64.zip" } else { "routedock-bypass-x64.zip" };
+
+/// QEMU for Windows and its guest, the release files the settings download
+pub const QEMU_ZIP: &str = "routedock-qemu-x64.zip";
+pub const QEMU_GUEST_ZIP: &str = "routedock-bypass-qemu-x64.zip";
+
+/// What runs a VM (on Windows; elsewhere there is one way, which goes by the first name).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Engine {
+    #[default]
+    HyperV,
+    Qemu,
+}
+
+impl Engine {
+    pub fn of(key: &str) -> Engine {
+        if cfg!(windows) && key == "qemu" { Engine::Qemu } else { Engine::HyperV }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Engine::HyperV => "hyper-v",
+            Engine::Qemu => "qemu",
+        }
+    }
+}
+
+/// The user's choice of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    /// Hyper-V; where it does not work QEMU, once the user has downloaded it
+    #[default]
+    Auto,
+    HyperV,
+    Qemu,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 3] = [Mode::Auto, Mode::HyperV, Mode::Qemu];
+
+    pub fn of(key: &str) -> Mode {
+        Mode::ALL.into_iter().find(|m| cfg!(windows) && m.key() == key).unwrap_or_default()
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Mode::Auto => "auto",
+            Mode::HyperV => "hyper-v",
+            Mode::Qemu => "qemu",
+        }
+    }
+}
 
 /// the instance an `interface` value names: "" = the shared VM, None = not a bypass
 pub fn instance_of(iface: &str) -> Option<String> {
@@ -125,6 +188,8 @@ pub struct Instance {
     pub gateway: String,
     pub dns: String,
     pub consent: Option<Consent>,
+    /// there is a VM for it in Hyper-V (QEMU needs none made)
+    pub made: bool,
     /// the user's on/off switch: off = the VM is stopped and no card may use it
     pub enabled: bool,
     /// the watchdog may ask for the address again and restart the VM when it stops working ([`health`])
@@ -144,6 +209,7 @@ impl Instance {
             gateway: String::new(),
             dns: String::new(),
             consent: None,
+            made: false,
             enabled: true,
             auto_recover: true,
             max_mbps: 0,
@@ -153,6 +219,11 @@ impl Instance {
     /// prepared with the user's consent for its current network card
     pub fn consented(&self) -> bool {
         self.consent.as_ref().is_some_and(|c| c.adapter == self.adapter && !self.adapter.is_empty())
+    }
+
+    /// `consented`, and there is what `engine` starts
+    pub fn ready(&self, engine: Engine) -> bool {
+        self.consented() && (self.made || engine == Engine::Qemu || !cfg!(windows))
     }
 
     /// pd-agent's `net` request
@@ -169,7 +240,7 @@ impl Instance {
         let mut v = json!({
             "name": self.name, "adapter": self.adapter, "memory_mb": self.memory_mb, "ip_mode": self.ip_mode,
             "address": self.address, "gateway": self.gateway, "dns": self.dns, "enabled": self.enabled,
-            "auto_recover": self.auto_recover, "max_mbps": self.max_mbps,
+            "auto_recover": self.auto_recover, "max_mbps": self.max_mbps, "made": self.made,
         });
         if let Some(c) = &self.consent {
             v["consent"] = json!({"time": c.time, "adapter": c.adapter});
@@ -195,6 +266,8 @@ impl Instance {
             address: s("address"),
             gateway: s("gateway"),
             dns: s("dns"),
+            // (before there was QEMU, agreed to meant made)
+            made: v.get("made").and_then(Value::as_bool).unwrap_or(consent.is_some()),
             consent,
             enabled: v.get("enabled").and_then(Value::as_bool).unwrap_or(true),
             auto_recover: v.get("auto_recover").and_then(Value::as_bool).unwrap_or(true),
@@ -213,6 +286,9 @@ pub fn clamp_memory(mb: u32) -> u32 {
 pub struct Store {
     pub instances: Vec<Instance>,
     pub keep_running: bool,
+    pub mode: Mode,
+    /// "Automatic" found that Hyper-V does not work here: QEMU is used while it is there, until a VM is made anew
+    pub fallback: bool,
 }
 
 pub fn store_path() -> PathBuf {
@@ -251,14 +327,25 @@ impl Store {
             }
         }
         instances.sort_by_key(|i| (!i.name.is_empty(), i.name.to_lowercase()));
-        Store { instances, keep_running: v.get("keep_running").and_then(Value::as_bool).unwrap_or(false) }
+        Store {
+            instances,
+            keep_running: v.get("keep_running").and_then(Value::as_bool).unwrap_or(false),
+            mode: Mode::of(v.get("mode").and_then(Value::as_str).unwrap_or("")),
+            fallback: v.get("fallback") == Some(&json!(true)),
+        }
     }
 
     pub fn to_text(&self) -> String {
-        let v = json!({
+        let mut v = json!({
             "instances": self.instances.iter().map(Instance::to_json).collect::<Vec<_>>(),
             "keep_running": self.keep_running,
         });
+        if self.mode != Mode::default() {
+            v["mode"] = json!(self.mode.key());
+        }
+        if self.fallback {
+            v["fallback"] = json!(true);
+        }
         serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
     }
 
@@ -290,25 +377,161 @@ impl Store {
     }
 }
 
+/// Why the VMs cannot run on this PC.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Trouble {
+    /// "edition", "missing", "service", "firmware", "hypervisor" (Hyper-V); "npcap", "files" (QEMU); "other"
+    pub code: &'static str,
+    /// what it is and what to do about it
+    pub text: String,
+}
+
 /// Can this PC run the bypass VM? Err = why not (shown next to the choice and in the settings).
 pub fn availability() -> Result<(), String> {
+    check().map(|_| ()).map_err(|t| t.text)
+}
+
+/// What would run the next VM, as the user chose and this PC can.
+pub fn check() -> Result<Engine, Trouble> {
     #[cfg(windows)]
-    {
-        // the Hyper-V service is there and running (Windows Pro / Enterprise / Education with Hyper-V on)
-        let out = std::process::Command::new("sc.exe")
-            .args(["query", "vmms"])
-            .creation_flags_hidden()
-            .output()
-            .map_err(|e| e.to_string())?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        if !out.status.success() || !text.contains("STATE") {
-            return Err(tr("Hyper-V is not installed (it needs Windows Pro, Enterprise or Education)"));
-        }
-        if !text.contains("RUNNING") {
-            return Err(tr("Hyper-V is turned off (Windows features: Hyper-V)"));
-        }
-        Ok(())
+    let r = {
+        let store = Store::load();
+        choose(store.mode, store.fallback, hyper_v(), qemu_trouble())
+            .map_err(|(code, text)| Trouble { code, text: tr(text) })
+    };
+    #[cfg(not(windows))]
+    let r = elsewhere().map(|()| Engine::HyperV).map_err(|text| Trouble { code: "other", text });
+    if let Ok(e) = &r {
+        *LAST.locked() = Some(*e);
     }
+    r
+}
+
+static LAST: Mutex<Option<Engine>> = Mutex::new(None);
+
+/// What [`check`] said last, without looking again (it asks Windows' service manager).
+pub fn likely() -> Engine {
+    let store = Store::load();
+    match store.mode {
+        Mode::HyperV => Engine::HyperV,
+        Mode::Qemu => Engine::Qemu,
+        Mode::Auto => (*LAST.locked()).unwrap_or(if store.fallback { Engine::Qemu } else { Engine::HyperV }),
+    }
+}
+
+#[cfg(windows)]
+type Why = (&'static str, &'static str);
+
+/// `fallback`: Hyper-V looked well but failed before.
+#[cfg(windows)]
+fn choose(mode: Mode, fallback: bool, hyper_v: Option<Why>, qemu: Option<Why>) -> Result<Engine, Why> {
+    match (mode, hyper_v, qemu) {
+        (Mode::Qemu, _, None) => Ok(Engine::Qemu),
+        (Mode::Qemu, _, Some(why)) => Err(why),
+        (Mode::Auto, None, None) if fallback => Ok(Engine::Qemu),
+        (_, None, _) => Ok(Engine::HyperV),
+        (Mode::Auto, Some(_), None) => Ok(Engine::Qemu),
+        (_, Some(why), _) => Err(why),
+    }
+}
+
+/// what QEMU still needs
+#[cfg(windows)]
+pub fn qemu_trouble() -> Option<Why> {
+    if !qemu::ready(&data_dir()) {
+        Some(("files", "QEMU is not downloaded yet"))
+    } else if !npcap::installed() {
+        Some(("npcap", "Npcap is not installed. QEMU needs it to reach the network card directly"))
+    } else {
+        None
+    }
+}
+
+/// What is wrong with Hyper-V, as far as it shows without administrator rights.
+#[cfg(windows)]
+pub fn hyper_v() -> Option<Why> {
+    // the Hyper-V service is there and running (Windows Pro / Enterprise / Education with Hyper-V on)
+    let out = std::process::Command::new("sc.exe").args(["query", "vmms"]).creation_flags_hidden().output();
+    let (there, running) = out.map_or((false, false), |o| {
+        let text = String::from_utf8_lossy(&o.stdout);
+        (o.status.success() && text.contains("STATE"), text.contains("RUNNING"))
+    });
+    // SAFETY: only asks about the processor
+    let firmware = unsafe {
+        use windows_sys::Win32::System::Threading::{IsProcessorFeaturePresent, PF_VIRT_FIRMWARE_ENABLED};
+        IsProcessorFeaturePresent(PF_VIRT_FIRMWARE_ENABLED) != 0
+    };
+    hyper_v_trouble(&edition(), there, running, hypervisor(), firmware)
+}
+
+/// Windows' name for its edition ("Professional", "Core", ...)
+#[cfg(windows)]
+fn edition() -> String {
+    use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (key, value) = (wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), wide("EditionID"));
+    let mut buf = [0u16; 64];
+    let mut len = std::mem::size_of_val(&buf) as u32;
+    // SAFETY: `len` is the buffer's size in bytes; what is written ends with a NUL
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut len,
+        )
+    };
+    let n = if rc == 0 { buf.iter().position(|c| *c == 0).unwrap_or(0) } else { 0 };
+    String::from_utf16_lossy(&buf[..n])
+}
+
+/// a hypervisor runs under Windows (Hyper-V's own, once it is on)
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn hypervisor() -> bool {
+    std::arch::x86_64::__cpuid(1).ecx & (1 << 31) != 0
+}
+
+#[cfg(all(windows, not(target_arch = "x86_64")))]
+fn hypervisor() -> bool {
+    true
+}
+
+/// `firmware`: virtualization is on in the BIOS/UEFI (Windows tells it only while no hypervisor runs).
+#[cfg(windows)]
+fn hyper_v_trouble(edition: &str, there: bool, running: bool, hypervisor: bool, firmware: bool) -> Option<Why> {
+    if !there && edition.starts_with("Core") {
+        // (Windows calls Home "Core")
+        Some(("edition", "This is Windows Home, which has no Hyper-V (it needs Windows Pro, Enterprise or Education)"))
+    } else if !hypervisor && !firmware {
+        Some((
+            "firmware",
+            "Virtualization is turned off in this PC's firmware (BIOS/UEFI). Turn on Intel VT-x or AMD-V (SVM) there, then start the PC again",
+        ))
+    } else if !there {
+        Some((
+            "missing",
+            "Hyper-V is not installed. Open \"Turn Windows features on or off\", turn on Hyper-V and restart the PC",
+        ))
+    } else if !hypervisor {
+        Some((
+            "hypervisor",
+            "Hyper-V is installed, but its hypervisor is not running. Restart the PC; if that does not help, run \"bcdedit /set hypervisorlaunchtype auto\" as administrator and restart again",
+        ))
+    } else if !running {
+        Some((
+            "service",
+            "Hyper-V's service (Hyper-V Virtual Machine Management) is not running. Restart the PC, or start it in Windows' Services",
+        ))
+    } else {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+fn elsewhere() -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         // network namespaces need `ip` (iproute2); the helper runs as root through pkexec
@@ -328,7 +551,7 @@ pub fn availability() -> Result<(), String> {
         }
         Ok(())
     }
-    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         Err(tr("Not on this system"))
     }
@@ -409,6 +632,61 @@ mod tests {
         assert_eq!(clamp_memory(100), 200);
         assert_eq!(clamp_memory(257), 258);
         assert_eq!(clamp_memory(99999), 2048);
+    }
+
+    #[test]
+    fn the_choice_is_kept() {
+        assert_eq!(Store::parse("{}").mode, Mode::Auto);
+        assert!(!Store::default().to_text().contains("mode"));
+        for mode in Mode::ALL {
+            let s = Store { mode, fallback: true, ..Default::default() };
+            assert_eq!(Store::parse(&s.to_text()).mode, if cfg!(windows) { mode } else { Mode::Auto });
+            assert!(Store::parse(&s.to_text()).fallback);
+        }
+        assert_eq!((Mode::of("something else"), Engine::of("something else")), (Mode::Auto, Engine::HyperV));
+    }
+
+    #[test]
+    fn a_vm_agreed_to_before_there_was_qemu_is_made() {
+        let at = |more: &str| {
+            let text = format!(r#"{{"instances": [{{"name": "a", "adapter": "x"{more}}}]}}"#);
+            Store::parse(&text).instances.remove(0)
+        };
+        assert!(!at("").made && !at("").ready(Engine::Qemu));
+        let old = at(r#", "consent": {"time": 1, "adapter": "x"}"#);
+        assert!(old.made && old.ready(Engine::HyperV));
+        let new = at(r#", "made": false, "consent": {"time": 1, "adapter": "x"}"#);
+        assert!(new.ready(Engine::Qemu) && new.ready(Engine::HyperV) != cfg!(windows));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn automatic_takes_what_works() {
+        use Engine::{HyperV, Qemu};
+        let (bad, none) = (Some(("edition", "")), Some(("files", "")));
+        assert_eq!(choose(Mode::Auto, false, None, None), Ok(HyperV));
+        assert_eq!(choose(Mode::Auto, false, bad, None), Ok(Qemu));
+        assert_eq!(choose(Mode::Auto, true, None, None), Ok(Qemu));
+        // (failed before, but there is nothing else)
+        assert_eq!(choose(Mode::Auto, true, None, none), Ok(HyperV));
+        assert_eq!(choose(Mode::Auto, false, bad, none), Err(("edition", "")));
+        // a choice is a choice
+        assert_eq!(choose(Mode::HyperV, true, None, None), Ok(HyperV));
+        assert_eq!(choose(Mode::HyperV, false, bad, None), Err(("edition", "")));
+        assert_eq!(choose(Mode::Qemu, false, None, None), Ok(Qemu));
+        assert_eq!(choose(Mode::Qemu, false, None, none), Err(("files", "")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn what_is_wrong_with_hyper_v() {
+        let code = |e, there, running, hv, fw| hyper_v_trouble(e, there, running, hv, fw).map(|t| t.0);
+        assert_eq!(code("Professional", true, true, true, false), None);
+        assert_eq!(code("CoreSingleLanguage", false, false, true, false), Some("edition"));
+        assert_eq!(code("Professional", false, false, false, false), Some("firmware"));
+        assert_eq!(code("Professional", false, false, false, true), Some("missing"));
+        assert_eq!(code("Professional", true, true, false, true), Some("hypervisor"));
+        assert_eq!(code("Professional", true, false, true, true), Some("service"));
     }
 
     #[test]

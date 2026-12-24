@@ -43,7 +43,7 @@ Guide: [the wiki](https://github.com/NenkaLab/route-dock/wiki) (English, [日本
 - **Backups**: the settings and the logs backed up on a schedule (logs as one tar.xz a day), kept for as many
   days, months or years as you choose
 - **Direct line**: chosen blocks go straight out through a network card, past a VPN, a TUN or any app that
-  holds the whole PC's network, without its split tunnelling (Windows: a small Hyper-V VM; Linux: a network
+  holds the whole PC's network, without its split tunnelling (Windows: a small Hyper-V or QEMU VM; Linux: a network
   namespace; macOS: a small VM, not tried yet), with a watchdog that recovers a VM that lost the internet and a
   speed limit per VM
 - **Home page**: one switch for the whole app (off refuses every connection, a kill switch; each card keeps its
@@ -88,7 +88,8 @@ release: [TESTING.md](TESTING.md).
 - Server cards for VLESS, VMess, Trojan, TUIC and AnyTLS have no WebSocket or gRPC transport.
 - Global hotkeys on Linux work on X11 only, not Wayland.
 - Routines on Linux read the Wi-Fi name with `iw`, `iwgetid` or NetworkManager (`nmcli`); without any of them, wired / Wi-Fi, address ranges and gateways still work. On macOS 14 and later the Wi-Fi name may be hidden without location access; match by gateway instead.
-- Direct line: on Windows it needs Hyper-V (Pro, Enterprise or Education) and administrator permission; each VM
+- Direct line: on Windows it needs Hyper-V (Pro, Enterprise or Education) and administrator permission, or QEMU (an
+  additional download in the settings, with [Npcap](https://npcap.com) installed by you; also on Home); each VM
   shows up on your router as a new device (its own MAC and IP address), and a provider that gives one address per
   line may not give it one. Its traffic shows your real IP address and no VPN protects it: you are responsible for
   using it (the app asks before making a VM).

@@ -45,7 +45,7 @@ Anleitung: [das Wiki](https://github.com/NenkaLab/route-dock/wiki) (Englisch, Ko
   viele Tage, Monate oder Jahre, wie du wählst
 - **Direktleitung**: ausgewählte Blöcke gehen direkt über eine Netzwerkkarte hinaus, an einem VPN, einem TUN oder
   jeder App vorbei, die das Netzwerk des ganzen PCs übernimmt, ohne deren Split-Tunneling (Windows: eine kleine
-  Hyper-V-VM; Linux: ein Netzwerk-Namespace; macOS: eine kleine VM, noch nicht ausprobiert), mit einem Wächter, der eine VM
+  Hyper-V- oder QEMU-VM; Linux: ein Netzwerk-Namespace; macOS: eine kleine VM, noch nicht ausprobiert), mit einem Wächter, der eine VM
   ohne Internet wiederherstellt, und einer Geschwindigkeitsgrenze pro VM
 - **Startseite**: ein Schalter für die ganze App (aus lehnt jede Verbindung ab, ein Kill-Switch; jede Karte behält
   ihr eigenes An / Aus), der Zustand der Karten, der Verkehr live und die Direktleitungs-VMs
@@ -90,7 +90,8 @@ Release: [TESTING.md](../TESTING.md) (Koreanisch).
 - Server-Karten für VLESS, VMess, Trojan, TUIC und AnyTLS haben keinen WebSocket- oder gRPC-Transport.
 - Globale Tastenkürzel gehen unter Linux nur mit X11, nicht mit Wayland.
 - Routinen lesen unter Linux den WLAN-Namen mit `iw`, `iwgetid` oder NetworkManager (`nmcli`); ohne sie funktionieren Kabel / WLAN, Adressbereiche und Gateways weiterhin. Unter macOS 14 und neuer kann der WLAN-Name ohne Standortzugriff verborgen sein; dann nach Gateway zuordnen.
-- Direktleitung: unter Windows braucht sie Hyper-V (Pro, Enterprise oder Education) und Administratorrechte; jede
+- Direktleitung: unter Windows braucht sie Hyper-V (Pro, Enterprise oder Education) und Administratorrechte, oder
+  QEMU (ein zusätzlicher Download in den Einstellungen, dazu das von dir installierte Npcap; auch unter Home); jede
   VM erscheint im Router als neues Gerät (eigene MAC- und IP-Adresse), und ein Anbieter, der nur eine Adresse pro
   Anschluss vergibt, gibt ihr womöglich keine. Ihr Verkehr zeigt deine echte IP-Adresse und kein VPN schützt ihn:
   du bist für die Nutzung verantwortlich (die App fragt, bevor sie eine VM erstellt).

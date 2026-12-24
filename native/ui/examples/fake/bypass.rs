@@ -32,9 +32,10 @@ fn vm(name: &str) -> Value {
         "auto_recover": true, "max_mbps": 0, "health": health("off", "Not running", "", "")})
 }
 
-/// (--no-hyperv: not available on this PC)
+/// (--no-hyperv: not available on this PC; --qemu: "Compatible" chosen and not downloaded)
 pub fn new() -> Vms {
     let none = std::env::args().any(|a| a == "--no-hyperv");
+    let qemu = std::env::args().any(|a| a == "--qemu");
     // (--readme: the English names of the README's pictures)
     let readme = std::env::args().any(|a| a == "--readme");
     let (one, two) = if readme { ("Line 1", "Wi-Fi line") } else { ("직결 1", "Wi-Fi 회선") };
@@ -49,8 +50,12 @@ pub fn new() -> Vms {
     b["in_use"] = json!(2);
     b["max_mbps"] = json!(75);
     b["health"] = health("bad", "Gateway does not answer", "", &format!("{} 192.168.0.52/24", tr("Address")));
-    Arc::new(Mutex::new(json!({"available": !none,
-        "reason": if none { "이 PC에서는 Hyper-V를 쓸 수 없습니다 (시험용 문구)" } else { "" },
+    let reason = "This is Windows Home, which has no Hyper-V (it needs Windows Pro, Enterprise or Education)";
+    Arc::new(Mutex::new(json!({"available": !none && !qemu,
+        "reason": if none { tr(reason) } else { String::new() },
+        "code": if qemu { "files" } else if none { "edition" } else { "" },
+        "mode": if qemu { "qemu" } else { "auto" }, "engine": if qemu { "qemu" } else { "hyper-v" }, "failed": "",
+        "qemu": {"files": "none", "npcap": !qemu, "page": "https://npcap.com/#download", "getting": false},
         "adapters": ["Ethernet", "Wi-Fi"], "memories": [200, 256, 384, 512, 768, 1024, 2048],
         "bandwidths": routedock_core::bypass::BANDWIDTH_MBPS, "keep_running": false, "working": false,
         "progress": "", "items": if none { json!([]) } else { json!([a, b]) }})))
@@ -88,6 +93,37 @@ pub fn command(v: &Value, vms: &Vms, settings: &Value, send: &(impl Fn(Value) ->
     let on = v["on"] == json!(true);
     match v["cmd"].as_str().unwrap_or("") {
         "bypass_keep" => vms.lock().unwrap()["keep_running"] = json!(on),
+        "bypass_mode" => {
+            let mut all = vms.lock().unwrap();
+            all["mode"] = v["mode"].clone();
+            all["engine"] = json!(if v["mode"] == "qemu" { "qemu" } else { "hyper-v" });
+            let got = all["qemu"]["files"] != "none";
+            all["available"] = json!(v["mode"] != "qemu" || got);
+            all["code"] = json!(if v["mode"] == "qemu" && !got { "files" } else { "" });
+            all["reason"] = json!("");
+        }
+        "bypass_qemu_get" | "bypass_qemu_remove" => {
+            let get = v["cmd"] == "bypass_qemu_get";
+            vms.lock().unwrap()["qemu"]["getting"] = json!(get);
+            let (tell, vms) = (tell.clone(), vms.clone());
+            thread::spawn(move || {
+                for pct in (0..=100).step_by(10) {
+                    working(Some(tr("Downloading QEMU... {pct}%").replace("{pct}", &pct.to_string())));
+                    tell();
+                    thread::sleep(Duration::from_millis(if get { 400 } else { 50 }));
+                }
+                {
+                    let mut all = vms.lock().unwrap();
+                    all["qemu"] = json!({"files": if get { "ready" } else { "none" }, "npcap": true,
+                        "page": "https://npcap.com/#download", "getting": false});
+                    all["available"] = json!(get || all["mode"] != "qemu");
+                    all["reason"] = json!("");
+                }
+                working(None);
+                tell();
+            });
+            return;
+        }
         "bypass_auto" => set(json!({"auto_recover": on})),
         "bypass_bandwidth" => set(json!({"max_mbps": v["mbps"]})),
         "bypass_add" => vms.lock().unwrap()["items"].as_array_mut().unwrap().push(vm(&name)),
@@ -117,7 +153,7 @@ pub fn command(v: &Value, vms: &Vms, settings: &Value, send: &(impl Fn(Value) ->
             drop(all);
             let Some(item) = item else { return };
             send(json!({"ev": "bypass_consent", "name": name, "adapter": item["adapter"],
-                "memory_mb": item["memory_mb"]}));
+                "memory_mb": item["memory_mb"], "engine": vms.lock().unwrap()["engine"]}));
             return;
         }
         cmd @ ("bypass_prepare" | "bypass_enable" | "bypass_remove") => {

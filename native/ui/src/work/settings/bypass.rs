@@ -23,7 +23,8 @@ const fn row(key: &'static str, label: &'static str, desc: &'static str, of_vm: 
     Row { key, label, desc, of_vm, windows }
 }
 
-pub const ROWS: [Row; 8] = [
+pub const ROWS: [Row; 9] = [
+    row("vm-mode", "How the VMs run", "If Fast (Hyper-V) keeps failing, choose Compatible (QEMU)", false, true),
     row(
         "vm-keep",
         "Keep the VMs running",
@@ -82,6 +83,59 @@ pub fn texts(key: &str) -> (String, String) {
     ROWS.iter().find(|r| r.key == key).map(Row::texts).unwrap_or_default()
 }
 
+/// What runs the VMs (Windows): what is chosen, or what one runs in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Auto,
+    Fast,
+    Compatible,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 3] = [Mode::Auto, Mode::Fast, Mode::Compatible];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Mode::Auto => "auto",
+            Mode::Fast => "hyper-v",
+            Mode::Compatible => "qemu",
+        }
+    }
+
+    fn read(v: &Value) -> Option<Mode> {
+        Mode::ALL.into_iter().find(|m| v.as_str() == Some(m.key()))
+    }
+
+    pub fn name(self) -> String {
+        match self {
+            Mode::Auto => tr("Automatic"),
+            Mode::Fast => tr("Fast (Hyper-V)"),
+            Mode::Compatible => tr("Compatible (QEMU)"),
+        }
+    }
+}
+
+/// QEMU as it is on this PC.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Files {
+    #[default]
+    None,
+    /// another version of RouteDock got them; they work
+    Old,
+    Ready,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Qemu {
+    pub files: Files,
+    /// the network driver it needs is installed, and where it is got
+    pub npcap: bool,
+    pub page: String,
+    /// it is being downloaded
+    pub getting: bool,
+}
+
 /// How a VM is, as the watchdog sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
@@ -119,6 +173,8 @@ pub struct Vm {
     pub state: String,
     pub step: String,
     pub details: String,
+    /// what it runs in now, where there is a choice
+    pub runs_in: Option<Mode>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -136,6 +192,16 @@ pub struct Vms {
     /// only here: the speed limit and the recovery
     pub windows: bool,
     pub items: Vec<Vm>,
+    /// what is chosen to run the VMs, and what that comes to now
+    pub mode: Mode,
+    pub engine: Mode,
+    /// what Hyper-V said when it could not make or start a VM
+    pub failed: String,
+    /// it failed before (a card's start says so at the card)
+    pub fallback: bool,
+    /// what is missing is QEMU's: told where it is got
+    pub needs_qemu: bool,
+    pub qemu: Qemu,
 }
 
 impl Vm {
@@ -167,6 +233,7 @@ impl Vm {
             state: s(&h["state_text"]),
             step: s(&h["step"]),
             details: s(&h["details"]),
+            runs_in: Mode::read(&v["engine"]),
         }
     }
 
@@ -186,11 +253,46 @@ impl Vm {
 
     /// What it is doing and its details, a line each.
     pub fn about(&self) -> String {
-        [self.step.as_str(), &self.details].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n")
+        let runs = self.runs_in.map(|m| tr("Runs in: {engine}").replace("{engine}", &m.name())).unwrap_or_default();
+        [self.step.as_str(), &self.details, &runs].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n")
     }
 }
 
 impl Vms {
+    /// What is wrong, to be told first: why no VM can run (what QEMU needs is told at QEMU), or what became of the last.
+    pub fn trouble(&self) -> Option<String> {
+        if !self.available && !self.reason.is_empty() && !self.needs_qemu {
+            Some(self.reason.clone())
+        } else {
+            Some(&self.failed).filter(|f| !f.is_empty()).cloned()
+        }
+    }
+
+    /// QEMU is told of: chosen, there already, or what "Automatic" could take instead.
+    pub fn shows_qemu(&self) -> bool {
+        self.windows
+            && (self.mode == Mode::Compatible
+                || self.qemu.files != Files::None
+                || self.qemu.getting
+                || (self.mode == Mode::Auto && (self.fallback || self.trouble().is_some())))
+    }
+
+    /// What the choice means.
+    pub fn mode_text(&self) -> String {
+        let hint = texts("vm-mode").1;
+        match self.mode {
+            Mode::Auto => {
+                let about = tr("Fast (Hyper-V) where it works, otherwise Compatible (QEMU) once it is downloaded.");
+                let now = tr("Now: {engine}").replace("{engine}", &self.engine.name());
+                if self.available { format!("{about} {now}\n{hint}") } else { format!("{about}\n{hint}") }
+            }
+            Mode::Fast => format!("{}\n{hint}", tr("Built into Windows Pro and up, and the lightest")),
+            Mode::Compatible => tr(
+                "Works without Hyper-V, also on Windows Home. It needs an additional download, and uses more memory and processor time",
+            ),
+        }
+    }
+
     pub fn get(&self, name: &str) -> Option<&Vm> {
         self.items.iter().find(|i| i.name == name)
     }
@@ -237,6 +339,21 @@ impl Settings {
             progress: s("progress"),
             windows: self.core["windows"] == true,
             items: list("items").iter().map(Vm::read).collect(),
+            mode: Mode::read(&v["mode"]).unwrap_or_default(),
+            engine: Mode::read(&v["engine"]).unwrap_or(Mode::Fast),
+            failed: s("failed"),
+            fallback: v["fallback"] == true,
+            needs_qemu: matches!(v["code"].as_str(), Some("files" | "npcap")),
+            qemu: Qemu {
+                files: match v["qemu"]["files"].as_str() {
+                    Some("ready") => Files::Ready,
+                    Some("old") => Files::Old,
+                    _ => Files::None,
+                },
+                npcap: v["qemu"]["npcap"] == true,
+                page: v["qemu"]["page"].as_str().unwrap_or("").into(),
+                getting: v["qemu"]["getting"] == true,
+            },
         }
     }
 }
@@ -281,8 +398,16 @@ pub fn set_address(name: &str, fixed: bool, address: &Address) -> Value {
 
 /// What making a VM means, to agree to ("bypass_consent"), a paragraph each.
 pub fn consent_text(v: &Value) -> Vec<String> {
-    tr("RouteDock will create a small virtual machine on this PC (memory: {memory} MB) and connect it directly to the network card {adapter}.\n\n• The traffic of the blocks that use this exit does not go through the VPN running on this PC: it leaves straight through your real internet line. The sites you reach and your internet provider see your real IP address, and the VPN's kill switch and DNS protection do not apply to it.\n• Your router sees it as a new device (its own MAC and IP address). If your provider gives only one address per line, it may not get one.\n• While it is being set up the network may drop for a moment, and Windows asks for administrator permission.\n• With a company or school VPN, getting around it like this may break their rules.\n\nYou are responsible for what follows from allowing this (your real IP address being seen, breaking a policy, network problems and the like). RouteDock does not protect the traffic that leaves through this exit.")
-        .replace("{memory}", &v["memory_mb"].as_u64().unwrap_or(200).to_string())
+    let text = if v["engine"] == Mode::Compatible.key() {
+        tr(
+            "RouteDock will run a small virtual machine on this PC in QEMU (memory: {memory} MB, and QEMU's own on top) and connect it to the network card {adapter} through Npcap.\n\n• The traffic of the blocks that use this exit does not go through the VPN running on this PC: it leaves straight through your real internet line. The sites you reach and your internet provider see your real IP address, and the VPN's kill switch and DNS protection do not apply to it.\n• It gets an IP address of its own from your router, and shares the network card's MAC address. If your provider gives only one address per line, it may not get one.\n• With a company or school VPN, getting around it like this may break their rules.\n\nYou are responsible for what follows from allowing this (your real IP address being seen, breaking a policy, network problems and the like). RouteDock does not protect the traffic that leaves through this exit.",
+        )
+    } else {
+        tr(
+            "RouteDock will create a small virtual machine on this PC (memory: {memory} MB) and connect it directly to the network card {adapter}.\n\n• The traffic of the blocks that use this exit does not go through the VPN running on this PC: it leaves straight through your real internet line. The sites you reach and your internet provider see your real IP address, and the VPN's kill switch and DNS protection do not apply to it.\n• Your router sees it as a new device (its own MAC and IP address). If your provider gives only one address per line, it may not get one.\n• While it is being set up the network may drop for a moment, and Windows asks for administrator permission.\n• With a company or school VPN, getting around it like this may break their rules.\n\nYou are responsible for what follows from allowing this (your real IP address being seen, breaking a policy, network problems and the like). RouteDock does not protect the traffic that leaves through this exit.",
+        )
+    };
+    text.replace("{memory}", &v["memory_mb"].as_u64().unwrap_or(200).to_string())
         .replace("{adapter}", v["adapter"].as_str().unwrap_or("?"))
         .lines()
         .filter(|l| !l.is_empty())
@@ -311,6 +436,34 @@ mod tests {
         assert!(v.has_card(&v.items[0]) && !v.has_card(&v.items[1]));
         assert!(v.items[0].short().ends_with(" 2") && !v.items[1].short().is_empty());
         assert!(v.items[0].in_use && v.items[0].about() == "x\ny" && v.items[1].fixed);
+    }
+
+    #[test]
+    fn qemu_is_told_of_where_it_helps() {
+        let vms = |more: Value| {
+            let mut v = json!({"available": true, "mode": "auto", "engine": "hyper-v"});
+            more.as_object().unwrap().iter().for_each(|(k, x)| v[k] = x.clone());
+            let mut s = Settings::default();
+            s.read(&json!({"values": {}, "windows": true, "bypass": v}));
+            s.vms()
+        };
+        let well = vms(json!({}));
+        assert!(!well.shows_qemu() && well.trouble().is_none());
+        // (what runs the VMs now is said only when something can)
+        let now = tr("Now: {engine}").replace("{engine}", &Mode::Fast.name());
+        assert!(well.mode_text().contains(&now));
+        assert!(!vms(json!({"available": false, "reason": "Home", "code": "edition"})).mode_text().contains(&now));
+        // Hyper-V cannot run, or could not make a VM: "Automatic" offers it, "Fast" does not
+        let home = json!({"available": false, "reason": "Home", "code": "edition"});
+        assert!(vms(home.clone()).shows_qemu() && vms(home).trouble() == Some("Home".into()));
+        assert!(vms(json!({"failed": "switch"})).shows_qemu());
+        assert!(vms(json!({"fallback": true})).shows_qemu());
+        let fast = vms(json!({"failed": "switch", "mode": "hyper-v"}));
+        assert!(!fast.shows_qemu() && fast.trouble() == Some("switch".into()));
+        // chosen: what it needs is told there, not as something wrong
+        let chosen = vms(json!({"available": false, "reason": "none", "code": "files", "mode": "qemu"}));
+        assert!(chosen.shows_qemu() && chosen.trouble().is_none());
+        assert!(vms(json!({"mode": "hyper-v", "qemu": {"files": "ready"}})).shows_qemu());
     }
 
     #[test]
@@ -344,5 +497,7 @@ mod tests {
         let text = consent_text(&json!({"adapter": "Ethernet 2", "memory_mb": 512}));
         assert!(text.len() == 6 && text[0].contains("Ethernet 2") && text[0].contains("512"));
         assert!(!text[0].starts_with("RouteDock will"), "not translated");
+        let qemu = consent_text(&json!({"adapter": "Ethernet 2", "memory_mb": 512, "engine": "qemu"}));
+        assert!(qemu.len() == 5 && qemu[0].contains("QEMU") && qemu[0].contains("Ethernet 2"));
     }
 }

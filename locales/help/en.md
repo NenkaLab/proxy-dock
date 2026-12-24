@@ -379,6 +379,7 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 - In **Settings > Direct line**, add a VM with a name, choose its network card (wired / Wi-Fi), memory (200 to 2048 MB) and address (DHCP, or a fixed address, gateway and DNS), then press **Create**. A warning appears when you create it for the first time and when you change the network card; you must tick the box that accepts the responsibility before [Create] works.
 - Then choose "Direct line (name)" as the network interface of an exit block. The editor shows a ⚠ warning that your real IP is exposed.
 - You can have several VMs. Deleting one removes the VM and the virtual switch RouteDock made for it.
+- **How the VMs run** (Windows): **Automatic** uses Hyper-V, and QEMU where Hyper-V does not work once you have downloaded it. **Fast (Hyper-V)** needs Windows Pro or up and virtualization. If it keeps failing, choose **Compatible (QEMU)**: it also works on Windows Home and without virtualization, but needs an additional download (the button is right there) and the free network driver Npcap, which you install yourself from npcap.com. It uses more memory and processor time.
 
 ## VM settings and state
 
@@ -393,14 +394,14 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 
 | Platform | How it works |
 |---|---|
-| Windows | A tiny Linux VM on a Hyper-V (Pro / Enterprise / Education) bridge switch. Needs administrator permission |
+| Windows | A tiny Linux VM on a Hyper-V (Pro / Enterprise / Education) bridge switch. Needs administrator permission for Hyper-V. Or the same VM in QEMU, joined to the card through Npcap, without administrator permission |
 | Linux | No VM: a network namespace (macvlan, ipvlan for Wi-Fi). Needs `ip` (iproute2) and pkexec. Tried in a container only |
 | macOS (Apple Silicon) | A Virtualization.framework VM. Not tried on a real Mac yet |
 
 ## Cautions
 
 - This traffic shows your real IP address and the VPN's kill switch and DNS protection do not cover it. With a company or school VPN this may break their rules, and you are responsible for what follows from turning it on.
-- A VM shows up on your router as a new device (its own MAC and IP). A provider that gives one address per line may not give it one.
+- A VM shows up on your router as a new device (its own MAC and IP). A provider that gives one address per line may not give it one. In QEMU it shares the network card's MAC and has only an IP of its own (IPv4).
 
 # Troubleshooting
 
@@ -418,7 +419,7 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 | IPv6 stops working with TUN | Turn off strict route |
 | Only some apps misbehave | Change the TUN network stack |
 | The port changed | If another program took a port the app had picked itself, it starts again on a new one |
-| A Direct line VM is not ready | Is Hyper-V on (Pro or later), did you allow administrator rights? Look at the state and press **Check now** |
+| A Direct line VM is not ready | Is Hyper-V on (Pro or later), did you allow administrator rights? Look at the state and press **Check now** If Hyper-V does not work on this PC, choose **Compatible (QEMU)** under How the VMs run |
 | The update will not install | It works only from an installed copy. If RouteDock runs as administrator, accept the quit prompt |
 
 ## Shortcuts

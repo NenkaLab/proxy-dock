@@ -18,7 +18,9 @@ use crate::{
         Button, ButtonStyle, Checkbox, Dropdown, Icon, IconButton, LinearProgress, ListItem, StyledExt, TextField,
         dialog::Dialog, list_item::list, mark, motion, row_actions::with_field, text_field::TextChanged,
     },
-    work::settings::bypass::{Address, Tone, Vm, Vms, amounts, check_address, consent_text, set_address, texts},
+    work::settings::bypass::{
+        Address, Files, Mode, Tone, Vm, Vms, amounts, check_address, consent_text, set_address, texts,
+    },
 };
 
 /// A VM's address as it is being chosen.
@@ -175,7 +177,8 @@ impl SettingsPage {
 
     pub(super) fn vm_groups(&mut self, window: &Window, cx: &mut Context<Self>) -> Vec<(usize, AnyElement)> {
         let vms = self.settings.vms();
-        let mut groups = vec![(4, self.vm_intro(&vms, cx)), (2, self.vm_add(window, cx))];
+        let mut groups = vec![(if vms.shows_qemu() { 9 } else { 5 }, self.vm_intro(&vms, window, cx))];
+        groups.push((2, self.vm_add(window, cx)));
         for (i, vm) in vms.items.iter().enumerate() {
             // (its address' boxes make it higher)
             let boxes = self.editing(vm, cx).fixed;
@@ -184,7 +187,117 @@ impl SettingsPage {
         groups
     }
 
-    fn vm_intro(&self, vms: &Vms, cx: &mut Context<Self>) -> AnyElement {
+    /// Something for all the VMs: how far it is, is told at the top.
+    fn send_for_all(&mut self, v: Value) {
+        self.vms.asked = None;
+        self.send(v);
+    }
+
+    /// QEMU: what it is, and what it needs on this PC with where to get it.
+    fn vm_qemu(&self, vms: &Vms, cx: &mut Context<Self>) -> AnyElement {
+        let c = *Theme::colors(cx);
+        let q = &vms.qemu;
+        let state = |ok: bool| {
+            let (icon, color) = if ok { ("check", c.primary) } else { ("download", c.on_surface_variant) };
+            Icon::new(icon).size(px(24.)).color(color)
+        };
+        let about = match q.files {
+            _ if q.getting => vms.progress.clone(),
+            Files::Ready => tr("Downloaded"),
+            Files::Old => {
+                tr("Downloaded by another version of RouteDock. It works; download it again to have the newest")
+            }
+            Files::None => tr("An additional download is needed (about 50 MB, once)"),
+        };
+        let mut files = ListItem::new("vm-qemu-files", "QEMU").wrap().supporting(about);
+        files = files.leading_element(state(q.files != Files::None));
+        let button = |id: &'static str, label: String, style: ButtonStyle| Button::new(id, label).style(style);
+        files = if q.getting {
+            files.trailing(
+                button("vm-qemu-cancel", tr("Cancel"), ButtonStyle::Text)
+                    .on_click(cx.listener(|this, _, _, _| this.send_for_all(json!({"cmd": "bypass_qemu_cancel"})))),
+            )
+        } else if q.files == Files::Ready {
+            files.trailing(
+                button("vm-qemu-remove", tr("Remove"), ButtonStyle::Text)
+                    .icon("delete")
+                    .disabled(vms.working)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.vms.asked = None;
+                        let text = tr("Delete the downloaded QEMU? Direct line VMs that run in it stop, and it has to be downloaded again before it can be used.");
+                        let command = json!({"cmd": "bypass_qemu_remove"});
+                        this.ask(text, tr("Remove"), command, window.focused(cx), cx);
+                    })),
+            )
+        } else {
+            let style = if q.files == Files::None { ButtonStyle::Filled } else { ButtonStyle::Tonal };
+            files.trailing(
+                button("vm-qemu-get", tr("Download"), style)
+                    .icon("download")
+                    .disabled(vms.working)
+                    .on_click(cx.listener(|this, _, _, _| this.send_for_all(json!({"cmd": "bypass_qemu_get"})))),
+            )
+        };
+        let mut npcap = ListItem::new("vm-qemu-npcap", tr("Network driver (Npcap)"))
+            .wrap()
+            .leading_element(state(q.npcap))
+            .supporting(if q.npcap {
+                tr("Installed")
+            } else {
+                tr("Not installed. Get it from npcap.com and install it yourself (RouteDock may not bring it along), then press Check again")
+            });
+        if !q.npcap {
+            let page = q.page.clone();
+            npcap = npcap.trailing(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        IconButton::new("vm-npcap-again", "sync", tr("Check again"))
+                            .on_click(cx.listener(|this, _, _, _| this.send(json!({"cmd": "bypass_refresh"})))),
+                    )
+                    .child(
+                        button("vm-npcap-page", "npcap.com".into(), ButtonStyle::Tonal)
+                            .icon("open_in_new")
+                            .on_click(move |_, _, cx| cx.open_url(&page)),
+                    ),
+            );
+        }
+        let text = tr(
+            "QEMU is a free program that runs the same small VM without Hyper-V, also on Windows Home and where virtualization is turned off. The traffic still leaves straight through the network card, past the VPN.\n• Each VM takes about 250 to 400 MB of memory. Without virtualization it is slower.\n• Nothing is changed in Hyper-V, and you can go back or delete the download here at any time.",
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                div()
+                    .px(px(16.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .type_style(typescale::TITLE_SMALL)
+                            .text_color(c.on_surface)
+                            .child(Mode::Compatible.name()),
+                    )
+                    .child(
+                        div()
+                            .type_style(typescale::BODY_MEDIUM)
+                            .text_color(c.on_surface_variant)
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .children(text.lines().map(|l| div().child(l.to_string()))),
+                    ),
+            )
+            .child(list(c.surface_container, [files, npcap]))
+            .into_any_element()
+    }
+
+    fn vm_intro(&self, vms: &Vms, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let c = *Theme::colors(cx);
         // (what is done to a VM is told at it, if it is still there)
         let here = vms.working && !self.vms.asked.as_ref().is_some_and(|n| vms.get(n).is_some());
@@ -197,11 +310,11 @@ impl SettingsPage {
             .gap(px(12.))
             .child(
                 div().type_style(typescale::BODY_MEDIUM).text_color(c.on_surface_variant).child(tr(
-                    "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine (Hyper-V) connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.",
+                    "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.",
                 )),
             )
-            .when(!vms.available && !vms.reason.is_empty(), |d| d.child(note(vms.reason.clone(), "warning", c.error)))
-            .when(here, |d| d.child(progress("vm-progress", &vms.progress, cx)));
+            .children(vms.trouble().map(|t| note(t, "warning", c.error)))
+            .when(here && !vms.qemu.getting, |d| d.child(progress("vm-progress", &vms.progress, cx)));
         let page = cx.entity().downgrade();
         let (label, desc) = texts("vm-keep");
         let keep = ListItem::new("vm-keep", label).mark(self.find.mark("vm-keep")).wrap().supporting(desc).switch(
@@ -211,7 +324,25 @@ impl SettingsPage {
                 let _ = page.update(cx, |p, _| p.send(json!({"cmd": "bypass_keep", "on": on})));
             },
         );
-        group(tr("Direct line"), None, cx).child(about).child(list(c.surface_container, [keep])).into_any_element()
+        let mode = vms.windows.then(|| {
+            let page = cx.entity().downgrade();
+            let at = Mode::ALL.iter().position(|m| *m == vms.mode).unwrap_or(0);
+            let pick = Dropdown::new("vm-mode", texts("vm-mode").0, &Mode::ALL.map(Mode::name), at)
+                .supporting(vms.mode_text())
+                .disabled(vms.working)
+                .on_pick(move |i, _, cx| {
+                    let mode = Mode::ALL[*i].key();
+                    let _ = page.update(cx, |p, _| p.send_for_all(json!({"cmd": "bypass_mode", "mode": mode})));
+                });
+            mark::around(pick, self.find.mark("vm-mode"), window, cx)
+        });
+        let qemu = vms.shows_qemu().then(|| self.vm_qemu(vms, cx));
+        group(tr("Direct line"), None, cx)
+            .child(about)
+            .children(mode)
+            .children(qemu)
+            .child(list(c.surface_container, [keep]))
+            .into_any_element()
     }
 
     fn vm_add(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -570,6 +701,27 @@ mod tests {
         cx.executor().advance_clock(motion::EXIT * 2);
         cx.run_until_parked();
         page.update(cx, |p, cx| assert!(p.vm_dialog(cx).is_none()));
+    }
+
+    #[gpui::test]
+    fn how_the_vms_run_is_chosen_and_qemu_got(cx: &mut TestAppContext) {
+        let (page, sent, cx) = page(cx);
+        let mut news = core("", &["a"]);
+        news["bypass"]["mode"] = json!("qemu");
+        news["bypass"]["qemu"] = json!({"files": "none", "npcap": false, "page": "https://npcap.com/"});
+        page.update(cx, |p, cx| {
+            p.vms.asked = Some("a".into());
+            p.core_settings(&news, cx);
+            p.send_for_all(json!({"cmd": "bypass_qemu_get"}));
+            // (its progress is told at the top, not at the VM asked for before)
+            assert!(p.vms.asked.is_none() && p.settings.vms().shows_qemu());
+        });
+        assert_eq!(sent.borrow()[..], [json!({"cmd": "bypass_qemu_get"})]);
+        for files in ["none", "old", "ready"] {
+            news["bypass"]["qemu"]["files"] = json!(files);
+            page.update(cx, |p, cx| p.core_settings(&news, cx));
+            cx.run_until_parked();
+        }
     }
 
     #[gpui::test]
