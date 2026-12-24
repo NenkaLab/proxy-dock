@@ -616,8 +616,20 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
         choice(&[("udp", "UDP".into()), ("tcp", "TCP".into())]),
         ovpn,
     );
-    b.add("ovpn_address", "Tunnel network · address for devices", "Devices get addresses from this network, in the order they connect. The second box is the address devices use to reach this PC (empty = this PC's LAN IP; for the internet use your public IP or DDNS name and forward the port on the router)", Kind::Text, ovpn);
-    b.add("ovpn_endpoint", "", "", Kind::Text, ovpn);
+    b.add(
+        "ovpn_address",
+        "Tunnel network · address for devices",
+        "Devices get addresses from this network, in the order they connect",
+        Kind::Text,
+        ovpn,
+    );
+    b.add(
+        "ovpn_endpoint",
+        "",
+        "Empty = this PC's LAN IP. For the internet use your public IP or DDNS name and forward the port on the router",
+        Kind::Text,
+        ovpn,
+    );
     b.add(
         "ovpn_ipv6",
         "IPv6 of the devices",

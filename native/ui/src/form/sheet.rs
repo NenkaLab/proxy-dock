@@ -335,6 +335,7 @@ impl EditorSheet {
                 .text_color(c.primary)
                 .role(Role::Heading)
                 .child(f.label.clone())
+                .when(!f.desc.is_empty(), |d| d.child(said(&f.desc, f.tone, 0., &c)))
                 .into_any_element(),
             FieldKind::Text | FieldKind::Secret | FieldKind::Int { .. } => {
                 div().w_full().child(self.input(f, window, cx)).into_any_element()
