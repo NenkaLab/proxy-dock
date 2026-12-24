@@ -13,25 +13,17 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
 
-# debug builds: our code lightly optimised, the dependencies (Slint, Skia, ...) fully: a usable debug window
+# debug builds: our code lightly optimised, the dependencies fully: a usable debug build
 [profile.dev]
 opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 3
 
+# (the window is optimised less, for its builds: ui/Cargo.toml)
 [profile.release]
-lto = "thin"
+lto = "fat"
 codegen-units = 1
+opt-level = 3
 strip = true
 panic = "abort"
-
-# slint-node-editor 2.0.0 (MIT OR Apache-2.0, KDAB) with one change: a plain mouse wheel zooms the canvas
-# (upstream zooms with Ctrl + wheel and pans with the wheel). See vendor/slint-node-editor/node-editor.slint.
-[patch.crates-io]
-slint-node-editor = { path = "vendor/slint-node-editor" }
-# its material menus restyled to the app's M3 colours at desktop size (28px rows, 12px text; widgets/material/
-# menu.slint, styling.slint is-dark), a drawn check mark (widgets/common/menu-base.slint), and
-# menus taller than the window scroll (widgets/common/menus.slint, Palette.window-height), and Palette.is-dark
-# (color-scheme unknown = the system's light/dark; widgets/material/style-base.slint)
-i-slint-compiler = { path = "vendor/i-slint-compiler" }

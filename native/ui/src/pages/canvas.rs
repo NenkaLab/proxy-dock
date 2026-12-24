@@ -805,7 +805,7 @@ impl CanvasPage {
     }
 
     fn scroll(&mut self, e: &ScrollEvent, cx: &mut Context<Self>) {
-        // the wheel zooms at the cursor (as the Slint canvas); a pixel of scroll = 0.25%
+        // the wheel zooms at the cursor; a pixel of scroll = 0.25%
         let dy = f32::from(e.delta.pixel_delta(px(20.)).y);
         self.view.zoom_at((dy * 0.0025).exp(), self.local(e.position));
         cx.notify();
@@ -823,7 +823,7 @@ impl CanvasPage {
     }
 }
 
-/// The colours a block can take ("Block colour", as the Slint window's palette)
+/// The colours a block can take ("Block colour")
 const PALETTE: [(u32, &str); 10] = [
     (0xe5534b, "Red"),
     (0xe8912d, "Orange"),
@@ -1283,7 +1283,7 @@ impl CanvasPage {
                         )
                     }),
             )
-            // info lines under the title (the Slint canvas's: where it goes, who uses it, warnings)
+            // info lines under the title (where it goes, who uses it, warnings)
             .when(near, |d| {
                 d.children(n.lines.iter().take(board::MAX_LINES).enumerate().map(|(i, (line, tone))| {
                     div()

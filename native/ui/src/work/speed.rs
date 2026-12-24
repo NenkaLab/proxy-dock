@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use proxydock_core::{i18n::tr, log::fmt_size};
 use serde_json::{Value, json};
 
-/// a new run waits this long after the last one (as the Slint window)
+/// a new run waits this long after the last one
 pub const COOLDOWN: Duration = Duration::from_secs(10);
 /// the size's units: KB, MB, GB
 pub const UNITS: [(&str, u64); 3] = [("KB", 1 << 10), ("MB", 1 << 20), ("GB", 1 << 30)];
@@ -603,7 +603,7 @@ pub fn done(p: &Point, total: u64) -> String {
 /// places across a chart its line (`curve::heights`) is kept at while it moves
 pub const PLACES: usize = 160;
 
-/// A chart's line moving to its new shape (a new point, a new top) over ~250 ms, as the Slint window's.
+/// A chart's line moving to its new shape (a new point, a new top) over ~250 ms.
 #[derive(Clone, Debug, Default)]
 pub struct Morph {
     from: Vec<f32>,

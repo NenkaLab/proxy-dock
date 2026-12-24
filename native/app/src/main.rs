@@ -115,9 +115,6 @@ fn focus_process_window(pid: u32) -> bool {
     true
 }
 
-/// the window is drawn at this much of the display's scale when "App scale" is 100%
-const BASE_SCALE: f64 = 0.9;
-
 /// start (or bring up) the window process; `page`: 0 canvas, 1 proxy cards, 2 log
 fn open_ui(page: u32) {
     let Some(core) = CORE.get() else { return };
@@ -141,7 +138,7 @@ fn open_ui(page: u32) {
     }
 }
 
-/// proxydock-ui with the way back to the core and the app's scale
+/// proxydock-ui with the way back to the core
 fn ui_command(core: &Handle) -> std::process::Command {
     let name = format!("proxydock-ui{}", std::env::consts::EXE_SUFFIX);
     let exe = std::env::current_exe().unwrap().with_file_name(&name);
@@ -153,20 +150,6 @@ fn ui_command(core: &Handle) -> std::process::Command {
     });
     let mut cmd = std::process::Command::new(exe);
     cmd.env(proxydock::ipc::ENV, core.ipc_env());
-    // "App scale": on top of the display's own scale (Python QT_SCALE_FACTOR)
-    // (100% is drawn a little smaller than the display's scale: the M3 sizes read large next to other apps)
-    let scale = core.setting("ui_scale").as_f64().unwrap_or(100.0) / 100.0 * BASE_SCALE;
-    // (a SLINT_SCALE_FACTOR already set, as for the README pictures, is kept)
-    #[cfg(windows)]
-    if std::env::var_os("SLINT_SCALE_FACTOR").is_none() {
-        let dpi = unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForSystem() } as f64 / 96.0;
-        cmd.env("SLINT_SCALE_FACTOR", format!("{:.3}", dpi * scale));
-    }
-    // (elsewhere the window takes the display's scale itself; only a changed "App scale" is passed on)
-    #[cfg(not(windows))]
-    if std::env::var_os("SLINT_SCALE_FACTOR").is_none() && (scale / BASE_SCALE - 1.0).abs() > 1e-6 {
-        cmd.env("SLINT_SCALE_FACTOR", format!("{:.3}", scale / BASE_SCALE));
-    }
     cmd
 }
 

@@ -1,6 +1,6 @@
 //! Any colour, chosen in an M3 dialog over the whole window: a hue ring around a square for the other two values of
-//! the space (RGB, HSL, OKLCH), its three sliders, and the colour as text. The colour itself is `colorpick::Picker`,
-//! the one the Slint window has; this draws it. Its owner keeps the entity until `ColorEvent::Gone`.
+//! the space (RGB, HSL, OKLCH), its three sliders, and the colour as text. The colour itself is `colorpick::Picker`;
+//! this draws it. Its owner keeps the entity until `ColorEvent::Gone`.
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
 

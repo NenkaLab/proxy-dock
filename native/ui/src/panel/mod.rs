@@ -1,7 +1,6 @@
-//! The tray's status panel in GPUI: a small window by the icon with ProxyDock's switch, the rates of the last
-//! minute, the switch blocks and the hand-picked groups. Same protocol and strings as the Slint panel
-//! (proxydock-ui.rs `run_panel`), so the core starts either one. It closes when it loses the focus, on Esc, or
-//! when it opens the window.
+//! The tray's status panel: a small window by the icon with ProxyDock's switch, the rates of the last
+//! minute, the switch blocks and the hand-picked groups. It closes when it loses the focus, on Esc, or when it opens the
+//! window.
 
 pub mod link;
 pub mod place;
@@ -42,7 +41,7 @@ use crate::{
 
 actions!(panel, [Dismiss]);
 
-/// The panel's size in logical pixels (as the Slint `Panel`).
+/// The panel's size in logical pixels.
 pub const SIZE: (f32, f32) = (360.0, 600.0);
 
 pub struct PanelView {

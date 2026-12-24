@@ -15,9 +15,8 @@ NATIVE = os.path.join(ROOT, "native")
 OUT = os.path.join(ROOT, "licenses", "rust-crates.txt")
 
 
-# our own, and what only the old Slint window uses (it is not in the releases)
+# our own
 OURS = ("proxydock", "proxydock-core", "proxydock-ui")
-OLD_WINDOW = ("slint", "slint-node-editor")
 
 
 def crates(workspace):
@@ -35,7 +34,7 @@ def crates(workspace):
             continue
         seen.add(i)
         for d in nodes[i]["deps"]:
-            if pkgs[d["pkg"]]["name"] not in OLD_WINDOW and any(k["kind"] in (None, "normal") for k in d["dep_kinds"]):
+            if any(k["kind"] in (None, "normal") for k in d["dep_kinds"]):
                 todo.append(d["pkg"])
     return [(pkgs[i]["name"], pkgs[i]["version"], pkgs[i].get("license") or "see the crate", pkgs[i].get("repository") or "")
                   for i in seen if pkgs[i]["name"] not in OURS]

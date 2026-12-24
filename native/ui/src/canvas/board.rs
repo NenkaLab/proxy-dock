@@ -2,7 +2,7 @@
 //! lane to an input lane, the selection, undo / redo, and what a press, a drag and a release do. The view only
 //! draws this and feeds it screen points; everything here is tested without a window.
 //!
-//! Gestures (as the Slint canvas): left on an output pin drags a new link (on an input pin with links, it picks
+//! Gestures: left on an output pin drags a new link (on an input pin with links, it picks
 //! the last one up again); left on a block selects it (Ctrl toggles) and drags the selection; left on a link
 //! selects it on release, and dragged lifts its nearer end to move it to another pin; left on empty space draws a selection box (Shift or Ctrl adds); the middle button
 //! pans; the wheel zooms at the cursor.
@@ -26,7 +26,7 @@ pub const MAX_LINES: usize = 3;
 pub const INSET: f32 = 64.0;
 /// below this zoom the blocks lose their lanes' labels
 pub const NEAR: f32 = 0.5;
-/// a group's port: a chip with its name (as the Slint canvas's), its one lane level with the name
+/// a group's port: a chip with its name, its one lane level with the name
 pub const PORT_W: f32 = 180.0;
 pub const PORT_PAD: f32 = 4.0;
 /// how near (in screen pixels) the pointer must be to a pin or a link to take it
@@ -50,7 +50,7 @@ pub enum Kind {
     Group,
 }
 
-/// How an info line under the title reads (the Slint canvas's tones).
+/// How an info line under the title reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     Normal,

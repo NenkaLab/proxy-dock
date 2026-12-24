@@ -1,5 +1,5 @@
 //! What the window keeps between runs, pure: its place, keep-on-top and how see-through it is. The "rust" entry of
-//! window.json, as the Slint window reads and writes it; whatever else is in the file stays.
+//! window.json; whatever else is in the file stays.
 
 use serde_json::{Map, Value, json};
 

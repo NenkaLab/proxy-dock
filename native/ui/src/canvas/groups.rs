@@ -73,7 +73,7 @@ pub const PORT_SHIFT: f32 = 220.0;
 pub const PORT_GAP: f32 = 12.0;
 
 impl Board {
-    /// Where a new port on `side` goes in group `i` (as the Slint window places it): under the ports already on
+    /// Where a new port on `side` goes in group `i`: under the ports already on
     /// that side; the first input port takes the blocks' place on the left and they move right (returned with
     /// their new places); the first output port goes right of the blocks.
     pub fn port_spot(&self, i: usize, side: Side) -> Option<(P, Vec<(u32, P)>)> {

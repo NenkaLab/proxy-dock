@@ -115,7 +115,7 @@ impl History {
     }
 }
 
-/// The graph's top: four grid steps of 1, 2, 2.5 or 5 × 10^k in the shown unit (as app/src/ui_math.rs).
+/// The graph's top: four grid steps of 1, 2, 2.5 or 5 × 10^k in the shown unit.
 pub fn nice_top(top: f64) -> f64 {
     let mut unit = 1.0;
     while top / unit >= 1024.0 && unit < 1024f64.powi(4) {

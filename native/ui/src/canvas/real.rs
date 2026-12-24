@@ -1,4 +1,4 @@
-//! The user's own canvas: the settings' block graph as the core builds it for the Slint window
+//! The user's own canvas: the settings' block graph as the core builds it
 //! (`proxydock_core::canvas::build`), turned into this board. Reading the file is `load`; the turning is pure.
 
 use std::collections::HashMap;
@@ -37,7 +37,7 @@ fn tone(t: i32) -> Tone {
     }
 }
 
-/// `n` lane names from `labels` (a lane without one is numbered, as the Slint canvas does for pass-throughs)
+/// `n` lane names from `labels` (a lane without one is numbered)
 fn lanes(n: usize, labels: &[String]) -> Vec<String> {
     (0..n).map(|i| labels.get(i).cloned().unwrap_or_default()).collect()
 }

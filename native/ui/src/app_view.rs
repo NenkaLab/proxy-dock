@@ -386,7 +386,7 @@ impl AppView {
         .detach();
     }
 
-    /// What the core tells the window besides the canvas (controller.rs's `ev`s, as the Slint window shows them):
+    /// What the core tells the window besides the canvas (controller.rs's `ev`s):
     /// messages at the bottom, text onto the clipboard, a QR code, the blocks' latency badges.
     fn core_event(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
         use proxydock_core::i18n::tr;
@@ -1154,7 +1154,7 @@ const NETWORK_PAGE: usize = 5;
 const LOGS_PAGE: usize = 6;
 const SETTINGS_PAGE: usize = 7;
 
-/// The page the tray means by the number it gives (the Slint window's pages).
+/// The page the tray means by the number it gives.
 fn page_of(tray: u64) -> usize {
     match tray {
         2 => LOGS_PAGE,

@@ -1,5 +1,5 @@
 //! Assets compiled into the exe: the Material Symbols Rounded icons the app already ships
-//! (`native/app/ui/icons`, Apache-2.0). Loaded as `icons/<name>.svg`.
+//! (`native/ui/icons`, Apache-2.0). Loaded as `icons/<name>.svg`.
 
 use std::borrow::Cow;
 
@@ -7,7 +7,7 @@ use gpui::{AssetSource, SharedString};
 
 macro_rules! icons {
     ($($name:literal),* $(,)?) => {
-        &[$(($name, include_bytes!(concat!("../../app/ui/icons/", $name, ".svg")))),*]
+        &[$(($name, include_bytes!(concat!("../icons/", $name, ".svg")))),*]
     };
 }
 

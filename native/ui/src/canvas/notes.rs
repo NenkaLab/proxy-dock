@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::geom::{P, Rect};
 
-/// A note's width, and its height before its text makes it taller (world px, as the Slint canvas has them).
+/// A note's width, and its height before its text makes it taller (world px).
 pub const NOTE_W: f32 = 220.0;
 pub const NOTE_H: f32 = 76.0;
 

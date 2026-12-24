@@ -1,5 +1,5 @@
 //! A pass-through's own controls on the board: the header's fold button (a box with its wiring edited inside /
-//! a small block that only shows it) and its lanes' names, renamed by double-clicking them (as the Slint canvas).
+//! a small block that only shows it) and its lanes' names, renamed by double-clicking them.
 
 use super::{
     board::{Board, Edit, HEAD, Kind, LANE, Node, Side},

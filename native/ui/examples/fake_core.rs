@@ -45,7 +45,7 @@ fn main() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let token = "fake-token";
-    // --exe <path>: another panel program (the old one, proxydock-ui-slint.exe, to compare)
+    // --exe <path>: another panel program (another build, to compare)
     let exe = match args.iter().position(|a| a == "--exe").and_then(|i| args.get(i + 1)) {
         Some(p) => std::path::PathBuf::from(p),
         None => std::env::current_exe()

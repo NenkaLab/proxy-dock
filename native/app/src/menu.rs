@@ -101,7 +101,7 @@ fn surface_size(entries: &[Entry], s: f32, width: f32) -> (f32, f32) {
 }
 
 /// ab_glyph's PxScale is the font's whole line height (ascent - descent), not its em size: a "14 px"
-/// scale draws letters near 11 px. This gives the scale for an em size in px (as CSS / Slint sizes are).
+/// scale draws letters near 11 px. This gives the scale for an em size in px (as CSS sizes are).
 fn em_scale(font: &FontVec, px: f32) -> PxScale {
     let height = font.height_unscaled();
     let upem = font.units_per_em().unwrap_or(height);

@@ -1,4 +1,4 @@
-//! The program picker's model (the Slint window's `Picker`): the programs a rule's "process name" field lists, on
+//! The program picker's model: the programs a rule's "process name" field lists, on
 //! one side, and the running programs, on the other. An entry is a file name (that program in any folder) or a
 //! path (that file only). Pure, so it is tested on its own; the dialog is `picker_dialog`.
 

@@ -870,7 +870,7 @@ mod tests {
 
     #[test]
     fn every_text_is_translated() {
-        // (the pages take the Slint window's texts: a changed one would show in English)
+        // (a changed text without a translation would show in English)
         let mut s = from_core();
         s.core["windows"] = json!(true);
         s.core["hotkeys"] = json!({"groups": ["g"]});

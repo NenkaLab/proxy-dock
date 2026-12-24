@@ -21,12 +21,9 @@ macro_rules! secondary {
 mod app_view;
 mod assets;
 mod canvas;
-// the colour picker's colour and the monitor's: the ones the Slint window has, until this window takes over
-#[path = "../../app/src/colorpick.rs"]
 mod colorpick;
 mod curve;
 mod form;
-#[path = "../../app/src/gamut.rs"]
 mod gamut;
 mod layout;
 mod lock;

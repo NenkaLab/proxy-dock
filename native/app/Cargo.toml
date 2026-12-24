@@ -12,14 +12,6 @@ name = "proxydock"
 path = "src/main.rs"
 
 [[bin]]
-# the old Slint window, to compare with (the app's is ../ui; this one is not in the releases)
-name = "proxydock-ui-slint"
-path = "src/bin/proxydock-ui.rs"
-# its build for tests was the slowest step of CI (the generated UI code, built a second time): its pure parts
-# and their tests are in the library (src/ui_math.rs)
-test = false
-
-[[bin]]
 name = "proxydock-ctl"
 path = "src/bin/proxydock-ctl.rs"
 
@@ -30,14 +22,7 @@ path = "src/bin/proxydock-update.rs"
 [dependencies]
 proxydock-core = { path = "../core" }
 serde_json = { version = "1", features = ["preserve_order"] }
-# the window only (proxydock.exe does not use it, so it is not linked there)
-slint = { version = "1.19", default-features = false, features = [
-    "std", "compat-1-18", "backend-winit", "unstable-winit-030", "renderer-software", "renderer-skia", "accessibility", "raw-window-handle-06",
-] }
-raw-window-handle = "0.6"
-slint-node-editor = "2.0.0"
-# QR codes of client links and WireGuard device configs (the window draws the modules itself)
-qrcode = { version = "0.15", default-features = false }
+# the tray menu and the update window are drawn by hand
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 # the tray only: global hotkeys (Settings > Hotkeys)
 global-hotkey = "0.11"
@@ -51,7 +36,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi",
     "Win32_System_Registry", "Win32_System_LibraryLoader", "Win32_Graphics_Dwm", "Win32_Foundation",
     "Win32_System_Threading", "Win32_Security", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_UI_Shell",
-    "Win32_UI_Controls", "Win32_UI_Controls_Dialogs", "Win32_System_Console", "Win32_UI_ColorSystem",
+    "Win32_System_Console",
     "Win32_Security_Authorization", "Win32_System_Com", "Win32_UI_Accessibility", "Win32_System_SystemInformation",
 ] }
 
@@ -63,9 +48,6 @@ tao = "0.34"
 # Linux: the tray as a StatusNotifierItem over D-Bus (pure Rust: no GTK, so no glib)
 [target.'cfg(target_os = "linux")'.dependencies]
 ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
-
-[build-dependencies]
-slint-build = { version = "1.19", features = ["experimental-module-builds"] }
 
 [target.'cfg(windows)'.build-dependencies]
 # the exe files' icon (app.rc)

@@ -711,16 +711,16 @@ fn login(sh: &mut Shared, r: &Req, base: &str) -> Resp {
 /// the page's icons: Material Symbols paths, by name
 fn icons() -> Value {
     let svg = [
-        ("home", include_str!("../../app/ui/icons/home.svg")),
-        ("bolt", include_str!("../../app/ui/icons/bolt.svg")),
-        ("log", include_str!("../../app/ui/icons/receipt_long.svg")),
-        ("settings", include_str!("../../app/ui/icons/settings.svg")),
-        ("logout", include_str!("../../app/ui/icons/logout.svg")),
-        ("edit", include_str!("../../app/ui/icons/edit.svg")),
-        ("close", include_str!("../../app/ui/icons/close.svg")),
-        ("speed", include_str!("../../app/ui/icons/speed.svg")),
-        ("check", include_str!("../../app/ui/icons/network_check.svg")),
-        ("login", include_str!("../../app/ui/icons/login.svg")),
+        ("home", include_str!("../../ui/icons/home.svg")),
+        ("bolt", include_str!("../../ui/icons/bolt.svg")),
+        ("log", include_str!("../../ui/icons/receipt_long.svg")),
+        ("settings", include_str!("../../ui/icons/settings.svg")),
+        ("logout", include_str!("../../ui/icons/logout.svg")),
+        ("edit", include_str!("../../ui/icons/edit.svg")),
+        ("close", include_str!("../../ui/icons/close.svg")),
+        ("speed", include_str!("../../ui/icons/speed.svg")),
+        ("check", include_str!("../../ui/icons/network_check.svg")),
+        ("login", include_str!("../../ui/icons/login.svg")),
     ];
     let mut m = serde_json::Map::new();
     for (name, s) in svg {

@@ -1,5 +1,5 @@
 //! The core's "lock" object (controller/applock.rs `lock_json`) as the window needs it, and the words for its
-//! ways and refusals (as ui_lock.rs says them).
+//! ways and refusals.
 
 use proxydock_core::i18n::tr;
 use serde_json::Value;

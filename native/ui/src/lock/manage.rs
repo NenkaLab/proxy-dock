@@ -1,5 +1,5 @@
 //! What managing the lock needs, without a window: the ways as the settings list them, the policy's choices, the
-//! recovery phrase to check back, how long a pause is (as the Slint window's ui_lock.rs has them).
+//! recovery phrase to check back, how long a pause is.
 
 use proxydock_core::{i18n::tr, lock, log::local_minute};
 use serde_json::{Value, json};
