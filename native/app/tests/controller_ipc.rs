@@ -636,6 +636,120 @@ fn undo_rename_duplicate_and_notices() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// Undo and redo across a profile switch bring back which profile the board is, so the next switch saves it into
+/// its own file and never over another profile's.
+#[test]
+fn undo_restores_the_profile_of_the_board() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("proxydock-undo-profile-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({
+        "version": 3,
+        "global": {},
+        "graph": {"outbounds": [{"id": "d", "name": "First", "outbound": {"type": "direct"}}]},
+    });
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    proxydock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
+    let dir = proxydock_core::profiles::dir_of(&path);
+    // the block's name in a profile's file, and (the board's block, the current profile) as saved
+    let kept = |name: &str| proxydock_core::profiles::load(&dir, name).map(|g| g["outbounds"][0]["name"].clone());
+    let now = || {
+        let c = saved(&path);
+        let s = |v: &Value| v.as_str().unwrap_or("").to_string();
+        (s(&c["graph"]["outbounds"][0]["name"]), s(&c["global"]["profile"]))
+    };
+    let at = |board: &str, profile: &str| (board.to_string(), profile.to_string());
+    // a command, waited for by the message it ends with; the current profile the windows were told of, if any
+    let mut run = |cmd: Value| -> Option<String> {
+        let (last, message) = match cmd["cmd"].as_str().unwrap() {
+            // (an undo sends its "undo" event twice: the message comes once, when it is done)
+            "undo" => ("info", json!("Undone")),
+            "redo" => ("info", json!("Redone")),
+            "rename" => ("undo", Value::Null),
+            "restore" => ("notice", Value::Null),
+            _ => ("profiles", Value::Null),
+        };
+        ipc::send(&mut w, &cmd).unwrap();
+        let told = std::cell::RefCell::new(None);
+        let end = expect(&rx, 5, |v| {
+            if v["ev"] == "profiles" {
+                *told.borrow_mut() = v["profiles"]["current"].as_str().map(String::from);
+            }
+            v["ev"] == last && (message.is_null() || v["message"] == message)
+        });
+        assert!(end.is_some(), "no answer to {cmd}");
+        told.into_inner()
+    };
+    let save = |name: &str| json!({"cmd": "profile_save", "name": name});
+    let load = |name: &str| json!({"cmd": "profile_load", "name": name});
+    let rename = |name: &str| json!({"cmd": "rename", "key": "d", "name": name});
+    let undo = || json!({"cmd": "undo"});
+    let redo = || json!({"cmd": "redo"});
+
+    // A holds "First", B holds "Second"
+    run(save("A"));
+    run(rename("Second"));
+    run(save("B"));
+    // an ordinary step leaves the current profile alone (B was saved after it), and says nothing of profiles
+    assert_eq!(run(undo()), None);
+    assert_eq!(now(), at("First", "B"));
+    assert_eq!(run(redo()), None);
+    assert_eq!(now(), at("Second", "B"));
+
+    // the reported loss: on A, load B, undo, load A
+    run(load("A"));
+    run(load("B"));
+    assert_eq!(run(undo()), Some("A".into()));
+    assert_eq!(now(), at("First", "A"));
+    run(load("A"));
+    assert_eq!((kept("A"), kept("B")), (Some(json!("First")), Some(json!("Second"))));
+    // redo the other way: the board is B's again, and leaving it does not write it over A
+    assert_eq!(run(redo()), Some("B".into()));
+    assert_eq!(now(), at("Second", "B"));
+    run(load("A"));
+    assert_eq!((kept("A"), kept("B")), (Some(json!("First")), Some(json!("Second"))));
+
+    // saved under a new name after the switch: undo goes back to A, redo to the new name
+    run(load("B"));
+    run(save("C"));
+    assert_eq!(run(undo()), Some("A".into()));
+    assert_eq!(run(redo()), Some("C".into()));
+    assert_eq!(now(), at("Second", "C"));
+
+    // two profiles with the same board: the switch alone is a step, or undo would take back a change made on the
+    // one it left and the next switch write that over this one
+    run(load("B"));
+    assert_eq!(now(), at("Second", "B"));
+    assert_eq!(run(undo()), Some("C".into()));
+    assert_eq!(now(), at("Second", "C"));
+
+    // a backup brings its own current profile: undone, the board is C's again
+    let backup = home.join("backup.json");
+    let mut b = settings.clone();
+    b["global"]["profile"] = json!("A");
+    std::fs::write(&backup, b.to_string()).unwrap();
+    assert_eq!(run(json!({"cmd": "restore", "path": backup.display().to_string()})), Some("A".into()));
+    assert_eq!(now(), at("First", "A"));
+    assert_eq!(run(undo()), Some("C".into()));
+    assert_eq!(now(), at("Second", "C"));
+
+    // A deleted since: its board comes back without a name, even when another board took the name meanwhile
+    run(json!({"cmd": "profile_delete", "name": "A"}));
+    run(save("A"));
+    assert_eq!(run(undo()), Some("".into()));
+    assert_eq!(now(), at("First", ""));
+    run(load("B"));
+    assert_eq!((kept("A"), kept("B")), (Some(json!("Second")), Some(json!("Second"))));
+
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 #[test]
 fn settings_page_and_latency() {
     let _serial = serial();

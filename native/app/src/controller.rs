@@ -440,6 +440,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         undo_base: Value::Null,
         undo_open: false,
         undo_quiet: false,
+        switched_from: None,
         lock: Default::default(),
     };
     c.load();
@@ -604,15 +605,25 @@ struct Controller {
     /// "Hide addresses in saved logs" (global `log_mask`): made with the log folder's salt when first needed
     masker: Option<log::Masker>,
     /// undo / redo: the graph before each change; the changes one message makes are one step
-    undo: Vec<Value>,
-    redo: Vec<Value>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
     undo_base: Value,
     /// this message already made a step (further changes join it)
     undo_open: bool,
     /// background changes (a subscription refresh) are not steps
     undo_quiet: bool,
+    /// the graph change under way switches the profile: the one it leaves ("" = none), for its undo step
+    switched_from: Option<String>,
     /// the app lock (applock.rs)
     lock: applock::LockState,
+}
+
+/// one undo (or redo) step
+struct Step {
+    graph: Value,
+    /// the current profile that comes back with the graph ("" = none): only for a step that switched it (None =
+    /// an ordinary change: the current profile stays)
+    profile: Option<String>,
 }
 
 fn entry_json(e: &Entry) -> Value {
@@ -717,7 +728,16 @@ impl Controller {
     /// per message, however many changes it makes).
     fn note_change(&mut self) {
         let snap = self.snapshot();
-        if snap == self.undo_base {
+        let mut from = self.switched_from.take();
+        // (joining this message's step: the first profile it left is the one its graph belongs to)
+        if self.undo_open
+            && let Some(last) = self.undo.last_mut()
+            && last.profile.is_none()
+        {
+            last.profile = from.take();
+        }
+        // (a switch to a profile with the same board is a step too: it changes whose board it is)
+        if snap == self.undo_base && from.is_none() {
             return;
         }
         // the save while loading (an older file sealed again, a new file): the starting point, not a step
@@ -727,7 +747,7 @@ impl Controller {
         }
         if !self.undo_quiet && !self.undo_open {
             let before = std::mem::replace(&mut self.undo_base, Value::Null);
-            self.undo.push(before);
+            self.undo.push(Step { graph: before, profile: from });
             if self.undo.len() > UNDO_LIMIT {
                 self.undo.remove(0);
             }
@@ -743,20 +763,22 @@ impl Controller {
         self.broadcast(&msg);
     }
 
-    /// Undo (or redo) one step (Python `_step`)
+    /// Undo (or redo) one step (Python `_step`). A step that switched the profile brings back which one the board
+    /// is too: else the next switch would save this board over the other profile's.
     fn undo_step(&mut self, redo: bool) {
         if !self.can_save {
             return;
         }
         let popped = if redo { self.redo.pop() } else { self.undo.pop() };
-        let Some(state) = popped else { return };
-        let now = self.snapshot();
+        let Some(step) = popped else { return };
+        let current = self.current_profile();
+        let now = Step { graph: self.snapshot(), profile: step.profile.is_some().then(|| current.clone()) };
         if redo {
             self.undo.push(now);
         } else {
             self.redo.push(now);
         }
-        let mut g = graph::validate(&state);
+        let mut g = graph::validate(&step.graph);
         let live: Vec<(String, Value)> = self
             .graph
             .get("pc")
@@ -770,10 +792,24 @@ impl Controller {
             pc.extend(live);
         }
         self.graph = g;
+        let mut switched = false;
+        if let Some(mut name) = step.profile {
+            use proxydock_core::profiles;
+            // (its file is gone: a board without a profile)
+            if !name.is_empty() && profiles::load(&profiles::dir_of(&self.config_path), &name).is_none() {
+                name.clear();
+            }
+            switched = name != current;
+            self.glob.insert("profile".into(), json!(name));
+            *self.shared_glob.locked() = self.glob.clone();
+        }
         self.undo_quiet = true;
         self.graph_changed();
         self.undo_quiet = false;
         self.undo_base = self.snapshot();
+        if switched {
+            self.send_profiles();
+        }
         self.app_log(Level::Setting, &tr(if redo { "Redone" } else { "Undone" }));
         self.send_undo_state();
     }
@@ -3361,7 +3397,14 @@ impl Controller {
         let old = std::mem::replace(&mut self.glob, config::validate_global(&Value::Object(l.global)));
         *self.shared_glob.locked() = self.glob.clone();
         self.graph = g;
+        // (the backup's current profile comes with it)
+        let switched = self.glob["profile"] != old["profile"];
+        self.switched_from = switched.then(|| old["profile"].as_str().unwrap_or("").to_string());
         self.graph_changed();
+        self.switched_from = None;
+        if switched {
+            self.send_profiles();
+        }
         self.manager.apply_global(&self.glob, &self.proxies);
         let to_file = self.glob["log_to_file"] == json!(true);
         self.apply_file_logging(to_file);
@@ -3849,13 +3892,24 @@ impl Controller {
             "current": self.glob["profile"]})
     }
 
+    /// the name of the profile the board is ("" = none)
+    fn current_profile(&self) -> String {
+        self.glob["profile"].as_str().unwrap_or("").to_string()
+    }
+
+    /// tell the windows the profiles and the current one
+    fn send_profiles(&mut self) {
+        let p = self.profiles_json();
+        self.broadcast(&json!({"ev": "profiles", "profiles": p}));
+    }
+
     /// Save the board as a profile, switch to one (the board it leaves saved into its own profile first, the new
     /// board's autostart cards started), or delete one
     pub fn profile_command(&mut self, cmd: &str, name: &str) -> Result<(), String> {
         use proxydock_core::profiles;
         let dir = profiles::dir_of(&self.config_path);
         let name = profiles::clean_name(name).ok_or_else(|| tr("A profile needs a name"))?;
-        let current = self.glob["profile"].as_str().unwrap_or("").to_string();
+        let current = self.current_profile();
         let graph = Value::Object(self.graph.clone());
         let msg = match cmd {
             "profile_save" => {
@@ -3873,7 +3927,9 @@ impl Controller {
                 self.graph = graph::validate(&loaded);
                 self.glob.insert("profile".into(), json!(name));
                 *self.shared_glob.locked() = self.glob.clone();
+                self.switched_from = (current != name).then_some(current);
                 self.graph_changed();
+                self.switched_from = None;
                 for p in self.proxies.clone() {
                     let id = p["id"].as_str().unwrap_or("");
                     if p["autostart"] == json!(true)
@@ -3891,6 +3947,12 @@ impl Controller {
                 if current == name {
                     self.glob.insert("profile".into(), json!(""));
                 }
+                // (undo does not bring the name back, even if another board is saved under it later)
+                for step in self.undo.iter_mut().chain(&mut self.redo) {
+                    if step.profile.as_deref() == Some(name.as_str()) {
+                        step.profile = Some(String::new());
+                    }
+                }
                 tr("Deleted profile '{name}'").replace("{name}", &name)
             }
         };
@@ -3898,8 +3960,7 @@ impl Controller {
         self.save();
         self.app_log(Level::Setting, &msg);
         self.broadcast(&json!({"ev": "info", "message": msg}));
-        let p = self.profiles_json();
-        self.broadcast(&json!({"ev": "profiles", "profiles": p}));
+        self.send_profiles();
         Ok(())
     }
 
