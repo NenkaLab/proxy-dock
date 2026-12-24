@@ -9,12 +9,15 @@ use std::{
     time::Instant,
 };
 
-use gpui::{BorderStyle, Bounds, BoxShadow, ContentMask, Hsla, PathBuilder, Pixels, Window, point, px, size};
+use gpui::{
+    App, BorderStyle, Bounds, BoxShadow, ContentMask, Hsla, PathBuilder, Pixels, TransformationMatrix, Window, point,
+    px, size,
+};
 
-use super::{CanvasPage, FAR, GRID, block_colors, groups};
+use super::{CanvasPage, FAR, GRID, block_colors, groups, status_color, tone_color};
 use crate::{
     canvas::{
-        board::{self, Gesture, Hit, Side},
+        board::{self, Gesture, Hit, Node, Side, Status},
         flow,
         geom::{Bezier, P, Rect},
         stack::{Layer, loose_above},
@@ -23,6 +26,8 @@ use crate::{
     theme::{ColorRoles, color::Custom},
 };
 
+/// below this zoom a block far out has one bar only
+const BARS: f32 = 0.16;
 /// how much an open group's box dims what is behind it
 const DIM_LIGHT: f32 = 0.06;
 const DIM_DARK: f32 = 0.24;
@@ -60,13 +65,27 @@ struct Lines {
 
 /// One level of the stack, under its blocks' elements.
 struct Level {
-    boxes: Vec<(Rect, Hsla, bool)>,
+    far: Vec<Far>,
     panel: Option<Panel>,
     sel_color: Hsla,
+    line_color: Hsla,
+}
+
+/// A block far out: its shape and colours, its kind's icon, a bar for each text (there is no room to read them).
+struct Far {
+    rect: Rect,
+    corner: f32,
+    fill: Hsla,
+    selected: bool,
+    /// on it, in order: box, corner, colour
+    parts: Vec<(Rect, f32, Hsla)>,
+    icon: Option<(Rect, &'static str, Hsla)>,
 }
 
 struct Panel {
     rect: Rect,
+    /// its name far out: a bar
+    name: Option<(Rect, Hsla)>,
     base: Hsla,
     /// what it covers: boxes (corner, colour) and links
     behind: Vec<(Rect, f32, Hsla)>,
@@ -128,6 +147,11 @@ fn stroke(b: &Bounds<Pixels>, bz: &Bezier, width: f32, dash: bool, color: Hsla, 
     }
 }
 
+/// about how wide `text` is on a block, for the bar that stands for it
+pub(super) fn bar_width(text: &str, room: f32) -> f32 {
+    text.chars().map(|c| if c.is_ascii() { 7.5 } else { 13.0 }).sum::<f32>().clamp(24.0, room)
+}
+
 impl Lines {
     /// The links (`only` those, if given), their fins under the lines and new connections on them.
     fn paint(&self, b: &Bounds<Pixels>, only: Option<&HashSet<usize>>, window: &mut Window) {
@@ -184,6 +208,9 @@ impl Panel {
         }
         quad(at, CORNER, self.dim, 0.0, none, window);
         quad(at, CORNER, self.tint, self.width, self.outline, window);
+        if let Some((r, color)) = &self.name {
+            quad(within(b, r), r.h / 2.0, *color, 0.0, none, window);
+        }
         window.with_content_mask(Some(ContentMask { bounds: at }), |window| lines.paint(b, Some(&self.on), window));
     }
 
@@ -211,14 +238,21 @@ impl Panel {
 }
 
 impl Level {
-    fn paint(&self, b: &Bounds<Pixels>, lines: &Lines, window: &mut Window) {
+    fn paint(&self, b: &Bounds<Pixels>, lines: &Lines, window: &mut Window, cx: &App) {
         if let Some(p) = &self.panel {
             p.paint(b, lines, window);
         }
-        // far out: the blocks as boxes
-        for (r, fill, sel) in &self.boxes {
-            let corner = (16.0 * r.w / board::NODE_W).max(1.0);
-            quad(within(b, r), corner, *fill, if *sel { 2.0 } else { 0.0 }, self.sel_color, window);
+        for f in &self.far {
+            // (an outline: far out a block's surface alone hardly stands off the canvas)
+            let (width, line) = if f.selected { (2.0, self.sel_color) } else { (1.0, self.line_color) };
+            quad(within(b, &f.rect), f.corner, f.fill, width, line, window);
+            for (r, corner, color) in &f.parts {
+                quad(within(b, r), *corner, *color, 0.0, gpui::transparent_black(), window);
+            }
+            if let Some((r, name, color)) = &f.icon {
+                let path = format!("icons/{name}.svg").into();
+                let _ = window.paint_svg(within(b, r), path, None, TransformationMatrix::unit(), *color, cx);
+            }
         }
     }
 }
@@ -235,24 +269,24 @@ impl Top {
 }
 
 /// a painter for one part of the scene, given where the canvas is
-pub(super) type Painter = Box<dyn FnOnce(Bounds<Pixels>, &mut Window)>;
+pub(super) type Painter = Box<dyn FnOnce(Bounds<Pixels>, &mut Window, &App)>;
 
 impl Scene {
     /// The painters: the ground (the grid and the links), each level of the stack, and what is on top.
     pub(super) fn painters(self) -> (Painter, Vec<Painter>, Painter) {
         let (lines, grid, grid_color) = (self.lines.clone(), self.grid, self.grid_color);
-        let ground = move |b: Bounds<Pixels>, window: &mut Window| {
+        let ground = move |b: Bounds<Pixels>, window: &mut Window, _: &App| {
             paint_grid(&b, grid, grid_color, window);
             lines.paint(&b, None, window);
         };
         let lines = self.lines;
         let levels = self.levels.into_iter().map(|l| {
             let lines = lines.clone();
-            Box::new(move |b: Bounds<Pixels>, window: &mut Window| l.paint(&b, &lines, window)) as Painter
+            Box::new(move |b: Bounds<Pixels>, window: &mut Window, cx: &App| l.paint(&b, &lines, window, cx)) as Painter
         });
         let levels = levels.collect();
         let top = self.top;
-        (Box::new(ground), levels, Box::new(move |b, window| top.paint(&b, window)))
+        (Box::new(ground), levels, Box::new(move |b, window, _| top.paint(&b, window)))
     }
 }
 
@@ -385,23 +419,89 @@ impl CanvasPage {
         }
     }
 
-    /// Level `k` of the stack: the blocks as boxes (far out), and under them an open group's box.
+    /// Block `n` far out, at `rect`.
+    fn far(&self, n: &Node, rect: Rect, look: &Look) -> Far {
+        let (z, c) = (self.view.zoom, look.c);
+        let of = block_colors(n, c, look.tints);
+        let seen = self.seen(n.id);
+        let selected = self.board.selected.contains(&n.id);
+        // (in the block's own units; what would be thinner than it can be seen is drawn thicker)
+        let at_least = |world: f32, px: f32| world.max(px / z);
+        let part = |x: f32, y: f32, w: f32, h: f32| Rect::new(rect.x + x * z, rect.y + y * z, w * z, h * z);
+        let mut parts = Vec::new();
+        let mut add = |r: Rect, corner: f32, color: Hsla| parts.push((r, corner, color.opacity(seen)));
+        let mut bar = |x: f32, mid: f32, room: f32, text: &str, h: f32, color: Hsla| {
+            add(part(x, mid - h / 2.0, bar_width(text, room), h), h * z / 2.0, color);
+        };
+        let icon_of = |r: Rect, name, color: Hsla| (r.w >= 7.0).then_some((r, name, color.opacity(seen)));
+        let icon;
+        if let Some(side) = n.port {
+            let (h, d) = (rect.h / z, at_least(18.0, 7.0).min(rect.h / z));
+            bar(24.0 + d, h / 2.0, board::PORT_W - 40.0 - d, &n.title, at_least(10.0, 2.0), of.title.opacity(0.6));
+            let name = if side == Side::In { "login" } else { "logout" };
+            icon = icon_of(part(16.0, (h - d) / 2.0, d, d), name, of.text);
+        } else {
+            let badge = at_least(40.0, 12.0).min(board::HEAD - 8.0);
+            let (edge, mid) = ((board::HEAD - badge) / 2.0, board::HEAD / 2.0);
+            let left = edge + badge + 12.0;
+            let room = board::NODE_W - left - if n.switch.is_some() { 72.0 } else { 16.0 };
+            let (h, two) = (at_least(12.0, 2.0), z >= BARS);
+            bar(left, if two { mid - 10.0 } else { mid }, room, &n.title, h, of.title.opacity(0.7));
+            if two {
+                bar(left, mid + 12.0, room, &n.detail, h * 0.75, of.text.opacity(0.45));
+                for (i, (line, tone)) in n.lines.iter().take(board::MAX_LINES).enumerate() {
+                    let y = board::HEAD + board::LINE * (i as f32 + 0.5);
+                    bar(16.0, y, board::NODE_W - 32.0, line, h * 0.75, tone_color(*tone, c, of.text).opacity(0.45));
+                }
+            }
+            add(part(edge, edge, badge, badge), 12.0 * z, of.badge);
+            if n.status != Status::Unknown {
+                let d = at_least(14.0, 4.0);
+                let at = edge + badge - d * 0.75;
+                // (a ring of the block's own colour sets it off)
+                add(part(at - d * 0.15, at - d * 0.15, d * 1.3, d * 1.3), d * z, of.surface);
+                add(part(at, at, d, d), d * z, status_color(n.status, c));
+            }
+            if let Some(on) = n.switch {
+                let (x, y) = (board::NODE_W - 64.0, mid - 16.0);
+                add(part(x, y, 52.0, 32.0), 16.0 * z, if on { c.primary } else { c.outline });
+                let (d, knob) = if on { (24.0, c.on_primary) } else { (20.0, c.surface_container_highest) };
+                let x = if on { x + 52.0 - 4.0 - d } else { x + 6.0 };
+                add(part(x, mid - d / 2.0, d, d), d * z, knob);
+            }
+            let d = badge * 0.7;
+            icon = icon_of(part(edge + (badge - d) / 2.0, edge + (badge - d) / 2.0, d, d), of.icon, of.on_badge);
+        }
+        // its pins, on its edges
+        if z >= BARS {
+            let head = n.head();
+            let d = 12.0;
+            for (count, x) in [(n.ins.len(), 0.0), (n.outs.len(), n.width())] {
+                for i in 0..count {
+                    let y = head + board::LANE * (i as f32 + 0.5);
+                    add(part(x - d / 2.0, y - d / 2.0, d, d), d * z, c.outline);
+                }
+            }
+        }
+        let corner = if n.port.is_some() { rect.h / 2.0 } else { (16.0 * z).max(1.0) };
+        let fill = if selected { of.surface_selected } else { of.surface };
+        Far { rect, corner, fill: fill.opacity(seen), selected, parts, icon }
+    }
+
+    /// Level `k` of the stack: the blocks far out, and under them an open group's box.
     fn level(&self, stack: &[Layer], k: usize, look: &Look) -> Level {
         let (v, z, c) = (self.view, self.view.zoom, look.c);
-        let mut boxes = Vec::new();
+        let mut far = Vec::new();
         if z < FAR {
             for n in stack[k].nodes.iter().filter_map(|&id| self.board.node(id)) {
                 let r = v.rect_to_screen(&n.rect());
                 if r.intersects(look.screen) {
-                    // (far out a block is its fill colour, else its kind's)
-                    let of = block_colors(n, c, look.tints);
-                    let fill = if n.fill.is_some() { of.surface } else { of.badge };
-                    boxes.push((r, fill.opacity(self.seen(n.id)), self.board.selected.contains(&n.id)));
+                    far.push(self.far(n, r, look));
                 }
             }
         }
         let panel = stack[k].group.and_then(|g| self.panel(stack, k, g, look));
-        Level { boxes, panel, sel_color: c.primary }
+        Level { far, panel, sel_color: c.primary, line_color: c.outline_variant }
     }
 
     /// Open group `g`'s box: what it covers shows through it only blurred and dimmed.
@@ -439,9 +539,15 @@ impl CanvasPage {
         let (on, under): (Vec<usize>, Vec<usize>) = (0..look.shown.len()).partition(|&i| on.contains(&look.shown[i]));
         let under = under.into_iter().filter(|&i| look.links[i].0.bounds().intersects(&rect)).collect();
         let selected = self.board.selected_group == Some(g);
-        let (tint, outline, _) = groups::colors(self.board.groups[g].color, selected, c, look.tints);
+        let (tint, outline, title) = groups::colors(self.board.groups[g].color, selected, c, look.tints);
+        let name = (z < FAR).then(|| {
+            let w = (self.board.groups[g].name.chars().count() as f32 * 12.0).clamp(48.0, world.w * 0.6);
+            let h = 14.0_f32.max(3.0 / z);
+            (Rect::new(rect.x + 16.0 * z, rect.y + 20.0 * z, w * z, h * z), title.opacity(0.7))
+        });
         Some(Panel {
             rect,
+            name,
             // (whole, also with a see-through window)
             base: Hsla { a: 1.0, ..c.surface_container_low },
             behind,

@@ -408,17 +408,18 @@ impl HyEngine {
         self.inner.clear_last();
     }
 
-    pub fn needs_restart(&self, proxy: &Value, glob: &Map<String, Value>) -> bool {
+    /// Take the card's new settings while it runs (`Engine::apply`); false: they need a restart
+    pub fn apply(&mut self, proxy: &Value, glob: &Map<String, Value>) -> bool {
         let new = config::resolve(proxy, glob);
-        RESTART_KEYS.iter().any(|k| new[*k] != self.cfg[*k])
-            || self.inner.needs_restart(&inner_proxy(proxy, &self.inner_login), glob)
-    }
-
-    pub fn update(&mut self, proxy: &Value, glob: &Map<String, Value>) {
+        if RESTART_KEYS.iter().any(|k| new[*k] != self.cfg[*k])
+            || !self.inner.apply(&inner_proxy(proxy, &self.inner_login), glob)
+        {
+            return false;
+        }
         *self.shared.inbound.locked() = proxy["inbound"].clone();
-        self.cfg = config::resolve(proxy, glob);
-        self.shared.log_connections.store(self.cfg["log_connections"] == json!(true), Ordering::Relaxed);
-        self.inner.update(&inner_proxy(proxy, &self.inner_login), glob);
+        self.shared.log_connections.store(new["log_connections"] == json!(true), Ordering::Relaxed);
+        self.cfg = new;
+        true
     }
 
     pub fn exit_totals(&self) -> HashMap<String, (f64, f64)> {

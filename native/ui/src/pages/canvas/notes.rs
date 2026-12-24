@@ -8,20 +8,22 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, AppContext, Context, CursorStyle, Entity, IntoElement, MouseButton, MouseDownEvent, ParentElement,
-    PathBuilder, Role, SharedString, Styled, Subscription, Window, canvas, div, point, prelude::*, px, size,
+    AnyElement, AppContext, BorderStyle, Context, CursorStyle, Entity, Hsla, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, PathBuilder, Role, SharedString, Styled, Subscription, Window, canvas, div, point, prelude::*, px,
+    size,
 };
 use proxydock_core::i18n::tr;
 use serde_json::json;
 
-use super::{CanvasPage, FAR};
+use super::{CanvasPage, FAR, groups, map_color};
 use crate::{
     canvas::{
+        board::{Node, Side},
         geom::{P, Rect},
         notes::{self, MAP_H, MAP_W, Map, NOTE_H, NOTE_W, Note},
         stack::Layer,
     },
-    theme::{ColorRoles, typescale},
+    theme::{ColorRoles, color::Custom, typescale},
     ui::{
         StyledExt, TextArea, elevation, focus_shown_inside,
         icon::Icon,
@@ -307,15 +309,36 @@ impl CanvasPage {
     }
 
     /// The minimap, when it is on and the board has something.
-    pub(super) fn minimap_view(&self, c: &ColorRoles, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn minimap_view(
+        &self,
+        c: &ColorRoles,
+        tints: &HashMap<u32, Custom>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         if !self.notes.minimap {
             return None;
         }
         let m = self.map()?;
-        let blocks: Vec<Rect> = self.board.nodes.iter().map(|n| m.to_map(&n.rect())).collect();
+        // under the blocks the open groups, each in its colour, and the links
+        let stack = self.board.stack();
+        let groups = stack.iter().filter_map(|l| l.group).filter_map(|g| {
+            let (fill, outline, _) = groups::colors(self.board.groups[g].color, false, c, tints);
+            Some((m.to_map(&self.board.group_rect(g)?), fill, outline))
+        });
+        let groups: Vec<(Rect, Hsla, Hsla)> = groups.collect();
+        let pin = |side: Side, (id, lane): (u32, usize)| {
+            let p = self.board.node(id)?.pin(side, lane);
+            let r = m.to_map(&Rect::new(p.0, p.1, 0.0, 0.0));
+            Some((r.x, r.y))
+        };
+        let links = self.board.links.iter().filter_map(|l| Some((pin(Side::Out, l.from)?, pin(Side::In, l.to)?)));
+        let links: Vec<(P, P)> = links.collect();
+        let seen = |n: &Node| self.seen(n.id);
+        let blocks = self.board.nodes.iter().map(|n| (m.to_map(&n.rect()), map_color(n, c, tints).opacity(seen(n))));
+        let blocks: Vec<(Rect, Hsla)> = blocks.collect();
         let notes: Vec<Rect> = self.notes.list.iter().map(|n| m.to_map(&n.rect())).collect();
         let view = m.to_map(&self.view.visible(self.size()));
-        let (block_c, note_c, view_c) = (c.on_surface_variant.opacity(0.55), c.tertiary, c.primary);
+        let (link_c, note_c, view_c) = (c.outline, c.tertiary_container, c.primary);
         let corner = self.map_corner();
         Some(
             div()
@@ -350,8 +373,21 @@ impl CanvasPage {
                             let at = |r: &Rect| {
                                 gpui::Bounds::new(o + point(px(r.x), px(r.y)), size(px(r.w.max(1.5)), px(r.h.max(1.5))))
                             };
-                            for r in &blocks {
-                                window.paint_quad(gpui::fill(at(r), block_c).corner_radii(px(1.5)));
+                            for (r, fill, outline) in &groups {
+                                let line = BorderStyle::default();
+                                window.paint_quad(gpui::quad(at(r), px(2.), *fill, px(1.), *outline, line));
+                            }
+                            // (all in one path)
+                            let mut wires = PathBuilder::stroke(px(1.));
+                            for (a, e) in &links {
+                                wires.move_to(o + point(px(a.0), px(a.1)));
+                                wires.line_to(o + point(px(e.0), px(e.1)));
+                            }
+                            if let Some(p) = (!links.is_empty()).then(|| wires.build().ok()).flatten() {
+                                window.paint_path(p, link_c.opacity(0.6));
+                            }
+                            for (r, color) in &blocks {
+                                window.paint_quad(gpui::fill(at(r), *color).corner_radii(px(1.5)));
                             }
                             for r in &notes {
                                 window.paint_quad(gpui::fill(at(r), note_c).corner_radii(px(1.5)));

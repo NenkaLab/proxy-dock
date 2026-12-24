@@ -539,7 +539,7 @@ impl AppView {
                 });
             }
             "snippets" => self.canvas.update(cx, |p, _| p.core_snippets(&v["list"])),
-            "rule_test" => self.canvas.update(cx, |p, cx| p.rules_answer(v, cx)),
+            "rule_test" | "link_check" => self.canvas.update(cx, |p, cx| p.inspect_answer(v, cx)),
             "undo" => {
                 self.canvas.update(cx, |p, cx| {
                     p.core_steps(v);
@@ -1093,7 +1093,6 @@ fn connect_core(
                     }
                     canvas
                         .update(cx, |p, cx| {
-                            p.core_cards(&v["cards"]);
                             p.core_canvas(&v["canvas"], cx);
                             // (what it knew before this window came)
                             if v["ev"] == "hello" {

@@ -712,7 +712,8 @@ pub fn validate(raw: &Value) -> Obj {
         .collect();
     for r in arr_mut(&mut g, "routers") {
         for rule in r["rules"].as_array_mut().into_iter().flatten() {
-            if let Some(a) = rule["match"]["inbound"].as_array_mut() {
+            // (indexing would put an empty "inbound" into a rule without conditions: it would take everything then)
+            if let Some(a) = rule["match"].get_mut("inbound").and_then(Value::as_array_mut) {
                 for x in a.iter_mut() {
                     let t = x.as_str().unwrap_or("").to_string();
                     if !cards.iter().any(|c| c.0 == t)
@@ -1178,23 +1179,85 @@ pub struct Route {
     pub conds: Vec<Value>,
     pub outbound: String,
     pub name: String,
+    /// no rule on the way, only switches: a card's default way while they stand so
+    bare: bool,
+}
+
+/// The switches (IF blocks turned by hand) met when both their sides are wanted: the id and state of each. A
+/// condition names one by its place here ("sw0").
+struct Sides {
+    switches: Vec<(String, bool)>,
+    /// rules made so far: every switch doubles what is behind it
+    made: usize,
+}
+
+const MOST_ROUTES: usize = 400;
+
+impl Sides {
+    fn tag(&mut self, id: &str, on: bool) -> String {
+        let k = self.switches.iter().position(|(s, _)| s == id).unwrap_or_else(|| {
+            self.switches.push((id.into(), on));
+            self.switches.len() - 1
+        });
+        format!("sw{k}")
+    }
 }
 
 /// Router rules as a flat list plus the default outbound block. Rules without a target or without any condition
 /// are skipped; a rule that leads to another router takes that router's rules (and its default) under its own
 /// condition. (Python `graph.flatten_router`.)
 pub fn flatten_router(g: &Obj, rid: &str, prefix: &[Value], seen: &HashSet<String>) -> (Vec<Route>, Option<String>) {
+    flatten(g, rid, prefix, seen, &mut None)
+}
+
+/// `flatten_router`; with `sides`, a switch keeps both its ways, each under the condition of its state
+fn flatten(
+    g: &Obj,
+    rid: &str,
+    prefix: &[Value],
+    seen: &HashSet<String>,
+    sides: &mut Option<Sides>,
+) -> (Vec<Route>, Option<String>) {
     let Some((_, r)) = find(g, rid) else { return (vec![], None) };
+    if sides.as_ref().is_some_and(|s| s.made > MOST_ROUTES) {
+        return (vec![], None);
+    }
     let mut seen = seen.clone();
     seen.insert(rid.to_string());
     let mut r = r.clone();
     if r.get("switch").is_some_and(crate::secret::truthy) {
+        let on = r.get("switch_on").is_some_and(crate::secret::truthy);
+        if let Some(s) = sides.as_mut() {
+            let tag = s.tag(rid, on);
+            let [yes, no] = [true, false].map(|on| {
+                let mut c = prefix.to_vec();
+                c.push(json!({"switch": tag, "on": on}));
+                c
+            });
+            let mut side = |target: &Value, conds: &[Value]| match target.as_str().and_then(|t| find(g, t)) {
+                Some(("outbound", t)) => (vec![], t["id"].as_str().map(String::from)),
+                Some(("router", t)) if !seen.contains(t["id"].as_str().unwrap()) => {
+                    flatten(g, t["id"].as_str().unwrap(), conds, &seen, sides)
+                }
+                _ => (vec![], None),
+            };
+            let bare =
+                |conds: &[Value], outbound| Route { conds: conds.to_vec(), outbound, name: "".into(), bare: true };
+            let (mut routes, way) = side(&r["rules"][0]["target"], &yes);
+            // (what is left after a way for everything is the other side already)
+            let rest = if way.is_some() { prefix } else { &no[..] };
+            routes.extend(way.map(|w| bare(&yes, w)));
+            let whole = rest.len() == prefix.len();
+            let (sub, way) = side(&r["default"], rest);
+            routes.extend(sub);
+            if whole {
+                return (routes, way);
+            }
+            routes.extend(way.map(|w| bare(&no, w)));
+            return (routes, None);
+        }
         // manual switch: no condition, everything takes one side
-        let side = if r.get("switch_on").is_some_and(crate::secret::truthy) {
-            r["rules"][0]["target"].clone()
-        } else {
-            r["default"].clone()
-        };
+        let side = if on { r["rules"][0]["target"].clone() } else { r["default"].clone() };
         r["rules"] = json!([]);
         r["default"] = side;
     }
@@ -1205,33 +1268,75 @@ pub fn flatten_router(g: &Obj, rid: &str, prefix: &[Value], seen: &HashSet<Strin
         let mut conds = prefix.to_vec();
         conds.push(rule["match"].clone());
         let rname = rule["name"].as_str().unwrap_or("").to_string();
+        let route = |conds, outbound, name| Route { conds, outbound, name, bare: false };
         match find(g, target) {
-            Some(("outbound", t)) => {
-                routes.push(Route { conds, outbound: t["id"].as_str().unwrap().into(), name: rname })
-            }
+            Some(("outbound", t)) => routes.push(route(conds, t["id"].as_str().unwrap().into(), rname)),
             Some(("router", t)) if !seen.contains(t["id"].as_str().unwrap()) => {
-                let (sub, sub_default) = flatten_router(g, t["id"].as_str().unwrap(), &conds, &seen);
-                routes.extend(sub.into_iter().map(|x| Route {
-                    conds: x.conds,
-                    outbound: x.outbound,
-                    name: format!("{rname} › {}", x.name),
+                let (sub, sub_default) = flatten(g, t["id"].as_str().unwrap(), &conds, &seen, sides);
+                routes.extend(sub.into_iter().map(|x| {
+                    let name = if x.bare { rname.clone() } else { format!("{rname} › {}", x.name) };
+                    route(x.conds, x.outbound, name)
                 }));
                 if let Some(d) = sub_default {
-                    routes.push(Route { conds, outbound: d, name: rname });
+                    routes.push(route(conds, d, rname));
                 }
             }
             _ => {}
+        }
+        if let Some(s) = sides.as_mut() {
+            s.made += 1;
         }
     }
     match r["default"].as_str().and_then(|d| find(g, d)) {
         Some(("outbound", t)) => (routes, Some(t["id"].as_str().unwrap().into())),
         Some(("router", t)) if !seen.contains(t["id"].as_str().unwrap()) => {
-            let (sub, sub_default) = flatten_router(g, t["id"].as_str().unwrap(), prefix, &seen);
+            let (sub, sub_default) = flatten(g, t["id"].as_str().unwrap(), prefix, &seen, sides);
             routes.extend(sub);
             (routes, sub_default)
         }
         _ => (routes, None),
     }
+}
+
+/// A card's routes, exit and outbound with both sides of every switch on its way, each rule under the states it is
+/// for: {routes, exit, outbound, switches: [{tag, on}]}. The engine runs this, so that turning a switch changes one
+/// condition and restarts nothing. None: no switch there, or one that has no exit when it is turned.
+fn both_sides(g: &Obj, n: &Value, rid: &str) -> Option<Value> {
+    let mut sides = Some(Sides { switches: vec![], made: 0 });
+    let (flat, exit) = flatten(g, rid, &[], &HashSet::new(), &mut sides);
+    let sides = sides?;
+    let exit = exit.filter(|_| !sides.switches.is_empty() && sides.made <= MOST_ROUTES)?;
+    let routes: Vec<Value> = card_routes(g, n, flat);
+    Some(json!({"routes": routes, "exit": exit, "outbound": card_outbound(n, &resolve_outbound(g, &exit)),
+        "switches": sides.switches.iter().enumerate()
+            .map(|(k, (_, on))| json!({"tag": format!("sw{k}"), "on": on})).collect::<Vec<_>>()}))
+}
+
+/// the rules that are for card `n`, as its engine takes them
+fn card_routes(g: &Obj, n: &Value, flat: Vec<Route>) -> Vec<Value> {
+    let card = n["id"].as_str().unwrap_or("");
+    let own = flat.into_iter().filter_map(|mut x| for_card(&mut x.conds, card).then_some(x));
+    own.map(|x| {
+        let mut r = json!({"match": x.conds, "outbound": resolve_outbound(g, &x.outbound), "name": x.name,
+            "block": x.outbound});
+        if x.bare {
+            r["bare"] = json!(true);
+            r["name"] = json!("default");
+        }
+        r
+    })
+    .collect()
+}
+
+/// `ob` with every setting an outbound has (its via chain and members kept), as a runtime proxy holds it
+fn card_outbound(n: &Value, ob: &Value) -> Value {
+    let p = config::validate_proxy(&json!({"id": n["id"], "name": n["name"], "inbound": n["inbound"], "outbound": ob}));
+    let mut po = p["outbound"].clone();
+    po["via"] = ob.get("via").cloned().unwrap_or(Value::Null);
+    if let Some(m) = ob.get("members") {
+        po["members"] = m.clone();
+    }
+    po
 }
 
 /// Whether a route's conditions hold for card `card` ("inbound": the rule is only for the cards named); the card
@@ -1259,21 +1364,15 @@ pub fn compile(graph: &Obj) -> Vec<Obj> {
         let dns = own.and_then(|x| dns_of(graph, x["target"].as_str())).map(|r| compiled_dns(graph, r));
         let found = if dns_card { None } else { n["target"].as_str().and_then(|t| find(&g, t)) };
         let mut routes = vec![];
+        let mut live = None;
         let mut exit_id = Value::Null;
         let mut linked = found.is_some();
         let ob = match found {
             Some(("router", t)) => {
                 let (flat, default) = flatten_router(&g, t["id"].as_str().unwrap(), &[], &HashSet::new());
                 exit_id = opt(default.clone());
-                let card = n["id"].as_str().unwrap_or("").to_string();
-                routes = flat
-                    .into_iter()
-                    .filter_map(|mut x| for_card(&mut x.conds, &card).then_some(x))
-                    .map(|x| {
-                        json!({"match": x.conds, "outbound": resolve_outbound(&g, &x.outbound), "name": x.name,
-                               "block": x.outbound})
-                    })
-                    .collect();
+                routes = card_routes(&g, n, flat);
+                live = both_sides(&g, n, t["id"].as_str().unwrap());
                 match default {
                     Some(d) => resolve_outbound(&g, &d),
                     None => {
@@ -1300,11 +1399,7 @@ pub fn compile(graph: &Obj) -> Vec<Obj> {
             "auto_restart": n.get("auto_restart").cloned().unwrap_or(json!(false)),
             "inbound": n["inbound"], "outbound": ob, "overrides": n["overrides"],
         }));
-        let po = p.get_mut("outbound").unwrap().as_object_mut().unwrap();
-        po.insert("via".into(), ob.get("via").cloned().unwrap_or(Value::Null));
-        if let Some(m) = ob.get("members") {
-            po.insert("members".into(), m.clone());
-        }
+        p.insert("outbound".into(), card_outbound(n, &ob));
         p.insert("routes".into(), Value::Array(routes));
         p.insert("target".into(), n["target"].clone());
         p.insert("exit".into(), exit_id);
@@ -1312,6 +1407,9 @@ pub fn compile(graph: &Obj) -> Vec<Obj> {
         p.insert("unlinked".into(), json!(!linked));
         if let Some(d) = dns {
             p.insert("dns".into(), d);
+        }
+        if let Some(l) = live.filter(|_| linked) {
+            p.insert("live".into(), l);
         }
         out.push(p);
     }
@@ -1347,4 +1445,51 @@ pub fn from_proxies(proxies: &[Value]) -> Obj {
         g.get_mut("inbounds").and_then(Value::as_array_mut).unwrap().push(Value::Object(n));
     }
     g
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rule_without_conditions_takes_nothing() {
+        let g = validate(&json!({
+            "inbounds": [{"id": "c", "inbound": {"type": "http", "port": 1080}, "target": "r"}],
+            "routers": [{"id": "r", "rules": [{"id": "x", "match": {}, "target": "b"}], "default": "d"}],
+            "outbounds": [{"id": "d", "outbound": {"type": "direct"}}, {"id": "b", "outbound": {"type": "block"}}],
+        }));
+        assert_eq!(g["routers"][0]["rules"][0]["match"], json!({}));
+        let p = compile(&g).remove(0);
+        assert_eq!((p["routes"].clone(), p["exit"].clone()), (json!([]), json!("d")));
+    }
+
+    #[test]
+    fn a_card_has_both_sides_of_its_switches() {
+        let of = |on: bool, side: &str| {
+            let g = validate(&json!({
+                "inbounds": [{"id": "c", "inbound": {"type": "http", "port": 1080}, "target": "r"}],
+                "routers": [
+                    {"id": "r", "rules": [{"id": "x", "name": "sites", "match": {"domain": ["a.test"]}, "target": "s"}],
+                        "default": "s"},
+                    {"id": "s", "style": "if", "switch": true, "switch_on": on,
+                        "rules": [{"id": "y", "match": {}, "target": "b"}], "default": side},
+                ],
+                "outbounds": [{"id": "d", "outbound": {"type": "direct"}}, {"id": "b", "outbound": {"type": "block"}}],
+            }));
+            Value::Object(compile(&g).remove(0))
+        };
+        let (on, off) = (of(true, "d"), of(false, "d"));
+        // as they stand now, for everything that shows them
+        assert_eq!((&on["exit"], &off["exit"]), (&json!("b"), &json!("d")));
+        // the engine's form differs in the switches alone
+        assert_eq!(on["live"]["routes"], off["live"]["routes"]);
+        assert_eq!((&on["live"]["exit"], &off["live"]["exit"]), (&json!("d"), &json!("d")));
+        assert_eq!(on["live"]["switches"], json!([{"tag": "sw0", "on": true}]));
+        assert_eq!(off["live"]["switches"], json!([{"tag": "sw0", "on": false}]));
+        let names: Vec<&str> =
+            on["live"]["routes"].as_array().unwrap().iter().filter_map(|r| r["name"].as_str()).collect();
+        assert_eq!(names, ["sites", "sites", "default"]);
+        // a side that leads nowhere: only the one it stands on can run
+        assert!(of(true, "gone")["live"].is_null());
+    }
 }

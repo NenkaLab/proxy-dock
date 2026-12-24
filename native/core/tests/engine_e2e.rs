@@ -1808,3 +1808,143 @@ fn kill_switches_refuse_connections_and_never_leak() {
         engine.stop();
     }
 }
+
+/// Both sides of a switch in one config (a TUN card with Block answers to lookups, DNS through the exit, an address
+/// rule behind the switch): sing-box takes it, and the switch's state changes nothing but the selectors' defaults.
+#[test]
+fn switch_configs_pass_sing_box_check() {
+    let _serial = serial();
+    let Some(exe) = exe() else {
+        eprintln!("sing-box not found: skipped");
+        return;
+    };
+    let dir = temp_dir("switchcheck");
+    let _ = env(&dir);
+    guard::write_bans(true);
+    let bans = guard::bans_path().to_string_lossy().to_string();
+    let env = singbox::compile::BuildEnv {
+        bans_path: &bans,
+        api_port: 1,
+        api_secret: "s",
+        cert: None,
+        rulesets: &[],
+        exclude_paths: &[],
+        app_switch: Some(true),
+        ip_auto: None,
+        bypass: &[],
+    };
+    for (k, inbound) in
+        [json!({"type": "tun", "tun_fakeip": true}), json!({"type": "http", "port": 18080})].iter().enumerate()
+    {
+        let conf = |on: bool| {
+            let g = graph::validate(&json!({
+                "inbounds": [{"id": "card1", "name": "c", "inbound": inbound, "target": "s"}],
+                "routers": [
+                    {"id": "s", "style": "if", "switch": true, "switch_on": on,
+                        "rules": [{"id": "z", "match": {}, "target": "r"}], "default": "k"},
+                    {"id": "r", "rules": [{"id": "x", "name": "lan", "match": {"ip_cidr": ["10.0.0.0/8"]}, "target": "d"},
+                        {"id": "y", "name": "corp", "match": {"domain_suffix": ["corp.test"]}, "target": "d"}],
+                        "default": "vpn"},
+                ],
+                "outbounds": [
+                    {"id": "d", "outbound": {"type": "direct"}},
+                    {"id": "vpn", "outbound": {"type": "socks5", "host": "127.0.0.1", "port": 1081}},
+                    {"id": "k", "outbound": {"type": "block", "block_method": "nxdomain"}},
+                ],
+            }));
+            let p = proxydock_core::manager::live_form(&Value::Object(graph::compile(&g).remove(0))).unwrap();
+            let glob = config::validate_global(&json!({"dns_server": "tls://1.1.1.1", "dns_via_outbound": true}));
+            let cfg = Value::Object(config::resolve(&p, &glob));
+            for (tag, on) in singbox::compile::switches(&p) {
+                let file = singbox::compile::switch_path(&bans, "card1", &tag);
+                std::fs::write(file, singbox::compile::switch_ruleset(on).to_string()).unwrap();
+            }
+            singbox::compile::build(&p, &cfg, &env).unwrap().0
+        };
+        let (mut on, off) = (conf(true), conf(false));
+        for c in [&on, &off] {
+            let path = dir.join(format!("switch{k}.json"));
+            std::fs::write(&path, serde_json::to_string_pretty(c).unwrap()).unwrap();
+            let out = std::process::Command::new(&exe).arg("check").arg("-c").arg(&path).output().unwrap();
+            assert!(out.status.success(), "case {k}: {}\n{c}", String::from_utf8_lossy(&out.stderr));
+        }
+        let mut changed = 0;
+        for (a, b) in on["outbounds"].as_array_mut().unwrap().iter_mut().zip(off["outbounds"].as_array().unwrap()) {
+            if a["default"] != b["default"] {
+                assert_eq!((&a["tag"], &a["type"]), (&json!("dnsway"), &json!("selector")));
+                a["default"] = b["default"].clone();
+                changed += 1;
+            }
+        }
+        assert_eq!((on, changed), (off, 1), "case {k}");
+    }
+}
+
+/// The rule tester finds out what the card would: names from the card's own DNS, lists and categories by sing-box.
+#[test]
+fn the_rule_test_knows_what_the_card_would() {
+    use proxydock_core::{rulefacts, ruletest};
+    let _serial = serial();
+    let Some(sing_box) = exe() else {
+        eprintln!("sing-box not found: skipped");
+        return;
+    };
+    let dir = temp_dir("facts");
+    let glob = config::validate_global(&json!({"singbox_path": sing_box.to_string_lossy()}));
+    let ask = |p: &Value, host: &str| {
+        let q = ruletest::Query { host: host.into(), port: 443, ..Default::default() };
+        let (ruleset_dir, run_dir) = (dir.join("rulesets"), dir.clone());
+        let mut facts = rulefacts::Real { proxy: p, glob: &glob, ruleset_dir, run_dir };
+        ruletest::judge(p, None, &q, Some(&mut facts))
+    };
+    let (names, nets) = (dir.join("names.txt"), dir.join("nets.txt"));
+    std::fs::write(&names, "listed.test\n").unwrap();
+    std::fs::write(&nets, "127.0.0.0/8\n").unwrap();
+    let rule = |id: &str, m: Value| json!({"id": id, "name": id, "match": m, "target": id});
+    let out = |id: &str| json!({"id": id, "outbound": {"type": "direct"}});
+    let graph = |server: u16, rules: Vec<Value>| {
+        card_graph(json!({
+            "inbounds": [{"id": "card1", "inbound": {"type": "http", "host": "127.0.0.1", "port": free_port()},
+                "target": "r", "overrides": {"dns_server": format!("127.0.0.1:{server}")}}],
+            "outbounds": [out("names"), out("far"), out("nets"), out("d")],
+            "routers": [{"id": "r", "rules": rules, "default": "d"}],
+        }))
+    };
+    let p = graph(
+        fake_dns("known.test"),
+        vec![
+            rule("names", json!({"rule_list": [names.to_string_lossy()]})),
+            rule("far", json!({"ip_cidr": ["10.0.0.0/8"]})),
+            rule("nets", json!({"rule_list": [nets.to_string_lossy()]})),
+        ],
+    );
+    let o = ask(&p, "www.listed.test");
+    assert_eq!((o.block.as_deref(), o.addresses.len()), (Some("names"), 0), "{o:?}");
+    // (only the card's DNS server knows this one)
+    let o = ask(&p, "known.test");
+    assert_eq!((o.block.as_deref(), o.addresses.clone()), (Some("nets"), vec![[127, 0, 0, 1].into()]), "{o:?}");
+    let o = ask(&p, "unknown.test");
+    assert!(o.failed.is_some() && o.block.is_none(), "{o:?}");
+    // a DNS block's records and rules answer
+    let mut g = Value::Object(dns_block_graph(free_port(), free_port(), fake_dns("known.test")));
+    g["routers"] = json!([{"id": "r", "rules": [rule("in", json!({"ip_cidr": ["127.0.0.0/8"]}))], "default": "out1"}]);
+    g["routers"][0]["rules"][0]["target"] = json!("out1");
+    g["relays"][0]["outputs"][0]["target"] = json!("r");
+    let p = Value::Object(graph::compile(&graph::validate(&g)).remove(0));
+    assert_eq!(ask(&p, "nas.test").rule.as_deref(), Some("in"));
+    assert!(ask(&p, "x.ads.test").failed.is_some());
+
+    // the categories (downloaded)
+    let p = graph(
+        fake_dns("known.test"),
+        vec![rule("names", json!({"geosite": ["google"]})), rule("far", json!({"geoip": ["cn"]}))],
+    );
+    let o = ask(&p, "www.google.com");
+    if o.why.is_some() {
+        eprintln!("no network ({:?}): skipped", o.why);
+        return;
+    }
+    assert_eq!((o.block.as_deref(), o.by), (Some("names"), Some(("geosite".into(), "google".into()))));
+    assert_eq!(ask(&p, "114.114.114.114").block.as_deref(), Some("far"));
+    assert_eq!(ask(&p, "8.8.8.8").block.as_deref(), Some("d"));
+}

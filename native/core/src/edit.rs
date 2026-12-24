@@ -1178,8 +1178,14 @@ fn item(action: &str, title: String) -> Value {
 /// The right-click menu of the canvas block behind `key` (Python `CanvasInterface.context_menu` on a block), in the
 /// sections the window draws: `head` (the block's own entries), one submenu (`sub_title`, `sub`), then "Disconnect
 /// all links" (`cut`) and Duplicate / Delete (`tail`). Each entry's action goes back to the core (`node_action`);
-/// "toggle" is titled Run / Stop by the window (from the card's live state).
+/// "toggle" is titled Run / Stop by the window (from the card's live state). `rules`: the rule tester can start there.
 pub fn block_menu(g: &Obj, key: &str) -> Value {
+    let mut menu = own_menu(g, key);
+    menu["rules"] = json!(crate::rulefacts::askable(g, key));
+    menu
+}
+
+fn own_menu(g: &Obj, key: &str) -> Value {
     let menu = |head: Vec<Value>, sub_title: String, sub: Vec<Value>, cut: bool, tail: bool| json!({"head": head, "sub_title": sub_title, "sub": sub, "cut": cut, "tail": tail});
     if key == "pc" {
         return menu(

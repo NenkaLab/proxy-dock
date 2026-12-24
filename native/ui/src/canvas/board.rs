@@ -128,6 +128,8 @@ pub struct CoreMenu {
     pub sub: Vec<MenuItem>,
     pub cut: bool,
     pub tail: bool,
+    /// the rule tester can start at it
+    pub rules: bool,
 }
 
 impl Node {

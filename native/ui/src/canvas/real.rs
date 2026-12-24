@@ -103,6 +103,7 @@ fn menu(m: &Value) -> Option<CoreMenu> {
         sub: items("sub"),
         cut: m["cut"] == Value::Bool(true),
         tail: m["tail"] == Value::Bool(true),
+        rules: m["rules"] == Value::Bool(true),
     })
 }
 

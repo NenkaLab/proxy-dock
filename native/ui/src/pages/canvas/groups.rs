@@ -21,7 +21,7 @@ use crate::{
     canvas::{
         board::Side,
         geom::Rect,
-        groups::{GroupOp, HEAD},
+        groups::{GroupOp, HEAD, STANDIN},
         lines::Colored,
         stack::Layer,
     },
@@ -79,7 +79,8 @@ pub(super) fn menu(
         let key = format!("group:{key}");
         act(page.clone(), move |p| p.open_editor(&key))
     };
-    vec![
+    let looks = if on_core { super::inspect::entries(&format!("{STANDIN}{key}"), false, &page) } else { vec![] };
+    let mut out = vec![
         MenuEntry::item(tr("Rename"), rename).icon("edit"),
         MenuEntry::submenu(tr("Colour"), colours).icon("palette"),
         if collapsed {
@@ -91,7 +92,12 @@ pub(super) fn menu(
         MenuEntry::Separator,
         MenuEntry::item(tr("Ungroup"), op(GroupOp::Ungroup)).icon("close"),
         MenuEntry::item(tr("Delete"), op(GroupOp::Delete)).icon("delete").danger(),
-    ]
+    ];
+    if !looks.is_empty() {
+        out.insert(4, MenuEntry::Separator);
+        out.splice(5..5, looks);
+    }
+    out
 }
 
 impl CanvasPage {

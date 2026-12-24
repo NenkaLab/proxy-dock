@@ -152,27 +152,26 @@ pub fn path_in(dir: &Path, kind: &str, name: &str) -> PathBuf {
     dir.join(format!("{}.srs", tag(kind, name)))
 }
 
-/// (kind, name) pairs a compiled proxy card's router rules use.
+/// (kind, name) pairs a compiled proxy card's router rules use, on both sides of its switches.
 pub fn needed(proxy: &Value) -> Vec<(String, String)> {
-    let mut out = vec![];
-    for r in proxy["routes"].as_array().into_iter().flatten() {
+    let mut out: Vec<(String, String)> = vec![];
+    let mut add = |kind: &str, x: &str| {
+        if !out.iter().any(|(k, n)| k == kind && n == x) {
+            out.push((kind.to_string(), x.to_string()));
+        }
+    };
+    let routes = [&proxy["routes"], &proxy["live"]["routes"]];
+    for r in routes.into_iter().flat_map(|r| r.as_array().into_iter().flatten()) {
         for m in r["match"].as_array().into_iter().flatten() {
-            for kind in ["geoip", "geosite"] {
-                for x in m[kind].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                    out.push((kind.to_string(), x.to_string()));
-                }
-            }
-            for x in m["rule_list"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                out.push(("list".to_string(), x.to_string()));
+            for (key, kind) in [("geoip", "geoip"), ("geosite", "geosite"), ("rule_list", "list")] {
+                m[key].as_array().into_iter().flatten().filter_map(Value::as_str).for_each(|x| add(kind, x));
             }
         }
     }
     // a DNS block's rules
     for r in proxy["dns"]["rules"].as_array().into_iter().flatten() {
         for x in r["match"]["geosite"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-            if !out.iter().any(|(k, n)| k == "geosite" && n == x) {
-                out.push(("geosite".to_string(), x.to_string()));
-            }
+            add("geosite", x);
         }
     }
     out

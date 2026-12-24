@@ -201,28 +201,47 @@ fn add_menu() -> Value {
         "snippets": []})
 }
 
+/// A few names and lists the example's rule tester knows.
+struct Facts;
+
+impl proxydock_core::ruletest::Facts for Facts {
+    fn addresses(&mut self, host: &str) -> Result<Vec<std::net::IpAddr>, String> {
+        if host.starts_with("gone") {
+            return Err(proxydock_core::i18n::tr("no such name"));
+        }
+        Ok(vec![[203, 0, 113, 7].into(), [203, 0, 113, 8].into()])
+    }
+    fn in_set(&mut self, _: &str, _: &str, items: &[String]) -> Result<bool, String> {
+        Ok(items.iter().any(|x| x.contains("geo") || x == "203.0.113.8"))
+    }
+}
+
 /// What the rule tester says (controller.rs `rule_test`), and the links of the way.
 fn rule_test(g: &Graph, v: &Value) -> Value {
-    use proxydock_core::{i18n::tr, ruletest};
+    use proxydock_core::{rulefacts, ruletest};
     let s = |k: &str| v[k].as_str().unwrap_or("").trim().to_string();
-    let cards = proxydock_core::graph::compile(g);
-    let Some(card) = cards.iter().find(|p| p["id"] == v["card"]) else { return json!({"ev": "rule_test"}) };
+    let Some(card) = rulefacts::asked_as(g, &s("card")) else { return json!({"ev": "rule_test"}) };
     let q = ruletest::Query {
         host: s("host"),
         port: s("port").parse().unwrap_or(443),
         process: s("process"),
         source: s("source").parse().ok(),
     };
-    let o = ruletest::test(&Value::Object(card.clone()), &q);
-    let exit = o.block.clone().unwrap_or_default();
-    let name = proxydock_core::graph::find(g, &exit).map_or("?", |(_, n)| n["name"].as_str().unwrap_or("?"));
-    let text = match &o.rule {
-        Some(r) => tr("Rule '{rule}' takes it → {exit}").replace("{rule}", r),
-        None => tr("No rule takes it: the default way → {exit}"),
-    };
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let o = ruletest::judge(&card, None, &q, Some(&mut Facts));
+    let name =
+        |b: &str| proxydock_core::graph::find(g, b).map_or("?", |(_, n)| n["name"].as_str().unwrap_or("?")).into();
+    let text = ruletest::told(&o, &q.host, &name).join("\n");
+    let way = o.block.map(|b| (b, o.rule.is_some()));
+    let links = way.map(|w| rulefacts::links_of(g, &s("card"), w)).unwrap_or_default();
+    json!({"ev": "rule_test", "ask": v["ask"], "text": text, "links": links})
+}
+
+/// Whether one block leads to another (controller.rs `link_check`).
+fn link_check(g: &Graph, v: &Value) -> Value {
     let view = proxydock_core::canvas::build(g, &|_| String::new(), &|_| false);
-    let links = view.paths.get(&(s("card"), exit, o.rule.is_some())).cloned().unwrap_or_default();
-    json!({"ev": "rule_test", "text": text.replace("{exit}", name), "links": links})
+    let s = |k: &str| v[k].as_str().unwrap_or("");
+    proxydock_core::linkcheck::check(&view, g, s("a"), s("b")).map_or(Value::Null, |a| a.to_json())
 }
 
 /// The way of a log line's connection (controller.rs `route_of`): from the card on, one link after another; a failed
@@ -1545,6 +1564,10 @@ fn serve_window(
         // the rule tester (controller.rs `rule_test`, its main lines)
         if cmd == "rule_test" {
             send(rule_test(&graph.lock().unwrap(), &v));
+            continue;
+        }
+        if cmd == "link_check" {
+            send(link_check(&graph.lock().unwrap(), &v));
             continue;
         }
         // the snippets, kept while it runs (controller.rs `snippet_command`)

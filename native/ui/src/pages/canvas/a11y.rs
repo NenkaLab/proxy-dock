@@ -88,13 +88,16 @@ impl CanvasPage {
     }
 
     pub(super) fn open_current(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.takes_keys(window, cx)
-            && self.on_core()
-            && let Some(id) = self.current()
-        {
-            self.open_block(id);
-            cx.notify();
+        if !self.takes_keys(window, cx) || !self.on_core() {
+            return;
         }
+        let Some(id) = self.current() else { return };
+        if self.inspecting() {
+            self.pick_block(id, cx);
+        } else {
+            self.open_block(id);
+        }
+        cx.notify();
     }
 
     /// The menu key: the current block's menu under its title, or the empty canvas's in the middle.
@@ -148,8 +151,8 @@ impl CanvasPage {
                         // (counted from 0; how many there are is the list's to say)
                         .aria_position_in_set(i)
                         .when(current == Some(id), |d| d.aria_active_descendant())
-                        .on_a11y_action(Action::Click, self.told(id, cx))
-                        .on_a11y_action(Action::Focus, self.told(id, cx))
+                        .on_a11y_action(Action::Click, self.told(id, true, cx))
+                        .on_a11y_action(Action::Focus, self.told(id, false, cx))
                         // (accesskit_windows 0.34 does not pass this on: there it is Shift+F10 or the menu key)
                         .on_a11y_action(Action::ShowContextMenu, {
                             let page = cx.entity().downgrade();
@@ -179,10 +182,11 @@ impl CanvasPage {
         )
     }
 
-    /// A screen reader picked block `id`: the keys go there.
+    /// A screen reader went to block `id`, or pressed it (`click`): the keys go there; the inspection picks it.
     fn told(
         &self,
         id: u32,
+        click: bool,
         cx: &mut Context<Self>,
     ) -> impl FnMut(Option<&gpui::accesskit::ActionData>, &mut Window, &mut gpui::App) + 'static + use<> {
         let page = cx.entity().downgrade();
@@ -190,6 +194,9 @@ impl CanvasPage {
             let _ = page.update(cx, |p, cx| {
                 window.focus(&p.focus, cx);
                 p.put_on(id, cx);
+                if click && p.inspecting() {
+                    p.pick_block(id, cx);
+                }
             });
         }
     }

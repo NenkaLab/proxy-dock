@@ -31,7 +31,7 @@ fn part_name(key: &str) -> String {
     tr(match key {
         "name" => "its name",
         "inbound" => "the inbound",
-        "outbound" => "the outbound",
+        "outbound" | "exit" => "the outbound",
         "overrides" => "its options",
         "routes" => "the routing rules",
         _ => "other settings",
@@ -3044,7 +3044,7 @@ impl Controller {
             if !matches!(self.manager.state(&id), State::Running | State::Starting) {
                 continue;
             }
-            const PARTS: [&str; 5] = ["name", "inbound", "outbound", "overrides", "routes"];
+            const PARTS: [&str; 6] = ["name", "inbound", "outbound", "exit", "overrides", "routes"];
             let changed: Vec<&str> = match old.get(&id) {
                 Some(b) => PARTS.iter().copied().filter(|k| b.get(*k) != p.get(*k)).collect(),
                 None => vec![],
@@ -3052,7 +3052,8 @@ impl Controller {
             if changed.is_empty() {
                 continue;
             }
-            let words: Vec<String> = changed.iter().map(|k| part_name(k)).collect();
+            let mut words: Vec<String> = changed.iter().map(|k| part_name(k)).collect();
+            words.dedup();
             self.card_log(&p, Level::Info, &tr("Settings changed: {what}").replace("{what}", &words.join(", ")));
             if p["unlinked"] == json!(true) {
                 let mut why = tr("its blocks no longer lead to an exit");
@@ -4594,6 +4595,7 @@ impl Controller {
             }
             "route_of" => self.route_of(n, id, v["message"].as_str().unwrap_or("")),
             "rule_test" => self.rule_test(n, v),
+            "link_check" => self.link_check(n, v),
             "usage_series" => self.usage_series(n, v),
             "connections" => self.connections(n),
             "close_connections" => self.close_connections(v),
@@ -6197,18 +6199,17 @@ impl Controller {
         }
     }
 
-    /// The rule tester: which way a card would send a site / address (port, program, client), as text, and that
-    /// way's links lit on the canvas
+    /// The rule tester: which way a card (or a router, as if a card were linked to it) would send a site / address
+    /// (port, program, client), as text, and that way's links lit on the canvas. Worked out in the background: names
+    /// are looked up and GeoIP / Geosite data is read (downloaded when it is not here), as the card would.
     fn rule_test(&mut self, client: u64, v: &Value) {
-        use proxydock_core::ruletest;
-        let card = v["card"].as_str().unwrap_or("");
-        let Some(p) = self.proxies.iter().find(|p| p["id"] == json!(card)) else { return };
+        use proxydock_core::{rulefacts, ruletest};
+        let key = v["card"].as_str().unwrap_or("").to_string();
+        let ask = v["ask"].clone();
+        let answer = move |lines: Vec<String>, links: Vec<usize>| json!({"ev": "rule_test", "ask": ask, "text": lines.join("\n"), "links": links});
         let host = v["host"].as_str().unwrap_or("").trim().to_string();
         if host.is_empty() {
-            self.send_to(
-                client,
-                &json!({"ev": "rule_test", "text": tr("Type a site name or an address"), "links": []}),
-            );
+            self.send_to(client, &answer(vec![tr("Type a site name or an address")], vec![]));
             return;
         }
         let q = ruletest::Query {
@@ -6217,38 +6218,30 @@ impl Controller {
             process: v["process"].as_str().unwrap_or("").trim().to_string(),
             source: v["source"].as_str().and_then(|s| s.trim().parse().ok()),
         };
-        let o = ruletest::test(p, &q);
-        let mut lines = vec![];
-        let exit = o.block.as_deref().map(|b| self.graph_node_name(b)).unwrap_or_else(|| "?".into());
-        lines.push(match &o.rule {
-            Some(r) => tr("Rule '{rule}' takes it → {exit}").replace("{rule}", r).replace("{exit}", &exit),
-            None => tr("No rule takes it: the default way → {exit}").replace("{exit}", &exit),
+        let (graph, glob, ruleset_dir) = (self.graph.clone(), self.glob.clone(), self.manager.ruleset_dir.clone());
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let Some(p) = rulefacts::asked_as(&graph, &key) else { return };
+            let cfg = Value::Object(config::resolve(&p, &glob));
+            let run_dir = proxydock_core::singbox::guard::run_dir();
+            let mut facts = rulefacts::Real { proxy: &p, glob: &glob, ruleset_dir, run_dir };
+            // (a router alone has no card's settings)
+            let cfg = matches!(graph::find(&graph, &key), Some(("inbound", _))).then_some(&cfg);
+            let o = ruletest::judge(&p, cfg, &q, Some(&mut facts));
+            let name = |b: &str| graph::find(&graph, b).map_or("?", |(_, n)| n["name"].as_str().unwrap_or("?")).into();
+            let lines = ruletest::told(&o, &host, &name);
+            let way = o.block.filter(|b| !b.is_empty()).map(|b| (b, o.rule.is_some()));
+            let links = way.map(|w| rulefacts::links_of(&graph, &key, w)).unwrap_or_default();
+            let said = answer(lines, links);
+            let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.send_to(client, &said))));
         });
-        if !o.unknown.is_empty() {
-            lines.push(
-                tr("Not checked here (GeoIP / GeoSite data): {rules}. If one of them matches, it goes there instead")
-                    .replace("{rules}", &o.unknown.join(", ")),
-            );
-        }
-        if q.host.parse::<std::net::IpAddr>().is_err()
-            && p["routes"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|r| r.to_string().contains("ip_cidr") || r.to_string().contains("ip_private"))
-        {
-            lines.push(tr("A site name is not looked up here: rules by IP address are checked only with an address"));
-        }
-        let links: Vec<usize> = o
-            .block
-            .map(|b| (card.to_string(), b, o.rule.is_some()))
-            .and_then(|w| self.view.paths.get(&w).cloned())
-            .unwrap_or_default();
-        self.send_to(
-            client,
-            &json!({"ev": "rule_test", "text": lines.join("
-"), "links": links}),
-        );
+    }
+
+    /// Whether block `a` leads to block `b`, as the canvas is linked now
+    fn link_check(&mut self, client: u64, v: &Value) {
+        let s = |k: &str| v[k].as_str().unwrap_or("");
+        let Some(a) = proxydock_core::linkcheck::check(&self.view, &self.graph, s("a"), s("b")) else { return };
+        self.send_to(client, &a.to_json());
     }
 
     fn route_of(&mut self, client: u64, id: &str, message: &str) {

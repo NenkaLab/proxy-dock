@@ -9,6 +9,7 @@ mod adding;
 pub use adding::NewProxy;
 mod find;
 mod groups;
+mod inspect;
 mod lines;
 mod notes;
 mod paint;
@@ -97,6 +98,7 @@ pub fn bind_keys(cx: &mut App) {
 const GRID: f32 = 24.0;
 use board::NEAR;
 use canvas::lines::Colored;
+use inspect::What;
 /// below this the blocks are plain painted boxes
 const FAR: f32 = 0.3;
 /// how long a connection's way stays lit
@@ -142,9 +144,8 @@ pub struct CanvasPage {
     ways: u32,
     bring: u8,
     take_focus: bool,
-    /// the core's cards (id, name), and the rule tester while it is open
-    cards: Vec<(String, String)>,
-    rules: Option<rules::Rules>,
+    /// the inspection mode, while it is on
+    inspect: Option<inspect::Inspect>,
     /// the bar that finds a block, while it is open
     finder: Option<find::Finder>,
     /// what a menu's row opened: the keys go there once the menu has gone
@@ -190,8 +191,7 @@ impl CanvasPage {
             ways: 0,
             bring: 0,
             take_focus: false,
-            cards: Vec::new(),
-            rules: None,
+            inspect: None,
             finder: None,
             after_menu: None,
             snippets: Vec::new(),
@@ -237,7 +237,8 @@ impl CanvasPage {
             self.show();
             self.board.stacked_like(&old);
             // (its links' numbers mean nothing on a board wired otherwise)
-            self.way = way.filter(|_| wiring(&old) == wiring(&self.board));
+            let same = wiring(&old) == wiring(&self.board);
+            self.way = way.filter(|_| same);
             if let Some(way) = &mut self.way {
                 way.follow(&self.board);
             }
@@ -258,6 +259,11 @@ impl CanvasPage {
                 })
                 .map(|l| l.id)
                 .collect();
+            // (what is asked in the inspection goes by the switches too)
+            let switches = |b: &Board| b.nodes.iter().map(|n| (n.key.clone(), n.switch)).collect::<Vec<_>>();
+            if self.inspecting() && !(same && switches(&old) == switches(&self.board)) {
+                self.inspect_again();
+            }
         }
     }
 
@@ -280,6 +286,8 @@ impl CanvasPage {
     /// Lights the way a connection took (the numbers of its links, ev "route") for a while. False: it is not on
     /// the board.
     pub fn show_way(&mut self, wires: impl IntoIterator<Item = usize>, cx: &mut Context<Self>) -> bool {
+        // (over whatever was being looked at)
+        self.inspect = None;
         if !self.light(wires) {
             return false;
         }
@@ -480,6 +488,11 @@ impl CanvasPage {
     fn open_menu_for(&mut self, hit: Hit, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let w = self.view.to_world(self.local(at));
         let page = cx.entity().downgrade();
+        if self.inspecting() {
+            let entries = self.inspect_menu(self.key_at(self.local(at)), page);
+            self.show_menu(entries, at, Anchor::TopLeft, window, cx);
+            return;
+        }
         // a group: its header, or its block while collapsed
         let group = match hit {
             Hit::Group(i) => Some(i),
@@ -595,10 +608,10 @@ impl CanvasPage {
                 entries.push(MenuEntry::Separator);
                 entries.extend(self.look_entries(cx));
                 entries.extend([
-                    MenuEntry::item(tr("Test rules"), {
+                    MenuEntry::item(tr("Inspection mode"), {
                         let page = page.clone();
                         move |window: &mut Window, cx: &mut App| {
-                            let _ = page.update(cx, |p, cx| p.open_rules(window, cx));
+                            let _ = page.update(cx, |p, cx| p.open_inspect(What::Link, None, window, cx));
                         }
                     })
                     .icon("alt_route")
@@ -679,11 +692,6 @@ impl CanvasPage {
         window.focus(&field, cx);
     }
 
-    /// How high the canvas's own bars reach from its lower edge.
-    pub fn bars(&self) -> f32 {
-        if self.finder.as_ref().is_some_and(|f| !f.closing) { find::TOP } else { rules::BELOW - 16.0 }
-    }
-
     /// Measures the selected blocks' latency, or (none selected) every one's.
     fn test_latency(&mut self) {
         let keys: Vec<&str> =
@@ -723,11 +731,22 @@ impl CanvasPage {
 
     fn mouse_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
-        if e.button != MouseButton::Middle && !self.testing_rules() {
+        let looking = self.inspecting();
+        if e.button != MouseButton::Middle && !looking {
             self.end_way(cx);
         }
         if e.button == MouseButton::Right {
             self.open_menu(e, window, cx);
+            return;
+        }
+        // (only looked at: a drag moves the view, a click picks a block)
+        if looking {
+            let s = self.local(e.position);
+            if e.button == MouseButton::Left {
+                self.inspect_press(s, e.click_count);
+            }
+            self.board.press(s, &self.view, board::Button::Middle, mods(&e.modifiers));
+            cx.notify();
             return;
         }
         // a block double-clicked on the user's board: the core opens its editor
@@ -796,6 +815,9 @@ impl CanvasPage {
         }
         if self.board.gesture != Gesture::Idle {
             self.board.release(self.local(e.position), &self.view, mods(&e.modifiers));
+            if e.button == MouseButton::Left {
+                self.inspect_release(self.local(e.position), cx);
+            }
             self.flush();
             if let Some(c) = self.pending.take() {
                 self.core_canvas(&c, cx);
@@ -814,6 +836,8 @@ impl CanvasPage {
     fn cursor(&self) -> CursorStyle {
         match (&self.board.gesture, self.hover) {
             (Gesture::Pan { .. }, _) | (Gesture::Move { .. }, _) => CursorStyle::ClosedHand,
+            (_, Hit::Empty | Hit::Link(_)) if self.inspecting() => CursorStyle::Arrow,
+            _ if self.inspecting() => CursorStyle::PointingHand,
             (Gesture::Wire { .. } | Gesture::Lane { .. }, _) | (_, Hit::Pin(_)) => CursorStyle::Crosshair,
             (_, Hit::Dot(p)) if p.side == Side::In => CursorStyle::Crosshair,
             (_, Hit::Link(_) | Hit::Group(_)) => CursorStyle::OpenHand,
@@ -952,6 +976,10 @@ fn core_menu(
             .collect();
         out.push(MenuEntry::submenu(m.sub_title.clone(), sub).icon(if members { "account_tree" } else { "remove" }));
     }
+    if !n.key.is_empty() {
+        out.push(MenuEntry::Separator);
+        out.extend(inspect::entries(&n.key, m.rules, &page));
+    }
     if m.cut {
         out.push(MenuEntry::Separator);
         out.push(MenuEntry::item(tr("Disconnect all links"), core("cut".into())).icon("close"));
@@ -1034,6 +1062,19 @@ fn block_colors(n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> Block
             badge,
             on_badge,
         },
+    }
+}
+
+/// A block on the minimap: its own colour (the fill, else its links'), or its kind's, strong enough for a small box.
+fn map_color(n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> Hsla {
+    if let Some(t) = n.fill.or(n.color).and_then(|k| tints.get(&k)) {
+        return t.accent;
+    }
+    match n.kind {
+        Kind::Inbound | Kind::Pc => c.primary,
+        Kind::Router => c.tertiary,
+        Kind::Outbound => c.secondary,
+        Kind::Pass | Kind::Group => c.outline,
     }
 }
 
@@ -1149,6 +1190,10 @@ impl CanvasPage {
             let cut = crate::ui::cut(format!("block-{}-{which}", n.id), text.to_string());
             if above { cut.above() } else { cut }.into_any_element()
         };
+        // a text too small to read: a bar about as wide
+        let bar = |text: &str, room: f32, color: Hsla| {
+            div().w(px(paint::bar_width(text, room) * z)).h(px(8.0 * z)).rounded_full().bg(color.opacity(0.4))
+        };
         let mut shadows: Vec<BoxShadow> = elevation(c, if selected { 3 } else { 1 });
         if selected {
             shadows.push(BoxShadow {
@@ -1252,7 +1297,8 @@ impl CanvasPage {
                                         .text_color(k.text)
                                         .child(text("detail", &n.detail, false)),
                                 )
-                            }),
+                            })
+                            .when(!near && !n.detail.is_empty(), |d| d.child(bar(&n.detail, 140.0, k.text))),
                     )
                     // a pass-through: fold the box to a small block / open it again (`Board::toggle_fold`; its
                     // place is `Node::fold_button`, the header's right end)
@@ -1311,7 +1357,15 @@ impl CanvasPage {
                 let opacity = if rate > 0.0 { 1.0 } else { IDLE_RATE };
                 d.child(crate::ui::motion::dim(line, SharedString::from(name), opacity))
             })
-            .when(!near, |d| d.child(div().h(px((head - board::HEAD) * z))))
+            // (from afar a bar for each line)
+            .when(!near, |d| {
+                d.child(div().h(px((head - board::HEAD) * z)).children(n.lines.iter().take(board::MAX_LINES).map(
+                    |(line, tone)| {
+                        let line = bar(line, board::NODE_W - 32.0, tone_color(*tone, c, k.text));
+                        div().flex().items_center().h(px(board::LINE * z)).px(px(16.0 * z)).child(line)
+                    },
+                )))
+            })
             .when(near, |d| {
                 d.children((0..lanes).map(|i| {
                     div()
@@ -1464,7 +1518,7 @@ impl Render for CanvasPage {
         let animate = scene.flowing;
         let (ground, levels, top) = scene.painters();
         let sheet = |paint: paint::Painter| {
-            canvas(|_, _, _| (), move |b, (), window, _| paint(b, window)).absolute().inset_0().size_full()
+            canvas(|_, _, _| (), move |b, (), window, cx| paint(b, window, cx)).absolute().inset_0().size_full()
         };
         // level by level: an open group's box with its header and the notes on it, then the blocks
         let mut notes = self.note_views(&c, &stack, window, cx);
@@ -1472,7 +1526,14 @@ impl Render for CanvasPage {
         for (k, (layer, paint)) in stack.iter().zip(levels).enumerate() {
             board.push(sheet(paint).into_any_element());
             if let Some(g) = layer.group {
-                board.extend(self.group_head(g, self.head_clear(&stack, k), &c, &tints, window, cx));
+                board.extend(self.group_head(
+                    g,
+                    self.head_clear(&stack, k) && !self.inspecting(),
+                    &c,
+                    &tints,
+                    window,
+                    cx,
+                ));
                 board.extend(notes.extract_if(.., |n| n.0 == Some(g)).map(|n| n.1));
             }
             if self.view.zoom < FAR {
@@ -1525,9 +1586,9 @@ impl Render for CanvasPage {
                         window.insert_hitbox(bounds, HitboxBehavior::Normal)
                     }
                 },
-                move |bounds, hitbox: Hitbox, window, _| {
+                move |bounds, hitbox: Hitbox, window, cx| {
                     window.set_cursor_style(cursor, &hitbox);
-                    ground(bounds, window);
+                    ground(bounds, window, cx);
                     if animate {
                         window.request_animation_frame();
                     }
@@ -1574,29 +1635,39 @@ impl Render for CanvasPage {
             .on_action(cx.listener(|t, _: &OpenBlock, window, cx| t.open_current(window, cx)))
             .on_action(cx.listener(|t, _: &BlockMenu, window, cx| t.menu_by_key(window, cx)))
             .on_action(cx.listener(|t, _: &Delete, _, cx| {
-                t.board.delete_selected();
-                cx.notify();
+                t.edit(cx, |t| {
+                    t.board.delete_selected();
+                });
             }))
             .on_action(cx.listener(|t, _: &Duplicate, _, cx| {
-                t.board.duplicate_selected();
-                cx.notify();
+                t.edit(cx, |t| {
+                    t.board.duplicate_selected();
+                });
             }))
             .on_action(cx.listener(|t, _: &Group, _, cx| {
-                t.board.group_selected();
-                cx.notify();
+                t.edit(cx, |t| {
+                    t.board.group_selected();
+                });
             }))
-            .on_action(cx.listener(|t, _: &Rename, window, cx| t.rename_selected(window, cx)))
+            .on_action(cx.listener(|t, _: &Rename, window, cx| {
+                if !t.inspecting() {
+                    t.rename_selected(window, cx)
+                }
+            }))
             .on_action(cx.listener(|t, _: &Undo, _, cx| {
-                t.undo();
-                cx.notify();
+                t.edit(cx, |t| {
+                    t.undo();
+                });
             }))
             .on_action(cx.listener(|t, _: &Redo, _, cx| {
-                t.redo();
-                cx.notify();
+                t.edit(cx, |t| {
+                    t.redo();
+                });
             }))
             .on_action(cx.listener(|t, _: &SelectAll, _, cx| {
-                t.board.select_all();
-                cx.notify();
+                t.edit(cx, |t| {
+                    t.board.select_all();
+                });
             }))
             .on_action(cx.listener(|t, _: &Fit, _, cx| {
                 t.fit();
@@ -1610,8 +1681,10 @@ impl Render for CanvasPage {
                 t.zoom_by(0.8);
                 cx.notify();
             }))
-            .on_action(cx.listener(|t, _: &Cancel, _, cx| {
-                if t.board.gesture == Gesture::Idle {
+            .on_action(cx.listener(|t, _: &Cancel, window, cx| {
+                if t.board.gesture == Gesture::Idle && t.inspecting() {
+                    t.close_inspect(window, cx);
+                } else if t.board.gesture == Gesture::Idle {
                     t.board.selected.clear();
                     t.board.selected_links.clear();
                     t.end_way(cx);
@@ -1621,20 +1694,24 @@ impl Render for CanvasPage {
                 cx.notify();
             }))
             .on_action(cx.listener(|t, _: &NudgeLeft, _, cx| {
-                t.board.nudge(-GRID, 0.0);
-                cx.notify();
+                t.edit(cx, |t| {
+                    t.board.nudge(-GRID, 0.0);
+                });
             }))
             .on_action(cx.listener(|t, _: &NudgeRight, _, cx| {
-                t.board.nudge(GRID, 0.0);
-                cx.notify();
+                t.edit(cx, |t| {
+                    t.board.nudge(GRID, 0.0);
+                });
             }))
             .on_action(cx.listener(|t, _: &NudgeUp, _, cx| {
-                t.board.nudge(0.0, -GRID);
-                cx.notify();
+                t.edit(cx, |t| {
+                    t.board.nudge(0.0, -GRID);
+                });
             }))
             .on_action(cx.listener(|t, _: &NudgeDown, _, cx| {
-                t.board.nudge(0.0, GRID);
-                cx.notify();
+                t.edit(cx, |t| {
+                    t.board.nudge(0.0, GRID);
+                });
             }))
             .relative()
             .size_full()
@@ -1646,7 +1723,8 @@ impl Render for CanvasPage {
             .children(notes)
             .children(board)
             .child(sheet(top))
-            .children(self.minimap_view(&c, cx))
+            .children(self.inspect_marks(&c))
+            .children(self.minimap_view(&c, &tints, cx))
             .child(
                 div()
                     .absolute()
@@ -1662,7 +1740,7 @@ impl Render for CanvasPage {
                     .text_color(c.on_surface_variant)
                     .child(crate::ui::cut("canvas-info", info)),
             )
-            .child(self.toolbar(window, cx))
+            .children((!self.inspecting()).then(|| self.toolbar(window, cx)))
             .children(self.focus_frame(&c, window))
             .when_some(self.menu.as_ref(), |d, (menu, at, _)| {
                 d.child(
@@ -1676,13 +1754,13 @@ impl Render for CanvasPage {
                     .priority(1),
                 )
             });
-        // (the dialog and the tester outside the canvas's keys: typing in them does not move blocks)
+        // (the dialog and the dock outside the canvas's keys: typing in them does not move blocks)
         div()
             .relative()
             .size_full()
             .child(el)
             .children(self.find_bar(cx))
-            .children(self.rules_sheet(cx))
+            .children(self.inspect_dock(window, cx))
             .children(self.rename_dialog(cx))
             .children(self.picking.as_ref().map(|(p, _)| p.clone()))
     }

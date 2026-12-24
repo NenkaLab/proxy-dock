@@ -22,7 +22,7 @@ pub const FAILOVER_TOLERANCE: i64 = 30000;
 /// router conditions that need the destination IP
 pub const IP_KEYS: [&str; 3] = ["ip_cidr", "ip_private", "geoip"];
 /// internal ranges sing-box's ip_is_private does not cover
-const EXTRA_INTERNAL: [&str; 9] = [
+pub(crate) const EXTRA_INTERNAL: [&str; 9] = [
     "0.0.0.0/8",
     "100.64.0.0/10",
     "192.0.0.0/24",
@@ -93,6 +93,11 @@ fn with(mut r: Value, kv: &[(&str, Value)]) -> Value {
         r[*k] = v.clone();
     }
     r
+}
+
+/// an action's fields, to put on a condition
+fn under(action: &Value) -> Vec<(&str, Value)> {
+    action.as_object().into_iter().flatten().map(|(k, v)| (k.as_str(), v.clone())).collect()
 }
 
 /// A Block exit's route rules for `rule` (its conditions, no action yet): refuse (TCP reset, UDP ICMP unreachable),
@@ -177,7 +182,11 @@ fn dns_blocks(proxy: &Value) -> Vec<(Value, Reason)> {
         } else if ob["type"] != json!("block") {
             match dns_conditions(r) {
                 Some(c) => passing.push(c),
-                None => whole = false,
+                // (behind a switch: it matters only while the switch stands so)
+                None => match route_rule(&switch_conds(r)) {
+                    Ok(c) if !switch_conds(r).is_empty() => passing.push(c),
+                    _ => whole = false,
+                },
             }
         }
     }
@@ -940,6 +949,7 @@ pub fn subscription_outbounds(ob: &Value, tag: &str) -> R<Vec<Value>> {
             ("tag", json!(tag)),
             ("outbounds", json!(all)),
             ("default", json!(chosen)),
+            ("interrupt_exist_connections", json!(true)),
         ])
     } else {
         obj(vec![
@@ -1029,6 +1039,14 @@ pub fn ruleset_tag(kind: &str, name: &str) -> String {
 /// One router rule's conditions -> sing-box rule fields (without the action).
 pub fn match_fields(m: &Value) -> R<Value> {
     let mut d = Obj::new();
+    if let Some(tag) = opt(m, "switch") {
+        // (its rule-set takes everything while the switch is on, and nothing while it is off)
+        d.insert("rule_set".into(), json!([tag]));
+        if m["on"] != json!(true) {
+            d.insert("invert".into(), json!(true));
+        }
+        return Ok(Value::Object(d));
+    }
     if opt(m, "domain").is_some() {
         d.insert(
             "domain".into(),
@@ -1175,8 +1193,10 @@ fn dns_full(proxy: &Value, cfg: &Value) -> (Option<Value>, Option<String>, Vec<O
     let mut real = LOCAL_DNS.to_string();
     let extra = if spec.is_empty() { vec![] } else { dns_extra_specs(cfg) };
     if !spec.is_empty() {
-        let ob_type = st(&proxy["outbound"]["type"]);
-        let via = cfg.get("dns_via_outbound").is_some_and(truthy) && ob_type != "direct" && ob_type != "block";
+        let sent = |ob: &Value| !matches!(st(&ob["type"]), "direct" | "block");
+        let bare = bare_routes(proxy);
+        let via = cfg.get("dns_via_outbound").is_some_and(truthy)
+            && (sent(&proxy["outbound"]) || bare.iter().any(|r| sent(&r["outbound"])));
         for (i, sp) in std::iter::once(spec).chain(extra.iter().cloned()).enumerate() {
             let mut d = Value::Object(sp);
             d["tag"] = json!(if i == 0 { DNS_TAG.to_string() } else { format!("{DNS_TAG}{i}") });
@@ -1184,7 +1204,7 @@ fn dns_full(proxy: &Value, cfg: &Value) -> (Option<Value>, Option<String>, Vec<O
                 d["domain_resolver"] = json!(LOCAL_DNS);
             }
             if via {
-                d["detour"] = json!("out0");
+                d["detour"] = json!(if bare.is_empty() { "out0" } else { DNS_WAY });
             }
             servers.push(d);
         }
@@ -1416,37 +1436,100 @@ pub fn dns_extra_specs(cfg: &Value) -> Vec<Map<String, Value>> {
         .collect()
 }
 
-/// {router target block id: its outbound tag prefix}, in order (one chain per target block, shared by its rules)
-pub fn route_exit_tags(proxy: &Value) -> Vec<(String, String)> {
-    let mut tags: Vec<(String, String)> = vec![];
+/// Where a card's rules send to: an outbound block and the prefix of its outbound tags, one chain per block shared
+/// by its rules (and one more when a switch alone leads there too: the way it draws is another).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExitTag {
+    pub block: String,
+    /// a rule sends there (false: only switches, the card's default way)
+    pub ruled: bool,
+    pub prefix: String,
+}
+
+/// the exits of a card's rules, in order (without the ones that share the default exit's chain)
+pub fn route_exit_tags(proxy: &Value) -> Vec<ExitTag> {
+    let mut tags: Vec<ExitTag> = vec![];
     for r in proxy.get("routes").and_then(Value::as_array).into_iter().flatten() {
-        let block = st(&r["block"]).to_string();
-        if r["outbound"]["type"] != json!("block") && !tags.iter().any(|(b, _)| *b == block) {
-            let prefix = format!("r{}_", tags.len());
-            tags.push((block, prefix));
+        let (block, ruled) = (st(&r["block"]).to_string(), !is_bare(r));
+        if r["outbound"]["type"] == json!("block")
+            || tags.iter().any(|t| t.block == block && t.ruled == ruled)
+            || (!ruled && proxy["exit"] == json!(block))
+        {
+            continue;
         }
+        tags.push(ExitTag { block, ruled, prefix: format!("r{}_", tags.len()) });
     }
     tags
 }
 
+/// the outbound tag rule `r` of a card sends to
+fn exit_tag(tags: &[ExitTag], r: &Value) -> String {
+    let own = tags.iter().find(|t| t.block == st(&r["block"]) && t.ruled != is_bare(r));
+    own.map_or_else(|| "out0".into(), |t| format!("{}0", t.prefix))
+}
+
+// --- switches (`graph::compile`'s "live"): both their sides are in the config, and a rule-set file each says which
+// one holds. sing-box reads the file again when it changes, so that turning one restarts nothing
+
+/// the outbound a card's DNS servers are asked through when its default way depends on a switch
+const DNS_WAY: &str = "dnsway";
+
+/// a rule with no condition but switches: the card's default way while they stand so
+fn is_bare(r: &Value) -> bool {
+    r["bare"] == json!(true)
+}
+
+fn bare_routes(proxy: &Value) -> Vec<&Value> {
+    proxy.get("routes").and_then(Value::as_array).into_iter().flatten().filter(|r| is_bare(r)).collect()
+}
+
+/// a rule's conditions that are switches
+fn switch_conds(r: &Value) -> Vec<Value> {
+    r["match"].as_array().into_iter().flatten().filter(|m| m.get("switch").is_some()).cloned().collect()
+}
+
+/// a card's switches: (tag, whether it is on)
+pub fn switches(proxy: &Value) -> Vec<(String, bool)> {
+    let all = proxy.get("switches").and_then(Value::as_array).into_iter().flatten();
+    all.map(|s| (st(&s["tag"]).to_string(), s["on"] == json!(true))).collect()
+}
+
+/// whether the switches of rule `r` stand as it wants them
+pub fn switches_hold(proxy: &Value, r: &Value) -> bool {
+    let now = switches(proxy);
+    switch_conds(r).iter().all(|c| now.iter().any(|(t, on)| *t == st(&c["switch"]) && json!(on) == c["on"]))
+}
+
+/// the card's default way as its switches stand: (the outbound's tag, its settings, its block)
+pub fn default_way(proxy: &Value) -> (String, &Value, Option<String>) {
+    match bare_routes(proxy).into_iter().find(|r| switches_hold(proxy, r)) {
+        Some(r) => (exit_tag(&route_exit_tags(proxy), r), &r["outbound"], r["block"].as_str().map(String::from)),
+        None => ("out0".into(), &proxy["outbound"], proxy["exit"].as_str().map(String::from)),
+    }
+}
+
+/// a switch's rule-set: it takes everything (on) or nothing
+pub fn switch_ruleset(on: bool) -> Value {
+    // (a rule-set needs a rule, and the rule an item: a name nothing has)
+    json!({"version": 3, "rules": [{"domain": ["switch.invalid"], "invert": on}]})
+}
+
+/// the file of a switch's rule-set, next to the bans'
+pub fn switch_path(bans_path: &str, card: &str, tag: &str) -> std::path::PathBuf {
+    std::path::Path::new(bans_path).with_file_name(format!("{card}-{tag}.json"))
+}
+
 /// outbound block id a connection whose route picked outbound `tag` (the last of sing-box's chains) belongs to
 pub fn exit_of_tag(proxy: &Value, tag: &str) -> Option<String> {
-    for (block, prefix) in route_exit_tags(proxy) {
-        if tag.starts_with(&prefix) {
-            return Some(block);
-        }
-    }
-    if tag.starts_with("out") { proxy.get("exit").and_then(Value::as_str).map(String::from) } else { None }
+    way_of_tag(proxy, tag).map(|w| w.0)
 }
 
 /// The way a connection whose route picked outbound `tag` went: (outbound block id, whether a router rule sent it
 /// there). Several ways can end at one block (a rule and the default both leading to it); the canvas draws each
 /// on its own links.
 pub fn way_of_tag(proxy: &Value, tag: &str) -> Option<(String, bool)> {
-    for (block, prefix) in route_exit_tags(proxy) {
-        if tag.starts_with(&prefix) {
-            return Some((block, true));
-        }
+    if let Some(t) = route_exit_tags(proxy).into_iter().find(|t| tag.starts_with(&t.prefix)) {
+        return Some((t.block, t.ruled));
     }
     if tag.starts_with("out") {
         proxy.get("exit").and_then(Value::as_str).map(|e| (e.to_string(), false))
@@ -1499,11 +1582,9 @@ pub fn auto_ip_exits(proxy: &Value) -> Vec<AutoExit> {
     }
     let tags = route_exit_tags(proxy);
     for r in proxy.get("routes").and_then(Value::as_array).into_iter().flatten() {
-        if let Some((_, prefix)) = tags.iter().find(|(b, _)| b == st(&r["block"]))
-            && ip_auto(&r["outbound"])
-            && !exits.iter().any(|(t, _)| *t == format!("{prefix}0"))
-        {
-            exits.push((format!("{prefix}0"), &r["outbound"]));
+        let tag = exit_tag(&tags, r);
+        if ip_auto(&r["outbound"]) && !exits.iter().any(|(t, _)| *t == tag) {
+            exits.push((tag, &r["outbound"]));
         }
     }
     exits
@@ -1560,7 +1641,7 @@ pub fn route(
     cfg: &Value,
     bans_path: &str,
     rulesets: &[(String, String)],
-    route_tags: &[(String, String)],
+    route_tags: &[ExitTag],
     exclude_paths: &[String],
     ip_sets: bool,
 ) -> R<(Value, Vec<Option<Reason>>)> {
@@ -1622,9 +1703,18 @@ pub fn route(
         add(allow_rule(&doms)?, Some(Reason::Allow));
     }
     if cfg.get("block_private").is_some_and(truthy) {
+        // Direct resolves here, so check the resolved address too
+        let bare = bare_routes(proxy);
+        for r in bare.iter().filter(|r| r["outbound"]["type"] == json!("direct")) {
+            add(with(route_rule(&switch_conds(r))?, &under(&resolve)), None);
+        }
         if ob["type"] == json!("direct") {
-            // Direct resolves here, so check the resolved address too
-            add(resolve.clone(), None);
+            let other: Vec<Value> = bare.iter().map(|r| route_rule(&switch_conds(r))).collect::<R<_>>()?;
+            let cond = match other.is_empty() {
+                true => json!({}),
+                false => json!({"type": "logical", "mode": "or", "rules": other, "invert": true}),
+            };
+            add(with(cond, &under(&resolve)), None);
         }
         add(json!({"domain_suffix": ["localhost"], "action": "reject"}), Some(Reason::Private));
         add(json!({"ip_is_private": true, "action": "reject"}), Some(Reason::Private));
@@ -1638,13 +1728,17 @@ pub fn route(
     let routes: Vec<Value> = proxy.get("routes").and_then(Value::as_array).cloned().unwrap_or_default();
     let needs_ip =
         |r: &Value| r["match"].as_array().into_iter().flatten().any(|m| IP_KEYS.iter().any(|k| m.get(*k).is_some()));
-    let first_ip = routes.iter().position(needs_ip);
-    for (i, r) in routes.iter().enumerate() {
-        if first_ip == Some(i) {
+    // the switches the lookup was made under so far (a rule behind a switch that is off must not cause one)
+    let mut looked_up: Vec<Vec<Value>> = vec![];
+    for r in &routes {
+        let under_switches = switch_conds(r);
+        if needs_ip(r) && !looked_up.iter().any(|l| l.iter().all(|c| under_switches.contains(c))) {
             // IP / GeoIP conditions need the destination address (a tunnel then connects to the IP, not the domain).
             // Only from the first of them on: a rule before it takes its names without a lookup, also those that
             // have no address here
-            add(resolve.clone(), None);
+            let cond = if under_switches.is_empty() { json!({}) } else { route_rule(&under_switches)? };
+            add(with(cond, &under(&resolve)), None);
+            looked_up.push(under_switches);
         }
         let mut rule = route_rule(r["match"].as_array().map(Vec::as_slice).unwrap_or(&[]))?;
         if r["outbound"]["type"] == json!("block") {
@@ -1652,18 +1746,17 @@ pub fn route(
                 add(x, Some(Reason::Rule(st(&r["name"]).into())));
             }
         } else {
-            let block = st(&r["block"]);
-            let prefix = &route_tags.iter().find(|(b, _)| b == block).ok_or(BuildError::Missing(block.into()))?.1;
+            let tag = exit_tag(route_tags, r);
             // a Direct exit looks the name up first: its IP version (and with a DNS block, its rules)
             let mut base = json!({"action": "resolve"});
             if !dns_block && let Some(srv) = resolve.get("server") {
                 base["server"] = srv.clone();
             }
-            for x in ip_rules(&rule, &r["outbound"], &base, auto_exits, &format!("{prefix}0")) {
+            for x in ip_rules(&rule, &r["outbound"], &base, auto_exits, &tag) {
                 add(x, None);
             }
             rule["action"] = json!("route");
-            rule["outbound"] = json!(format!("{prefix}0"));
+            rule["outbound"] = json!(tag);
             add(rule, None);
         }
     }
@@ -1679,6 +1772,10 @@ pub fn route(
         add(x, None);
     }
     let mut sets = vec![json!({"type": "local", "tag": BANS_TAG, "format": "source", "path": bans_path})];
+    sets.extend(switches(proxy).iter().map(|(tag, _)| {
+        let path = switch_path(bans_path, st(&proxy["id"]), tag);
+        json!({"type": "local", "tag": tag, "format": "source", "path": path.display().to_string()})
+    }));
     let mut sorted = rulesets.to_vec();
     sorted.sort();
     // (a rule list converted from text is a source file)
@@ -1745,12 +1842,30 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
         if r["outbound"]["type"] == json!("block") {
             continue;
         }
-        let block = st(&r["block"]);
-        if let Some((_, prefix)) = route_tags.iter().find(|(b, _)| b == block)
-            && !obs.iter().any(|o| st(&o["tag"]).starts_with(prefix.as_str()))
+        let own = route_tags.iter().find(|t| t.block == st(&r["block"]) && t.ruled != is_bare(r));
+        if let Some(t) = own
+            && !obs.iter().any(|o| st(&o["tag"]).starts_with(t.prefix.as_str()))
         {
-            obs.extend(outbounds(&r["outbound"], prefix)?);
+            obs.extend(outbounds(&r["outbound"], &t.prefix)?);
         }
+    }
+    let dns_conf = dns(proxy, cfg).0;
+    if dns_conf.as_ref().is_some_and(|d| d.to_string().contains(&format!("\"{DNS_WAY}\""))) {
+        // (from this PC while the default way is Direct or Block, as without a switch)
+        let sent = |ob: &Value| !matches!(st(&ob["type"]), "direct" | "block");
+        let mut ways = vec![format!("{DNS_WAY}_here")];
+        ways.extend(sent(&proxy["outbound"]).then(|| "out0".to_string()));
+        for r in bare_routes(proxy).into_iter().filter(|r| sent(&r["outbound"])) {
+            let tag = exit_tag(&route_tags, r);
+            if !ways.contains(&tag) {
+                ways.push(tag);
+            }
+        }
+        let (tag, ob, _) = default_way(proxy);
+        let now = if sent(ob) { tag } else { ways[0].clone() };
+        obs.push(json!({"type": "direct", "tag": ways[0]}));
+        obs.push(json!({"type": "selector", "tag": DNS_WAY, "outbounds": ways, "default": now,
+            "interrupt_exist_connections": true}));
     }
     // the outbound blocks a DNS block's servers are asked through
     for (k, s) in proxy["dns"]["servers"].as_array().into_iter().flatten().enumerate() {
@@ -1843,7 +1958,7 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
     if !endpoints.is_empty() {
         conf["endpoints"] = Value::Array(endpoints);
     }
-    if let (Some(d), _) = dns(proxy, cfg) {
+    if let Some(d) = dns_conf {
         conf["dns"] = d;
     }
     Ok((conf, reasons))
@@ -2176,7 +2291,16 @@ mod tests {
                         "outbound": ob(json!({"type": "direct", "ip_version": "ipv4"}))}],
         });
         let cfg = Value::Object(crate::config::resolve(&proxy, &crate::config::global_defaults()));
-        let (r, reasons) = route(&proxy, &cfg, "B", &[], &[("d".into(), "r0_".into())], &[], false).unwrap();
+        let (r, reasons) = route(
+            &proxy,
+            &cfg,
+            "B",
+            &[],
+            &[ExitTag { block: "d".into(), ruled: true, prefix: "r0_".into() }],
+            &[],
+            false,
+        )
+        .unwrap();
         let rules = r["rules"].as_array().unwrap();
         assert_eq!(rules.len(), reasons.len());
         let at = rules.iter().position(|x| x["outbound"] == json!("r0_0")).unwrap();
@@ -2195,7 +2319,16 @@ mod tests {
             [("out0", "out0"), ("r0_0", "bypass:vm")]
         );
         assert_eq!(exits[1].way, "@bypass:vm|");
-        let (r3, _) = route(&auto, &cfg, "B", &[], &[("d".into(), "r0_".into())], &[], true).unwrap();
+        let (r3, _) = route(
+            &auto,
+            &cfg,
+            "B",
+            &[],
+            &[ExitTag { block: "d".into(), ruled: true, prefix: "r0_".into() }],
+            &[],
+            true,
+        )
+        .unwrap();
         let rules = r3["rules"].as_array().unwrap();
         let at = rules.iter().position(|x| x["outbound"] == json!("r0_0")).unwrap();
         assert_eq!(
@@ -2211,7 +2344,16 @@ mod tests {
         let mut fixed = proxy.clone();
         fixed["outbound"] = ob(json!({"type": "direct", "ip_version": "prefer_ipv6"}));
         assert!(auto_ip_exits(&fixed).is_empty());
-        let (r4, _) = route(&fixed, &cfg, "B", &[], &[("d".into(), "r0_".into())], &[], true).unwrap();
+        let (r4, _) = route(
+            &fixed,
+            &cfg,
+            "B",
+            &[],
+            &[ExitTag { block: "d".into(), ruled: true, prefix: "r0_".into() }],
+            &[],
+            true,
+        )
+        .unwrap();
         assert_eq!(
             r4["rules"].as_array().unwrap().last().unwrap(),
             &json!({"action": "resolve", "strategy": "prefer_ipv6"})
@@ -2219,7 +2361,9 @@ mod tests {
         // a proxy exit: no lookup here
         let mut p2 = proxy.clone();
         p2["outbound"] = ob(json!({"type": "socks5", "host": "10.0.0.1", "port": 1}));
-        let (r2, _) = route(&p2, &cfg, "B", &[], &[("d".into(), "r0_".into())], &[], false).unwrap();
+        let (r2, _) =
+            route(&p2, &cfg, "B", &[], &[ExitTag { block: "d".into(), ruled: true, prefix: "r0_".into() }], &[], false)
+                .unwrap();
         assert_ne!(r2["rules"].as_array().unwrap().last().unwrap()["action"], json!("resolve"));
     }
 

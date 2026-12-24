@@ -10,7 +10,7 @@ use proxydock_core::i18n::tr;
 use super::{CanvasPage, act};
 use crate::{
     theme::{Theme, typescale},
-    ui::{IconButton, StyledExt, elevation, icon_button::IconButtonStyle, menu::MenuEntry},
+    ui::{IconButton, StyledExt, elevation, icon_button::IconButtonStyle, menu::MenuEntry, motion},
 };
 
 /// room under the toolbar, and its height
@@ -105,10 +105,9 @@ impl CanvasPage {
                         .on_click(does(|t, _| t.toggle_minimap())),
                 )
                 .child(
-                    b("c-rules", "alt_route", "Test rules")
-                        .selected(self.testing_rules())
+                    b("c-inspect", "alt_route", "Inspection mode")
                         .disabled(!self.on_core())
-                        .on_click(cx.listener(|t, _: &ClickEvent, window, cx| t.toggle_rules(window, cx))),
+                        .on_click(cx.listener(|t, _: &ClickEvent, window, cx| t.inspect_selected(window, cx))),
                 )
         } else {
             tools.child(line()).child(b("c-more", "more_vert", "More options").on_click(cx.listener(
@@ -118,19 +117,20 @@ impl CanvasPage {
                 },
             )))
         };
-        div().absolute().bottom(px(BELOW)).left_0().right_0().flex().justify_center().child(
-            div().id("canvas-toolbar").occlude().flex().items_center().gap(px(8.)).child(tools).child(
-                div().debug_selector(|| "canvas-add".into()).child(
-                    IconButton::new("c-add", "add", tr("Add a block"))
-                        .style(IconButtonStyle::Filled)
-                        .size(crate::ui::ButtonSize::Medium)
-                        .on_click(cx.listener(|t, e: &ClickEvent, window, cx| {
-                            let entries = t.add_entries(t.add_place(), cx);
-                            t.show_above(entries, e, window, cx);
-                        })),
-                ),
+        let bar = div().id("canvas-toolbar").occlude().flex().items_center().gap(px(8.)).child(tools).child(
+            div().debug_selector(|| "canvas-add".into()).child(
+                IconButton::new("c-add", "add", tr("Add a block"))
+                    .style(IconButtonStyle::Filled)
+                    .size(crate::ui::ButtonSize::Medium)
+                    .on_click(cx.listener(|t, e: &ClickEvent, window, cx| {
+                        let entries = t.add_entries(t.add_place(), cx);
+                        t.show_above(entries, e, window, cx);
+                    })),
             ),
-        )
+        );
+        // (it comes back where the inspection's dock goes)
+        let bar = motion::appear(bar, "tools-in", true, motion::From::Below(16.0));
+        div().absolute().bottom(px(BELOW)).left_0().right_0().flex().justify_center().child(bar)
     }
 
     /// A menu of a button of the toolbar's: above it, its right side by the button's.
@@ -154,7 +154,7 @@ impl CanvasPage {
             });
             MenuEntry::item(tr(label), run).icon(icon)
         };
-        let rules = page.clone();
+        let inspect = page.clone();
         let mut out = vec![
             item("Fit", "unfold_more", |p| p.fit()).shortcut("Ctrl+0"),
             item("Delete", "delete", |p| {
@@ -165,14 +165,13 @@ impl CanvasPage {
             MenuEntry::Separator,
             item("Traffic flow", "monitoring", |p| p.traffic = !p.traffic).checked(self.traffic),
             item("Minimap", "minimap", |p| p.toggle_minimap()).checked(self.notes.minimap),
-            MenuEntry::item(tr("Test rules"), move |window: &mut Window, cx: &mut gpui::App| {
-                let _ = rules.update(cx, |p, cx| p.toggle_rules(window, cx));
+            MenuEntry::item(tr("Inspection mode"), move |window: &mut Window, cx: &mut gpui::App| {
+                let _ = inspect.update(cx, |p, cx| p.inspect_selected(window, cx));
             })
             .icon("alt_route")
-            .checked(self.testing_rules())
             .disabled(!self.on_core()),
         ];
-        // (with "Test rules")
+        // (with "Inspection mode")
         out.splice(6..6, self.look_entries(cx));
         out
     }

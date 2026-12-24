@@ -7,7 +7,7 @@ use gpui::{
 };
 use proxydock_core::i18n::tr;
 
-use super::{CanvasPage, NEAR, adding::short, rules::BELOW};
+use super::{CanvasPage, NEAR, adding::short, inspect::BELOW};
 use crate::{
     canvas::board::Node,
     theme::{Theme, typescale},
@@ -49,7 +49,7 @@ impl CanvasPage {
     /// Opens the bar, or takes the keys back to it.
     pub fn search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // (both are over the toolbar)
-        self.close_rules(window, cx);
+        self.close_inspect(window, cx);
         if self.finder.as_ref().is_none_or(|f| f.closing) {
             let field = cx.new(|cx| TextField::new(short(&tr("Find a block (Ctrl+F)")), cx).search());
             let _typed = cx.subscribe(&field, |t, _, _: &TextChanged, cx| t.find(None, cx));

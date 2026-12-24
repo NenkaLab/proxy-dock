@@ -111,27 +111,34 @@ pub fn write_bans(force: bool) -> bool {
     }
     let data = bans_ruleset(&bans).to_string();
     let path = bans_path();
-    let _ = std::fs::create_dir_all(run_dir());
-    if std::fs::read_to_string(&path).is_ok_and(|old| old == data) {
-        // unchanged: do not touch a file other sing-box processes are reading
+    let ok = write_ruleset(&path, &data).is_ok();
+    if ok {
         with(|s| s.written = Some(bans));
-        return true;
+    }
+    ok
+}
+
+/// A rule-set file that a running sing-box may be reading, put in place whole (left alone when it is right already:
+/// sing-box reads a changed one again).
+pub fn write_ruleset(path: &std::path::Path, data: &str) -> std::io::Result<()> {
+    if std::fs::read_to_string(path).is_ok_and(|old| old == data) {
+        return Ok(());
+    }
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
     }
     let tmp = path.with_extension("json.tmp");
-    if std::fs::write(&tmp, &data).is_err() {
-        return false;
-    }
-    for i in 0..5 {
-        match std::fs::rename(&tmp, &path) {
-            Ok(()) => {
-                with(|s| s.written = Some(bans));
-                return true;
+    std::fs::write(&tmp, data)?;
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(&tmp, path) {
+            Err(_) if tries < 4 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(50 * tries));
             }
-            Err(_) if i < 4 => std::thread::sleep(Duration::from_millis(50 * (i + 1))),
-            Err(_) => return false,
+            r => return r,
         }
     }
-    false
 }
 
 /// Record an authentication failure from ip. Returns the log message when this failure gets the IP banned.
