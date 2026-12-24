@@ -253,7 +253,8 @@ impl Controller {
                 self.web.cert = pem.as_ref().and_then(|p| dashcert::info_pem(&p.cert).ok());
                 self.web.sig = sig;
                 self.update_webui();
-                self.app_log(Level::Setting, &tr("Web dashboard: {url}").replace("{url}", &self.webui_url()));
+                let url = self.address_for_log(&self.webui_url(), "web_ui_secret");
+                self.app_log(Level::Setting, &tr("Web dashboard: {url}").replace("{url}", &url));
             }
             Err(e) => {
                 let msg = format!(

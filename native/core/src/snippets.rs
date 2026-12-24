@@ -69,7 +69,11 @@ pub fn take(g: &Obj, keys: &[&str], name: &str) -> Option<Value> {
                     m.retain(|x| x.as_str().is_some_and(|s| inside.contains(s)));
                 }
                 for k in crate::secret::SECRET_FIELDS {
-                    if n["outbound"].get(k).is_some() {
+                    if k == "ss_plugin_opts" {
+                        // (the host and the rest are no secret)
+                        let opts = n["outbound"][k].as_str().map(crate::transport::plugin_opts_without_password);
+                        n["outbound"][k] = json!(opts.unwrap_or_default());
+                    } else if n["outbound"].get(k).is_some() {
                         n["outbound"][k] = if k == "wg_peers" || k == "sub_servers" { json!([]) } else { json!("") };
                     }
                 }
@@ -212,7 +216,8 @@ mod tests {
             "inbounds": [{"id": "a", "name": "A", "inbound": {"type": "socks5", "port": 1080, "password": "pw"},
                           "target": "r", "pos": [100, 100], "autostart": true}],
             "outbounds": [
-                {"id": "s", "name": "S", "outbound": {"type": "shadowsocks", "host": "h", "port": 1, "ss_password": "k"},
+                {"id": "s", "name": "S", "outbound": {"type": "shadowsocks", "host": "h", "port": 1, "ss_password": "k",
+                    "ss_plugin": "shadow-tls", "ss_plugin_opts": "host=h.example; Password=stls;version=3"},
                  "via": "x", "pos": [400, 150]},
                 {"id": "x", "name": "X", "outbound": {"type": "direct"}, "pos": [700, 0]},
             ],
@@ -227,6 +232,7 @@ mod tests {
         assert_eq!(sg["routers"][0]["default"], Value::Null);
         assert_eq!(sg["outbounds"][0]["via"], Value::Null);
         assert_eq!(sg["outbounds"][0]["outbound"]["ss_password"], "");
+        assert_eq!(sg["outbounds"][0]["outbound"]["ss_plugin_opts"], "host=h.example;version=3");
         assert_eq!(sg["inbounds"][0]["inbound"]["password"], "");
         assert_eq!(sg["inbounds"][0]["pos"], json!([0.0, 0.0]));
         assert_eq!(sg["outbounds"][0]["pos"], json!([300.0, 50.0]));

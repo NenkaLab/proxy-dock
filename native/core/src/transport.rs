@@ -74,6 +74,12 @@ pub fn plugin_opts(text: &str) -> std::collections::BTreeMap<String, String> {
         .collect()
 }
 
+/// plugin options without their password
+pub fn plugin_opts_without_password(text: &str) -> String {
+    let secret = |p: &str| p.split('=').next().unwrap_or("").trim().eq_ignore_ascii_case("password");
+    text.split(';').filter(|p| !secret(p)).collect::<Vec<_>>().join(";")
+}
+
 /// sing-box's `transport` of an outbound (None for TCP)
 pub fn singbox(ob: &Value) -> Option<Value> {
     let text = |k: &str| ob.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("");

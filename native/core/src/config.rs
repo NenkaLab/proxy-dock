@@ -706,7 +706,10 @@ pub fn parse(text: &str) -> Result<Loaded, LoadError> {
     let raw: Value = serde_json::from_str(text).map_err(|e| LoadError::Unreadable(e.to_string()))?;
     let empty = Map::new();
     let raw = raw.as_object().unwrap_or(&empty);
-    let global = validate_global(raw.get("global").unwrap_or(&Value::Null));
+    // (a secret address that cannot be decrypted is empty: a new one is made when it is needed)
+    let (global, plain_global, _) =
+        secret::unseal_fields(raw.get("global").unwrap_or(&Value::Null), &secret::GLOBAL_SECRET_FIELDS);
+    let global = validate_global(&global);
     if raw.get("version").and_then(Value::as_i64).unwrap_or(2) < 3 {
         // settings v2: one inbound + outbound per proxy (Python `load`)
         let mut notes = LoadNotes { needs_save: true, from_v2: true, ..Default::default() };
@@ -724,7 +727,8 @@ pub fn parse(text: &str) -> Result<Loaded, LoadError> {
         return Ok(Loaded { global, graph: crate::graph::from_proxies(&proxies), notes });
     }
     let mut graph = raw.get("graph").and_then(Value::as_object).cloned().unwrap_or_default();
-    let notes = unseal_graph(&mut graph);
+    let mut notes = unseal_graph(&mut graph);
+    notes.needs_save |= plain_global;
     for (key, field) in [("inbounds", "inbound"), ("outbounds", "outbound")] {
         let items: Vec<Value> = graph
             .get(key)
@@ -854,6 +858,37 @@ mod tests {
         let l = parse(&text).unwrap();
         assert!(!l.notes.needs_save);
         assert_server_secrets(&l);
+    }
+
+    #[test]
+    fn secret_addresses_and_plugin_passwords_are_saved_sealed() {
+        let glob = validate_global(&json!({"web_ui_secret": "webpath123", "sub_serve_secret": "subpath123"}));
+        let graph = obj(json!({"outbounds": [{"id": "o", "outbound": {"type": "shadowsocks", "host": "h.example",
+            "ss_plugin": "shadow-tls", "ss_plugin_opts": "host=x.example;password=stls;version=3"}}]}));
+        let plain = |t: &str| ["webpath123", "subpath123", "stls"].iter().any(|s| t.contains(s));
+        let same = |l: &Loaded| {
+            assert_eq!(l.global["web_ui_secret"], "webpath123");
+            assert_eq!(l.global["sub_serve_secret"], "subpath123");
+            let ob = &l.graph["outbounds"][0]["outbound"];
+            assert_eq!(ob["ss_plugin_opts"], "host=x.example;password=stls;version=3");
+        };
+        // the plain file of an older version, or a plain backup
+        let old = backup_text(&glob, &graph);
+        assert!(plain(&old));
+        let l = parse(&old).unwrap();
+        assert!(l.notes.needs_save);
+        same(&l);
+        let text = save_text(&l.global, &l.graph).unwrap();
+        assert!(!plain(&text));
+        let l = parse(&text).unwrap();
+        assert!(!l.notes.needs_save && l.notes.undecryptable.is_empty());
+        same(&l);
+        // plain addresses alone are a reason to save again
+        assert!(parse(&backup_text(&glob, &Map::new())).unwrap().notes.needs_save);
+        // sealed on another PC: empty, and no reason to refuse the file
+        let sealed = if cfg!(windows) { "web_ui_secret_dpapi" } else { "web_ui_secret_sealed" };
+        let l = parse(&json!({"version": 3, "global": {sealed: "AAAA"}, "graph": {}}).to_string()).unwrap();
+        assert!(l.global["web_ui_secret"] == "" && l.notes.undecryptable.is_empty());
     }
 
     #[test]
@@ -1106,10 +1141,12 @@ pub fn unseal_graph(graph: &mut Map<String, Value>) -> LoadNotes {
 }
 
 /// The settings file's contents for global settings and a (validated) graph: secrets of every inbound and
-/// outbound block sealed (Python `config.save`).
+/// outbound block and of the global settings sealed (Python `config.save`).
 pub fn save_text(glob: &Map<String, Value>, graph: &Map<String, Value>) -> Result<String, SaveError> {
     let mut g = graph.clone();
     seal_graph(&mut g)?;
+    let glob =
+        secret::seal_fields(glob, &secret::GLOBAL_SECRET_FIELDS).map_err(|e| SaveError::Seal(format!("{e:?}")))?;
     let data = json!({"version": 3, "global": glob, "graph": g});
     let text = py_json(&data);
     // (the app lock: the whole file encrypted with the data key)
