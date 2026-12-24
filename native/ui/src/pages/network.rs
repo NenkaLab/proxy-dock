@@ -42,6 +42,6 @@ impl Render for NetworkPage {
             .gap(px(16.))
             .child(page_title(tr("Network test"), cx))
             .child(tabs)
-            .child(motion::appear(page, ("network-tab", self.tab), true, motion::From::Below(16.)))
+            .child(motion::appear(page, ("network-tab", self.tab), true, motion::From::Fade))
     }
 }

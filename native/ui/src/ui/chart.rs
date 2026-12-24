@@ -15,17 +15,21 @@ use crate::{
     theme::{ColorRoles, Theme, color, look::tall, shape, typescale},
 };
 
+/// The colours of lines (and of what else is told apart by colour alone) in the theme there is.
+pub fn series(cx: &App) -> color::Series {
+    let t = Theme::get(cx);
+    color::series(t.dark, t.settings.contrast)
+}
+
 /// What came down and what went up, as lines on the page's surface.
 pub fn down_up<T>(cx: &Context<T>) -> [Hsla; 2] {
-    let t = Theme::get(cx);
-    let s = color::series(t.dark, t.settings.contrast);
+    let s = series(cx);
     [s.down, s.up]
 }
 
 /// The ping and its jitter, on the speed test's cards (none of `down_up`).
 pub fn ping_jitter(cx: &App) -> [Hsla; 2] {
-    let t = Theme::get(cx);
-    let s = color::series(t.dark, t.settings.contrast);
+    let s = series(cx);
     [s.ping, s.jitter]
 }
 

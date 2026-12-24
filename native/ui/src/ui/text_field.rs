@@ -13,6 +13,7 @@ use gpui::{
 
 use super::{
     Icon, StyledExt,
+    edit_menu::{self, EditMenu, Edits},
     field::{self, FieldExt, Look},
 };
 use crate::{
@@ -86,6 +87,7 @@ pub struct TextField {
     /// how far the line is moved to the left, for the caret to be in the field
     scroll: Pixels,
     selecting: bool,
+    menu: EditMenu,
 }
 
 impl TextField {
@@ -103,6 +105,7 @@ impl TextField {
             bounds: None,
             scroll: px(0.),
             selecting: false,
+            menu: EditMenu::default(),
         }
     }
 
@@ -119,6 +122,11 @@ impl TextField {
 
     pub fn set_says(&mut self, says: Option<SharedString>) {
         self.says = says;
+    }
+
+    #[cfg(test)]
+    pub fn selection(&self) -> &str {
+        self.edit.selected_text()
     }
 
     pub fn text(&self) -> &str {
@@ -268,14 +276,23 @@ impl TextField {
     }
 
     fn mouse_down(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        self.selecting = true;
         let i = self.index_at(e.position);
-        if e.modifiers.shift {
-            self.edit.select_to(i)
-        } else {
-            self.edit.move_to(i)
-        }
+        // (a secret has no words to show)
+        let clicks = if self.secret && e.click_count == 2 { 3 } else { e.click_count };
+        self.selecting = edit_menu::press(&mut self.edit, i, clicks, e.modifiers.shift);
         self.selection_changed(w, cx);
+    }
+    fn right_down(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        w.focus(&self.focus, cx);
+        let i = self.index_at(e.position);
+        edit_menu::right_press(&mut self.edit, i);
+        self.selection_changed(w, cx);
+        self.open_menu(e.position, w, cx);
+    }
+    fn open_menu(&mut self, at: Point<Pixels>, w: &mut Window, cx: &mut Context<Self>) {
+        let copies = !self.edit.selected.is_empty() && !self.secret;
+        edit_menu::open(self, (copies, self.edit.text.is_empty()), at, w, cx);
     }
     fn mouse_move(&mut self, e: &MouseMoveEvent, w: &mut Window, cx: &mut Context<Self>) {
         if self.selecting {
@@ -288,6 +305,12 @@ impl TextField {
 impl Focusable for TextField {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
+    }
+}
+
+impl Edits for TextField {
+    fn menu(&mut self) -> &mut EditMenu {
+        &mut self.menu
     }
 }
 
@@ -420,6 +443,15 @@ impl Render for TextField {
                     .on_action(cx.listener(Self::cut))
                     .on_action(cx.listener(Self::copy))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+                    .on_mouse_down(MouseButton::Right, cx.listener(Self::right_down))
+                    .on_key_down(cx.listener(|t, e: &gpui::KeyDownEvent, w, cx| {
+                        if edit_menu::asks(e) {
+                            cx.stop_propagation();
+                            let under =
+                                t.bounds.map_or(Point::default(), |b| b.bottom_left() + point(t.scroll, px(0.)));
+                            t.open_menu(under, w, cx);
+                        }
+                    }))
                     .on_mouse_up(MouseButton::Left, cx.listener(|t, _, _, _| t.selecting = false))
                     .on_mouse_up_out(MouseButton::Left, cx.listener(|t, _, _, _| t.selecting = false))
                     .on_mouse_move(cx.listener(Self::mouse_move))
@@ -455,6 +487,7 @@ impl Render for TextField {
                         .child(s),
                 )
             })
+            .children(self.menu.layer())
     }
 }
 

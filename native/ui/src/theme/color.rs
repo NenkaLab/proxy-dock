@@ -266,6 +266,11 @@ mod tests {
                 let of = format!("{color:06x} dark={dark} contrast={contrast}");
                 let least = if contrast == 1.0 { 7.0 } else { 4.5 };
                 assert!(contrast_ratio(c.on_container, c.container) >= least, "{of}");
+                let quiet = contrast_ratio(
+                    c.container.blend(c.on_container.opacity(crate::theme::tokens::state::QUIET)),
+                    c.container,
+                );
+                assert!(quiet >= 4.5, "{of}: {quiet}");
                 // (a group's name is in the accent, on the surface)
                 assert!(contrast_ratio(c.accent, r.surface) >= least, "{of}");
                 // (a filled block's icon on its accent badge)

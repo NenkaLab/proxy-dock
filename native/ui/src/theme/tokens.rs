@@ -40,11 +40,14 @@ pub mod typescale {
 thread_local! {
     /// The interface's language has high letters. (Of the thread that draws: `look::frame` sets it.)
     static HIGH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Its fonts have no weight between regular and bold (Microsoft YaHei, JhengHei): 500 is drawn as 400.
+    static TWO_WEIGHTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Lines are as high as the language `code` needs from now on.
 pub fn lines_for(code: &str) {
     HIGH.set(matches!(code, "ko" | "ja" | "zh_CN" | "zh_TW"));
+    TWO_WEIGHTS.set(matches!(code, "zh_CN" | "zh_TW"));
 }
 
 impl TypeStyle {
@@ -54,8 +57,8 @@ impl TypeStyle {
     }
 
     /// The Expressive emphasized version of this style.
-    pub const fn emphasized(self) -> Self {
-        let w = if self.weight.0 >= 500.0 { 700.0 } else { 500.0 };
+    pub fn emphasized(self) -> Self {
+        let w = if self.weight.0 >= 500.0 || TWO_WEIGHTS.get() { 700.0 } else { 500.0 };
         TypeStyle { weight: FontWeight(w), ..self }
     }
 }
@@ -91,6 +94,8 @@ pub mod state {
     pub const HOVER: f32 = 0.08;
     pub const FOCUS: f32 = 0.10;
     pub const PRESSED: f32 = 0.10;
+    /// Less weighty text on a colour of the user's own (there is no on-container-variant role): still 4.5:1.
+    pub const QUIET: f32 = 0.85;
     pub const DISABLED_CONTENT: f32 = 0.38;
     pub const DISABLED_CONTAINER: f32 = 0.10;
 }

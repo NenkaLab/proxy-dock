@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Context, Entity, Focusable, Hsla, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
+    App, Context, Entity, Focusable, Hsla, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
     prelude::*, px, relative,
 };
 use proxydock_core::{i18n::tr, probe::TEST_METHODS, speedtest::TEST_PINGS};
@@ -188,8 +188,8 @@ impl ConnPage {
     }
 
     /// What the waterfall's colours stand for.
-    fn legend(&self, c: &ColorRoles) -> impl IntoElement + use<> {
-        let mut tones: Vec<(Hsla, String)> = (0..5).map(|i| (tone(Some(i), c), tr(PHASES[i]))).collect();
+    fn legend(&self, c: &ColorRoles, cx: &App) -> impl IntoElement + use<> {
+        let mut tones: Vec<(Hsla, String)> = self::tones(c, cx).into_iter().zip(PHASES.map(tr)).collect();
         if self.test.sites.iter().any(|s| s.answer.as_ref().is_some_and(|a| !a.ok)) {
             tones.push((c.error, tr("Failed")));
         }
@@ -241,7 +241,8 @@ impl ConnPage {
                 .text_color(if lost { c.error } else { c.on_surface })
                 .child(if lost { tr("Lost") } else { v.map_or("–".into(), ms) })
         };
-        let bar = |a: &Answer| waterfall(a, whole, c);
+        let tones = tones(c, cx);
+        let bar = |a: &Answer| waterfall(a, whole, &tones, c);
         let answer = s.answer.as_ref();
         // (an open row says it all below: a narrow one needs the width for that)
         if let Some(a) = answer.filter(|_| wide || !open) {
@@ -318,12 +319,12 @@ impl ConnPage {
                 .px(px(16.))
                 .type_style(typescale::LABEL_MEDIUM)
                 .text_color(c.on_surface_variant)
-                .child(div().flex_1().min_w_0().child(self.legend(&c)))
+                .child(div().flex_1().min_w_0().child(self.legend(&c, cx)))
                 .child(name("Latency"))
                 .child(name("Ping"))
                 .child(name("All"))
         });
-        let legend = (!wide && answered).then(|| self.legend(&c));
+        let legend = (!wide && answered).then(|| self.legend(&c, cx));
         let groups: Vec<_> = self
             .test
             .groups()
@@ -342,19 +343,14 @@ impl ConnPage {
 const BAR: f32 = 220.0;
 
 /// A step's colour (None: where a failed one stopped).
-fn tone(phase: Option<usize>, c: &ColorRoles) -> Hsla {
-    match phase {
-        Some(0) => c.outline,
-        Some(1) => c.tertiary,
-        Some(2) => c.tertiary.opacity(0.5),
-        Some(3) => c.primary,
-        Some(_) => c.inverse_primary,
-        None => c.error,
-    }
+fn tones(c: &ColorRoles, cx: &App) -> [Hsla; 5] {
+    // (steps next to each other are told apart in any theme, as a graph's lines are, and show on the bar's track)
+    let s = crate::ui::chart::series(cx);
+    [c.outline, s.jitter, s.up, s.ping, s.down]
 }
 
 /// One site's bar: its steps end to end, where they fell in the whole test.
-fn waterfall(a: &Answer, whole: f64, c: &ColorRoles) -> impl IntoElement + use<> {
+fn waterfall(a: &Answer, whole: f64, tones: &[Hsla; 5], c: &ColorRoles) -> impl IntoElement + use<> {
     let pieces = a.bar(whole);
     div().relative().w_full().h(px(8.)).rounded_full().bg(c.surface_container_highest).children(pieces.into_iter().map(
         |p| {
@@ -367,7 +363,7 @@ fn waterfall(a: &Answer, whole: f64, c: &ColorRoles) -> impl IntoElement + use<>
                 // (a step too short to see is still there)
                 .min_w(px(2.))
                 .rounded(px(2.))
-                .bg(tone(p.phase, c))
+                .bg(p.phase.map_or(c.error, |i| tones[i.min(4)]))
         },
     ))
 }

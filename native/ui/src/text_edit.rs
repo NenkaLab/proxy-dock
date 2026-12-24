@@ -41,6 +41,20 @@ impl EditState {
         }
     }
 
+    pub fn select_range(&mut self, range: Range<usize>) {
+        self.selected = range;
+        self.reversed = false;
+    }
+
+    /// The word at `offset` (or the spaces or the sign there), as a double click takes it.
+    pub fn word_at(&self, offset: usize) -> Range<usize> {
+        let of = |(i, w): (usize, &str)| i..i + w.len();
+        let line = self.line_start(offset)..self.line_end(offset);
+        let words = || self.text[line.clone()].split_word_bound_indices().map(|(i, w)| of((line.start + i, w)));
+        // (past the line's last letter: its last word)
+        words().find(|r| r.contains(&offset)).or(words().next_back()).unwrap_or(line.clone())
+    }
+
     pub fn select_all(&mut self) {
         self.selected = 0..self.text.len();
         self.reversed = false;
@@ -222,6 +236,18 @@ mod tests {
         let s = state("프록시 서버 연결");
         assert_eq!(s.prev_word(s.text.len()), "프록시 서버 ".len());
         assert_eq!(s.next_word(0), "프록시".len());
+    }
+
+    #[test]
+    fn a_word_is_taken_whole() {
+        let s = state("proxy.example 서버, x\n\nend");
+        let at = |i: usize| s.text[s.word_at(i)].to_string();
+        assert_eq!(at(s.text.find("서버").unwrap() + 3), "서버");
+        assert_eq!([at(s.text.find(',').unwrap()), at(s.text.find(" x").unwrap())], [",", " "]);
+        // (at the end of a line: the word before it; on an empty one nothing)
+        assert_eq!(at(s.text.find('\n').unwrap()), "x");
+        assert_eq!(at(s.text.find("\n\n").unwrap() + 1), "");
+        assert_eq!(at(s.text.len()), "end");
     }
 
     #[test]

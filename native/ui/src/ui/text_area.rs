@@ -12,6 +12,7 @@ use gpui::{
     Window, WrappedLine, actions, div, fill, point, prelude::*, px, relative, size,
 };
 
+use super::edit_menu::{self, EditMenu, Edits};
 use super::text_field::{
     Backspace, Copy, Cut, Delete, Left, Paste, Right, SelectAll, SelectLeft, SelectRight, TextChanged, WordLeft,
     WordRight,
@@ -65,6 +66,7 @@ pub struct TextArea {
     origin: Option<Point<Pixels>>,
     line_height: Pixels,
     selecting: bool,
+    menu: EditMenu,
     /// the column kept while moving up and down
     goal_x: Option<Pixels>,
 }
@@ -80,6 +82,7 @@ impl TextArea {
             origin: None,
             line_height: px(20.),
             selecting: false,
+            menu: EditMenu::default(),
             goal_x: None,
         }
     }
@@ -281,14 +284,21 @@ impl TextArea {
     // ---- the pointer ----
 
     fn mouse_down(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        self.selecting = true;
         let i = self.index_at(e.position);
-        if e.modifiers.shift {
-            self.edit.select_to(i)
-        } else {
-            self.edit.move_to(i)
-        }
+        self.selecting = edit_menu::press(&mut self.edit, i, e.click_count, e.modifiers.shift);
         self.moved(w, cx);
+    }
+    fn right_down(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        w.focus(&self.focus, cx);
+        let i = self.index_at(e.position);
+        edit_menu::right_press(&mut self.edit, i);
+        self.moved(w, cx);
+        self.open_menu(e.position, w, cx);
+    }
+    fn open_menu(&mut self, at: Point<Pixels>, w: &mut Window, cx: &mut Context<Self>) {
+        let copies = !self.edit.selected.is_empty();
+        edit_menu::open(self, (copies, self.edit.text.is_empty()), at, w, cx);
     }
     fn mouse_move(&mut self, e: &MouseMoveEvent, w: &mut Window, cx: &mut Context<Self>) {
         if self.selecting {
@@ -301,6 +311,12 @@ impl TextArea {
 impl Focusable for TextArea {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
+    }
+}
+
+impl Edits for TextArea {
+    fn menu(&mut self) -> &mut EditMenu {
+        &mut self.menu
     }
 }
 
@@ -401,12 +417,21 @@ impl Render for TextArea {
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::copy))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::right_down))
+            .on_key_down(cx.listener(|t, e: &gpui::KeyDownEvent, w, cx| {
+                if edit_menu::asks(e) {
+                    cx.stop_propagation();
+                    let under = t.pos(t.edit.caret()) + point(px(0.), t.line_height);
+                    t.open_menu(t.origin.unwrap_or_default() + under, w, cx);
+                }
+            }))
             .on_mouse_up(MouseButton::Left, cx.listener(|t, _, _, _| t.selecting = false))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|t, _, _, _| t.selecting = false))
             .on_mouse_move(cx.listener(Self::mouse_move))
             .relative()
             .w_full()
             .child(AreaElement { area: cx.entity() })
+            .children(self.menu.layer())
             // (the hint while empty and not typed into)
             .when(empty && !self.focus.is_focused(window) && !self.placeholder.is_empty(), |d| {
                 d.child(div().absolute().top_0().left_0().opacity(0.6).child(self.placeholder.clone()))

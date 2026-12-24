@@ -2391,5 +2391,7 @@
  "That exit is no longer on the canvas": "その出口はもうキャンバスにありません",
  "ProxyDock is switched off, so it refuses every connection: turn it on at Home": "ProxyDock がオフのため、すべての接続を拒否しています。ホームでオンにしてください",
  "No proxy yet: make one here, or add blocks on the canvas": "まだプロキシがありません。ここで作成するか、キャンバスでブロックを追加してください",
- "New proxy, step by step...": "手順に沿って新しいプロキシ..."
+ "New proxy, step by step...": "手順に沿って新しいプロキシ...",
+ "Cut": "切り取り",
+ "Paste": "貼り付け"
 }

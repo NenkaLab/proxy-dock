@@ -12,6 +12,7 @@ pub mod curve;
 pub mod cut;
 pub mod dialog;
 pub mod edge_fade;
+pub mod edit_menu;
 pub mod field;
 pub mod focus;
 pub mod group;

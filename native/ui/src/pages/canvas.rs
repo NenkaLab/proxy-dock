@@ -1026,6 +1026,8 @@ struct BlockColors {
     text: Hsla,
     badge: Hsla,
     on_badge: Hsla,
+    /// it has a fill colour of its own: the theme's roles do not show on it
+    filled: bool,
 }
 
 fn block_colors(n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> BlockColors {
@@ -1049,9 +1051,10 @@ fn block_colors(n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> Block
             surface: t.container,
             surface_selected: crate::ui::layered(t.container, t.on_container, state::HOVER),
             title: t.on_container,
-            text: t.on_container.opacity(0.8),
+            text: t.on_container.opacity(state::QUIET),
             badge,
             on_badge,
+            filled: true,
         },
         None => BlockColors {
             icon,
@@ -1061,6 +1064,7 @@ fn block_colors(n: &Node, c: &ColorRoles, tints: &HashMap<u32, Custom>) -> Block
             text: c.on_surface_variant,
             badge,
             on_badge,
+            filled: false,
         },
     }
 }
@@ -1090,7 +1094,7 @@ fn badge_colors(tone: u8, c: &ColorRoles) -> (Hsla, Hsla) {
 
 /// an info line's colour by its tone, `text` being the block's own text colour
 /// the speed on a block with no traffic
-const IDLE_RATE: f32 = 0.65;
+const IDLE_RATE: f32 = 0.8;
 
 /// How fast traffic passes each block, and the font for it (figures all as wide: it changes each second).
 struct Speeds {
@@ -1098,11 +1102,12 @@ struct Speeds {
     font: SharedString,
 }
 
-fn tone_color(t: Tone, c: &ColorRoles, text: Hsla) -> Hsla {
+fn tone_color(t: Tone, c: &ColorRoles, of: &BlockColors) -> Hsla {
     match t {
-        Tone::Normal => text,
+        Tone::Normal | Tone::Muted => of.text,
+        // (on a colour of the user's only its own content colour can be read; the words say what it is)
+        _ if of.filled => of.title,
         Tone::Warn => c.error,
-        Tone::Muted => text.opacity(0.65),
         Tone::Via => c.primary,
         Tone::On => c.tertiary,
     }
@@ -1272,7 +1277,12 @@ impl CanvasPage {
                                         .rounded_full()
                                         .bg(status_color(n.status, c))
                                         .border(px(2.0 * z))
-                                        .border_color(if selected { k.surface_selected } else { k.surface }),
+                                        // (on a colour of the user's the ring is the plain surface: the dot shows on it)
+                                        .border_color(match (k.filled, selected) {
+                                            (true, _) => c.surface_container_high,
+                                            (_, true) => k.surface_selected,
+                                            _ => k.surface,
+                                        }),
                                 )
                             })
                             .child(Icon::new(k.icon).size(px(24.0 * z)).color(k.on_badge)),
@@ -1337,7 +1347,7 @@ impl CanvasPage {
                         .px(px(16.0 * z))
                         .zoomed_type(typescale::BODY_SMALL, z)
                         .figures()
-                        .text_color(tone_color(*tone, c, k.text))
+                        .text_color(tone_color(*tone, c, &k))
                         .child(text(&format!("line-{i}"), line, false))
                 }))
             })
@@ -1361,7 +1371,7 @@ impl CanvasPage {
             .when(!near, |d| {
                 d.child(div().h(px((head - board::HEAD) * z)).children(n.lines.iter().take(board::MAX_LINES).map(
                     |(line, tone)| {
-                        let line = bar(line, board::NODE_W - 32.0, tone_color(*tone, c, k.text));
+                        let line = bar(line, board::NODE_W - 32.0, tone_color(*tone, c, &k));
                         div().flex().items_center().h(px(board::LINE * z)).px(px(16.0 * z)).child(line)
                     },
                 )))

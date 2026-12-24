@@ -451,7 +451,7 @@ impl CanvasPage {
                 bar(left, mid + 12.0, room, &n.detail, h * 0.75, of.text.opacity(0.45));
                 for (i, (line, tone)) in n.lines.iter().take(board::MAX_LINES).enumerate() {
                     let y = board::HEAD + board::LINE * (i as f32 + 0.5);
-                    bar(16.0, y, board::NODE_W - 32.0, line, h * 0.75, tone_color(*tone, c, of.text).opacity(0.45));
+                    bar(16.0, y, board::NODE_W - 32.0, line, h * 0.75, tone_color(*tone, c, &of).opacity(0.45));
                 }
             }
             add(part(edge, edge, badge, badge), 12.0 * z, of.badge);

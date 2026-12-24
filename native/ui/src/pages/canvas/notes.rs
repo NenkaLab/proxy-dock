@@ -221,7 +221,7 @@ impl CanvasPage {
                 .pr(px(2.0 * z))
                 .cursor(if held { CursorStyle::ClosedHand } else { CursorStyle::OpenHand })
                 .zoomed_type(typescale::LABEL_SMALL, z)
-                .text_color(on.opacity(0.7))
+                .text_color(on.opacity(crate::theme::tokens::state::QUIET))
                 .child(tr("Note"))
                 .child(close)
                 .on_mouse_down(

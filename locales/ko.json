@@ -2451,5 +2451,7 @@
  "That exit is no longer on the canvas": "그 출구가 캔버스에 더 이상 없습니다",
  "ProxyDock is switched off, so it refuses every connection: turn it on at Home": "ProxyDock이 꺼져 있어 모든 연결을 거부합니다. 홈에서 켜세요",
  "No proxy yet: make one here, or add blocks on the canvas": "아직 프록시가 없습니다. 여기서 만들거나 캔버스에서 블록을 추가하세요",
- "New proxy, step by step...": "단계별로 새 프록시 만들기..."
+ "New proxy, step by step...": "단계별로 새 프록시 만들기...",
+ "Cut": "잘라내기",
+ "Paste": "붙여넣기"
 }

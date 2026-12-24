@@ -2424,5 +2424,7 @@
  "That exit is no longer on the canvas": "Esa salida ya no está en el lienzo",
  "ProxyDock is switched off, so it refuses every connection: turn it on at Home": "ProxyDock está apagado y rechaza todas las conexiones: enciéndelo en Inicio",
  "No proxy yet: make one here, or add blocks on the canvas": "Aún no hay ningún proxy: crea uno aquí o añade bloques en el lienzo",
- "New proxy, step by step...": "Nuevo proxy, paso a paso..."
+ "New proxy, step by step...": "Nuevo proxy, paso a paso...",
+ "Cut": "Cortar",
+ "Paste": "Pegar"
 }

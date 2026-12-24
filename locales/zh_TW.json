@@ -2418,5 +2418,7 @@
  "That exit is no longer on the canvas": "該出口已不在畫布上",
  "ProxyDock is switched off, so it refuses every connection: turn it on at Home": "ProxyDock 已關閉，會拒絕所有連線：請在首頁中開啟",
  "No proxy yet: make one here, or add blocks on the canvas": "還沒有 Proxy：在這裡建立，或在畫布上新增區塊",
- "New proxy, step by step...": "按步驟新增 Proxy..."
+ "New proxy, step by step...": "按步驟新增 Proxy...",
+ "Cut": "剪下",
+ "Paste": "貼上"
 }
