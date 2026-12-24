@@ -33,7 +33,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 
 ## Auf Handys und anderen PCs verwenden
 
-- Bei Eingängen als Shadowsocks-, Hysteria2- oder WireGuard-Server: Rechtsklick → Link kopieren und in der App auf dem Handy oder PC eintragen. Bei WireGuard speicherst oder kopierst du je Gerät eine `.conf`.
+- Bei Eingängen als Shadowsocks-, Hysteria2- oder WireGuard-Server: Rechtsklick → Link kopieren und in der App auf dem Handy oder PC eintragen. Bei WireGuard speicherst oder kopierst du je Gerät eine `.conf`. Bei einem OpenVPN-Server speicherst du im Editor je Gerät eine `.ovpn` und öffnest sie in der OpenVPN-App. Eine neue OpenVPN-Karte lässt Geräte ins Internet, aber nicht in dein lokales Netz: Zum Erlauben **Ziele in privaten Netzen blockieren** in den lokalen Einstellungen der Karte ausschalten.
 - Mit der Adresse `0.0.0.0` können andere PCs zugreifen. Schalte immer die Benutzer-Authentifizierung ein und prüfe die Firewall. Ein offener Proxy ohne Authentifizierung erzeugt eine Warnung im Protokoll.
 - Für Zugriff aus dem Internet leitest du den Port (UDP bei WireGuard und Hysteria2) im Router auf diesen PC weiter.
 
@@ -110,6 +110,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 | Shadowsocks-Server | 2022 (blake3) und AEAD-Chiffren, Passwort-Generator, Teilen-Link |
 | Hysteria2-Server | Passwort, Salamander-Verschleierung, Tempolimit je Client. Bei Öffnung nach außen nutzt er zusätzlich den offiziellen Hysteria2-Core und ProxyDocks Auth-Server (Sperren, Limits je IP) |
 | WireGuard-Server | Serverschlüssel, Geräte hinzufügen (Schlüssel und Adresse automatisch), je Gerät `.conf` speichern oder kopieren. Tunnelnetz und die Adresse, unter der Geräte verbinden, festlegen |
+| OpenVPN-Server | UDP oder TCP. Geräte hinzufügen (jedes mit eigenem Zertifikat), je Gerät eine `.ovpn` für die OpenVPN-App speichern oder kopieren; ein entferntes Gerät kann sich nicht mehr verbinden. Tunnelnetz und die Adresse, unter der Geräte verbinden, festlegen. Beantwortet das DNS der Geräte selbst (mit dem DNS des PCs oder dem verbundenen DNS-Block). Nur IPv4: IPv6 wird abgelehnt und läuft nicht am VPN vorbei |
 | Portweiterleitung | TCP / UDP / beides, an eine gewählte Adresse:Port |
 | DNS-Server | Ein DNS-Server für andere Geräte oder diesen PC (UDP und TCP, standardmäßig Port 53). Antwortet aus Servern, Regeln und Einträgen des verbundenen DNS-Blocks, sonst aus dem DNS des PCs |
 | TUN | Verkehr aller Apps. Stack mixed / system / gvisor, Strict Route, Fake-IP-DNS, Programmregeln |

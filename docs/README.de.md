@@ -29,7 +29,7 @@ Anleitung: [das Wiki](https://github.com/NenkaLab/proxy-dock/wiki) (Englisch, Ko
 
 ## Funktionen
 
-- **Blöcke auf einer Arbeitsfläche verbinden**: Eingänge (SOCKS5, HTTP, Mixed, Shadowsocks- / Hysteria2- / WireGuard- / VLESS- / VMess- / Trojan- / TUIC- / AnyTLS-Server,
+- **Blöcke auf einer Arbeitsfläche verbinden**: Eingänge (SOCKS5, HTTP, Mixed, Shadowsocks- / Hysteria2- / WireGuard- / OpenVPN- / VLESS- / VMess- / Trojan- / TUIC- / AnyTLS-Server,
   TUN, ...) mit Ausgängen (Direkt, vorgelagerter Proxy, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, SSH,
   Abonnements)
 - **Routing**: Verkehr nach Domain, IP, Programm, Land, Regelliste, Client-IP oder der Karte, über die er hereinkam, aufteilen und eine Adresse im Regeltester ausprobieren; ein IF-Schalter dient als Kill-Switch; Gruppen

@@ -447,6 +447,7 @@ fn summary_of(proxy: &Value, kind_: Kind) -> String {
         "shadowsocks" => "Shadowsocks".into(),
         "hysteria2" => "Hysteria2".into(),
         "wireguard" => "WireGuard".into(),
+        "openvpn" => "OpenVPN".into(),
         "forward" => tr("Port forward"),
         "tun" => "TUN".into(),
         "dns" => tr("DNS server"),
@@ -456,6 +457,7 @@ fn summary_of(proxy: &Value, kind_: Kind) -> String {
     let where_ = match t {
         "tun" => format!("{} · {}", tr("all apps"), ib["tun_stack"].as_str().unwrap_or("mixed")),
         "wireguard" => format!("UDP {port}"),
+        "openvpn" => format!("{} {port}", crate::ovpn::network(ib).to_uppercase()),
         _ => host_port(ib["host"].as_str().unwrap_or(""), port),
     };
     let mut parts = vec![];

@@ -33,7 +33,7 @@ ProxyDock 是一款桌面應用程式，可以並排執行多個代理與通道�
 
 ## 在手機與其他電腦上使用
 
-- Shadowsocks、Hysteria2、WireGuard 伺服器入站，按右鍵 → 複製連結，填到手機或其他電腦的應用程式裡。WireGuard 依裝置儲存或複製 `.conf`。
+- Shadowsocks、Hysteria2、WireGuard 伺服器入站，按右鍵 → 複製連結，填到手機或其他電腦的應用程式裡。WireGuard 依裝置儲存或複製 `.conf`。 OpenVPN 伺服器在編輯器中依裝置儲存 `.ovpn`，用 OpenVPN 應用程式開啟。新的 OpenVPN 卡片只讓裝置連上網際網路，不能存取區域網路；要允許，請在卡片的本機設定中關閉 **封鎖內部網路目的地**。
 - 把入站位址設為 `0.0.0.0`，其他電腦也能連線。請務必開啟使用者驗證並檢查防火牆。對外開放且沒有驗證的代理會在日誌中出現警告。
 - 要從網際網路存取，需在路由器上把該連接埠（WireGuard 與 Hysteria2 用 UDP）轉送到這台電腦。
 
@@ -110,6 +110,7 @@ ProxyDock 是一款桌面應用程式，可以並排執行多個代理與通道�
 | Shadowsocks 伺服器 | 2022（blake3）與 AEAD 加密，密碼產生，分享連結 |
 | Hysteria2 伺服器 | 密碼、Salamander 混淆、每個用戶端的速度限制。對外開放時還會同時使用官方 Hysteria2 核心與 ProxyDock 的驗證伺服器（封鎖、每個 IP 的限制） |
 | WireGuard 伺服器 | 產生伺服器金鑰，新增裝置（金鑰與位址自動產生），依裝置儲存或複製 `.conf`。設定通道網路與裝置連線所用的位址 |
+| OpenVPN 伺服器 | UDP 或 TCP。新增裝置（每台裝置有自己的憑證），依裝置儲存或複製 `.ovpn`，在 OpenVPN 應用程式中開啟；已刪除的裝置無法再連線。設定通道網路與裝置連線所用的位址。裝置的 DNS 由卡片自己回答（用電腦的 DNS 或所連的 DNS 區塊）。僅支援 IPv4：IPv6 會被拒絕，不會外洩 |
 | 連接埠轉送 | TCP / UDP / 兩者，轉到你指定的 位址:連接埠 |
 | DNS 伺服器 | 為其他裝置或本機提供的 DNS 伺服器（UDP 與 TCP，預設 53 連接埠）。用連接的 DNS 區塊裡的伺服器、規則與記錄回答，沒有則用電腦的 DNS |
 | TUN | 所有應用程式的流量。堆疊 mixed / system / gvisor、strict route、Fake-IP DNS、依程式的規則 |

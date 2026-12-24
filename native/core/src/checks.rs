@@ -92,6 +92,11 @@ fn binds_overlap(h1: &str, h2: &str, udp: bool) -> bool {
         .any(|x| b.iter().any(|y| x.is_ipv4() == y.is_ipv4() && (x == y || x.is_unspecified() || y.is_unspecified())))
 }
 
+/// whether card inbound `ib` listens on a UDP port only
+pub fn udp_only(ib: &Value) -> bool {
+    transports(ib) == ["udp"]
+}
+
 fn transports(ib: &Value) -> Vec<&'static str> {
     match s(ib, "type") {
         "forward" => match s(ib, "fwd_network") {
@@ -101,6 +106,7 @@ fn transports(ib: &Value) -> Vec<&'static str> {
         },
         "socks5" | "mixed" | "shadowsocks" | "dns" => vec!["tcp", "udp"],
         "hysteria2" | "wireguard" | "tuic" => vec!["udp"],
+        "openvpn" => vec![crate::ovpn::network(ib)],
         _ => vec!["tcp"],
     }
 }
@@ -126,6 +132,29 @@ pub fn server_errors(ib: &Value) -> Vec<String> {
         if py::strip(s(ib, "reality_handshake")).is_empty() {
             errs.push(tr("REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)"));
         }
+    }
+    errs
+}
+
+/// OpenVPN server inbound
+fn ovpn_server_errors(ib: &Value) -> Vec<String> {
+    let mut errs = vec![];
+    if crate::ovpn::pki(ib).is_none() {
+        errs.push(crate::ovpn::missing_keys());
+    }
+    if crate::ovpn::address(ib).is_none() {
+        errs.push(tr("OpenVPN server: the tunnel network must be like 10.77.0.1/24 (/16 to /29)"));
+    }
+    let devices = crate::ovpn::devices(ib);
+    if devices.is_empty() {
+        errs.push(tr("OpenVPN server: add at least one device"));
+    }
+    for d in devices.iter().filter(|d| crate::ovpn::fingerprint(s(d, "cert")).is_none()) {
+        errs.push(t1(
+            "OpenVPN server: the certificate of '{name}' cannot be read. Remove the device and add it again",
+            "name",
+            s(d, "name"),
+        ));
     }
     errs
 }
@@ -468,6 +497,9 @@ pub fn check_proxy(p: &Value, others: &[Value]) -> Vec<String> {
     }
     if it == "wireguard" {
         errs.extend(wg_server_errors(ib));
+    }
+    if it == "openvpn" {
+        errs.extend(ovpn_server_errors(ib));
     }
     if it == "forward" {
         if py::strip(s(ib, "fwd_host")).is_empty() || !(1..=65535).contains(&n(ib, "fwd_port")) {

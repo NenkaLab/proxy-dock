@@ -102,6 +102,11 @@
   "easy": "Stoppt auch Verkehr, der den TUN umgehen will. Kann unter Windows IPv6 stören; nur bei Bedarf einschalten",
   "prof": "Stoppt auch Traffic, der den TUN umgehen will. Kann unter Windows IPv6 stören; nur bei Bedarf einschalten"
  },
+ "An OpenVPN config is too long for a QR code. Save the device's .ovpn file in the editor and open it on the device": "Eine OpenVPN-Konfiguration ist zu lang für einen QR-Code. Die .ovpn-Datei des Geräts im Editor speichern und auf dem Gerät öffnen",
+ "An OpenVPN server takes traffic from devices; another inbound cannot relay into it": {
+  "easy": "Ein OpenVPN-Server nimmt Verkehr von Geräten an; ein anderer Eingang kann nicht in ihn weiterleiten",
+  "prof": "Ein OpenVPN-Server nimmt Traffic von Geräten an; ein anderer Inbound kann nicht in ihn weiterleiten"
+ },
  "Another TUN card is already running; only one can run at a time": "Eine andere TUN-Karte läuft bereits; nur eine gleichzeitig",
  "Another program (or another running proxy) is already using this port.": "Ein anderes Programm (oder ein anderer laufender Proxy) verwendet diesen Port bereits.",
  "Anyone on the same network can use this proxy. Turning on user authentication is recommended.": {
@@ -268,6 +273,7 @@
  "Detect from server": "Vom Server erkennen",
  "Device {n}": "Gerät {n}",
  "Devices": "Geräte",
+ "Devices get addresses from this network, in the order they connect. The second box is the address devices use to reach this PC (empty = this PC's LAN IP; for the internet use your public IP or DDNS name and forward the port on the router)": "Geräte bekommen Adressen aus diesem Netz, in der Reihenfolge ihrer Verbindung. Das zweite Feld ist die Adresse, über die Geräte diesen PC erreichen (leer = LAN-IP dieses PCs; fürs Internet die öffentliche IP oder einen DDNS-Namen eintragen und den Port am Router weiterleiten)",
  "Devices get addresses from this network. The second box is the address devices use to reach this PC (empty = this PC's LAN IP; for the internet use your public IP or DDNS name and forward the UDP port on the router)": "Geräte bekommen Adressen aus diesem Netz. Das zweite Feld ist die Adresse, über die Geräte diesen PC erreichen (leer = LAN-IP dieses PCs; fürs Internet die öffentliche IP oder einen DDNS-Namen eintragen und den UDP-Port am Router weiterleiten)",
  "Direct = connect straight from this PC. The others go through another proxy/server": "Direct = direkt von diesem PC verbinden. Die anderen laufen über einen anderen Proxy/Server",
  "Direct from this PC": "Direkt von diesem PC",
@@ -291,6 +297,7 @@
  "Downloads the newest sing-box release from GitHub (checked once a day, SHA-256 verified) and runs it instead of the bundled version. Pre-releases can have bugs or change behaviour. Certificate pinning needs sing-box 1.15 or later.": "Lädt die neueste sing-box-Version von GitHub (einmal täglich geprüft, SHA-256 verifiziert) und führt sie statt der mitgelieferten aus. Vorabversionen können Fehler haben oder sich anders verhalten. Zertifikat-Pinning braucht sing-box 1.15 oder neuer.",
  "Duplicate": "Duplizieren",
  "Each member is measured by loading this address through it": "Jedes Mitglied wird gemessen, indem diese Adresse darüber geladen wird",
+ "Each phone or PC gets its own certificate. Save its .ovpn file and open it in the OpenVPN app on that device. The file is the key to this VPN: do not share it. A removed device can no longer connect": "Jedes Handy und jeder PC bekommt ein eigenes Zertifikat. Die .ovpn-Datei speichern und in der OpenVPN-App des Geräts öffnen. Die Datei ist der Schlüssel zu diesem VPN: nicht weitergeben. Ein entferntes Gerät kann sich nicht mehr verbinden",
  "Each phone or PC gets its own key. Copy or save its config and import it in the WireGuard app on that device": "Jedes Handy und jeder PC bekommt einen eigenen Schlüssel. Konfiguration kopieren oder speichern und in der WireGuard-App des Geräts importieren",
  "Edit": "Bearbeiten",
  "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where ProxyDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine": "Leer = DNS des PCs. Sonst 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// oder h3://. Gilt dort, wo ProxyDock selbst Namen auflöst (Direct, IP-Regeln, TUN). Braucht die sing-box-Engine",
@@ -565,6 +572,10 @@
  "Open folder": "Ordner öffnen",
  "Open the release page": "Release-Seite öffnen",
  "Open window": "Fenster öffnen",
+ "OpenVPN server: add at least one device": "OpenVPN-Server: mindestens ein Gerät hinzufügen",
+ "OpenVPN server: its keys are missing. Open the card's editor and save it": "OpenVPN-Server: Die Schlüssel fehlen. Den Editor der Karte öffnen und speichern",
+ "OpenVPN server: the certificate of '{name}' cannot be read. Remove the device and add it again": "OpenVPN-Server: Das Zertifikat von '{name}' ist nicht lesbar. Das Gerät entfernen und neu hinzufügen",
+ "OpenVPN server: the tunnel network must be like 10.77.0.1/24 (/16 to /29)": "OpenVPN-Server: Das Tunnelnetz muss wie 10.77.0.1/24 aussehen (/16 bis /29)",
  "Orange": "Orange",
  "Outbound": {
   "easy": "Ausgang",
@@ -719,6 +730,7 @@
  "Same as the block": "Wie der Block",
  "Save": "Speichern",
  "Save .conf": ".conf speichern",
+ "Save .ovpn": ".ovpn speichern",
  "Save failed": "Speichern fehlgeschlagen",
  "Save to file": "In Datei speichern",
  "Saved": "Gespeichert",
@@ -916,6 +928,7 @@
   "prof": "Bei Servern mit selbstsigniertem Zertifikat ausschalten (Festlegen des Fingerprints empfohlen)"
  },
  "Type": "Typ",
+ "UDP is faster. TCP gets through networks that block UDP. Devices need a new .ovpn file after a change here, of the port or of the address": "UDP ist schneller. TCP kommt durch Netze, die UDP sperren. Nach einer Änderung hier, am Port oder an der Adresse brauchen die Geräte eine neue .ovpn-Datei",
  "UI font": "UI-Schrift",
  "UK": "Großbritannien",
  "USA": "USA",

@@ -96,6 +96,7 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
 | TUIC 서버 | v5, TLS |
 | AnyTLS 서버 | TLS. 비밀번호 자동 생성 |
 | WireGuard 서버 | 서버 키 생성, 기기 추가(키·주소 자동), 기기별 `.conf` 저장·복사·QR 코드 |
+| OpenVPN 서버 | UDP 또는 TCP, 기본 포트 1194. 기기마다 인증서를 만들고 `.ovpn`을 저장·복사(공식 OpenVPN 앱). 삭제한 기기는 옛 파일로도 접속 불가. 핸드셰이크는 tls-crypt로 감싸고 데이터는 AES-GCM / ChaCha20-Poly1305. 기기의 DNS는 카드가 답함(PC의 DNS 또는 DNS 블록, 차단 출구의 이름 차단 포함). IPv6는 터널로 받아 거부(새지 않음). 새 카드는 내부망 차단·사이트 이름 알아내기가 켜져 있음. 관리자 권한 불필요 |
 | 포트 포워딩 | TCP / UDP / 둘 다, 지정한 주소:포트로 전달 (프록시 설정이 없는 SSH·원격 데스크톱 등) |
 | DNS 서버 | 다른 기기(또는 이 PC)용 DNS 서버(UDP·TCP, 기본 포트 53). 이어 둔 DNS 블록의 서버·규칙·레코드로 답하고, 없으면 PC의 DNS로 답함. 차단한 조회도 로그·카운트에 남음 |
 | TUN | 모든 앱의 트래픽. 스택 mixed / system / gvisor, strict route, Fake-IP DNS, 프로그램 규칙. 관리자 권한(필요할 때만 UAC / pkexec / macOS 암호) **(실환경 미시험)** |
@@ -469,8 +470,8 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
 
 ## 15. 휴대폰·다른 PC와 함께 쓰기
 
-- **이 PC를 프록시·VPN 서버로**: Shadowsocks, Hysteria2, VLESS(REALITY), VMess, Trojan, TUIC, AnyTLS, WireGuard 서버
-  받는 쪽을 만들고 공유 링크·QR 코드·WireGuard `.conf`로 휴대폰 앱에 넣습니다(2·11장).
+- **이 PC를 프록시·VPN 서버로**: Shadowsocks, Hysteria2, VLESS(REALITY), VMess, Trojan, TUIC, AnyTLS, WireGuard, OpenVPN
+  서버 받는 쪽을 만들고 공유 링크·QR 코드·WireGuard `.conf`·OpenVPN `.ovpn`으로 휴대폰 앱에 넣습니다(2·11장).
 - **한 주소로 전부**: 다른 기기용 구독을 켜면 휴대폰 앱에 구독 주소 하나만 넣어 실행 중인 서버 카드를 모두 받습니다(12장).
 - **LAN 기기에 프록시 열기**: 받는 쪽 주소를 `0.0.0.0`으로 하고 반드시 인증을 켭니다. 인터넷에서 들어오게 하려면 공유기에서
   포트를 이 PC로 전달합니다(WireGuard·Hysteria2는 UDP). 인증 실패 차단과 IP당 제한이 걸립니다(6장).

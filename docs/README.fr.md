@@ -29,7 +29,7 @@ Guide : [le wiki](https://github.com/NenkaLab/proxy-dock/wiki) (anglais, coréen
 
 ## Fonctions
 
-- **Relier des blocs sur un canevas** : entrées (SOCKS5, HTTP, Mixed, serveur Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS, TUN, ...)
+- **Relier des blocs sur un canevas** : entrées (SOCKS5, HTTP, Mixed, serveur Shadowsocks / Hysteria2 / WireGuard / OpenVPN / VLESS / VMess / Trojan / TUIC / AnyTLS, TUN, ...)
   vers sorties (Direct, proxy amont, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, SSH, abonnements)
 - **Routage** : répartir le trafic par domaine, IP, programme, pays, liste de règles, IP du client ou carte d'entrée, et essayer une adresse dans le testeur de règles ; un interrupteur IF sert de kill switch ; les
   groupes prennent le serveur le plus rapide ou basculent en cas de panne

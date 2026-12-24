@@ -1409,7 +1409,9 @@ pub fn compile(graph: &Obj) -> Vec<Obj> {
                 exit_id = t["id"].clone();
                 resolve_outbound(&g, t["id"].as_str().unwrap())
             }
-            Some(("inbound", t)) if !["tun", "wireguard"].contains(&t["inbound"]["type"].as_str().unwrap_or("")) => {
+            Some(("inbound", t))
+                if !["tun", "wireguard", "openvpn"].contains(&t["inbound"]["type"].as_str().unwrap_or("")) =>
+            {
                 chain_outbound(&t["inbound"])
             }
             _ => {

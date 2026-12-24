@@ -14,7 +14,7 @@ mod key;
 pub use key::{forget_named, named as named_secret};
 
 /// Fields saved encrypted (subscription URLs carry tokens, the server list has passwords).
-pub const SECRET_FIELDS: [&str; 12] = [
+pub const SECRET_FIELDS: [&str; 14] = [
     "password",
     // (VLESS, VMess and TUIC sign in with it: a password by another name)
     "uuid",
@@ -24,6 +24,8 @@ pub const SECRET_FIELDS: [&str; 12] = [
     "wg_private_key",
     "wg_preshared_key",
     "wg_peers",
+    "ovpn_pki",
+    "ovpn_peers",
     "sub_url",
     "sub_servers",
     "ssh_private_key",

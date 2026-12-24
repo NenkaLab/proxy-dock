@@ -33,7 +33,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 
 ## Usarlo en móviles y otros PC
 
-- En entradas de servidor Shadowsocks, Hysteria2 y WireGuard, clic derecho → copia el enlace y ponlo en la aplicación del móvil o del otro PC. Con WireGuard guardas o copias un `.conf` por dispositivo.
+- En entradas de servidor Shadowsocks, Hysteria2 y WireGuard, clic derecho → copia el enlace y ponlo en la aplicación del móvil o del otro PC. Con WireGuard guardas o copias un `.conf` por dispositivo. En un servidor OpenVPN guardas en el editor un `.ovpn` por dispositivo y lo abres en la aplicación OpenVPN. Una tarjeta OpenVPN nueva da a los dispositivos acceso a internet, pero no a tu red local: para permitirlo, desactiva **Bloquear destinos de red privada** en los ajustes locales de la tarjeta.
 - Con la dirección `0.0.0.0` otros PC pueden conectarse. Activa siempre la autenticación de usuario y revisa el cortafuegos. Un proxy abierto sin autenticación genera un aviso en el registro.
 - Para acceder desde internet, redirige el puerto (UDP en WireGuard y Hysteria2) en tu router hacia este PC.
 
@@ -110,6 +110,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 | Servidor Shadowsocks | Cifrados 2022 (blake3) y AEAD, generador de contraseña, enlace para compartir |
 | Servidor Hysteria2 | Contraseña, ofuscación Salamander, límite de velocidad por cliente. Abierto a la red, usa además el núcleo oficial de Hysteria2 y el servidor de autenticación de ProxyDock (bloqueo, límites por IP) |
 | Servidor WireGuard | Clave del servidor, añadir dispositivos (clave y dirección automáticas), guardar o copiar un `.conf` por dispositivo. Define la red del túnel y la dirección a la que se conectan los dispositivos |
+| Servidor OpenVPN | UDP o TCP. Añadir dispositivos (cada uno con su certificado), guardar o copiar un `.ovpn` por dispositivo para la aplicación OpenVPN; un dispositivo quitado ya no puede conectarse. Define la red del túnel y la dirección a la que se conectan los dispositivos. Responde él mismo al DNS de los dispositivos (con el DNS del PC o el bloque DNS enlazado). Solo IPv4: IPv6 se rechaza y no se filtra |
 | Reenvío de puerto | TCP / UDP / ambos, a una dirección:puerto que elijas |
 | Servidor DNS | Un servidor DNS para otros dispositivos o este PC (UDP y TCP, puerto 53 por defecto). Responde con los servidores, reglas y registros del bloque DNS enlazado y, si no, con el DNS del PC |
 | TUN | Tráfico de todas las aplicaciones. Pila mixed / system / gvisor, strict route, DNS Fake-IP, reglas por programa |

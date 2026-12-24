@@ -29,7 +29,7 @@ Guide: [the wiki](https://github.com/NenkaLab/proxy-dock/wiki) (English, [日本
 
 ## Features
 
-- **Link blocks on a canvas**: inbounds (SOCKS5, HTTP, Mixed, Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS server, TUN, ...) to
+- **Link blocks on a canvas**: inbounds (SOCKS5, HTTP, Mixed, Shadowsocks / Hysteria2 / WireGuard / OpenVPN / VLESS / VMess / Trojan / TUIC / AnyTLS server, TUN, ...) to
   outbounds (Direct, upstream proxy, Shadowsocks, Hysteria2, Hysteria, WireGuard, VLESS, VMess, Trojan, AnyTLS, TUIC, SSH, subscriptions)
 - **Routing**: send traffic by domain, IP, program, country, rule list, client IP or the card it came in on, and try an address in the rule tester; an IF switch works as a kill switch; groups use the
   fastest server or fail over

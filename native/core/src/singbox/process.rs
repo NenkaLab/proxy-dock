@@ -49,9 +49,11 @@ static OPEN_FAIL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^connection: open (?:packet )?connection to (\S+) using outbound/[\w-]+\[([^\]]*)\]: (.*)$").unwrap()
 });
 // (a refused connection: "=> reject", "=> reject(drop)"; one a Block exit answers in its own way (FIN, tarpit, TLS,
-// HTTP): "=> route(sink...)")
-static REJECT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^router: match\[(\d+)\].*=> (?:reject(?:\([^)]*\))?|route\(sink\b.*)$").unwrap());
+// HTTP): "=> route(sink...)". "pre-match": refused before it is a connection, on a WireGuard / OpenVPN server or a TUN
+// card; sing-box then says neither who asked nor for what)
+static REJECT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^router: (?:pre-)?match\[(\d+)\].*=> (?:reject(?:\([^)]*\))?|route\(sink\b.*)$").unwrap()
+});
 // a lookup (its name) and a Block exit's answer to it ("no such name" / 0.0.0.0)
 static DNS_ASK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^dns: exchange (\S+?)\.? IN \S+$").unwrap());
 static DNS_BLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^dns: match\[(\d+)\].*=> predefined\(").unwrap());
@@ -1381,7 +1383,10 @@ const ROUTES_KEPT: usize = 4000;
 fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
     let mut cid = cid;
     if cid.is_none() && msg.starts_with("endpoint/") && (FROM.is_match(msg) || TO.is_match(msg)) {
-        cid = Some("endpoint".into()); // a WireGuard server's lines have no connection id ("from" is followed by "to")
+        cid = Some("endpoint".into()); // a WireGuard or OpenVPN server's lines have no connection id ("from" is followed by "to")
+    }
+    if msg.starts_with("endpoint/openvpn-server") && msg.contains("bad source address from client") {
+        return; // a device's own IPv6 housekeeping (link-local) that reached the tunnel: nothing is wrong
     }
     let Some(cid) = cid else {
         if ["WARN", "ERROR", "FATAL", "PANIC"].contains(&level) {
@@ -1475,6 +1480,9 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
             }
             reason
         };
+        if msg.starts_with("router: pre-match") {
+            return; // counted; a line without addresses would tell nothing
+        }
         let text = match reason {
             Some(Reason::Allow) => {
                 Some(tr("{who} -> {target} not in the allow list").replace("{who}", &who).replace("{target}", &target))
@@ -1836,6 +1844,7 @@ mod tests {
         assert_eq!(FROM.captures(&c[3]).unwrap()[1].to_string(), "127.0.0.1:51000");
         assert!(TO.is_match("inbound/socks[in]: inbound packet connection to 1.1.1.1:53"));
         assert!(REJECT.is_match("router: match[3] => reject"));
+        assert_eq!(&REJECT.captures("router: pre-match[7] inbound=in ip_cidr=192.0.2.9/32 => reject").unwrap()[1], "7");
         assert!(REJECT.is_match("router: match[5] network=tcp => route(sink, override_address=127.0.0.1)"));
         assert_eq!(&DNS_ASK.captures("dns: exchange ads.example.com. IN AAAA").unwrap()[1], "ads.example.com");
         let m = "dns: match[1] query_type=A domain_suffix=a.com => predefined(NOERROR,*.\t3600\tIN\tA\t0.0.0.0)";

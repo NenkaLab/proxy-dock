@@ -28,8 +28,8 @@ pub const OVERRIDABLE: [&str; 8] = [
 pub const MAX_DNS_EXTRA: usize = 4;
 pub const VMESS_CIPHERS: [&str; 5] = ["auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"];
 /// ("dns", a DNS server for other devices, and "mixed", SOCKS5 and HTTP on one port: Rust app only)
-/// (vless, vmess, trojan, tuic and anytls: servers for other devices, Rust app only)
-pub const INBOUND_TYPES: [&str; 16] = [
+/// (vless, vmess, trojan, tuic, anytls and openvpn: servers for other devices, Rust app only)
+pub const INBOUND_TYPES: [&str; 17] = [
     "socks5",
     "socks4",
     "http",
@@ -43,6 +43,7 @@ pub const INBOUND_TYPES: [&str; 16] = [
     "tuic",
     "anytls",
     "wireguard",
+    "openvpn",
     "forward",
     "tun",
     "dns",
@@ -165,6 +166,9 @@ pub fn inbound_defaults() -> Map<String, Value> {
         "hy2_obfs_password": "", "hy2_up_mbps": 0, "hy2_down_mbps": 0, "tun_stack": "mixed",
         "tun_strict_route": false, "tun_fakeip": false, "wg_private_key": "", "wg_address": "10.66.0.1/24",
         "wg_peers": "", "wg_endpoint": "", "wg_mtu": 1408, "fwd_host": "", "fwd_port": 0, "fwd_network": "tcp",
+        // an OpenVPN server: its certificates and its devices (JSON texts, ovpn.rs), the tunnel network
+        "ovpn_network": "udp", "ovpn_address": "10.77.0.1/24", "ovpn_endpoint": "",
+        "ovpn_pki": "", "ovpn_peers": "",
         "sniff": false,
         // a VLESS / VMess / Trojan / TUIC / AnyTLS server: its user, its protection (VLESS, VMess) and REALITY's
         // keys, short id and the real site whose handshake it borrows

@@ -33,7 +33,7 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 
 ## L'utiliser sur téléphones et autres PC
 
-- Pour les entrées de serveur Shadowsocks, Hysteria2 et WireGuard, clic droit → copiez le lien et mettez-le dans l'application du téléphone ou de l'autre PC. Avec WireGuard, vous enregistrez ou copiez un `.conf` par appareil.
+- Pour les entrées de serveur Shadowsocks, Hysteria2 et WireGuard, clic droit → copiez le lien et mettez-le dans l'application du téléphone ou de l'autre PC. Avec WireGuard, vous enregistrez ou copiez un `.conf` par appareil. Pour un serveur OpenVPN, enregistrez dans l'éditeur un `.ovpn` par appareil et ouvrez-le dans l'application OpenVPN. Une nouvelle carte OpenVPN donne aux appareils l'accès à Internet mais pas à votre réseau local : pour l'autoriser, désactivez **Bloquer les destinations du réseau privé** dans les réglages locaux de la carte.
 - Avec l'adresse `0.0.0.0`, d'autres PC peuvent se connecter. Activez toujours l'authentification et vérifiez votre pare-feu. Un proxy ouvert sans authentification provoque un avertissement dans le journal.
 - Pour y accéder depuis Internet, redirigez le port (UDP pour WireGuard et Hysteria2) sur votre routeur vers ce PC.
 
@@ -110,6 +110,7 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 | Serveur Shadowsocks | Chiffrements 2022 (blake3) et AEAD, générateur de mot de passe, lien de partage |
 | Serveur Hysteria2 | Mot de passe, obfuscation Salamander, limite de débit par client. Ouvert au réseau, il utilise aussi le cœur officiel de Hysteria2 et le serveur d'authentification de ProxyDock (blocage, limites par IP) |
 | Serveur WireGuard | Clé du serveur, ajout d'appareils (clé et adresse automatiques), enregistrement ou copie d'un `.conf` par appareil. Définissez le réseau du tunnel et l'adresse à laquelle les appareils se connectent |
+| Serveur OpenVPN | UDP ou TCP. Ajout d'appareils (chacun avec son certificat), enregistrement ou copie d'un `.ovpn` par appareil pour l'application OpenVPN ; un appareil supprimé ne peut plus se connecter. Définissez le réseau du tunnel et l'adresse à laquelle les appareils se connectent. Répond lui-même au DNS des appareils (avec le DNS du PC ou le bloc DNS relié). IPv4 uniquement : l'IPv6 est refusé et ne fuit pas |
 | Redirection de port | TCP / UDP / les deux, vers une adresse:port de votre choix |
 | Serveur DNS | Un serveur DNS pour d'autres appareils ou ce PC (UDP et TCP, port 53 par défaut). Répond avec les serveurs, règles et enregistrements du bloc DNS relié, sinon avec le DNS du PC |
 | TUN | Trafic de toutes les applications. Pile mixed / system / gvisor, strict route, DNS Fake-IP, règles par programme |

@@ -87,6 +87,11 @@
  "Allowed domains": "允許的網域",
  "Already in the list": "已在清單中",
  "Also stops traffic that tries to go around the TUN. Can break IPv6 on Windows; leave off unless needed": "同時阻擋試圖繞過 TUN 的流量。在 Windows 上可能造成 IPv6 無法使用，只在需要時開啟",
+ "An OpenVPN config is too long for a QR code. Save the device's .ovpn file in the editor and open it on the device": "OpenVPN 設定太長，無法放入 QR 碼。請在編輯器中儲存裝置的 .ovpn 檔案，再到該裝置上開啟",
+ "An OpenVPN server takes traffic from devices; another inbound cannot relay into it": {
+  "easy": "OpenVPN 伺服器接收裝置的流量; 其他傳入端不能中繼到它",
+  "prof": "OpenVPN 伺服器接收裝置的流量; 其他入站不能中繼到它"
+ },
  "Another TUN card is already running; only one can run at a time": "已有另一個 TUN 卡片在執行，同一時間只能執行一個",
  "Another program (or another running proxy) is already using this port.": "其他程式 (或執行中的其他代理) 已在使用此連接埠。",
  "Anyone on the same network can use this proxy. Turning on user authentication is recommended.": "同一網路中的任何人都能使用此代理。建議開啟使用者驗證。",
@@ -223,6 +228,7 @@
  "Detect from server": "從伺服器偵測",
  "Device {n}": "裝置 {n}",
  "Devices": "裝置",
+ "Devices get addresses from this network, in the order they connect. The second box is the address devices use to reach this PC (empty = this PC's LAN IP; for the internet use your public IP or DDNS name and forward the port on the router)": "裝置依連線順序從這個網路取得位址。第二個欄位是裝置連到本機用的位址 (空白 = 本機的區域網路 IP; 透過網際網路連線請填公用 IP 或 DDNS 名稱，並在路由器上轉送連接埠)",
  "Devices get addresses from this network. The second box is the address devices use to reach this PC (empty = this PC's LAN IP; for the internet use your public IP or DDNS name and forward the UDP port on the router)": "裝置從這個網路取得位址。第二個欄位是裝置連到本機用的位址 (空白 = 本機的區域網路 IP; 透過網際網路連線請填公用 IP 或 DDNS 名稱，並在路由器上轉送 UDP 連接埠)",
  "Direct = connect straight from this PC. The others go through another proxy/server": "Direct = 從這台電腦直接連線。其他類型會經過另一個代理/伺服器",
  "Direct from this PC": "從這台電腦直接連線",
@@ -243,6 +249,7 @@
  "Downloads the newest sing-box release from GitHub (checked once a day, SHA-256 verified) and runs it instead of the bundled version. Pre-releases can have bugs or change behaviour. Certificate pinning needs sing-box 1.15 or later.": "從 GitHub 下載最新的 sing-box 版本（每天檢查一次，驗證 SHA-256），取代內建版本執行。預發行版本可能有錯誤或行為改變。憑證釘選需要 sing-box 1.15 或更新版本。",
  "Duplicate": "再製",
  "Each member is measured by loading this address through it": "透過每個成員載入這個位址來測量",
+ "Each phone or PC gets its own certificate. Save its .ovpn file and open it in the OpenVPN app on that device. The file is the key to this VPN: do not share it. A removed device can no longer connect": "每支手機或每台電腦都有自己的憑證。儲存其 .ovpn 檔案，再到該裝置的 OpenVPN 程式開啟。這個檔案就是此 VPN 的鑰匙，請勿分享。已刪除的裝置無法再連線",
  "Each phone or PC gets its own key. Copy or save its config and import it in the WireGuard app on that device": "每支手機或每台電腦都有自己的金鑰。複製或儲存其設定，再到該裝置的 WireGuard 程式匯入",
  "Edit": "編輯",
  "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where ProxyDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine": "空白 = 使用 PC 的 DNS。也可以是 1.1.1.1 (UDP)、tcp://、tls:// (DoT)、https://…/dns-query (DoH)、quic:// 或 h3://。用於 ProxyDock 自己解析名稱的地方 (Direct、IP 規則、TUN)。需要 sing-box 引擎",
@@ -490,6 +497,13 @@
  "Open folder": "開啟資料夾",
  "Open the release page": "開啟發行頁面",
  "Open window": "開啟視窗",
+ "OpenVPN server: add at least one device": "OpenVPN 伺服器: 請至少新增一台裝置",
+ "OpenVPN server: its keys are missing. Open the card's editor and save it": "OpenVPN 伺服器: 缺少金鑰。請開啟卡片的編輯器並儲存",
+ "OpenVPN server: the certificate of '{name}' cannot be read. Remove the device and add it again": "OpenVPN 伺服器: 無法讀取「{name}」的憑證。請刪除該裝置後重新新增",
+ "OpenVPN server: the tunnel network must be like 10.77.0.1/24 (/16 to /29)": {
+  "easy": "OpenVPN 伺服器: 通道網路的格式應類似 10.77.0.1/24 (/16 到 /29)",
+  "prof": "OpenVPN 伺服器: 隧道網路的格式應類似 10.77.0.1/24 (/16 到 /29)"
+ },
  "Orange": "橙色",
  "Outbound": {
   "easy": "傳出端",
@@ -632,6 +646,7 @@
  "Same as the block": "跟隨區塊的顏色",
  "Save": "儲存",
  "Save .conf": "儲存 .conf",
+ "Save .ovpn": "儲存 .ovpn",
  "Save failed": "儲存失敗",
  "Save to file": "儲存成檔案",
  "Saved": "已儲存",
@@ -808,6 +823,7 @@
  },
  "Turn off for servers with self-signed certificates (pinning the fingerprint is recommended)": "伺服器使用自我簽署憑證時請關閉 (基於安全建議固定指紋)",
  "Type": "類型",
+ "UDP is faster. TCP gets through networks that block UDP. Devices need a new .ovpn file after a change here, of the port or of the address": "UDP 較快。TCP 可以通過封鎖 UDP 的網路。變更此項、連接埠或位址後，每台裝置都需要新的 .ovpn 檔案",
  "UI font": "介面字型",
  "UK": "英國",
  "USA": "美國",

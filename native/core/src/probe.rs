@@ -758,7 +758,7 @@ pub fn check_inbound(p: &Value, running: bool) -> (bool, String) {
     if running {
         return (true, tr("Running on {host_port}").replace("{host_port}", &crate::net::host_port(host, port)));
     }
-    let (ok, msg) = check_port(host, port.clamp(0, 65535) as u16, matches!(it, "hysteria2" | "tuic"));
+    let (ok, msg) = check_port(host, port.clamp(0, 65535) as u16, crate::checks::udp_only(ib));
     if !ok {
         return (false, tr("Port {port}: {msg}").replace("{port}", &port.to_string()).replace("{msg}", &msg));
     }

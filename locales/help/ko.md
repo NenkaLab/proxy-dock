@@ -33,7 +33,7 @@ HTTP 받는 쪽 블록 우클릭 → **PC 프록시로 사용**을 누르면 켜
 
 ## 휴대폰과 다른 PC에서 쓰기
 
-- Shadowsocks, Hysteria2, WireGuard 서버 받는 쪽은 우클릭 → 링크 복사로 휴대폰·다른 PC의 앱에 넣습니다. WireGuard는 기기별 `.conf`를 저장하거나 복사합니다.
+- Shadowsocks, Hysteria2, WireGuard 서버 받는 쪽은 우클릭 → 링크 복사로 휴대폰·다른 PC의 앱에 넣습니다. WireGuard는 기기별 `.conf`를 저장하거나 복사합니다. OpenVPN 서버는 편집기에서 기기별 `.ovpn`을 저장해 OpenVPN 앱으로 엽니다. 새 OpenVPN 카드는 기기가 인터넷만 쓰고 내부망에는 닿지 못하게 되어 있습니다. 내부망도 쓰려면 카드의 로컬 설정에서 **내부망 목적지 차단**을 끄세요.
 - 받는 쪽 주소를 `0.0.0.0`으로 하면 다른 PC에서도 접속할 수 있습니다. 반드시 사용자 인증(아이디/비밀번호)을 켜고, 방화벽을 확인하세요. 인증 없이 바깥에 열린 프록시는 로그에 경고가 남습니다.
 - 인터넷에서 들어오게 하려면 공유기에서 해당 포트(WireGuard·Hysteria2는 UDP)를 이 PC로 전달해야 합니다.
 
@@ -110,6 +110,7 @@ HTTP 받는 쪽 블록 우클릭 → **PC 프록시로 사용**을 누르면 켜
 | Shadowsocks 서버 | 2022(blake3)와 AEAD 암호, 비밀번호 생성, 공유 링크 복사 |
 | Hysteria2 서버 | 비밀번호, Salamander 난독화, 클라이언트당 속도 제한. 외부에 열면 공식 Hysteria2 코어와 ProxyDock 인증 서버(차단·IP당 제한)를 함께 씀 |
 | WireGuard 서버 | 서버 키 생성, 기기 추가(키·주소 자동), 기기별 `.conf` 저장·복사. 터널 네트워크와 기기가 접속할 주소를 지정 |
+| OpenVPN 서버 | UDP 또는 TCP. 기기 추가(기기마다 인증서), 기기별 `.ovpn`을 저장·복사해 OpenVPN 앱에서 열기. 삭제한 기기는 접속할 수 없음. 터널 네트워크와 기기가 접속할 주소를 지정. 기기의 DNS에는 카드가 직접 답함(PC의 DNS 또는 이어 둔 DNS 블록). IPv4만 지원하고 IPv6는 새지 않게 거부 |
 | 포트 포워딩 | TCP / UDP / 둘 다. 지정한 주소:포트로 이어 줌 |
 | DNS 서버 | 다른 기기나 이 PC용 DNS 서버(UDP·TCP, 기본 53번). 이어 둔 DNS 블록의 서버·규칙·레코드로 답하고 없으면 PC의 DNS로 답함 |
 | TUN | 모든 앱의 트래픽. 스택 mixed / system / gvisor, strict route, Fake-IP DNS, 프로그램 규칙 |

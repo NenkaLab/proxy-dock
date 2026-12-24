@@ -3573,7 +3573,7 @@ impl Controller {
             self.notice(client, true, &title, &tr("This proxy is running on this port."));
             return;
         }
-        let (ok, msg) = proxydock_core::probe::check_port(&host, port, ib["type"] == json!("hysteria2"));
+        let (ok, msg) = proxydock_core::probe::check_port(&host, port, proxydock_core::checks::udp_only(ib));
         let title =
             tr("Port {port} ").replace("{port}", &port.to_string()) + &tr(if ok { "available" } else { "unavailable" });
         self.notice(client, ok, &title, &msg);
@@ -4619,7 +4619,8 @@ impl Controller {
                     .proxy(id)
                     .map(|p| proxydock_core::links::client_url(p, &proxydock_core::wg::local_lan_ip()))
                     .unwrap_or_default();
-                let tun = self.proxy(id).is_some_and(|p| p["inbound"]["type"] == "tun");
+                let is = |t: &str| self.proxy(id).is_some_and(|p| p["inbound"]["type"] == t);
+                let (tun, ovpn) = (is("tun"), is("openvpn"));
                 let msg = if url.is_empty() {
                     let why = if tun {
                         tr("A TUN card captures apps on this PC directly; there is no address for clients")
@@ -4627,6 +4628,8 @@ impl Controller {
                         tr("Nothing to copy")
                     };
                     json!({"ev": "error", "message": why})
+                } else if v["qr"] == json!(true) && ovpn {
+                    json!({"ev": "error", "message": tr("An OpenVPN config is too long for a QR code. Save the device's .ovpn file in the editor and open it on the device")})
                 } else if v["qr"] == json!(true) {
                     let title = self.proxy(id).and_then(|p| p["name"].as_str()).unwrap_or("").to_string();
                     json!({"ev": "show_qr", "title": title, "text": url})

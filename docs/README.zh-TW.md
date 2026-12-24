@@ -28,7 +28,7 @@
 
 ## 功能
 
-- **在畫布上連接區塊**：把入站（SOCKS5、HTTP、Mixed、Shadowsocks / Hysteria2 / WireGuard / VLESS / VMess / Trojan / TUIC / AnyTLS 伺服器、TUN 等）
+- **在畫布上連接區塊**：把入站（SOCKS5、HTTP、Mixed、Shadowsocks / Hysteria2 / WireGuard / OpenVPN / VLESS / VMess / Trojan / TUIC / AnyTLS 伺服器、TUN 等）
   連到出站（直連、上游代理、Shadowsocks、Hysteria2、Hysteria、WireGuard、VLESS、VMess、Trojan、AnyTLS、TUIC、SSH、訂閱）
 - **路由**：依網域、IP、程式、國家、規則清單、用戶端 IP 或流量進入的卡片分流，並可在規則測試中試一個位址；IF 開關可當作斷網保護（kill switch）；群組選用最快的伺服器或自動切換
 - **串接**：讓一個出站經過另一個出站，或經過 Tailscale、VPN 應用程式、Wi-Fi

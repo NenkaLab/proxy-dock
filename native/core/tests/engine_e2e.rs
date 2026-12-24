@@ -1948,3 +1948,142 @@ fn the_rule_test_knows_what_the_card_would() {
     assert_eq!(ask(&p, "114.114.114.114").block.as_deref(), Some("far"));
     assert_eq!(ask(&p, "8.8.8.8").block.as_deref(), Some("d"));
 }
+
+/// a SOCKS5 server that reaches every address, each an echo ("echo: hi"): the internet behind a card's exit
+fn echo_internet() -> u16 {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in l.incoming().flatten() {
+            std::thread::spawn(move || -> std::io::Result<()> {
+                let mut s = s;
+                let mut hello = [0u8; 2];
+                s.read_exact(&mut hello)?;
+                s.read_exact(&mut vec![0u8; hello[1] as usize])?;
+                s.write_all(&[5, 0])?;
+                // (IPv4 addresses only: what the test asks for)
+                s.read_exact(&mut [0u8; 10])?;
+                s.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0])?;
+                let mut buf = [0u8; 4096];
+                loop {
+                    let n = s.read(&mut buf)?;
+                    if n == 0 {
+                        return Ok(());
+                    }
+                    s.write_all(&[b"echo: ", &buf[..n]].concat())?;
+                }
+            });
+        }
+    });
+    port
+}
+
+/// a device's sing-box, connected with the .ovpn file's own certificates: SOCKS5 on `port` into the tunnel
+struct Device(std::process::Child, u16);
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Device {
+    fn connect(dir: &std::path::Path, name: &str, conf: &str) -> Device {
+        let block = |tag: &str| -> Vec<String> {
+            let text = conf.split(&format!("<{tag}>\n")).nth(1).unwrap().split(&format!("\n</{tag}>")).next().unwrap();
+            text.lines().map(String::from).collect()
+        };
+        let word = |line: &str, n: usize| {
+            conf.lines().find(|l| l.starts_with(line)).and_then(|l| l.split(' ').nth(n)).unwrap().to_string()
+        };
+        let port = free_port();
+        let c = json!({
+            "log": {"level": "error"},
+            "inbounds": [{"type": "socks", "listen": "127.0.0.1", "listen_port": port}],
+            "endpoints": [{"type": "openvpn-client", "tag": "vpn", "server": word("remote ", 1),
+                "server_port": word("remote ", 2).parse::<u16>().unwrap(), "network": word("proto ", 1),
+                "tls": {"server_name": word("verify-x509-name", 1), "server_name_type": "name",
+                    "certificate": block("ca"), "client_certificate": block("cert"), "client_key": block("key"),
+                    "control_wrap": {"type": "tls_crypt", "key": block("tls-crypt")}}}],
+            "route": {"final": "vpn"},
+        });
+        let path = dir.join(format!("{name}.json"));
+        std::fs::write(&path, c.to_string()).unwrap();
+        let mut cmd = std::process::Command::new(exe().unwrap());
+        cmd.args(["run", "-c"]).arg(&path);
+        cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        Device(cmd.spawn().unwrap(), port)
+    }
+
+    /// whether 192.0.2.`last` echoes through the tunnel, asked until it does or `secs` are over
+    fn reaches(&self, last: u8, secs: u64) -> bool {
+        let once = || -> std::io::Result<bool> {
+            let mut s = TcpStream::connect(("127.0.0.1", self.1))?;
+            s.set_read_timeout(Some(Duration::from_secs(3)))?;
+            s.write_all(&[5, 1, 0])?;
+            s.read_exact(&mut [0u8; 2])?;
+            s.write_all(&[5, 1, 0, 1, 192, 0, 2, last, 0, 80])?;
+            let mut rep = [0u8; 10];
+            s.read_exact(&mut rep)?;
+            Ok(rep[1] == 0 && echoes(&mut s))
+        };
+        let until = Instant::now() + Duration::from_secs(secs);
+        loop {
+            if once().unwrap_or(false) {
+                return true;
+            }
+            if Instant::now() > until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+/// An OpenVPN server card, over UDP and TCP: a device connects with its .ovpn file, the Router decides where its
+/// traffic goes, and a device removed from the card is refused (its certificate is still a valid one).
+#[test]
+fn openvpn_server_card_takes_its_devices_and_follows_rules() {
+    use proxydock_core::ovpn;
+    let _serial = serial();
+    if exe().is_none() {
+        eprintln!("sing-box not found: skipped");
+        return;
+    }
+    let internet = echo_internet();
+    for net in ["udp", "tcp"] {
+        let dir = temp_dir(&format!("ovpn-{net}"));
+        let mut ib = json!({"type": "openvpn", "host": "127.0.0.1", "port": free_port(), "ovpn_network": net,
+            "ovpn_pki": ovpn::new_pki().unwrap()});
+        let (phone, lost) = (ovpn::new_device(&ib, "phone").unwrap(), ovpn::new_device(&ib, "lost").unwrap());
+        ib["ovpn_peers"] = json!(json!([phone]).to_string());
+        let p = card_graph(json!({
+            "inbounds": [{"id": "card1", "name": "vpn", "target": "r1", "inbound": ib}],
+            "outbounds": [{"id": "out1", "outbound": {"type": "socks5", "host": "127.0.0.1", "port": internet}},
+                {"id": "out2", "outbound": {"type": "block"}}],
+            "routers": [{"id": "r1", "rules": [{"id": "x", "name": "no", "match": {"ip_cidr": ["192.0.2.9/32"]}, "target": "out2"}], "default": "out1"}],
+        }));
+        assert!(
+            proxydock_core::checks::check_proxy(&p, &[]).is_empty(),
+            "{:?}",
+            proxydock_core::checks::check_proxy(&p, &[])
+        );
+        let glob = config::validate_global(&json!({}));
+        let (hooks, log, died) = Log::hooks();
+        let mut engine = Engine::start(&p, &glob, &env(&dir), hooks).expect("start");
+        let conf = |d: &Value| ovpn::client_conf(&p["inbound"], d, "127.0.0.1");
+        let good = Device::connect(&dir, "phone", &conf(&phone));
+        assert!(good.reaches(1, 15), "{net}: {:?}", log.0.lock().unwrap());
+        assert!(!good.reaches(9, 0), "{net}: the rule blocks this address");
+        let has = |lv: Level, text: &str| log.wait_for(|(l, m)| *l == lv && m.contains(text), 5);
+        assert!(has(Level::Tcp, "10.77.0.2:") && has(Level::Tcp, "-> 192.0.2.1:80"), "{:?}", log.0.lock().unwrap());
+        assert!(engine.stats().blocked > 0, "a refused connection is counted: {:?}", engine.stats());
+        let gone = Device::connect(&dir, "lost", &conf(&lost));
+        assert!(!gone.reaches(1, 5), "{net}: a removed device got in");
+        assert!(good.reaches(1, 5), "{net}: the other device is still connected");
+        drop((good, gone));
+        engine.stop();
+        assert!(died.lock().unwrap().is_empty());
+    }
+}

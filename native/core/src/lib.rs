@@ -31,6 +31,7 @@ pub mod manager;
 pub mod net;
 pub mod netinfo;
 pub mod netwatch;
+pub mod ovpn;
 pub mod pac;
 pub mod paths;
 pub mod pcguard;

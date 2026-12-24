@@ -285,6 +285,7 @@ fn inbound_lines(b: &Obj, unlinked: bool) -> Vec<(String, i32)> {
             if s(&ib, "tun_stack").is_empty() { "mixed" } else { s(&ib, "tun_stack") }
         ),
         "wireguard" => format!("UDP {port}"),
+        "openvpn" => format!("{} {port}", if s(&ib, "ovpn_network") == "tcp" { "TCP" } else { "UDP" }),
         _ => crate::net::host_port(s(&ib, "host"), port),
     };
     let mut lines = vec![(format!("{} · {where_}", crate::edit::inbound_label(t)), NORMAL)];
