@@ -19,7 +19,7 @@ use super::{
     state::{LockState, Place, error_text, kind_title, with_hello},
 };
 use crate::{
-    pages::group,
+    pages::{group, group_with},
     theme::{Theme, typescale},
     ui::{
         Button, ButtonGroup, ButtonStyle, Dropdown, FilterChip, IconButton, ListItem, StyledExt,
@@ -575,7 +575,7 @@ impl LockSettings {
             .mark(self.found(key))
             .supporting(desc)
             .wrap()
-            .trailing(if icon.is_empty() { b } else { b.icon(icon) })
+            .actions([if icon.is_empty() { b } else { b.icon(icon) }])
     }
 
     fn turned_off(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -608,7 +608,6 @@ impl LockSettings {
                     // (the reader hears which way it is for)
                     IconButton::new(format!("way-{what}-{}", s.id), icon, format!("{label}: {}", s.title))
                 };
-                let end = div().flex().flex_none();
                 let end = if self.ordering {
                     let mv = |to: Option<usize>| {
                         let ids = to.and_then(|to| self.lock.moved(i, to));
@@ -620,11 +619,13 @@ impl LockSettings {
                         })
                     };
                     if s.fixed() {
-                        end
+                        vec![]
                     } else {
                         let ((no_up, up), (no_down, down)) = (mv(i.checked_sub(1)), mv(Some(i + 1)));
-                        end.child(button("up", "arrow_upward", tr("Move up")).disabled(no_up).on_click(up))
-                            .child(button("down", "arrow_downward", tr("Move down")).disabled(no_down).on_click(down))
+                        vec![
+                            button("up", "arrow_upward", tr("Move up")).disabled(no_up).on_click(up),
+                            button("down", "arrow_downward", tr("Move down")).disabled(no_down).on_click(down),
+                        ]
                     }
                 } else {
                     let open = |to: Open| {
@@ -640,25 +641,23 @@ impl LockSettings {
                         button("remove", "delete", tr("Remove"))
                             .on_click(open(Open::Remove(s.id.clone(), s.title.clone())))
                     };
-                    end.child(button("rename", "edit", tr("Rename")).on_click(rename)).child(other)
+                    vec![button("rename", "edit", tr("Rename")).on_click(rename), other]
                 };
                 ListItem::new(format!("way-{}", s.id), s.title.clone())
                     .supporting(desc)
                     .leading(s.icon)
                     .wrap()
-                    .trailing(end)
+                    .actions(end)
             })
             .collect();
         let (icon, label) = if self.ordering { ("check", tr("Done")) } else { ("swap_vert", tr("Change order")) };
         let order = (n > 1).then(|| {
-            Button::new("ways-order", label)
-                .style(ButtonStyle::Text)
-                .icon(icon)
-                .on_click(cx.listener(|this, _, _, cx| {
+            Button::new("ways-order", label).style(ButtonStyle::Text).icon(icon).on_click(cx.listener(
+                |this, _, _, cx| {
                     this.ordering = !this.ordering;
                     cx.notify();
-                }))
-                .into_any_element()
+                },
+            ))
         });
         let add = Button::new("ways-add", tr("Add a way")).style(ButtonStyle::Tonal).icon("add").on_click(cx.listener(
             |this, _, window, cx| {
@@ -666,7 +665,7 @@ impl LockSettings {
                 this.choose_kind("password", cx);
             },
         ));
-        group(tr("Ways to unlock"), order, cx)
+        group_with(tr("Ways to unlock"), order.into_iter().map(Into::into).collect(), cx)
             .child(note(tr("The first way is the one the lock screen shows first"), &c))
             .child(list(c.surface_container, rows))
             .child(div().flex().child(add))

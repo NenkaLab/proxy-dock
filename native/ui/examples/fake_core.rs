@@ -1227,6 +1227,18 @@ fn serve_window(
     if readme {
         raw = serde_json::from_str(include_str!("readme-graph.json")).unwrap();
     }
+    // (--devices: a WireGuard card "wg" with devices of short and long names, a DNS block "dns", to --edit)
+    if std::env::args().any(|a| a == "--devices") {
+        let peer = |name: &str, n: u8| json!({"name": name, "address": format!("10.66.0.{n}"), "private_key": "", "public_key": "", "preshared_key": ""});
+        let peers = json!([
+            peer("기기 1", 2),
+            peer("거실 태블릿 (아이들이 같이 쓰는 것)", 3),
+            peer("Notebook-of-the-living-room", 254)
+        ]);
+        raw["inbounds"].as_array_mut().unwrap().push(json!({"id": "wg", "name": "WireGuard", "type": "wireguard",
+            "target": "direct", "pos": [40, 520], "inbound": {"type": "wireguard", "port": 51820,
+            "wg_address": "10.66.0.1/24", "wg_peers": peers.to_string()}}));
+    }
     // (--grouped: a group with ports, lying over blocks that are not in it)
     if std::env::args().any(|a| a == "--grouped") {
         let g = proxydock_core::graph::validate(&raw);

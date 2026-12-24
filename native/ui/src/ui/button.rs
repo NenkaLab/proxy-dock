@@ -7,7 +7,8 @@ use gpui::{
 };
 
 use super::{
-    ClickHandler, Icon, StyledExt, elevation, focus_shown,
+    ClickHandler, Icon, IconButton, StyledExt, elevation, focus_shown,
+    icon_button::IconButtonStyle,
     ripple::{self, Ripple, RippleExt},
 };
 use crate::theme::{ColorRoles, Theme, motion, state, tokens::TypeStyle, typescale};
@@ -163,6 +164,39 @@ impl Button {
     pub fn on_click(mut self, f: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Box::new(f));
         self
+    }
+
+    /// Its label, and how much it is wide around that (in the label's own type style).
+    pub(super) fn label_room(&self) -> (SharedString, Pixels) {
+        let m = self.size.metrics();
+        (self.label.clone(), px(2. * m.pad + if self.icon.is_some() { m.icon + m.gap } else { 0. }))
+    }
+    pub(super) fn has_icon(&self) -> bool {
+        self.icon.is_some()
+    }
+    /// Without a container or an outline.
+    pub(super) fn is_text(&self) -> bool {
+        self.style == ButtonStyle::Text
+    }
+    /// The same as an icon button, with the label as its tooltip and accessible name. (It has an icon.)
+    pub(super) fn into_icon_button(self) -> IconButton {
+        let style = match self.style {
+            ButtonStyle::Filled => IconButtonStyle::Filled,
+            ButtonStyle::Tonal | ButtonStyle::Elevated => IconButtonStyle::Tonal,
+            ButtonStyle::Outlined => IconButtonStyle::Outlined,
+            ButtonStyle::Text => IconButtonStyle::Standard,
+        };
+        let mut b = IconButton::new(self.id, self.icon.unwrap_or("more_vert"), self.label)
+            .style(style)
+            .size(self.size)
+            .disabled(self.disabled);
+        if let Some(s) = self.selected {
+            b = b.selected(s);
+        }
+        match self.on_click {
+            Some(f) => b.on_click(f),
+            None => b,
+        }
     }
 }
 

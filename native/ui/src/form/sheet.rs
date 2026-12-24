@@ -23,7 +23,7 @@ use crate::{
     panel::link::Sender,
     theme::{ColorRoles, Theme, shape, typescale},
     ui::{
-        Button, ButtonStyle, Icon, StyledExt, cut, elevation, focus,
+        Button, ButtonStyle, Icon, ListItem, StyledExt, cut, elevation, focus,
         menu::{ContextMenu, MenuEntry},
         select::Select,
         switch::Switch,
@@ -389,54 +389,22 @@ impl EditorSheet {
             }
             FieldKind::Item(buttons) => {
                 let value = f.text();
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .min_h(px(56.))
-                    .py(px(4.))
-                    .pl(px(16.))
-                    .pr(px(4.))
-                    .rounded(shape::MEDIUM)
-                    .bg(c.surface_container)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .child(
-                                div().type_style(typescale::BODY_LARGE).text_color(c.on_surface).child(f.label.clone()),
-                            )
-                            .when(!f.desc.is_empty() || !value.is_empty(), |d| {
-                                let line = [f.desc.as_str(), value.as_str()]
-                                    .into_iter()
-                                    .filter(|s| !s.is_empty())
-                                    .collect::<Vec<_>>()
-                                    .join(" · ");
-                                d.child(
-                                    div()
-                                        .type_style(typescale::BODY_SMALL)
-                                        .text_color(c.on_surface_variant)
-                                        .child(cut(format!("field-{i}-line"), line)),
-                                )
-                            }),
-                    )
-                    .children(buttons.iter().enumerate().map(|(j, (action, label))| {
+                let line = [f.desc.as_str(), value.as_str()].into_iter().filter(|s| !s.is_empty());
+                let line = line.collect::<Vec<_>>().join(" · ");
+                ListItem::new(id("row"), f.label.clone())
+                    .segment(c.surface_container, true, true)
+                    .when(!line.is_empty(), |r| r.supporting(line))
+                    // (nothing to press: a note, whole)
+                    .when(buttons.is_empty(), |r| r.wrap())
+                    .actions(buttons.iter().enumerate().map(|(j, (action, label))| {
                         let action = action.clone();
-                        let icon = if action.contains(".up.") {
-                            Some("arrow_upward")
-                        } else if action.contains(".down.") {
-                            Some("arrow_downward")
-                        } else {
-                            None
-                        };
+                        let icon = action_icon(&action);
                         let b = Button::new(id(&format!("item-{j}")), label.clone())
                             .style(ButtonStyle::Text)
                             .disabled(window_side(&action) == Some(WindowSide::Unknown))
                             .on_click(cx.listener(move |this, _, window, cx| this.press(&action, window, cx)));
                         match icon {
-                            Some(i) => b.icon(i).icon_only(true),
+                            Some(i) => b.icon(i),
                             None => b,
                         }
                     }))
@@ -452,6 +420,22 @@ impl EditorSheet {
                 .into_any_element(),
         }
     }
+}
+
+/// The icon of a list row's button, by the word in its action that says what it does ("wgdev.save.0"); None: one
+/// that is not known here, which keeps its name.
+fn action_icon(action: &str) -> Option<&'static str> {
+    action.split('.').find_map(|word| {
+        Some(match word {
+            "up" => "arrow_upward",
+            "down" => "arrow_downward",
+            "conf" => "content_copy",
+            "qr" => "qr_code",
+            "save" => "save",
+            "del" => "delete",
+            _ => return None,
+        })
+    })
 }
 
 /// a row's label and its description (a switch's)
@@ -600,5 +584,22 @@ impl Render for EditorSheet {
                 )
             })
             .when_some(self.picker.as_ref(), |d, (p, _)| d.child(p.clone()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_s_buttons_have_icons_by_what_they_do() {
+        for (action, icon) in [
+            ("wgdev.save.0", Some("save")),
+            ("dns.rules.up.1", Some("arrow_upward")),
+            ("lane.del.inputs.2", Some("delete")),
+            ("wgdev.renew.0", None),
+        ] {
+            assert_eq!(action_icon(action), icon, "{action}");
+        }
     }
 }
