@@ -803,6 +803,62 @@ pub fn load_from(path: &std::path::Path) -> Result<Loaded, LoadError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SRV_UUID: &str = "0b5b8d9e-1234-4567-89ab-0123456789ab";
+    const REALITY_KEY: &str = "UuMBgl7MXTPx9inmQp2UC7Jcnwc6XYbwDNebonM-FCc";
+
+    /// a card of every type that signs its clients in with the `srv_` fields
+    fn server_cards() -> Map<String, Value> {
+        let cards: Vec<Value> = ["vless", "vmess", "trojan", "tuic", "anytls"]
+            .iter()
+            .map(|t| {
+                json!({"id": t, "name": t, "inbound": {"type": t, "port": 8443, "srv_uuid": SRV_UUID,
+                    "srv_password": "비밀 srv", "srv_security": "reality", "reality_private_key": REALITY_KEY,
+                    "reality_public_key": "a public key", "reality_short_id": "ab12"}})
+            })
+            .collect();
+        obj(json!({"inbounds": cards, "outbounds": []}))
+    }
+
+    fn assert_server_secrets(l: &Loaded) {
+        let cards = l.graph["inbounds"].as_array().unwrap();
+        assert_eq!(cards.len(), 5);
+        for c in cards {
+            assert_eq!(c["inbound"]["srv_uuid"], json!(SRV_UUID));
+            assert_eq!(c["inbound"]["srv_password"], json!("비밀 srv"));
+            assert_eq!(c["inbound"]["reality_private_key"], json!(REALITY_KEY));
+            assert_eq!(c["inbound"]["reality_public_key"], json!("a public key"));
+        }
+    }
+
+    #[test]
+    fn server_secrets_are_saved_sealed() {
+        let text = save_text(&global_defaults(), &server_cards()).unwrap();
+        for secret in [SRV_UUID, "비밀 srv", REALITY_KEY] {
+            assert!(!text.contains(secret), "{secret} is in the settings file as it is");
+        }
+        let l = parse(&text).unwrap();
+        assert!(!l.notes.needs_save && l.notes.undecryptable.is_empty());
+        assert_server_secrets(&l);
+    }
+
+    /// Settings of a version that saved them as they are (up to 4.0.0): nothing lost, sealed by the next save
+    #[test]
+    fn plain_server_secrets_are_read_and_sealed_by_the_next_save() {
+        let old = json!({"version": 3, "global": {}, "graph": server_cards()}).to_string();
+        assert!(old.contains(SRV_UUID) && old.contains("비밀 srv") && old.contains(REALITY_KEY));
+        let l = parse(&old).unwrap();
+        assert!(l.notes.needs_save, "saved again right after loading");
+        assert_server_secrets(&l);
+        let text = save_text(&l.global, &l.graph).unwrap();
+        for secret in [SRV_UUID, "비밀 srv", REALITY_KEY] {
+            assert!(!text.contains(secret), "{secret} is in the settings file as it is");
+        }
+        let l = parse(&text).unwrap();
+        assert!(!l.notes.needs_save);
+        assert_server_secrets(&l);
+    }
+
     #[test]
     fn a_backup_reads_back_with_its_passwords() {
         let glob = validate_global(&json!({"language": "ko"}));

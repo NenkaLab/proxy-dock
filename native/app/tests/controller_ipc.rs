@@ -2761,7 +2761,8 @@ fn app_lock_locks_confirms_and_opens() {
         "version": 3,
         "global": {"language": "en", "singbox_path": home.join("missing.exe").display().to_string()},
         "graph": {
-            "inbounds": [{"id": "c1", "name": "secretcard", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port(), "auth_enabled": true, "username": "u", "password": "hunter22"}, "target": "d"}],
+            "inbounds": [{"id": "c1", "name": "secretcard", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port(), "auth_enabled": true, "username": "u", "password": "hunter22"}, "target": "d"},
+                {"id": "c2", "name": "server", "inbound": {"type": "trojan", "host": "127.0.0.1", "port": free_port(), "srv_password": "srvsecret"}, "target": "d"}],
             "outbounds": [{"id": "d", "name": "Direct", "outbound": {"type": "direct"}}],
         },
     });
@@ -2774,6 +2775,9 @@ fn app_lock_locks_confirms_and_opens() {
     let (mut w, rx) = connect(&h, &h.token);
     let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
     assert_eq!(hello["lock"]["enabled"], false);
+    // (the hand-written plain secrets are saved sealed right after loading)
+    let no_secrets = |text: &str| !text.contains("hunter22") && !text.contains("srvsecret");
+    assert!(no_secrets(&std::fs::read_to_string(&path).unwrap()));
 
     // on: a short password is refused, then the recovery phrase is shown once
     let policy = json!({"lock_on_open": false, "idle_minutes": 0, "lock_on_os_lock": false, "grace_minutes": 0,
@@ -2792,7 +2796,7 @@ fn app_lock_locks_confirms_and_opens() {
     let phrase = expect(&rx, 5, |v| v["ev"] == "lock_phrase").expect("phrase")["phrase"].as_str().unwrap().to_string();
     assert_eq!(phrase.split(' ').count(), 12);
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(proxydock_core::lock::is_sealed(&text) && !text.contains("secretcard") && !text.contains("hunter22"));
+    assert!(proxydock_core::lock::is_sealed(&text) && !text.contains("secretcard") && no_secrets(&text));
     let profile = std::fs::read_dir(proxydock_core::profiles::dir_of(&path)).unwrap().next().unwrap().unwrap().path();
     assert!(!std::fs::read_to_string(profile).unwrap().contains("profilesecret"));
 
@@ -2903,7 +2907,10 @@ fn app_lock_locks_confirms_and_opens() {
     // off: an admin's way again; the files are plain again
     ipc::send(&mut w, &json!({"cmd": "lock_disable", "kind": "password", "text": "correct horse"})).unwrap();
     assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["enabled"] == false).is_some());
-    assert!(std::fs::read_to_string(&path).unwrap().contains("renamed"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("renamed") && no_secrets(&text), "plain again, but for the secrets");
+    let l = proxydock_core::config::load_from(&path).unwrap();
+    assert_eq!(l.graph["inbounds"][1]["inbound"]["srv_password"], "srvsecret");
     assert!(!proxydock_core::lock::enabled_in(&home));
     assert_eq!(
         proxydock_core::profiles::load(&proxydock_core::profiles::dir_of(&path), "Work").unwrap()["x"],
