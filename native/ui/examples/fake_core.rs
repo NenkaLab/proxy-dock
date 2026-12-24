@@ -1914,6 +1914,7 @@ fn serve_window(
                 }
                 Some((kind, mut node)) if matches!(kind, "inbound" | "outbound" | "router" | "relay") => {
                     routedock_core::form::on_open(kind, &mut node);
+                    routedock_core::form::refresh_ifaces();
                     send(form_msg(&g, kind, &node, &node));
                     draft = Some((id, kind.to_string(), node.clone(), node));
                 }

@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub static ROUTER_ADVANCED: AtomicBool = AtomicBool::new(false);
 /// conditions added in the simple view that are still empty: (rule id, condition key)
 static SHOWN: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
-/// the network interfaces the outbound editor offers (read again by `refresh_ifaces`)
+/// the network interfaces the editors offer (read again by `refresh_ifaces`)
 static IFACES: Mutex<Vec<crate::netinfo::Iface>> = Mutex::new(Vec::new());
 
 /// read the PC's network interfaces again (when an editor opens and on "Refresh the list")
@@ -60,6 +60,80 @@ fn iface_choices(current: &str) -> Kind {
         o.push((current.to_string(), tr("{name} (not connected)").replace("{name}", &shown)));
     }
     Kind::Choice(o)
+}
+
+/// what an address list holds for a typed address
+const TYPED: &str = "typed";
+
+/// the settings chosen from an address list: `apply` makes one setting of the list ("<key>_from") and its box ("<key>")
+const ADDRESSES: [(&str, &str); 4] =
+    [("inbound", "host"), ("inbound", "wg_endpoint"), ("inbound", "ovpn_endpoint"), ("outbound", "bind")];
+
+/// `setting` is one of the list's own (not a typed address, nor "Type an address" with nothing typed yet)
+fn in_list(k: &str, setting: &str) -> bool {
+    let this_pc = || IFACES.lock().unwrap().iter().any(|i| i.ip == setting);
+    match k {
+        "host" => matches!(setting, "127.0.0.1" | "0.0.0.0") || (!setting.is_empty() && this_pc()),
+        "bind" => setting.is_empty() || this_pc(),
+        _ => setting.is_empty() || setting.starts_with(crate::wg::CARD),
+    }
+}
+
+/// An address chosen from a list: `fixed` ones, this PC's network cards (kept as `card` gives them), or one typed in a
+/// box of its own.
+fn address_fields(
+    b: &mut Builder,
+    k: &str,
+    (label, desc): (&str, &str),
+    fixed: Vec<(String, String)>,
+    card: fn(&crate::netinfo::Iface) -> String,
+    visible: bool,
+) {
+    let now = b.node[b.prefix][k].as_str().unwrap_or("").to_string();
+    let mut o = fixed;
+    if visible {
+        // (the address first: a long name is cut at the end)
+        let cards = IFACES.lock().unwrap();
+        o.extend(cards.iter().filter(|i| !i.ip.is_empty()).map(|i| (card(i), format!("{} · {}", i.ip, i.name))));
+    }
+    if let Some(name) = now.strip_prefix(crate::wg::CARD).filter(|_| !o.iter().any(|(v, _)| *v == now)) {
+        o.push((now.clone(), tr("{name} (not connected)").replace("{name}", name)));
+    }
+    let typed = !in_list(k, &now);
+    o.push((TYPED.into(), tr("Type an address")));
+    let key = format!("{}.{k}", b.prefix);
+    let from = json!(if typed { TYPED } else { &now });
+    b.push(field(&format!("{key}_from"), label, desc, Kind::Choice(o), from, visible)).rerender = true;
+    let text = if typed && now != crate::wg::UNTYPED { now } else { String::new() };
+    b.push(field(&key, "Address", "", Kind::Text, json!(text), visible && typed));
+}
+
+/// "Address for devices" of a VPN server card
+fn endpoint_fields(b: &mut Builder, k: &str, visible: bool) {
+    let mut auto = tr("Automatic");
+    if visible {
+        auto += &format!(" · {}", crate::wg::local_lan_ip());
+    }
+    address_fields(
+        b,
+        k,
+        (
+            "Address for devices",
+            "Where devices reach this PC. Automatic: its address on the router's network. To connect over the internet, type your public IP or DDNS name and forward the port on the router. Devices need the config again after a change",
+        ),
+        vec![(String::new(), auto)],
+        |i| format!("{}{}", crate::wg::CARD, i.name),
+        visible,
+    );
+    b.push(field("iface.refresh", "Refresh the list", "", Kind::Button, json!(null), visible));
+}
+
+/// the address a device's config gets
+fn device_host(ib: &Value, k: &str) -> Result<String, String> {
+    let setting = s(ib, k);
+    crate::wg::endpoint(setting, &crate::wg::local_lan_ip()).ok_or_else(|| {
+        tr("{name} (not connected)").replace("{name}", setting.strip_prefix(crate::wg::CARD).unwrap_or(setting))
+    })
 }
 
 /// the router conditions: (key, label, example) as the Python router editor
@@ -501,7 +575,8 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
         "Download and upload together, counted from the 1st of the month by this PC's clock. 0 = no limit",
         Kind::Int { min: 0, max: 1_000_000 },
         true,
-    );
+    )
+    .rerender = true;
     b.add(
         "limit_action",
         "When it is reached",
@@ -511,20 +586,17 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     );
     b.push(field("", "Inbound (how this PC accepts connections)", "", Kind::Heading, json!(null), true));
     b.add("type", "Protocol", "", inbound_types(), true).rerender = true;
-    b.add(
+    address_fields(
+        &mut b,
         "host",
-        "Listen address · port",
-        "127.0.0.1 = this PC only, 0.0.0.0 = allow other PCs (check authentication and firewall)",
-        Kind::Text,
+        ("Listen address", "127.0.0.1 = this PC only, 0.0.0.0 = allow other PCs (check authentication and firewall)"),
+        [("127.0.0.1", "This PC only"), ("0.0.0.0", "Every network")]
+            .map(|(ip, label)| (ip.to_string(), format!("{} · {ip}", tr(label))))
+            .to_vec(),
+        |i| i.ip.clone(),
         it != "tun" && it != "wireguard",
     );
-    b.add(
-        "port",
-        if it == "wireguard" { "Listen address · port" } else { "" },
-        "",
-        Kind::Int { min: 1, max: 65535 },
-        it != "tun",
-    );
+    b.add("port", "Port", "", Kind::Int { min: 1, max: 65535 }, it != "tun");
     b.push(field("port.check", "Check availability", "", Kind::Button, json!(null), it != "tun"));
     b.add(
         "tun_stack",
@@ -550,10 +622,10 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
         it == "dns",
     ));
     b.add("fwd_host", "Forward to", "Every connection to this port goes to this address, through the outbound below (e.g. a remote desktop or SSH server behind the VPN)", Kind::Text, it == "forward");
-    b.add("fwd_port", "", "", Kind::Int { min: 0, max: 65535 }, it == "forward");
+    b.add("fwd_port", "Port", "", Kind::Int { min: 0, max: 65535 }, it == "forward");
     b.add(
         "fwd_network",
-        "",
+        "Protocol",
         "",
         choice(&[("tcp", "TCP".into()), ("udp", "UDP".into()), ("both", "TCP + UDP".into())]),
         it == "forward",
@@ -576,8 +648,8 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     let wg = it == "wireguard";
     b.add("wg_private_key", "Server private key", "Generated automatically. Keep it secret", Kind::Secret, wg);
     b.push(field("gen.inbound.wg_private_key", "Generate", "", Kind::Button, json!(null), wg));
-    b.add("wg_address", "Tunnel network · address for devices", "Devices get addresses from this network. The second box is the address devices use to reach this PC (empty = this PC's LAN IP; for the internet use your public IP or DDNS name and forward the UDP port on the router)", Kind::Text, wg);
-    b.add("wg_endpoint", "", "", Kind::Text, wg);
+    b.add("wg_address", "Tunnel network", "Devices get addresses from this network", Kind::Text, wg);
+    endpoint_fields(&mut b, "wg_endpoint", wg);
     let devices = peers(ib);
     b.push(field(
         "",
@@ -618,18 +690,12 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     );
     b.add(
         "ovpn_address",
-        "Tunnel network · address for devices",
+        "Tunnel network",
         "Devices get addresses from this network, in the order they connect",
         Kind::Text,
         ovpn,
     );
-    b.add(
-        "ovpn_endpoint",
-        "",
-        "Empty = this PC's LAN IP. For the internet use your public IP or DDNS name and forward the port on the router",
-        Kind::Text,
-        ovpn,
-    );
+    endpoint_fields(&mut b, "ovpn_endpoint", ovpn);
     b.add(
         "ovpn_ipv6",
         "IPv6 of the devices",
@@ -665,7 +731,7 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     // accounts and secrets
     b.add("auth_enabled", "User authentication", "", Kind::Bool, can_auth).rerender = true;
     b.add("username", "Account", "", Kind::Text, can_auth && auth);
-    b.add("password", "", "", Kind::Secret, can_auth && auth);
+    b.add("password", "Password", "", Kind::Secret, can_auth && auth);
     // a VLESS / VMess / Trojan / TUIC / AnyTLS server
     let srv = matches!(it, "vless" | "vmess" | "trojan" | "tuic" | "anytls");
     let sec = s(ib, "srv_security");
@@ -722,7 +788,7 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     );
     b.add("reality_private_key", "REALITY private key", "", Kind::Secret, reality);
     b.push(field("gen.inbound.reality_private_key", "Generate", "", Kind::Button, json!(null), reality));
-    b.add("reality_public_key", "REALITY public key", "Clients need this one", Kind::Text, reality);
+    b.add("reality_public_key", "REALITY public key", "Clients need this one", Kind::Info, reality);
     b.add("reality_short_id", "Short ID", "0-16 hex digits; clients need the same", Kind::Text, reality);
     let _ = srv;
     let tls_files = crate::config::inbound_uses_cert(ib);
@@ -736,11 +802,11 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     b.push(field("ui.browse.inbound.tls_cert", "Browse", "", Kind::Button, json!(null), tls_files));
     b.add("tls_key", "TLS private key", "", Kind::Text, tls_files);
     b.push(field("ui.browse.inbound.tls_key", "Browse", "", Kind::Button, json!(null), tls_files));
-    b.add("ss_method", "Cipher", "Must match the client", ss_methods(), it == "shadowsocks");
+    b.add("ss_method", "Cipher", "Must match the client", ss_methods(), it == "shadowsocks").rerender = true;
     b.add(
         "ss_password",
         "Shadowsocks password",
-        "2022 ciphers use a base64 key - click 'Generate' after changing the cipher",
+        "2022 ciphers use a base64 key. After a change of the cipher a new one is made when the old one does not fit",
         Kind::Secret,
         it == "shadowsocks",
     );
@@ -763,12 +829,12 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     );
     b.add(
         "hy2_up_mbps",
-        "Speed limit up · down (Mbps)",
+        "Upload limit (Mbps)",
         "Upper limit per client. 0 = no limit",
         Kind::Int { min: 0, max: 100000 },
         it == "hysteria2",
     );
-    b.add("hy2_down_mbps", "", "", Kind::Int { min: 0, max: 100000 }, it == "hysteria2");
+    b.add("hy2_down_mbps", "Download limit (Mbps)", "", Kind::Int { min: 0, max: 100000 }, it == "hysteria2");
     // where it goes
     b.push(field("", "Connect to", "", Kind::Heading, json!(null), true));
     let id = s(node, "id");
@@ -783,21 +849,39 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     // this card's own settings instead of the global ones
     b.push(field("", "Check connection", "", Kind::Heading, json!(null), true));
     b.push(field("probe", "Check connection", "Tests the current, unsaved settings: connects to an HTTPS site through the outbound and checks that the inbound port can be opened (including the certificate).", Kind::Button, json!(null), true));
-    b.push(field(
-        "",
-        "Local settings (uncheck to use a value just for this proxy)",
-        "",
-        Kind::Heading,
-        json!(null),
-        true,
-    ));
+    b.push(field("", "Settings for this proxy only", "", Kind::Heading, json!(null), true));
+    let usual = crate::config::global_defaults();
     for (key, label, desc) in OVERRIDABLE {
         let own = &node["overrides"][key];
         let follow = own.is_null();
-        // the switch is Python's "Use global" check box
-        let f = b.push(field(&format!("follow.{key}"), label, desc, Kind::Bool, json!(follow), true));
+        let global = glob.get(key).cloned().unwrap_or_else(|| usual[key].clone());
+        let text = |v: &Value, extra: &Value| match key {
+            "allowed_domains" => v
+                .as_array()
+                .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+                .unwrap_or_default(),
+            // the main DNS server and the extra ones (they race it) in one field
+            "dns_server" => crate::config::dns_list_text(v.as_str().unwrap_or(""), extra),
+            _ => v.as_i64().map(|n| n.to_string()).unwrap_or_default(),
+        };
+        let use_global = |v: &str| tr("Use global ({value})").replace("{value}", v);
+        // on or off: one list says it all (a switch "use global" that is on reads like the setting being on)
+        if !matches!(key, "allowed_domains" | "timeout" | "dns_server") {
+            let word = |on: bool| tr(if on { "Switched on" } else { "Switched off" });
+            let o = vec![
+                (String::new(), use_global(&word(global == json!(true)))),
+                ("true".to_string(), word(true)),
+                ("false".to_string(), word(false)),
+            ];
+            let now = own.as_bool().map(|b| b.to_string()).unwrap_or_default();
+            b.push(field(&format!("own.{key}"), label, desc, Kind::Choice(o), json!(now), true));
+            continue;
+        }
+        let of_all = text(&global, glob.get("dns_extra").unwrap_or(&Value::Null));
+        let shown = if of_all.is_empty() { tr("this PC's DNS") } else { of_all.clone() };
+        let o = vec![("true".to_string(), use_global(&shown)), ("false".to_string(), tr("Own value"))];
+        let f = b.push(field(&format!("follow.{key}"), label, desc, Kind::Choice(o), json!(follow.to_string()), true));
         f.rerender = true;
-        f.desc = if f.desc.is_empty() { tr("Use global") } else { format!("{} · {}", tr("Use global"), f.desc) };
         if key == "dns_server" {
             f.desc = format!(
                 "{} {}",
@@ -805,30 +889,12 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
                 tr("Several servers (separated by commas): all are asked at once and the first answer is used.")
             );
         }
-        let value = if follow { glob.get(key).cloned().unwrap_or(Value::Null) } else { own.clone() };
-        let (kind, value) = match key {
-            "allowed_domains" => (
-                Kind::Text,
-                json!(
-                    value
-                        .as_array()
-                        .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
-                        .unwrap_or_default()
-                ),
-            ),
-            "timeout" => (Kind::Int { min: 10, max: 86400 }, value),
-            // the main DNS server and the extra ones (they race it) in one field
-            "dns_server" => {
-                let extra = if follow {
-                    glob.get("dns_extra").cloned().unwrap_or(Value::Null)
-                } else {
-                    node["overrides"]["dns_extra"].clone()
-                };
-                (Kind::Text, json!(crate::config::dns_list_text(value.as_str().unwrap_or(""), &extra)))
-            }
-            _ => (Kind::Bool, value),
+        let value = if follow { of_all } else { text(own, &node["overrides"]["dns_extra"]) };
+        let (kind, value) = match value.parse::<i64>() {
+            Ok(n) if key == "timeout" => (Kind::Int { min: 10, max: 86400 }, json!(n)),
+            _ => (Kind::Text, json!(value)),
         };
-        b.push(field(&format!("overrides.{key}"), "", "", kind, value, !follow));
+        b.push(field(&format!("overrides.{key}"), label, "", kind, value, !follow));
     }
     b.out
 }
@@ -908,8 +974,8 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         json!(ob["block_alert"].as_str().unwrap_or("access_denied")),
         ot == "block" && method == "tls_alert",
     ));
-    b.add("host", "Server address · port", "", Kind::Text, remote);
-    b.add("port", "", "", Kind::Int { min: 0, max: 65535 }, remote);
+    b.add("host", "Server address", "", Kind::Text, remote);
+    b.add("port", "Port", "", Kind::Int { min: 0, max: 65535 }, remote);
     // through another block
     let mut vias = vec![(String::new(), tr("(directly)"))];
     vias.extend(
@@ -919,11 +985,15 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     );
     b.push(field("via", "Through", "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.",
         Kind::Choice(vias), json!(node["via"].as_str().unwrap_or("")), !matches!(ot, "direct" | "hysteria2" | "hysteria" | "block" | "subscription" | "group"))).rerender = true;
-    b.add(
+    address_fields(
+        &mut b,
         "bind",
-        "Source address",
-        "Connect from this IP of the PC (choose a network card / VPN). Empty = automatic",
-        Kind::Text,
+        (
+            "Source address",
+            "Connect from this address of the PC. To always leave through the same network card or VPN, choose it in 'Network interface' instead: its address can change",
+        ),
+        vec![(String::new(), tr("Automatic"))],
+        |i| i.ip.clone(),
         ot == "direct",
     );
     let iface_shown = !matches!(ot, "block" | "group") && !has_via;
@@ -970,7 +1040,7 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     b.add("username", if ot == "ssh" { "SSH user" } else { "Upstream proxy account" }, "", Kind::Text, user_shown);
     b.add(
         "password",
-        if user_shown && ot != "ssh" { "" } else { "Password" },
+        "Password",
         if ot == "ssh" { "Empty when signing in with a private key" } else { "" },
         Kind::Secret,
         matches!(ot, "http" | "https" | "socks5" | "trojan" | "anytls" | "tuic" | "ssh"),
@@ -1019,14 +1089,14 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     b.push(field("sub.update", "Update now", "", Kind::Button, json!(null), ot == "subscription"));
     b.add(
         "sub_mode",
-        "Server",
+        "Choose",
         "Fastest automatically measures the servers every few minutes and moves away from ones that stop working",
         choice(&[("auto", tr("Fastest automatically")), ("select", tr("Pick a server"))]),
         ot == "subscription",
     )
     .rerender = true;
     let servers = if servers.is_empty() { vec![(String::new(), tr("(no servers yet)"))] } else { servers };
-    b.add("sub_selected", "", "", Kind::Choice(servers), ot == "subscription" && st("sub_mode") == "select");
+    b.add("sub_selected", "Server", "", Kind::Choice(servers), ot == "subscription" && st("sub_mode") == "select");
     b.add(
         "sub_ua",
         "Fetch as",
@@ -1050,7 +1120,7 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     }, choice(&[("auto", tr("Fastest automatically")), ("failover", tr("Failover in order")), ("select", tr("Manual (choose one)"))]), grp).rerender = true;
     b.add(
         "group_selected",
-        "",
+        "Member",
         "",
         Kind::Choice(members.iter().map(|m| (m.clone(), name_of(g, m))).collect()),
         grp && gm == "select",
@@ -1081,12 +1151,12 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     b.push(field("member.add", "Add", "", Kind::Button, json!(null), grp));
     b.add(
         "group_test_url",
-        "Test address · interval (s)",
+        "Test address",
         "Each member is measured by loading this address through it",
         Kind::Text,
         grp && gm != "select",
     );
-    b.add("group_interval", "", "", Kind::Int { min: 10, max: 3600 }, grp && gm != "select");
+    b.add("group_interval", "Test interval (s)", "", Kind::Int { min: 10, max: 3600 }, grp && gm != "select");
     b.add(
         "group_tolerance",
         "Tolerance (ms)",
@@ -1097,7 +1167,7 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     // VMess / VLESS / TUIC / Trojan
     b.add(
         "vmess_cipher",
-        "Encryption · alterId",
+        "Encryption",
         "Use what the server expects. alterId 0 = current servers (AEAD)",
         Kind::Choice(
             crate::checks::VMESS_CIPHERS
@@ -1108,7 +1178,7 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         ),
         ot == "vmess",
     );
-    b.add("vmess_alter_id", "", "", Kind::Int { min: 0, max: 65535 }, ot == "vmess");
+    b.add("vmess_alter_id", "alterId", "", Kind::Int { min: 0, max: 65535 }, ot == "vmess");
     b.add("uuid", "User UUID", "", Kind::Text, matches!(ot, "vless" | "vmess" | "tuic"));
     let secs: Vec<(&str, String)> = if ot == "vmess" {
         vec![("none", tr("None")), ("tls", "TLS".into())]
@@ -1117,7 +1187,7 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     };
     b.add(
         "security",
-        "Security · flow",
+        "Security",
         if ot == "vless" {
             "Use what the server is set up with (REALITY usually with xtls-rprx-vision)"
         } else {
@@ -1129,30 +1199,30 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     .rerender = true;
     b.add(
         "vless_flow",
-        "",
+        "Flow",
         "",
         choice(&[("", tr("(no flow)")), ("xtls-rprx-vision", "xtls-rprx-vision".into())]),
         ot == "vless",
     );
     b.add(
         "reality_public_key",
-        "REALITY",
+        "REALITY public key",
         "The server's public key and short ID. SNI = the site the server imitates",
         Kind::Text,
         ot == "vless" && sec == "reality",
     );
-    b.add("reality_short_id", "", "", Kind::Text, ot == "vless" && sec == "reality");
+    b.add("reality_short_id", "Short ID", "", Kind::Text, ot == "vless" && sec == "reality");
     let fps = ["", "chrome", "firefox", "safari", "edge", "ios", "android", "random", "randomized"];
     b.add(
         "fingerprint",
-        "Fingerprint · ALPN",
+        "Fingerprint",
         "Look like this browser's TLS (uTLS). Empty ALPN = default",
         Kind::Choice(
             fps.iter().map(|f| (f.to_string(), if f.is_empty() { tr("(none)") } else { f.to_string() })).collect(),
         ),
         fp && ot != "tuic",
     );
-    b.add("alpn", if fp && ot != "tuic" { "" } else { "Fingerprint · ALPN" }, "", Kind::Text, fp);
+    b.add("alpn", "ALPN", "", Kind::Text, fp);
     b.add(
         "transport",
         "Transport",
@@ -1162,16 +1232,17 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     )
     .rerender = true;
     let v2 = matches!(ot, "vless" | "vmess" | "trojan");
-    b.add("transport_path", "", "", Kind::Text, v2 && crate::transport::has_path(&tr_kind));
-    b.add("transport_host", "", "", Kind::Text, v2 && crate::transport::has_host(&tr_kind));
+    let path = if tr_kind == "grpc" { "Service name" } else { "Path" };
+    b.add("transport_path", path, "", Kind::Text, v2 && crate::transport::has_path(&tr_kind));
+    b.add("transport_host", "Host name", "", Kind::Text, v2 && crate::transport::has_host(&tr_kind));
     b.add(
         "tuic_congestion",
-        "Congestion control · UDP relay",
+        "Congestion control",
         "Use what the TUIC server expects",
         plain(&["bbr", "cubic", "new_reno"]),
         ot == "tuic",
     );
-    b.add("tuic_udp_relay", "", "", plain(&["native", "quic"]), ot == "tuic");
+    b.add("tuic_udp_relay", "UDP relay", "", plain(&["native", "quic"]), ot == "tuic");
     // TLS
     b.add(
         "tls_verify",
@@ -1241,7 +1312,7 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         ot == "shadowsocks",
     )
     .rerender = true;
-    b.add("ss_plugin_opts", "", "", Kind::Text, ot == "shadowsocks" && !st("ss_plugin").is_empty());
+    b.add("ss_plugin_opts", "Plugin options", "", Kind::Text, ot == "shadowsocks" && !st("ss_plugin").is_empty());
     // multiplex (sing-box's; the server must have it on too)
     let mux_ok = crate::singbox::compile::MUX_TYPES.contains(&ot);
     let mux_on = mux_ok && !st("mux").is_empty();
@@ -1262,12 +1333,12 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     b.add("mux_padding", "Padding", "Hides the size of the traffic (the server must allow it)", Kind::Bool, mux_on);
     b.add(
         "mux_brutal_up",
-        "TCP Brutal · upload / download Mbps",
+        "TCP Brutal upload (Mbps)",
         "Sends at a fixed speed whatever the losses, for lines that drop packets. Set both to your line's real speeds; 0 = off. The server needs the Brutal kernel module (Linux)",
         Kind::Int { min: 0, max: 100000 },
         mux_on,
     );
-    b.add("mux_brutal_down", "", "", Kind::Int { min: 0, max: 100000 }, mux_on);
+    b.add("mux_brutal_down", "TCP Brutal download (Mbps)", "", Kind::Int { min: 0, max: 100000 }, mux_on);
     // (Hysteria 1 uses the same fields: its auth string, its obfs password, its speeds)
     let hy1 = ot == "hysteria";
     let hy = hy1 || ot == "hysteria2";
@@ -1291,7 +1362,7 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     );
     b.add(
         "hy2_up_mbps",
-        "Bandwidth up · down (Mbps)",
+        "Upload bandwidth (Mbps)",
         if hy1 {
             "Your real line speed: Hysteria 1 sends at the speed given here (both are needed)"
         } else {
@@ -1300,15 +1371,15 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         Kind::Int { min: 0, max: 100000 },
         hy,
     );
-    b.add("hy2_down_mbps", "", "", Kind::Int { min: 0, max: 100000 }, hy);
+    b.add("hy2_down_mbps", "Download bandwidth (Mbps)", "", Kind::Int { min: 0, max: 100000 }, hy);
     b.add(
         "hy2_ports",
-        "Port hopping · interval (s)",
+        "Port hopping",
         "Ports the server listens on, e.g. 20000-30000 or 443,5000-6000. Empty = off",
         Kind::Text,
         ot == "hysteria2",
     );
-    b.add("hy2_hop_interval", "", "", Kind::Int { min: 5, max: 3600 }, ot == "hysteria2");
+    b.add("hy2_hop_interval", "Port change interval (s)", "", Kind::Int { min: 5, max: 3600 }, ot == "hysteria2");
     // WireGuard
     let wg = ot == "wireguard";
     b.push(field(
@@ -1338,14 +1409,14 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         Kind::Text,
         wg,
     );
+    b.add("wg_mtu", "MTU", "", Kind::Int { min: 576, max: 9200 }, wg);
     b.add(
-        "wg_mtu",
-        "MTU · keepalive (s)",
+        "wg_keepalive",
+        "Keepalive (s)",
         "Keepalive 0 = off. 25 helps behind NAT",
-        Kind::Int { min: 576, max: 9200 },
+        Kind::Int { min: 0, max: 3600 },
         wg,
     );
-    b.add("wg_keepalive", "", "", Kind::Int { min: 0, max: 3600 }, wg);
     b.push(field("", "Check connection", "", Kind::Heading, json!(null), true));
     b.push(field(
         "probe",
@@ -1750,15 +1821,8 @@ pub fn dns_form(g: &Obj, node: &Value) -> Vec<Field> {
         };
         out.push(row(format!("dns.record.{i}"), label, "records", i, records.len()));
         out.push(field(&format!("{base}.name"), "Name", "nas.home, *.dev.test", Kind::Text, r["name"].clone(), true));
-        out.push(field(
-            &format!("{base}.type"),
-            "Type · value",
-            "",
-            plain(&crate::dns::RECORD_TYPES),
-            r["type"].clone(),
-            true,
-        ));
-        out.push(field(&format!("{base}.value"), "", "", Kind::Text, r["value"].clone(), true));
+        out.push(field(&format!("{base}.type"), "Type", "", plain(&crate::dns::RECORD_TYPES), r["type"].clone(), true));
+        out.push(field(&format!("{base}.value"), "Value", "", Kind::Text, r["value"].clone(), true));
     }
     out.push(field("dns.add.records", "Add record", "", Kind::Button, json!(null), true));
     // the lanes: traffic passes straight through
@@ -1985,6 +2049,52 @@ fn truth(v: &Value) -> bool {
     v == &json!(true) || v == &json!("true")
 }
 
+fn port_of(v: &Value) -> Option<i64> {
+    v.as_i64().or_else(|| v.as_str().and_then(crate::py::int)).filter(|p| (0..=65535).contains(p))
+}
+
+/// The typed numbers that are none, or out of their field's range (`apply` keeps the old value or the nearest one).
+pub fn number_errors(fields: &[Field], values: &Map<String, Value>) -> Vec<String> {
+    let mut errs = vec![];
+    for f in fields.iter().filter(|f| f.visible) {
+        let (Kind::Int { min, max }, Some(v)) = (&f.kind, values.get(&f.key)) else { continue };
+        let n = v.as_i64().or_else(|| v.as_str().and_then(crate::py::int));
+        if !n.is_some_and(|n| (*min..=*max).contains(&n)) {
+            errs.push(
+                tr("{name}: enter a number from {min} to {max}")
+                    .replace("{name}", &f.label)
+                    .replace("{min}", &min.to_string())
+                    .replace("{max}", &max.to_string()),
+            );
+        }
+    }
+    errs
+}
+
+/// A setting that no longer follows the global one starts from it: its value goes into `values` (as the window shows
+/// it), unless one is there or the card has its own.
+pub fn start_own(glob: &Map<String, Value>, node: &Value, values: &mut Map<String, Value>) {
+    for k in ["allowed_domains", "timeout", "dns_server"] {
+        let key = format!("overrides.{k}");
+        let starts = values.get(&format!("follow.{k}")).is_some_and(|v| !truth(v));
+        if !starts || !node["overrides"][k].is_null() || values.contains_key(&key) {
+            continue;
+        }
+        let v = match (k, glob.get(k)) {
+            ("allowed_domains", Some(Value::Array(a))) => {
+                json!(a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+            }
+            ("dns_server", v) => json!(crate::config::dns_list_text(
+                v.and_then(Value::as_str).unwrap_or(""),
+                glob.get("dns_extra").unwrap_or(&Value::Null)
+            )),
+            (_, Some(v)) => v.clone(),
+            _ => continue,
+        };
+        values.insert(key, v);
+    }
+}
+
 /// Python `graph.set_lane_count`: grow or shrink a side (straight blocks keep both sides equal)
 pub fn set_lane_count(n: &mut Value, side: &str, count: usize) {
     let count = if n["wireless"] == json!(true) { 1 } else { count.clamp(1, graph::MAX_LANES) };
@@ -2027,6 +2137,7 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
         "wg_private_key",
         "wg_address",
         "wg_endpoint",
+        "ovpn_endpoint",
         "sni",
         "pin_sha256",
         "hy2_ports",
@@ -2125,6 +2236,10 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
                     o.remove("block_alert");
                 }
             }
+            // (with the address itself, below)
+            [section, k] if k.strip_suffix("_from").is_some_and(|k| ADDRESSES.contains(&(section, k))) => {}
+            // (a port that is none keeps the old one, not the usual one of the app; `number_errors` says so)
+            ["inbound" | "outbound", "port"] if port_of(v).is_none() => {}
             [section @ ("inbound" | "outbound"), k] => {
                 let mut v = typed(&n[*section][*k], v);
                 if strip_keys.contains(k)
@@ -2135,6 +2250,12 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
                 n[*section][*k] = v;
             }
             ["follow", k] => follows.push((k.to_string(), truth(v))),
+            ["own", k] => {
+                n["overrides"][*k] = match v.as_str() {
+                    Some(t @ ("true" | "false")) => json!(t == "true"),
+                    _ => Value::Null,
+                }
+            }
             ["overrides", k] => {
                 let value = match *k {
                     "allowed_domains" => {
@@ -2192,6 +2313,24 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
             _ => {}
         }
     }
+    for (section, k) in ADDRESSES {
+        let before = s(&node[section], k);
+        let typed = !in_list(k, before);
+        let text = values.get(&format!("{section}.{k}")).and_then(Value::as_str).map(crate::py::strip);
+        let from = match values.get(&format!("{section}.{k}_from")).and_then(Value::as_str) {
+            Some(f) => f,
+            // (only the box: emptied, it is still the box that counts)
+            None if text.is_some() && typed => TYPED,
+            None => continue,
+        };
+        n[section][k] = json!(match from {
+            TYPED => match text.unwrap_or(if typed { before } else { "" }) {
+                "" => crate::wg::UNTYPED,
+                t => t,
+            },
+            f => f,
+        });
+    }
     // a card following the global value has null; switching "use global" off starts from the shown value
     for (k, follow) in follows {
         if follow {
@@ -2219,6 +2358,32 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
             if !crate::config::AUTH_INBOUND_TYPES.contains(&ib_type.as_str()) {
                 n["inbound"]["auth_enabled"] = json!(false);
             }
+            let was = s(&node["inbound"], "type");
+            let ib = &mut n["inbound"];
+            // (a box left empty that is no longer shown)
+            for (k, t, usual) in
+                [("host", "", "127.0.0.1"), ("wg_endpoint", "wireguard", ""), ("ovpn_endpoint", "openvpn", "")]
+            {
+                let shown = if k == "host" { !matches!(ib_type.as_str(), "tun" | "wireguard") } else { ib_type == t };
+                if !shown && s(ib, k) == crate::wg::UNTYPED {
+                    ib[k] = json!(usual);
+                }
+            }
+            // the key of a cipher that takes another kind, and the public key of the private one
+            let method = s(ib, "ss_method").to_string();
+            if ib_type == "shadowsocks"
+                && method != s(&node["inbound"], "ss_method")
+                && crate::checks::ss_key_error(&method, s(ib, "ss_password")).is_some()
+            {
+                ib["ss_password"] = json!(ss_password(&method));
+            }
+            if ib["reality_private_key"] != node["inbound"]["reality_private_key"] {
+                ib["reality_public_key"] = json!(crate::wg::reality_public_of(s(ib, "reality_private_key")));
+            }
+            // another protocol: its keys and passwords are made at once, not when the editor opens again
+            if ib_type != was {
+                on_open("inbound", &mut n);
+            }
             let target = n["target"].clone();
             let mut v = Value::Object(graph::validate_inbound_node(&n));
             v["target"] = target;
@@ -2229,6 +2394,7 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
             if ot == "socks4" {
                 n["outbound"]["password"] = json!("");
             }
+            // (left empty, the box says so when saving)
             if ot != "direct" {
                 n["outbound"]["bind"] = json!("");
             }
@@ -2440,10 +2606,7 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
         ["wgdev", which @ ("conf" | "qr"), i] => {
             let devs = peers(&n["inbound"]);
             let Some(p) = idx(i).and_then(|i| devs.get(i)) else { return Err(String::new()) };
-            let endpoint = match s(&n["inbound"], "wg_endpoint") {
-                "" => crate::wg::local_lan_ip(),
-                e => e.to_string(),
-            };
+            let endpoint = device_host(&n["inbound"], "wg_endpoint")?;
             let title = p.get("name").map_or_else(|| "?".to_string(), crate::singbox::compile::py_str);
             let shown = Some((title, crate::wg::client_conf(&n["inbound"], p, &endpoint)));
             if *which == "qr" {
@@ -2455,10 +2618,7 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
         ["wgdev", "save", i] => {
             let devs = peers(&n["inbound"]);
             let Some(p) = idx(i).and_then(|i| devs.get(i)) else { return Err(String::new()) };
-            let endpoint = match s(&n["inbound"], "wg_endpoint") {
-                "" => crate::wg::local_lan_ip(),
-                e => e.to_string(),
-            };
+            let endpoint = device_host(&n["inbound"], "wg_endpoint")?;
             save = Some((format!("{}.conf", device_file(p)), crate::wg::client_conf(&n["inbound"], p, &endpoint)));
         }
         ["ovdev", "add"] => {
@@ -2477,7 +2637,7 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
         ["ovdev", which @ ("conf" | "save"), i] => {
             let devs = crate::ovpn::devices(&n["inbound"]);
             let Some(d) = idx(i).and_then(|i| devs.get(i)) else { return Err(String::new()) };
-            let host = crate::ovpn::endpoint(&n["inbound"], &crate::wg::local_lan_ip());
+            let host = device_host(&n["inbound"], "ovpn_endpoint")?;
             let text = crate::ovpn::client_conf(&n["inbound"], d, &host);
             if *which == "save" {
                 save = Some((format!("{}.ovpn", device_file(d)), text));
@@ -3156,6 +3316,180 @@ mod tests {
         let saved = act(&g, "inbound", &s, "wgdev.save.0", &Map::new()).unwrap().save.unwrap();
         assert_eq!(saved.0, "my_phone.conf");
         assert!(saved.1.starts_with("[Interface]"));
+    }
+
+    #[test]
+    fn every_field_has_a_name() {
+        let g = g();
+        let named = |fs: Vec<Field>, what: &str| {
+            for f in fs.iter().filter(|f| f.visible) {
+                assert!(!f.label.is_empty(), "{what}: {} has no name", f.key);
+                assert!(!f.label.contains(" · "), "{what}: {} has the name of two: {}", f.key, f.label);
+            }
+        };
+        let types = |k: Kind| match k {
+            Kind::Choice(o) => o.into_iter().map(|(v, _)| v).filter(|v| !v.starts_with(CAPTION)).collect::<Vec<_>>(),
+            _ => vec![],
+        };
+        for t in types(inbound_types()) {
+            let own =
+                [("follow.timeout", "false"), ("follow.allowed_domains", "false"), ("follow.dns_server", "false")];
+            let mut v = vals(&own.map(|(k, v)| (k, json!(v))));
+            v.extend(vals(&[("inbound.type", json!(t)), ("inbound.auth_enabled", json!(true))]));
+            named(inbound_form(&g, &Map::new(), &apply("inbound", &node(&g, "a"), &v)), &t);
+        }
+        for t in types(outbound_types()) {
+            for (sec, transport) in [("none", "tcp"), ("tls", "ws"), ("reality", "grpc")] {
+                let v = vals(&[
+                    ("outbound.type", json!(t)),
+                    ("outbound.security", json!(sec)),
+                    ("outbound.transport", json!(transport)),
+                    ("outbound.mux", json!("smux")),
+                    ("outbound.ss_plugin", json!("obfs-local")),
+                    ("outbound.sub_mode", json!("select")),
+                    ("outbound.group_mode", json!("select")),
+                ]);
+                named(outbound_form(&g, &apply("outbound", &node(&g, "v"), &v)), &t);
+            }
+        }
+    }
+
+    #[test]
+    fn listen_and_source_address() {
+        let g = g();
+        let shown = |fs: Vec<Field>, k: &str| {
+            (f(&fs, &format!("{k}_from")).value.clone(), f(&fs, k).value.clone(), f(&fs, k).visible)
+        };
+        let card = |v: &[(&str, &str)], n: &Value| {
+            apply("inbound", n, &v.iter().map(|(k, v)| (k.to_string(), json!(v))).collect())
+        };
+        let host = |n: &Value| shown(inbound_form(&g, &Map::new(), n), "inbound.host");
+        let a = node(&g, "a");
+        assert_eq!(host(&a), (json!("127.0.0.1"), json!(""), false));
+        let all = card(&[("inbound.host_from", "0.0.0.0")], &a);
+        assert_eq!((all["inbound"]["host"].clone(), host(&all).2), (json!("0.0.0.0"), false));
+        // typed: the box is empty at first (not the address chosen before) and cannot stay so
+        let ask = card(&[("inbound.host_from", "typed")], &all);
+        assert_eq!(host(&ask), (json!("typed"), json!(""), true));
+        assert!(!errors(&g, "inbound", &ask).is_empty());
+        let own = card(&[("inbound.host_from", "typed"), ("inbound.host", "::1")], &ask);
+        assert_eq!(host(&own), (json!("typed"), json!("::1"), true));
+        assert!(errors(&g, "inbound", &own).is_empty());
+        // (chosen again: what is there stays)
+        assert_eq!(card(&[("inbound.host_from", "typed")], &own)["inbound"]["host"], "::1");
+        // a box left empty does not stay behind in a protocol without it
+        assert_eq!(card(&[("inbound.type", "wireguard")], &ask)["inbound"]["host"], "127.0.0.1");
+        let out = |v: &[(&str, &str)]| {
+            apply("outbound", &node(&g, "d"), &v.iter().map(|(k, v)| (k.to_string(), json!(v))).collect())
+        };
+        assert_eq!(shown(outbound_form(&g, &out(&[])), "outbound.bind"), (json!(""), json!(""), false));
+        assert!(!errors(&g, "outbound", &out(&[("outbound.bind_from", "typed")])).is_empty());
+        let own = out(&[("outbound.bind_from", "typed"), ("outbound.bind", "10.9.8.7")]);
+        assert_eq!(shown(outbound_form(&g, &own), "outbound.bind"), (json!("typed"), json!("10.9.8.7"), true));
+    }
+
+    #[test]
+    fn a_new_protocol_has_its_keys_and_wrong_numbers_are_named() {
+        let g = g();
+        let a = node(&g, "a");
+        let to = |t: &str| apply("inbound", &a, &vals(&[("inbound.type", json!(t))]));
+        for (t, k) in [
+            ("wireguard", "wg_private_key"),
+            ("openvpn", "ovpn_pki"),
+            ("vless", "srv_uuid"),
+            ("trojan", "srv_password"),
+            ("hysteria2", "hy2_password"),
+            ("shadowsocks", "ss_password"),
+        ] {
+            assert!(!s(&to(t)["inbound"], k).is_empty(), "{t}");
+        }
+        // a cipher that takes another key: a new one, else the same
+        let ss = to("shadowsocks");
+        let cipher = |n: &Value, m: &str| apply("inbound", n, &vals(&[("inbound.ss_method", json!(m))]));
+        let short = cipher(&ss, "2022-blake3-aes-128-gcm");
+        assert!(crate::checks::ss_key_error("2022-blake3-aes-128-gcm", s(&short["inbound"], "ss_password")).is_none());
+        assert_eq!(cipher(&short, "aes-256-gcm")["inbound"]["ss_password"], short["inbound"]["ss_password"]);
+        // REALITY: the public key is the private one's
+        let (private, public) = crate::wg::reality_keypair();
+        let r = apply("inbound", &to("vless"), &vals(&[("inbound.reality_private_key", json!(private))]));
+        assert_eq!(r["inbound"]["reality_public_key"], json!(public));
+        // a port that is none: the old one stays, and saving says so
+        let v = vals(&[("inbound.port", json!("70000")), ("inbound.limit_gb", json!("x"))]);
+        let n = apply("inbound", &a, &v);
+        assert_eq!(n["inbound"]["port"], 1080);
+        let errs = number_errors(&inbound_form(&g, &Map::new(), &n), &v);
+        assert!(errs.len() == 2 && errs.iter().any(|e| e.contains("65535")), "{errs:?}");
+        assert!(number_errors(&inbound_form(&g, &Map::new(), &n), &vals(&[("inbound.port", json!("81"))])).is_empty());
+    }
+
+    #[test]
+    fn a_cards_own_value_starts_from_the_global_one() {
+        let g = g();
+        let a = node(&g, "a");
+        let glob = vals(&[
+            ("timeout", json!(300)),
+            ("allowed_domains", json!(["a.com", "b.com"])),
+            ("log_close", json!(true)),
+        ]);
+        for (k, own) in [("timeout", json!(300)), ("allowed_domains", json!(["a.com", "b.com"]))] {
+            let mut v = vals(&[(&format!("follow.{k}"), json!("false"))]);
+            start_own(&glob, &a, &mut v);
+            assert_eq!(apply("inbound", &a, &v)["overrides"][k], own);
+        }
+        // (a global value that is not there: the usual one)
+        let fs = inbound_form(&g, &Map::new(), &a);
+        let Kind::Choice(o) = &f(&fs, "follow.timeout").kind else { panic!() };
+        assert!(o[0].1.contains("120"), "{o:?}");
+        let fs = inbound_form(&g, &glob, &a);
+        let Kind::Choice(o) = &f(&fs, "own.log_close").kind else { panic!() };
+        assert_eq!(o.len(), 3);
+        for (v, want) in [("true", json!(true)), ("false", json!(false)), ("", Value::Null)] {
+            assert_eq!(apply("inbound", &a, &vals(&[("own.log_close", json!(v))]))["overrides"]["log_close"], want);
+        }
+    }
+
+    #[test]
+    fn address_for_devices() {
+        let g = g();
+        for (t, k) in [("wireguard", "wg_endpoint"), ("openvpn", "ovpn_endpoint")] {
+            let (from, text) = (format!("inbound.{k}_from"), format!("inbound.{k}"));
+            let set = |n: &Value, v: &[(&str, &str)]| {
+                let v: Map<String, Value> = v.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+                apply("inbound", n, &v)
+            };
+            let shown = |n: &Value| {
+                let fs = inbound_form(&g, &Map::new(), n);
+                (f(&fs, &from).value.clone(), f(&fs, &text).value.clone(), f(&fs, &text).visible)
+            };
+            let asks = |n: &Value| errors(&g, "inbound", n).iter().any(|e| e.contains("choose Automatic"));
+            let auto = set(&node(&g, "a"), &[("inbound.type", t)]);
+            assert_eq!(shown(&auto), (json!(""), json!(""), false));
+            // "Type an address": a box, which must not stay empty
+            let empty = set(&auto, &[(&from, "typed")]);
+            assert_eq!(shown(&empty), (json!("typed"), json!(""), true));
+            assert!(asks(&empty) && !asks(&auto));
+            let own = set(&empty, &[(&from, "typed"), (&text, " vpn.example.com ")]);
+            assert_eq!(own["inbound"][k], "vpn.example.com");
+            assert_eq!(shown(&own), (json!("typed"), json!("vpn.example.com"), true));
+            assert!(!asks(&own) && asks(&set(&own, &[(&text, "")])));
+            // another choice counts, whatever was typed before; a card that is gone stays in the list
+            let card = set(&own, &[(&from, "iface:Gone"), (&text, "vpn.example.com")]);
+            assert_eq!(card["inbound"][k], "iface:Gone");
+            assert_eq!(shown(&card), (json!("iface:Gone"), json!(""), false));
+            let Kind::Choice(o) = &f(&inbound_form(&g, &Map::new(), &card), &from).kind.clone() else { panic!() };
+            assert!(o.iter().any(|(v, l)| v == "iface:Gone" && l.contains("not connected")));
+            assert_eq!(set(&card, &[(&from, "")])["inbound"][k], "");
+            // no config with a wrong address in it
+            let (add, get) =
+                if t == "wireguard" { ("wgdev.add", "wgdev.conf.0") } else { ("ovdev.add", "ovdev.conf.0") };
+            let mut card = card;
+            on_open("inbound", &mut card);
+            let card = act(&g, "inbound", &card, add, &Map::new()).unwrap().node;
+            assert!(act(&g, "inbound", &card, get, &Map::new()).err().unwrap().contains("Gone"));
+            let own =
+                act(&g, "inbound", &set(&card, &[(&from, "typed"), (&text, "vpn.example.com")]), get, &Map::new());
+            assert!(own.unwrap().show.unwrap().1.contains("vpn.example.com"));
+        }
     }
 
     #[test]

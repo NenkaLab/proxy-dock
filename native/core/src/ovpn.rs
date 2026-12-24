@@ -152,14 +152,6 @@ pub fn client_conf(ib: &Value, dev: &Value, host: &str) -> String {
     lines.join("\n") + "\n"
 }
 
-/// where devices reach the card: the address typed for them, else `lan_ip`
-pub fn endpoint(ib: &Value, lan_ip: &str) -> String {
-    match crate::py::strip(s(ib, "ovpn_endpoint")) {
-        "" => lan_ip.to_string(),
-        e => e.to_string(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

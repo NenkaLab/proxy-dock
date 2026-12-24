@@ -29,9 +29,9 @@
   "easy": "127.0.0.1 = nur dieser PC, 0.0.0.0 = andere PCs erlauben (Anmeldung und Firewall prüfen)",
   "prof": "127.0.0.1 = nur dieser PC, 0.0.0.0 = andere PCs erlauben (Authentifizierung und Firewall prüfen)"
  },
- "2022 ciphers use a base64 key - click 'Generate' after changing the cipher": {
-  "easy": "2022-Verfahren nutzen einen Base64-Schlüssel - nach einem Wechsel des Verfahrens 'Erzeugen' klicken",
-  "prof": "2022-Ciphers nutzen einen Base64-Schlüssel - nach einem Wechsel des Ciphers 'Erzeugen' klicken"
+ "2022 ciphers use a base64 key. After a change of the cipher a new one is made when the old one does not fit": {
+  "easy": "2022-Verfahren nutzen einen Base64-Schlüssel. Passt er nach einem Wechsel des Verfahrens nicht mehr, wird ein neuer erzeugt",
+  "prof": "2022-Ciphers nutzen einen Base64-Schlüssel. Passt er nach einem Wechsel des Ciphers nicht mehr, wird ein neuer erzeugt"
  },
  "A Block outbound refuses every connection, so there is nothing to check.": {
   "easy": "Ein Block-Ausgang lehnt jede Verbindung ab, es gibt also nichts zu prüfen.",
@@ -146,7 +146,8 @@
  "Automatic": "Automatisch",
  "Automatic (follow the incoming links)": "Automatisch (eingehenden Verbindungen folgen)",
  "Bandwidth must be 0 to 100000 Mbps": "Die Bandbreite muss 0 bis 100000 Mbit/s betragen",
- "Bandwidth up · down (Mbps)": "Bandbreite hoch · runter (Mbit/s)",
+ "Upload bandwidth (Mbps)": "Upload-Bandbreite (Mbit/s)",
+ "Download bandwidth (Mbps)": "Download-Bandbreite (Mbit/s)",
  "Block": "Block",
  "Block external access": "Externen Zugriff blockieren",
  "Block private network destinations": "Ziele in privaten Netzen blockieren",
@@ -214,16 +215,20 @@
  "Command not supported": "Befehl nicht unterstützt",
  "Compatible (QEMU)": "Kompatibel (QEMU)",
  "Condition": "Bedingung",
- "Congestion control · UDP relay": {
-  "easy": "Staukontrolle · UDP-Weiterleitung",
-  "prof": "Congestion Control · UDP-Relay"
+ "Congestion control": {
+  "easy": "Staukontrolle",
+  "prof": "Congestion Control"
+ },
+ "UDP relay": {
+  "easy": "UDP-Weiterleitung",
+  "prof": "UDP-Relay"
  },
  "Connect": "Verbinden",
  "Connect at least one outbound block to the group's 'members' output": {
   "easy": "Mindestens einen Ausgangsblock mit dem Ausgang „Mitglieder“ der Gruppe verbinden",
   "prof": "Mindestens einen Outbound-Block mit dem Ausgang „Mitglieder“ der Gruppe verbinden"
  },
- "Connect from this IP of the PC (choose a network card / VPN). Empty = automatic": "Von dieser IP des PCs aus verbinden (Netzwerkkarte / VPN wählen). Leer = automatisch",
+ "Connect from this address of the PC. To always leave through the same network card or VPN, choose it in 'Network interface' instead: its address can change": "Von dieser Adresse des PCs aus verbinden. Um immer über dieselbe Netzwerkkarte oder dasselbe VPN zu gehen, stattdessen „Netzwerkschnittstelle“ wählen: die Adresse kann sich ändern",
  "Connect to": "Verbinden mit",
  "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": {
   "easy": "Über einen anderen Ausgangsblock mit diesem Server verbinden (z. B. ein Tunnel durch den Firmen-Proxy). Auch auf der Fläche änderbar.",
@@ -293,7 +298,7 @@
  "Device {n}": "Gerät {n}",
  "Devices": "Geräte",
  "Devices get addresses from this network, in the order they connect": "Geräte bekommen Adressen aus diesem Netz, in der Reihenfolge ihrer Verbindung",
- "Devices get addresses from this network. The second box is the address devices use to reach this PC (empty = this PC's LAN IP; for the internet use your public IP or DDNS name and forward the UDP port on the router)": "Geräte bekommen Adressen aus diesem Netz. Das zweite Feld ist die Adresse, über die Geräte diesen PC erreichen (leer = LAN-IP dieses PCs; fürs Internet die öffentliche IP oder einen DDNS-Namen eintragen und den UDP-Port am Router weiterleiten)",
+ "Devices get addresses from this network": "Geräte bekommen Adressen aus diesem Netz",
  "Direct = connect straight from this PC. The others go through another proxy/server": "Direct = direkt von diesem PC verbinden. Die anderen laufen über einen anderen Proxy/Server",
  "Direct from this PC": "Direkt von diesem PC",
  "Direct is the end of a chain": {
@@ -325,9 +330,10 @@
  "Each phone or PC gets its own key. Copy or save its config and import it in the WireGuard app on that device": "Jedes Handy und jeder PC bekommt einen eigenen Schlüssel. Konfiguration kopieren oder speichern und in der WireGuard-App des Geräts importieren",
  "Edit": "Bearbeiten",
  "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where RouteDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine": "Leer = DNS des PCs. Sonst 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// oder h3://. Gilt dort, wo RouteDock selbst Namen auflöst (Direct, IP-Regeln, TUN). Braucht die sing-box-Engine",
- "Empty = this PC's LAN IP. For the internet use your public IP or DDNS name and forward the port on the router": "Leer = LAN-IP dieses PCs. Fürs Internet die öffentliche IP oder einen DDNS-Namen eintragen und den Port am Router weiterleiten",
+ "Type the address devices connect to, or choose Automatic": "Adresse eingeben, mit der sich Geräte verbinden, oder „Automatisch“ wählen",
+ "Where devices reach this PC. Automatic: its address on the router's network. To connect over the internet, type your public IP or DDNS name and forward the port on the router. Devices need the config again after a change": "Adresse, über die Geräte diesen PC erreichen. Automatisch: seine Adresse im Netz des Routers. Fürs Internet die öffentliche IP oder einen DDNS-Namen eingeben und den Port am Router weiterleiten. Nach einer Änderung brauchen die Geräte die Konfiguration erneut",
  "Empty rule": "Leere Regel",
- "Encryption · alterId": "Verschlüsselung · alterId",
+ "Encryption": "Verschlüsselung",
  "Engine": "Engine",
  "Engines": "Engines",
  "Enter a name": "Namen eingeben",
@@ -553,9 +559,9 @@
  "Licenses of the fonts and open source components included in this program": "Lizenzen der in diesem Programm enthaltenen Schriften und Open-Source-Komponenten",
  "Light": "Hell",
  "Links": "Links",
- "Listen address · port": {
-  "easy": "Lauschadresse · Port",
-  "prof": "Listen-Adresse · Port"
+ "Listen address": {
+  "easy": "Lauschadresse",
+  "prof": "Listen-Adresse"
  },
  "Listening on {host_port} without authentication (open proxy)": {
   "easy": "Lauscht auf {host_port} ohne Anmeldung (offener Proxy)",
@@ -568,7 +574,7 @@
  "Local SOCKS5, to a remote Hysteria2 server (QUIC)": "Lokaler SOCKS5, zu einem entfernten Hysteria2-Server (QUIC)",
  "Local network": "Lokales Netz",
  "Local network (LAN, private IPs)": "Lokales Netz (LAN, private IPs)",
- "Local settings (uncheck to use a value just for this proxy)": "Lokale Einstellungen (Häkchen entfernen für einen eigenen Wert dieses Proxys)",
+ "Settings for this proxy only": "Einstellungen nur für diesen Proxy",
  "Local → Hysteria2 tunnel": "Lokal → Hysteria2-Tunnel",
  "Local → Shadowsocks tunnel": "Lokal → Shadowsocks-Tunnel",
  "Local → upstream proxy": "Lokal → Upstream-Proxy",
@@ -578,7 +584,7 @@
  "Log font size": "Schriftgröße des Protokolls",
  "Logs": "Protokoll",
  "Look like this browser's TLS (uTLS). Empty ALPN = default": "Wie das TLS dieses Browsers aussehen (uTLS). Leeres ALPN = Standard",
- "MTU · keepalive (s)": "MTU · Keepalive (s)",
+ "Keepalive (s)": "Keepalive (s)",
  "Makes the traffic look like random data. Clients need the same password. Needs the sing-box engine": {
   "easy": "Lässt den Verkehr wie Zufallsdaten aussehen. Clients brauchen dasselbe Passwort. Braucht die sing-box-Engine",
   "prof": "Lässt den Traffic wie Zufallsdaten aussehen. Clients brauchen dasselbe Passwort. Braucht die sing-box-Engine"
@@ -701,7 +707,8 @@
  "Port forward": "Portweiterleitung",
  "Port forward: choose TCP, UDP or both": "Portweiterleitung: TCP, UDP oder beides wählen",
  "Port forward: enter the destination address and port": "Portweiterleitung: Zieladresse und Port angeben",
- "Port hopping · interval (s)": "Port-Hopping · Intervall (s)",
+ "Port hopping": "Port-Hopping",
+ "Port change interval (s)": "Intervall des Portwechsels (s)",
  "Port hopping: the interval must be 5 to 3600 seconds": "Port-Hopping: das Intervall muss 5 bis 3600 Sekunden betragen",
  "Port hopping: use ports or ranges like 20000-30000 or 443,5000-6000": "Port-Hopping: Ports oder Bereiche wie 20000-30000 oder 443,5000-6000 angeben",
  "Port {port}": "Port {port}",
@@ -729,7 +736,6 @@
  "Purple": "Lila",
  "Quit": "Beenden",
  "Quit with the X button": "Mit X-Schaltfläche beenden",
- "REALITY": "REALITY",
  "REALITY needs a browser fingerprint": {
   "easy": "REALITY braucht einen Browser-Fingerabdruck",
   "prof": "REALITY braucht einen Browser-Fingerprint"
@@ -805,10 +811,13 @@
  "Saved proxy '{name}'": "Proxy '{name}' gespeichert",
  "Search": "Suchen",
  "Search running programs": "Laufende Programme suchen",
- "Security · flow": "Sicherheit · Flow",
+ "Security": "Sicherheit",
+ "Path": "Pfad",
+ "Service name": "Dienstname",
+ "Host name": "Hostname",
+ "Plugin options": "Plugin-Optionen",
  "Server": "Server",
  "Server address": "Serveradresse",
- "Server address · port": "Serveradresse · Port",
  "Server private key": "Privater Serverschlüssel",
  "Server public key": "Öffentlicher Schlüssel des Servers",
  "Servers that check the name (e.g. the official Hysteria2 server) refuse a wrong one. Connecting by IP? Click 'Detect from server'.": "Server, die den Namen prüfen (z. B. der offizielle Hysteria2-Server), lehnen einen falschen ab. Per IP verbunden? 'Vom Server erkennen' klicken.",
@@ -827,7 +836,8 @@
  "Size of the text in menus and pages (applies right away)": "Textgröße in Menüs und Seiten (gilt sofort)",
  "Source address": "Quelladresse",
  "Source code (GitHub)": "Quellcode (GitHub)",
- "Speed limit up · down (Mbps)": "Tempolimit hoch · runter (Mbit/s)",
+ "Upload limit (Mbps)": "Upload-Limit (Mbit/s)",
+ "Download limit (Mbps)": "Download-Limit (Mbit/s)",
  "Start at login": "Bei Anmeldung starten",
  "Start at login  ·  {value}": "Bei Anmeldung starten  ·  {value}",
  "Start test": "Test starten",
@@ -888,7 +898,8 @@
  "TUIC tunnel": "TUIC-Tunnel",
  "TUN: checked when it starts (needs administrator permission)": "TUN: wird beim Start geprüft (braucht Administratorrechte)",
  "Teal": "Petrol",
- "Test address · interval (s)": "Testadresse · Intervall (s)",
+ "Test address": "Testadresse",
+ "Test interval (s)": "Testintervall (s)",
  "Test again": "Erneut testen",
  "Test again ({cooldown}s)": "Erneut testen ({cooldown} s)",
  "Test connection failed: {describe_error}": "Testverbindung fehlgeschlagen: {describe_error}",
@@ -990,7 +1001,9 @@
  "Transport": "Transport",
  "Trojan tunnel": "Trojan-Tunnel",
  "Tunnel address": "Tunneladresse",
- "Tunnel network · address for devices": "Tunnelnetz · Adresse für Geräte",
+ "Tunnel network": "Tunnelnetz",
+ "Address for devices": "Adresse für Geräte",
+ "Type an address": "Adresse eingeben",
  "Turn off for servers with self-signed certificates (pinning the fingerprint is recommended)": {
   "easy": "Bei Servern mit selbstsigniertem Zertifikat ausschalten (Festlegen des Fingerabdrucks empfohlen)",
   "prof": "Bei Servern mit selbstsigniertem Zertifikat ausschalten (Festlegen des Fingerprints empfohlen)"
@@ -1019,7 +1032,9 @@
  "Upper limit per client. 0 = no limit": "Obergrenze pro Client. 0 = keine Grenze",
  "Upstream proxy account": "Konto des Upstream-Proxys",
  "Use as the PC proxy": "Als PC-Proxy verwenden",
- "Use global": "Global verwenden",
+ "Use global ({value})": "Global verwenden ({value})",
+ "Own value": "Eigener Wert",
+ "{name}: enter a number from {min} to {max}": "{name}: eine Zahl von {min} bis {max} eingeben",
  "Use member": "Mitglied verwenden",
  "Use the latest sing-box (alpha / beta included)": "Neueste sing-box verwenden (inkl. Alpha / Beta)",
  "Use what the TUIC server expects": "Wie der TUIC-Server es erwartet",
@@ -1444,7 +1459,8 @@
  "Records": "Einträge",
  "Fixed answers, like a hosts file (nas.home → 192.168.0.10). *.dev.test takes the names under dev.test. They count for every connection of the card, also through a tunnel.": "Feste Antworten wie in einer hosts-Datei (nas.home → 192.168.0.10). *.dev.test übernimmt die Namen unter dev.test. Sie gelten für jede Verbindung der Karte, auch durch einen Tunnel.",
  "Record {n}": "Eintrag {n}",
- "Type · value": "Typ · Wert",
+ "Value": "Wert",
+ "Member": "Mitglied",
  "Add record": "Eintrag hinzufügen",
  "One lane per card that passes it": "Eine Spur pro Karte, die durchläuft",
  "Server {n}": "Server {n}",
@@ -1811,7 +1827,8 @@
  "0 = automatic": "0 = automatisch",
  "Padding": "Padding",
  "Hides the size of the traffic (the server must allow it)": "Verbirgt die Größe des Verkehrs (der Server muss es erlauben)",
- "TCP Brutal · upload / download Mbps": "TCP Brutal · Upload / Download Mbps",
+ "TCP Brutal upload (Mbps)": "TCP Brutal Upload (Mbit/s)",
+ "TCP Brutal download (Mbps)": "TCP Brutal Download (Mbit/s)",
  "Sends at a fixed speed whatever the losses, for lines that drop packets. Set both to your line's real speeds; 0 = off. The server needs the Brutal kernel module (Linux)": "Sendet unabhängig von Verlusten mit fester Geschwindigkeit, für Leitungen, die Pakete verlieren. Beide auf die echte Geschwindigkeit der Leitung setzen; 0 = aus. Der Server braucht das Brutal-Kernelmodul (Linux)",
  "Accept multiplex": "Multiplex annehmen",
  "Clients may carry many connections inside one (smux, yamux, h2mux; TCP Brutal too)": "Clients dürfen viele Verbindungen in einer tragen (smux, yamux, h2mux; auch TCP Brutal)",

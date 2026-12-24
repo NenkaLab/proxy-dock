@@ -26,7 +26,7 @@
  "(not wired)": "(연결 안 함)",
  "0 = only when you click 'Update now'": "0 = '지금 갱신'을 누를 때만",
  "127.0.0.1 = this PC only, 0.0.0.0 = allow other PCs (check authentication and firewall)": "127.0.0.1 = 이 PC 만, 0.0.0.0 = 다른 PC 허용 (인증·방화벽 확인)",
- "2022 ciphers use a base64 key - click 'Generate' after changing the cipher": "2022 방식은 base64 키 - 방식을 바꿨다면 '생성'",
+ "2022 ciphers use a base64 key. After a change of the cipher a new one is made when the old one does not fit": "2022 방식은 base64 키를 씁니다. 방식을 바꿨을 때 기존 키가 맞지 않으면 새로 만듭니다",
  "A Block outbound refuses every connection, so there is nothing to check.": "차단 블록은 모든 연결을 거부하므로 확인할 것이 없습니다.",
  "A DNS server card only answers lookups, so sites cannot be tested through it": "DNS 서버 카드는 이름 조회에만 답하므로 이 카드로는 사이트를 시험할 수 없습니다",
  "A DNS server card only answers lookups; another inbound cannot relay into it": {
@@ -125,7 +125,8 @@
  "Automatic": "자동",
  "Automatic (follow the incoming links)": "자동 (들어오는 선 색 따르기)",
  "Bandwidth must be 0 to 100000 Mbps": "대역폭은 0~100000 Mbps여야 합니다",
- "Bandwidth up · down (Mbps)": "대역폭 올림 · 내림 (Mbps)",
+ "Upload bandwidth (Mbps)": "업로드 대역폭 (Mbps)",
+ "Download bandwidth (Mbps)": "다운로드 대역폭 (Mbps)",
  "Block": "차단",
  "Block external access": "외부 접속 차단",
  "Block private network destinations": "내부망 목적지 차단",
@@ -184,18 +185,19 @@
  "Command not supported": "지원하지 않는 명령",
  "Compatible (QEMU)": "호환 (QEMU)",
  "Condition": "조건",
- "Congestion control · UDP relay": {
-  "easy": "혼잡 제어 · UDP 중계",
-  "prof": "혼잡 제어 · UDP 릴레이"
+ "Congestion control": "혼잡 제어",
+ "UDP relay": {
+  "easy": "UDP 중계",
+  "prof": "UDP 릴레이"
  },
  "Connect": "목적지 연결",
  "Connect at least one outbound block to the group's 'members' output": {
   "easy": "그룹의 '멤버' 출력에 내보내는 쪽 블록을 하나 이상 이으세요",
   "prof": "그룹의 '멤버' 출력에 아웃바운드 블록을 하나 이상 이으세요"
  },
- "Connect from this IP of the PC (choose a network card / VPN). Empty = automatic": {
-  "easy": "PC 의 이 IP 로 나갑니다 (네트워크 카드 / VPN 선택). 비우면 자동",
-  "prof": "PC 의 이 IP 로 나갑니다 (네트워크 어댑터 / VPN 선택). 비우면 자동"
+ "Connect from this address of the PC. To always leave through the same network card or VPN, choose it in 'Network interface' instead: its address can change": {
+  "easy": "PC의 이 주소로 나갑니다. 항상 같은 네트워크 카드나 VPN으로 나가려면 주소가 바뀔 수 있으니 '네트워크 인터페이스'에서 고르세요",
+  "prof": "PC의 이 주소로 나갑니다. 항상 같은 네트워크 어댑터나 VPN으로 나가려면 주소가 바뀔 수 있으니 '네트워크 인터페이스'에서 고르세요"
  },
  "Connect to": "연결 대상",
  "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": {
@@ -263,7 +265,7 @@
  "Device {n}": "기기 {n}",
  "Devices": "기기",
  "Devices get addresses from this network, in the order they connect": "기기들은 접속한 순서대로 이 네트워크에서 주소를 받습니다",
- "Devices get addresses from this network. The second box is the address devices use to reach this PC (empty = this PC's LAN IP; for the internet use your public IP or DDNS name and forward the UDP port on the router)": "기기들은 이 네트워크에서 주소를 받습니다. 두 번째 칸은 기기가 이 PC에 접속할 주소입니다(비우면 이 PC의 LAN IP. 인터넷으로 접속하려면 공인 IP나 DDNS 이름을 넣고 공유기에서 UDP 포트를 전달하세요)",
+ "Devices get addresses from this network": "기기들은 이 네트워크에서 주소를 받습니다",
  "Direct = connect straight from this PC. The others go through another proxy/server": "Direct = 이 PC 에서 바로 연결. 나머지는 다른 프록시/서버를 거칩니다",
  "Direct from this PC": "이 PC 에서 바로 연결",
  "Direct is the end of a chain": "Direct 는 체인의 끝입니다",
@@ -295,9 +297,10 @@
  "Each phone or PC gets its own key. Copy or save its config and import it in the WireGuard app on that device": "휴대폰이나 PC마다 키가 따로 생깁니다. 설정을 복사하거나 저장해서 그 기기의 WireGuard 앱으로 가져오세요",
  "Edit": "편집",
  "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where RouteDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine": "비우면 PC의 DNS를 씁니다. 아니면 1.1.1.1(UDP), tcp://, tls://(DoT), https://…/dns-query(DoH), quic://, h3://. RouteDock이 직접 이름을 찾는 곳(Direct, IP 규칙, TUN)에 쓰입니다. sing-box 엔진이 필요합니다",
- "Empty = this PC's LAN IP. For the internet use your public IP or DDNS name and forward the port on the router": "비우면 이 PC의 LAN IP입니다. 인터넷으로 접속하려면 공인 IP나 DDNS 이름을 넣고 공유기에서 포트를 전달하세요",
+ "Type the address devices connect to, or choose Automatic": "기기가 접속할 주소를 입력하거나 자동을 고르세요",
+ "Where devices reach this PC. Automatic: its address on the router's network. To connect over the internet, type your public IP or DDNS name and forward the port on the router. Devices need the config again after a change": "기기가 이 PC에 접속할 주소입니다. 자동: 공유기 네트워크에서 이 PC의 주소. 인터넷으로 접속하려면 공인 IP나 DDNS 이름을 직접 입력하고 공유기에서 포트를 전달하세요. 바꾸면 기기에 설정을 다시 넣어야 합니다",
  "Empty rule": "빈 규칙",
- "Encryption · alterId": "암호화 · alterId",
+ "Encryption": "암호화",
  "Engine": "엔진",
  "Engines": "엔진",
  "Enter a name": "이름을 입력하세요",
@@ -523,9 +526,9 @@
  "Licenses of the fonts and open source components included in this program": "이 프로그램에 포함된 글꼴과 오픈 소스 구성 요소의 라이선스",
  "Light": "라이트",
  "Links": "링크",
- "Listen address · port": {
-  "easy": "수신 주소 · 포트",
-  "prof": "리슨 주소 · 포트"
+ "Listen address": {
+  "easy": "수신 주소",
+  "prof": "리슨 주소"
  },
  "Listening on {host_port} without authentication (open proxy)": {
   "easy": "{host_port} 에서 인증 없이 수신 중입니다 (오픈 프록시)",
@@ -538,7 +541,7 @@
  "Local SOCKS5, to a remote Hysteria2 server (QUIC)": "로컬 SOCKS5 로 받아 원격 Hysteria2 서버로 (QUIC)",
  "Local network": "로컬 네트워크",
  "Local network (LAN, private IPs)": "로컬 네트워크 (LAN, 내부망 IP)",
- "Local settings (uncheck to use a value just for this proxy)": "로컬 설정 (체크를 풀면 이 프록시만의 값을 씁니다)",
+ "Settings for this proxy only": "이 프록시만의 설정",
  "Local → Hysteria2 tunnel": "로컬 → Hysteria2 터널",
  "Local → Shadowsocks tunnel": "로컬 → Shadowsocks 터널",
  "Local → upstream proxy": {
@@ -551,7 +554,7 @@
  "Log font size": "로그 글자 크기",
  "Logs": "로그",
  "Look like this browser's TLS (uTLS). Empty ALPN = default": "이 브라우저의 TLS처럼 보이게 합니다 (uTLS). ALPN 비우면 기본값",
- "MTU · keepalive (s)": "MTU · keepalive (초)",
+ "Keepalive (s)": "Keepalive (초)",
  "Makes the traffic look like random data. Clients need the same password. Needs the sing-box engine": "트래픽을 무작위 데이터처럼 보이게 합니다. 클라이언트도 같은 비밀번호가 필요합니다. sing-box 엔진이 필요합니다",
  "Manual": "직접 선택",
  "Manual (choose one)": "직접 선택 (하나 고르기)",
@@ -653,7 +656,8 @@
  "Port forward": "포트 포워딩",
  "Port forward: choose TCP, UDP or both": "포트 포워딩: TCP, UDP, 또는 둘 다를 고르세요",
  "Port forward: enter the destination address and port": "포트 포워딩: 목적지 주소와 포트를 넣으세요",
- "Port hopping · interval (s)": "포트 호핑 · 간격 (초)",
+ "Port hopping": "포트 호핑",
+ "Port change interval (s)": "포트 변경 간격 (초)",
  "Port hopping: the interval must be 5 to 3600 seconds": "포트 호핑: 간격은 5~3600초여야 합니다",
  "Port hopping: use ports or ranges like 20000-30000 or 443,5000-6000": "포트 호핑: 20000-30000이나 443,5000-6000처럼 포트나 범위를 쓰세요",
  "Port {port}": "포트 {port}",
@@ -684,7 +688,6 @@
  "Purple": "보라",
  "Quit": "종료",
  "Quit with the X button": "X 버튼으로 종료",
- "REALITY": "REALITY",
  "REALITY needs a browser fingerprint": {
   "easy": "REALITY에는 브라우저 지문이 필요합니다",
   "prof": "REALITY에는 브라우저 핑거프린트가 필요합니다"
@@ -763,10 +766,13 @@
  "Saved proxy '{name}'": "프록시 '{name}' 설정을 저장했습니다",
  "Search": "검색",
  "Search running programs": "실행 중인 프로그램 검색",
- "Security · flow": "보안 · flow",
+ "Security": "보안",
+ "Path": "경로",
+ "Service name": "서비스 이름",
+ "Host name": "호스트 이름",
+ "Plugin options": "플러그인 옵션",
  "Server": "서버",
  "Server address": "서버 주소",
- "Server address · port": "서버 주소 · 포트",
  "Server private key": "서버 개인 키",
  "Server public key": "서버 공개 키",
  "Servers that check the name (e.g. the official Hysteria2 server) refuse a wrong one. Connecting by IP? Click 'Detect from server'.": "이름을 확인하는 서버(예: 공식 Hysteria2 서버)는 틀린 이름을 거부합니다. IP로 접속한다면 '서버에서 감지'를 누르세요.",
@@ -785,7 +791,8 @@
  "Size of the text in menus and pages (applies right away)": "메뉴와 페이지의 글자 크기 (바로 적용)",
  "Source address": "보낼 주소",
  "Source code (GitHub)": "소스 코드 (GitHub)",
- "Speed limit up · down (Mbps)": "속도 제한 올림 · 내림 (Mbps)",
+ "Upload limit (Mbps)": "업로드 제한 (Mbps)",
+ "Download limit (Mbps)": "다운로드 제한 (Mbps)",
  "Start at login": "시작프로그램 등록",
  "Start at login  ·  {value}": "시작프로그램 등록  ·  {value}",
  "Start test": "테스트 시작",
@@ -831,7 +838,8 @@
  "TUIC tunnel": "TUIC 터널",
  "TUN: checked when it starts (needs administrator permission)": "TUN: 켤 때 확인합니다 (관리자 권한 필요)",
  "Teal": "청록",
- "Test address · interval (s)": "테스트 주소 · 간격 (초)",
+ "Test address": "테스트 주소",
+ "Test interval (s)": "테스트 간격 (초)",
  "Test again": "다시 테스트",
  "Test again ({cooldown}s)": "다시 테스트 ({cooldown}초)",
  "Test connection failed: {describe_error}": "테스트 연결 실패: {describe_error}",
@@ -909,7 +917,9 @@
  },
  "Trojan tunnel": "Trojan 터널",
  "Tunnel address": "터널 주소",
- "Tunnel network · address for devices": "터널 네트워크 · 기기가 접속할 주소",
+ "Tunnel network": "터널 네트워크",
+ "Address for devices": "기기가 접속할 주소",
+ "Type an address": "직접 입력",
  "Turn off for servers with self-signed certificates (pinning the fingerprint is recommended)": {
   "easy": "자체 서명 인증서 서버라면 끄세요 (보안상 지문 고정 권장)",
   "prof": "자체 서명 인증서 서버라면 끄세요 (보안상 핑거프린트 핀닝 권장)"
@@ -941,7 +951,9 @@
   "prof": "업스트림 프록시 계정"
  },
  "Use as the PC proxy": "PC 프록시로 사용",
- "Use global": "전역 따름",
+ "Use global ({value})": "전역 따름 ({value})",
+ "Own value": "따로 지정",
+ "{name}: enter a number from {min} to {max}": "{name}: {min}~{max} 사이의 숫자를 입력하세요",
  "Use member": "사용할 멤버",
  "Use the latest sing-box (alpha / beta included)": "최신 sing-box 사용 (알파·베타 포함)",
  "Use what the TUIC server expects": "TUIC 서버에 맞추세요",
@@ -1342,7 +1354,8 @@
  "Records": "레코드",
  "Fixed answers, like a hosts file (nas.home → 192.168.0.10). *.dev.test takes the names under dev.test. They count for every connection of the card, also through a tunnel.": "hosts 파일처럼 정해진 답입니다 (nas.home → 192.168.0.10). *.dev.test는 dev.test 아래 이름을 모두 맡습니다. 터널로 나가는 연결을 포함해 카드의 모든 연결에 적용됩니다.",
  "Record {n}": "레코드 {n}",
- "Type · value": "종류 · 값",
+ "Value": "값",
+ "Member": "멤버",
  "Add record": "레코드 추가",
  "One lane per card that passes it": "지나가는 카드마다 레인 하나",
  "Server {n}": "서버 {n}",
@@ -1703,7 +1716,8 @@
  "0 = automatic": "0 = 자동",
  "Padding": "패딩",
  "Hides the size of the traffic (the server must allow it)": "트래픽 크기를 숨깁니다(서버가 허용해야 함)",
- "TCP Brutal · upload / download Mbps": "TCP Brutal · 업로드 / 다운로드 Mbps",
+ "TCP Brutal upload (Mbps)": "TCP Brutal 업로드 (Mbps)",
+ "TCP Brutal download (Mbps)": "TCP Brutal 다운로드 (Mbps)",
  "Sends at a fixed speed whatever the losses, for lines that drop packets. Set both to your line's real speeds; 0 = off. The server needs the Brutal kernel module (Linux)": "패킷 손실과 상관없이 정해진 속도로 보냅니다. 패킷이 자주 빠지는 회선용입니다. 둘 다 회선의 실제 속도로 정하세요. 0 = 끔. 서버에 Brutal 커널 모듈(Linux)이 있어야 합니다",
  "Accept multiplex": "멀티플렉스 받기",
  "Clients may carry many connections inside one (smux, yamux, h2mux; TCP Brutal too)": "클라이언트가 여러 연결을 하나에 실어 보낼 수 있습니다(smux, yamux, h2mux, TCP Brutal 포함)",

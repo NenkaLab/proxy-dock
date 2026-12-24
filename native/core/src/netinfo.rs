@@ -20,9 +20,30 @@ pub fn is_default_route(dest: u32, mask: u32) -> bool {
     mask == 0 || (mask == 0x80 && (dest == 0 || dest == 0x80))
 }
 
+/// An interface as the system lists it.
+pub struct Adapter {
+    pub iface: Iface,
+    /// its IANA type
+    pub kind: u32,
+    /// the metric of its 0.0.0.0/0 route, when it has one
+    pub metric: Option<u32>,
+}
+
+/// The address other devices on the network reach this PC at: of the wired and Wi-Fi cards that lead to a router, the
+/// one Windows prefers. A VPN app's adapter has another type, or only the two half routes. None = no such card.
+pub fn lan_ip() -> Option<String> {
+    pick_lan(&imp::adapters())
+}
+
+fn pick_lan(adapters: &[Adapter]) -> Option<String> {
+    // IF_TYPE_ETHERNET_CSMACD (a Hyper-V switch's card too), IF_TYPE_IEEE80211
+    let lan = |a: &&Adapter| matches!(a.kind, 6 | 71) && a.metric.is_some() && !a.iface.ip.is_empty();
+    adapters.iter().filter(lan).min_by_key(|a| a.metric).map(|a| a.iface.ip.clone())
+}
+
 /// The interfaces that are up, sorted by name (Python `network_interfaces`).
 pub fn interfaces() -> Vec<Iface> {
-    let mut out = imp::interfaces();
+    let mut out: Vec<Iface> = imp::adapters().into_iter().map(|a| a.iface).collect();
     out.sort_by_key(|i| i.name.to_lowercase());
     out
 }
@@ -75,8 +96,7 @@ pub fn running_programs_with_paths() -> Vec<(String, Vec<String>)> {
 
 #[cfg(windows)]
 mod imp {
-    use super::Iface;
-    use std::collections::HashSet;
+    use super::{Adapter, Iface};
     use windows_sys::Win32::Foundation::{
         CloseHandle, ERROR_BUFFER_OVERFLOW, ERROR_INSUFFICIENT_BUFFER, INVALID_HANDLE_VALUE, NO_ERROR,
     };
@@ -89,8 +109,8 @@ mod imp {
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
     };
 
-    /// the indexes of the interfaces with a default route (None = could not tell)
-    fn default_route_ifaces() -> Option<HashSet<u32>> {
+    /// the default routes: interface index, and the metric of a whole one (0.0.0.0/0) (None = could not tell)
+    fn default_routes() -> Option<Vec<(u32, Option<u32>)>> {
         let mut size = 0u32;
         unsafe { GetIpForwardTable(std::ptr::null_mut(), &mut size, 0) };
         // (the table can grow between the two calls)
@@ -104,7 +124,7 @@ mod imp {
                     return Some(
                         rows.iter()
                             .filter(|r| super::is_default_route(r.dwForwardDest, r.dwForwardMask))
-                            .map(|r| r.dwForwardIfIndex)
+                            .map(|r| (r.dwForwardIfIndex, (r.dwForwardMask == 0).then_some(r.dwForwardMetric1)))
                             .collect(),
                     );
                 }
@@ -123,8 +143,8 @@ mod imp {
         String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p, len) })
     }
 
-    pub fn interfaces() -> Vec<Iface> {
-        let routes = default_route_ifaces();
+    pub fn adapters() -> Vec<Adapter> {
+        let routes = default_routes();
         let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
         let mut size = 16 * 1024u32;
         let mut buf: Vec<u64>;
@@ -169,8 +189,9 @@ mod imp {
             }
             let index = unsafe { ad.Anonymous1.Anonymous.IfIndex };
             let index = if index != 0 { index } else { ad.Ipv6IfIndex };
-            let routed = routes.as_ref().is_none_or(|r| r.contains(&index));
-            out.push(Iface { name: wide(ad.FriendlyName), ip, routed });
+            let routed = routes.as_ref().is_none_or(|r| r.iter().any(|(i, _)| *i == index));
+            let metric = routes.iter().flatten().filter(|(i, _)| *i == index).filter_map(|(_, m)| *m).min();
+            out.push(Adapter { iface: Iface { name: wide(ad.FriendlyName), ip, routed }, kind: ad.IfType, metric });
         }
         out
     }
@@ -219,9 +240,9 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
-    use super::Iface;
+    use super::Adapter;
 
-    pub fn interfaces() -> Vec<Iface> {
+    pub fn adapters() -> Vec<Adapter> {
         vec![]
     }
 
@@ -254,6 +275,22 @@ mod tests {
         assert!(is_default_route(0, 0x80));
         assert!(is_default_route(0x80, 0x80));
         assert!(!is_default_route(0x0a, 0xff));
+    }
+
+    #[test]
+    fn lan_address_is_not_the_vpns() {
+        let a = |kind, ip: &str, metric| Adapter {
+            iface: Iface { name: "x".into(), ip: ip.into(), routed: true },
+            kind,
+            metric,
+        };
+        let vpn = || a(53, "10.64.0.2", Some(1));
+        let wired = || a(6, "192.168.0.10", Some(25));
+        // VMware and WSL cards lead nowhere; an OpenVPN (TAP) card is Ethernet, with the two half routes only
+        let (vmnet, tap) = (a(6, "192.168.106.1", None), a(6, "10.8.0.2", None));
+        assert_eq!(pick_lan(&[vmnet, tap, vpn(), wired()]).as_deref(), Some("192.168.0.10"));
+        assert_eq!(pick_lan(&[wired(), a(71, "192.168.0.7", Some(20))]).as_deref(), Some("192.168.0.7"));
+        assert_eq!(pick_lan(&[vpn(), a(6, "", Some(5))]), None);
     }
 
     #[test]

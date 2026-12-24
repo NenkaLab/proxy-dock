@@ -3356,7 +3356,7 @@ impl Controller {
                 let _ = ipc::send(&mut cl.stream, &msg);
             }
         };
-        let values = v["values"].as_object().cloned().unwrap_or_default();
+        let mut values = v["values"].as_object().cloned().unwrap_or_default();
         if cmd == "edit_open" {
             let key = v["id"].as_str().unwrap_or("");
             // a canvas group ("group:<id>"): its row is the draft (name, the order of its ports)
@@ -3384,13 +3384,14 @@ impl Controller {
             }
             let mut node = node;
             form::on_open(kind, &mut node);
-            if kind == "outbound" {
+            if matches!(kind, "inbound" | "outbound") {
                 form::refresh_ifaces();
             }
             self.drafts.insert(client, (kind, node));
             self.probe_text.remove(&client);
         }
         let Some((kind, draft)) = self.drafts.get(&client).cloned() else { return };
+        form::start_own(&self.glob, &draft, &mut values);
         let mut node = form::apply(kind, &draft, &values);
         if cmd == "edit_open" {
             self.draft_base.insert(client, node.clone());
@@ -3407,6 +3408,18 @@ impl Controller {
             reply(self, json!({"ev": "notice", "ok": false, "title": tr("No internet route"), "text": text}));
         }
         let action = v["action"].as_str().unwrap_or("");
+        let checks = cmd == "edit_save" || (cmd == "edit_action" && matches!(action, "port.check" | "probe"));
+        let wrong = if checks {
+            form::number_errors(&form::form(&self.graph, &self.glob, kind, &node), &values)
+        } else {
+            vec![]
+        };
+        if !wrong.is_empty() && cmd == "edit_action" {
+            self.notice(client, false, &tr("Please fix first"), &wrong.join("\n"));
+            self.drafts.insert(client, (kind, node));
+            self.send_form(client);
+            return;
+        }
         if cmd == "edit_action" && action == "port.check" {
             self.check_port(client, &node);
         }
@@ -3449,7 +3462,8 @@ impl Controller {
             reply(self, json!({"ev": "form_errors", "errors": [tr("Save failed")]}));
             return;
         }
-        let errs = form::errors(&self.graph, kind, &node);
+        let mut errs = wrong;
+        errs.extend(form::errors(&self.graph, kind, &node));
         if !errs.is_empty() {
             reply(self, json!({"ev": "form_errors", "errors": errs}));
             return;

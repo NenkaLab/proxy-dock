@@ -280,6 +280,14 @@ fn block_editor() {
     ipc::send(&mut w, &json!({"cmd": "edit_save", "id": "a1", "values": {"inbound.auth_enabled": true}})).unwrap();
     let e = expect(&rx, 5, |v| v["ev"] == "form_errors").expect("errors");
     assert!(e["errors"][0].as_str().unwrap().contains("username"), "{e}");
+    // a port that is none: said, not another port saved in its place
+    ipc::send(
+        &mut w,
+        &json!({"cmd": "edit_save", "id": "a1", "values": {"inbound.auth_enabled": false, "inbound.port": "70000"}}),
+    )
+    .unwrap();
+    let e = expect(&rx, 5, |v| v["ev"] == "form_errors").expect("errors");
+    assert!(e["errors"][0].as_str().unwrap().contains("65535"), "{e}");
     // a new port: saved, the running card restarts on it
     let until = Instant::now() + Duration::from_secs(10);
     while TcpStream::connect(("127.0.0.1", p1)).is_err() && Instant::now() < until {

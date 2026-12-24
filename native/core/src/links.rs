@@ -586,16 +586,16 @@ pub fn client_url(p: &Value, lan_ip: &str) -> String {
         "wireguard" => {
             let peers = crate::singbox::compile::wg_peers(ib);
             match peers.first() {
-                Some(peer) => crate::wg::client_conf(
-                    ib,
-                    peer,
-                    if s("wg_endpoint").is_empty() { lan_ip } else { s("wg_endpoint") },
-                ),
+                Some(peer) => crate::wg::endpoint(s("wg_endpoint"), lan_ip)
+                    .map(|host| crate::wg::client_conf(ib, peer, &host))
+                    .unwrap_or_default(),
                 None => String::new(),
             }
         }
         "openvpn" => match crate::ovpn::devices(ib).first() {
-            Some(d) => crate::ovpn::client_conf(ib, d, &crate::ovpn::endpoint(ib, lan_ip)),
+            Some(d) => crate::wg::endpoint(s("ovpn_endpoint"), lan_ip)
+                .map(|host| crate::ovpn::client_conf(ib, d, &host))
+                .unwrap_or_default(),
             None => String::new(),
         },
         "shadowsocks" => ss_link(host, port, s("ss_method"), s("ss_password"), name),

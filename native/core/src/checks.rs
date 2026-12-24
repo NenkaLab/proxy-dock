@@ -123,7 +123,7 @@ pub fn server_errors(ib: &Value) -> Vec<String> {
     }
     if it == "vless" && s(ib, "srv_security") == "reality" {
         let sid = py::strip(s(ib, "reality_short_id"));
-        if py::strip(s(ib, "reality_private_key")).is_empty() {
+        if crate::wg::reality_public_of(s(ib, "reality_private_key")).is_empty() {
             errs.push(tr("REALITY: click 'Generate' for the key pair"));
         }
         if sid.len() > 16 || sid.len() % 2 == 1 || !sid.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -471,7 +471,7 @@ pub fn check_proxy(p: &Value, others: &[Value]) -> Vec<String> {
     }
     let it = s(ib, "type");
     let tun = it == "tun";
-    if !tun && !valid_listen_host(s(ib, "host")) {
+    if !tun && it != "wireguard" && !valid_listen_host(s(ib, "host")) {
         errs.push(tr("The inbound address must be an IP (e.g. 127.0.0.1, 0.0.0.0, ::)"));
     }
     if !tun && !(1..=65535).contains(&n(ib, "port")) {
@@ -494,6 +494,11 @@ pub fn check_proxy(p: &Value, others: &[Value]) -> Vec<String> {
         if let Some(e) = e {
             errs.push(t1("Inbound: {e}", "e", &e));
         }
+    }
+    if (it == "wireguard" && s(ib, "wg_endpoint") == crate::wg::UNTYPED)
+        || (it == "openvpn" && s(ib, "ovpn_endpoint") == crate::wg::UNTYPED)
+    {
+        errs.push(tr("Type the address devices connect to, or choose Automatic"));
     }
     if it == "wireguard" {
         errs.extend(wg_server_errors(ib));

@@ -110,8 +110,8 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 | SOCKS5 + HTTP | SOCKS5 and HTTP on one port (the app picks by the first byte). Optional authentication. Can be the PC's system proxy |
 | Shadowsocks server | 2022 (blake3) and AEAD ciphers, password generator, share link |
 | Hysteria2 server | Password, Salamander obfuscation, speed limit per client. When open to the network it also uses the official Hysteria2 core and RouteDock's auth server (blocking, per-IP limits) |
-| WireGuard server | Server key, add devices (key and address automatic), save or copy a `.conf` per device. Set the tunnel network and the address devices connect to. Answers the devices' DNS itself (with the PC's DNS or the linked DNS block) |
-| OpenVPN server | UDP or TCP. Add devices (each with its own certificate), save or copy a `.ovpn` per device for the OpenVPN app; a removed device can no longer connect. Set the tunnel network and the address devices connect to. Answers the devices' DNS itself (with the PC's DNS or the linked DNS block). The devices' IPv6 is refused, not leaked; choose **Allow** when the exit has IPv6 |
+| WireGuard server | Server key, add devices (key and address automatic), save or copy a `.conf` per device. Set the tunnel network and the address devices connect to (automatic, one of this PC's network cards, or typed). Answers the devices' DNS itself (with the PC's DNS or the linked DNS block) |
+| OpenVPN server | UDP or TCP. Add devices (each with its own certificate), save or copy a `.ovpn` per device for the OpenVPN app; a removed device can no longer connect. Set the tunnel network and the address devices connect to (automatic, one of this PC's network cards, or typed). Answers the devices' DNS itself (with the PC's DNS or the linked DNS block). The devices' IPv6 is refused, not leaked; choose **Allow** when the exit has IPv6 |
 | Port forward | TCP / UDP / both, to an address:port you choose |
 | DNS server | A DNS server for other devices or this PC (UDP and TCP, port 53 by default). Answers from the linked DNS block's servers, rules and records, otherwise from the PC's DNS |
 | TUN | All apps' traffic. Stack mixed / system / gvisor, strict route, Fake-IP DNS, program rules |
@@ -122,7 +122,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 - **Detect site names** (sniffing): reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address. TUN cards always do this.
 - **PAC file port** (HTTP, SOCKS5 + HTTP and SOCKS5 cards): while the card runs, `http://<card address>:<port>/proxy.pac` serves a proxy auto-config file. Set a browser, Windows or a phone to "automatic proxy" with that address; local addresses go direct. "Copy PAC file address" is on the card's menu.
 - **Address · port**: `127.0.0.1` is this PC only, `0.0.0.0` lets other PCs in. **Check availability** tells you whether the port is free.
-- **Local settings (overrides)**: allowed domains, block private network, idle timeout, log connections, log close details, DNS server, DNS through the outbound. Uncheck "Use global" to give only this card its own value. The defaults come from **Settings > Proxy**.
+- **Local settings (overrides)**: allowed domains, block private network, idle timeout, log connections, log close details, DNS server, DNS through the outbound. Each shows the global value it follows; choose another one, or **Own value**, for this card only. The defaults come from **Settings > Proxy**.
 - **TUN** needs administrator rights: a UAC prompt on Windows, a password on macOS and Linux. **Strict route** also stops traffic that tries to go around the TUN, but it can break IPv6 on Windows, so turn it on only if needed. **Fake-IP DNS** hands apps placeholder addresses (198.18.x.x) and looks the real name up where the traffic leaves, so names do not leak.
 
 ## Outbound blocks

@@ -15,16 +15,19 @@ pub fn keypair() -> (String, String) {
     (private, public)
 }
 
-/// the public key of a base64 private key ("" if it is not a valid key)
+const B64_URL: base64::engine::GeneralPurpose = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+
 /// a REALITY key pair (X25519, as WireGuard's, in URL-safe base64 without padding)
 pub fn reality_keypair() -> (String, String) {
-    use base64::Engine;
-    let (private, public) = keypair();
-    let conv = |k: &str| {
-        let raw = base64::engine::general_purpose::STANDARD.decode(k).unwrap_or_default();
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw)
-    };
-    (conv(&private), conv(&public))
+    let private = B64_URL.encode(crate::util::random_bytes(32));
+    let public = reality_public_of(&private);
+    (private, public)
+}
+
+/// the public key of a REALITY private key ("" if it is not a valid key)
+pub fn reality_public_of(private_key: &str) -> String {
+    let raw = B64_URL.decode(crate::py::strip(private_key).trim_end_matches('=')).unwrap_or_default();
+    B64_URL.encode(B64.decode(public_of(&B64.encode(raw))).unwrap_or_default())
 }
 
 /// a random UUID (version 4)
@@ -36,6 +39,7 @@ pub fn uuid4() -> String {
     format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
 }
 
+/// the public key of a base64 private key ("" if it is not a valid key)
 pub fn public_of(private_key: &str) -> String {
     let Some(raw) = crate::py::b64decode_strict(crate::py::strip(private_key)) else { return String::new() };
     let Ok(bytes) = <[u8; 32]>::try_from(raw.as_slice()) else { return String::new() };
@@ -74,8 +78,12 @@ pub fn next_peer_address(server_address: &str, used: &[String]) -> Option<String
     }
 }
 
-/// the LAN address of this PC other PCs reach it on (a UDP connect sends no packets)
+/// the LAN address of this PC other PCs reach it on
 pub fn local_lan_ip() -> String {
+    if let Some(ip) = crate::netinfo::lan_ip() {
+        return ip;
+    }
+    // no card with a router: the address Windows would send from (a UDP connect sends no packets)
     std::net::UdpSocket::bind("0.0.0.0:0")
         .and_then(|s| {
             s.connect("10.255.255.255:1")?;
@@ -83,6 +91,25 @@ pub fn local_lan_ip() -> String {
         })
         .map(|a| a.ip().to_string())
         .unwrap_or_else(|_| "127.0.0.1".into())
+}
+
+/// A VPN server card's address for devices ("wg_endpoint", "ovpn_endpoint") is "" (automatic), a network card of this
+/// PC after `CARD` (its address at the time a device's config is made), or a typed address. `UNTYPED`: the editor's
+/// "Type an address" with nothing typed yet (never saved).
+pub const CARD: &str = "iface:";
+pub const UNTYPED: &str = "typed:";
+
+/// where devices reach a VPN server card (None = its network card has no address now)
+pub fn endpoint(setting: &str, lan_ip: &str) -> Option<String> {
+    match crate::py::strip(setting) {
+        "" | UNTYPED => Some(lan_ip.to_string()),
+        e => match e.strip_prefix(CARD) {
+            Some(name) => {
+                crate::netinfo::interfaces().into_iter().find(|i| i.name == name && !i.ip.is_empty()).map(|i| i.ip)
+            }
+            None => Some(e.to_string()),
+        },
+    }
 }
 
 /// the server's own address in the tunnel
@@ -125,11 +152,24 @@ mod tests {
             public_of(&alice),
             B64.encode(hex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"))
         );
+        let (k, p) = reality_keypair();
+        assert!(p.len() == 43 && reality_public_of(&k) == p && reality_public_of("no key").is_empty());
         let (k, p) = keypair();
         assert!(crate::checks::valid_wg_key(&k) && public_of(&k) == p);
         assert_eq!(next_peer_address("10.66.0.1/24", &["10.66.0.2/32".into()]).as_deref(), Some("10.66.0.3/32"));
         assert_eq!(next_peer_address("10.66.0.1/30", &["10.66.0.2/32".into()]), None);
         assert_eq!(next_peer_address("fd00::1/64", &[]).as_deref(), Some("fd00::2/128"));
+    }
+
+    #[test]
+    fn where_devices_connect() {
+        assert_eq!(endpoint("", "192.168.0.5").as_deref(), Some("192.168.0.5"));
+        assert_eq!(endpoint(" vpn.example.com ", "192.168.0.5").as_deref(), Some("vpn.example.com"));
+        // (not the automatic address instead: a device's config with it would not work, without a word)
+        assert_eq!(endpoint("iface:no such card", "192.168.0.5"), None);
+        if let Some(i) = crate::netinfo::interfaces().into_iter().find(|i| !i.ip.is_empty()) {
+            assert_eq!(endpoint(&format!("{CARD}{}", i.name), "x"), Some(i.ip));
+        }
     }
 
     fn hex(s: &str) -> Vec<u8> {
