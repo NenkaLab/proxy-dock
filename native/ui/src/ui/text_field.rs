@@ -1,6 +1,6 @@
 //! M3 Expressive text field (its frame is in `field`; the label moves up inside it) with IME input (Hangul composition is shown
 //! underlined while composing). The editing rules are in `text_edit`; this file is the GPUI side: actions, the
-//! platform input handler and painting the line. Based on GPUI's `examples/input.rs` (Apache-2.0, Zed Industries).
+//! platform input handler and painting the line. A secret is shown as dots, with an eye button that shows it. Based on GPUI's `examples/input.rs` (Apache-2.0, Zed Industries).
 
 use std::ops::Range;
 
@@ -11,8 +11,10 @@ use gpui::{
     UnderlineStyle, Window, actions, div, fill, point, prelude::*, px, relative, size,
 };
 
+use proxydock_core::i18n::tr;
+
 use super::{
-    Icon, StyledExt,
+    Icon, IconButton, StyledExt,
     edit_menu::{self, EditMenu, Edits},
     field::{self, FieldExt, Look},
 };
@@ -76,8 +78,11 @@ pub struct TextField {
     search: bool,
     /// read out with it, not shown (what a search found)
     says: Option<SharedString>,
-    /// shown as dots, never copied out (a password)
+    /// shown as dots, never copied out (a password); an eye button shows what it is
     secret: bool,
+    /// the eye button was pressed: the secret is shown as it is, until it is pressed again or the field is gone from
+    /// the window (its dialog closed, another page, the lock screen)
+    revealed: bool,
     /// the supporting text says what is wrong (error colours)
     error: bool,
     edit: EditState,
@@ -99,6 +104,7 @@ impl TextField {
             search: false,
             says: None,
             secret: false,
+            revealed: false,
             error: false,
             edit: EditState::default(),
             layout: None,
@@ -137,6 +143,8 @@ impl TextField {
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         if self.edit.text != text {
             self.edit = EditState { text: text.into(), selected: text.len()..text.len(), ..Default::default() };
+            // (taken away: what is typed next is another secret)
+            self.revealed &= !text.is_empty();
             cx.notify();
         }
     }
@@ -151,9 +159,25 @@ impl TextField {
         self.error = error;
     }
 
-    /// The field sits on `color` (a sheet's container), not the window's surface.
+    /// Shown as dots, with a button that shows it.
     pub fn set_secret(&mut self, secret: bool) {
         self.secret = secret;
+        self.revealed &= secret;
+    }
+
+    /// A secret is dots again (the field is used for something else from now on).
+    pub fn conceal(&mut self) {
+        self.revealed = false;
+    }
+
+    #[cfg(test)]
+    pub fn reveal(&mut self) {
+        self.revealed = true;
+    }
+
+    /// It is shown as dots now.
+    pub fn masked(&self) -> bool {
+        self.secret && !self.revealed
     }
 
     pub fn is_focused(&self, window: &Window) -> bool {
@@ -162,12 +186,12 @@ impl TextField {
 
     /// an offset in the text -> where it is in what the field shows (dots for a secret)
     fn shown(&self, offset: usize) -> usize {
-        if self.secret { self.edit.masked_at(offset) } else { offset }
+        if self.masked() { self.edit.masked_at(offset) } else { offset }
     }
 
     /// a place in what the field shows -> the offset in the text
     fn real(&self, offset: usize) -> usize {
-        if self.secret { self.edit.unmasked(offset) } else { offset }
+        if self.masked() { self.edit.unmasked(offset) } else { offset }
     }
 
     fn changed(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -277,7 +301,7 @@ impl TextField {
 
     fn mouse_down(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let i = self.index_at(e.position);
-        // (a secret has no words to show)
+        // (a secret has no words to show; shown, it is taken the same way)
         let clicks = if self.secret && e.click_count == 2 { 3 } else { e.click_count };
         self.selecting = edit_menu::press(&mut self.edit, i, clicks, e.modifiers.shift);
         self.selection_changed(w, cx);
@@ -403,80 +427,96 @@ impl Render for TextField {
         let look = Look { active: focused, error: self.error, disabled: false };
         let id = cx.entity_id();
         // (one made before the core told the language has its label in English still)
-        let label = SharedString::from(proxydock_core::i18n::tr(&self.label));
+        let label = SharedString::from(tr(&self.label));
         let (search, labelled) = (self.search, !self.label.is_empty() && !self.search);
+        if self.secret {
+            // (this is new whenever the field was not drawn the frame before)
+            let here = window.use_keyed_state(SharedString::from(format!("tf-here-{id}")), cx, |_, _| false);
+            if !here.read(cx) {
+                here.update(cx, |here, _| *here = true);
+                self.revealed = false;
+            }
+        }
+        let eye = self.secret.then(|| {
+            let (icon, does) = if self.revealed { ("visibility_off", tr("Hide")) } else { ("visibility", tr("Show")) };
+            let name = if label.is_empty() { does } else { format!("{does}: {label}") };
+            let button = IconButton::new(format!("tf-eye-{id}"), icon, name).on_click(cx.listener(|t, _, _, cx| {
+                t.revealed = !t.revealed;
+                cx.notify();
+            }));
+            field::end_button(button, look, &c)
+        });
         let hint = (search && self.edit.text.is_empty())
             .then(|| div().absolute().inset_0().truncate().text_color(c.on_surface_variant).child(label.clone()));
+
+        let input = div()
+            .id(ElementId::Name(format!("tf-{id}").into()))
+            .role(Role::TextInput)
+            .aria_label(label.clone())
+            // (a secret is not read out while it is dots)
+            .aria_value(SharedString::from(if self.masked() { self.edit.masked() } else { self.edit.text.clone() }))
+            .when_some(self.says.clone().or(self.supporting.clone()), |d, s| d.aria_description(s))
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .cursor(CursorStyle::IBeam)
+            .on_action(cx.listener(Self::backspace))
+            .on_action(cx.listener(Self::delete))
+            .on_action(cx.listener(Self::left))
+            .on_action(cx.listener(Self::right))
+            .on_action(cx.listener(Self::word_left))
+            .on_action(cx.listener(Self::word_right))
+            .on_action(cx.listener(Self::select_left))
+            .on_action(cx.listener(Self::select_right))
+            .on_action(cx.listener(Self::select_all))
+            .on_action(cx.listener(Self::home))
+            .on_action(cx.listener(Self::end))
+            .on_action(cx.listener(Self::paste))
+            .on_action(cx.listener(Self::cut))
+            .on_action(cx.listener(Self::copy))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::right_down))
+            .on_key_down(cx.listener(|t, e: &gpui::KeyDownEvent, w, cx| {
+                if edit_menu::asks(e) {
+                    cx.stop_propagation();
+                    let under = t.bounds.map_or(Point::default(), |b| b.bottom_left() + point(t.scroll, px(0.)));
+                    t.open_menu(under, w, cx);
+                }
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|t, _, _, _| t.selecting = false))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|t, _, _, _| t.selecting = false))
+            .on_mouse_move(cx.listener(Self::mouse_move))
+            .flex()
+            .gap(px(field::PAD))
+            .when(!search, |d| d.field(look, &c))
+            .when(eye.is_some(), |d| d.pr(px(field::PAST_BUTTON)))
+            .when(search, |d| d.relative().w_full().type_style(typescale::BODY_LARGE).text_color(c.on_surface))
+            .children(hint)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    // (under its label)
+                    .when(!search, |d| d.pt(if labelled { field::value_top() } else { field::middle() }))
+                    .child(LineElement { field: cx.entity() }),
+            )
+            .when(self.error, |d| {
+                d.child(div().h_full().flex().items_center().child(Icon::new("warning").color(look.label(&c))))
+            })
+            // the label rests in the middle and moves to the top for what is entered
+            .when(labelled, |d| {
+                let id = ElementId::Name(format!("tf-label-{id}").into());
+                let label = field::label(id, label, look.label(&c), floating);
+                // (it has the field's `PAD` at its end as well)
+                let end = if eye.is_some() { field::PAST_BUTTON - field::PAD } else { 0. };
+                d.child(div().absolute().top_0().bottom_0().left_0().right(px(end)).child(label))
+            });
 
         div()
             .flex()
             .flex_col()
             .gap(px(2.))
             .w_full()
-            .child(
-                div()
-                    .id(ElementId::Name(format!("tf-{id}").into()))
-                    .role(Role::TextInput)
-                    .aria_label(label.clone())
-                    // (a secret is not read out)
-                    .aria_value(SharedString::from(if self.secret {
-                        self.edit.masked()
-                    } else {
-                        self.edit.text.clone()
-                    }))
-                    .when_some(self.says.clone().or(self.supporting.clone()), |d, s| d.aria_description(s))
-                    .key_context(CONTEXT)
-                    .track_focus(&self.focus)
-                    .cursor(CursorStyle::IBeam)
-                    .on_action(cx.listener(Self::backspace))
-                    .on_action(cx.listener(Self::delete))
-                    .on_action(cx.listener(Self::left))
-                    .on_action(cx.listener(Self::right))
-                    .on_action(cx.listener(Self::word_left))
-                    .on_action(cx.listener(Self::word_right))
-                    .on_action(cx.listener(Self::select_left))
-                    .on_action(cx.listener(Self::select_right))
-                    .on_action(cx.listener(Self::select_all))
-                    .on_action(cx.listener(Self::home))
-                    .on_action(cx.listener(Self::end))
-                    .on_action(cx.listener(Self::paste))
-                    .on_action(cx.listener(Self::cut))
-                    .on_action(cx.listener(Self::copy))
-                    .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
-                    .on_mouse_down(MouseButton::Right, cx.listener(Self::right_down))
-                    .on_key_down(cx.listener(|t, e: &gpui::KeyDownEvent, w, cx| {
-                        if edit_menu::asks(e) {
-                            cx.stop_propagation();
-                            let under =
-                                t.bounds.map_or(Point::default(), |b| b.bottom_left() + point(t.scroll, px(0.)));
-                            t.open_menu(under, w, cx);
-                        }
-                    }))
-                    .on_mouse_up(MouseButton::Left, cx.listener(|t, _, _, _| t.selecting = false))
-                    .on_mouse_up_out(MouseButton::Left, cx.listener(|t, _, _, _| t.selecting = false))
-                    .on_mouse_move(cx.listener(Self::mouse_move))
-                    .flex()
-                    .gap(px(field::PAD))
-                    .when(!search, |d| d.field(look, &c))
-                    .when(search, |d| d.relative().w_full().type_style(typescale::BODY_LARGE).text_color(c.on_surface))
-                    .children(hint)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            // (under its label)
-                            .when(!search, |d| d.pt(if labelled { field::value_top() } else { field::middle() }))
-                            .child(LineElement { field: cx.entity() }),
-                    )
-                    .when(self.error, |d| {
-                        d.child(div().h_full().flex().items_center().child(Icon::new("warning").color(look.label(&c))))
-                    })
-                    // the label rests in the middle and moves to the top for what is entered
-                    .when(labelled, |d| {
-                        let id = ElementId::Name(format!("tf-label-{id}").into());
-                        d.child(field::label(id, label, look.label(&c), floating))
-                    }),
-            )
+            .child(div().relative().w_full().child(input).children(eye))
             .when_some(self.supporting.clone(), |d, s| {
                 d.child(
                     div()
@@ -549,7 +589,7 @@ impl Element for LineElement {
         let f = self.field.read(cx);
         let edit = &f.edit;
         let style = window.text_style();
-        let text: SharedString = if f.secret { edit.masked().into() } else { edit.text.clone().into() };
+        let text: SharedString = if f.masked() { edit.masked().into() } else { edit.text.clone().into() };
         let marked = edit.marked.clone().map(|m| f.shown(m.start)..f.shown(m.end));
         let run = TextRun {
             len: text.len(),
@@ -638,7 +678,110 @@ impl Element for LineElement {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{AppContext, Modifiers, TestAppContext, VisualTestContext};
+
     use super::*;
+
+    struct Host {
+        field: Entity<TextField>,
+        /// (the lock screen is over the window: nothing of it is drawn)
+        locked: bool,
+    }
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .on_action(|_: &crate::FocusNext, window, cx| window.focus_next(cx))
+                .w(px(400.))
+                .when(!self.locked, |d| d.child(self.field.clone()))
+        }
+    }
+
+    fn secret(cx: &mut TestAppContext) -> (Entity<Host>, Entity<TextField>, VisualTestContext) {
+        cx.update(|cx| {
+            cx.set_global(Theme::build(Default::default(), gpui::WindowAppearance::Dark));
+            cx.set_reduce_motion(true);
+            bind_keys(cx);
+            cx.bind_keys([KeyBinding::new("tab", crate::FocusNext, None)]);
+        });
+        let (host, cx) = cx.add_window_view(|_, cx| {
+            let field = cx.new(|cx| {
+                let mut f = TextField::new("Password", cx);
+                f.set_secret(true);
+                f.set_text("made up", cx);
+                f
+            });
+            Host { field, locked: false }
+        });
+        let field = host.read_with(cx, |h, _| h.field.clone());
+        cx.update(|window, cx| window.focus(&field.focus_handle(cx), cx));
+        cx.run_until_parked();
+        (host, field, cx.clone())
+    }
+
+    /// presses the eye
+    fn eye(cx: &mut VisualTestContext) {
+        cx.simulate_click(point(px(400. - field::PAD - 12.), px(28.)), Modifiers::default());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn the_eye_shows_a_secret_and_changes_nothing_else(cx: &mut TestAppContext) {
+        let (_, f, mut cx) = secret(cx);
+        cx.simulate_keystrokes("home right shift-right shift-right");
+        let edit = |cx: &VisualTestContext| {
+            f.read_with(cx, |f, _| (f.edit.text.clone(), f.edit.selected.clone(), f.edit.reversed))
+        };
+        let was = edit(&cx);
+        assert_eq!((was.1.clone(), f.read_with(&cx, |f, _| f.masked())), (1..3, true));
+        for masked in [false, true, false] {
+            eye(&mut cx);
+            assert_eq!((edit(&cx), f.read_with(&cx, |f, _| f.masked())), (was.clone(), masked));
+            // (what is typed next still goes in the field)
+            cx.update(|window, cx| assert!(f.read(cx).is_focused(window)));
+        }
+        // shown, it is not copied out either, and what is pasted takes the place of what is selected
+        cx.write_to_clipboard(ClipboardItem::new_string("é1".into()));
+        cx.simulate_keystrokes("secondary-c secondary-x secondary-v");
+        assert_eq!(edit(&cx), ("mé1e up".into(), 4..4, false));
+    }
+
+    #[gpui::test]
+    fn the_keyboard_comes_to_the_eye_after_the_field(cx: &mut TestAppContext) {
+        let (_, f, mut cx) = secret(cx);
+        for (keys, masked) in [("tab space", false), ("enter", true)] {
+            cx.simulate_keystrokes(keys);
+            for key in ["space", "enter"] {
+                let keystroke = gpui::Keystroke::parse(key).unwrap();
+                cx.simulate_event(gpui::KeyUpEvent { keystroke });
+            }
+            cx.run_until_parked();
+            assert_eq!(f.read_with(&cx, |f, _| (f.masked(), f.text().to_string())), (masked, "made up".into()));
+        }
+    }
+
+    #[gpui::test]
+    fn a_secret_is_dots_again_once_it_was_away(cx: &mut TestAppContext) {
+        let (host, f, mut cx) = secret(cx);
+        let masked = |cx: &VisualTestContext| f.read_with(cx, |f, _| f.masked());
+        let lock = |locked: bool, cx: &mut VisualTestContext| {
+            host.update(cx, |h, cx| {
+                h.locked = locked;
+                cx.notify();
+            });
+            cx.run_until_parked();
+        };
+        eye(&mut cx);
+        // (drawn again: still shown)
+        lock(false, &mut cx);
+        assert!(!masked(&cx));
+        lock(true, &mut cx);
+        lock(false, &mut cx);
+        assert!(masked(&cx));
+        // what was typed was taken away: the next is dots
+        eye(&mut cx);
+        f.update(&mut cx, |f, cx| f.set_text("", cx));
+        assert!(masked(&cx));
+    }
 
     #[test]
     fn a_long_line_moves_with_its_caret() {

@@ -290,6 +290,7 @@ impl LockSettings {
             };
             f.update(cx, |f, cx| {
                 f.set_text(&text, cx);
+                f.conceal();
                 f.set_supporting(None, false);
                 if let Some((_, label, secret)) = shown {
                     f.set_label(label);
@@ -951,6 +952,13 @@ mod tests {
         lock.update(cx, |l, cx| l.choose_kind("password", cx));
         cx.run_until_parked();
         cx.simulate_input("made up 1");
-        assert_eq!(lock.read_with(cx, |l, cx| l.fields[1].read(cx).text().to_string()), "made up 1");
+        let field = lock.read_with(cx, |l, _| l.fields[1].clone());
+        assert_eq!(field.read_with(cx, |f, _| f.text().to_string()), "made up 1");
+        // shown, then another kind in the same dialog: dots
+        field.update(cx, |f, _| f.reveal());
+        cx.run_until_parked();
+        assert!(field.read_with(cx, |f, _| !f.masked()));
+        lock.update(cx, |l, cx| l.choose_kind("pin", cx));
+        assert!(field.read_with(cx, |f, _| f.masked()));
     }
 }

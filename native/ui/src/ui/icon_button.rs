@@ -1,8 +1,8 @@
 //! M3 Expressive icon button: standard, filled, tonal and outlined, five sizes, optional toggle, press morph.
 
 use gpui::{
-    AnimationExt as _, App, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString,
-    SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
+    AnimationExt as _, App, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role,
+    SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
 };
 
 use super::{
@@ -29,6 +29,8 @@ pub struct IconButton {
     selected: Option<bool>,
     disabled: bool,
     tab_stop: bool,
+    /// what it is on, and the content colour there
+    on: Option<(Hsla, Hsla)>,
     on_click: Option<ClickHandler>,
 }
 
@@ -44,6 +46,7 @@ impl IconButton {
             selected: None,
             disabled: false,
             tab_stop: true,
+            on: None,
             on_click: None,
         }
     }
@@ -68,6 +71,11 @@ impl IconButton {
         self.tab_stop = false;
         self
     }
+    /// It sits on `container` (not the window's surface), whose icons are `content`.
+    pub fn on(mut self, container: Hsla, content: Hsla) -> Self {
+        self.on = Some((container, content));
+        self
+    }
     pub fn on_click(mut self, f: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Box::new(f));
         self
@@ -88,8 +96,9 @@ impl RenderOnce for IconButton {
         let is_pressed = pressed.read(cx).held && !self.disabled;
         let on = self.selected != Some(false);
         let sel = self.selected == Some(true);
+        let (behind, plain) = self.on.unwrap_or((c.surface, c.on_surface_variant));
         let (bg, mut fg, border) = match self.style {
-            IconButtonStyle::Standard => (None, if sel { c.primary } else { c.on_surface_variant }, None),
+            IconButtonStyle::Standard => (None, if sel { c.primary } else { plain }, None),
             IconButtonStyle::Filled if on => (Some(c.primary), c.on_primary, None),
             IconButtonStyle::Filled => (Some(c.surface_container), c.on_surface_variant, None),
             IconButtonStyle::Tonal if sel => (Some(c.secondary), c.on_secondary, None),
@@ -120,7 +129,6 @@ impl RenderOnce for IconButton {
         } else {
             box_size / 2.0
         };
-        let behind = c.surface;
         let first =
             window.use_keyed_state(SharedString::from(format!("{}-first", self.id)), cx, |_, _| Some(self.icon));
         if first.read(cx).is_some_and(|i| i != self.icon) {

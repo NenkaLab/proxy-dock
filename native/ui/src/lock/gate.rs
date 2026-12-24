@@ -366,6 +366,37 @@ mod tests {
     }
 
     #[gpui::test]
+    fn what_was_shown_is_dots_again(cx: &mut TestAppContext) {
+        let (gate, _, _, cx) = open(cx);
+        let field = gate.read_with(cx, |g, cx| g.form.read(cx).typed());
+        let show = |cx: &mut VisualTestContext| {
+            cx.simulate_input("made up");
+            field.update(cx, |f, cx| {
+                f.reveal();
+                cx.notify();
+            });
+            cx.run_until_parked();
+            assert!(field.read_with(cx, |f, _| !f.masked()));
+        };
+        let gone = |cx: &VisualTestContext| field.read_with(cx, |f, _| f.masked() && f.text().is_empty());
+        // the app locks over a change that asks: the same field is on the lock screen
+        tell(&gate, json!({"ev": "lock_confirm", "admin": false, "lock": lock(false, 0)}), cx);
+        show(cx);
+        tell(&gate, json!({"ev": "lock", "lock": lock(true, 0)}), cx);
+        assert!(gate.read_with(cx, |g, _| g.locked()) && gone(cx));
+        // sent
+        show(cx);
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert!(gone(cx));
+        // nothing typed, another way chosen
+        field.update(cx, |f, _| f.reveal());
+        let form = gate.read_with(cx, |g, _| g.form.clone());
+        cx.update(|window, cx| form.update(cx, |f, cx| f.choose("b".into(), window, cx)));
+        assert!(gone(cx));
+    }
+
+    #[gpui::test]
     fn too_many_tries_wait_for_the_time_told(cx: &mut TestAppContext) {
         let (gate, sent, _, cx) = open(cx);
         tell(&gate, json!({"ev": "lock_error", "code": "wait", "wait": 3, "left": null, "lock": lock(true, 3)}), cx);
