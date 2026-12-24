@@ -254,12 +254,15 @@ fn with_card(g: &crate::graph::Obj, target: &str) -> crate::graph::Obj {
     crate::graph::validate(&Value::Object(g))
 }
 
-/// The links (their numbers on the canvas) of the way `way` (exit, by a rule) from the block asked about.
-pub fn links_of(g: &crate::graph::Obj, key: &str, way: (String, bool)) -> Vec<usize> {
-    let none = |_: &str| String::new();
+/// The links (their numbers on the canvas) of the way `o` took from the block asked about.
+pub fn links_of(g: &crate::graph::Obj, key: &str, o: &crate::ruletest::Outcome) -> Vec<usize> {
+    if o.block.is_none() {
+        return vec![];
+    }
     let of = |g: &crate::graph::Obj, card: &str| {
-        let v = crate::canvas::build(g, &none, &|_| false);
-        let links = v.paths.get(&(card.to_string(), way.0.clone(), way.1)).cloned().unwrap_or_default();
+        let v = crate::canvas::build(g, &|_| String::new(), &|_| false);
+        let trail = o.at.and_then(|at| crate::graph::route_trail(g, card, at)).unwrap_or_default();
+        let links = crate::canvas::along(&v, card, &trail);
         (v, links)
     };
     if !matches!(crate::graph::find(g, key), Some(("router", _))) {
@@ -306,13 +309,46 @@ mod tests {
         assert_eq!((p["routes"][0]["name"].as_str(), p["exit"].as_str()), (Some("work"), Some("o")));
         // the numbers are the board's own
         let v = crate::canvas::build(&g, &|_| String::new(), &|_| false);
-        let one = |way: (&str, bool)| {
-            let l = links_of(&g, "r", (way.0.into(), way.1));
+        let one = |at: Option<usize>| {
+            let l = links_of(&g, "r", &crate::ruletest::Outcome { at, block: Some("o".into()), ..Default::default() });
             assert_eq!(l.len(), 1);
             (v.links[l[0]].from.clone(), v.links[l[0]].to.clone())
         };
-        assert_eq!(one(("o2", true)), ("r".into(), "o2".into()));
-        assert_eq!(one(("o", false)), ("r".into(), "o".into()));
-        assert_eq!(links_of(&g, "c", ("o".into(), false)).len(), 1);
+        assert_eq!(one(Some(0)), ("r".into(), "o2".into()));
+        assert_eq!(one(None), ("r".into(), "o".into()));
+    }
+
+    /// Several rules to one exit, one of them through a switch and one through a router: each has its own way.
+    #[test]
+    fn each_rule_lights_its_own_way() {
+        let rule = |name: &str, site: &str, to: &str| json!({"id": name, "name": name, "match": {"domain": [site]}, "target": to});
+        let g = crate::graph::validate(&json!({
+            "inbounds": [{"id": "c", "inbound": {"type": "http", "port": 1080}, "target": "L1"}],
+            "relays": [{"id": "p", "inputs": [{"id": "L1", "out": "O1"}], "outputs": [{"id": "O1", "target": "r"}]}],
+            "routers": [
+                {"id": "r", "rules": [{"id": "e", "match": {}, "target": "x"}, rule("s", "s.test", "s"),
+                    rule("d", "d.test", "x"), rule("n", "n.test", "n")], "default": "n"},
+                {"id": "s", "style": "if", "switch": true, "switch_on": false,
+                    "rules": [{"id": "z", "match": {}, "target": "o"}], "default": "x"},
+                {"id": "n", "rules": [rule("in", "in.test", "x")], "default": "x"},
+            ],
+            "outbounds": [{"id": "x", "outbound": {"type": "socks5", "host": "h", "port": 1}, "via": "o"},
+                {"id": "o", "outbound": {"type": "direct"}}],
+        }));
+        let v = crate::canvas::build(&g, &|_| String::new(), &|_| false);
+        let p = asked_as(&g, "c").unwrap();
+        let way = |site: &str| {
+            let q = crate::ruletest::Query { host: site.into(), port: 443, ..Default::default() };
+            let ends = links_of(&g, "c", &crate::ruletest::test(&p, &q)).into_iter().map(|i| {
+                let l = &v.links[i];
+                format!("{}{}>{}", l.from, l.out, l.to)
+            });
+            ends.collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(way("s.test"), "c0>p p0>r r1>s s1>x x0>o");
+        assert_eq!(way("d.test"), "c0>p p0>r r2>x x0>o");
+        assert_eq!(way("n.test"), "c0>p p0>r r3>n n1>x x0>o");
+        assert_eq!(way("in.test"), "c0>p p0>r r4>n n0>x x0>o");
+        assert_eq!(way("other.test"), "c0>p p0>r r4>n n1>x x0>o");
     }
 }

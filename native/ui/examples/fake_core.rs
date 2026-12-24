@@ -232,8 +232,7 @@ fn rule_test(g: &Graph, v: &Value) -> Value {
     let name =
         |b: &str| proxydock_core::graph::find(g, b).map_or("?", |(_, n)| n["name"].as_str().unwrap_or("?")).into();
     let text = ruletest::told(&o, &q.host, &name).join("\n");
-    let way = o.block.map(|b| (b, o.rule.is_some()));
-    let links = way.map(|w| rulefacts::links_of(g, &s("card"), w)).unwrap_or_default();
+    let links = rulefacts::links_of(g, &s("card"), &o);
     json!({"ev": "rule_test", "ask": v["ask"], "text": text, "links": links})
 }
 

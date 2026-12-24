@@ -1181,7 +1181,12 @@ pub struct Route {
     pub name: String,
     /// no rule on the way, only switches: a card's default way while they stand so
     bare: bool,
+    /// which output each router on the way takes, from the first on (after the last one: its default way)
+    trail: Vec<usize>,
 }
+
+/// in a `trail`: the router's default output (or a switch's side)
+pub const DEFAULT_WAY: usize = usize::MAX;
 
 /// The switches (IF blocks turned by hand) met when both their sides are wanted: the id and state of each. A
 /// condition names one by its place here ("sw0").
@@ -1241,8 +1246,13 @@ fn flatten(
                 }
                 _ => (vec![], None),
             };
-            let bare =
-                |conds: &[Value], outbound| Route { conds: conds.to_vec(), outbound, name: "".into(), bare: true };
+            let bare = |conds: &[Value], outbound| Route {
+                conds: conds.to_vec(),
+                outbound,
+                name: "".into(),
+                bare: true,
+                trail: vec![],
+            };
             let (mut routes, way) = side(&r["rules"][0]["target"], &yes);
             // (what is left after a way for everything is the other side already)
             let rest = if way.is_some() { prefix } else { &no[..] };
@@ -1262,23 +1272,29 @@ fn flatten(
         r["default"] = side;
     }
     let mut routes = vec![];
-    for rule in r["rules"].as_array().unwrap() {
+    for (i, rule) in r["rules"].as_array().unwrap().iter().enumerate() {
         let has_match = rule["match"].as_object().is_some_and(|m| !m.is_empty());
         let Some(target) = rule["target"].as_str().filter(|_| has_match) else { continue };
         let mut conds = prefix.to_vec();
         conds.push(rule["match"].clone());
         let rname = rule["name"].as_str().unwrap_or("").to_string();
-        let route = |conds, outbound, name| Route { conds, outbound, name, bare: false };
+        let route = |conds, outbound, name, more: &[usize]| Route {
+            conds,
+            outbound,
+            name,
+            bare: false,
+            trail: [&[i], more].concat(),
+        };
         match find(g, target) {
-            Some(("outbound", t)) => routes.push(route(conds, t["id"].as_str().unwrap().into(), rname)),
+            Some(("outbound", t)) => routes.push(route(conds, t["id"].as_str().unwrap().into(), rname, &[])),
             Some(("router", t)) if !seen.contains(t["id"].as_str().unwrap()) => {
                 let (sub, sub_default) = flatten(g, t["id"].as_str().unwrap(), &conds, &seen, sides);
                 routes.extend(sub.into_iter().map(|x| {
                     let name = if x.bare { rname.clone() } else { format!("{rname} › {}", x.name) };
-                    route(x.conds, x.outbound, name)
+                    route(x.conds, x.outbound, name, &x.trail)
                 }));
                 if let Some(d) = sub_default {
-                    routes.push(route(conds, d, rname));
+                    routes.push(route(conds, d, rname, &[]));
                 }
             }
             _ => {}
@@ -1291,7 +1307,7 @@ fn flatten(
         Some(("outbound", t)) => (routes, Some(t["id"].as_str().unwrap().into())),
         Some(("router", t)) if !seen.contains(t["id"].as_str().unwrap()) => {
             let (sub, sub_default) = flatten(g, t["id"].as_str().unwrap(), prefix, &seen, sides);
-            routes.extend(sub);
+            routes.extend(sub.into_iter().map(|x| Route { trail: [&[DEFAULT_WAY], &x.trail[..]].concat(), ..x }));
             (routes, sub_default)
         }
         _ => (routes, None),
@@ -1326,6 +1342,14 @@ fn card_routes(g: &Obj, n: &Value, flat: Vec<Route>) -> Vec<Value> {
         r
     })
     .collect()
+}
+
+/// The outputs card `id`'s route number `at` (of its compiled "routes") takes at the routers on its way.
+pub fn route_trail(graph: &Obj, id: &str, at: usize) -> Option<Vec<usize>> {
+    let g = without_relays(graph);
+    let (_, n) = find(&g, id)?;
+    let (flat, _) = flatten_router(&g, n["target"].as_str()?, &[], &HashSet::new());
+    flat.into_iter().filter_map(|mut x| for_card(&mut x.conds, id).then_some(x.trail)).nth(at)
 }
 
 /// `ob` with every setting an outbound has (its via chain and members kept), as a runtime proxy holds it

@@ -36,6 +36,8 @@ pub enum Refused {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Outcome {
     pub rule: Option<String>,
+    /// the rule's place among the card's "routes"
+    pub at: Option<usize>,
     pub block: Option<String>,
     pub unknown: Vec<String>,
     /// why they could not
@@ -292,7 +294,7 @@ fn follow(p: &Value, cfg: Option<&Value>, q: &Query, k: &mut Known) -> Outcome {
             Err(e) => return Outcome { failed: Some(e), ..out },
         }
     }
-    for r in p["routes"].as_array().into_iter().flatten() {
+    for (at, r) in p["routes"].as_array().into_iter().flatten().enumerate() {
         if crate::rulefacts::needs_address(r) && crate::singbox::compile::switches_hold(p, r) {
             // (sing-box looks a name up before its first rule about addresses, whether that rule takes it or not)
             if let Err(e) = k.look_up() {
@@ -320,7 +322,7 @@ fn follow(p: &Value, cfg: Option<&Value>, q: &Query, k: &mut Known) -> Outcome {
             out.unknown.push(name);
             continue;
         }
-        return Outcome { rule: Some(name), block: r["block"].as_str().map(String::from), ..out };
+        return Outcome { rule: Some(name), at: Some(at), block: r["block"].as_str().map(String::from), ..out };
     }
     Outcome { block: p["exit"].as_str().map(String::from), ..out }
 }

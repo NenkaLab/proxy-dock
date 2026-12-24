@@ -6230,8 +6230,7 @@ impl Controller {
             let o = ruletest::judge(&p, cfg, &q, Some(&mut facts));
             let name = |b: &str| graph::find(&graph, b).map_or("?", |(_, n)| n["name"].as_str().unwrap_or("?")).into();
             let lines = ruletest::told(&o, &host, &name);
-            let way = o.block.filter(|b| !b.is_empty()).map(|b| (b, o.rule.is_some()));
-            let links = way.map(|w| rulefacts::links_of(&graph, &key, w)).unwrap_or_default();
+            let links = rulefacts::links_of(&graph, &key, &o);
             let said = answer(lines, links);
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.send_to(client, &said))));
         });

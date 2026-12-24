@@ -630,6 +630,45 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
 /// on the way (the first way found, through routers and pass-through lanes as wired), then the exit's own "via"
 /// chain. As the engine flattens routers: a switch sends everything one side, a rule without a condition is
 /// skipped, and traffic that took a rule output anywhere counts as sent by a rule.
+/// The links from card `card` on by the outputs in `trail` at the routers (`graph::route_trail`), up to the exit and
+/// its via chain.
+pub fn along(v: &View, card: &str, trail: &[usize]) -> Vec<usize> {
+    let node = |key: &str| v.nodes.iter().find(|n| n.key == key);
+    let next = |key: &str, out: usize| v.links.iter().position(|l| l.from == key && l.out == out);
+    let (mut at, mut lane, mut trail) = (card.to_string(), 0, trail.iter().copied());
+    let mut links = vec![];
+    while links.len() <= v.links.len() {
+        let Some(n) = node(&at) else { break };
+        let mut from = at.clone();
+        let out = match n.kind {
+            1 => {
+                let chosen = trail.next().unwrap_or(crate::graph::DEFAULT_WAY);
+                match n.switch {
+                    Some(true) => 0,
+                    Some(false) => n.outs.saturating_sub(1),
+                    None => chosen.min(n.outs.saturating_sub(1)),
+                }
+            }
+            3 if node(&format!("{at}/out")).is_some() => {
+                from = format!("{at}/out");
+                0
+            }
+            3 => match n.wires.iter().find(|w| w.0 == lane) {
+                Some(w) => w.1,
+                None => break,
+            },
+            // (a group's member links: which one carries the traffic is not known here)
+            2 if n.out_labels == [tr("Members")] => break,
+            0 if at != card => break,
+            _ => 0,
+        };
+        let Some(i) = next(&from, out) else { break };
+        links.push(i);
+        (at, lane) = (v.links[i].to.clone(), v.links[i].inp);
+    }
+    links
+}
+
 fn paths(v: &View) -> HashMap<Way, Vec<usize>> {
     let kind: HashMap<&str, i32> = v.nodes.iter().map(|n| (n.key.as_str(), n.kind)).collect();
     let wires: HashMap<&str, &Vec<(usize, usize)>> = v.nodes.iter().map(|n| (n.key.as_str(), &n.wires)).collect();
