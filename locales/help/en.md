@@ -48,7 +48,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 - X hides the window and the cards keep running in the tray. Quit from the tray menu, or turn on **Quit with the X button** (Settings > Display) to quit with X.
 - **Left-click** the tray icon for the status window: the app-wide switch, running cards, current speed, connection counts and a 60-second graph. The Switches tab flips IF switches and the Groups tab changes the member of a group you pick yourself.
 - The **right-click** menu has Open window, Log, the card list (click to run / stop), Stop all, IF switches, group members, Turn off PC proxy, Restart and Quit.
-- Starting the app a second time shows the window that is already open. Start with `--hidden` for the tray only.
+- Starting the app a second time shows the window that is already open. Start with `--background` for the tray only.
 
 # Canvas
 
@@ -309,10 +309,11 @@ Language (8), **Technical terms** (networking words such as inbound, outbound an
 
 ## System and startup
 
-- **Start at login** and **hide the start notice** (on Windows it starts with `--hidden`).
+- **Start at login**: only the tray icon appears. Turn on **Open the window at login** to have the window too; **Hide startup notification** leaves out the notice that says what runs. (Up to 4.6 the window opened at login unless the notice was hidden.)
 - **Run as administrator** (Windows): from the next start a single elevated copy opens through UAC. If you refuse UAC it keeps running without administrator rights and the log gets a warning.
 - **Hotkeys**: keys that work in any program while RouteDock runs: turn RouteDock on or off, flip an IF switch, move a hand-picked group to its next member. Click the field and press the keys (Ctrl, Alt or Win with a key; F1–F24 alone). A key another program already holds is shown in red. On Linux they need X11.
 - **Command line**: `routedock-ctl` (next to RouteDock) controls the running app from a terminal or script: `routedock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Names are matched in any case. Exit code 0 = done, 1 = not done, 3 = RouteDock is not running.
+- **Desktop shortcuts** (Windows): right-click a card or a switch block on the canvas, or a routine, and choose **Make a desktop shortcut**. Opening it flips the switch, starts or stops the card, or runs the routine, and a notice says what happened; the block may be renamed. If RouteDock is not running, it starts in the tray first. While the app is locked, the screen darkens and asks for the lock (Windows Hello first, when it is set up): only that action is done and everything else stays locked. Esc or **Cancel** gives up. To skip the question, add `--key "E:\routedock.key"` (a key file that is one of the lock's ways) to the end of **Target** in the shortcut's properties: that action is then done at once, everything else stays locked. Anyone who can use this PC while the file is there can do it too, so keep the file on a USB stick. If the file is missing or wrong, or a two-step code is needed, it asks as usual.
 - **Windows firewall** block external access: turns a rule on or off that blocks connections from other PCs into RouteDock, sing-box and Hysteria (UAC). The same PC (127.0.0.1) still works. When a rule that Windows made because its permission prompt was closed or refused shuts other devices out, the card, the log and this page say so, and **Allow** removes it (UAC).
 
 ## Cards and DNS
@@ -445,7 +446,8 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 
 ## Command line and settings location
 
-- `--hidden` starts in the tray with no window, `--logs` opens the log page and `--version` shows the version.
+- `--background` starts in the tray with no window, `--foreground` opens the window, `--hidden` is `--background` without the start notice, `--logs` opens the log page and `--version` shows the version.
+- Every option of each program (`RouteDock`, `routedock-ctl`, `routedock-ui`, `routedock-update`) is listed under Settings → About → **Command line**, where the text can be selected and copied. `--help` prints the same.
 - Settings live in `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) or `~/.config/RouteDock` (Linux). Set the environment variable `ROUTEDOCK_HOME` to use another folder (portable use). The settings of 2.x (the Python app) are read as they are. Settings of ProxyDock, the app's name up to 4.1.0, are copied at the first start.
 - macOS and Linux have no firewall rule and no "Run as administrator" (TUN asks for the password when it starts). Both have not been tried enough on real machines yet.
 

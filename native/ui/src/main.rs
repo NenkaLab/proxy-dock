@@ -19,6 +19,7 @@ macro_rules! secondary {
 }
 
 mod app_view;
+mod ask;
 mod assets;
 mod canvas;
 mod colorpick;
@@ -71,6 +72,9 @@ fn bind_keys(cx: &mut App) {
 }
 
 fn main() {
+    if std::env::args().nth(1).is_some_and(|a| routedock_core::cli::is_help(&a)) {
+        return routedock_core::cli::show_help(&routedock_core::cli::WINDOW);
+    }
     if !cfg!(debug_assertions) && std::env::var_os(panel::link::ENV).is_none() {
         // (the tray starts it, and tells it where the core is)
         eprintln!("the window is started by RouteDock");
@@ -93,6 +97,12 @@ fn main() {
         // started by the tray as its status panel (ROUTEDOCK_PANEL="x y")
         if panel::place::anchor().is_some() {
             panel::open(cx);
+            return;
+        }
+
+        // started for a desktop shortcut while the app is locked (ROUTEDOCK_ASK)
+        if ask::wanted() {
+            ask::open(cx);
             return;
         }
 

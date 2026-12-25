@@ -19,7 +19,7 @@
 
 use routedock::update_window::{self, Button, Shown, Updates};
 use routedock_core::i18n::tr;
-use routedock_core::{handoff, selfupdate};
+use routedock_core::{cli, handoff, selfupdate};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -118,6 +118,9 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 
 fn main() {
     let all: Vec<String> = std::env::args().skip(1).collect();
+    if all.first().is_some_and(|a| cli::is_help(a)) {
+        return cli::show_help(&cli::UPDATER);
+    }
     // (RouteDock's own arguments come after "--")
     let split = all.iter().position(|a| a == "--").unwrap_or(all.len());
     let (args, app_args) = (&all[..split], all.get(split + 1..).unwrap_or(&[]).to_vec());

@@ -1090,12 +1090,15 @@ fn pc_block_and_start_at_login() {
     ipc::send(&mut w, &json!({"cmd": "startup", "on": true})).unwrap();
     let st = expect(&rx, 5, |v| v["ev"] == "settings" && v["settings"]["startup"]["registered"] == true)
         .expect("registered");
-    assert_eq!(st["settings"]["startup"]["hidden"], false);
+    assert_eq!(st["settings"]["startup"], json!({"registered": true, "window": false, "hidden": false}));
     let me = std::env::current_exe().unwrap();
-    assert_eq!(platform::startup_command(), Some(format!("\"{}\"", me.display())));
+    assert_eq!(platform::startup_command(), Some(format!("\"{}\" --background", me.display())));
+    ipc::send(&mut w, &json!({"cmd": "startup_window", "on": true})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "settings" && v["settings"]["startup"]["window"] == true).is_some());
+    assert!(platform::startup_command().unwrap().ends_with(" --foreground"));
     ipc::send(&mut w, &json!({"cmd": "startup_hidden", "on": true})).unwrap();
     assert!(expect(&rx, 5, |v| v["ev"] == "settings" && v["settings"]["startup"]["hidden"] == true).is_some());
-    assert!(platform::startup_command().unwrap().ends_with(" --hidden"));
+    assert!(platform::startup_command().unwrap().ends_with(" --foreground --hidden"));
     ipc::send(&mut w, &json!({"cmd": "startup", "on": false})).unwrap();
     assert!(expect(&rx, 5, |v| v["ev"] == "settings" && v["settings"]["startup"]["registered"] == false).is_some());
     assert_eq!(platform::startup_command(), None);
@@ -3272,6 +3275,251 @@ fn app_lock_tray_opens_alone() {
         expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == false && v["lock"]["tray_locked"] == false)
             .is_some()
     );
+    h.quit(Duration::from_secs(10));
+    routedock_core::lock::set_open(None);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_restart_opens_the_window_that_was_open() {
+    let args = |a: &str, window: bool| {
+        controller::app_args(a.split_whitespace().map(String::from).collect(), window).join(" ")
+    };
+    assert_eq!(args("--background --hidden --restart", false), "--background --hidden");
+    assert_eq!(args("--background --hidden", true), "--hidden --foreground");
+    assert_eq!(args("--foreground --do card c n --key k --logs", true), "--logs --foreground");
+    assert_eq!(args("--home x --adopt y", false), "");
+}
+
+/// Each command `routedock-ctl --help` lists is one the core knows (whatever it answers to names that are not there).
+#[test]
+fn every_listed_command_is_known() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("routedock-cli-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    let settings = json!({"version": 3, "global": {"language": "en", "singbox_path": "C:/none.exe"},
+        "graph": {"inbounds": [], "routers": [], "outbounds": []}});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    std::fs::write(home.join("none"), "{}").unwrap();
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn_with(path.clone(), Default::default()).unwrap();
+    let usage = routedock::ctl::usage();
+    let ask = |line: &str| {
+        let word = |w: &str| if w.contains('<') { "none".into() } else { w.split('|').next().unwrap().to_string() };
+        let args: Vec<String> = line.replace("<new name>", "<name>").split_whitespace().map(word).collect();
+        routedock::ctl::send(&path, &args)
+    };
+    for (what, _) in routedock_core::cli::CTL.parts[0].rows {
+        let help = *what == routedock_core::cli::HELP.0;
+        assert_eq!(ask(what).1 == usage, help, "{what}");
+    }
+    assert_eq!(ask("dance"), (1, usage.clone()));
+    assert_eq!(ask("help"), (0, usage));
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn desktop_shortcuts_do_one_thing_and_ask_when_locked() {
+    use routedock_core::shortcut::{Kind, Shortcut};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("routedock-shortcuts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let desktop = home.join("Desktop");
+    std::fs::create_dir_all(&desktop).unwrap();
+    let settings = json!({
+        "version": 3,
+        "global": {"language": "en", "singbox_path": home.join("missing.exe").display().to_string(),
+            "routines": [{"id": "r1", "name": "Evening", "enabled": false, "steps": []}]},
+        "graph": {
+            "inbounds": [{"id": "c1", "name": "Card", "inbound": {"type": "http", "host": "127.0.0.1", "port": 1}}],
+            "routers": [{"id": "s1", "name": "Work", "style": "if", "switch": true, "switch_on": false,
+                "rules": [{"id": "x", "target": "d"}], "default": "d"}],
+            "outbounds": [{"id": "d", "name": "Direct", "outbound": {"type": "direct"}}],
+        },
+    });
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
+    let (told, notes) = channel::<String>();
+    let told = std::sync::Mutex::new(told);
+    let asked = std::sync::Arc::new(AtomicUsize::new(0));
+    let a = asked.clone();
+    let hooks = controller::Hooks {
+        notify: std::sync::Arc::new(move |t: &str| drop(told.lock().unwrap().send(t.to_string()))),
+        ask: std::sync::Arc::new(move || {
+            let _ = a.fetch_add(1, Ordering::SeqCst);
+        }),
+        desktop: Some(desktop.clone()),
+        ..Default::default()
+    };
+    let h = controller::spawn_with(path.clone(), hooks).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let head = |key: &str| {
+        let nodes = hello["canvas"]["nodes"].as_array().unwrap();
+        let n = nodes.iter().find(|n| n["key"] == key).unwrap();
+        n["menu"]["head"].as_array().unwrap().iter().any(|e| e["action"] == "shortcut")
+    };
+    assert!(head("c1") && head("s1") && !head("d"));
+
+    let open = |kind: &str, id: &str, name: &str| {
+        let (code, _) = routedock::ctl::send(&path, &Shortcut::new(kind, id, name).unwrap().args());
+        assert_eq!(code, 0);
+    };
+    let note = |has: &str| {
+        let t = notes.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|_| panic!("no notice: {has}"));
+        assert!(t.contains(has), "{t}");
+    };
+    let quiet = || assert!(notes.recv_timeout(Duration::from_millis(300)).is_err());
+    let on = || h.quick().switches.iter().any(|s| s.0 == "s1" && s.2);
+    // open: done at once, under the name the block has now
+    open("switch", "s1", "Old name");
+    note("'Work' on");
+    assert!(on());
+    open("switch", "gone", "Old name");
+    note("'Old name'");
+    open("routine", "r1", "");
+    note("Evening");
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+
+    #[cfg(windows)]
+    {
+        ipc::send(&mut w, &json!({"cmd": "shortcut_make", "kind": "routine", "id": "r1"})).unwrap();
+        let is_made = |v: &Value| v["ev"] == "error" || v["message"].as_str().is_some_and(|m| m.contains("desktop"));
+        let made = expect(&rx, 10, is_made).expect("made");
+        assert!(made["message"].as_str().unwrap().contains("Run Evening"), "{made}");
+        ipc::send(&mut w, &json!({"cmd": "node_action", "key": "s1", "action": "shortcut"})).unwrap();
+        assert!(expect(&rx, 10, |v| v["ev"] == "info").is_some());
+        let args = routedock_core::progicon::shortcut_args(&desktop.join("Work on or off.lnk")).unwrap();
+        assert!(args.starts_with(r#""--do" "switch" "s1" "Work""#), "{args}");
+        assert!(desktop.join("Run Evening.lnk").exists());
+    }
+
+    let policy = json!({"lock_on_open": false, "idle_minutes": 0, "lock_on_os_lock": false, "grace_minutes": 0,
+        "wipe_after": 0, "autostart": "prompt"});
+    let setup =
+        json!({"cmd": "lock_setup", "kind": "password", "text": "correct horse", "words": 12, "policy": policy});
+    ipc::send(&mut w, &setup).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_phrase").is_some());
+    ipc::send(&mut w, &json!({"cmd": "lock_now"})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["tray_locked"] == true).is_some());
+
+    // locked: nothing is done, a window is asked for
+    open("switch", "s1", "Old name");
+    quiet();
+    assert!(on() && asked.load(Ordering::SeqCst) == 1);
+    let ask = || {
+        let mut s = TcpStream::connect(("127.0.0.1", h.port)).unwrap();
+        ipc::send(&mut s, &json!({"cmd": "hello", "token": h.token, "panel": true, "ask": true})).unwrap();
+        let (tx, arx) = channel();
+        let r = routedock_core::net::clone_stream(&s).unwrap();
+        std::thread::spawn(move || {
+            for v in ipc::messages(r) {
+                if tx.send(v).is_err() {
+                    break;
+                }
+            }
+        });
+        (s, arx)
+    };
+    let (mut s, arx) = ask();
+    let hello = expect(&arx, 5, |v| v["ev"] == "hello").expect("ask hello");
+    assert_eq!(hello["ask"], Shortcut::new("switch", "s1", "Work").unwrap().text());
+    // (it can do nothing by itself)
+    ipc::send(&mut s, &json!({"cmd": "set_switch", "id": "s1", "on": false})).unwrap();
+    ipc::send(&mut s, &json!({"cmd": "lock_unlock", "kind": "password", "text": "not it"})).unwrap();
+    assert!(expect(&arx, 5, |v| v["ev"] == "lock_error" && v["code"] == "wrong").is_some());
+    quiet();
+    assert!(on());
+    let pw = json!({"cmd": "lock_unlock", "kind": "password", "text": "correct horse"});
+    ipc::send(&mut s, &pw).unwrap();
+    assert!(expect(&arx, 5, |v| v["ev"] == "ask_done").is_some());
+    note("'Work' off");
+    assert!(!on());
+    // and all is as locked as before: the same way again does nothing more
+    ipc::send(&mut s, &json!({"cmd": "lock_state"})).unwrap();
+    let l = expect(&arx, 5, |v| v["ev"] == "lock").unwrap();
+    assert!(l["lock"]["tray_locked"] == true && l["lock"]["locked"] == true, "{l}");
+    ipc::send(&mut s, &pw).unwrap();
+    assert!(expect(&arx, 5, |v| v["ev"] == "ask_done").is_some());
+    quiet();
+
+    // another one while it asks: told, and no second window
+    open("routine", "r1", "");
+    let told = expect(&arx, 5, |v| v["ev"] == "ask").expect("told");
+    assert!(told["text"].as_str().unwrap().contains("Evening"));
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    // given up: unlocking later does not do it after all
+    let _ = s.shutdown(std::net::Shutdown::Both);
+    drop((s, arx));
+    std::thread::sleep(Duration::from_millis(300));
+    let (mut s, arx) = ask();
+    assert_eq!(expect(&arx, 5, |v| v["ev"] == "hello").unwrap()["ask"], "");
+    ipc::send(&mut s, &pw).unwrap();
+    assert!(expect(&arx, 5, |v| v["ev"] == "ask_done").is_some());
+    quiet();
+
+    // with a key file: done without asking, all as locked as before; one that is not right asks, and is no try
+    let (right, wrong) = (home.join("right.key"), home.join("wrong.key"));
+    routedock_core::lock::new_keyfile(&right).unwrap();
+    routedock_core::lock::new_keyfile(&wrong).unwrap();
+    let lock_dir = path.parent().unwrap();
+    let mut vault = routedock_core::lock::Vault::load(lock_dir).unwrap();
+    let secret = |kind: &str, text: &str| routedock_core::lock::Secret::of(kind, text).unwrap();
+    let keys = vault.open(&secret("password", "correct horse")).ok().unwrap();
+    vault.add(&keys, &secret("keyfile", &right.display().to_string()), "", false).unwrap();
+    vault.save(lock_dir).unwrap();
+    let with_key = |file: &std::path::Path| {
+        let key = Some(file.display().to_string());
+        let s = Shortcut { key, ..Shortcut::new("switch", "s1", "").unwrap() };
+        assert_eq!(routedock::ctl::send(&path, &s.args()).0, 0);
+    };
+    with_key(&right);
+    note("'Work' on");
+    assert!(expect(&arx, 1, |v| v["ev"] == "ask").is_none());
+    for file in [&wrong, &home.join("no such file")] {
+        with_key(file);
+        assert!(expect(&arx, 5, |v| v["ev"] == "ask").is_some());
+        quiet();
+        assert!(on());
+    }
+    assert_eq!(routedock_core::lock::Vault::load(lock_dir).unwrap().wait_left(routedock_core::lock::now()), 0);
+    // (the one that asks now is given up)
+    ipc::send(&mut s, &pw).unwrap();
+    assert!(expect(&arx, 5, |v| v["ev"] == "ask_done").is_some());
+    note("'Work' off");
+
+    // unlocked in the window while it asks: done, the asking window goes
+    open("switch", "s1", "");
+    ipc::send(&mut w, &pw).unwrap();
+    assert!(expect(&arx, 5, |v| v["ev"] == "ask_done").is_some());
+    note("'Work' on");
+    h.quit(Duration::from_secs(10));
+
+    // started for it with the settings still closed: they are opened, and the action done
+    routedock_core::lock::set_open(None);
+    let (told, notes) = channel::<String>();
+    let told = std::sync::Mutex::new(told);
+    let hooks = controller::Hooks {
+        notify: std::sync::Arc::new(move |t: &str| drop(told.lock().unwrap().send(t.to_string()))),
+        ..Default::default()
+    };
+    let h = controller::spawn_with(path.clone(), hooks).unwrap();
+    h.shortcut(Shortcut { kind: Kind::Switch, id: "s1".into(), name: "From the file".into(), key: None });
+    let mut s = TcpStream::connect(("127.0.0.1", h.port)).unwrap();
+    ipc::send(&mut s, &json!({"cmd": "hello", "token": h.token, "panel": true, "ask": true})).unwrap();
+    let mut msgs = ipc::messages(routedock_core::net::clone_stream(&s).unwrap());
+    let hello = msgs.next().unwrap();
+    assert!(hello["ask"].as_str().unwrap().contains("From the file"), "{}", hello["ask"]);
+    ipc::send(&mut s, &pw).unwrap();
+    assert!(msgs.any(|v| v["ev"] == "ask_done"));
+    let said = notes.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(said.contains("'Work' turned off"), "{said}");
+    assert!(notes.recv_timeout(Duration::from_millis(300)).is_err(), "told twice");
     h.quit(Duration::from_secs(10));
     routedock_core::lock::set_open(None);
     let _ = std::fs::remove_dir_all(&home);

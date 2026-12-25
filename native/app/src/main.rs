@@ -1,10 +1,15 @@
 // routedock.exe: the tray + core process. Runs the cards (routedock_core's manager through the controller) and
 // links no GUI toolkit, so it stays small; the window is routedock-ui.exe, started while it is wanted and exiting
 // when it closes.
-//   routedock.exe [--hidden | --logs]   tray (and the window unless --hidden; --logs: on the log page)
+//   routedock.exe [--foreground | --background] [--hidden] [--logs]
+//                                       tray and the window (--logs: on the log page), --background: the tray
+//                                       only, --hidden: that without the start notice (`platform::start_shows`)
 //   routedock.exe <file>.rdconf         show a file of RouteDock's in the window (a double click on one; also
 //                                       .rdprofile, .rdsnippet, .rdprefab)
-//   routedock.exe --version             print the version
+//   routedock.exe --do <kind> <id> <name> [--key <key file>]
+//                                       a desktop shortcut: switch, card or routine (`routedock_core::shortcut`)
+//   routedock.exe --home <folder>       as ROUTEDOCK_HOME (a shortcut of a RouteDock that has it)
+//   routedock.exe --version | --help    print the version, how it is used (`routedock_core::cli`)
 //   routedock.exe --restart             (internal) wait for the old copy to end, then start
 //   routedock.exe --tun-helper ...      the elevated TUN helper (started by the app itself through UAC)
 //   routedock.exe --bypass-helper ...   the elevated VPN bypass helper (Hyper-V VMs; also through UAC)
@@ -49,14 +54,19 @@ impl Entry {
 
 #[cfg_attr(not(windows), allow(unused_imports))]
 use routedock::controller::{self, Handle};
+use routedock_core::cli;
 use routedock_core::i18n::tr;
 use routedock_core::manager::State;
+use routedock_core::platform::start_shows;
+use routedock_core::shortcut::{self, Shortcut};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 static CORE: OnceLock<Handle> = OnceLock::new();
 /// the settings file this copy was started with
 static STARTED_WITH: OnceLock<String> = OnceLock::new();
+/// the desktop shortcut this copy was started with
+static STARTED_FOR: Mutex<Option<Shortcut>> = Mutex::new(None);
 static UI_CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
 #[cfg(windows)]
 /// the tray icon's window (its notifications go through it)
@@ -125,17 +135,16 @@ fn file_argument(args: &[String]) -> Option<String> {
     Some(path.to_string_lossy().into_owned())
 }
 
-/// A second start with a file: the running copy shows it. False: it could not be asked.
-fn hand_over_file(path: String) -> bool {
+/// A second start with a file or a desktop shortcut: the running copy does it. False: it could not be asked.
+fn hand_over(args: &[String]) -> bool {
     // (this start is the user's: the running RouteDock's window may come to the front)
     routedock::front::allow_any();
-    let args = [routedock::ctl::OPEN_FILE.to_string(), path];
     // (it may be starting itself: a few seconds until it answers)
     (0..20).any(|i| {
         if i > 0 {
             std::thread::sleep(Duration::from_millis(250));
         }
-        routedock::ctl::send(&routedock_core::paths::config_path(), &args).0 == 0
+        routedock::ctl::send(&routedock_core::paths::config_path(), args).0 == 0
     })
 }
 
@@ -143,6 +152,29 @@ fn hand_over_file(path: String) -> bool {
 fn show_started_with() {
     if let (Some(core), Some(path)) = (CORE.get(), STARTED_WITH.get()) {
         core.open_file(path.clone());
+    }
+}
+
+/// The desktop shortcut this copy was started with, once the core and the tray (its notice) are there.
+fn do_started_for() {
+    if let (Some(core), Some(what)) = (CORE.get(), STARTED_FOR.lock().unwrap().take()) {
+        core.shortcut(what);
+    }
+}
+
+/// the window that asks for the lock before a shortcut's action
+static ASK_CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
+
+fn open_ask() {
+    let Some(core) = CORE.get() else { return };
+    let mut child = ASK_CHILD.lock().unwrap();
+    // (still starting: it is told what to ask when it says hello)
+    if child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))) {
+        return;
+    }
+    *child = ui_command(core).env("ROUTEDOCK_ASK", "1").spawn().ok();
+    if let Some(c) = child.as_ref() {
+        routedock::front::allow(c.id());
     }
 }
 
@@ -305,7 +337,8 @@ fn restart(ui_only: bool) {
         return;
     }
     let Ok(exe) = std::env::current_exe() else { return };
-    let mut args = restart_args(std::env::args().skip(1).collect());
+    let window = UI_CHILD.lock().unwrap().as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)));
+    let mut args = restart_args(std::env::args().skip(1).collect(), window);
     // the running cards' engines handed over to the new copy (they keep running through the restart)
     let package = CORE.get().and_then(|c| c.handoff(Duration::from_secs(15)));
     if let Some(p) = &package {
@@ -352,8 +385,8 @@ fn restart(ui_only: bool) {
 }
 
 /// The arguments of the new copy: this one's, without what only this start was told, then `--restart`
-fn restart_args(args: Vec<String>) -> Vec<String> {
-    let mut out = controller::app_args(args);
+fn restart_args(args: Vec<String>, window: bool) -> Vec<String> {
+    let mut out = controller::app_args(args, window);
     out.push("--restart".into());
     out
 }
@@ -363,8 +396,10 @@ fn restart_args(args: Vec<String>) -> Vec<String> {
 static EXEC_AFTER_QUIT: std::sync::OnceLock<(std::path::PathBuf, Vec<String>)> = std::sync::OnceLock::new();
 
 fn quit() {
-    if let Some(mut c) = UI_CHILD.lock().unwrap().take() {
-        let _ = c.kill();
+    for child in [&UI_CHILD, &ASK_CHILD] {
+        if let Some(mut c) = child.lock().unwrap().take() {
+            let _ = c.kill();
+        }
     }
     #[cfg(windows)]
     match PANEL_PID.load(std::sync::atomic::Ordering::SeqCst) {
@@ -534,6 +569,7 @@ const ID_QUIT: u32 = 4;
 const ID_PC_OFF: u32 = 5;
 const ID_STARTUP: u32 = 6;
 const ID_STARTUP_HIDDEN: u32 = 7;
+const ID_STARTUP_WINDOW: u32 = 11;
 const ID_RESTART: u32 = 8;
 const ID_CLOSE: u32 = 9;
 const ID_APP_POWER: u32 = 10;
@@ -622,7 +658,7 @@ fn menu_entries() -> (Vec<Entry>, Box<dyn Fn(u32)>) {
         entries.push(Entry::Divider);
         entries.push(Entry::Item { label: tr("PC proxy: {name} - turn off").replace("{name}", &name), id: ID_PC_OFF });
     }
-    let (registered, hidden) = routedock_core::platform::startup_state();
+    let routedock_core::platform::Startup { registered, window, hidden } = routedock_core::platform::startup_state();
     let on_off = |b: bool| tr(if b { "On" } else { "Off" });
     entries.push(Entry::Divider);
     entries.push(Entry::Item {
@@ -630,6 +666,10 @@ fn menu_entries() -> (Vec<Entry>, Box<dyn Fn(u32)>) {
         id: ID_STARTUP,
     });
     if registered {
+        entries.push(Entry::Item {
+            label: tr("Open the window at login  ·  {value}").replace("{value}", &on_off(window)),
+            id: ID_STARTUP_WINDOW,
+        });
         entries.push(Entry::Item {
             label: tr("Hide startup notification  ·  {value}").replace("{value}", &on_off(hidden)),
             id: ID_STARTUP_HIDDEN,
@@ -649,6 +689,7 @@ fn menu_entries() -> (Vec<Entry>, Box<dyn Fn(u32)>) {
         ID_PC_OFF => core.tray(serde_json::json!({"cmd": "pc_off"})),
         ID_APP_POWER => core.tray(serde_json::json!({"cmd": "home_power", "on": !app_on})),
         ID_STARTUP => core.tray(serde_json::json!({"cmd": "startup", "on": !registered})),
+        ID_STARTUP_WINDOW => core.tray(serde_json::json!({"cmd": "startup_window", "on": !window})),
         ID_STARTUP_HIDDEN => core.tray(serde_json::json!({"cmd": "startup_hidden", "on": !hidden})),
         id if id >= ID_QUICK => {
             if let Some(a) = actions.get((id - ID_QUICK) as usize) {
@@ -696,14 +737,22 @@ fn relaunch_elevated(args: &[String], mutex: windows_sys::Win32::Foundation::HAN
     // (the copy must get the single-instance mutex; on an error this one takes it again)
     unsafe { windows_sys::Win32::Foundation::CloseHandle(mutex) };
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    use routedock_core::platform::{BACKGROUND, FOREGROUND, HIDDEN};
     let mut extra = vec!["--elevated".to_string()];
-    extra.extend(args.iter().filter(|a| *a == "--hidden" || *a == "--logs").cloned());
+    extra.extend(args.iter().filter(|a| [BACKGROUND, FOREGROUND, HIDDEN, "--logs"].contains(&a.as_str())).cloned());
     extra.extend(file_argument(args));
+    // (Windows starts it with an environment of its own)
+    if let Some(home) = std::env::var("ROUTEDOCK_HOME").ok().filter(|h| !h.is_empty()) {
+        extra.extend([shortcut::HOME_ARG.to_string(), home]);
+    }
+    if let Some(what) = STARTED_FOR.lock().unwrap().as_ref() {
+        extra.extend(what.args());
+    }
     routedock_core::singbox::helper::runas(&exe, &extra).map(|()| true)
 }
 
 #[cfg(windows)]
-fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
+fn run_tray(show_at_start: Option<u32>, notice: bool, note: Option<String>) {
     use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
     use windows_sys::Win32::UI::{HiDpi::*, WindowsAndMessaging::*};
 
@@ -733,6 +782,8 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
         hotkeys: std::sync::Arc::new(move || unsafe {
             PostThreadMessageW(main_thread, WM_HOTKEYS, 0, 0);
         }),
+        ask: std::sync::Arc::new(open_ask),
+        desktop: None,
     };
     let core = match controller::spawn_with(routedock_core::paths::config_path(), hooks) {
         Ok(h) => h,
@@ -765,10 +816,13 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
         _ => {}
     }));
     hotkeys::apply();
+    do_started_for();
     if let Some(page) = show_at_start {
         open_ui(page);
         show_started_with();
-        // started by the user (not at login with --hidden): say what runs (Python `show_start_notice`)
+    }
+    // (not with --hidden) say what runs (Python `show_start_notice`)
+    if notice {
         let auto = CORE.get().map_or(0, |c| c.cards().iter().filter(|c| c.autostart).count());
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(800));
@@ -811,7 +865,7 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some(routedock_core::singbox::helper::ARG) {
         std::process::exit(routedock_core::singbox::helper::main(&args[1..]));
     }
@@ -822,14 +876,25 @@ fn main() {
     if args.first().map(String::as_str) == Some(routedock_core::pcguard::ARG) {
         std::process::exit(routedock_core::pcguard::main(&args[1..]));
     }
+    let mut started_for = Shortcut::take(&mut args);
+    // (the running copy has another folder)
+    if let Some(key) = started_for.as_mut().and_then(|s| s.key.as_mut())
+        && let Ok(whole) = std::path::absolute(&*key)
+    {
+        *key = whole.display().to_string();
+    }
+    if let Some(at) = args.iter().position(|a| a == shortcut::HOME_ARG) {
+        let end = (at + 2).min(args.len());
+        if let Some(home) = args.drain(at..end).nth(1) {
+            // SAFETY: nothing else runs in this process yet
+            unsafe { std::env::set_var("ROUTEDOCK_HOME", home) };
+        }
+    }
     if args.iter().any(|a| a == "--version") {
-        // (a GUI program: the console it was started from, if any)
-        #[cfg(windows)]
-        unsafe {
-            windows_sys::Win32::System::Console::AttachConsole(u32::MAX)
-        };
-        println!("RouteDock {}", routedock_core::update::current_version());
-        return;
+        return cli::show(&format!("RouteDock {}", routedock_core::update::current_version()));
+    }
+    if args.iter().any(|a| cli::is_help(a)) {
+        return cli::show_help(&cli::APP);
     }
     #[cfg(not(windows))]
     use tray_unix::{first_instance, run_tray, wake_first_instance};
@@ -851,14 +916,25 @@ fn main() {
             }
         }
     }
+    let (window, notice) = start_shows(&args);
     let Some(mutex) = mutex else {
         // already running: show its window instead (Python `_on_second_instance`)
-        if file_argument(&args).is_some_and(hand_over_file) {
+        let what = started_for.map(|s| s.args());
+        if what
+            .or_else(|| Some(vec![routedock::ctl::OPEN_FILE.to_string(), file_argument(&args)?]))
+            .is_some_and(|a| hand_over(&a))
+        {
+            return;
+        }
+        // (a start in the background has nothing to show)
+        if !window {
             return;
         }
         wake_first_instance(args.iter().any(|a| a == "--logs"));
         return;
     };
+    let for_shortcut = started_for.is_some();
+    *STARTED_FOR.lock().unwrap() = started_for;
     // the first start since the app was called ProxyDock: its settings
     let taken_over = match routedock::previous::take_over() {
         Ok(note) => note,
@@ -867,7 +943,10 @@ fn main() {
     // the previous version's start-at-login entry becomes ours (Python `migrate_autostart`); not for a run on
     // another settings folder (ROUTEDOCK_HOME: tests, portable), which must leave the user's login items alone
     let migrated = std::env::var_os("ROUTEDOCK_HOME").is_none()
-        && std::env::current_exe().is_ok_and(|exe| routedock_core::platform::migrate_autostart(&exe));
+        && std::env::current_exe().is_ok_and(|exe| {
+            routedock_core::platform::renew_startup(&exe);
+            routedock_core::platform::migrate_autostart(&exe)
+        });
     #[cfg(windows)]
     let note = match relaunch_elevated(&args, mutex) {
         Ok(true) => return,
@@ -902,15 +981,16 @@ fn main() {
     if let Some(path) = file_argument(&args) {
         let _ = STARTED_WITH.set(path);
     }
-    // (a restart opens the window again unless it was started hidden)
+    // (a restart opens the window again: `controller::app_args`)
     run_tray(
-        if has("--hidden") {
+        if !window || for_shortcut {
             None
         } else if has("--logs") {
             Some(2)
         } else {
             Some(0)
         },
+        notice && !for_shortcut,
         note,
     );
 }

@@ -213,7 +213,8 @@ impl RoutinesPage {
         let (up, down) = (self.routines.moved(i, true), self.routines.moved(i, false));
         let ask = Ask::Delete(r.id.clone(), title(r));
         let run = Some(json!({"cmd": "routine_run", "id": r.id}));
-        let entries = vec![
+        let shortcut = Some(json!({"cmd": "shortcut_make", "kind": "routine", "id": r.id}));
+        let mut entries = vec![
             MenuEntry::item(tr("Run now"), send(run)).icon("play_arrow"),
             MenuEntry::Separator,
             MenuEntry::item(tr("Move up"), send(up.clone())).icon("arrow_upward").disabled(up.is_none()),
@@ -228,6 +229,9 @@ impl RoutinesPage {
             .icon("delete")
             .danger(),
         ];
+        if cfg!(windows) {
+            entries.insert(1, MenuEntry::item(tr("Make a desktop shortcut"), send(shortcut)).icon("open_in_new"));
+        }
         self.show_menu(entries, at, window, cx);
     }
 

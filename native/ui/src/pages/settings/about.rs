@@ -18,7 +18,7 @@ use crate::{
         select_text::{TextSelection, area, rich_text},
     },
     work::{
-        about::{Block, Span, how_to, licenses, links},
+        about::{Block, Span, command_line, how_to, licenses, links},
         settings::{Tab, find::Hit},
     },
 };
@@ -54,6 +54,12 @@ impl SettingsPage {
                 .trailing(icon("chevron_right"))
                 .mark(self.find.mark("about-help"))
                 .on_click(cx.listener(|this, _, window, cx| this.read_help(window, cx))),
+            ListItem::new("about-cli", tr("Command line"))
+                .supporting(tr("How each RouteDock program is used"))
+                .leading("terminal")
+                .trailing(icon("chevron_right"))
+                .mark(self.find.mark("about-cli"))
+                .on_click(cx.listener(|this, _, window, cx| this.read_command_line(window, cx))),
         ];
         let words = div()
             .type_style(typescale::BODY_MEDIUM)
@@ -109,6 +115,7 @@ impl SettingsPage {
         };
         vec![
             of("about-help", "How to use", ""),
+            of("about-cli", "Command line", "How each RouteDock program is used"),
             of("about-folder", "Settings folder", "Settings and data"),
             of(
                 "about-licenses",
@@ -121,6 +128,14 @@ impl SettingsPage {
     fn read_help(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let all = how_to().into_iter().map(|(title, blocks)| (title.into(), Rc::new(blocks))).collect();
         self.read(tr("How to use").into(), all, window, cx);
+    }
+
+    fn read_command_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // (the window's program is beside the others)
+        let exe = std::env::current_exe().unwrap_or_default();
+        let all = command_line(exe.parent().unwrap_or(&exe));
+        let all = all.into_iter().map(|(title, blocks)| (title.into(), Rc::new(blocks))).collect();
+        self.read(tr("Command line").into(), all, window, cx);
     }
 
     fn read_license(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -382,6 +397,19 @@ mod tests {
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
         assert_eq!(top(cx), None);
+        // how the programs are used: every chapter is drawn, and all of one copied
+        page.update_in(cx, |p, window, cx| p.read_command_line(window, cx));
+        cx.run_until_parked();
+        let programs = routedock_core::cli::programs();
+        assert_eq!(page.read_with(cx, |p, _| p.reading.as_ref().unwrap().chapters.len()), programs.len());
+        page.update(cx, |p, cx| p.chapter(1, cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("secondary-a secondary-c");
+        let all = cx.read_from_clipboard().unwrap().text().unwrap();
+        for (what, _) in programs[1].parts.iter().flat_map(|p| p.rows) {
+            assert!(all.contains(what), "{what}: {all}");
+        }
+        cx.simulate_keystrokes("escape");
         page.update_in(cx, |p, window, cx| p.read_license(1, window, cx));
         cx.run_until_parked();
         assert_eq!(top(cx), Some((0, 0)));

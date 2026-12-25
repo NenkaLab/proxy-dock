@@ -19,6 +19,17 @@ pub const ENV: &str = "ROUTEDOCK_IPC";
 /// the longest line read (as app/src/ipc.rs `MAX_LINE`)
 const MAX_LINE: u64 = 64 * 1024 * 1024;
 
+/// What this process is to the core.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    /// the window: it gets the cards, the canvas, ...
+    Window,
+    /// the tray's status panel
+    Panel,
+    /// asks for the lock before a desktop shortcut's action (gets what a panel gets, and "ask", "ask_done")
+    Ask,
+}
+
 pub struct Link {
     writer: Arc<Mutex<TcpStream>>,
     pub events: Receiver<Value>,
@@ -27,11 +38,10 @@ pub struct Link {
 impl Link {
     /// Connects to the core named by ROUTEDOCK_IPC and says hello as a status panel.
     pub fn connect() -> std::io::Result<Self> {
-        Self::connect_as(true)
+        Self::connect_as(Role::Panel)
     }
 
-    /// Connects and says hello as a status panel or as the window (which gets the cards, the canvas, ...).
-    pub fn connect_as(panel: bool) -> std::io::Result<Self> {
+    pub fn connect_as(role: Role) -> std::io::Result<Self> {
         let env = std::env::var(ENV).map_err(|_| std::io::Error::other("ROUTEDOCK_IPC not set"))?;
         let (port, token) = env.split_once(' ').ok_or_else(|| std::io::Error::other("bad ROUTEDOCK_IPC"))?;
         let port: u16 = port.parse().map_err(std::io::Error::other)?;
@@ -65,7 +75,7 @@ impl Link {
                 .expect("ipc thread");
             Link { writer, events: rx }
         };
-        link.send(json!({"cmd": "hello", "token": token, "panel": panel}));
+        link.send(json!({"cmd": "hello", "token": token, "panel": role != Role::Window, "ask": role == Role::Ask}));
         Ok(link)
     }
 

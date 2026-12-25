@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     theme::{ColorRoles, Theme, typescale},
-    ui::{Icon, StyledExt, dialog::Dialog, motion},
+    ui::{StyledExt, dialog::Dialog, motion},
 };
 
 /// A refusal with nothing open to say it in.
@@ -232,16 +232,7 @@ impl LockGate {
 /// What stands over the form where something is locked: the badge (`badge` px), that it is, and `why`.
 pub fn intro(badge: f32, why: String, c: &ColorRoles) -> [gpui::AnyElement; 3] {
     [
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(px(badge))
-            .rounded(px(badge * 0.29))
-            .bg(c.primary_container)
-            .child(Icon::new("lock").size(px(badge / 2.)).color(c.on_primary_container))
-            .into_any_element(),
+        crate::ui::badge("lock", badge, c).into_any_element(),
         div()
             .type_style(if badge < 90. { typescale::TITLE_LARGE } else { typescale::HEADLINE_SMALL })
             .text_color(c.on_surface)

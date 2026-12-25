@@ -8,22 +8,10 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub const USAGE: &str = "usage: routedock-ctl <command>
-  status                      cards, switches and hand-picked groups
-  start|stop|restart <card>   a card by name (or \"all\")
-  switch <name> on|off|toggle an IF switch
-  group <name> <member>       the member a hand-picked group uses
-  on|off                      RouteDock's own switch
-  profile [<name>]            the saved profiles, or switch to one
-  profile-save <name>         save the board as a profile
-  test <card>                 a connection test through a running card
-  speed <card|exit>           a speed test through a running card or an exit block
-  exit-ip <exit>              the address and DNS servers sites see through an exit block
-  close-connections           close every card's connections
-  routine <name> on|off|run   turn a routine on or off, or do its steps now
-  set watch-exits|sub-serve on|off
-  card <card> name <new name> | port <port> | autostart on|off
-  import <file>               a Clash / sing-box config as blocks";
+/// what a command that is not known is answered with
+pub fn usage() -> String {
+    routedock_core::cli::CTL.help()
+}
 
 /// what a second start of RouteDock sends for a settings file it was started with (its whole path)
 pub const OPEN_FILE: &str = "open-settings-file";
@@ -58,8 +46,8 @@ pub fn unpublish(config_path: &Path, token: &str) {
 
 /// Sends `args` to the running RouteDock whose settings are at `config_path`: (exit code, text to print)
 pub fn send(config_path: &Path, args: &[String]) -> (i32, String) {
-    if args.first().is_some_and(|a| matches!(a.as_str(), "-h" | "--help" | "help")) {
-        return (0, USAGE.into());
+    if args.first().is_some_and(|a| a == "help" || routedock_core::cli::is_help(a)) {
+        return (0, usage());
     }
     // (the file is read here: the running RouteDock may not see this folder)
     let read;

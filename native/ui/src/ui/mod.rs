@@ -42,7 +42,7 @@ pub mod text_field;
 pub mod title;
 pub mod tooltip;
 
-use gpui::{BoxShadow, Hsla, Pixels, StyleRefinement, Styled, point, px};
+use gpui::{BoxShadow, Hsla, IntoElement, ParentElement, Pixels, StyleRefinement, Styled, div, point, px};
 
 use crate::theme::{ColorRoles, state, tokens::TypeStyle};
 
@@ -82,6 +82,19 @@ pub fn pixels(w: u32, h: u32, mut px: Vec<u8>) -> Option<std::sync::Arc<gpui::Re
 
 /// Click handler type the components take.
 pub type ClickHandler = Box<dyn Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static>;
+
+/// An icon in a rounded tile `size` px wide: what a lock screen or a dialog is about.
+pub fn badge(icon: &'static str, size: f32, c: &ColorRoles) -> impl IntoElement + use<> {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(size))
+        .rounded(px(size * 0.29))
+        .bg(c.primary_container)
+        .child(Icon::new(icon).size(px(size / 2.)).color(c.on_primary_container))
+}
 
 pub trait StyledExt: Styled + Sized {
     /// Applies a step of the type scale.

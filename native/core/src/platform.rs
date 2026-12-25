@@ -111,12 +111,40 @@ pub fn launch_exe(exe: &Path) -> PathBuf {
     }
 }
 
-/// the login item's text: a LaunchAgent plist (macOS) or an autostart .desktop entry (Linux)
-pub fn login_item_text(exe: &Path, hidden: bool, mac: bool) -> String {
-    let mut argv = vec![launch_exe(exe).display().to_string()];
-    if hidden {
-        argv.push("--hidden".into());
+/// a start in the tray only
+pub const BACKGROUND: &str = "--background";
+/// a start with the window, whatever else is said
+pub const FOREGROUND: &str = "--foreground";
+/// a start in the tray only, without the notice that says what runs (with [`FOREGROUND`]: the window, no notice)
+pub const HIDDEN: &str = "--hidden";
+
+/// What a start with `args` shows: (the window, the notice that says what runs).
+pub fn start_shows(args: &[String]) -> (bool, bool) {
+    let has = |f: &str| args.iter().any(|a| a == f);
+    (has(FOREGROUND) || !(has(BACKGROUND) || has(HIDDEN)), !has(HIDDEN))
+}
+
+/// How RouteDock starts at login.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Startup {
+    pub registered: bool,
+    /// it opens the window
+    pub window: bool,
+    /// it does not say what runs
+    pub hidden: bool,
+}
+
+impl Startup {
+    fn args(self) -> Vec<String> {
+        let window = if self.window { FOREGROUND } else { BACKGROUND };
+        [window].into_iter().chain(self.hidden.then_some(HIDDEN)).map(String::from).collect()
     }
+}
+
+/// the login item's text: a LaunchAgent plist (macOS) or an autostart .desktop entry (Linux)
+pub fn login_item_text(exe: &Path, how: Startup, mac: bool) -> String {
+    let mut argv = vec![launch_exe(exe).display().to_string()];
+    argv.extend(how.args());
     if mac {
         let esc = |a: &str| a.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
         let args: String = argv.iter().map(|a| format!("<string>{}</string>", esc(a))).collect();
@@ -255,12 +283,8 @@ mod reg {
 // --- start at login (Windows: HKCU Run value "RouteDock") ---
 
 /// the command that starts this program at login (Python `_launch_argv`)
-pub fn launch_command(exe: &Path, hidden: bool) -> String {
-    let mut cmd = format!("\"{}\"", exe.display());
-    if hidden {
-        cmd += " --hidden";
-    }
-    cmd
+pub fn launch_command(exe: &Path, how: Startup) -> String {
+    format!("\"{}\" {}", exe.display(), how.args().join(" "))
 }
 
 /// the registered start-at-login command, if any
@@ -274,21 +298,33 @@ pub fn startup_command() -> Option<String> {
     login_item(APP_ID).and_then(|p| std::fs::read_to_string(p).ok())
 }
 
-/// (registered, hidden) (Python `is_startup_registered` / `is_startup_hidden`)
-pub fn startup_state() -> (bool, bool) {
-    match startup_command() {
-        Some(c) => (true, c.contains("--hidden")),
-        None => (false, false),
-    }
+/// Whether and how it starts at login (Python `is_startup_registered` / `is_startup_hidden`)
+pub fn startup_state() -> Startup {
+    startup_command().map_or(Startup::default(), |c| Startup {
+        registered: true,
+        window: c.contains(FOREGROUND),
+        hidden: c.contains(HIDDEN),
+    })
+}
+
+/// An entry for `exe` written before it said whether the window opens (up to 4.6: it opened unless hidden) is
+/// written again as what the settings show for it: in the tray only. True when it was.
+pub fn renew_startup(exe: &Path) -> bool {
+    let old = |c: &String| {
+        !c.contains(FOREGROUND)
+            && !c.contains(BACKGROUND)
+            && c.to_lowercase().contains(&launch_exe(exe).display().to_string().to_lowercase())
+    };
+    startup_command().filter(old).is_some_and(|_| set_startup(exe, startup_state()).is_ok())
 }
 
 /// Register (or remove) start at login for `exe` (Python `update_startup_registry`).
-pub fn set_startup(exe: &Path, register: bool, hidden: bool) -> Result<(), String> {
+pub fn set_startup(exe: &Path, how: Startup) -> Result<(), String> {
     #[cfg(windows)]
     {
         let k = reg::open(&run_key(), true).map_err(|e| e.to_string())?;
-        if register {
-            reg::set_str(&k, APP_ID, &launch_command(exe, hidden)).map_err(|e| e.to_string())?;
+        if how.registered {
+            reg::set_str(&k, APP_ID, &launch_command(exe, how)).map_err(|e| e.to_string())?;
         } else {
             reg::delete(&k, APP_ID);
         }
@@ -297,7 +333,7 @@ pub fn set_startup(exe: &Path, register: bool, hidden: bool) -> Result<(), Strin
     #[cfg(not(windows))]
     {
         let Some(path) = login_item(APP_ID) else { return Err(tr("Windows only for now")) };
-        if !register {
+        if !how.registered {
             return match std::fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
                 _ => Ok(()),
@@ -306,7 +342,7 @@ pub fn set_startup(exe: &Path, register: bool, hidden: bool) -> Result<(), Strin
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
-        std::fs::write(&path, login_item_text(exe, hidden, cfg!(target_os = "macos"))).map_err(|e| e.to_string())
+        std::fs::write(&path, login_item_text(exe, how, cfg!(target_os = "macos"))).map_err(|e| e.to_string())
     }
 }
 
@@ -322,7 +358,8 @@ pub fn migrate_autostart(exe: &Path) -> bool {
             found.get_or_insert(command);
         }
     }
-    found.is_some_and(|c| set_startup(exe, true, c.contains("--hidden")).is_ok())
+    let how = |c: String| Startup { registered: true, window: false, hidden: c.contains(HIDDEN) };
+    found.is_some_and(|c| set_startup(exe, how(c)).is_ok())
 }
 
 /// the start-at-login entry of an earlier name, removed; None when there is none (or it could not be removed)
@@ -955,6 +992,8 @@ pub(crate) fn run_elevated(cmds: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    const QUIET: Startup = Startup { registered: true, window: false, hidden: true };
+
     #[test]
     fn settings_files_open_with_the_app() {
         use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteTreeW};
@@ -977,23 +1016,35 @@ mod tests {
         let base = format!(r"Software\RouteDockTest\{}", std::process::id());
         set_test_keys(&format!(r"{base}\Run"), &format!(r"{base}\Inet"));
         let exe = Path::new(r"C:\Apps\Route Dock\routedock.exe");
-        assert_eq!(startup_state(), (false, false));
-        set_startup(exe, true, true).unwrap();
-        assert_eq!(startup_command().as_deref(), Some(r#""C:\Apps\Route Dock\routedock.exe" --hidden"#));
-        assert_eq!(startup_state(), (true, true));
-        set_startup(exe, true, false).unwrap();
-        assert_eq!(startup_state(), (true, false));
-        set_startup(exe, false, false).unwrap();
-        assert_eq!(startup_state(), (false, false));
-        // the previous version's entry moves to RouteDock, keeping a hidden start (Python `migrate_autostart`)
+        assert_eq!(startup_state(), Startup::default());
+        set_startup(exe, QUIET).unwrap();
+        assert_eq!(startup_command().as_deref(), Some(r#""C:\Apps\Route Dock\routedock.exe" --background --hidden"#));
+        assert_eq!(startup_state(), QUIET);
+        let window = Startup { window: true, hidden: false, ..QUIET };
+        set_startup(exe, window).unwrap();
+        assert_eq!(startup_command().as_deref(), Some(r#""C:\Apps\Route Dock\routedock.exe" --foreground"#));
+        assert_eq!(startup_state(), window);
+        assert!(!renew_startup(exe), "it says so already");
+        // an entry of 4.6 and before, which opened the window: the tray only now; another copy's is left alone
         let k = reg::open(&run_key(), true).unwrap();
+        for (old, hidden) in [("", false), (" --hidden", true)] {
+            let old = format!(r#""c:\apps\Route Dock\routedock.exe"{old}"#);
+            reg::set_str(&k, APP_ID, &old).unwrap();
+            assert!(!renew_startup(Path::new(r"D:\other\routedock.exe")));
+            assert_eq!(startup_command(), Some(old));
+            assert!(renew_startup(exe));
+            assert_eq!(startup_state(), Startup { hidden, ..QUIET });
+        }
+        set_startup(exe, Startup::default()).unwrap();
+        assert_eq!(startup_state(), Startup::default());
+        // the previous version's entry moves to RouteDock, keeping a hidden start (Python `migrate_autostart`)
         for name in OLD_STARTUP_NAMES {
             reg::set_str(&k, name, r#""C:\old\old.exe" --hidden"#).unwrap();
             assert!(migrate_autostart(exe));
             assert!(reg::get(&k, name).is_none());
-            assert_eq!(startup_state(), (true, true));
+            assert_eq!(startup_state(), QUIET);
             assert!(!migrate_autostart(exe), "nothing left to move");
-            set_startup(exe, false, false).unwrap();
+            set_startup(exe, Startup::default()).unwrap();
         }
 
         // the PC block: back up, apply (the user's exceptions kept), restore
@@ -1036,25 +1087,32 @@ mod tests {
 mod login_item_tests {
     use super::*;
 
+    const QUIET: Startup = Startup { registered: true, window: false, hidden: true };
+
     #[test]
     fn login_items_in_a_test_folder() {
         let dir = std::env::temp_dir().join(format!("routedock-login-{}", std::process::id()));
         set_test_dir(&dir);
         let exe = Path::new("/opt/Route Dock/routedock");
-        assert_eq!(startup_state(), (false, false));
-        set_startup(exe, true, true).unwrap();
-        assert_eq!(startup_state(), (true, true));
+        assert_eq!(startup_state(), Startup::default());
+        set_startup(exe, QUIET).unwrap();
+        assert_eq!(startup_state(), QUIET);
         let text = startup_command().unwrap();
         assert!(text.contains("Route Dock"), "{text}");
-        set_startup(exe, false, false).unwrap();
-        assert_eq!(startup_state(), (false, false));
+        set_startup(exe, Startup::default()).unwrap();
+        assert_eq!(startup_state(), Startup::default());
+        // an entry of 4.6 and before, which opened the window: the tray only now
+        std::fs::write(login_item(APP_ID).unwrap(), format!("Exec={}\n", launch_exe(exe).display())).unwrap();
+        assert!(renew_startup(exe));
+        assert_eq!(startup_state(), Startup { hidden: false, ..QUIET });
+        assert!(!renew_startup(exe));
         // the previous version's entry becomes ours, keeping a hidden start
         for name in OLD_STARTUP_NAMES {
             std::fs::write(login_item(name).unwrap(), "x --hidden").unwrap();
             assert!(migrate_autostart(exe));
-            assert_eq!(startup_state(), (true, true));
+            assert_eq!(startup_state(), QUIET);
             assert!(!login_item(name).unwrap().exists());
-            set_startup(exe, false, false).unwrap();
+            set_startup(exe, Startup::default()).unwrap();
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1062,16 +1120,37 @@ mod login_item_tests {
 
 #[cfg(test)]
 mod login_text_tests {
+    use super::{Startup, start_shows};
+
+    #[test]
+    fn what_a_start_shows() {
+        for (args, window, notice) in [
+            ("", true, true),
+            ("--logs", true, true),
+            ("--background", false, true),
+            ("--background --logs", false, true),
+            ("--hidden", false, false),
+            ("--background --hidden", false, false),
+            ("--foreground --hidden", true, false),
+            ("--background --foreground", true, true),
+        ] {
+            let list: Vec<String> = args.split_whitespace().map(String::from).collect();
+            assert_eq!(start_shows(&list), (window, notice), "{args}");
+        }
+    }
+
     #[test]
     fn plist_and_desktop_entry() {
         let exe = std::path::Path::new("/Applications/RouteDock.app/Contents/MacOS/routedock");
-        let plist = super::login_item_text(exe, true, true);
+        let plist = super::login_item_text(exe, Startup { hidden: true, ..Default::default() }, true);
         assert!(plist.contains(
-            "<string>/Applications/RouteDock.app/Contents/MacOS/routedock</string><string>--hidden</string>"
+            "<string>/Applications/RouteDock.app/Contents/MacOS/routedock</string><string>--background</string>\
+             <string>--hidden</string>"
         ));
         assert!(plist.contains("<key>RunAtLoad</key><true/>"));
-        let desktop = super::login_item_text(std::path::Path::new("/opt/it's here/routedock"), false, false);
-        assert!(desktop.contains("Exec='/opt/it'\"'\"'s here/routedock'\n"), "{desktop}");
+        let window = Startup { window: true, ..Default::default() };
+        let desktop = super::login_item_text(std::path::Path::new("/opt/it's here/routedock"), window, false);
+        assert!(desktop.contains("Exec='/opt/it'\"'\"'s here/routedock' --foreground\n"), "{desktop}");
         assert!(desktop.starts_with("[Desktop Entry]\nType=Application\nName=RouteDock\n"));
     }
 }

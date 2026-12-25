@@ -48,7 +48,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 - La X solo oculta la ventana y las tarjetas siguen funcionando en la bandeja. Sal desde el menú de la bandeja, o activa **Salir con el botón X** (Configuración > Pantalla) para salir con la X.
 - **Clic izquierdo** en el icono de la bandeja abre la ventana de estado: interruptor general, tarjetas en marcha, velocidad actual, número de conexiones y un gráfico de 60 segundos. La pestaña Interruptores cambia los interruptores IF y la pestaña Grupos cambia el miembro de un grupo que eliges tú.
 - El menú de **clic derecho** tiene Abrir ventana, Registro, la lista de tarjetas (clic = iniciar/parar), Parar todo, interruptores IF, miembros de grupo, Apagar proxy del PC, Reiniciar y Salir.
-- Si inicias la aplicación otra vez, aparece la ventana ya abierta. Con `--hidden` arranca solo en la bandeja.
+- Si inicias la aplicación otra vez, aparece la ventana ya abierta. Con `--background` arranca solo en la bandeja.
 
 # Lienzo
 
@@ -309,10 +309,11 @@ Idioma (8), **Términos técnicos** (palabras de red como inbound, outbound y ro
 
 ## Sistema e inicio
 
-- **Iniciar al iniciar sesión** y **ocultar el aviso de inicio** (en Windows arranca con `--hidden`).
+- **Iniciar al iniciar sesión**: solo aparece el icono de la bandeja. Activa **Abrir la ventana al iniciar sesión** para que salga también la ventana; **Ocultar notificación de inicio** quita el aviso de lo que está en marcha. (Hasta la 4.6 la ventana se abría al iniciar sesión salvo que el aviso estuviera oculto.)
 - **Ejecutar como administrador** (Windows): desde el próximo inicio se abre una única copia elevada mediante UAC. Si rechazas UAC, sigue funcionando sin derechos de administrador y el registro recibe un aviso.
 - **Atajos de teclado**: funcionan en cualquier programa mientras RouteDock está abierto: encender o apagar RouteDock, cambiar un interruptor IF, pasar un grupo elegido a mano a su siguiente miembro. Haz clic en el campo y pulsa las teclas (Ctrl, Alt o Win con una tecla; F1–F24 solas). Una tecla que ya usa otro programa se muestra en rojo. En Linux, solo con X11.
 - **Línea de comandos**: `routedock-ctl` (junto a RouteDock) controla la app en ejecución desde una terminal o un script: `routedock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Los nombres no distinguen mayúsculas. Código de salida 0 = hecho, 1 = no hecho, 3 = RouteDock no está en ejecución.
+- **Accesos directos en el escritorio** (Windows): haz clic derecho en una tarjeta o un bloque interruptor del lienzo, o en una rutina, y elige **Crear un acceso directo en el escritorio**. Al abrirlo se cambia el interruptor, se inicia o detiene la tarjeta o se ejecuta la rutina, y un aviso dice el resultado; el bloque puede cambiar de nombre. Si RouteDock no está en marcha, primero se inicia en la bandeja. Con la aplicación bloqueada, la pantalla se oscurece y pide desbloquear (primero Windows Hello, si está configurado): solo se hace esa acción y todo lo demás sigue bloqueado. Esc o **Cancelar** lo deja sin hacer. Para que no pregunte, añade `--key "E:\routedock.key"` (un archivo de clave que sea una de las formas de desbloqueo) al final de **Destino** en las propiedades del acceso directo: esa acción se hace al momento y todo lo demás sigue bloqueado. Mientras el archivo esté ahí, cualquiera que use este PC puede hacerlo, así que conviene guardarlo en una memoria USB. Si falta, no es correcto o hace falta un código en dos pasos, pregunta como siempre.
 - **Cortafuegos de Windows**, bloquear acceso externo: activa o desactiva una regla que bloquea las conexiones de otros PC hacia RouteDock, sing-box y Hysteria (UAC). El mismo PC (127.0.0.1) sigue funcionando. Si una regla que Windows creó al cerrar o rechazar su aviso de permiso deja fuera a otros dispositivos, lo indican la tarjeta, el registro y esta página, y **Permitir** la quita (UAC).
 
 ## Tarjetas y DNS
@@ -445,7 +446,8 @@ Aunque una VPN, TUN u otra aplicación retenga toda la red del PC, poner la **In
 
 ## Línea de comandos y ubicación de los ajustes
 
-- `--hidden` arranca en la bandeja sin ventana, `--logs` abre la página de registro y `--version` muestra la versión.
+- `--background` arranca en la bandeja sin ventana, `--foreground` abre la ventana, `--hidden` es `--background` sin el aviso de inicio, `--logs` abre la página de registro y `--version` muestra la versión.
+- Todas las opciones de cada programa (`RouteDock`, `routedock-ctl`, `routedock-ui`, `routedock-update`) están en Configuración → Acerca de → **Línea de comandos**, donde el texto se puede seleccionar y copiar. `--help` muestra lo mismo.
 - Los ajustes están en `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) o `~/.config/RouteDock` (Linux). Define la variable de entorno `ROUTEDOCK_HOME` para usar otra carpeta (uso portátil). Los ajustes de la 2.x (la aplicación Python) se leen tal cual. Los ajustes de ProxyDock, el nombre de la aplicación hasta la 4.1.0, se copian en el primer inicio.
 - macOS y Linux no tienen regla de cortafuegos ni «Ejecutar como administrador» (TUN pide la contraseña al iniciar). Ambos aún no se han probado lo suficiente en equipos reales.
 

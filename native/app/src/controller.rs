@@ -24,6 +24,7 @@ mod firewall;
 mod prefabs;
 mod routines;
 mod setfile;
+mod shortcut;
 mod webdash;
 mod wizard;
 
@@ -91,6 +92,10 @@ pub struct Hooks {
     pub open: Arc<dyn Fn(u32) + Send + Sync>,
     /// the global hotkeys changed: register them again (on the tray's thread)
     pub hotkeys: Arc<dyn Fn() + Send + Sync>,
+    /// open the window that asks for the lock before a desktop shortcut's action
+    pub ask: Arc<dyn Fn() + Send + Sync>,
+    /// where desktop shortcuts go (None: the desktop)
+    pub desktop: Option<PathBuf>,
 }
 
 impl Default for Hooks {
@@ -103,6 +108,8 @@ impl Default for Hooks {
             look: Arc::new(|_| {}),
             open: Arc::new(|_| {}),
             hotkeys: Arc::new(|| {}),
+            ask: Arc::new(|| {}),
+            desktop: None,
         }
     }
 }
@@ -218,7 +225,7 @@ impl Handle {
         let _ = self.tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.app_log(Level::Warn, &m))));
     }
 
-    /// the tray menu: "startup" {on}, "startup_hidden" {on}, "pc_off"
+    /// the tray menu: "startup" {on}, "startup_window" {on}, "startup_hidden" {on}, "pc_off"
     pub fn tray(&self, cmd: Value) {
         let _ = self.tx.send(Msg::Tray(cmd));
     }
@@ -255,6 +262,11 @@ impl Handle {
         let _ = self.tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.file_from_outside(path))));
     }
 
+    /// a desktop shortcut RouteDock was started with
+    pub fn shortcut(&self, what: routedock_core::shortcut::Shortcut) {
+        let _ = self.tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.shortcut_open(what, true))));
+    }
+
     /// close the window only (it keeps its place; the tray and the cards go on)
     pub fn close_window(&self) {
         let _ = self.tx.send(Msg::Work(Box::new(|c: &mut Controller| c.broadcast(&json!({"ev": "close_window"})))));
@@ -286,19 +298,26 @@ impl Handle {
 }
 
 /// This copy's arguments for the next one (a restart, an update): without what only this start was told
-/// (`--restart`, `--adopt <file>`, a settings file to show)
-pub fn app_args(args: Vec<String>) -> Vec<String> {
+/// (`--restart`, `--adopt <file>`, a settings file to show, a desktop shortcut's action; `--home` is in the
+/// environment by now). `window`: it is open now, and opens again whatever this start was told.
+pub fn app_args(mut args: Vec<String>, window: bool) -> Vec<String> {
+    use routedock_core::platform::{BACKGROUND, FOREGROUND};
+    routedock_core::shortcut::Shortcut::take(&mut args);
     let mut out = vec![];
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--restart" => {}
-            "--adopt" => {
+            BACKGROUND | FOREGROUND if window => {}
+            "--adopt" | routedock_core::shortcut::HOME_ARG => {
                 it.next();
             }
             _ if routedock_core::setfile::is_path(&a) => {}
             _ => out.push(a),
         }
+    }
+    if window {
+        out.push(FOREGROUND.into());
     }
     out
 }
@@ -461,6 +480,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         undo_quiet: false,
         switched_from: None,
         setfile: Default::default(),
+        shortcut: None,
         prefabs: Default::default(),
         lock: Default::default(),
     };
@@ -479,6 +499,8 @@ struct Client {
     ready: bool,
     /// the tray's status panel (a small window): only its own state, the settings and the language
     panel: bool,
+    /// asks for the lock before a desktop shortcut's action (a panel too)
+    ask: bool,
 }
 
 struct Controller {
@@ -649,6 +671,8 @@ struct Controller {
     lock: applock::LockState,
     /// a settings file being opened (setfile.rs)
     setfile: setfile::SetFile,
+    /// a desktop shortcut's action that waits for the lock (shortcut.rs)
+    shortcut: Option<shortcut::Waiting>,
     prefabs: prefabs::Prefabs,
 }
 
@@ -866,6 +890,7 @@ impl Controller {
         let scale = config::UI_SCALES.iter().position(|x| Some(*x) == g["ui_scale"].as_i64()).unwrap_or(1);
         let domains: Vec<&str> =
             g["allowed_domains"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let startup = routedock_core::platform::startup_state();
         let mut out = json!({
             "values": {
                 "allowed_domains": domains.join(", "), "block_private": g["block_private"], "timeout": g["timeout"],
@@ -907,7 +932,7 @@ impl Controller {
             "engine": self.engine_text,
             "windows": routedock_core::platform::supported(),
             "startup_supported": routedock_core::platform::startup_supported(),
-            "startup": {"registered": routedock_core::platform::startup_state().0, "hidden": routedock_core::platform::startup_state().1},
+            "startup": {"registered": startup.registered, "window": startup.window, "hidden": startup.hidden},
             "firewall": self.firewall,
             "firewall_shut": self.firewall_json(),
             "log_dir": self.log_dir().display().to_string(),
@@ -2386,23 +2411,31 @@ impl Controller {
         let on = v["on"] == json!(true);
         match v["cmd"].as_str().unwrap_or("") {
             // Python `set_startup` / `set_hidden`
-            "startup" | "startup_hidden" => {
-                let (registered, hidden) = platform::startup_state();
+            "startup" | "startup_window" | "startup_hidden" => {
+                let mut how = platform::startup_state();
                 let startup = v["cmd"] == json!("startup");
-                if !startup && !registered {
+                if !startup && !how.registered {
                     self.send_settings();
                     return;
                 }
                 let exe = std::env::current_exe().unwrap_or_default();
-                let (reg, hid) = if startup { (on, hidden) } else { (true, on) };
-                match platform::set_startup(&exe, reg, hid) {
+                let said = match v["cmd"].as_str() {
+                    Some("startup") => {
+                        how.registered = on;
+                        if on { "Start at login" } else { "Removed from startup" }
+                    }
+                    Some("startup_window") => {
+                        how.window = on;
+                        "Open the window at login {value}"
+                    }
+                    _ => {
+                        how.hidden = on;
+                        "Hide startup notification {value}"
+                    }
+                };
+                match platform::set_startup(&exe, how) {
                     Ok(()) => {
-                        let msg = if startup {
-                            tr(if on { "Start at login" } else { "Removed from startup" })
-                        } else {
-                            tr("Hide startup notification {value}")
-                                .replace("{value}", &tr(if on { "On" } else { "Off" }))
-                        };
+                        let msg = tr(said).replace("{value}", &tr(if on { "On" } else { "Off" }));
                         self.app_log(Level::Setting, &msg);
                     }
                     Err(e) => self.app_log(Level::Error, &tr("Startup registration error: {e}").replace("{e}", &e)),
@@ -2933,7 +2966,7 @@ impl Controller {
         }
         args.extend(["--lang".into(), routedock_core::i18n::current(), "--running".into(), running.to_string()]);
         args.push("--".into());
-        args.extend(app_args(std::env::args().skip(1).collect()));
+        args.extend(app_args(std::env::args().skip(1).collect(), self.has_window()));
         let mut cmd = std::process::Command::new(app_dir.join(selfupdate::UPDATER));
         cmd.args(&args);
         #[cfg(windows)]
@@ -3357,6 +3390,7 @@ impl Controller {
             if let Some((_, b)) = graph::find(&self.graph, &key).filter(|(k, _)| *k == "inbound") {
                 n["autostart"] = json!(b["autostart"] == json!(true));
                 n["auto_restart"] = json!(b["auto_restart"] == json!(true));
+                self.shortcut_on_block(n);
                 self.firewall_on_block(&key, n);
             }
             // an IF in switch mode: its switch (the list page shows it on the block's card)
@@ -3364,6 +3398,7 @@ impl Controller {
                 .filter(|(k, r)| *k == "router" && r["style"] == json!("if") && r["switch"] == json!(true))
             {
                 n["switch"] = json!(r["switch_on"] == json!(true));
+                self.shortcut_on_block(n);
                 // where it sends traffic now (the home page shows it under the switch)
                 let to = r.as_object().and_then(|r| crate::canvas::switch_exit(&self.graph, r));
                 n["switch_to"] = json!(to.unwrap_or_else(|| tr("not connected")));
@@ -4384,6 +4419,12 @@ impl Controller {
                 self.on_command(n, &json!({"cmd": "copy_client", "id": bid, "qr": action == "qr"}));
                 return;
             }
+            "shortcut" => {
+                use routedock_core::shortcut::Kind;
+                let kind = if self.proxy(&bid).is_some() { Kind::Card } else { Kind::Switch };
+                self.shortcut_make(n, kind, &bid);
+                return;
+            }
             "firewall.allow" => {
                 self.firewall_allow(Some(&bid));
                 return;
@@ -4713,9 +4754,13 @@ impl Controller {
                     }
                 }
                 Msg::ClientGone(n) => {
-                    let window = self.clients.remove(&n).is_some_and(|c| c.ready && !c.panel);
+                    let gone = self.clients.remove(&n);
+                    let window = gone.as_ref().is_some_and(|c| c.ready && !c.panel);
                     self.lock.forget(n);
                     self.drop_draft(n);
+                    if gone.is_some_and(|c| c.ask) {
+                        self.shortcut_given_up();
+                    }
                     if window {
                         self.lock_window_closed();
                     }
@@ -4802,7 +4847,7 @@ impl Controller {
             }
             let _ = tx.send(Msg::ClientGone(n));
         });
-        self.clients.insert(n, Client { stream: s, ready: false, panel: false });
+        self.clients.insert(n, Client { stream: s, ready: false, panel: false, ask: false });
     }
 
     fn on_command(&mut self, n: u64, v: &Value) {
@@ -4820,9 +4865,14 @@ impl Controller {
                 && v["panel"] == json!(true)
             {
                 // the tray's status panel: a small hello
-                let hello = self.panel_hello();
+                let mut hello = self.panel_hello();
+                let ask = v["ask"] == json!(true);
+                if ask {
+                    hello["ask"] = json!(self.shortcut_text());
+                }
                 if let Some(c) = self.clients.get_mut(&n) {
                     c.panel = true;
+                    c.ask = ask;
                     c.ready = ipc::send(&mut c.stream, &hello).is_ok();
                 }
             } else if cmd == "hello" && ipc::same(v["token"].as_str().unwrap_or(""), &self.token) {
@@ -4883,7 +4933,14 @@ impl Controller {
             "ctl" => {
                 let args: Vec<String> =
                     v["args"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
-                let (ok, text) = self.ctl(&args);
+                // (a second start of RouteDock from a desktop shortcut: it asks for the lock itself)
+                let (ok, text) = match routedock_core::shortcut::Shortcut::take(&mut args.clone()) {
+                    Some(what) => {
+                        self.shortcut_open(what, false);
+                        (true, String::new())
+                    }
+                    None => self.ctl(&args),
+                };
                 self.send_to(n, &json!({"ev": "ctl", "ok": ok, "text": text}));
             }
             // the log page's Clear: one card's lines ("" = all of them) are forgotten
@@ -4958,6 +5015,11 @@ impl Controller {
                     self.send_to(n, &json!({"ev": "error", "message": e}));
                 }
             }
+            "shortcut_make" => {
+                if let Some(kind) = routedock_core::shortcut::Kind::of_key(v["kind"].as_str().unwrap_or("")) {
+                    self.shortcut_make(n, kind, id);
+                }
+            }
             "reach_check" => self.reach_check(n, v),
             "canvas_minimap" => {
                 self.glob.insert("canvas_minimap".into(), json!(v["on"] == json!(true)));
@@ -5009,8 +5071,8 @@ impl Controller {
                 let path = v["path"].as_str().unwrap_or("").to_string();
                 self.install_update(&path);
             }
-            "startup" | "startup_hidden" | "pc_off" | "pc_restore" | "firewall" | "set_switch" | "set_flag"
-            | "select_member" => self.platform_command(v),
+            "startup" | "startup_window" | "startup_hidden" | "pc_off" | "pc_restore" | "firewall" | "set_switch"
+            | "set_flag" | "select_member" => self.platform_command(v),
             "bypass_refresh" | "bypass_keep" | "bypass_add" | "bypass_set" | "bypass_prepare" | "bypass_remove"
             | "bypass_enable" | "bypass_auto" | "bypass_check" | "bypass_bandwidth" | "bypass_mode"
             | "bypass_qemu_get" | "bypass_qemu_cancel" | "bypass_qemu_remove" => self.bypass_command(v),
@@ -6257,13 +6319,19 @@ impl Controller {
 
     fn ctl(&mut self, args: &[String]) -> (bool, String) {
         let a: Vec<&str> = args.iter().map(String::as_str).collect();
+        match self.lock_allows_ctl(&a) {
+            Ok(()) => self.ctl_run(args),
+            Err(e) => (false, e),
+        }
+    }
+
+    /// `ctl` whatever the lock says
+    fn ctl_run(&mut self, args: &[String]) -> (bool, String) {
+        let a: Vec<&str> = args.iter().map(String::as_str).collect();
         let same = |n: &Value, x: &str| {
             n["id"].as_str() == Some(x) || n["name"].as_str().is_some_and(|m| m.eq_ignore_ascii_case(x))
         };
         let card = |c: &Controller, x: &str| c.proxies.iter().find(|p| same(p, x)).cloned();
-        if let Err(e) = self.lock_allows_ctl(&a) {
-            return (false, e);
-        }
         if let Some(r) = self.web_ctl(&a) {
             return r;
         }
@@ -6409,7 +6477,7 @@ impl Controller {
                 self.home_power(*state == "on");
                 (true, tr(if *state == "on" { "RouteDock on" } else { "RouteDock off" }))
             }
-            _ => (false, crate::ctl::USAGE.to_string()),
+            _ => (false, crate::ctl::usage()),
         }
     }
 

@@ -47,6 +47,7 @@ struct Kept {
 pub struct Dialog {
     id: SharedString,
     title: SharedString,
+    badge: Option<&'static str>,
     content: Vec<AnyElement>,
     /// (label, what it does), the last one the main action
     actions: Vec<(SharedString, Handler)>,
@@ -64,6 +65,7 @@ impl Dialog {
         Self {
             id: id.into(),
             title: title.into(),
+            badge: None,
             content: vec![],
             actions: vec![],
             ready: true,
@@ -71,6 +73,12 @@ impl Dialog {
             page: 0,
             shown: true,
         }
+    }
+
+    /// An icon in a tile over the headline.
+    pub fn badge(mut self, icon: &'static str) -> Self {
+        self.badge = Some(icon);
+        self
     }
 
     /// `false`: it is closing (fades away in place; buttons and the scrim no longer answer).
@@ -199,6 +207,7 @@ impl RenderOnce for Dialog {
             .rounded(shape::EXTRA_LARGE)
             .bg(c.surface_container_high)
             .shadow(elevation(&c, 3))
+            .when_some(self.badge, |d, icon| d.child(div().flex_none().pb(px(16.)).child(super::badge(icon, 56., &c))))
             .child(
                 div()
                     .flex_none()

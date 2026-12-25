@@ -651,7 +651,7 @@ impl Controller {
                 Err(m) => (false, m),
             },
             ["routine", x, w] => {
-                let Some(on) = on_off(w) else { return Some((false, crate::ctl::USAGE.to_string())) };
+                let Some(on) = on_off(w) else { return Some((false, crate::ctl::usage())) };
                 let mut list = routedock_core::routines::load(&self.glob);
                 let Some(r) = list.iter_mut().find(|r| r.id == *x || r.name.eq_ignore_ascii_case(x)) else {
                     return Some((false, tr("No routine '{name}'").replace("{name}", x)));
@@ -665,7 +665,7 @@ impl Controller {
                 (true, tr(if on { "Routine '{name}' on" } else { "Routine '{name}' off" }).replace("{name}", &name))
             }
             ["set", key, w] => {
-                let Some(on) = on_off(w) else { return Some((false, crate::ctl::USAGE.to_string())) };
+                let Some(on) = on_off(w) else { return Some((false, crate::ctl::usage())) };
                 let field = match *key {
                     "watch-exits" => "watch_exits",
                     "sub-serve" => "sub_serve",
@@ -752,7 +752,7 @@ impl Controller {
                         )
                     }
                     "autostart" => {
-                        let Some(on) = on_off(value) else { return Some((false, crate::ctl::USAGE.to_string())) };
+                        let Some(on) = on_off(value) else { return Some((false, crate::ctl::usage())) };
                         self.platform_command(&json!({"cmd": "set_flag", "id": id, "key": "autostart", "on": on}));
                         (
                             true,
@@ -764,7 +764,7 @@ impl Controller {
                             .replace("{name}", &name),
                         )
                     }
-                    _ => (false, crate::ctl::USAGE.to_string()),
+                    _ => (false, crate::ctl::usage()),
                 }
             }
             _ => return None,
