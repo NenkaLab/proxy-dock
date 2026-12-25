@@ -4,7 +4,54 @@
 
 use super::*;
 use routedock_core::lock::{self, Keys, Secret, Vault};
-use routedock_core::shortcut::{self, Kind, Shortcut};
+use routedock_core::shortcut::{self, Kind, Shortcut, Shown};
+
+/// The desktop shortcuts' icons: green while the card or switch is on, red while it is off. Told from the core's
+/// thread, done on one of its own (files and the shell).
+#[derive(Default)]
+pub(super) struct Icons {
+    told: Option<Shown>,
+    to: Option<(Sender<Shown>, std::thread::JoinHandle<()>)>,
+}
+
+impl Icons {
+    fn tell(&mut self, dir: Option<PathBuf>, shown: Shown) {
+        if self.told.as_ref() == Some(&shown) {
+            return;
+        }
+        if self.to.is_none() {
+            let (Some(dir), Ok(exe)) = (dir, std::env::current_exe()) else { return };
+            let (tx, rx) = channel::<Shown>();
+            let work = std::thread::spawn(move || {
+                // (what follows quickly is one change; longer at the start, until handed over cards are taken in)
+                let mut wait = Duration::from_secs(2);
+                while let Ok(mut shown) = rx.recv() {
+                    let until = Instant::now() + wait;
+                    while let Ok(newer) = rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                        shown = newer;
+                    }
+                    wait = Duration::from_millis(200);
+                    shortcut::show(&dir, &exe, &shown);
+                }
+            });
+            self.to = Some((tx, work));
+        }
+        if let Some((tx, _)) = &self.to {
+            let _ = tx.send(shown.clone());
+        }
+        self.told = Some(shown);
+    }
+
+    /// The last ones are set (RouteDock is quitting), or it takes too long.
+    fn finish(&mut self, timeout: Duration) {
+        let Some((tx, work)) = self.to.take() else { return };
+        drop(tx);
+        let end = Instant::now() + timeout;
+        while !work.is_finished() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
 
 /// an action that waits for the lock
 pub(super) struct Waiting {
@@ -17,6 +64,32 @@ impl Controller {
     /// where shortcuts go; None: they cannot be made here
     fn desktop(&self) -> Option<PathBuf> {
         self.hooks.desktop.clone().or_else(shortcut::desktop)
+    }
+
+    fn shortcuts_shown(&self) -> Shown {
+        let on = |id: &&str| matches!(self.manager.state(id), State::Running | State::Starting);
+        let cards = self.proxies.iter().filter_map(|p| p["id"].as_str()).filter(on).map(String::from).collect();
+        let switches = &self.quick.locked().switches;
+        let switches = switches.iter().filter(|s| s.2).map(|s| s.0.clone()).collect();
+        Shown { cards, switches: self.lock.data_open.then_some(switches) }
+    }
+
+    /// A card or a switch may have changed: the icons on the desktop follow.
+    pub(super) fn shortcut_icons(&mut self) {
+        if !cfg!(windows) {
+            return;
+        }
+        let (dir, shown) = (self.desktop(), self.shortcuts_shown());
+        self.icons.tell(dir, shown);
+    }
+
+    /// RouteDock is quitting: no card runs any more (`handed`: they run on, for the next copy).
+    pub(super) fn shortcut_icons_quit(&mut self, handed: bool) {
+        if cfg!(windows) && !handed {
+            let (dir, shown) = (self.desktop(), Shown { cards: HashSet::new(), ..self.shortcuts_shown() });
+            self.icons.tell(dir, shown);
+        }
+        self.icons.finish(Duration::from_secs(2));
     }
 
     fn shortcut_name(&self, kind: Kind, id: &str) -> Option<String> {
@@ -43,11 +116,13 @@ impl Controller {
     pub(super) fn shortcut_make(&mut self, n: u64, kind: Kind, id: &str) {
         let name = self.shortcut_name(kind, id).unwrap_or_default();
         let (Some(what), Some(dir)) = (Shortcut::new(kind.key(), id, &name), self.desktop()) else { return };
+        let icon = self.shortcuts_shown().icon(kind, id).unwrap_or_else(|| shortcut::icon(kind, false));
         let tx = self.tx.clone();
         // (the shell's COM objects want a thread of their own)
         std::thread::spawn(move || {
-            let made =
-                std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| shortcut::create(&dir, &exe, &what));
+            let made = std::env::current_exe()
+                .map_err(|e| e.to_string())
+                .and_then(|exe| shortcut::create(&dir, &exe, &what, icon));
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                 let msg = match made {
                     Ok(path) => {

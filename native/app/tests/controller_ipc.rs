@@ -3397,6 +3397,25 @@ fn desktop_shortcuts_do_one_thing_and_ask_when_locked() {
         let args = routedock_core::progicon::shortcut_args(&desktop.join("Work on or off.lnk")).unwrap();
         assert!(args.starts_with(r#""--do" "switch" "s1" "Work""#), "{args}");
         assert!(desktop.join("Run Evening.lnk").exists());
+        // its icon says whether the switch is on
+        let icon = |on: bool| {
+            let want = routedock_core::shortcut::icon(Kind::Switch, on);
+            let lnk = desktop.join("Work on or off.lnk");
+            let end = Instant::now() + Duration::from_secs(8);
+            let mut now = None;
+            while Instant::now() < end && now != Some(want) {
+                std::thread::sleep(Duration::from_millis(50));
+                now = routedock_core::progicon::shortcut_icon(&lnk).map(|i| i.1);
+            }
+            assert_eq!(now, Some(want));
+        };
+        icon(true);
+        open("switch", "s1", "");
+        note("'Work' off");
+        icon(false);
+        open("switch", "s1", "");
+        note("'Work' on");
+        icon(true);
     }
 
     let policy = json!({"lock_on_open": false, "idle_minutes": 0, "lock_on_os_lock": false, "grace_minutes": 0,

@@ -613,10 +613,8 @@ mod system {
                 }
             }
             let px = (ICON * self.scale).round() as u32;
-            // (every pixel of it is opaque, so that it is premultiplied as it is)
-            let size = tiny_skia::IntSize::from_wh(px, px);
-            if let Some(icon) = size.and_then(|s| Pixmap::from_vec(crate::icon::rgba(px), s)) {
-                self.icon = icon;
+            if px > 0 {
+                self.icon = crate::icon::pixmap(px, "ok");
             }
             self.still = None;
         }

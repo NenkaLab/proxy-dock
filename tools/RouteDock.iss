@@ -155,22 +155,22 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [Registry]
 ; RouteDock's files (settings, a profile, a snippet, a prefab) open with RouteDock, which shows them and asks; the app
-; writes the same after an update in place, which does not run setup (core/src/platform.rs register_file_type)
+; (their icons: app/app.rc) writes the same after an update in place, which does not run setup (core/src/platform.rs register_file_type)
 Root: HKA; Subkey: "Software\Classes\.rdconf"; ValueType: string; ValueName: ""; ValueData: "RouteDock.Settings"; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "Software\Classes\RouteDock.Settings"; ValueType: string; ValueName: ""; ValueData: "RouteDock settings"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\RouteDock.Settings\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",0"
+Root: HKA; Subkey: "Software\Classes\RouteDock.Settings\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",-7"
 Root: HKA; Subkey: "Software\Classes\RouteDock.Settings\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"" ""%1"""
 Root: HKA; Subkey: "Software\Classes\.rdprofile"; ValueType: string; ValueName: ""; ValueData: "RouteDock.Profile"; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "Software\Classes\RouteDock.Profile"; ValueType: string; ValueName: ""; ValueData: "RouteDock profile"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\RouteDock.Profile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",0"
+Root: HKA; Subkey: "Software\Classes\RouteDock.Profile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",-8"
 Root: HKA; Subkey: "Software\Classes\RouteDock.Profile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"" ""%1"""
 Root: HKA; Subkey: "Software\Classes\.rdsnippet"; ValueType: string; ValueName: ""; ValueData: "RouteDock.Snippet"; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "Software\Classes\RouteDock.Snippet"; ValueType: string; ValueName: ""; ValueData: "RouteDock snippet"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\RouteDock.Snippet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",0"
+Root: HKA; Subkey: "Software\Classes\RouteDock.Snippet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",-9"
 Root: HKA; Subkey: "Software\Classes\RouteDock.Snippet\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"" ""%1"""
 Root: HKA; Subkey: "Software\Classes\.rdprefab"; ValueType: string; ValueName: ""; ValueData: "RouteDock.Prefab"; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "Software\Classes\RouteDock.Prefab"; ValueType: string; ValueName: ""; ValueData: "RouteDock prefab"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\RouteDock.Prefab\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",0"
+Root: HKA; Subkey: "Software\Classes\RouteDock.Prefab\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",-10"
 Root: HKA; Subkey: "Software\Classes\RouteDock.Prefab\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"" ""%1"""
 
 [Icons]

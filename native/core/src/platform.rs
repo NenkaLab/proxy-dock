@@ -215,13 +215,17 @@ mod reg {
         Ok(Key(h))
     }
 
-    pub fn exists(root: HKEY, path: &str) -> bool {
+    /// a key to read, below any root
+    pub fn open_in(root: HKEY, path: &str) -> std::io::Result<Key> {
         let mut h: HKEY = std::ptr::null_mut();
-        if unsafe { RegOpenKeyExW(root, wide(path).as_ptr(), 0, KEY_READ, &mut h) } != ERROR_SUCCESS {
-            return false;
+        match unsafe { RegOpenKeyExW(root, wide(path).as_ptr(), 0, KEY_READ, &mut h) } {
+            ERROR_SUCCESS => Ok(Key(h)),
+            rc => Err(std::io::Error::from_raw_os_error(rc as i32)),
         }
-        drop(Key(h));
-        true
+    }
+
+    pub fn exists(root: HKEY, path: &str) -> bool {
+        open_in(root, path).is_ok()
     }
 
     /// a value: Some(string) for REG_SZ / REG_EXPAND_SZ, Some(number) for REG_DWORD, None when missing
@@ -395,21 +399,55 @@ fn file_type(kind: crate::setfile::Content) -> (&'static str, &'static str) {
     }
 }
 
-/// RouteDock's files open with `exe`, for this user, those that nothing opens yet.
+/// RouteDock's files open with `exe`, for this user, those that nothing opens yet; those that open with it get their
+/// icons (up to 4.7.0 it was the program's).
 #[cfg(windows)]
 pub fn register_file_type(exe: &Path) {
     use windows_sys::Win32::System::Registry::HKEY_CLASSES_ROOT;
     // (this user's and every user's together)
     let new =
         crate::setfile::Content::ALL.into_iter().filter(|k| !reg::exists(HKEY_CLASSES_ROOT, &format!(".{}", k.ext())));
-    if new.filter(|k| register_file_type_in(r"Software\Classes", *k, exe).is_ok()).count() > 0 {
+    let new = new.filter(|k| register_file_type_in(r"Software\Classes", *k, exe).is_ok()).count();
+    let icons = crate::setfile::Content::ALL.into_iter();
+    let icons = icons.filter(|k| renew_file_icon(HKEY_CLASSES_ROOT, "", r"Software\Classes\", *k, exe)).count();
+    if new + icons > 0 {
         use windows_sys::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
         unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()) };
     }
 }
 
+/// A kind's icon in the registry
+#[cfg(windows)]
+fn file_icon(kind: crate::setfile::Content, exe: &Path) -> String {
+    format!("\"{}\",{}", exe.display(), crate::progicon::icon_number(kind.key()))
+}
+
+/// Where `root`\\`from` says that a kind opens with `exe` and has another icon of RouteDock.exe, the right one is
+/// written for this user, below `to`. An icon from elsewhere, which someone chose, stays. True: written.
+#[cfg(windows)]
+fn renew_file_icon(
+    root: windows_sys::Win32::System::Registry::HKEY,
+    from: &str,
+    to: &str,
+    kind: crate::setfile::Content,
+    exe: &Path,
+) -> bool {
+    let (key, _) = file_type(kind);
+    let text = |sub: &str| {
+        let value = reg::get(&reg::open_in(root, &format!(r"{from}{key}\{sub}")).ok()?, "")?;
+        Some(value.as_str()?.to_lowercase())
+    };
+    let want = file_icon(kind, exe);
+    let ours = |command: String| command.starts_with(&format!("\"{}\"", exe.display()).to_lowercase());
+    let other = |icon: String| icon.contains(r"\routedock.exe") && icon != want.to_lowercase();
+    text(r"shell\open\command").is_some_and(ours)
+        && text("DefaultIcon").is_some_and(other)
+        && reg::open(&format!(r"{to}{key}\DefaultIcon"), true).and_then(|k| reg::set_str(&k, "", &want)).is_ok()
+}
+
 #[cfg(windows)]
 fn register_file_type_in(classes: &str, kind: crate::setfile::Content, exe: &Path) -> std::io::Result<()> {
+    let icon = file_icon(kind, exe);
     let exe = exe.display();
     let (key, name) = file_type(kind);
     let ext = format!(r"{classes}\.{}", kind.ext());
@@ -417,7 +455,7 @@ fn register_file_type_in(classes: &str, kind: crate::setfile::Content, exe: &Pat
     // (the ending last: it is what says the rest is there)
     for (key, text) in [
         (kind.clone(), name.to_string()),
-        (format!(r"{kind}\DefaultIcon"), format!("\"{exe}\",0")),
+        (format!(r"{kind}\DefaultIcon"), icon),
         (format!(r"{kind}\shell\open\command"), format!("\"{exe}\" \"%1\"")),
         (ext, key.to_string()),
     ] {
@@ -1005,6 +1043,21 @@ mod tests {
         assert_eq!((text(".rdconf"), text(".rdprefab")), ("RouteDock.Settings".into(), "RouteDock.Prefab".into()));
         let command = text(r"RouteDock.Settings\shell\open\command");
         assert_eq!(command, r#""C:\Apps\Route Dock\RouteDock.exe" "%1""#);
+        // the icon of 4.7.0 and before is put right, one from elsewhere and another copy's stay
+        let exe = Path::new(r"C:\Apps\Route Dock\RouteDock.exe");
+        let below = format!(r"{base}\");
+        let kind = crate::setfile::Content::Snippet;
+        let renew = |exe: &Path| renew_file_icon(HKEY_CURRENT_USER, &below, &below, kind, exe);
+        let icon = r"RouteDock.Snippet\DefaultIcon";
+        let set = |t: &str| reg::set_str(&reg::open(&format!("{below}{icon}"), true).unwrap(), "", t).unwrap();
+        assert_eq!(text(icon), r#""C:\Apps\Route Dock\RouteDock.exe",-9"#);
+        assert!(!renew(exe));
+        set(r#""C:\Apps\Route Dock\RouteDock.exe",0"#);
+        assert!(!renew(Path::new(r"D:\RouteDock.exe")));
+        assert!(renew(exe));
+        assert_eq!(text(icon), r#""C:\Apps\Route Dock\RouteDock.exe",-9"#);
+        set(r"C:\mine.ico");
+        assert!(!renew(exe));
         assert!(reg::exists(HKEY_CURRENT_USER, &base) && !reg::exists(HKEY_CURRENT_USER, &format!(r"{base}\none")));
         let path: Vec<u16> = base.encode_utf16().chain(Some(0)).collect();
         unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, path.as_ptr()) };

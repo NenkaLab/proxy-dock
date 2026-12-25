@@ -2800,11 +2800,12 @@ dependencies = [
 
 [[package]]
 name = "routedock"
-version = "4.7.0"
+version = "4.7.1"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",
  "embed-resource",
+ "flate2",
  "global-hotkey",
  "ksni",
  "rcgen",
@@ -2820,7 +2821,7 @@ dependencies = [
 
 [[package]]
 name = "routedock-core"
-version = "4.7.0"
+version = "4.7.1"
 dependencies = [
  "argon2",
  "base64 0.22.1",

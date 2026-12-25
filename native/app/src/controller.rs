@@ -481,6 +481,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         switched_from: None,
         setfile: Default::default(),
         shortcut: None,
+        icons: Default::default(),
         prefabs: Default::default(),
         lock: Default::default(),
     };
@@ -673,6 +674,8 @@ struct Controller {
     setfile: setfile::SetFile,
     /// a desktop shortcut's action that waits for the lock (shortcut.rs)
     shortcut: Option<shortcut::Waiting>,
+    /// the icons of the shortcuts on the desktop
+    icons: shortcut::Icons,
     prefabs: prefabs::Prefabs,
 }
 
@@ -4599,7 +4602,7 @@ impl Controller {
         })
     }
 
-    fn publish_cards(&self) {
+    fn publish_cards(&mut self) {
         let pc = self.graph["pc"]["inbound"].as_str().and_then(|id| self.proxy(id)).map(name_of);
         *self.pc_card.locked() = pc;
         let list = |k: &str| self.graph.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
@@ -4637,6 +4640,7 @@ impl Controller {
                 autostart: p["autostart"] == json!(true),
             })
             .collect();
+        self.shortcut_icons();
     }
 
     /// a window is open (the status panel does not count)
@@ -4786,6 +4790,7 @@ impl Controller {
                 Msg::Quit(done) => {
                     self.restart_at.clear();
                     self.manager.stop_all(Duration::from_secs(10), &tr("RouteDock is quitting"));
+                    self.shortcut_icons_quit(self.handing_off);
                     // (handed over: the next copy carries on with the system proxy as it is)
                     if self.graph["pc"]["applied"] == json!(true) && !self.handing_off {
                         self.pc_restore_backup();
