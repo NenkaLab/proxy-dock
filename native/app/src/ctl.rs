@@ -20,7 +20,7 @@ pub const USAGE: &str = "usage: routedock-ctl <command>
   speed <card|exit>           a speed test through a running card or an exit block
   exit-ip <exit>              the address and DNS servers sites see through an exit block
   close-connections           close every card's connections
-  routine <name> on|off       turn a routine on or off
+  routine <name> on|off|run   turn a routine on or off, or do its steps now
   set watch-exits|sub-serve on|off
   card <card> name <new name> | port <port> | autostart on|off
   import <file>               a Clash / sing-box config as blocks";

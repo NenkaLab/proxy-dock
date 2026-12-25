@@ -38,7 +38,7 @@ Guía: [la wiki](https://github.com/NenkaLab/route-dock/wiki) (inglés, coreano,
 - **Herramientas de uso diario**: enlaces para compartir, pruebas de conexión, registros y estadísticas en vivo, conexiones activas,
   consumo en el tiempo con límites mensuales, velocidad (tiempo de respuesta, descarga y subida) / IP / DNS de una salida, notas, búsqueda y minimapa en el
   lienzo, 8 idiomas, bandeja, una ventana que puede quedar encima o ser translúcida
-- **Automatización**: horarios para tarjetas, interruptores y grupos; rutinas en su propia página (al conectarse a un Wi-Fi o a un rango de direcciones, cargar un perfil o activar / desactivar interruptores); atajos de teclado globales; una línea de comandos (`routedock-ctl`)
+- **Automatización**: horarios para tarjetas, interruptores y grupos; rutinas en su propia página (cuando lo indiquen una red, una dirección que responde, una hora, una tarjeta u otra rutina, hacer pasos en orden: cargar un perfil, activar o desactivar interruptores, tarjetas o RouteDock, esperar, elegir con «si», avisar; y deshacerlo después); atajos de teclado globales; una línea de comandos (`routedock-ctl`)
 - **Otros dispositivos**: enlaces para compartir y códigos QR, una dirección de suscripción, un archivo PAC y un panel web para manejar las tarjetas desde el móvil (dirección de escucha a elegir, puerto fijo o automático)
 - **Importar y reutilizar**: una configuración entera de Clash o sing-box se convierte en bloques; guarda bloques como
   fragmento y vuelve a insertarlos

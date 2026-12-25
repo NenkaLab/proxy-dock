@@ -320,7 +320,7 @@ impl Controller {
             .iter()
             .map(|r| {
                 let name = if r.name.trim().is_empty() { routedock_core::routines::title(r) } else { r.name.clone() };
-                json!({"id": r.id, "name": name, "on": r.on, "active": self.routines_active.contains(&r.id)})
+                json!({"id": r.id, "name": name, "on": r.on, "active": self.routines.active.contains(&r.id)})
             })
             .collect();
         // (the page's keys of what runs now)
@@ -646,6 +646,10 @@ impl Controller {
                 }
                 (true, tr("Connections closed: {n}").replace("{n}", &ids.len().to_string()))
             }
+            ["routine", x, "run"] => match self.routine_run(x) {
+                Ok(m) => (true, m),
+                Err(m) => (false, m),
+            },
             ["routine", x, w] => {
                 let Some(on) = on_off(w) else { return Some((false, crate::ctl::USAGE.to_string())) };
                 let mut list = routedock_core::routines::load(&self.glob);
@@ -656,7 +660,7 @@ impl Controller {
                 let name = r.name.clone();
                 self.glob.insert("routines".into(), serde_json::to_value(&list).unwrap_or_default());
                 self.glob_saved();
-                self.run_routines(false);
+                self.routines_look();
                 self.send_settings();
                 (true, tr(if on { "Routine '{name}' on" } else { "Routine '{name}' off" }).replace("{name}", &name))
             }

@@ -1,6 +1,6 @@
-//! Routines: when the network, the time or another routine says so, something is done. A list with a switch each,
-//! and one opened to edit: its conditions (in groups), what it does and what it does when that ends. Nothing runs
-//! from a draft: it is saved, or left behind. The rules are `work::routines`.
+//! Routines: what starts one, what it does step by step, and what is done when it is over. A list with a switch each,
+//! and one opened to edit, put together from menus: its starts, its conditions (in groups) and its steps. Nothing
+//! runs from a draft: it is saved, or left behind. The rules are `work::routines`.
 
 use std::{cell::Cell, collections::HashMap, rc::Rc};
 
@@ -10,9 +10,9 @@ use gpui::{
 };
 use routedock_core::{
     i18n::tr,
-    routines::{Action, Cond, CondKind, Group, title},
+    routines::{Cond, CondKind, End, Group, Start, Step, title},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::{
     layout::SizeClass,
@@ -28,7 +28,10 @@ use crate::{
         scrollbar,
         text_field::TextChanged,
     },
-    work::routines::{ACTIONS, CONDS, DAYS, Draft, Field, Routines, action_kind, cond_kind},
+    work::routines::{
+        At, DAYS, Draft, Field, Pick, Root, Routines, Steps, all_conds, all_moments, all_steps, cond_name, end_kind,
+        new_group, start_name, step_name,
+    },
 };
 
 #[derive(Clone, PartialEq, Debug)]
@@ -48,13 +51,12 @@ pub struct RoutinesPage {
     closing: bool,
     menu: Option<(Entity<ContextMenu>, Point<Pixels>, Subscription)>,
     back: Option<FocusHandle>,
+    /// where the buttons with a menu were last drawn
     more: HashMap<String, Rc<Cell<Option<Bounds<Pixels>>>>>,
     /// around the list or the editor: the keyboard goes to its first control when it is opened
     within: FocusHandle,
     scroll: ScrollHandle,
     editor_scroll: ScrollHandle,
-    /// the page is too narrow for a condition on one line
-    narrow: bool,
 }
 
 impl RoutinesPage {
@@ -71,7 +73,6 @@ impl RoutinesPage {
             within: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             editor_scroll: ScrollHandle::new(),
-            narrow: false,
         }
     }
 
@@ -85,6 +86,12 @@ impl RoutinesPage {
     pub fn profiles(&mut self, v: &Value, cx: &mut Context<Self>) {
         let list = v["list"].as_array().into_iter().flatten();
         self.routines.targets.profiles = list.filter_map(|n| n.as_str().map(String::from)).collect();
+        cx.notify();
+    }
+
+    /// Whether an address answers (the editor asked).
+    pub fn reached(&mut self, v: &Value, cx: &mut Context<Self>) {
+        self.routines.checked(v);
         cx.notify();
     }
 
@@ -120,7 +127,7 @@ impl RoutinesPage {
     /// Saves the draft: the editor closes once the core has it (a refusal leaves it open).
     /// Ctrl+S.
     pub fn save_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.routines.draft.as_ref().is_some_and(|d| d.changed() || d.is_new()) {
+        if self.routines.draft.as_ref().is_some_and(Draft::changed) {
             self.save(window, cx);
         }
     }
@@ -205,7 +212,10 @@ impl RoutinesPage {
         };
         let (up, down) = (self.routines.moved(i, true), self.routines.moved(i, false));
         let ask = Ask::Delete(r.id.clone(), title(r));
+        let run = Some(json!({"cmd": "routine_run", "id": r.id}));
         let entries = vec![
+            MenuEntry::item(tr("Run now"), send(run)).icon("play_arrow"),
+            MenuEntry::Separator,
             MenuEntry::item(tr("Move up"), send(up.clone())).icon("arrow_upward").disabled(up.is_none()),
             MenuEntry::item(tr("Move down"), send(down.clone())).icon("arrow_downward").disabled(down.is_none()),
             MenuEntry::Separator,
@@ -218,6 +228,10 @@ impl RoutinesPage {
             .icon("delete")
             .danger(),
         ];
+        self.show_menu(entries, at, window, cx);
+    }
+
+    fn show_menu(&mut self, entries: Vec<MenuEntry>, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.back = window.focused(cx);
         let menu = cx.new(|cx| ContextMenu::new(entries, window, cx));
         let sub = cx.subscribe_in(&menu, window, |this, _, _: &gpui::DismissEvent, window, cx| {
@@ -246,9 +260,10 @@ impl RoutinesPage {
             (_, true) => ("bolt", c.primary),
             _ => ("bolt", c.on_surface_variant),
         };
-        let text = match (wrong.first(), active) {
-            (Some(w), _) => w.clone(),
-            (_, true) => format!("{} · {}", tr("Active"), self.routines.summary(&r)),
+        let text = match (wrong.first(), self.routines.running(&r), active) {
+            (Some(w), ..) => w.clone(),
+            (_, true, _) => format!("{} · {}", tr("Doing its steps"), self.routines.summary(&r)),
+            (_, _, true) => format!("{} · {}", tr("Active"), self.routines.summary(&r)),
             _ => self.routines.summary(&r),
         };
         let turned = id.clone();
@@ -300,8 +315,8 @@ impl RoutinesPage {
             .gap(px(8.))
             .child(div().flex_1().min_w_0().child(super::page_title(tr("Routines"), cx)))
             .child(add);
-        let intro = "When the network, the time or another routine says so, do something; and something else when that stops. The networks are checked every 20 seconds.";
-        let none = "No routines yet. Add one: for example, when a wired network with the office gateway is connected, load the Work profile; on any other network, turn the kill switch on.";
+        let intro = "A routine does its steps in order when something starts it: a network, a time, a card, an address that answers, or you.";
+        let none = "No routines yet. Add one: for example, while the office Wi-Fi is connected, load the Work profile, and put the board back when it is gone.";
         div()
             .flex()
             .flex_col()
@@ -338,7 +353,7 @@ impl RoutinesPage {
         e
     }
 
-    /// A box around one condition or action (outlined: the fields in it have the color a filled one would).
+    /// A box around one start, condition or step (outlined: the fields in it have the color a filled one would).
     fn part(cx: &App) -> gpui::Div {
         let c = Theme::colors(cx);
         div()
@@ -353,73 +368,175 @@ impl RoutinesPage {
             .bg(c.surface)
     }
 
-    /// A row's first line: its kind, what else is `beside` (under it when narrow), and the button that removes it.
-    fn first_line(&self, kind: Dropdown, beside: Option<AnyElement>, remove: IconButton) -> gpui::Div {
-        let (beside, under) = if self.narrow { (None, beside) } else { (beside, None) };
-        let kind = div().flex_1().min_w_0().when(!self.narrow, |d| d.max_w(px(320.))).child(kind);
-        let line = div()
+    /// A part's first line: what it is, and its buttons.
+    fn first_line(name: String, icon: &'static str, buttons: Vec<AnyElement>, cx: &App) -> gpui::Div {
+        let c = Theme::colors(cx);
+        div()
             .flex()
             .items_center()
-            .justify_between()
-            .gap(px(8.))
-            .child(div().flex_1().min_w_0().flex().items_center().gap(px(8.)).child(kind).children(beside))
-            .child(remove);
-        div().flex().flex_col().gap(px(12.)).child(line).children(under.map(|u| div().flex().child(u)))
+            .gap(px(12.))
+            .child(Icon::new(icon).size(px(20.)).color(c.on_surface_variant))
+            .child(div().flex_1().min_w_0().type_style(typescale::TITLE_SMALL).text_color(c.on_surface).child(name))
+            .child(div().flex_none().flex().items_center().gap(px(4.)).children(buttons))
     }
 
-    fn not(id: &str, path: &[usize], on: bool, cx: &mut Context<Self>) -> AnyElement {
-        let path = path.to_vec();
-        FilterChip::new(format!("not-{id}"), tr("Not"), on)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(c) = this.routines.draft.as_mut().and_then(|d| d.cond(&path)) {
-                    c.not = !c.not;
+    fn note(text: String, cx: &App) -> gpui::Div {
+        div().type_style(typescale::BODY_MEDIUM).text_color(Theme::colors(cx).on_surface_variant).child(text)
+    }
+
+    /// A button that opens a menu of things to add.
+    fn add_button(
+        &mut self,
+        id: String,
+        label: &str,
+        style: ButtonStyle,
+        entries: impl Fn(&mut Context<Self>) -> Vec<MenuEntry> + 'static,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let place = self.more.entry(id.clone()).or_default().clone();
+        let slot = place.clone();
+        let test = id.clone();
+        div().flex().child(
+            div()
+                .relative()
+                .debug_selector(move || test.clone())
+                .child(canvas(move |b, _, _| slot.set(Some(b)), |_, _, _, _| {}).absolute().size_full())
+                .child(Button::new(id, tr(label)).icon("add").style(style).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        if let Some(b) = place.get() {
+                            let entries = entries(cx);
+                            this.show_menu(entries, ui::select::menu_at(&b), window, cx);
+                        }
+                    },
+                ))),
+        )
+    }
+
+    /// A menu row that changes the draft.
+    fn adds((name, icon): (&str, &'static str), cx: &mut Context<Self>, f: impl Fn(&mut Draft) + 'static) -> MenuEntry {
+        let page = cx.entity().downgrade();
+        MenuEntry::item(tr(name), move |_, cx| {
+            let _ = page.update(cx, |this, cx| this.change(cx, &f));
+        })
+        .icon(icon)
+    }
+
+    /// The conditions to add, a menu each for what they are about; `add` puts one in the draft.
+    fn cond_menu(cx: &mut Context<Self>, add: impl Fn(&mut Draft, CondKind) + Clone + 'static) -> Vec<MenuEntry> {
+        all_conds()
+            .into_iter()
+            .map(|(about, icon, kinds)| {
+                let rows = kinds.into_iter().map(|k| {
+                    let add = add.clone();
+                    Self::adds(cond_name(&k), cx, move |d| add(d, k.clone()))
+                });
+                MenuEntry::submenu(tr(about), rows.collect()).icon(icon)
+            })
+            .collect()
+    }
+
+    fn remove(id: &str, at: &At, cx: &mut Context<Self>) -> AnyElement {
+        let at = at.clone();
+        IconButton::new(format!("remove-{id}"), "delete", tr("Delete"))
+            .on_click(cx.listener(move |this, _, _, cx| this.change(cx, |d| d.remove(&at))))
+            .into_any_element()
+    }
+
+    /// Fields beside each other, under each other where it is narrow
+    fn beside(items: Vec<AnyElement>) -> gpui::Div {
+        let each = items.into_iter().map(|i| div().flex_1().min_w(px(200.)).child(i));
+        div().flex().flex_wrap().items_start().gap(px(8.)).children(each)
+    }
+
+    fn pick(id: &str, at: &At, n: usize, p: Pick, cx: &mut Context<Self>) -> AnyElement {
+        let at = at.clone();
+        let ids = p.ids;
+        Dropdown::new(format!("pick-{n}-{id}"), tr(p.label), &p.names, p.at)
+            .disabled(p.names.is_empty())
+            .on_pick(cx.listener(move |this, k: &usize, _, cx| {
+                if let Some(id) = ids.get(*k) {
+                    this.routines.picked(&at, n, id);
                 }
                 cx.notify();
             }))
             .into_any_element()
     }
 
-    fn remove(id: &str, path: &[usize], cx: &mut Context<Self>) -> IconButton {
-        let path = path.to_vec();
-        IconButton::new(format!("remove-{id}"), "delete", tr("Delete"))
-            .on_click(cx.listener(move |this, _, _, cx| this.change(cx, |d| d.remove_cond(&path))))
+    fn days(id: &str, at: &At, days: u8, cx: &mut Context<Self>) -> AnyElement {
+        chips((0..7).map(|d| {
+            let at = at.clone();
+            FilterChip::new(format!("day-{d}-{id}"), tr(DAYS[d]), days & (1 << d) != 0).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    if let Some(x) = &mut this.routines.draft {
+                        x.turn_day(&at, d);
+                    }
+                    cx.notify();
+                },
+            ))
+        }))
+        .into_any_element()
     }
 
-    /// The conditions of the group at `path`, and the buttons that add to it.
-    fn conds(&mut self, g: &Group, path: &[usize], cx: &mut Context<Self>) -> gpui::Div {
+    /// Whether all of the conditions there have to hold, or one
+    fn all_or_any(id: &str, root: &Root, path: &[usize], all: bool, cx: &mut Context<Self>) -> gpui::Div {
+        let (root, path) = (root.clone(), path.to_vec());
+        let kinds = [tr("All of these"), tr("Any of these")];
+        let pick = Dropdown::new(format!("all-{id}"), tr("Conditions"), &kinds, !all as usize).on_pick(cx.listener(
+            move |this, k: &usize, _, cx| {
+                if let Some(g) = this.routines.draft.as_mut().and_then(|d| d.group(&root, &path)) {
+                    g.all = *k == 0;
+                }
+                cx.notify();
+            },
+        ));
+        div().w_full().max_w(px(320.)).child(pick)
+    }
+
+    /// The conditions of the group at `path`, and the button that adds to it.
+    fn conds(&mut self, g: &Group, root: &Root, path: &[usize], cx: &mut Context<Self>) -> gpui::Div {
+        let id = format!("{root:?}{path:?}");
         let mut out = div().w_full().flex().flex_col().gap(px(8.));
+        if g.items.len() > 1 {
+            out = out.child(Self::all_or_any(&id, root, path, g.all, cx));
+        }
         for (k, c) in g.items.iter().enumerate() {
             let mut at = path.to_vec();
             at.push(k);
-            out = out.child(self.cond(c, at, cx));
+            out = out.child(self.cond(c, root, at, cx));
         }
-        let id = format!("{path:?}");
-        let add = |group: bool, label: &str, cx: &mut Context<Self>| {
-            let path = path.to_vec();
-            Button::new(format!("add-{group}-{id}"), tr(label))
-                .icon("add")
-                .style(ButtonStyle::Text)
-                .on_click(cx.listener(move |this, _, _, cx| this.change(cx, |d| d.add_cond(&path, group))))
+        let (root, path) = (root.clone(), path.to_vec());
+        let entries = move |cx: &mut Context<Self>| {
+            let (r, p) = (root.clone(), path.clone());
+            let mut all = Self::cond_menu(cx, move |d, k| d.add_cond(&r, &p, k));
+            let (r, p) = (root.clone(), path.clone());
+            all.push(MenuEntry::Separator);
+            all.push(Self::adds(("Group of conditions", "account_tree"), cx, move |d| {
+                d.add_cond(&r, &p, new_group(false))
+            }));
+            all
         };
-        let (one, group) = (add(false, "Add a condition", cx), add(true, "Add a group", cx));
-        out.child(div().flex().flex_wrap().gap(px(8.)).child(one).child(group))
+        out.child(self.add_button(format!("add-cond-{id}"), "Add a condition", ButtonStyle::Text, entries, cx))
     }
 
-    fn cond(&mut self, cond: &Cond, path: Vec<usize>, cx: &mut Context<Self>) -> gpui::Div {
-        let c = *Theme::colors(cx);
-        let id = format!("{path:?}");
-        let (not, remove) = (Self::not(&id, &path, cond.not, cx), Self::remove(&id, &path, cx));
-        if let CondKind::Group { group } = &cond.kind {
-            let at = path.clone();
-            let kinds = [tr("All of these"), tr("Any of these")];
-            let kind = Dropdown::new(format!("group-{id}"), tr("Group"), &kinds, !group.all as usize).on_pick(
-                cx.listener(move |this, k: &usize, _, cx| {
-                    if let Some(g) = this.routines.draft.as_mut().and_then(|d| d.group(&at)) {
-                        g.all = *k == 0;
+    fn cond(&mut self, cond: &Cond, root: &Root, path: Vec<usize>, cx: &mut Context<Self>) -> gpui::Div {
+        let id = format!("{root:?}{path:?}");
+        let at = At::Cond(root.clone(), path.clone());
+        let not = {
+            let (root, path) = (root.clone(), path.clone());
+            FilterChip::new(format!("not-{id}"), tr("Not"), cond.not)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(c) = this.routines.draft.as_mut().and_then(|d| d.cond(&root, &path)) {
+                        c.not = !c.not;
                     }
                     cx.notify();
-                }),
-            );
+                }))
+                .into_any_element()
+        };
+        let (name, icon) = cond_name(&cond.kind);
+        let name = if matches!(cond.kind, CondKind::Group { .. }) { "Group of conditions" } else { name };
+        let line = Self::first_line(tr(name), icon, vec![not, Self::remove(&id, &at, cx)], cx);
+        if let CondKind::Group { group } = &cond.kind {
+            let c = *Theme::colors(cx);
             return div()
                 .w_full()
                 .flex()
@@ -428,142 +545,246 @@ impl RoutinesPage {
                 .p(px(12.))
                 .rounded(shape::LARGE)
                 .bg(c.surface_container_low)
-                .child(self.first_line(kind, Some(not), remove))
-                .child(self.conds(group, &path, cx));
+                .child(line)
+                .child(self.conds(group, root, &path, cx));
         }
-        let at = path.clone();
-        let kind = Dropdown::new(format!("cond-{id}"), tr("Condition"), &CONDS.map(tr), cond_kind(&cond.kind))
-            .on_pick(cx.listener(move |this, k: &usize, _, cx| this.change(cx, |d| d.set_cond_kind(&at, *k))));
-        let more = match &cond.kind {
-            CondKind::Wired | CondKind::Offline | CondKind::Group { .. } => None,
+        Self::part(cx).child(line).children(self.cond_more(&cond.kind, &id, at, cx))
+    }
+
+    /// What there is to say about a condition
+    fn cond_more(&mut self, kind: &CondKind, id: &str, at: At, cx: &mut Context<Self>) -> Option<AnyElement> {
+        Some(match kind {
+            CondKind::Wired | CondKind::Offline | CondKind::NoOther | CondKind::Group { .. } => return None,
             CondKind::Wifi { .. } | CondKind::Network { .. } | CondKind::Range { .. } | CondKind::Gateway { .. } => {
-                let (label, more) = match &cond.kind {
-                    CondKind::Range { .. } => ("Address is in", Some(("e.g. {value}", "192.168.0.0/24"))),
-                    CondKind::Gateway { .. } => ("Gateway is", Some(("e.g. {value}", "192.168.0.1"))),
+                let (label, more) = match kind {
+                    CondKind::Range { .. } => ("Address range", Some(("e.g. {value}", "192.168.0.0/24"))),
+                    CondKind::Gateway { .. } => ("Gateway address", Some(("e.g. {value}", "192.168.0.1"))),
                     CondKind::Wifi { .. } => ("Wi-Fi or network name", Some(("Empty: any Wi-Fi", ""))),
                     _ => ("Wi-Fi or network name", None),
                 };
-                let field = self.field(Field::Cond(path.clone(), false), tr(label), cx);
+                let field = self.field(Field::Of(at.clone(), false), tr(label), cx);
                 let more = more.map(|(text, value)| tr(text).replace("{value}", value).into());
                 field.update(cx, |f, _| f.set_supporting(more, false));
-                let known = self.routines.has_now(&cond.kind);
                 let now = Button::new(format!("now-{id}"), tr("This network"))
                     .style(ButtonStyle::Text)
-                    .disabled(!known)
+                    .disabled(!self.routines.has_now(kind))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.routines.use_now(&path);
+                        this.routines.use_now(&at);
                         this.change(cx, |_| {});
                     }));
-                Some(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_start()
-                        .gap(px(8.))
-                        .child(div().flex_1().min_w(px(200.)).child(field))
-                        // (beside the field's box, not its supporting text)
-                        .child(div().h(px(56.)).flex().items_center().child(now))
-                        .into_any_element(),
-                )
+                Self::field_and(field.into_any_element(), now).into_any_element()
+            }
+            CondKind::Reach { target, via } => {
+                let field = self.field(Field::Of(at.clone(), false), tr("Address"), cx);
+                let help = tr(
+                    "An IP or a name (a ping), host:port, or https://, tls://, ssh://, rdp://, dns://… Checked every 30 seconds.",
+                );
+                field.update(cx, |f, _| f.set_supporting(Some(help.into()), false));
+                let through = self.routines.cond_pick(kind).map(|p| Self::pick(id, &at, 0, p, cx));
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .child(field)
+                    .children(through.map(|t| self.check_line(id, Some(target), via, t, cx)))
+                    .into_any_element()
+            }
+            CondKind::GatewayUp { via } => {
+                let through = Self::pick(id, &at, 0, self.routines.cond_pick(kind)?, cx);
+                self.check_line(id, None, via, through, cx).into_any_element()
             }
             CondKind::Time { .. } => {
-                let from = self.field(Field::Cond(path.clone(), false), tr("From (HH:MM)"), cx);
-                let to = self.field(Field::Cond(path, true), tr("Until (HH:MM)"), cx);
+                let from = self.field(Field::Of(at.clone(), false), tr("From (HH:MM)"), cx);
+                let to = self.field(Field::Of(at, true), tr("Until (HH:MM)"), cx);
                 let half = |f| div().flex_1().min_w(px(120.)).child(f);
-                Some(div().flex().flex_wrap().gap(px(8.)).child(half(from)).child(half(to)).into_any_element())
+                div().flex().flex_wrap().gap(px(8.)).child(half(from)).child(half(to)).into_any_element()
             }
-            CondKind::Days { days } => {
-                let days = *days;
-                Some(
-                    chips((0..7).map(|d| {
-                        let path = path.clone();
-                        FilterChip::new(format!("day-{d}-{id}"), tr(DAYS[d]), days & (1 << d) != 0).on_click(
-                            cx.listener(move |this, _, _, cx| {
-                                if let Some(x) = &mut this.routines.draft {
-                                    x.turn_day(&path, d);
-                                }
-                                cx.notify();
-                            }),
-                        )
-                    }))
-                    .into_any_element(),
-                )
+            CondKind::Days { days } => Self::days(id, &at, *days, cx),
+            CondKind::Adapter { .. } | CondKind::Card { .. } | CondKind::Switch { .. } | CondKind::Routine { .. } => {
+                Self::pick(id, &at, 0, self.routines.cond_pick(kind)?, cx)
             }
-            CondKind::Routine { id: of } => {
-                let (names, now) = self.routines.cond_choices(of);
-                Some(
-                    Dropdown::new(format!("routine-of-{id}"), tr("Routines"), &names, now)
-                        .disabled(names.is_empty())
-                        .on_pick(cx.listener(move |this, k: &usize, _, cx| {
-                            this.routines.pick_routine(&path, *k);
-                            cx.notify();
-                        }))
-                        .into_any_element(),
-                )
-            }
-        };
-        Self::part(cx).child(self.first_line(kind, Some(not), remove)).children(more)
+        })
     }
 
-    fn action(&mut self, a: &Action, then: bool, j: usize, cx: &mut Context<Self>) -> gpui::Div {
-        let id = format!("{then}-{j}");
-        let kind = Dropdown::new(format!("do-{id}"), tr("Action"), &ACTIONS.map(tr), action_kind(a))
-            .on_pick(cx.listener(move |this, k: &usize, _, cx| this.change(cx, |d| d.set_action_kind(then, j, *k))));
-        let remove = IconButton::new(format!("undo-{id}"), "delete", tr("Delete")).on_click(cx.listener(
-            move |this, _, _, cx| {
-                this.change(cx, |d| {
-                    d.actions(then).remove(j);
-                })
-            },
-        ));
-        let labels = match a {
-            Action::Profile { .. } => ["Profiles", ""],
-            Action::Switch { .. } => ["Switches", ""],
-            Action::Card { .. } => ["Card", ""],
-            Action::Run { .. } => ["Routines", ""],
-            _ => ["Group", "Members"],
-        };
-        let picks: Vec<_> = (self.routines.action_choices(a).into_iter().enumerate())
-            .map(|(n, (names, now))| {
-                Dropdown::new(format!("of-{n}-{id}"), tr(labels[n]), &names, now).disabled(names.is_empty()).on_pick(
-                    cx.listener(move |this, k: &usize, _, cx| {
-                        this.routines.pick_action(then, j, n == 1, *k);
-                        cx.notify();
-                    }),
-                )
-            })
-            .collect();
-        let message = matches!(a, Action::Notify { .. }).then(|| self.field(Field::Action(then, j), tr("Message"), cx));
-        Self::part(cx)
-            .child(self.first_line(kind, None, remove))
-            .when(!picks.is_empty(), |d| {
-                let each = picks.into_iter().map(|p| div().flex_1().min_w(px(200.)).child(p));
-                d.child(div().flex().flex_wrap().gap(px(8.)).children(each))
-            })
-            .children(message)
+    /// A field with a button beside it (beside the field's box, not its supporting text)
+    fn field_and(field: AnyElement, button: Button) -> gpui::Div {
+        div()
+            .flex()
+            .flex_wrap()
+            .items_start()
+            .gap(px(8.))
+            .child(div().flex_1().min_w(px(200.)).child(field))
+            .child(div().h(px(56.)).flex().items_center().child(button))
     }
 
-    fn actions(&mut self, all: &[Action], then: bool, cx: &mut Context<Self>) -> gpui::Div {
-        let mut out = super::section(tr(if then { "Then" } else { "Otherwise" }), cx).gap(px(8.));
-        for (j, a) in all.iter().enumerate() {
-            out = out.child(self.action(a, then, j, cx));
+    /// The adapter it goes through (to an address, or to its gateway), "Check now" and what came of it
+    fn check_line(
+        &mut self,
+        id: &str,
+        target: Option<&str>,
+        via: &str,
+        through: AnyElement,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let c = *Theme::colors(cx);
+        let answer = self.routines.answer(target.unwrap_or(""), via).cloned();
+        let ask = (target.unwrap_or("").to_string(), via.to_string());
+        let check = Button::new(format!("check-{id}"), tr("Check now"))
+            .icon("network_check")
+            .style(ButtonStyle::Text)
+            .disabled(answer == Some(None) || target == Some(""))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let v = this.routines.check(&ask.0, &ask.1);
+                this.send(v);
+                cx.notify();
+            }));
+        let said = answer.map(|a| match a {
+            None => (tr("Checking..."), "sync", c.on_surface_variant),
+            Some((true, t)) => (t, "check", c.primary),
+            Some((false, t)) => (t, "close", c.error),
+        });
+        let line = Self::field_and(through, check);
+        div().flex().flex_col().gap(px(8.)).child(line).children(said.map(|(text, icon, color)| {
+            div()
+                .id(SharedString::from(format!("checked-{id}")))
+                .role(gpui::Role::Status)
+                .aria_label(text.clone())
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(Icon::new(icon).size(px(20.)).color(color))
+                .child(Self::note(text, cx).flex_1().min_w_0())
+        }))
+    }
+
+    fn start(&mut self, s: &Start, i: usize, cx: &mut Context<Self>) -> gpui::Div {
+        if let Start::While { cond } = s {
+            return self.cond(cond, &Root::Start(i), vec![], cx);
         }
-        let label = if then || !all.is_empty() { "Add an action" } else { "When it stops, do…" };
-        out.child(div().flex().child(
-            Button::new(format!("add-action-{then}"), tr(label)).icon("add").style(ButtonStyle::Text).on_click(
-                cx.listener(move |this, _, _, cx| {
-                    this.change(cx, |d| d.actions(then).push(Action::Profile { name: String::new() }))
-                }),
-            ),
-        ))
+        let (id, at) = (format!("start-{i}"), At::Start(i));
+        let (name, icon) = start_name(s);
+        let out = Self::part(cx).child(Self::first_line(tr(name), icon, vec![Self::remove(&id, &at, cx)], cx));
+        if let Start::Time { days, .. } = s {
+            let time = self.field(Field::Of(at.clone(), false), tr("Time (HH:MM)"), cx);
+            return out.child(div().w_full().max_w(px(200.)).child(time)).child(Self::days(&id, &at, *days, cx));
+        }
+        out.children(self.routines.start_pick(s).map(|p| Self::pick(&id, &at, 0, p, cx)))
+    }
+
+    fn starts(&mut self, all: &[Start], cx: &mut Context<Self>) -> gpui::Div {
+        let note = if all.is_empty() {
+            "With nothing here it runs only when you run it by hand."
+        } else {
+            "Any one of these starts it."
+        };
+        let mut out = super::section(tr("When"), cx).gap(px(8.)).child(Self::note(tr(note), cx));
+        for (i, s) in all.iter().enumerate() {
+            out = out.child(self.start(s, i, cx));
+        }
+        let entries = |cx: &mut Context<Self>| {
+            let state = |kind| Start::While { cond: Cond::new(kind) };
+            let mut all = vec![MenuEntry::caption(tr("At a moment"))];
+            all.extend(
+                all_moments().into_iter().map(|s| Self::adds(start_name(&s), cx, move |d| d.add_start(s.clone()))),
+            );
+            all.push(MenuEntry::caption(tr("For as long as")));
+            all.extend(Self::cond_menu(cx, move |d, k| d.add_start(state(k))));
+            all.push(Self::adds(("Several conditions together", "account_tree"), cx, move |d| {
+                d.add_start(state(new_group(true)))
+            }));
+            all
+        };
+        out.child(self.add_button("add-start".into(), "Add a start", ButtonStyle::Tonal, entries, cx))
+    }
+
+    fn step(&mut self, s: &Step, to: &Steps, i: usize, last: bool, cx: &mut Context<Self>) -> gpui::Div {
+        let (id, at) = (format!("{to:?}{i}"), At::Step(to.clone(), i));
+        let shift = |up: bool, cx: &mut Context<Self>| {
+            let to = to.clone();
+            let (icon, label) = if up { ("arrow_upward", "Move up") } else { ("arrow_downward", "Move down") };
+            IconButton::new(format!("{icon}-{id}"), icon, tr(label))
+                .disabled(if up { i == 0 } else { last })
+                .on_click(cx.listener(move |this, _, _, cx| this.change(cx, |d| d.move_step(&to, i, up))))
+                .into_any_element()
+        };
+        let buttons = vec![shift(true, cx), shift(false, cx), Self::remove(&id, &at, cx)];
+        let (name, icon) = step_name(s);
+        let name = if matches!(s, Step::If { .. }) { tr("If") } else { tr(name) };
+        let out = Self::part(cx).child(Self::first_line(name, icon, buttons, cx));
+        let picks: Vec<_> = self.routines.step_picks(s).into_iter().enumerate().collect();
+        let picks: Vec<_> = picks.into_iter().map(|(n, p)| Self::pick(&id, &at, n, p, cx)).collect();
+        match s {
+            Step::Notify { .. } => out.child(self.field(Field::Of(at, false), tr("Message"), cx)),
+            Step::Wait { .. } => {
+                let secs = self.field(Field::Of(at, false), tr("Seconds"), cx);
+                out.child(div().w_full().max_w(px(200.)).child(secs))
+            }
+            Step::If { when, then, other } => {
+                let side = |t: &str| {
+                    div()
+                        .type_style(typescale::TITLE_SMALL)
+                        .text_color(Theme::colors(cx).on_surface_variant)
+                        .child(tr(t))
+                };
+                let (yes, no) = (side("Then"), side("Otherwise"));
+                out.child(self.conds(when, &Root::Step(to.clone(), i), &[], cx))
+                    .child(yes)
+                    .child(self.steps(then, &to.branch(i, true), cx))
+                    .child(no)
+                    .child(self.steps(other, &to.branch(i, false), cx))
+            }
+            _ if picks.is_empty() => out,
+            _ => out.child(Self::beside(picks)),
+        }
+    }
+
+    /// Steps in their order, and the button that adds one.
+    fn steps(&mut self, all: &[Step], to: &Steps, cx: &mut Context<Self>) -> gpui::Div {
+        let mut out = div().w_full().flex().flex_col().gap(px(8.));
+        for (i, s) in all.iter().enumerate() {
+            out = out.child(self.step(s, to, i, i + 1 == all.len(), cx));
+        }
+        let (id, to) = (format!("add-step-{to:?}"), to.clone());
+        let style = if to.into.is_empty() { ButtonStyle::Tonal } else { ButtonStyle::Text };
+        let entries = move |cx: &mut Context<Self>| {
+            let mut all = vec![];
+            for group in all_steps() {
+                if !all.is_empty() {
+                    all.push(MenuEntry::Separator);
+                }
+                all.extend(group.into_iter().map(|s| {
+                    let to = to.clone();
+                    Self::adds(step_name(&s), cx, move |d| d.add_step(&to, s.clone()))
+                }));
+            }
+            all
+        };
+        out.child(self.add_button(id, "Add a step", style, entries, cx))
+    }
+
+    fn end(&mut self, end: &End, cx: &mut Context<Self>) -> gpui::Div {
+        let kinds = ["Leave everything as it is", "Put back what it changed", "Do other steps"].map(tr);
+        let help = match end {
+            End::Restore => tr("What was changed by hand in the meantime is left alone."),
+            _ => String::new(),
+        };
+        let pick = Dropdown::new("routine-end", tr("Action"), &kinds, end_kind(end))
+            .supporting(help)
+            .on_pick(cx.listener(|this, k: &usize, _, cx| this.change(cx, |d| d.set_end(*k))));
+        let out = super::section(tr("When it is over"), cx).child(div().w_full().max_w(px(400.)).child(pick));
+        match end {
+            End::Steps { steps } => out.child(self.steps(steps, &Steps { end: true, into: vec![] }, cx)),
+            _ => out,
+        }
     }
 
     fn editor(&mut self, compact: bool, cx: &mut Context<Self>) -> gpui::Div {
         let c = *Theme::colors(cx);
         let Some(d) = &self.routines.draft else { return div() };
-        let (r, new) = (d.now.clone(), d.is_new());
-        let can = d.changed() || new;
-        let wrong = self.routines.wrong(&r);
+        let (r, new, changed) = (d.now.clone(), d.is_new(), d.changed());
+        // (an empty one is not wrong yet)
+        let wrong = if new && !changed { vec![] } else { self.routines.wrong(&r) };
+        let run = json!({"cmd": "routine_run", "id": r.id});
         let head = div()
             .flex()
             .items_center()
@@ -582,23 +803,23 @@ impl RoutinesPage {
                     .child(title(&r)),
             )
             .child(
+                // (what is saved: the core runs nothing else)
+                Button::new("routine-run", tr("Run now"))
+                    .icon("play_arrow")
+                    .style(ButtonStyle::Tonal)
+                    .icon_only(compact)
+                    .disabled(new || changed)
+                    .on_click(cx.listener(move |this, _, _, _| this.send(Some(run.clone())))),
+            )
+            .child(
                 Button::new("routine-save", tr("Save"))
                     .icon("save")
                     .style(ButtonStyle::Filled)
                     .icon_only(compact)
-                    .disabled(!can)
+                    .disabled(!changed)
                     .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
             );
         let name = self.field(Field::Name, tr("Routine name"), cx);
-        let top = if r.fallback { 2 } else { !r.when.all as usize };
-        let kinds = [tr("All of these"), tr("Any of these"), tr("Any other network")];
-        let when = Dropdown::new("routine-when", tr("Choose"), &kinds, top)
-            .supporting(if r.fallback { tr("Active while no other routine is.") } else { String::new() })
-            .on_pick(cx.listener(|this, k: &usize, _, cx| this.change(cx, |d| d.set_top(*k))));
-        let mut conds = super::section(tr("When"), cx).child(div().w_full().max_w(px(336.)).child(when));
-        if !r.fallback {
-            conds = conds.child(self.conds(&r.when, &[], cx));
-        }
         let warn = (!wrong.is_empty()).then(|| {
             div()
                 .id("routine-wrong")
@@ -615,6 +836,16 @@ impl RoutinesPage {
                 .child(Icon::new("warning").size(px(20.)).color(c.on_error_container))
                 .child(div().flex_1().min_w_0().flex().flex_col().children(wrong))
         });
+        let only = (!r.start.is_empty()).then(|| {
+            super::section(tr("Only if"), cx)
+                .gap(px(8.))
+                .child(Self::note(tr("Checked when it is about to start. With nothing here it always starts."), cx))
+                .child(self.conds(&r.only, &Root::Only, &[], cx))
+        });
+        let steps = super::section(tr("What it does"), cx)
+            .gap(px(8.))
+            .child(Self::note(tr("In this order, from the top."), cx))
+            .child(self.steps(&r.steps, &Steps::default(), cx));
         div()
             .flex()
             .flex_col()
@@ -622,9 +853,10 @@ impl RoutinesPage {
             .child(head)
             .child(name)
             .children(warn)
-            .child(conds)
-            .child(self.actions(&r.then, true, cx))
-            .child(self.actions(&r.otherwise, false, cx))
+            .child(self.starts(&r.start, cx))
+            .children(only)
+            .child(steps)
+            .children(r.lasts().then(|| self.end(&r.end, cx)))
     }
 }
 
@@ -632,7 +864,6 @@ impl Render for RoutinesPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let margin = SizeClass::of(f32::from(window.viewport_size().width)).margin();
         let compact = px(super::content_width(window)) < tall(480., cx);
-        self.narrow = compact;
         let editing = self.routines.draft.is_some();
         let (id, body, scroll, from) = if editing {
             ("routine-editor", self.editor(compact, cx), self.editor_scroll.clone(), From::Right(32.))
@@ -678,11 +909,16 @@ mod tests {
         });
         let (page, cx) = cx.add_window_view(|_, cx| RoutinesPage::new(None, cx));
         let mut settings = json!({"values": {"routines": [{"id": "a", "name": "Office", "on": true,
-            "when": {"all": true, "items": [
-                {"if": "wired"}, {"if": "time", "from": "9:00", "to": "18:00"}, {"if": "days", "days": 3},
-                {"if": "routine", "id": "a"}, {"if": "group", "group": {"all": false, "items": [{"if": "offline"}]}}]},
-            "then": [{"do": "notify", "text": "hi"}, {"do": "member", "group": "g", "member": "m"}],
-            "otherwise": [{"do": "power", "on": true}]}], "routines_active": []}});
+            "start": [{"at": "while", "cond": {"if": "wired"}}, {"at": "time", "time": "9:00", "days": 3},
+                {"at": "card_failed", "id": ""}, {"at": "app_start"},
+                {"at": "while", "cond": {"if": "group", "group": {"all": false, "items": [{"if": "offline"},
+                    {"if": "reach", "target": "nas", "via": ""}, {"if": "gateway_up", "via": ""}]}}}],
+            "only": {"all": true, "items": [{"if": "time", "from": "9:00", "to": "18:00"}, {"if": "days", "days": 3},
+                {"if": "routine", "id": "a"}, {"if": "adapter", "name": "x"}]},
+            "steps": [{"do": "notify", "text": "hi"}, {"do": "member", "group": "g", "member": "m"},
+                {"do": "if", "when": {"all": true, "items": [{"if": "no_other"}]},
+                    "then": [{"do": "wait", "secs": 5}], "other": [{"do": "stop"}]}],
+            "end": {"do": "steps", "steps": [{"do": "power", "on": true}]}}], "routines_active": []}});
         page.update(cx, |p, cx| p.core_settings(&settings, cx));
         cx.run_until_parked();
         // the button in the row opens its menu, the row the editor
@@ -695,10 +931,10 @@ mod tests {
         cx.simulate_click(gpui::point(more.x - px(200.), more.y), Modifiers::default());
         cx.run_until_parked();
         page.update_in(cx, |p, window, cx| {
-            assert_eq!(p.fields.len(), 4, "the name, two times and a message");
+            assert_eq!(p.fields.len(), 7, "the name, a time, an address, two times, a message and seconds");
             p.fields[&Field::Name].0.clone().update(cx, |f, cx| f.set_text("Desk", cx));
             assert!(p.ask.is_none());
-            p.change(cx, |d| d.remove_cond(&[1]));
+            p.change(cx, |d| d.remove(&At::Cond(Root::Only, vec![1])));
             p.leave(window, cx);
             assert_eq!(p.ask, Some(Ask::Discard));
             p.answer(false, window, cx);
@@ -711,5 +947,18 @@ mod tests {
         page.update(cx, |p, cx| p.core_settings(&settings, cx));
         cx.run_until_parked();
         page.read_with(cx, |p, _| assert!(p.routines.draft.is_none() && p.fields.is_empty()));
+        // a new one: a step from the menu (the first row), and it can be saved
+        page.update_in(cx, |p, window, cx| p.open(None, window, cx));
+        cx.run_until_parked();
+        cx.executor().advance_clock(motion::EXIT * 4);
+        cx.run_until_parked();
+        let add = cx.debug_bounds("add-start").unwrap().center();
+        cx.simulate_click(add, Modifiers::default());
+        cx.simulate_keystrokes("down enter");
+        cx.run_until_parked();
+        page.read_with(cx, |p, _| {
+            let d = p.routines.draft.as_ref().unwrap();
+            assert!(d.changed() && d.now.start.len() == 1, "{:?}", d.now.start);
+        });
     }
 }

@@ -5,12 +5,12 @@
 //! It is on the right of a wide window, the whole window on a narrow one (the owner places it). Escape closes it
 //! when nothing is unsaved; Cancel always does (the changes are dropped).
 
-use std::collections::HashMap;
+use std::{cell::Cell, collections::HashMap, rc::Rc};
 
 use gpui::{
     App, AppContext, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, ParentElement, Pixels,
-    Point, Render, Role, ScrollHandle, SharedString, Styled, Subscription, Window, anchored, deferred, div, prelude::*,
-    px,
+    Point, Render, Role, ScrollHandle, SharedString, Styled, Subscription, Window, anchored, canvas, deferred, div,
+    prelude::*, px,
 };
 use routedock_core::i18n::tr;
 use serde_json::{Value, json};
@@ -23,7 +23,7 @@ use crate::{
     panel::link::Sender,
     theme::{ColorRoles, Theme, shape, typescale},
     ui::{
-        Button, ButtonStyle, Icon, ListItem, StyledExt, cut, elevation, focus,
+        Button, ButtonStyle, Icon, IconButton, ListItem, StyledExt, cut, elevation, focus,
         menu::{ContextMenu, MenuEntry},
         select::Select,
         switch::Switch,
@@ -44,6 +44,8 @@ pub struct EditorSheet {
     /// an open choice: its menu and where, and whose (the field's key)
     menu: Option<(Entity<ContextMenu>, Point<Pixels>, Subscription)>,
     menu_for: String,
+    /// where the buttons with a menu were last drawn, by field key
+    menu_places: HashMap<String, Rc<Cell<Option<Bounds<Pixels>>>>>,
     /// the focus to give back when it closes
     focus_before: Option<FocusHandle>,
     /// the program picker a "Choose..." button opened, and whether it is going
@@ -74,6 +76,7 @@ impl EditorSheet {
             inputs: HashMap::new(),
             menu: None,
             menu_for: String::new(),
+            menu_places: HashMap::new(),
             focus_before,
             picker: None,
             picker_closing: false,
@@ -288,7 +291,11 @@ impl EditorSheet {
     /// A choice's options in a menu below where it was pressed.
     fn open_choice(&mut self, key: &str, field: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let at = crate::ui::select::menu_at(&field);
-        let Some(FieldKind::Choice(options)) = self.draft.field(key).map(|f| f.kind.clone()) else { return };
+        let (options, acts) = match self.draft.field(key).map(|f| f.kind.clone()) {
+            Some(FieldKind::Choice(options)) => (options, false),
+            Some(FieldKind::Menu(options)) => (options, true),
+            _ => return,
+        };
         let now = self.draft.chosen(key).map(|c| c.value.clone());
         let page = cx.entity().downgrade();
         let entries: Vec<MenuEntry> = options
@@ -298,8 +305,11 @@ impl EditorSheet {
                     return MenuEntry::caption(o.label.clone());
                 }
                 let (page, key, value) = (page.clone(), key.to_string(), o.value.clone());
-                MenuEntry::item(o.label.clone(), move |_, cx| {
-                    let _ = page.update(cx, |s, cx| s.set(&key, json!(value), cx));
+                MenuEntry::item(o.label.clone(), move |window, cx| {
+                    let _ = page.update(cx, |s, cx| match acts {
+                        true => s.press(&value, window, cx),
+                        false => s.set(&key, json!(value), cx),
+                    });
                 })
                 .checked(now.as_deref() == Some(o.value.as_str()))
             })
@@ -337,6 +347,50 @@ impl EditorSheet {
                 .child(f.label.clone())
                 .when(!f.desc.is_empty(), |d| d.child(said(&f.desc, f.tone, 0., &c)))
                 .into_any_element(),
+            FieldKind::Caption => div()
+                .type_style(typescale::LABEL_LARGE)
+                .text_color(c.on_surface_variant)
+                .child(f.label.clone())
+                .into_any_element(),
+            FieldKind::Text if !f.buttons.is_empty() => {
+                let input = self.input(f, window, cx);
+                let buttons = f.buttons.iter().enumerate().map(|(j, (action, label))| {
+                    let icon = action_icon(action).unwrap_or("more_vert");
+                    let action = action.clone();
+                    IconButton::new(id(&format!("beside-{j}")), icon, label.clone())
+                        .on_click(cx.listener(move |this, _, window, cx| this.press(&action, window, cx)))
+                });
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(4.))
+                    .child(div().flex_1().min_w_0().child(input))
+                    // (beside the field's box, not its supporting text)
+                    .child(div().h(px(56.)).flex().flex_none().items_center().children(buttons))
+                    .into_any_element()
+            }
+            FieldKind::Menu(_) => {
+                let place = self.menu_places.entry(key.clone()).or_default().clone();
+                let slot = place.clone();
+                div()
+                    .flex()
+                    .child(
+                        div()
+                            .relative()
+                            .child(canvas(move |b, _, _| slot.set(Some(b)), |_, _, _, _| {}).absolute().size_full())
+                            .child(
+                                Button::new(id("menu"), f.label.clone())
+                                    .icon("add")
+                                    .style(ButtonStyle::Tonal)
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        if let Some(b) = place.get() {
+                                            this.open_choice(&key, b, window, cx);
+                                        }
+                                    })),
+                            ),
+                    )
+                    .into_any_element()
+            }
             FieldKind::Text | FieldKind::Secret | FieldKind::Int { .. } => {
                 div().w_full().child(self.input(f, window, cx)).into_any_element()
             }
@@ -434,6 +488,7 @@ fn action_icon(action: &str) -> Option<&'static str> {
             "qr" => "qr_code",
             "save" => "save",
             "del" => "delete",
+            "pick" => "search",
             _ => return None,
         })
     })
@@ -598,6 +653,8 @@ mod tests {
             ("wgdev.save.0", Some("save")),
             ("dns.rules.up.1", Some("arrow_upward")),
             ("lane.del.inputs.2", Some("delete")),
+            ("rule.cond.del.0.port", Some("delete")),
+            ("ui.pick.rules.0.match.process_name", Some("search")),
             ("wgdev.renew.0", None),
         ] {
             assert_eq!(action_icon(action), icon, "{action}");

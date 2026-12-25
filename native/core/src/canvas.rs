@@ -271,6 +271,13 @@ pub fn match_summary(m: &Value, limit: usize) -> String {
     if m["ip_private"] == json!(true) {
         parts.push(tr("Private network addresses"));
     }
+    // (by its file's name)
+    let lists: Vec<&str> = (m["rule_list"].as_array().into_iter().flatten().filter_map(Value::as_str))
+        .map(|x| x.rsplit(['/', '\\']).find(|p| !p.is_empty()).unwrap_or(x))
+        .collect();
+    if !lists.is_empty() {
+        parts.push(format!("{}: {}", tr("Rule list (URL or file)"), lists.join(", ")));
+    }
     // (kept by id: only how many)
     if let Some(n) = m["inbound"].as_array().map(Vec::len).filter(|n| *n > 0) {
         parts.push(format!("{}: {n}", tr("From cards")));

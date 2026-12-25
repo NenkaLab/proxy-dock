@@ -86,6 +86,16 @@ fn client_config(
     Ok(c)
 }
 
+/// TLS with whatever certificate the server has (to see whether one answers, not who it is)
+pub(crate) fn any_certificate() -> Arc<rustls::ClientConfig> {
+    static CONFIG: std::sync::OnceLock<Arc<rustls::ClientConfig>> = std::sync::OnceLock::new();
+    let make = || {
+        client_config(&capture(), &[&rustls::version::TLS13, &rustls::version::TLS12], &[])
+            .expect("ring supports these versions")
+    };
+    CONFIG.get_or_init(|| Arc::new(make())).clone()
+}
+
 /// the name to send, or an IP when none may be sent (rustls sends no SNI for an IP)
 fn server_name(sni: Option<&str>, host: &str) -> Result<ServerName<'static>, String> {
     match sni {

@@ -37,7 +37,7 @@ Guide: [the wiki](https://github.com/NenkaLab/route-dock/wiki) (English, [日本
 - **System proxy**: use a card as the Windows system proxy while it runs
 - **Everyday tools**: share links, connection tests, logs and live statistics, live connections, usage over time with monthly limits, an exit's speed (response time, download and upload) / IP / DNS check, canvas notes, search and a minimap, 8 languages, tray, a window that
   can stay on top or be see-through
-- **Automation**: schedules for cards, switches and groups; routines on their own page (when a wired network, a Wi-Fi, an address range, a gateway, the time or another routine says so, in AND / OR groups: load a profile, turn switches, cards or RouteDock on or off, pick a group member, notify; and undo it when that stops); global hotkeys; a command line (`routedock-ctl`)
+- **Automation**: schedules for cards, switches and groups; routines on their own page (when a network, an address that answers or not, a time, a card or another routine says so: do steps in order, such as load a profile, turn switches, cards or RouteDock on or off, wait, choose with "if", notify; and put it all back afterwards); global hotkeys; a command line (`routedock-ctl`)
 - **Other devices**: share links and QR codes, a subscription address, a PAC file, and a web dashboard to control the cards from a phone (you choose the address it listens on, and a fixed or automatic port)
 - **Import and reuse**: a whole Clash or sing-box config becomes blocks; save blocks as a snippet and insert it again
 - **Backups**: the settings and the logs backed up on a schedule (logs as one tar.xz a day), kept for as many

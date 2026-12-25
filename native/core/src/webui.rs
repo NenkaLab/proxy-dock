@@ -825,7 +825,7 @@ fn texts_in(tr: &dyn Fn(&str) -> String) -> Value {
         "home": tr("Home"), "actions": tr("Actions"), "log": tr("Log"), "settings": tr("Settings"),
         "test": tr("Connection test"), "speed": tr("Speed test"), "exit_ip": tr("Exit IP"),
         "close_conns": tr("Close all connections"), "start_all": tr("Start all"), "stop_all": tr("Stop all"),
-        "routines": tr("Routines"), "results": tr("Results"), "no_results": tr("Nothing run yet"),
+        "routines": tr("Routines"), "run_now": tr("Run now"), "results": tr("Results"), "no_results": tr("Nothing run yet"),
         "exits": tr("Exits"),
         "watch_exits": tr("Watch exits"), "sub_serve": tr("Subscription for other devices"),
         "save_profile": tr("Save as profile"), "profile_name": tr("Profile name"),
@@ -983,7 +983,7 @@ let appLang="";const inLang=t=>typeof t=="string"?t:(t[LANG]||t[appLang]||Object
 function logs(s){return `<h2>${esc(T.log)}</h2><div class="list"><div class="log">`+(s.log||[]).slice().reverse().map(l=>`<span class="lv-${esc(l.level)}">${esc(l.time)} ${esc(inLang(l.text))}</span>`).join("\n")+`</div></div>`}
 function settings(s){const g=s.settings||{};
   const row=(k,label)=>`<div class="row"><div class="grow name">${esc(label)}</div>${sw(g[k],label,["set",k,g[k]?"off":"on"])}</div>`;
-  const rs=(s.routines||[]).map(r=>`<div class="row"><div class="grow"><div class="name">${esc(r.name)}</div>${r.active?`<div class="sub run">${esc(T.running)}</div>`:""}</div>${sw(r.on,r.name,["routine",r.id,r.on?"off":"on"])}</div>`);
+  const rs=(s.routines||[]).map(r=>`<div class="row"><div class="grow"><div class="name">${esc(r.name)}</div>${r.active?`<div class="sub run">${esc(T.running)}</div>`:""}</div>${btn(T.run_now,["routine",r.id,"run"])}${sw(r.on,r.name,["routine",r.id,r.on?"off":"on"])}</div>`);
   const lang=`<div class="row"><div class="grow"><label class="name" for="lang">${esc(T.language)}</label><div class="sub">${esc(T.lang_note)}</div></div>${langSelect()}</div>`;
   return section(T.settings,[row("watch-exits",T.watch_exits),row("sub-serve",T.sub_serve),lang])+section(T.routines,rs)+
   section(T.profiles,[`<div class="field"><label for="pname">${esc(T.profile_name)}</label><input type="text" id="pname" value="${esc(s.profiles&&s.profiles.current||"")}"></div><div class="acts"><button data-psave="1">${esc(T.save_profile)}</button></div>`])+

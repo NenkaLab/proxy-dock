@@ -1,6 +1,6 @@
 //! Which networks this PC is on, for the Routines page (routines.rs): each connection that is up, as a [`Link`]
 //! (wired, Wi-Fi or other; its Wi-Fi name, the network's name, its address and gateway), on Windows, macOS and
-//! Linux alike. The old one-line rule text ("HomeWiFi = Home") is read by [`legacy`], to move it to routines.
+//! Linux alike.
 
 use crate::i18n::tr;
 use serde::{Deserialize, Serialize};
@@ -616,90 +616,9 @@ mod imp {
     }
 }
 
-/// The rule text of 3.12 and before ("network = profile" lines, "#off " before a routine that is off), read to
-/// move it to routines
-pub mod legacy {
-    #[derive(Clone, Debug, PartialEq)]
-    pub enum When {
-        Name(String),
-        Range(String),
-        Other,
-    }
-
-    #[derive(Clone, Debug, PartialEq)]
-    pub enum Action {
-        Profile(String),
-        Switch(String, bool),
-    }
-
-    #[derive(Clone, Debug, PartialEq)]
-    pub struct Routine {
-        pub on: bool,
-        pub when: When,
-        pub actions: Vec<Action>,
-    }
-
-    fn rule(l: &str) -> Option<(When, Action)> {
-        let (w, a) = l.split_once('=')?;
-        let (w, a) = (w.trim().trim_matches('"'), a.trim());
-        if w.is_empty() || a.is_empty() {
-            return None;
-        }
-        let when = if w == "*" {
-            When::Other
-        } else if crate::ruletest::parse_cidr(w).is_some() {
-            When::Range(w.to_string())
-        } else {
-            When::Name(w.to_string())
-        };
-        let words: Vec<&str> = a.split_whitespace().collect();
-        let action = match words.as_slice() {
-            ["switch", name @ .., state] if !name.is_empty() => match state.to_ascii_lowercase().as_str() {
-                "on" => Action::Switch(name.join(" "), true),
-                "off" => Action::Switch(name.join(" "), false),
-                _ => return None,
-            },
-            _ => Action::Profile(a.trim_matches('"').to_string()),
-        };
-        Some((when, action))
-    }
-
-    /// the routines in the rule text: lines next to each other with the same network (and on / off) are one
-    pub fn routines(text: &str) -> Vec<Routine> {
-        let mut out: Vec<Routine> = vec![];
-        for raw in text.lines() {
-            let l = raw.trim();
-            let (on, r) = match l.strip_prefix("#off") {
-                Some(rest) => (false, rest.trim()),
-                None if l.starts_with('#') => continue,
-                None => (true, l),
-            };
-            let Some((when, action)) = rule(r) else { continue };
-            match out.last_mut() {
-                Some(x) if x.on == on && x.when == when => x.actions.push(action),
-                _ => out.push(Routine { on, when, actions: vec![action] }),
-            }
-        }
-        out
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn legacy_text() {
-        use legacy::*;
-        let text = "HomeWiFi = Home\nHomeWiFi = switch Kill off\n# a note\n10.20.0.0/16 = Work\n#off Cafe = switch Kill on\n* = Travel\nbad line";
-        let r = routines(text);
-        assert_eq!(r.len(), 4, "{r:?}");
-        assert_eq!(r[0].when, When::Name("HomeWiFi".into()));
-        assert_eq!(r[0].actions, vec![Action::Profile("Home".into()), Action::Switch("Kill".into(), false)]);
-        assert_eq!(r[1].when, When::Range("10.20.0.0/16".into()));
-        assert!(!r[2].on && r[2].actions == vec![Action::Switch("Kill".into(), true)]);
-        assert_eq!(r[3].when, When::Other);
-    }
 
     fn link(kind: LinkKind, alias: &str, ssid: &str, ip: &str, gw: &str) -> Link {
         Link { kind, alias: alias.into(), ssid: ssid.into(), name: ssid.into(), ip: ip.into(), gateway: gw.into() }

@@ -17,6 +17,8 @@ mod paint;
 mod rules;
 mod snippets;
 mod toolbar;
+mod unsaved;
+pub use unsaved::Waits;
 
 use std::{
     collections::HashMap,
@@ -149,6 +151,9 @@ pub struct CanvasPage {
     inspect: Option<inspect::Inspect>,
     /// the bar that finds a block, while it is open
     finder: Option<find::Finder>,
+    /// the block editor beside it, and what waits for the answer about its unsaved changes (`unsaved`)
+    editor: Option<WeakEntity<crate::form::sheet::EditorSheet>>,
+    waiting: Option<unsaved::Then>,
     /// what a menu's row opened: the keys go there once the menu has gone
     after_menu: Option<FocusHandle>,
     /// the saved snippets' names
@@ -194,6 +199,8 @@ impl CanvasPage {
             take_focus: false,
             inspect: None,
             finder: None,
+            editor: None,
+            waiting: None,
             after_menu: None,
             snippets: Vec::new(),
             offer: Default::default(),
@@ -485,8 +492,11 @@ impl CanvasPage {
     /// The menu for what is under the pointer: a block (selected first if it was not), a link, or empty space.
     fn open_menu(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.board.cancel();
-        let hit = self.board.hit(self.view.to_world(self.local(e.position)), self.view.zoom);
-        self.open_menu_for(hit, e.position, window, cx);
+        let at = e.position;
+        self.after_unsaved(window, cx, move |p, window, cx| {
+            let hit = p.board.hit(p.view.to_world(p.local(at)), p.view.zoom);
+            p.open_menu_for(hit, at, window, cx);
+        });
     }
 
     /// The menu for `hit`, opened at `at` (window coordinates).
@@ -773,7 +783,7 @@ impl CanvasPage {
                     self.open_rename_key(it, window, cx);
                     return;
                 }
-                self.open_block(id);
+                self.open_block(id, window, cx);
                 cx.notify();
                 return;
             }
@@ -781,11 +791,16 @@ impl CanvasPage {
         // an output's colour dot: its palette
         if e.button == MouseButton::Left
             && self.on_core()
-            && let Hit::OutDot(p) = self.board.hit(self.view.to_world(self.local(e.position)), self.view.zoom)
+            && let Hit::OutDot(_) = self.board.hit(self.view.to_world(self.local(e.position)), self.view.zoom)
         {
-            self.board.selected = [p.node].into();
-            self.board.selected_links.clear();
-            self.open_out_colors(p.node, p.lane, e.position, window, cx);
+            let at = e.position;
+            self.after_unsaved(window, cx, move |t, window, cx| {
+                let hit = t.board.hit(t.view.to_world(t.local(at)), t.view.zoom);
+                let Hit::OutDot(p) = hit else { return };
+                t.board.selected = [p.node].into();
+                t.board.selected_links.clear();
+                t.open_out_colors(p.node, p.lane, at, window, cx);
+            });
             return;
         }
         let button = match e.button {

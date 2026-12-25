@@ -10,10 +10,11 @@ use super::*;
 use routedock_core::lock::{self, Keys, Kind, Policy, Secret, UnlockError, Vault};
 
 /// commands the window sends that change settings: confirmed first
-const CHANGE_CMDS: [&str; 49] = [
+const CHANGE_CMDS: [&str; 50] = [
     "wizard_make",
     "settings_save",
     "routines_save",
+    "routine_run",
     "hotkey_set",
     "profile_save",
     "profile_load",

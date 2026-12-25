@@ -112,8 +112,11 @@ impl CanvasPage {
         } else {
             tools.child(line()).child(b("c-more", "more_vert", "More options").on_click(cx.listener(
                 |t, e: &ClickEvent, window, cx| {
-                    let entries = t.more(cx);
-                    t.show_above(entries, e, window, cx);
+                    let e = e.clone();
+                    t.after_unsaved(window, cx, move |t, window, cx| {
+                        let entries = t.more(cx);
+                        t.show_above(entries, &e, window, cx);
+                    });
                 },
             )))
         };
@@ -123,8 +126,11 @@ impl CanvasPage {
                     .style(IconButtonStyle::Filled)
                     .size(crate::ui::ButtonSize::Medium)
                     .on_click(cx.listener(|t, e: &ClickEvent, window, cx| {
-                        let entries = t.add_entries(t.add_place(), cx);
-                        t.show_above(entries, e, window, cx);
+                        let e = e.clone();
+                        t.after_unsaved(window, cx, move |t, window, cx| {
+                            let entries = t.add_entries(t.add_place(), cx);
+                            t.show_above(entries, &e, window, cx);
+                        });
                     })),
             ),
         );

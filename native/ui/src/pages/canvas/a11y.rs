@@ -80,11 +80,22 @@ impl CanvasPage {
     }
 
     /// A block opened (double click, Enter): a collapsed group opens up, any other goes to the core's editor.
-    pub(super) fn open_block(&mut self, id: u32) {
-        match self.board.groups.iter().position(|g| g.standin == Some(id)) {
-            Some(i) => self.board.group_op(i, GroupOp::Collapse(false)),
-            None => self.board.act(id, "edit"),
-        };
+    pub(super) fn open_block(&mut self, id: u32, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(i) = self.board.groups.iter().position(|g| g.standin == Some(id)) {
+            self.board.group_op(i, GroupOp::Collapse(false));
+            return;
+        }
+        let Some(key) = self.board.node(id).map(|n| n.key.clone()) else { return };
+        // (open already, with changes: it stays as it is)
+        if self.changing(&key, cx) {
+            return;
+        }
+        self.after_unsaved(window, cx, move |p, _, _| {
+            if let Some(id) = p.board.nodes.iter().find(|n| n.key == key).map(|n| n.id) {
+                p.board.act(id, "edit");
+                p.flush();
+            }
+        });
     }
 
     pub(super) fn open_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -95,7 +106,7 @@ impl CanvasPage {
         if self.inspecting() {
             self.pick_block(id, window, cx);
         } else {
-            self.open_block(id);
+            self.open_block(id, window, cx);
         }
         cx.notify();
     }
@@ -103,7 +114,7 @@ impl CanvasPage {
     /// The menu key: the current block's menu under its title, or the empty canvas's in the middle.
     pub(super) fn menu_by_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.takes_keys(window, cx) {
-            self.menu_on(self.current(), window, cx);
+            self.after_unsaved(window, cx, |p, window, cx| p.menu_on(p.current(), window, cx));
         }
     }
 

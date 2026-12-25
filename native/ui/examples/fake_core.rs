@@ -1078,9 +1078,17 @@ fn fake_routines(settings: &mut Value, list: Value) {
         gateway: "10.0.0.1".into(),
     };
     let net = netwatch::NetState { links: vec![link] };
-    let active = routines::evaluate(&list, &routines::Now { net: &net, weekday: 2, minute: 600 });
+    let now = routines::Now {
+        net: &net,
+        weekday: 2,
+        minute: 600,
+        card: &|_| false,
+        switch: &|_| false,
+        reach: &|_| Some(true),
+    };
+    let active = routines::evaluate(&list, &now, &Default::default());
     let v = &mut settings["values"];
-    v["routines_active"] = list.iter().zip(active).filter(|(_, a)| *a).map(|(r, _)| json!(r.id)).collect();
+    v["routines_active"] = json!(active);
     v["routines_problems"] = json!(routines::problems(&list));
     v["routines"] = json!(list);
     v["network_now"] = json!(net.label());
@@ -1222,9 +1230,10 @@ fn serve_window(
 ) {
     routedock_core::i18n::apply(&json!({"language": lang}));
     let mut raw: Value = serde_json::from_str(include_str!("sample-graph.json")).unwrap();
-    // (--programs: the router's first rule is of programs, to see the program picker)
+    // (--programs: the router's first rule is of programs, to see the program picker; the IF has several conditions)
     if std::env::args().any(|a| a == "--programs") {
         raw["routers"][1]["rules"][0]["match"] = json!({"process_name": ["chrome.exe", "C:\\Games\\game.exe"]});
+        raw["routers"][0]["rules"][0]["match"] = json!({"geoip": ["jp"], "domain_suffix": ["example.com", "ads.example.net"], "process_name": ["chrome.exe"]});
     }
     // (a switch block, for the home page)
     raw["routers"].as_array_mut().unwrap().push(
@@ -1312,16 +1321,20 @@ fn serve_window(
     fake_routines(
         &mut settings,
         json!([
-            {"id": "work", "name": "회사", "on": true, "when": {"all": true, "items": [{"if": "wired"},
-                {"if": "group", "group": {"all": false, "items": [{"if": "gateway", "ip": "10.0.0.1"},
-                    {"if": "range", "cidr": "10.20.0.0/16"}]}}, {"if": "days", "days": 31}]},
-                "then": [{"do": "profile", "name": "회사"}, {"do": "notify", "text": "회사 네트워크"}],
-                "otherwise": [{"do": "profile", "name": "집"}]},
-            {"id": "night", "name": "밤", "on": false, "when": {"all": true, "items": [
-                {"if": "time", "from": "22:00", "to": "06:00"}, {"not": true, "if": "routine", "id": "work"}]},
-                "then": [{"do": "card", "id": "mixed", "start": false}], "otherwise": []},
-            {"id": "bad", "name": "", "on": true, "when": {"all": true, "items": [{"if": "range", "cidr": "10.0"}]},
-                "then": [{"do": "switch", "name": "업무 시간", "on": true}], "otherwise": []}]),
+            {"id": "work", "name": "회사", "start": [
+                {"at": "while", "cond": {"if": "group", "group": {"all": true, "items": [{"if": "wired"},
+                    {"if": "gateway", "ip": "10.0.0.1"}]}}},
+                {"at": "while", "cond": {"if": "wifi", "name": "Office"}}],
+                "only": {"items": [{"if": "days", "days": 31}]},
+                "steps": [{"do": "profile", "name": "회사"}, {"do": "wait", "secs": 5},
+                    {"do": "if", "when": {"items": [{"if": "reach", "target": "https://intra.example"}]},
+                        "then": [{"do": "card", "id": "mixed", "start": true}],
+                        "other": [{"do": "notify", "text": "회사 서버에 연결할 수 없습니다"}]}],
+                "end": {"do": "restore"}},
+            {"id": "night", "name": "밤", "on": false, "start": [{"at": "time", "time": "22:00", "days": 31}],
+                "steps": [{"do": "card", "id": "mixed", "start": false}]},
+            {"id": "bad", "name": "", "start": [{"at": "while", "cond": {"if": "range", "cidr": "10.0"}}],
+                "steps": [{"do": "switch", "name": "업무 시간", "on": true}]}]),
     );
     if readme {
         // (the pictures show the font of an English Windows)
@@ -1329,13 +1342,14 @@ fn serve_window(
         fake_routines(
             &mut settings,
             json!([
-                {"id": "work", "name": "At the office", "on": true, "when": {"all": true, "items": [{"if": "wired"},
-                    {"if": "range", "cidr": "10.20.0.0/16"}, {"if": "days", "days": 31}]},
-                    "then": [{"do": "profile", "name": "Office"}, {"do": "notify", "text": "Office network"}],
-                    "otherwise": [{"do": "profile", "name": "Home"}]},
-                {"id": "night", "name": "Night", "on": true, "when": {"all": true, "items": [
-                    {"if": "time", "from": "22:00", "to": "06:00"}]},
-                    "then": [{"do": "card", "id": "Phone", "start": false}], "otherwise": []}]),
+                {"id": "work", "name": "At the office", "start": [
+                    {"at": "while", "cond": {"if": "group", "group": {"all": true, "items": [{"if": "wired"},
+                        {"if": "range", "cidr": "10.20.0.0/16"}]}}}],
+                    "only": {"items": [{"if": "days", "days": 31}]},
+                    "steps": [{"do": "profile", "name": "Office"}, {"do": "notify", "text": "Office network"}],
+                    "end": {"do": "restore"}},
+                {"id": "night", "name": "Night", "start": [{"at": "time", "time": "22:00", "days": 127}],
+                    "steps": [{"do": "card", "id": "Phone", "start": false}]}]),
         );
         settings["routine_targets"]["cards"] = json!([{"id": "Phone", "name": "Phone"}]);
         settings["routine_targets"]["switches"] = json!(["Kill switch"]);
@@ -1566,6 +1580,12 @@ fn serve_window(
             send(
                 json!({"ev": "graph", "canvas": canvas(&g, &r), "cards": cards(&g, &r, card_error), "stat_meta": stat_meta(&g)}),
             );
+            continue;
+        }
+        if cmd == "reach_check" {
+            let ok = !v["target"].as_str().unwrap_or("").contains("nas");
+            let text = routedock_core::i18n::tr(if ok { "It answers" } else { "No answer" });
+            send(json!({"ev": "reach", "target": v["target"], "via": v["via"], "ok": ok, "text": text}));
             continue;
         }
         if cmd == "routines_save" {

@@ -33,12 +33,16 @@ pub enum FieldKind {
     Choice(Vec<Choice>),
     /// a button; the field's key is its action
     Button,
+    /// a button that opens a list; what is picked in it (its value is an action) is done at once
+    Menu(Vec<Choice>),
     /// a line of a list: its label and value text, and buttons (action, label)
     Item(Vec<(String, String)>),
     /// read-only text (a public key)
     Info,
     /// a heading between groups of fields
     Heading,
+    /// a small line over the fields after it
+    Caption,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +59,8 @@ pub struct Field {
     pub busy: bool,
     /// the description's tone (a probe's result: 0 normal, 1 good, 2 warning, 3 bad)
     pub tone: Option<i64>,
+    /// a text field's buttons: (action, label)
+    pub buttons: Vec<(String, String)>,
 }
 
 impl Field {
@@ -94,6 +100,12 @@ pub fn parse(v: &Value) -> Form {
             .map(|o| (o[0].as_str().unwrap_or("").to_string(), o[1].as_str().unwrap_or("").to_string()))
             .collect()
     };
+    let choices = |v: &Value| -> Vec<Choice> {
+        pairs(v)
+            .into_iter()
+            .map(|(value, label)| Choice { caption: value.starts_with(CAPTION), value, label })
+            .collect()
+    };
     let fields: Vec<Field> = v["fields"]
         .as_array()
         .into_iter()
@@ -106,19 +118,18 @@ pub fn parse(v: &Value) -> Form {
                     max: f["options"][1].as_i64().unwrap_or(i64::MAX),
                 },
                 "bool" => FieldKind::Bool,
-                "choice" => FieldKind::Choice(
-                    pairs(&f["options"])
-                        .into_iter()
-                        .map(|(value, label)| Choice { caption: value.starts_with(CAPTION), value, label })
-                        .collect(),
-                ),
+                "choice" => FieldKind::Choice(choices(&f["options"])),
+                "menu" => FieldKind::Menu(choices(&f["options"])),
                 "button" => FieldKind::Button,
                 "item" => FieldKind::Item(pairs(&f["options"])),
                 "info" => FieldKind::Info,
                 "heading" => FieldKind::Heading,
+                "caption" => FieldKind::Caption,
                 _ => FieldKind::Text,
             };
+            let buttons = if kind == FieldKind::Text { pairs(&f["options"]) } else { vec![] };
             Field {
+                buttons,
                 key: s(f, "key"),
                 label: s(f, "label"),
                 desc: s(f, "desc"),
@@ -163,10 +174,9 @@ impl Draft {
         }
         self.form = form;
         self.edited.clear();
-        // (typed again while the action was on its way: kept; and what a new item is to be, which is no value of the
-        // block's)
+        // (typed again while the action was on its way: kept)
         if let Some(sent) = self.acted.take() {
-            self.values.retain(|k, v| sent.get(k) != Some(v) || k == "rule_template");
+            self.values.retain(|k, v| sent.get(k) != Some(v));
         }
     }
 
@@ -361,18 +371,27 @@ mod tests {
     fn what_was_typed_before_an_item_moved_is_not_put_back_in_its_old_place() {
         let list = |a: &str, b: &str| {
             let f = |k: usize, v: &str| json!({"key": format!("inputs.{k}.name"), "kind": "text", "value": v});
-            parse(
-                &json!({"id": "rl", "kind": "relay", "fields": [f(0, a), f(1, b), {"key": "rule_template", "value": "0"}]}),
-            )
+            parse(&json!({"id": "rl", "kind": "relay", "fields": [f(0, a), f(1, b)]}))
         };
         let mut d = Draft::new(list("a", "b"));
         d.set("inputs.0.name", json!("first"));
-        d.set("rule_template", json!("3"));
         assert_eq!(d.action("lane.down.inputs.0", None)["values"]["inputs.0.name"], "first");
         d.set("inputs.1.name", json!("typed meanwhile"));
         d.update(list("b", "first"));
-        assert_eq!(d.save()["values"], json!({"inputs.1.name": "typed meanwhile", "rule_template": "3"}));
+        assert_eq!(d.save()["values"], json!({"inputs.1.name": "typed meanwhile"}));
         assert_eq!(d.text("inputs.0.name"), "b");
+    }
+
+    #[test]
+    fn a_text_has_its_buttons_and_a_menu_its_actions() {
+        let f = parse(&json!({"id": "r", "fields": [
+            {"key": "a", "kind": "text", "options": [["rule.cond.del.0.port", "Remove"]]},
+            {"key": "b", "kind": "text", "options": null},
+            {"key": "m", "kind": "menu", "options": [["\u{0}Where", "Where"], ["rule.cond.add.0.port", "Port"]]}]}));
+        assert_eq!(f.fields[0].buttons, [("rule.cond.del.0.port".to_string(), "Remove".to_string())]);
+        assert!(f.fields[1].buttons.is_empty());
+        let FieldKind::Menu(o) = &f.fields[2].kind else { panic!() };
+        assert_eq!(o.iter().map(|c| c.caption).collect::<Vec<_>>(), [true, false]);
     }
 
     #[test]

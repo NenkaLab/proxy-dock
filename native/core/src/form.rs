@@ -10,12 +10,8 @@ use crate::graph::{self, Obj};
 use crate::i18n::tr;
 use serde_json::{Map, Value, json};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 
-/// the router editor's view, shared by every router while the app runs (Python `router.MODE`): false = simple
-/// (a row per condition in use), true = advanced (every condition field)
-pub static ROUTER_ADVANCED: AtomicBool = AtomicBool::new(false);
-/// conditions added in the simple view that are still empty: (rule id, condition key)
+/// conditions added to a rule that are still empty: (rule id, condition key)
 static SHOWN: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 /// the network interfaces the editors offer (read again by `refresh_ifaces`)
 static IFACES: Mutex<Vec<crate::netinfo::Iface>> = Mutex::new(Vec::new());
@@ -203,21 +199,42 @@ fn cond_example(g: &Obj, k: &str, example: &str) -> String {
     format!("{} {}", tr("Card names, comma separated. Other cards skip this rule. Cards:"), names.join(", "))
 }
 
-/// the conditions a rule shows in the simple view: the ones in use and the ones just added (a new rule: domain)
-fn simple_conds(r: &Value) -> Vec<&'static str> {
+/// the conditions about where a connection goes: any one of them is enough, the others must match as well
+const GOES_TO: [&str; 8] =
+    ["domain_suffix", "domain", "domain_keyword", "geosite", "ip_cidr", "geoip", "ip_private", "rule_list"];
+const APPS: [&str; 2] = ["process_name", "port"];
+const COMES_FROM: [&str; 2] = ["source_ip_cidr", "inbound"];
+
+fn cond_label(k: &str) -> String {
+    tr(CONDS.iter().find(|c| c.0 == k).map_or("Private network addresses", |c| c.1))
+}
+
+/// the conditions a rule shows: the ones in use and the ones just added
+fn shown_conds(r: &Value) -> Vec<&'static str> {
     let rid = s(r, "id");
     let shown = SHOWN.lock().unwrap();
-    let on = |k: &str| shown.iter().any(|(id, c)| id == rid && c == k);
-    let mut out: Vec<&'static str> = CONDS
-        .iter()
-        .map(|c| c.0)
-        .filter(|k| r["match"][*k].as_array().is_some_and(|a| !a.is_empty()) || on(k))
-        .collect();
-    if r["match"]["ip_private"] == json!(true) || on("ip_private") {
-        out.push("ip_private");
-    }
-    if out.is_empty() {
-        out.push("domain_suffix");
+    [&GOES_TO[..], &APPS, &COMES_FROM]
+        .concat()
+        .into_iter()
+        .filter(|k| {
+            r["match"][*k] == json!(true)
+                || r["match"][*k].as_array().is_some_and(|a| !a.is_empty())
+                || shown.iter().any(|(id, c)| id == rid && c == k)
+        })
+        .collect()
+}
+
+/// What "Add condition" offers for rule `i`: those it does not have, by what they look at.
+fn cond_menu(i: usize, used: &[&str]) -> Vec<(String, String)> {
+    let groups: [(&str, &[&str]); 3] =
+        [("Where it goes", &GOES_TO), ("Program and port", &APPS), ("Where it comes from", &COMES_FROM)];
+    let mut out = vec![];
+    for (caption, keys) in groups {
+        let free: Vec<&&str> = keys.iter().filter(|k| !used.contains(k)).collect();
+        if !free.is_empty() {
+            out.push((format!("{CAPTION}{caption}"), tr(caption)));
+            out.extend(free.iter().map(|k| (format!("rule.cond.add.{i}.{k}"), cond_label(k))));
+        }
     }
     out
 }
@@ -225,6 +242,10 @@ fn simple_conds(r: &Value) -> Vec<&'static str> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     Text,
+    /// text with buttons beside it: (action, label)
+    TextWith(Vec<(String, String)>),
+    /// a button that opens a list, what is picked in it being done at once: (action, label), captions as in a choice
+    Menu(Vec<(String, String)>),
     /// shown masked
     Secret,
     Int {
@@ -238,6 +259,8 @@ pub enum Kind {
     Button,
     /// a line of a list: label and value text, with buttons (action, label)
     Item(Vec<(String, String)>),
+    /// a small line over the fields after it
+    Caption,
     /// read-only text that can be selected (a public key)
     Info,
     /// a heading between groups of fields
@@ -261,6 +284,8 @@ impl Field {
     pub fn to_json(&self) -> Value {
         let (kind, extra) = match &self.kind {
             Kind::Text => ("text", json!(null)),
+            Kind::TextWith(b) => ("text", json!(b.iter().map(|(v, l)| json!([v, l])).collect::<Vec<_>>())),
+            Kind::Menu(o) => ("menu", json!(o.iter().map(|(v, l)| json!([v, l])).collect::<Vec<_>>())),
             Kind::Secret => ("secret", json!(null)),
             Kind::Int { min, max } => ("int", json!([min, max])),
             Kind::Bool => ("bool", json!(null)),
@@ -269,6 +294,7 @@ impl Field {
             Kind::Item(b) => ("item", json!(b.iter().map(|(v, l)| json!([v, l])).collect::<Vec<_>>())),
             Kind::Info => ("info", json!(null)),
             Kind::Heading => ("heading", json!(null)),
+            Kind::Caption => ("caption", json!(null)),
         };
         json!({"key": self.key, "label": self.label, "desc": self.desc, "kind": kind, "options": extra,
                "value": self.value, "visible": self.visible, "rerender": self.rerender})
@@ -1440,57 +1466,37 @@ pub fn router_form(g: &Obj, node: &Value) -> Vec<Field> {
     let targets = router_targets(g, id);
     let mut out = vec![field("name", "Name", "", Kind::Text, node["name"].clone(), true)];
     if is_if {
-        out.push(field(
+        let mut by = field(
             "switch",
-            "Manual switch",
-            "No condition: switched on, everything goes to 'then'; off, to 'else' (a kill switch)",
-            Kind::Bool,
-            json!(node["switch"] == json!(true)),
+            "Decides",
+            if switch { "Switched on, everything goes to 'then'; off, to 'else' (a kill switch)" } else { "" },
+            choice(&[("false", tr("A condition")), ("true", tr("A switch, by hand"))]),
+            json!(if switch { "true" } else { "false" }),
             true,
-        ));
-        out.last_mut().unwrap().rerender = true;
+        );
+        by.rerender = true;
+        out.push(by);
         out.push(field("switch_on", "Switched on", "", Kind::Bool, json!(node["switch_on"] == json!(true)), switch));
         out.extend(schedule_fields(node, "Turn on at", "Turn off at", false, switch));
     }
-    let advanced = ROUTER_ADVANCED.load(Ordering::Relaxed);
-    // Simple / Advanced (Python's segmented switch above the rules); advanced shows the long note
-    let mut view = field(
-        "router_view",
-        if is_if { "Condition" } else { "Rules (checked from the top; the first match wins)" },
-        "",
-        choice(&[("simple", tr("Simple")), ("advanced", tr("Advanced"))]),
-        json!(if advanced { "advanced" } else { "simple" }),
-        !switch,
-    );
-    if advanced {
-        view.desc = tr(
-            "Inside one rule, any one of the address conditions (domains, IPs, GeoIP, Geosite, private network) is enough; port and program must also match. Separate several values with commas. Program rules work for connections from this PC. GeoIP and Geosite data is downloaded once a day.",
-        );
+    if !is_if {
+        out.push(field("", "Rules (checked from the top; the first match wins)", "", Kind::Heading, json!(null), true));
     }
-    view.rerender = true;
-    out.push(view);
     let rules: Vec<&Value> = node["rules"].as_array().into_iter().flatten().collect();
     for (i, r) in rules.iter().enumerate() {
         let base = format!("rules.{i}");
-        let title = if is_if { "IF".to_string() } else { tr("Rule {n}").replace("{n}", &(i + 1).to_string()) };
-        let buttons = if is_if {
-            vec![]
+        let title = tr("Rule {n}").replace("{n}", &(i + 1).to_string());
+        let buttons = vec![
+            (format!("rule.up.{i}"), tr("Move up")),
+            (format!("rule.down.{i}"), tr("Move down")),
+            (format!("rule.del.{i}"), tr("Remove")),
+        ];
+        if is_if {
+            out.push(field("", "IF", "", Kind::Heading, json!(null), !switch));
         } else {
-            vec![
-                (format!("rule.up.{i}"), tr("Move up")),
-                (format!("rule.down.{i}"), tr("Move down")),
-                (format!("rule.del.{i}"), tr("Remove")),
-            ]
-        };
-        out.push(Field {
-            key: format!("rule.{i}"),
-            label: title,
-            desc: String::new(),
-            kind: Kind::Item(buttons),
-            value: json!(""),
-            visible: true,
-            rerender: false,
-        });
+            out.push(field(&format!("rule.{i}"), "", "", Kind::Item(buttons), json!(""), true));
+            out.last_mut().unwrap().label = title;
+        }
         if !is_if {
             out.push(field(&format!("{base}.name"), "Name", "", Kind::Text, r["name"].clone(), true));
         }
@@ -1507,102 +1513,61 @@ pub fn router_form(g: &Obj, node: &Value) -> Vec<Field> {
                 })
                 .unwrap_or_default()
         };
-        let private = json!(r["match"]["ip_private"] == json!(true));
-        if advanced {
-            for (k, label, example) in CONDS {
+        // (the conditions, those of which one is enough apart from those that must match too)
+        let used = shown_conds(r);
+        for group in [&GOES_TO[..], &[APPS, COMES_FROM].concat()] {
+            let here: Vec<&str> = used.iter().copied().filter(|k| group.contains(k)).collect();
+            let goes = group.len() == GOES_TO.len();
+            if here.len() > 1 || (!goes && !here.is_empty() && here.len() < used.len()) {
+                let text = match (goes, here.len() < used.len()) {
+                    (true, _) => "It goes to any one of these",
+                    (false, true) => "and all of these match",
+                    (false, false) => "All of these match",
+                };
+                out.push(field("", text, "", Kind::Caption, json!(null), !switch));
+            }
+            for k in here {
+                let remove = (format!("rule.cond.del.{i}.{k}"), tr("Remove condition"));
+                if k == "ip_private" {
+                    let row = Kind::Item(vec![remove]);
+                    let text = "LAN, loopback and other private IPs";
+                    out.push(field(
+                        &format!("cond.{i}.{k}"),
+                        "Private network addresses",
+                        text,
+                        row,
+                        json!(""),
+                        !switch,
+                    ));
+                    continue;
+                }
+                let key = format!("{base}.match.{k}");
+                let mut buttons = vec![remove];
+                if k == "process_name" {
+                    buttons.insert(0, (format!("ui.pick.{key}"), tr("Choose...")));
+                }
+                let (_, _, example) = CONDS.iter().find(|c| c.0 == k).copied().unwrap_or_default();
                 out.push(Field {
-                    key: format!("{base}.match.{k}"),
-                    label: tr(label),
+                    key,
+                    label: cond_label(k),
                     desc: cond_example(g, k, example),
-                    kind: Kind::Text,
+                    kind: Kind::TextWith(buttons),
                     value: json!(text_of(k)),
                     visible: !switch,
                     rerender: false,
                 });
-                if k == "process_name" {
-                    out.push(field(
-                        &format!("ui.pick.{base}.match.process_name"),
-                        "Choose...",
-                        "",
-                        Kind::Button,
-                        json!(null),
-                        !switch,
-                    ));
-                }
             }
+        }
+        let free = cond_menu(i, &used);
+        if !free.is_empty() {
             out.push(field(
-                &format!("{base}.match.ip_private"),
-                "Private network addresses",
+                &format!("rule.cond.menu.{i}"),
+                "Add condition",
                 "",
-                Kind::Bool,
-                private,
+                Kind::Menu(free),
+                json!(null),
                 !switch,
             ));
-        } else {
-            // a row per condition in use, each with its remove button (Python `CondRow`)
-            let used = simple_conds(r);
-            for k in &used {
-                if *k == "ip_private" {
-                    out.push(field(
-                        &format!("{base}.match.ip_private"),
-                        "Private network addresses",
-                        "LAN, loopback and other private IPs",
-                        Kind::Bool,
-                        private.clone(),
-                        !switch,
-                    ));
-                } else {
-                    let (_, label, example) = CONDS.iter().find(|c| c.0 == *k).copied().unwrap();
-                    out.push(Field {
-                        key: format!("{base}.match.{k}"),
-                        label: tr(label),
-                        desc: cond_example(g, k, example),
-                        kind: Kind::Text,
-                        value: json!(text_of(k)),
-                        visible: !switch,
-                        rerender: false,
-                    });
-                    if *k == "process_name" {
-                        out.push(field(
-                            &format!("ui.pick.{base}.match.process_name"),
-                            "Choose...",
-                            "",
-                            Kind::Button,
-                            json!(null),
-                            !switch,
-                        ));
-                    }
-                }
-                out.push(field(
-                    &format!("rule.cond.del.{i}.{k}"),
-                    "Remove condition",
-                    "",
-                    Kind::Button,
-                    json!(null),
-                    !switch,
-                ));
-            }
-            let free: Vec<(String, String)> = CONDS
-                .iter()
-                .filter(|c| !used.contains(&c.0))
-                .map(|c| (c.0.to_string(), tr(c.1)))
-                .chain(
-                    (!used.contains(&"ip_private"))
-                        .then(|| ("ip_private".to_string(), tr("Private network addresses"))),
-                )
-                .collect();
-            if !free.is_empty() {
-                let first = free[0].0.clone();
-                out.push(field(
-                    &format!("{base}.cond_new"),
-                    "Add condition",
-                    "One matching website / IP / country condition is enough; ports and programs must also match.",
-                    Kind::Choice(free),
-                    json!(first),
-                    !switch,
-                ));
-                out.push(field(&format!("rule.cond.add.{i}"), "Add", "", Kind::Button, json!(null), !switch));
-            }
         }
         out.push(field(
             &format!("{base}.target"),
@@ -1615,9 +1580,8 @@ pub fn router_form(g: &Obj, node: &Value) -> Vec<Field> {
     }
     if !is_if {
         let templates: Vec<(String, String)> =
-            rule_templates().into_iter().enumerate().map(|(i, t)| (i.to_string(), t.0)).collect();
-        out.push(field("rule_template", "Add rule", "", Kind::Choice(templates), json!("0"), true));
-        out.push(field("rule.add", "Add", "", Kind::Button, json!(null), true));
+            rule_templates().into_iter().enumerate().map(|(i, t)| (format!("rule.add.{i}"), t.0)).collect();
+        out.push(field("rule.add.menu", "Add rule", "", Kind::Menu(templates), json!(null), true));
     }
     out.push(field(
         "default",
@@ -2189,7 +2153,6 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
                     }
                 }
             }
-            ["router_view"] => ROUTER_ADVANCED.store(v.as_str() == Some("advanced"), Ordering::Relaxed),
             ["lanes_in"] => lanes.push(("inputs", typed(&json!(0), v).as_u64().unwrap_or(1) as usize)),
             ["lanes_out"] => lanes.push(("outputs", typed(&json!(0), v).as_u64().unwrap_or(1) as usize)),
             [k @ ("target" | "via" | "default")] => n[*k] = opt_id(v),
@@ -2672,26 +2635,21 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
             }
         }
         ["iface", "refresh"] => refresh_ifaces(),
-        ["rule", "cond", "add", i] => {
-            let Some(r) = idx(i).and_then(|i| n["rules"].get_mut(i)) else { return Err(String::new()) };
-            // (untouched, the list shows its first condition not in use)
-            let used = simple_conds(r);
-            let first_free = CONDS.iter().map(|c| c.0).chain(["ip_private"]).find(|c| !used.contains(c)).unwrap_or("");
-            let k =
-                values.get(&format!("rules.{i}.cond_new")).and_then(Value::as_str).unwrap_or(first_free).to_string();
-            if k == "ip_private" {
+        ["rule", "cond", "add", i, k] => {
+            let at = idx(i).filter(|_| cond_menu(0, &[]).iter().any(|c| c.0.ends_with(&format!(".{k}"))));
+            let Some((at, r)) = at.and_then(|i| Some((i, n["rules"].get_mut(i)?))) else { return Err(String::new()) };
+            if *k == "ip_private" {
                 r["match"]["ip_private"] = json!(true);
-            } else if CONDS.iter().any(|c| c.0 == k) {
-                // the rule's current rows stay shown even while empty
-                let rid = s(r, "id").to_string();
-                let current = simple_conds(r);
+            } else {
+                // (its row stays while empty)
+                let row = (s(r, "id").to_string(), k.to_string());
                 let mut shown = SHOWN.lock().unwrap();
-                for c in current {
-                    if !shown.contains(&(rid.clone(), c.to_string())) {
-                        shown.push((rid.clone(), c.to_string()));
-                    }
+                if !shown.contains(&row) {
+                    shown.push(row);
                 }
-                shown.push((rid, k));
+                if *k == "process_name" {
+                    pick = Some(format!("rules.{at}.match.process_name"));
+                }
             }
         }
         ["rule", "cond", "del", i, k] => {
@@ -2806,11 +2764,10 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
         ["link", "paste"] => {
             notice = Some(paste_link(&mut n, values.get("clipboard").and_then(Value::as_str).unwrap_or("")));
         }
-        ["rule", "add"] => {
+        ["rule", "add", t] => {
             // from the chosen template (Python `RouterSection.add_rule`): its target is the first block of its type
             let k = n["rules"].as_array().map_or(0, Vec::len);
-            let pick_t =
-                values.get("rule_template").and_then(Value::as_str).and_then(|t| t.parse::<usize>().ok()).unwrap_or(0);
+            let pick_t = idx(t).unwrap_or(0);
             let (_, name, m, target_type) =
                 rule_templates().into_iter().nth(pick_t).unwrap_or_else(|| rule_templates().remove(0));
             let target = target_type
@@ -3255,7 +3212,7 @@ mod tests {
         let gn = act(&g, "outbound", &gn, "member.up.1", &Map::new()).unwrap().node;
         assert_eq!(gn["members"], json!(["v", "d"]));
         // rules: add, name, target, order, delete
-        let r = act(&g, "router", &node(&g, "r"), "rule.add", &Map::new()).unwrap().node;
+        let r = act(&g, "router", &node(&g, "r"), "rule.add.0", &Map::new()).unwrap().node;
         let r = apply(
             "router",
             &r,
@@ -3273,25 +3230,26 @@ mod tests {
     fn rule_templates_simple_view_wg_files() {
         let g = g();
         // "Local network": private addresses to the first Direct block
-        let r = act(&g, "router", &node(&g, "r"), "rule.add", &vals(&[("rule_template", json!("3"))])).unwrap().node;
+        let r = act(&g, "router", &node(&g, "r"), "rule.add.3", &Map::new()).unwrap().node;
         let last = r["rules"].as_array().unwrap().last().unwrap().clone();
         assert_eq!((last["match"]["ip_private"].clone(), last["target"].clone()), (json!(true), json!("d")));
         // "Programs...": the window is asked to open the picker; the simple view shows the program row
         let n = r["rules"].as_array().unwrap().len();
-        let a = act(&g, "router", &r, "rule.add", &vals(&[("rule_template", json!("1"))])).unwrap();
+        let a = act(&g, "router", &r, "rule.add.1", &Map::new()).unwrap();
         assert_eq!(a.pick, Some(format!("rules.{n}.match.process_name")));
         let has = |node: &Value, key: &str| router_form(&g, node).iter().any(|x| x.key == key);
-        assert!(has(&a.node, &format!("ui.pick.rules.{n}.match.process_name")));
+        let row = f(&router_form(&g, &a.node), &format!("rules.{n}.match.process_name")).kind.clone();
+        let Kind::TextWith(buttons) = row else { panic!("{row:?}") };
+        assert_eq!(buttons[0].0, format!("ui.pick.rules.{n}.match.process_name"));
         // a condition added stays while empty, and goes again with its remove button
-        let b = act(
-            &g,
-            "router",
-            &a.node,
-            &format!("rule.cond.add.{n}"),
-            &vals(&[(&format!("rules.{n}.cond_new"), json!("geoip"))]),
-        )
-        .unwrap()
-        .node;
+        let offered = |node: &Value| match f(&router_form(&g, node), &format!("rule.cond.menu.{n}")).kind.clone() {
+            Kind::Menu(o) => o.iter().any(|x| x.0 == format!("rule.cond.add.{n}.geoip")),
+            _ => panic!(),
+        };
+        assert!(offered(&a.node));
+        let b = act(&g, "router", &a.node, &format!("rule.cond.add.{n}.geoip"), &Map::new()).unwrap().node;
+        assert!(!offered(&b), "one that is there is not offered again");
+        assert!(act(&g, "router", &a.node, &format!("rule.cond.add.{n}.nothing"), &Map::new()).is_err());
         assert!(has(&b, &format!("rules.{n}.match.geoip")) && has(&b, &format!("rules.{n}.match.process_name")));
         let c = act(&g, "router", &b, &format!("rule.cond.del.{n}.geoip"), &Map::new()).unwrap().node;
         assert!(!has(&c, &format!("rules.{n}.match.geoip")));

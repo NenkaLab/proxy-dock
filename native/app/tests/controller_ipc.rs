@@ -314,7 +314,7 @@ fn block_editor() {
     // (the bad port is still in the draft: corrected with the new values)
     ipc::send(
         &mut w,
-        &json!({"cmd": "edit_action", "id": "r", "action": "rule.add",
+        &json!({"cmd": "edit_action", "id": "r", "action": "rule.add.0",
         "values": {"rules.0.match.port": "", "rules.0.match.geoip": "kr, jp", "rules.0.match.domain_suffix": ""}}),
     )
     .unwrap();
@@ -2215,9 +2215,9 @@ fn profiles_switch_boards() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
-/// switching by network: a rule for any network loads its profile once the network has been looked up
+/// a routine that holds on any network loads its profile once the network has been looked up
 #[test]
-fn network_rule_loads_a_profile() {
+fn a_routine_loads_a_profile() {
     let _serial = serial();
     let home = std::env::temp_dir().join(format!("routedock-net-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
@@ -2230,8 +2230,11 @@ fn network_rule_loads_a_profile() {
             "inbounds": [{"id": "a1", "name": "web", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port()}}]}),
     )
     .unwrap();
-    let settings =
-        json!({"version": 3, "global": {"network_rules": "# test\nNoSuchNet = Home\n* = Away"}, "graph": {}});
+    let settings = json!({"version": 3, "graph": {}, "global": {"routines": [
+            {"id": "home", "start": [{"at": "while", "cond": {"if": "network", "name": "NoSuchNet"}}],
+             "steps": [{"do": "profile", "name": "Home"}]},
+            {"id": "away", "start": [{"at": "while", "cond": {"if": "no_other"}}],
+             "steps": [{"do": "profile", "name": "Away"}]}]}});
     std::fs::write(&path, settings.to_string()).unwrap();
     routedock_core::singbox::guard::set_run_dir(home.join("run"));
     let h = controller::spawn(path.clone()).unwrap();
@@ -2715,8 +2718,8 @@ fn web_dashboard_port_reserved_or_automatic() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
-/// The Routines page saves its routines as they are (a routine that is off too, conditions in groups); the 3.12
-/// rule text is taken and moved over; the settings carry them, which are active and the networks now
+/// The Routines page saves its routines as they are (one that is off too, conditions in groups); the settings carry
+/// them, which are active and the networks now
 #[test]
 fn routines_save_keeps_the_routines() {
     let _serial = serial();
@@ -2733,41 +2736,20 @@ fn routines_save_keeps_the_routines() {
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
-    let saved_routines = |want: &dyn Fn(&Value) -> bool| {
-        let until = Instant::now() + Duration::from_secs(5);
-        let mut saved = Value::Null;
-        while Instant::now() < until {
-            saved = serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_default()).unwrap_or_default();
-            if want(&saved["global"]["routines"]) {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        saved["global"]["routines"].clone()
-    };
-    // the old text
-    let text = "HomeWiFi = Home\nHomeWiFi = switch Kill off\n#off Cafe = switch Kill on\n* = Travel";
-    ipc::send(&mut w, &json!({"cmd": "routines_save", "text": text})).unwrap();
-    let r = saved_routines(&|r| r.as_array().is_some_and(|a| a.len() == 3));
-    assert_eq!(r.as_array().map(Vec::len), Some(3), "{r}");
-    assert_eq!(r[0]["when"]["items"][0], json!({"if": "network", "name": "HomeWiFi"}));
-    assert_eq!(r[1]["on"], json!(false));
-    assert_eq!(r[2]["fallback"], json!(true));
-    // routines as the page sends them: one that never holds (wired and offline at once), one that always does
+    // one that never holds (wired and offline at once), one that always does, one that looks at it
+    let holds = |cond: Value| json!([{"at": "while", "cond": cond}]);
+    let group = |all: bool, items: Value| json!({"if": "group", "group": {"all": all, "items": items}});
     let list = json!([
-        {"id": "never", "name": "Never", "when": {"all": true, "items": [{"if": "wired"}, {"if": "offline"}]},
-         "then": [{"do": "notify", "text": "no"}]},
-        {"id": "always", "name": "Always", "when": {"all": false, "items": [
-            {"if": "offline"}, {"if": "offline", "not": true}]},
-         "then": [{"do": "notify", "text": "routine ran"}], "otherwise": [{"do": "power", "on": true}]},
-        {"id": "", "name": "No id", "when": {"items": [{"if": "group", "group": {"all": true, "items": [
-            {"if": "routine", "id": "always"}, {"if": "days", "days": 127}]}}]}, "then": []}
+        {"id": "never", "name": "Never", "start": holds(group(true, json!([{"if": "wired"}, {"if": "offline"}]))),
+         "steps": [{"do": "notify", "text": "no"}]},
+        {"id": "always", "name": "Always",
+         "start": holds(group(false, json!([{"if": "offline"}, {"if": "offline", "not": true}]))),
+         "steps": [{"do": "notify", "text": "routine ran"}],
+         "end": {"do": "steps", "steps": [{"do": "power", "on": true}]}},
+        {"id": "", "name": "No id", "start": holds(json!({"if": "routine", "id": "always"})),
+         "only": {"items": [{"if": "days", "days": 127}]}, "steps": []}
     ]);
     ipc::send(&mut w, &json!({"cmd": "routines_save", "routines": list})).unwrap();
-    let r = saved_routines(&|r| r[0]["id"] == "never");
-    assert_eq!(r[0]["id"], "never");
-    assert_eq!(r[1]["when"]["items"][1], json!({"if": "offline", "not": true}));
-    assert_eq!(r[2]["id"].as_str().map(str::len), Some(8), "an id is given: {r}");
     // (once the networks are looked up: Always and the one that looks at it are active, Never is not)
     let s = expect(&rx, 30, |v| {
         v["ev"] == "settings" && v["settings"]["values"]["routines_active"].as_array().is_some_and(|a| a.len() == 2)
@@ -2775,9 +2757,83 @@ fn routines_save_keeps_the_routines() {
     .expect("active");
     let v = &s["settings"]["values"];
     assert!(v["routines_active"].as_array().unwrap().contains(&json!("always")), "{v}");
-    assert!(v["routines"].as_array().is_some_and(|a| a.len() == 3));
     assert!(v["network_links"].is_array() && v["network_now"].is_string());
     assert!(v["routines_problems"].as_array().unwrap().iter().any(|p| p.as_str().unwrap().contains("does nothing")));
+    // whether an address answers, as the editor asks
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let target = listener.local_addr().unwrap().to_string();
+    for (target, ok) in [(target.as_str(), true), ("udp://127.0.0.1:1", false)] {
+        ipc::send(&mut w, &json!({"cmd": "reach_check", "target": target})).unwrap();
+        let r = expect(&rx, 10, |v| v["ev"] == "reach").expect("an answer");
+        assert!(r["ok"] == json!(ok) && r["target"] == target && r["text"].is_string(), "{r}");
+    }
+    h.quit(Duration::from_secs(10));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let r = &saved["global"]["routines"];
+    assert_eq!(r[0]["id"], "never");
+    assert_eq!(r[1]["start"][0]["cond"]["group"]["items"][1], json!({"if": "offline", "not": true}));
+    assert_eq!(r[2]["id"].as_str().map(str::len), Some(8), "an id is given: {r}");
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A routine's steps are done in order (a wait, an "if" that asks an address), what they changed goes back when its
+/// state is over, after a restart too, and one without a start is run by hand
+#[test]
+fn a_routine_does_its_steps_and_puts_things_back() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("routedock-steps-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let up = listener.local_addr().unwrap().to_string();
+    let switch = |id: &str| {
+        json!({"id": id, "name": id, "style": "if", "switch": true, "switch_on": false, "default": "o",
+            "rules": [{"id": format!("{id}r"), "target": "o"}]})
+    };
+    let set = |name: &str, on: bool| json!({"do": "switch", "name": name, "on": on});
+    let settings = json!({"version": 3,
+        "graph": {"outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}],
+            "routers": [switch("a"), switch("b"), switch("c"), switch("d")]},
+        "global": {"welcome_done": true, "routines": [
+            {"id": "r", "name": "Follow", "start": [{"at": "while", "cond": {"if": "switch", "name": "a"}}],
+             "steps": [set("b", true), {"do": "wait", "secs": 1},
+                {"do": "if", "when": {"items": [{"if": "reach", "target": up}]},
+                 "then": [set("c", true)], "other": [set("d", true)]}],
+             "end": {"do": "restore"}},
+            {"id": "hand", "name": "By hand", "steps": [set("d", true), {"do": "stop"}, set("d", false)]}]}});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
+    let on = |h: &controller::Handle| -> String {
+        h.quick().switches.iter().filter(|s| s.2).map(|s| s.1.clone()).collect::<Vec<_>>().join("")
+    };
+    let becomes = |h: &controller::Handle, want: &str| {
+        let until = Instant::now() + Duration::from_secs(30);
+        while on(h) != want {
+            assert!(Instant::now() < until, "on: {:?}, not {want:?}", on(h));
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    };
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    ipc::send(&mut w, &json!({"cmd": "set_switch", "id": "a", "on": true})).unwrap();
+    becomes(&h, "ab");
+    becomes(&h, "abc");
+    h.quit(Duration::from_secs(10));
+    // started again: still active, and it knows how things were before it
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    ipc::send(&mut w, &json!({"cmd": "ctl", "args": ["routine", "by hand", "run"]})).unwrap();
+    becomes(&h, "abcd");
+    expect(&rx, 30, |v| {
+        v["ev"] == "log" && v["entries"][0]["message"].as_str().is_some_and(|m| m.contains("'Follow' started"))
+    })
+    .expect("active again");
+    // (what the one run by hand did stays)
+    ipc::send(&mut w, &json!({"cmd": "set_switch", "id": "a", "on": false})).unwrap();
+    becomes(&h, "d");
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }

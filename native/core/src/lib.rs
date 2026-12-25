@@ -45,6 +45,7 @@ pub mod profiles;
 /// a program file's icon and a shortcut's target (the program pickers)
 pub mod progicon;
 pub mod py;
+pub mod reach;
 pub mod routines;
 pub mod rulefacts;
 pub mod ruletest;

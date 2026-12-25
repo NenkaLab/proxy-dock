@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 mod applock;
 mod firewall;
+mod routines;
 mod webdash;
 mod wizard;
 
@@ -421,8 +422,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         net_last: None,
         net_busy: false,
         next_net: Instant::now(),
-        routines_active: HashSet::new(),
-        routines_minute: (7, 0),
+        routines: routines::Routines::new(),
         net_watching: false,
         net_looked: Instant::now(),
         // (the minute before now: what is due this minute still happens)
@@ -593,8 +593,7 @@ struct Controller {
     net_busy: bool,
     next_net: Instant,
     /// the routines active now (by id; routines.rs), and the minute they were last looked at for their times
-    routines_active: HashSet<String>,
-    routines_minute: (u32, u32),
+    routines: routines::Routines,
     /// the system tells when the networks change (netwatch::watch), and when they were last looked at
     net_watching: bool,
     net_looked: Instant,
@@ -851,7 +850,8 @@ impl Controller {
                 "web_ui": g["web_ui"], "web_ui_port": g["web_ui_port"], "web_ui_host": g["web_ui_host"], "web_ui_port_auto": g["web_ui_port_auto"], "web_ui_url": self.webui_url(),
                 "canvas_minimap": g["canvas_minimap"],
                 "routines": serde_json::to_value(routedock_core::routines::load(g)).unwrap_or_default(),
-                "routines_active": self.routines_active.iter().collect::<Vec<_>>(),
+                "routines_active": self.routines.active,
+                "routines_running": self.routines.running(),
                 "routines_problems": routedock_core::routines::problems(&routedock_core::routines::load(g)),
                 "routine_targets": self.routine_targets(),
                 "network_now": self.net_last.as_ref().map(|n| n.label()).unwrap_or_default(),
@@ -4920,12 +4920,11 @@ impl Controller {
                 *self.shared_glob.locked() = self.glob.clone();
                 self.save();
             }
-            // the Routines page: the routines as it has them (each change; the 3.12 rule text is taken too)
+            // the Routines page: the routines as it has them (each change)
             "routines_save" => {
                 use routedock_core::routines;
-                let mut list: Vec<routines::Routine> = match v.get("routines") {
-                    Some(r) => serde_json::from_value(r.clone()).unwrap_or_default(),
-                    None => routines::from_legacy(v["text"].as_str().unwrap_or("")),
+                let Ok(mut list) = serde_json::from_value::<Vec<routines::Routine>>(v["routines"].clone()) else {
+                    return;
                 };
                 routines::ensure_ids(&mut list);
                 let value = serde_json::to_value(&list).unwrap_or_default();
@@ -4934,10 +4933,16 @@ impl Controller {
                     *self.shared_glob.locked() = self.glob.clone();
                     self.save();
                     // (the new routines act on the network as it is now)
-                    self.run_routines(false);
+                    self.routines_look();
                     self.send_settings();
                 }
             }
+            "routine_run" => {
+                if let Err(e) = self.routine_run(v["id"].as_str().unwrap_or("")) {
+                    self.send_to(n, &json!({"ev": "error", "message": e}));
+                }
+            }
+            "reach_check" => self.reach_check(n, v),
             "canvas_minimap" => {
                 self.glob.insert("canvas_minimap".into(), json!(v["on"] == json!(true)));
                 *self.shared_glob.locked() = self.glob.clone();
@@ -5201,6 +5206,7 @@ impl Controller {
             self.save_wanted();
         }
         if let (State::Error(msg), Some(p)) = (&st, self.proxy(id).cloned()) {
+            self.routines.card_failed(id);
             if p["auto_restart"] == json!(true)
                 && let Some(vm) = vm_switched_off(&p)
             {
@@ -6031,97 +6037,10 @@ impl Controller {
             self.app_log(Level::Setting, &tr("Network: {net}").replace("{net}", &now.label()));
         }
         self.net_last = Some(now);
-        self.run_routines(first);
+        self.routines.network_changed();
+        self.routines_look();
         // (the Routines page shows the network)
         self.send_settings();
-    }
-
-    /// Routines that look at the time: looked at again when the minute changes (between network looks too)
-    fn routines_clock(&mut self) {
-        let clock = routedock_core::log::local_clock();
-        if clock == self.routines_minute || self.net_last.is_none() {
-            return;
-        }
-        if routedock_core::routines::uses_time(&routedock_core::routines::load(&self.glob)) && self.run_routines(false)
-        {
-            self.send_settings();
-        }
-    }
-
-    /// The routines on the networks now (the last look) and the time: what started runs its "then", what
-    /// stopped its "otherwise" (on the first look only what started). Whether anything started or stopped.
-    fn run_routines(&mut self, first: bool) -> bool {
-        use routedock_core::routines::{self, Action, Now};
-        let Some(net) = self.net_last.clone() else { return false };
-        let list = routines::load(&self.glob);
-        let clock = routedock_core::log::local_clock();
-        self.routines_minute = clock;
-        let active = routines::evaluate(&list, &Now { net: &net, weekday: clock.0, minute: clock.1 });
-        let changes = routines::changes(&list, &self.routines_active, &active, first);
-        self.routines_active = list.iter().zip(&active).filter(|(_, a)| **a).map(|(r, _)| r.id.clone()).collect();
-        if changes.is_empty() {
-            return false;
-        }
-        for (i, started, acts) in routines::plan(&list, &changes) {
-            let msg = tr(if started { "Routine '{name}' started" } else { "Routine '{name}' stopped" })
-                .replace("{name}", &routines::title(&list[i]));
-            self.app_log(Level::Setting, &msg);
-            for a in acts {
-                match a {
-                    Action::Profile { name } => {
-                        if !name.is_empty()
-                            && self.glob["profile"].as_str() != Some(name.as_str())
-                            && let Err(e) = self.profile_command("profile_load", &name)
-                        {
-                            self.app_log(Level::Warn, &e);
-                        }
-                    }
-                    Action::Switch { name, on } => {
-                        let q = self.quick.locked().clone();
-                        match q.switches.iter().find(|(id, n, _)| *id == name || n.eq_ignore_ascii_case(&name)) {
-                            Some((id, _, cur)) if *cur != on => {
-                                self.platform_command(&json!({"cmd": "set_switch", "id": id, "on": on}));
-                            }
-                            Some(_) => {}
-                            None if name.is_empty() => {}
-                            None => {
-                                self.app_log(Level::Warn, &tr("There is no switch '{name}'").replace("{name}", &name))
-                            }
-                        }
-                    }
-                    Action::Power { on } => self.home_power(on),
-                    Action::Card { id, start } => {
-                        let Some(p) = self.proxy(&id).cloned() else {
-                            if !id.is_empty() {
-                                self.app_log(Level::Warn, &tr("A routine's card is no longer on the board"));
-                            }
-                            continue;
-                        };
-                        let running = matches!(self.manager.state(&id), State::Running | State::Starting);
-                        if start && !running {
-                            self.card_log(&p, Level::Info, &tr("Started by a routine"));
-                            self.restart_at.remove(&id);
-                            let _ = self.manager.start(&p, &self.glob);
-                        } else if !start && running {
-                            self.restart_at.remove(&id);
-                            self.waiting_link.remove(&id);
-                            let _ = self.manager.stop_because(&id, &tr("by a routine"));
-                        }
-                    }
-                    Action::Member { group, member } => {
-                        self.platform_command(&json!({"cmd": "select_member", "group": group, "member": member}));
-                    }
-                    Action::Notify { text } => {
-                        if !text.trim().is_empty() {
-                            self.notify_user(text.trim());
-                        }
-                    }
-                    // (opened up by plan)
-                    Action::Run { .. } => {}
-                }
-            }
-        }
-        true
     }
 
     /// the name of the card whose inbound listens on `port` (TUN cards have none)
@@ -6150,7 +6069,7 @@ impl Controller {
         self.acme_tick();
         self.watch_network();
         self.firewall_tick();
-        self.routines_clock();
+        self.routines_look();
         self.usage_minute();
 
         let now = Instant::now();
