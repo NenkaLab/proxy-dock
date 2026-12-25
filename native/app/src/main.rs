@@ -57,7 +57,7 @@ use routedock::controller::{self, Handle};
 use routedock_core::cli;
 use routedock_core::i18n::tr;
 use routedock_core::manager::State;
-use routedock_core::platform::{BACKGROUND, FOREGROUND, HIDDEN, start_shows};
+use routedock_core::platform::start_shows;
 use routedock_core::shortcut::{self, Shortcut};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -737,6 +737,7 @@ fn relaunch_elevated(args: &[String], mutex: windows_sys::Win32::Foundation::HAN
     // (the copy must get the single-instance mutex; on an error this one takes it again)
     unsafe { windows_sys::Win32::Foundation::CloseHandle(mutex) };
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    use routedock_core::platform::{BACKGROUND, FOREGROUND, HIDDEN};
     let mut extra = vec!["--elevated".to_string()];
     extra.extend(args.iter().filter(|a| [BACKGROUND, FOREGROUND, HIDDEN, "--logs"].contains(&a.as_str())).cloned());
     extra.extend(file_argument(args));
