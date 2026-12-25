@@ -2539,5 +2539,9 @@
  "Line shape": "Forma de las líneas",
  "Add a bend point": "Añadir un punto de quiebre",
  "Remove the bend point": "Quitar el punto de quiebre",
- "Remove all bend points": "Quitar todos los puntos de quiebre"
+ "Remove all bend points": "Quitar todos los puntos de quiebre",
+ "Open source licenses": "Licencias de código abierto",
+ "Other": "Otros",
+ "Show as a table": "Mostrar como tabla",
+ "Source code": "Código fuente"
 }

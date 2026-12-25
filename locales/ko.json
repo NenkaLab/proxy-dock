@@ -2587,5 +2587,9 @@
  "Line shape": "선 모양",
  "Add a bend point": "꺾는 점 추가",
  "Remove the bend point": "꺾는 점 빼기",
- "Remove all bend points": "꺾는 점 모두 빼기"
+ "Remove all bend points": "꺾는 점 모두 빼기",
+ "Open source licenses": "오픈소스 라이선스",
+ "Other": "기타",
+ "Show as a table": "표로 보기",
+ "Source code": "소스 코드"
 }

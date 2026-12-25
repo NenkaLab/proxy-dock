@@ -22,6 +22,10 @@ The full license texts are in the files in this folder.
 - Material Symbols (icons) : Apache License 2.0
   -> MaterialSymbols-Apache-2.0.txt
 
+[Web dashboard]
+- uPlot (the graphs on the dashboard's Statistics tab) : MIT
+  -> uPlot-MIT.txt
+
 [Programs the app starts]
 - sing-box : GPL v3
   -> sing-box-GPL-3.0.txt

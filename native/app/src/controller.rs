@@ -6127,6 +6127,7 @@ impl Controller {
         }
         self.run_schedules();
         self.update_webui();
+        self.update_web_stats();
         self.acme_tick();
         self.watch_network();
         self.firewall_tick();

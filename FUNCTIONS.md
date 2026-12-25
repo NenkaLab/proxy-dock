@@ -450,8 +450,12 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
   - 포트: **자동**이면 카드가 쓰지 않는 빈 포트를 골라 비어 있는 동안 계속 쓰고, 자동을 끄면 그 포트를 대시보드용으로
     예약해 같은 포트를 쓰는 카드가 있으면 설정을 저장하지 않습니다.
   - 탭: 홈(카드와 속도·연결 수, 스위치, 그룹, 프로필, 연필로 카드 이름·포트·자동 시작 편집), 작업(모두 시작·정지, 모든 연결
-    끊기, 실행 중인 카드의 연결 테스트·속도 측정, 출구 블록의 속도 측정·출구 IP, 결과), 로그(최근 100줄), 설정(출구 감시,
-    구독 공유, 루틴 켜기·끄기, 프로필로 저장).
+    끊기, 실행 중인 카드의 연결 테스트·속도 측정, 출구 블록의 속도 측정·출구 IP, 결과), 통계, 로그(최근 100줄), 설정(출구 감시,
+    구독 공유, 루틴 켜기·끄기, 프로필로 저장, 오픈소스 라이선스).
+  - 통계 탭: 트래픽 그래프(실시간 60초 / 1시간 / 하루 / 한 달, 합계(전체 또는 카드 하나) / 카드별 / 출구별. 짚은 지점의
+    값, 방향키, 표로 보기), 오늘·이번 달 사용량, 카드마다 이번 달 사용량과 월 한도 막대. 선이 8개를 넘으면 적은 것부터
+    "기타"로 합칩니다.
+  - 오픈소스 라이선스: 페이지에 쓰인 것(RouteDock, uPlot, Material Symbols)의 라이선스 전문. 로그인 화면에서도 열림.
   - HTTPS: 끔 / 자체 서명(이름·일수) / 인증서 파일(PEM, 인증서 읽기) / Let's Encrypt(HTTP-01 포트 80 또는 DNS-01
     Cloudflare 토큰, 테스트 서비스, 만료 N일 전 자동 갱신, 지금 발급). TLS 1.3 우선·1.2 폴백, HTTP/2(ALPN), 공인 인증서면
     HTTP/3(Alt-Svc). HTTPS가 켜져 있으면 `Upgrade-Insecure-Requests`를 보내는 브라우저는 https로 307, 나머지만 평문.
@@ -893,13 +897,16 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
   subserve Clash 항목, `wg::reality_keypair`·`uuid4`. e2e `server_cards_through_their_links`(실제 sing-box, 링크로 만든
   클라이언트로 6종 통과, REALITY는 로컬 HTTPS 카드의 핸드셰이크를 빌림).
 - **웹 대시보드**: `core/src/webui.rs`(전용 tokio 런타임 2스레드, hyper h1/h2 + tokio-rustls, quinn+h3로 HTTP/3; 같은 포트에서
-  첫 바이트 0x16이면 TLS. `/<secret>/` 페이지·`/state` JSON·`/do` POST {"args"}(`X-RouteDock: 1` 헤더 필수)·`/login`·`/logout`,
+  첫 바이트 0x16이면 TLS. `/<secret>/` 페이지·`/state` JSON·`/do` POST {"args"}(`X-RouteDock: 1` 헤더 필수)·`/login`·`/logout`·`/licenses`,
   허용 명령 `webui::ALLOWED` + `card`). 인증서는 `core/src/dashcert.rs`(`web_ui_tls` off/self/files/acme, 정보 읽기, rustls
   설정), Let's Encrypt는 `core/src/acme.rs`(instant-acme, HTTP-01 임시 포트 80 / DNS-01 Cloudflare API, `certs/dashboard-acme.*`).
   컨트롤러 쪽은 `app/src/controller/webdash.rs`(apply/update, 설정 값·저장, `web_ui_*` IPC 명령, 대시보드 ctl 단어, 자동 갱신). 설정 `web_ui`, `web_ui_port`(8892), `web_ui_secret`(처음 켤 때 생성),
   `web_ui_port_auto`, `web_ui_host`(기본 0.0.0.0, 바꾸면 서버를 다시 열고, 주소 표시는 0.0.0.0이면 LAN IP, 아니면 그 주소).
   컨트롤러 `apply_webui`(버튼은 `ctl()`을 그대로 실행), `update_webui`(매초 상태). 페이지는 바뀔 때만 다시 그리고 드롭다운이
-  열려 있으면 건너뜀. IPC 테스트 `web_dashboard_controls_cards`, `web_dashboard_https_sign_in_and_new_address`.
+  열려 있으면 건너뜀. 통계 탭은 `core/web/stats.js` + uPlot 1.6.32(`core/web/uplot.*`, npm 배포본 그대로, MIT; 실행 파일에
+  들어 있고 탭을 처음 열 때 `/uplot.js`·`/stats.js`로 받음)이고, `/stats/<live|hour|day|month>`(로그인 필요)를 따로 물어
+  `/state`는 그대로 둠. 숫자는 페이지가 물어본 지 25초 안일 때만 매초 만듦(`Shared::stats_watched`, `update_web_stats`).
+  단위 테스트 `statistics_and_licences`. IPC 테스트 `web_dashboard_controls_cards`, `web_dashboard_https_sign_in_and_new_address`.
 - **속도 측정**: `core/src/speedtest.rs` `speed_parts`, 설정 `speed_server`(auto 또는 서버 id)·`speed_servers`(직접 추가한 서버)·
   `speed_bytes`·`speed_streams`. 옛 설정 `speed_test_url`·`speed_test_upload_url`은 직접 추가한 서버로 옮길 때만 읽음.
 - **그 밖의 설정 키**: PAC 파일 포트 `pac_port`(카드), SS 서버의 멀티플렉스 받기 `mux_accept`(카드), 연결 테스트 요청 방식

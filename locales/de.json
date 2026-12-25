@@ -2695,5 +2695,9 @@
  "Line shape": "Linienform",
  "Add a bend point": "Knickpunkt hinzufügen",
  "Remove the bend point": "Knickpunkt entfernen",
- "Remove all bend points": "Alle Knickpunkte entfernen"
+ "Remove all bend points": "Alle Knickpunkte entfernen",
+ "Open source licenses": "Open-Source-Lizenzen",
+ "Other": "Sonstige",
+ "Show as a table": "Als Tabelle anzeigen",
+ "Source code": "Quellcode"
 }

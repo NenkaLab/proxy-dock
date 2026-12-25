@@ -2509,5 +2509,9 @@
  "Line shape": "線の形",
  "Add a bend point": "折れ点を追加",
  "Remove the bend point": "折れ点を外す",
- "Remove all bend points": "折れ点をすべて外す"
+ "Remove all bend points": "折れ点をすべて外す",
+ "Open source licenses": "オープンソースライセンス",
+ "Other": "その他",
+ "Show as a table": "表で表示",
+ "Source code": "ソースコード"
 }

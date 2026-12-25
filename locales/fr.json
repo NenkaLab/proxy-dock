@@ -2506,5 +2506,9 @@
  "Line shape": "Forme des lignes",
  "Add a bend point": "Ajouter un point de pliure",
  "Remove the bend point": "Retirer le point de pliure",
- "Remove all bend points": "Retirer tous les points de pliure"
+ "Remove all bend points": "Retirer tous les points de pliure",
+ "Open source licenses": "Licences open source",
+ "Other": "Autres",
+ "Show as a table": "Afficher sous forme de tableau",
+ "Source code": "Code source"
 }

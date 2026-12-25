@@ -411,6 +411,61 @@ impl Controller {
         }
     }
 
+    /// The Statistics tab's numbers, for the times a page shows now (each second)
+    pub(super) fn update_web_stats(&mut self) {
+        let Some(srv) = &self.webui else { return };
+        let watched = srv.shared.locked().stats_watched();
+        for range in watched {
+            let json = self.web_stats(range).to_string();
+            srv.shared.locked().set_stats(range, json);
+        }
+    }
+
+    /// Traffic over `range` (`webui::STATS`), the oldest first: [up, down] of all together and of each card, both in
+    /// one of each exit; bytes a second for "live", else bytes in each minute, hour or day. With each card's sums of
+    /// today and this month, and its monthly limit (0: none)
+    fn web_stats(&self, range: &str) -> Value {
+        let unix = unix_now();
+        let day = routedock_core::usage::local_day(unix);
+        let live = range == "live";
+        let pairs = |key: &str| -> Vec<[f64; 2]> {
+            if live {
+                self.stat_hist.get(key).map(|h| h.iter().map(|(u, d)| [*u, *d]).collect()).unwrap_or_default()
+            } else {
+                self.usage.series(key, range, unix)
+            }
+        };
+        let sums = |key: &str| (self.usage.total(key, &day), self.usage.total(key, &day[..7]));
+        let meta = self.stat_meta();
+        let list = |k: &str| meta[k].as_array().cloned().unwrap_or_default();
+        let cards: Vec<Value> = list("cards")
+            .iter()
+            .map(|m| {
+                let id = m[0].as_str().unwrap_or("");
+                let inbound = self.proxies.iter().find(|p| p["id"] == m[0]).map_or(&Value::Null, |p| &p["inbound"]);
+                let (today, month) = sums(id);
+                json!({"id": id, "name": m[1], "color": m[2], "running": self.manager.state(id) == State::Running,
+                    "values": pairs(id), "today": today, "month": month,
+                    "limit": routedock_core::usage::limit_of(inbound).0})
+            })
+            .collect();
+        let exits: Vec<Value> = list("exits")
+            .iter()
+            .map(|m| {
+                let id = m[0].as_str().unwrap_or("");
+                let values: Vec<f64> = if live {
+                    self.exit_hist.get(id).map(|h| h.iter().copied().collect()).unwrap_or_default()
+                } else {
+                    pairs(&format!("exit:{id}")).iter().map(|x| x[0] + x[1]).collect()
+                };
+                json!({"id": id, "name": m[1], "color": m[2], "values": values})
+            })
+            .collect();
+        let (today, month) = sums("");
+        json!({"range": range, "all": {"values": pairs(""), "today": today, "month": month},
+            "cards": cards, "exits": exits})
+    }
+
     /// every device signed out of the dashboard
     fn web_sign_out_all(&mut self) {
         if let Some(s) = &self.webui {

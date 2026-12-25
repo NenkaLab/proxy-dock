@@ -2263,7 +2263,7 @@ fn web_dashboard_controls_cards() {
     let settings = json!({"version": 3, "global": {"singbox_path": exe.as_ref().map(|e| e.display().to_string()).unwrap_or_default(), "web_ui": true, "web_ui_port": wport, "web_ui_secret": "s3cr3t-s3cr3t",
             "web_ui_host": "127.0.0.1", "welcome_done": true},
         "graph": {
-        "inbounds": [{"id": "a1", "name": "web", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port()}}],
+        "inbounds": [{"id": "a1", "name": "web", "target": "o", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": free_port(), "limit_gb": 5}}],
         "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
     std::fs::write(&path, settings.to_string()).unwrap();
     routedock_core::singbox::guard::set_run_dir(home.join("run"));
@@ -2295,6 +2295,30 @@ fn web_dashboard_controls_cards() {
     let s = state();
     assert_eq!(s["cards"][0]["name"], "web");
     assert_eq!(s["cards"][0]["state"], "stopped");
+    // the Statistics tab: made from the first question on, with the card's limit
+    let stats = |range: &str| {
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            let r = http(format!("GET /s3cr3t-s3cr3t/stats/{range} HTTP/1.1\r\nConnection: close\r\n\r\n"));
+            let v: Value = serde_json::from_str(r.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+            if v["range"] == range {
+                return v;
+            }
+            assert!(Instant::now() < until, "no statistics: {r}");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    };
+    for (range, points) in [("hour", 60), ("day", 24), ("month", 30)] {
+        let v = stats(range);
+        assert_eq!(v["all"]["values"].as_array().unwrap().len(), points, "{range}");
+        assert_eq!(v["cards"][0]["values"].as_array().unwrap().len(), points, "{range}");
+        assert_eq!(v["exits"][0]["name"], "Direct");
+    }
+    let v = stats("live");
+    assert_eq!(v["cards"][0]["name"], "web");
+    assert_eq!(v["cards"][0]["running"], false);
+    assert_eq!(v["cards"][0]["month"], json!([0.0, 0.0]));
+    assert_eq!(v["cards"][0]["limit"].as_f64(), Some(5.0 * 1024f64.powi(3)), "{v}");
     assert!(http("GET /wrong/state HTTP/1.1\r\nConnection: close\r\n\r\n".into()).starts_with("HTTP/1.1 404"));
     if exe.is_none() {
         eprintln!("sing-box not found: start not tried");

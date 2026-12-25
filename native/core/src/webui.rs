@@ -44,6 +44,10 @@ pub type Act = Box<dyn Fn(Vec<String>) + Send + Sync>;
 
 /// the largest request body taken
 const BODY_MAX: usize = 64 * 1024;
+/// the times the page's statistics cover: `<secret>/stats/<one of these>`
+pub const STATS: [&str; 4] = ["live", "hour", "day", "month"];
+/// they are made for as long as a page has asked for them within this (it asks every 10 s at the least)
+const WATCHED: Duration = Duration::from_secs(25);
 /// a session not remembered ends after this long unused
 const IDLE: u64 = 12 * 3600;
 /// the password hash's PBKDF2 rounds
@@ -84,6 +88,8 @@ pub struct Shared {
     fails: HashMap<IpAddr, (u32, Instant)>,
     /// the languages pages showed in lately, and when
     langs: Vec<(String, Instant)>,
+    /// the statistics pages asked for lately, when, and what they get (JSON; "{}": not made yet)
+    stats: HashMap<&'static str, (Instant, String)>,
 }
 
 fn now_unix() -> u64 {
@@ -107,6 +113,30 @@ impl Shared {
             self.langs.retain(|(c, _)| c != code);
             self.langs.push((code.to_string(), Instant::now()));
         }
+    }
+
+    /// the times (of [`STATS`]) a page shows now
+    pub fn stats_watched(&mut self) -> Vec<&'static str> {
+        self.stats.retain(|_, (at, _)| at.elapsed() < WATCHED);
+        self.stats.keys().copied().collect()
+    }
+
+    pub fn set_stats(&mut self, range: &str, json: String) {
+        if let Some(s) = self.stats.get_mut(range) {
+            s.1 = json;
+        }
+    }
+
+    /// the statistics over `range` as they are; the app makes them each second from now on
+    fn page_stats(&mut self, range: &'static str) -> String {
+        let new = || (Instant::now(), "{}".to_string());
+        let s = self.stats.entry(range).or_insert_with(new);
+        // (nobody asked for a while: what is there is old)
+        if s.0.elapsed() >= WATCHED {
+            *s = new();
+        }
+        s.0 = Instant::now();
+        s.1.clone()
     }
 
     /// the remembered sessions to keep across restarts: (token hash, expires in unix seconds)
@@ -551,7 +581,7 @@ fn harden(r: &mut Resp, secure: bool, public: bool) {
     h.push(("x-frame-options".into(), "DENY".into()));
     h.push((
         "content-security-policy".into(),
-        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'".into(),
+        "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'".into(),
     ));
     if secure && public {
         h.push(("strict-transport-security".into(), "max-age=31536000".into()));
@@ -616,9 +646,16 @@ fn route(ctx: &Ctx, r: &Req, tls_on: bool) -> Resp {
             out
         }
         "/" if get => {
-            let page = PAGE.replace("/*TEXTS*/{}", &sh.texts.to_string()).replace("/*ICONS*/{}", &icons().to_string());
+            let page = PAGE
+                .replace("/*UPLOT*/", include_str!("../web/uplot.css"))
+                .replace("/*TEXTS*/{}", &sh.texts.to_string())
+                .replace("/*ICONS*/{}", &icons().to_string());
             resp(200, "text/html; charset=utf-8", page)
         }
+        // (the Statistics tab's scripts, loaded when it is opened)
+        "/uplot.js" if get => resp(200, "text/javascript; charset=utf-8", include_str!("../web/uplot.js")),
+        "/stats.js" if get => resp(200, "text/javascript; charset=utf-8", include_str!("../web/stats.js")),
+        "/licenses" if get => json_resp(200, licenses()),
         "/state" if get => {
             if !signed_in(&mut sh) {
                 return ask(&sh);
@@ -628,6 +665,13 @@ fn route(ctx: &Ctx, r: &Req, tls_on: bool) -> Resp {
             }
             let s = if sh.state.is_empty() { "{}".to_string() } else { sh.state.clone() };
             resp(200, "application/json; charset=utf-8", s)
+        }
+        p if get && p.starts_with("/stats/") => {
+            let Some(range) = STATS.into_iter().find(|s| *s == &p[7..]) else { return resp(404, "text/plain", "") };
+            if !signed_in(&mut sh) {
+                return ask(&sh);
+            }
+            resp(200, "application/json; charset=utf-8", sh.page_stats(range))
         }
         "/do" if post && ours => {
             if !signed_in(&mut sh) {
@@ -708,11 +752,24 @@ fn login(sh: &mut Shared, r: &Req, base: &str) -> Resp {
     out
 }
 
+/// What the page itself is made of, with the licences' texts (the app's own list is longer: Settings > About)
+fn licenses() -> Value {
+    json!([
+        {"name": "RouteDock", "license": "GPL v3", "url": "https://github.com/NenkaLab/route-dock",
+            "text": include_str!("../../../LICENSE")},
+        {"name": "uPlot", "license": "MIT", "url": "https://github.com/leeoniya/uPlot",
+            "text": include_str!("../../../licenses/uPlot-MIT.txt")},
+        {"name": "Material Symbols", "license": "Apache 2.0", "url": "https://github.com/google/material-design-icons",
+            "text": include_str!("../../../licenses/MaterialSymbols-Apache-2.0.txt")},
+    ])
+}
+
 /// the page's icons: Material Symbols paths, by name
 fn icons() -> Value {
     let svg = [
         ("home", include_str!("../../ui/icons/home.svg")),
         ("bolt", include_str!("../../ui/icons/bolt.svg")),
+        ("stats", include_str!("../../ui/icons/monitoring.svg")),
         ("log", include_str!("../../ui/icons/receipt_long.svg")),
         ("settings", include_str!("../../ui/icons/settings.svg")),
         ("logout", include_str!("../../ui/icons/logout.svg")),
@@ -772,6 +829,22 @@ fn texts_in(tr: &dyn Fn(&str) -> String) -> Value {
         "choose_file": tr("Choose file"), "no_file": tr("No file chosen"),
         "language": tr("Language"), "device_lang": tr("This device's language"),
         "lang_note": tr("Kept in this browser (not a cookie)"),
+        "licenses": tr("Open source licenses"), "source_code": tr("Source code"), "close": tr("Close"),
+        "stats": tr("Statistics"), "kind": tr("Kind"), "time": tr("Time"), "source": tr("Source"),
+        "ranges": [tr("Live"), tr("Hour"), tr("Day"), tr("Month")],
+        "modes": [tr("Combined"), tr("Per card"), tr("Per exit")],
+        "stat_titles": [
+            tr("Throughput (last 60 s)"),
+            tr("Average throughput (last hour, a minute each)"),
+            tr("Average throughput (last 24 hours, an hour each)"),
+            tr("Average throughput (last 30 days, a day each)"),
+        ],
+        "ago": [tr("{n} s ago"), tr("{n} min ago"), tr("{n} h ago"), tr("{n} days ago")], "now": tr("now"),
+        "peak": tr("max {fmt_rate}"), "total": tr("Total"), "other": tr("Other"),
+        "down": tr("Download"), "up": tr("Upload"), "today": tr("Today"), "this_month": tr("This month"),
+        "limit": tr("Monthly limit"), "as_table": tr("Show as a table"),
+        "no_card": tr("No card is running"), "quiet_minute": tr("No traffic in the last minute"),
+        "quiet": tr("No traffic in this time"),
     })
 }
 
@@ -780,8 +853,8 @@ const PAGE: &str = r##"<!DOCTYPE html>
 <meta name="robots" content="noindex"><title>RouteDock</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 163 163'%3E%3Cpath fill='%230078D4' d='M0 0h163v163H0z'/%3E%3Cg fill='%23D9D9D9'%3E%3Crect width='116' height='20' x='24' y='106' rx='6'/%3E%3Crect width='20' height='35' x='104' y='65' rx='6'/%3E%3Crect width='20' height='51' x='72' y='49' rx='6'/%3E%3Crect width='20' height='63' x='40' y='37' rx='6'/%3E%3C/g%3E%3C/svg%3E">
 <style>
-:root{--bg:#f8f9ff;--card:#ffffff;--fg:#191c20;--dim:#43474e;--line:#c3c7cf;--pri:#0061a4;--on-pri:#fff;--ok:#1b7f3b;--bad:#ba1a1a;--sec:#d1e4ff}
-@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1d2024;--fg:#e1e2e8;--dim:#c3c7cf;--line:#43474e;--pri:#9ecaff;--on-pri:#003258;--ok:#7dd89a;--bad:#ffb4ab;--sec:#284777}}
+:root{color-scheme:light dark;--bg:#f8f9ff;--card:#ffffff;--fg:#191c20;--dim:#43474e;--line:#c3c7cf;--pri:#0061a4;--on-pri:#fff;--ok:#1b7f3b;--bad:#ba1a1a;--sec:#d1e4ff;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1d2024;--fg:#e1e2e8;--dim:#c3c7cf;--line:#43474e;--pri:#9ecaff;--on-pri:#003258;--ok:#7dd89a;--bad:#ffb4ab;--sec:#284777;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:84px}
 main{max-width:560px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:4px 0 16px;display:flex;align-items:center;gap:12px}
@@ -817,6 +890,22 @@ nav button[aria-current=page]{color:var(--pri)}nav button[aria-current=page] svg
 dialog{border:0;border-radius:28px;background:var(--card);color:var(--fg);padding:0;width:min(92vw,420px)}dialog::backdrop{background:#0008}
 .acts{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;flex-wrap:wrap}
 label.chk{display:flex;gap:8px;align-items:center}.note{font-size:12px;color:var(--dim)}
+dialog.wide{width:min(94vw,680px)}.lic{max-height:60vh;overflow:auto;border-top:1px solid var(--line)}.lic details{border-bottom:1px solid var(--line);padding:0 24px}
+.lic summary{padding:14px 0;cursor:pointer;font-weight:600}.lic a,.link{color:var(--pri)}.lic pre{font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+/*UPLOT*/
+.uplot{font-family:inherit}.u-hz .u-cursor-x{border-right:1px solid var(--dim)}
+#st-pick{display:flex;flex-direction:column;gap:8px}.st-seg{display:flex;gap:2px}
+.st-seg button{flex:1;min-width:0;padding:8px 6px;font-size:13px;border-radius:8px;background:var(--card);color:var(--fg)}
+.st-seg button:first-child{border-radius:20px 8px 8px 20px}.st-seg button:last-child{border-radius:8px 20px 20px 8px}.st-seg button[aria-pressed=true]{background:var(--pri);color:var(--on-pri);border-radius:20px}
+#st-source-row{padding:12px 4px 0}.st-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 8px}.st-tile{padding:12px 16px;font-variant-numeric:tabular-nums}
+.st-card{padding:16px;overflow:visible}#st-chart{position:relative;min-height:220px;margin:8px 0;transition:opacity .15s}#st-chart.old{opacity:.4}
+#st-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#st-tip{position:absolute;top:4px;z-index:3;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px;max-width:70%}
+.st-row{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}.st-row b{font-weight:600;white-space:nowrap}.st-row span:not(.st-key){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-key{flex:none;width:14px;height:3px;border-radius:2px}
+#st-legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px}#st-legend .st-row{max-width:100%}
+#st-table{margin-top:12px;font-size:13px}#st-table summary{cursor:pointer;color:var(--pri);padding:6px 0}#st-table .scroll{max-height:260px;overflow:auto}
+#st-table table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}#st-table th{position:sticky;top:0;background:var(--card);font-weight:600}#st-table :is(th,td){padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}#st-table :is(th,td):first-child{text-align:left}
+.st-line{display:flex;gap:12px}.st-num{font-variant-numeric:tabular-nums;white-space:nowrap}.st-bar{height:8px;border-radius:4px;background:var(--sec);margin:8px 0 4px;overflow:hidden}.st-bar div{height:100%;border-radius:4px;background:var(--pri)}.st-bar.full div{background:var(--bad)}
 </style></head><body><main>
 <h1><span class="grow" id="title">RouteDock</span><span id="power"></span></h1>
 <div id="err"></div><div id="offnote" class="warn" hidden></div><div id="body"></div><div id="toast" role="status" aria-live="polite" hidden></div>
@@ -876,14 +965,25 @@ function settings(s){const g=s.settings||{};
   const lang=`<div class="row"><div class="grow"><label class="name" for="lang">${esc(T.language)}</label><div class="sub">${esc(T.lang_note)}</div></div>${langSelect()}</div>`;
   return section(T.settings,[row("watch-exits",T.watch_exits),row("sub-serve",T.sub_serve),lang])+section(T.routines,rs)+
   section(T.profiles,[`<div class="field"><label for="pname">${esc(T.profile_name)}</label><input type="text" id="pname" value="${esc(s.profiles&&s.profiles.current||"")}"></div><div class="acts"><button data-psave="1">${esc(T.save_profile)}</button></div>`])+
-  (need?"":`<div class="acts"><button class="tonal" data-logout="1">${icon("logout")} ${esc(T.sign_out)}</button></div>`)}
-function navBar(){const tabs=[["home",T.home],["actions",T.actions],["log",T.log],["settings",T.settings]];
+  `<div class="acts"><button class="tonal" data-lic="1">${esc(T.licenses)}</button>`+(need?"":`<button class="tonal" data-logout="1">${icon("logout")} ${esc(T.sign_out)}</button>`)+`</div>`}
+function navBar(){const tabs=[["home",T.home],["actions",T.actions],["stats",T.stats],["log",T.log],["settings",T.settings]];
   $("#nav").innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${k==tab?'aria-current="page"':""}>${icon(k=="actions"?"bolt":k)}<span>${esc(l)}</span></button>`).join("");$("#nav").hidden=false}
 function render(s){S=s;
   $("#power").innerHTML=sw(s.app_on,"RouteDock",[s.app_on?"off":"on"]);$("#title").textContent=s.app_on?T.on:T.off;
   // (off: the cards run on but refuse every connection)
   $("#offnote").textContent=T.off_note;$("#offnote").hidden=!!s.app_on;navBar();
+  if(tab=="stats"){if(!$("#stats"))stats();return}
   $("#body").innerHTML=(tab=="actions"?actions:tab=="log"?logs:tab=="settings"?settings:home)(s)}
+// the Statistics tab: its scripts come when it is first opened, and it then keeps itself up to date (stats.js)
+const script=src=>new Promise((ok,no)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no()};document.head.append(s)});
+async function stats(){const el=document.createElement("div");el.id="stats";$("#body").replaceChildren(el);
+  try{if(!window.uPlot)await script("uplot.js");if(!window.openStats)await script("stats.js")}catch(e){el.remove();last="";return}
+  if(el.isConnected)openStats(el)}
+// what this page is made of, and its licences
+async function showLicenses(){let l;try{const r=await fetch("licenses");if(!r.ok)throw 0;l=await r.json()}catch(e){return}
+  const d=$("#dlg");d.className="wide";d.innerHTML=`<h2 style="margin:20px 24px 12px">${esc(T.licenses)}</h2><div class="lic">`+l.map(x=>`<details><summary>${esc(x.name)} · ${esc(x.license)}</summary>`+
+    `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(T.source_code)}</a><pre>${esc(x.text)}</pre></details>`).join("")+`</div><div class="acts"><button id="lc">${esc(T.close)}</button></div>`;
+  $("#lc").onclick=()=>d.close();d.showModal()}
 // the page's language: this device's, or one chosen here
 function langSelect(){const cur=localStorage.getItem("pd_lang")||"";
   return `<select id="lang">`+[["",T.device_lang],...TT.names].map(([c,n])=>`<option value="${esc(c)}" ${c==cur?"selected":""}>${esc(n)}</option>`).join("")+`</select>`}
@@ -894,7 +994,7 @@ function loginForm(info){need=info;$("#nav").hidden=true;$("#power").innerHTML="
   (info.key?`<div class="field"><label for="kfb">${esc(info.password?T.or_key:T.key_file)}</label><div class="pick"><button type="button" class="tonal" id="kfb">${esc(T.choose_file)}</button><span class="sub" id="kfn">${esc(T.no_file)}</span><input type="file" id="kf" hidden></div></div>`:"")+
   (info.days>0?`<div class="field"><label class="chk"><input type="checkbox" id="rem"> ${esc(T.remember)}</label><span class="note">${esc(T.cookie_note)}</span></div>`:"")+
   `<div class="acts"><button id="go">${icon("login")} ${esc(T.login)}</button></div></div><p class="warn" id="lerr" style="display:none"></p>`+
-  `<div class="field langrow"><label for="lang">${esc(T.language)}</label>${langSelect()}</div>`;
+  `<div class="field langrow"><label for="lang">${esc(T.language)}</label>${langSelect()}</div><div class="acts"><button class="tonal" data-lic="1">${esc(T.licenses)}</button></div>`;
   if($("#kf")){$("#kfb").onclick=()=>$("#kf").click();$("#kf").onchange=()=>{const f=$("#kf").files[0];$("#kfn").textContent=f?f.name:T.no_file}}
   const go=async()=>{const f=$("#kf")&&$("#kf").files[0];const key=f?await f.text():"";
     const r=await post("login",{password:$("#pw")?$("#pw").value:"",key,remember:!!($("#rem")&&$("#rem").checked)});const j=await r.json().catch(()=>({}));
@@ -905,7 +1005,7 @@ function loginForm(info){need=info;$("#nav").hidden=true;$("#power").innerHTML="
       clearInterval(waitT);e.style.display="block";show();if(n>0)waitT=setInterval(()=>{n--;show();if(n<=0)clearInterval(waitT)},1000)}};
   $("#go").onclick=go;const pw=$("#pw");if(pw){pw.onkeydown=e=>{if(e.key=="Enter"&&!$("#go").disabled)go()};pw.focus()}}
 let waitT=0;
-function editCard(id){const c=(S.cards||[]).find(c=>c.id==id);if(!c)return;const d=$("#dlg");
+function editCard(id){const c=(S.cards||[]).find(c=>c.id==id);if(!c)return;const d=$("#dlg");d.className="";
   d.innerHTML=`<h2 style="margin:20px 24px 4px">${esc(T.edit)}</h2><div class="field"><label for="en">${esc(T.name)}</label><input type="text" id="en" value="${esc(c.name)}"></div>`+
   (c.port?`<div class="field"><label for="ep">${esc(T.port)}</label><input type="number" id="ep" min="1" max="65535" value="${esc(c.port)}"></div>`:"")+
   `<div class="field"><label class="chk"><input type="checkbox" id="ea" ${c.autostart?"checked":""}> ${esc(T.autostart)}</label></div>`+
@@ -929,6 +1029,7 @@ document.addEventListener("click",async e=>{const t=e.target;
   const b=t.closest("[data-tab]");if(b){tab=b.dataset.tab;sessionStorage.setItem("pd_tab",tab);if(S)render(S);return}
   const ed=t.closest("[data-edit]");if(ed)return editCard(ed.dataset.edit);
   if(t.closest("[data-psave]")){const n=$("#pname").value.trim();if(n)act(["profile-save",n]);return}
+  if(t.closest("[data-lic]"))return showLicenses();
   if(t.closest("[data-logout]")){await post("logout",{});sessionStorage.removeItem("pd_token");last="";load()}});
 document.addEventListener("change",e=>{const t=e.target;if(t.dataset.g)act(["group",t.dataset.g,t.value]);if(t.dataset.p)act(["profile",t.value]);
   // (the language chosen here is kept in this browser; "this device's" keeps nothing)
@@ -1019,6 +1120,37 @@ mod tests {
         assert!(forged.starts_with("HTTP/1.1 404"), "a post without the header: {forged}");
         assert!(rx.try_recv().is_err());
         assert!(post(port, "/wrong/do", "{}", "").starts_with("HTTP/1.1 404"), "the secret");
+    }
+
+    /// The Statistics tab: its scripts and the licences are there; a time's numbers are made once a page asked
+    #[test]
+    fn statistics_and_licences() {
+        let (srv, _rx) = server(None);
+        let port = srv.port;
+        assert!(get(port, "/abcdef123456/", "").contains(".u-over"), "uPlot's styles are in the page");
+        for (path, has) in [("uplot.js", "uPlot (v"), ("stats.js", "openStats")] {
+            let r = get(port, &format!("/abcdef123456/{path}"), "");
+            assert!(r.starts_with("HTTP/1.1 200") && r.contains("text/javascript") && r.contains(has), "{path}");
+        }
+        let list: Value = serde_json::from_str(body(&get(port, "/abcdef123456/licenses", ""))).unwrap();
+        let uplot = list.as_array().unwrap().iter().find(|l| l["name"] == "uPlot").expect("uPlot's licence");
+        assert!(uplot["text"].as_str().unwrap().contains("Copyright (c) 2022 Leon Sorokin"));
+        // nobody asked: nothing to make
+        assert!(srv.shared.lock().unwrap().stats_watched().is_empty());
+        assert!(get(port, "/abcdef123456/stats/hour", "").ends_with("\r\n\r\n{}"));
+        {
+            let mut sh = srv.shared.lock().unwrap();
+            assert_eq!(sh.stats_watched(), ["hour"]);
+            sh.set_stats("hour", "{\"range\":\"hour\"}".into());
+            sh.set_stats("day", "{\"range\":\"day\"}".into());
+            assert_eq!(sh.stats_watched(), ["hour"], "only what was asked for is kept");
+        }
+        assert!(get(port, "/abcdef123456/stats/hour", "").ends_with("{\"range\":\"hour\"}"));
+        assert!(get(port, "/abcdef123456/stats/year", "").starts_with("HTTP/1.1 404"));
+        // the numbers are for those signed in
+        srv.shared.lock().unwrap().auth =
+            Auth { required: true, pass_hash: hash_password("hunter22"), key_hash: String::new(), remember_days: 0 };
+        assert!(get(port, "/abcdef123456/stats/hour", "").starts_with("HTTP/1.1 401"));
     }
 
     #[test]

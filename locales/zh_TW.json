@@ -2539,5 +2539,9 @@
  "Line shape": "連線形狀",
  "Add a bend point": "新增折點",
  "Remove the bend point": "移除折點",
- "Remove all bend points": "移除所有折點"
+ "Remove all bend points": "移除所有折點",
+ "Open source licenses": "開放原始碼授權",
+ "Other": "其他",
+ "Show as a table": "以表格顯示",
+ "Source code": "原始碼"
 }

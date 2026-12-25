@@ -43,7 +43,8 @@ SYSTEM = "windows" if sys.platform == "win32" else "macos" if sys.platform == "d
 EXE = ".exe" if SYSTEM == "windows" else ""
 # the licences that apply to what the program ships
 LICENSES = ["README.txt", "rust-crates.txt", "sing-box-GPL-3.0.txt", "Hysteria-MIT.txt",
-            "JetBrainsMono-OFL-1.1.txt", "Pretendard-OFL-1.1.txt", "MaterialSymbols-Apache-2.0.txt"]
+            "JetBrainsMono-OFL-1.1.txt", "Pretendard-OFL-1.1.txt", "MaterialSymbols-Apache-2.0.txt",
+            "uPlot-MIT.txt"]
 APPIMAGETOOL_URL = "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-{arch}.AppImage"
 DESKTOP = """[Desktop Entry]
 Type=Application

@@ -2380,5 +2380,9 @@
  "Line shape": "连线形状",
  "Add a bend point": "添加折点",
  "Remove the bend point": "移除折点",
- "Remove all bend points": "移除所有折点"
+ "Remove all bend points": "移除所有折点",
+ "Open source licenses": "开源许可证",
+ "Other": "其他",
+ "Show as a table": "以表格显示",
+ "Source code": "源代码"
 }

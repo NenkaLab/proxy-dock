@@ -60,6 +60,7 @@ pub fn licenses() -> Vec<(String, &'static str)> {
         (tr("Rust crates (list)"), include_str!("../../../../licenses/rust-crates.txt")),
         ("sing-box · GPL v3".into(), include_str!("../../../../licenses/sing-box-GPL-3.0.txt")),
         ("Hysteria2 · MIT".into(), include_str!("../../../../licenses/Hysteria-MIT.txt")),
+        ("uPlot · MIT".into(), include_str!("../../../../licenses/uPlot-MIT.txt")),
         ("Pretendard · OFL 1.1".into(), include_str!("../../../../licenses/Pretendard-OFL-1.1.txt")),
         ("JetBrains Mono · OFL 1.1".into(), include_str!("../../../../licenses/JetBrainsMono-OFL-1.1.txt")),
         ("Material Symbols · Apache 2.0".into(), include_str!("../../../../licenses/MaterialSymbols-Apache-2.0.txt")),
