@@ -2591,5 +2591,7 @@
  "Open source licenses": "오픈소스 라이선스",
  "Other": "기타",
  "Show as a table": "표로 보기",
- "Source code": "소스 코드"
+ "Source code": "소스 코드",
+ "Which sites and programs are in use is shown only while sign-in is on. Turn it on in RouteDock: Settings > Remote access": "어떤 사이트와 프로그램을 쓰는지는 로그인을 켰을 때만 보여 줍니다. RouteDock의 설정 > 원격 접속에서 켜세요",
+ "Connections closed: {n}": "연결 {n}개를 끊었습니다"
 }

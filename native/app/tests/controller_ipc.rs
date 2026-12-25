@@ -2340,6 +2340,118 @@ fn web_dashboard_controls_cards() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// The dashboard's connections, with sign-in on: two through a card are listed, one of them is closed
+#[test]
+fn web_dashboard_lists_and_closes_connections() {
+    use std::io::{Read, Write};
+    let _serial = serial();
+    let Some(exe) = singbox() else {
+        eprintln!("sing-box not found: skipped");
+        return;
+    };
+    let home = std::env::temp_dir().join(format!("routedock-webconns-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    let (wport, cport) = (free_port(), free_port());
+    let settings = json!({"version": 3, "global": {"singbox_path": exe.display().to_string(), "web_ui": true,
+            "web_ui_port": wport, "web_ui_secret": "s3cr3t-s3cr3t", "web_ui_host": "127.0.0.1", "welcome_done": true,
+            "web_ui_login": true, "web_ui_pass_hash": routedock_core::webui::hash_password("correct horse")},
+        "graph": {
+        "inbounds": [{"id": "a1", "name": "web", "target": "o", "autostart": true, "inbound": {"type": "socks5", "host": "127.0.0.1", "port": cport}}],
+        "outbounds": [{"id": "o", "name": "Direct", "outbound": {"type": "direct"}}]}});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (_w, rx) = connect(&h, &h.token);
+    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let http = |method: &str, p: &str, extra: &str, body: &str| {
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", wport)).unwrap();
+        let len = body.len();
+        write!(s, "{method} /s3cr3t-s3cr3t/{p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-RouteDock: 1\r\nContent-Length: {len}\r\n{extra}\r\n{body}").unwrap();
+        let mut out = String::new();
+        let _ = s.read_to_string(&mut out);
+        out
+    };
+    let json_of = |r: &str| serde_json::from_str::<Value>(r.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert!(http("GET", "conns", "", "").starts_with("HTTP/1.1 401"));
+    let token = json_of(&http("POST", "login", "", r#"{"password":"correct horse"}"#))["token"].clone();
+    let bearer = format!("Authorization: Bearer {}\r\n", token.as_str().unwrap());
+    let act = |args: Value| http("POST", "do", &bearer, &json!({"args": args}).to_string());
+    assert!(act(json!(["start", "a1"])).starts_with("HTTP/1.1 202"));
+
+    // a server that only takes connections, and two of them through the card
+    let server = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let to = server.local_addr().unwrap().port();
+    let through = || {
+        let until = Instant::now() + Duration::from_secs(20);
+        let mut s = loop {
+            match std::net::TcpStream::connect(("127.0.0.1", cport)) {
+                Ok(s) => break s,
+                Err(e) => assert!(Instant::now() < until, "the card does not listen: {e}"),
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        s.write_all(&[5, 1, 0]).unwrap();
+        let mut a = [0; 2];
+        s.read_exact(&mut a).unwrap();
+        let [hi, lo] = to.to_be_bytes();
+        s.write_all(&[5, 1, 0, 1, 127, 0, 0, 1, hi, lo]).unwrap();
+        let mut b = [0; 10];
+        s.read_exact(&mut b).unwrap();
+        assert_eq!((a, b[1]), ([5, 0], 0));
+        (s, server.accept().unwrap().0)
+    };
+    let (mut one, mut two) = (through(), through());
+    let target = format!("127.0.0.1:{to}");
+    let listed = |want: usize| {
+        let until = Instant::now() + Duration::from_secs(15);
+        loop {
+            let v = json_of(&http("GET", "conns", &bearer, ""));
+            let list: Vec<Value> = v["list"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|c| c["target"] == target.as_str())
+                .cloned()
+                .collect();
+            if list.len() == want {
+                return list;
+            }
+            assert!(Instant::now() < until, "not {want}: {v}");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    };
+    let list = listed(2);
+    for c in &list {
+        assert_eq!((&c["card"], &c["card_name"], &c["exit_name"]), (&json!("a1"), &json!("web"), &json!("Direct")));
+        // (a program's folder names the user: only its name is told)
+        assert!(c["process"].is_null() && !c["program"].as_str().unwrap().contains(['/', '\\']), "{c}");
+    }
+    // ids that are not open close nothing (none at all would mean every one)
+    assert!(act(json!(["close-connections", "a1", "nope,../configs"])).starts_with("HTTP/1.1 202"));
+    std::thread::sleep(Duration::from_millis(1500));
+    let list = {
+        assert_eq!(listed(2).len(), 2);
+        list
+    };
+    let (gone, stays) = (list[0]["id"].as_str().unwrap(), &list[1]["id"]);
+    assert!(act(json!(["close-connections", "a1", gone])).starts_with("HTTP/1.1 202"));
+    assert_eq!(&listed(1)[0]["id"], stays);
+    // one of the two ends is really closed, the other still carries data
+    let alive = [&mut one, &mut two]
+        .into_iter()
+        .filter(|(c, s)| {
+            let mut b = [0; 1];
+            (&*s).write_all(b"x").is_ok() && (&*c).read_exact(&mut b).is_ok()
+        })
+        .count();
+    assert_eq!(alive, 1);
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 /// The dashboard with HTTPS (a self-signed certificate made for it) and sign-in: the address is https, plain
 /// HTTP is answered only for clients that cannot do HTTPS, the password signs in, a new address takes the old
 /// one away and signs everyone out; the dashboard's ctl words edit a card and a setting

@@ -411,14 +411,29 @@ impl Controller {
         }
     }
 
-    /// The Statistics tab's numbers, for the times a page shows now (each second)
-    pub(super) fn update_web_stats(&mut self) {
+    /// The Statistics tab's numbers and the open connections, those a page shows now (each second)
+    pub(super) fn update_web_watched(&mut self) {
         let Some(srv) = &self.webui else { return };
-        let watched = srv.shared.locked().stats_watched();
-        for range in watched {
-            let json = self.web_stats(range).to_string();
-            srv.shared.locked().set_stats(range, json);
+        let watched = srv.shared.locked().watched();
+        for what in watched {
+            let json = if what == webui::CONNS { self.web_conns() } else { self.web_stats(what) }.to_string();
+            srv.shared.locked().set_made(what, json);
         }
+    }
+
+    /// The open connections, and the time here (the device's clock may be another). A program by its name alone: its
+    /// folder names this PC's user
+    fn web_conns(&self) -> Value {
+        let mut list = self.connection_list();
+        for c in &mut list {
+            let path = c["process"].as_str().unwrap_or("");
+            let program = json!(path.rsplit(['\\', '/']).next().unwrap_or(""));
+            if let Some(o) = c.as_object_mut() {
+                o.remove("process");
+                o.insert("program".into(), program);
+            }
+        }
+        json!({"now": unix_now(), "list": list})
     }
 
     /// Traffic over `range` (`webui::STATS`), the oldest first: [up, down] of all together and of each card, both in
@@ -619,6 +634,17 @@ impl Controller {
                     self.manager.close_connections(id, &[]);
                 }
                 (true, tr("All connections closed"))
+            }
+            // (some of a card's, by id with commas between: the dashboard's list. Only those that are open: no ids
+            // at all would close every one)
+            ["close-connections", card, ids] => {
+                let open = self.manager.connections(card);
+                let ids: Vec<String> =
+                    ids.split(',').filter(|i| open.iter().any(|c| c["id"] == *i)).map(String::from).collect();
+                if !ids.is_empty() {
+                    self.manager.close_connections(card, &ids);
+                }
+                (true, tr("Connections closed: {n}").replace("{n}", &ids.len().to_string()))
             }
             ["routine", x, w] => {
                 let Some(on) = on_off(w) else { return Some((false, crate::ctl::USAGE.to_string())) };

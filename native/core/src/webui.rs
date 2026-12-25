@@ -46,7 +46,9 @@ pub type Act = Box<dyn Fn(Vec<String>) + Send + Sync>;
 const BODY_MAX: usize = 64 * 1024;
 /// the times the page's statistics cover: `<secret>/stats/<one of these>`
 pub const STATS: [&str; 4] = ["live", "hour", "day", "month"];
-/// they are made for as long as a page has asked for them within this (it asks every 10 s at the least)
+/// the open connections: `<secret>/conns`
+pub const CONNS: &str = "conns";
+/// both are made for as long as a page has asked for them within this (it asks every 10 s at the least)
 const WATCHED: Duration = Duration::from_secs(25);
 /// a session not remembered ends after this long unused
 const IDLE: u64 = 12 * 3600;
@@ -88,8 +90,8 @@ pub struct Shared {
     fails: HashMap<IpAddr, (u32, Instant)>,
     /// the languages pages showed in lately, and when
     langs: Vec<(String, Instant)>,
-    /// the statistics pages asked for lately, when, and what they get (JSON; "{}": not made yet)
-    stats: HashMap<&'static str, (Instant, String)>,
+    /// the statistics and the connections pages asked for lately, when, and what they get (JSON; "{}": not made yet)
+    made: HashMap<&'static str, (Instant, String)>,
 }
 
 fn now_unix() -> u64 {
@@ -115,22 +117,22 @@ impl Shared {
         }
     }
 
-    /// the times (of [`STATS`]) a page shows now
-    pub fn stats_watched(&mut self) -> Vec<&'static str> {
-        self.stats.retain(|_, (at, _)| at.elapsed() < WATCHED);
-        self.stats.keys().copied().collect()
+    /// what a page shows now: times of [`STATS`], [`CONNS`]
+    pub fn watched(&mut self) -> Vec<&'static str> {
+        self.made.retain(|_, (at, _)| at.elapsed() < WATCHED);
+        self.made.keys().copied().collect()
     }
 
-    pub fn set_stats(&mut self, range: &str, json: String) {
-        if let Some(s) = self.stats.get_mut(range) {
+    pub fn set_made(&mut self, what: &str, json: String) {
+        if let Some(s) = self.made.get_mut(what) {
             s.1 = json;
         }
     }
 
-    /// the statistics over `range` as they are; the app makes them each second from now on
-    fn page_stats(&mut self, range: &'static str) -> String {
+    /// `what` as it is; the app makes it each second from now on
+    fn page_made(&mut self, what: &'static str) -> String {
         let new = || (Instant::now(), "{}".to_string());
-        let s = self.stats.entry(range).or_insert_with(new);
+        let s = self.made.entry(what).or_insert_with(new);
         // (nobody asked for a while: what is there is old)
         if s.0.elapsed() >= WATCHED {
             *s = new();
@@ -652,9 +654,10 @@ fn route(ctx: &Ctx, r: &Req, tls_on: bool) -> Resp {
                 .replace("/*ICONS*/{}", &icons().to_string());
             resp(200, "text/html; charset=utf-8", page)
         }
-        // (the Statistics tab's scripts, loaded when it is opened)
+        // (the Statistics tab's scripts, loaded when they are needed)
         "/uplot.js" if get => resp(200, "text/javascript; charset=utf-8", include_str!("../web/uplot.js")),
         "/stats.js" if get => resp(200, "text/javascript; charset=utf-8", include_str!("../web/stats.js")),
+        "/conns.js" if get => resp(200, "text/javascript; charset=utf-8", include_str!("../web/conns.js")),
         "/licenses" if get => json_resp(200, licenses()),
         "/state" if get => {
             if !signed_in(&mut sh) {
@@ -671,7 +674,17 @@ fn route(ctx: &Ctx, r: &Req, tls_on: bool) -> Resp {
             if !signed_in(&mut sh) {
                 return ask(&sh);
             }
-            resp(200, "application/json; charset=utf-8", sh.page_stats(range))
+            resp(200, "application/json; charset=utf-8", sh.page_made(range))
+        }
+        "/conns" if get => {
+            if !signed_in(&mut sh) {
+                return ask(&sh);
+            }
+            // (which sites are open is not for anyone who has the address)
+            if !sh.auth.required {
+                return json_resp(403, json!({}));
+            }
+            resp(200, "application/json; charset=utf-8", sh.page_made(CONNS))
         }
         "/do" if post && ours => {
             if !signed_in(&mut sh) {
@@ -845,6 +858,11 @@ fn texts_in(tr: &dyn Fn(&str) -> String) -> Value {
         "limit": tr("Monthly limit"), "as_table": tr("Show as a table"),
         "no_card": tr("No card is running"), "quiet_minute": tr("No traffic in the last minute"),
         "quiet": tr("No traffic in this time"),
+        "conn_filter": tr("Filter (site, program, card, exit…)"), "close_shown": tr("Close shown"),
+        "close_conn": tr("Close the connection"), "no_conns": tr("No open connections"),
+        "no_match": tr("Nothing matches the filter"), "more": tr("{n} more"),
+        "conn_sum": tr("{n} of {total} open · ↓ {down}/s ↑ {up}/s"),
+        "conns_off": tr("Which sites and programs are in use is shown only while sign-in is on. Turn it on in RouteDock: Settings > Remote access"),
     })
 }
 
@@ -894,6 +912,10 @@ dialog.wide{width:min(94vw,680px)}.lic{max-height:60vh;overflow:auto;border-top:
 .lic summary{padding:14px 0;cursor:pointer;font-weight:600}.lic a,.link{color:var(--pri)}.lic pre{font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
 /*UPLOT*/
 .uplot{font-family:inherit}.u-hz .u-cursor-x{border-right:1px solid var(--dim)}
+.views{display:flex;border-bottom:1px solid var(--line);margin-bottom:12px}.views button{flex:1;min-height:48px;border-radius:0;background:none;color:var(--dim);border-bottom:3px solid transparent}
+.views button[aria-pressed=true]{color:var(--pri);border-bottom-color:var(--pri)}
+#cn-find{width:100%}.cn-head{display:flex;gap:12px;align-items:center;padding:8px 4px}.cn-kind{flex:none;width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;background:var(--sec);color:var(--fg)}
+.cn-kind.udp{background:none;border:1px solid var(--line)}.cn-name{font-weight:600;overflow-wrap:anywhere}#cn-list .sub{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}#cn-list .over{opacity:.38}.cn-off,.cn-note{padding:16px}.cn-note:empty{display:none}
 #st-pick{display:flex;flex-direction:column;gap:8px}.st-seg{display:flex;gap:2px}
 .st-seg button{flex:1;min-width:0;padding:8px 6px;font-size:13px;border-radius:8px;background:var(--card);color:var(--fg)}
 .st-seg button:first-child{border-radius:20px 8px 8px 20px}.st-seg button:last-child{border-radius:8px 20px 20px 8px}.st-seg button[aria-pressed=true]{background:var(--pri);color:var(--on-pri);border-radius:20px}
@@ -976,9 +998,15 @@ function render(s){S=s;
   $("#body").innerHTML=(tab=="actions"?actions:tab=="log"?logs:tab=="settings"?settings:home)(s)}
 // the Statistics tab: its scripts come when it is first opened, and it then keeps itself up to date (stats.js)
 const script=src=>new Promise((ok,no)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no()};document.head.append(s)});
-async function stats(){const el=document.createElement("div");el.id="stats";$("#body").replaceChildren(el);
-  try{if(!window.uPlot)await script("uplot.js");if(!window.openStats)await script("stats.js")}catch(e){el.remove();last="";return}
-  if(el.isConnected)openStats(el)}
+// beside the statistics: the open connections (conns.js)
+async function stats(){const el=document.createElement("div"),box=document.createElement("div");el.id="stats";
+  const conns=sessionStorage.getItem("pd_view")=="conns";
+  el.innerHTML=`<div class="views" role="group" aria-label="${esc(T.stats)}">`+[["stats",T.stats],["conns",T.conns]].map(([k,l])=>
+    `<button type="button" data-view="${k}" aria-pressed="${conns==(k=="conns")}">${esc(l)}</button>`).join("")+`</div>`;
+  el.append(box);$("#body").replaceChildren(el);
+  try{if(conns){if(!window.openConns)await script("conns.js")}else{if(!window.uPlot)await script("uplot.js");if(!window.openStats)await script("stats.js")}}
+  catch(e){el.remove();last="";return}
+  if(el.isConnected)(conns?openConns:openStats)(box)}
 // what this page is made of, and its licences
 async function showLicenses(){let l;try{const r=await fetch("licenses");if(!r.ok)throw 0;l=await r.json()}catch(e){return}
   const d=$("#dlg");d.className="wide";d.innerHTML=`<h2 style="margin:20px 24px 12px">${esc(T.licenses)}</h2><div class="lic">`+l.map(x=>`<details><summary>${esc(x.name)} · ${esc(x.license)}</summary>`+
@@ -1027,6 +1055,7 @@ async function load(){if(busy)return;try{const r=await fetch("state",{cache:"no-
 document.addEventListener("click",async e=>{const t=e.target;
   const a=t.closest("[data-a]");if(a){e.preventDefault();return act(JSON.parse(a.dataset.a))}
   const b=t.closest("[data-tab]");if(b){tab=b.dataset.tab;sessionStorage.setItem("pd_tab",tab);if(S)render(S);return}
+  const vw=t.closest("[data-view]");if(vw){sessionStorage.setItem("pd_view",vw.dataset.view);stats();$(`[data-view=${vw.dataset.view}]`).focus();return}
   const ed=t.closest("[data-edit]");if(ed)return editCard(ed.dataset.edit);
   if(t.closest("[data-psave]")){const n=$("#pname").value.trim();if(n)act(["profile-save",n]);return}
   if(t.closest("[data-lic]"))return showLicenses();
@@ -1128,7 +1157,7 @@ mod tests {
         let (srv, _rx) = server(None);
         let port = srv.port;
         assert!(get(port, "/abcdef123456/", "").contains(".u-over"), "uPlot's styles are in the page");
-        for (path, has) in [("uplot.js", "uPlot (v"), ("stats.js", "openStats")] {
+        for (path, has) in [("uplot.js", "uPlot (v"), ("stats.js", "openStats"), ("conns.js", "openConns")] {
             let r = get(port, &format!("/abcdef123456/{path}"), "");
             assert!(r.starts_with("HTTP/1.1 200") && r.contains("text/javascript") && r.contains(has), "{path}");
         }
@@ -1136,21 +1165,31 @@ mod tests {
         let uplot = list.as_array().unwrap().iter().find(|l| l["name"] == "uPlot").expect("uPlot's licence");
         assert!(uplot["text"].as_str().unwrap().contains("Copyright (c) 2022 Leon Sorokin"));
         // nobody asked: nothing to make
-        assert!(srv.shared.lock().unwrap().stats_watched().is_empty());
+        assert!(srv.shared.lock().unwrap().watched().is_empty());
         assert!(get(port, "/abcdef123456/stats/hour", "").ends_with("\r\n\r\n{}"));
         {
             let mut sh = srv.shared.lock().unwrap();
-            assert_eq!(sh.stats_watched(), ["hour"]);
-            sh.set_stats("hour", "{\"range\":\"hour\"}".into());
-            sh.set_stats("day", "{\"range\":\"day\"}".into());
-            assert_eq!(sh.stats_watched(), ["hour"], "only what was asked for is kept");
+            assert_eq!(sh.watched(), ["hour"]);
+            sh.set_made("hour", "{\"range\":\"hour\"}".into());
+            sh.set_made("day", "{\"range\":\"day\"}".into());
+            assert_eq!(sh.watched(), ["hour"], "only what was asked for is kept");
         }
         assert!(get(port, "/abcdef123456/stats/hour", "").ends_with("{\"range\":\"hour\"}"));
         assert!(get(port, "/abcdef123456/stats/year", "").starts_with("HTTP/1.1 404"));
+        // no connections without sign-in, and nothing made for them
+        assert!(get(port, "/abcdef123456/conns", "").starts_with("HTTP/1.1 403"));
+        assert_eq!(srv.shared.lock().unwrap().watched(), ["hour"]);
         // the numbers are for those signed in
         srv.shared.lock().unwrap().auth =
             Auth { required: true, pass_hash: hash_password("hunter22"), key_hash: String::new(), remember_days: 0 };
-        assert!(get(port, "/abcdef123456/stats/hour", "").starts_with("HTTP/1.1 401"));
+        for path in ["stats/hour", "conns"] {
+            assert!(get(port, &format!("/abcdef123456/{path}"), "").starts_with("HTTP/1.1 401"), "{path}");
+        }
+        let ok = post(port, "/abcdef123456/login", r#"{"password":"hunter22"}"#, "");
+        let token = serde_json::from_str::<Value>(body(&ok)).unwrap()["token"].as_str().unwrap().to_string();
+        let r = get(port, "/abcdef123456/conns", &format!("Authorization: Bearer {token}\r\n"));
+        assert!(r.starts_with("HTTP/1.1 200") && r.ends_with("{}"), "{r}");
+        assert!(srv.shared.lock().unwrap().watched().contains(&CONNS));
     }
 
     #[test]

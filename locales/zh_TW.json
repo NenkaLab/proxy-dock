@@ -2543,5 +2543,7 @@
  "Open source licenses": "開放原始碼授權",
  "Other": "其他",
  "Show as a table": "以表格顯示",
- "Source code": "原始碼"
+ "Source code": "原始碼",
+ "Which sites and programs are in use is shown only while sign-in is on. Turn it on in RouteDock: Settings > Remote access": "正在使用哪些網站和程式，僅在開啟登入時顯示。請在 RouteDock 的設定 > 遠端存取中開啟",
+ "Connections closed: {n}": "已中斷 {n} 個連線"
 }

@@ -5893,8 +5893,13 @@ impl Controller {
         }
     }
 
-    /// The live connections page: every running card's open connections, with the card's and the exit's names
+    /// The live connections page
     fn connections(&mut self, n: u64) {
+        self.send_to(n, &json!({"ev": "connections", "list": self.connection_list()}));
+    }
+
+    /// Every running card's open connections, the newest first, with the card's and the exit's names
+    fn connection_list(&self) -> Vec<Value> {
         let name_of = |id: &str| {
             graph::find(&self.graph, id).and_then(|(_, b)| b["name"].as_str().map(String::from)).unwrap_or_default()
         };
@@ -5909,9 +5914,8 @@ impl Controller {
                 list.push(c);
             }
         }
-        // (the newest first)
         list.sort_by(|a, b| b["start"].as_f64().unwrap_or(0.0).total_cmp(&a["start"].as_f64().unwrap_or(0.0)));
-        self.send_to(n, &json!({"ev": "connections", "list": list}));
+        list
     }
 
     /// close connections: {items: [[card, connection id], ...]}
@@ -6127,7 +6131,7 @@ impl Controller {
         }
         self.run_schedules();
         self.update_webui();
-        self.update_web_stats();
+        self.update_web_watched();
         self.acme_tick();
         self.watch_network();
         self.firewall_tick();

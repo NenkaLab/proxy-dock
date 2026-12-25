@@ -455,6 +455,9 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
   - 통계 탭: 트래픽 그래프(실시간 60초 / 1시간 / 하루 / 한 달, 합계(전체 또는 카드 하나) / 카드별 / 출구별. 짚은 지점의
     값, 방향키, 표로 보기), 오늘·이번 달 사용량, 카드마다 이번 달 사용량과 월 한도 막대. 선이 8개를 넘으면 적은 것부터
     "기타"로 합칩니다.
+  - 통계 탭의 "연결": 지금 열린 연결(사이트, 프로그램, 카드, 출구, 규칙, 보낸 곳, 양, 속도, 시간). 필터, 하나 끊기, 보이는
+    연결 끊기. 커서나 손가락이 목록에 있는 동안은 행이 자리를 지킴. 어떤 사이트를 쓰는지 드러나므로 로그인을 켰을 때만
+    나오고, 프로그램은 이름만(경로 제외) 보냅니다.
   - 오픈소스 라이선스: 페이지에 쓰인 것(RouteDock, uPlot, Material Symbols)의 라이선스 전문. 로그인 화면에서도 열림.
   - HTTPS: 끔 / 자체 서명(이름·일수) / 인증서 파일(PEM, 인증서 읽기) / Let's Encrypt(HTTP-01 포트 80 또는 DNS-01
     Cloudflare 토큰, 테스트 서비스, 만료 N일 전 자동 갱신, 지금 발급). TLS 1.3 우선·1.2 폴백, HTTP/2(ALPN), 공인 인증서면
@@ -905,7 +908,9 @@ PC 전체 네트워크를 잡고 있는 VPN·TUN·다른 앱을, 그 앱의 스�
   컨트롤러 `apply_webui`(버튼은 `ctl()`을 그대로 실행), `update_webui`(매초 상태). 페이지는 바뀔 때만 다시 그리고 드롭다운이
   열려 있으면 건너뜀. 통계 탭은 `core/web/stats.js` + uPlot 1.6.32(`core/web/uplot.*`, npm 배포본 그대로, MIT; 실행 파일에
   들어 있고 탭을 처음 열 때 `/uplot.js`·`/stats.js`로 받음)이고, `/stats/<live|hour|day|month>`(로그인 필요)를 따로 물어
-  `/state`는 그대로 둠. 숫자는 페이지가 물어본 지 25초 안일 때만 매초 만듦(`Shared::stats_watched`, `update_web_stats`).
+  `/state`는 그대로 둠. 숫자는 페이지가 물어본 지 25초 안일 때만 매초 만듦(`Shared::watched`, `update_web_watched`).
+  연결 목록은 `core/web/conns.js` + `/conns`(로그인 꺼짐: 403, `connection_list`), 끊기는 `/do`의
+  `close-connections <카드 id> <연결 id,…>`(열려 있는 id만). IPC 테스트 `web_dashboard_lists_and_closes_connections`.
   단위 테스트 `statistics_and_licences`. IPC 테스트 `web_dashboard_controls_cards`, `web_dashboard_https_sign_in_and_new_address`.
 - **속도 측정**: `core/src/speedtest.rs` `speed_parts`, 설정 `speed_server`(auto 또는 서버 id)·`speed_servers`(직접 추가한 서버)·
   `speed_bytes`·`speed_streams`. 옛 설정 `speed_test_url`·`speed_test_upload_url`은 직접 추가한 서버로 옮길 때만 읽음.

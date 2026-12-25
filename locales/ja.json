@@ -2513,5 +2513,7 @@
  "Open source licenses": "オープンソースライセンス",
  "Other": "その他",
  "Show as a table": "表で表示",
- "Source code": "ソースコード"
+ "Source code": "ソースコード",
+ "Which sites and programs are in use is shown only while sign-in is on. Turn it on in RouteDock: Settings > Remote access": "どのサイトやプログラムを使っているかは、サインインがオンのときだけ表示します。RouteDock の設定 > リモートアクセスでオンにしてください",
+ "Connections closed: {n}": "{n} 件の接続を切断しました"
 }

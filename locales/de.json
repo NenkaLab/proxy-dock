@@ -2699,5 +2699,7 @@
  "Open source licenses": "Open-Source-Lizenzen",
  "Other": "Sonstige",
  "Show as a table": "Als Tabelle anzeigen",
- "Source code": "Quellcode"
+ "Source code": "Quellcode",
+ "Which sites and programs are in use is shown only while sign-in is on. Turn it on in RouteDock: Settings > Remote access": "Welche Seiten und Programme in Gebrauch sind, wird nur bei eingeschalteter Anmeldung gezeigt. Einschalten in RouteDock: Einstellungen > Fernzugriff",
+ "Connections closed: {n}": "Geschlossene Verbindungen: {n}"
 }
