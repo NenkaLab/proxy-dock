@@ -48,7 +48,7 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 - Le X masque seulement la fenêtre et les cartes continuent de tourner dans la zone de notification. Quittez par le menu de la zone de notification, ou activez **Quitter avec le bouton X** (Paramètres > Affichage) pour quitter avec le X.
 - Un **clic gauche** sur l'icône ouvre la fenêtre d'état : interrupteur général, cartes en cours, débit actuel, nombre de connexions et un graphique de 60 secondes. L'onglet Interrupteurs bascule les interrupteurs IF et l'onglet Groupes change le membre d'un groupe que vous choisissez vous-même.
 - Le menu du **clic droit** contient Ouvrir la fenêtre, Journal, la liste des cartes (clic = démarrer/arrêter), Tout arrêter, interrupteurs IF, membres de groupe, Éteindre le proxy du PC, Redémarrer et Quitter.
-- Lancer l'application une seconde fois affiche la fenêtre déjà ouverte. Avec `--hidden`, elle démarre uniquement dans la zone de notification.
+- Lancer l'application une seconde fois affiche la fenêtre déjà ouverte. Avec `--background`, elle démarre uniquement dans la zone de notification.
 
 # Canevas
 
@@ -309,10 +309,11 @@ Langue (8), **Termes techniques** (les mots réseau comme inbound, outbound et r
 
 ## Système et démarrage
 
-- **Démarrer à l'ouverture de session** et **masquer l'avis de démarrage** (sous Windows, il démarre avec `--hidden`).
+- **Démarrer à l'ouverture de session** : seule l'icône de notification apparaît. Activez **Ouvrir la fenêtre à l'ouverture de session** pour avoir aussi la fenêtre ; **Masquer la notification de démarrage** supprime l'avis qui dit ce qui tourne. (Jusqu'à la 4.6, la fenêtre s'ouvrait à l'ouverture de session sauf si l'avis était masqué.)
 - **Exécuter en tant qu'administrateur** (Windows) : dès le prochain démarrage, une seule copie élevée s'ouvre via UAC. Si vous refusez UAC, il continue sans droits d'administrateur et le journal reçoit un avertissement.
 - **Raccourcis** : fonctionnent dans tout programme tant que RouteDock tourne : allumer ou éteindre RouteDock, basculer un interrupteur IF, passer un groupe choisi à la main à son membre suivant. Cliquez sur le champ et appuyez sur les touches (Ctrl, Alt ou Win avec une touche ; F1–F24 seules). Une touche déjà prise par un autre programme s’affiche en rouge. Sous Linux, X11 seulement.
 - **Ligne de commande** : `routedock-ctl` (à côté de RouteDock) pilote l’application en cours depuis un terminal ou un script : `routedock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Les noms ignorent la casse. Code de sortie 0 = fait, 1 = non fait, 3 = RouteDock ne tourne pas.
+- **Raccourcis sur le bureau** (Windows) : clic droit sur une carte ou un bloc interrupteur du canevas, ou sur une routine, puis **Créer un raccourci sur le bureau**. L'ouvrir bascule l'interrupteur, démarre ou arrête la carte, ou lance la routine, et une notification indique le résultat ; le bloc peut être renommé. Si RouteDock n'est pas lancé, il démarre d'abord dans la zone de notification. Quand l'application est verrouillée, l'écran s'assombrit et demande le déverrouillage (d'abord Windows Hello, s'il est configuré) : seule cette action est faite, tout le reste reste verrouillé. Échap ou **Annuler** abandonne. Pour ne pas être interrogé, ajoutez `--key "E:\routedock.key"` (un fichier clé enregistré comme moyen de déverrouillage) à la fin de **Cible** dans les propriétés du raccourci : cette action est faite aussitôt, tout le reste reste verrouillé. Tant que le fichier est là, toute personne utilisant ce PC peut le faire, gardez-le donc plutôt sur une clé USB. S'il manque, s'il est faux ou si un code en deux étapes est nécessaire, la question est posée comme d'habitude.
 - **Pare-feu Windows**, bloquer l'accès externe : active ou désactive une règle qui bloque les connexions d'autres PC vers RouteDock, sing-box et Hysteria (UAC). Le même PC (127.0.0.1) fonctionne toujours. Si une règle créée par Windows quand sa demande d'autorisation a été fermée ou refusée empêche les autres appareils d'entrer, la carte, le journal et cette page l'indiquent, et **Autoriser** la supprime (UAC).
 
 ## Cartes et DNS
@@ -445,7 +446,8 @@ Même quand un VPN, TUN ou une autre application tient tout le réseau du PC, r�
 
 ## Ligne de commande et emplacement des réglages
 
-- `--hidden` démarre dans la zone de notification sans fenêtre, `--logs` ouvre la page du journal et `--version` affiche la version.
+- `--background` démarre dans la zone de notification sans fenêtre, `--foreground` ouvre la fenêtre, `--hidden` équivaut à `--background` sans l'avis de démarrage, `--logs` ouvre la page du journal et `--version` affiche la version.
+- Toutes les options de chaque programme (`RouteDock`, `routedock-ctl`, `routedock-ui`, `routedock-update`) sont dans Paramètres → À propos → **Ligne de commande**, où le texte peut être sélectionné et copié. `--help` affiche la même chose.
 - Les réglages se trouvent dans `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) ou `~/.config/RouteDock` (Linux). Définissez la variable d'environnement `ROUTEDOCK_HOME` pour utiliser un autre dossier (usage portable). Les réglages de la 2.x (l'application Python) sont lus tels quels. Les réglages de ProxyDock, le nom de l'application jusqu'à la 4.1.0, sont copiés au premier démarrage.
 - macOS et Linux n'ont ni règle de pare-feu ni « Exécuter en tant qu'administrateur » (TUN demande le mot de passe au démarrage). Ni l'un ni l'autre n'ont encore été assez essayés sur de vraies machines.
 

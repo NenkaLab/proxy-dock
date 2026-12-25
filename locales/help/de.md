@@ -48,7 +48,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 - X blendet nur das Fenster aus, die Karten laufen im Tray weiter. Beenden geht über das Tray-Menü. Soll X beenden, schalte **Mit X-Schaltfläche beenden** ein (Einstellungen > Anzeige).
 - **Linksklick** auf das Tray-Symbol öffnet das Statusfenster: App-Hauptschalter, laufende Karten, aktuelle Geschwindigkeit, Verbindungszahlen und ein 60-Sekunden-Diagramm. Im Tab Schalter bedienst du IF-Schalter, im Tab Gruppen änderst du das Mitglied einer selbst gewählten Gruppe.
 - Das **Rechtsklick**-Menü enthält Fenster öffnen, Protokoll, die Kartenliste (Klick = starten/stoppen), Alle stoppen, IF-Schalter, Gruppenmitglieder, PC-Proxy ausschalten, Neustart und Beenden.
-- Wird die App ein zweites Mal gestartet, erscheint das bereits offene Fenster. Mit `--hidden` startet sie nur im Tray.
+- Wird die App ein zweites Mal gestartet, erscheint das bereits offene Fenster. Mit `--background` startet sie nur im Tray.
 
 # Leinwand
 
@@ -309,10 +309,11 @@ Sprache (8), **Fachbegriffe** (Netzwerkwörter wie Inbound, Outbound und Router 
 
 ## System und Start
 
-- **Beim Anmelden starten** und **Startmeldung ausblenden** (unter Windows startet es mit `--hidden`).
+- **Bei Anmeldung starten**: Es erscheint nur das Symbol im Tray. Mit **Fenster bei der Anmeldung öffnen** kommt auch das Fenster; **Startbenachrichtigung ausblenden** lässt die Meldung weg, was läuft. (Bis 4.6 öffnete sich das Fenster bei der Anmeldung, wenn die Meldung nicht ausgeblendet war.)
 - **Als Administrator ausführen** (Windows): Ab dem nächsten Start öffnet sich über UAC genau eine erhöhte Kopie. Lehnst du UAC ab, läuft es ohne Administratorrechte weiter, und das Protokoll bekommt eine Warnung.
 - **Tastenkürzel**: wirken in jedem Programm, solange RouteDock läuft: RouteDock ein- oder ausschalten, einen IF-Schalter umlegen, eine von Hand gewählte Gruppe zum nächsten Mitglied wechseln. Feld anklicken und Tasten drücken (Strg, Alt oder Win mit einer Taste; F1–F24 auch allein). Eine Taste, die ein anderes Programm schon belegt, wird rot gemeldet. Unter Linux nur mit X11.
 - **Befehlszeile**: `routedock-ctl` (neben RouteDock) steuert die laufende App aus einem Terminal oder Skript: `routedock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Namen ohne Rücksicht auf Groß-/Kleinschreibung. Exit-Code 0 = erledigt, 1 = nicht erledigt, 3 = RouteDock läuft nicht.
+- **Desktopverknüpfungen** (Windows): Rechtsklick auf eine Karte oder einen Schalterblock auf der Leinwand oder auf eine Routine, dann **Desktopverknüpfung erstellen**. Beim Öffnen wird der Schalter umgelegt, die Karte gestartet oder gestoppt oder die Routine ausgeführt, und eine Meldung nennt das Ergebnis; der Block darf umbenannt werden. Läuft RouteDock nicht, startet es zuerst im Infobereich. Ist die App gesperrt, wird der Bildschirm dunkel und fragt nach der Sperre (zuerst Windows Hello, wenn eingerichtet): Nur diese Aktion wird ausgeführt, alles andere bleibt gesperrt. Esc oder **Abbrechen** bricht ab. Ohne Nachfrage geht es, wenn am Ende von **Ziel** in den Eigenschaften der Verknüpfung `--key "E:\routedock.key"` steht (eine Schlüsseldatei, die zu den Entsperrmethoden gehört): Diese Aktion wird sofort ausgeführt, alles andere bleibt gesperrt. Solange die Datei da ist, kann das jeder an diesem PC, also am besten auf einem USB-Stick aufbewahren. Fehlt die Datei, ist sie falsch oder wird ein Zwei-Schritt-Code gebraucht, wird wie sonst gefragt.
 - **Windows-Firewall**, Zugriff von außen blockieren: Schaltet eine Regel ein oder aus, die Verbindungen anderer PCs zu RouteDock, sing-box und Hysteria blockiert (UAC). Derselbe PC (127.0.0.1) funktioniert weiter. Sperrt eine Regel andere Geräte aus, die Windows beim Schließen oder Ablehnen seiner Nachfrage angelegt hat, steht das auf der Karte, im Protokoll und auf dieser Seite; **Erlauben** entfernt sie (UAC).
 
 ## Karten und DNS
@@ -445,7 +446,8 @@ Selbst wenn ein VPN, TUN oder eine andere App das gesamte Netz des PCs hält, sc
 
 ## Befehlszeile und Ort der Einstellungen
 
-- `--hidden` startet im Tray ohne Fenster, `--logs` öffnet die Protokollseite und `--version` zeigt die Version.
+- `--background` startet im Tray ohne Fenster, `--foreground` öffnet das Fenster, `--hidden` ist `--background` ohne Startmeldung, `--logs` öffnet die Protokollseite und `--version` zeigt die Version.
+- Alle Optionen jedes Programms (`RouteDock`, `routedock-ctl`, `routedock-ui`, `routedock-update`) stehen unter Einstellungen → Über → **Befehlszeile**, wo sich der Text markieren und kopieren lässt. `--help` gibt dasselbe aus.
 - Die Einstellungen liegen in `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) oder `~/.config/RouteDock` (Linux). Mit der Umgebungsvariable `ROUTEDOCK_HOME` nutzt du einen anderen Ordner (portabel). Die Einstellungen von 2.x (der Python-App) werden unverändert gelesen. Die Einstellungen von ProxyDock (so hieß die App bis 4.1.0) werden beim ersten Start kopiert.
 - macOS und Linux haben weder eine Firewall-Regel noch „Als Administrator ausführen“ (TUN fragt beim Start nach dem Passwort). Beide sind auf echten Geräten noch nicht genug getestet.
 

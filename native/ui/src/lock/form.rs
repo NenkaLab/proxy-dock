@@ -315,6 +315,22 @@ impl LockForm {
         cx.notify();
     }
 
+    /// Offers a way of this kind first, when there is one.
+    pub fn prefer(&mut self, kind: &str, cx: &mut Context<Self>) {
+        if let Some(w) = self.state.ways.iter().find(|w| w.kind == kind) {
+            self.pick = Some(w.id.clone());
+            self.relabel(cx);
+            cx.notify();
+        }
+    }
+
+    /// The system's own approval is asked for without a press, when it is the way shown.
+    pub fn ask_system(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.step == Step::Way && self.kind() == "hello" {
+            self.submit(window, cx);
+        }
+    }
+
     fn choose_file(&mut self, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: true,

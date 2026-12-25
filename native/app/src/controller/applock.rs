@@ -10,11 +10,12 @@ use super::*;
 use routedock_core::lock::{self, Keys, Kind, Policy, Secret, UnlockError, Vault};
 
 /// commands the window sends that change settings: confirmed first
-const CHANGE_CMDS: [&str; 56] = [
+const CHANGE_CMDS: [&str; 58] = [
     "wizard_make",
     "settings_save",
     "routines_save",
     "routine_run",
+    "shortcut_make",
     "hotkey_set",
     "profile_save",
     "profile_load",
@@ -60,6 +61,7 @@ const CHANGE_CMDS: [&str; 56] = [
     "speed_server_add",
     "speed_server_remove",
     "startup",
+    "startup_window",
     "startup_hidden",
     "firewall",
     "firewall_allow",
@@ -346,6 +348,7 @@ impl Controller {
         // (the tray's menu and panel follow)
         self.publish_cards();
         self.send_panels();
+        self.shortcut_lock_changed();
     }
 
     /// Lock the window and the tray now (the cards keep running).
@@ -616,7 +619,7 @@ impl Controller {
 
     /// The data opened by itself (a trusted network): the settings read and the cards started; the window and the
     /// panel stay locked.
-    fn lock_opened_alone(&mut self, keys: Keys, vault: &Vault) {
+    pub(super) fn lock_opened_alone(&mut self, keys: Keys, vault: &Vault) {
         self.lock_opened(keys, vault, false);
         self.load();
         self.apply_subserve();
@@ -741,7 +744,7 @@ impl Controller {
                 });
                 match r {
                     Ok(()) if wait.disable => self.lock_turn_off(n, wait.keys),
-                    Ok(()) if wait.tray => self.lock_tray_unlocked(wait.keys),
+                    Ok(()) if wait.tray => self.lock_tray_unlocked(n, wait.keys),
                     Ok(()) => self.lock_unlocked(n, wait.keys),
                     Err(UnlockError::Wiped) => self.lock_wiped(n),
                     Err(UnlockError::NoSlot) => {
@@ -789,7 +792,7 @@ impl Controller {
                             self.lock.otp_wait = Some(OtpWait { n, keys, disable: false, tray: panel });
                             self.send_to(n, &json!({"ev": "lock_otp", "lock": self.lock_json()}));
                         } else if panel {
-                            self.lock_tray_unlocked(keys);
+                            self.lock_tray_unlocked(n, keys);
                         } else {
                             self.lock_unlocked(n, keys);
                         }
@@ -924,8 +927,11 @@ impl Controller {
     }
 
     /// The way (and code) given in the tray's panel was right: the tray opens (no grace, no admin key: the panel
-    /// changes no settings), the window still asks.
-    fn lock_tray_unlocked(&mut self, keys: Keys) {
+    /// changes no settings), the window still asks. In the window that asks for a desktop shortcut: its action only.
+    fn lock_tray_unlocked(&mut self, n: u64, keys: Keys) {
+        if self.clients.get(&n).is_some_and(|c| c.ask) {
+            return self.shortcut_unlocked(keys);
+        }
         let Ok(vault) = Vault::load(&self.lock_dir()) else { return };
         let was_open = self.lock.data_open;
         self.lock_opened(keys, &vault, false);
@@ -947,6 +953,7 @@ impl Controller {
         lock::set_open(None);
         lock::clear_pause(&self.lock_dir());
         self.lock = LockState::default();
+        self.shortcut = None;
         self.load();
         self.resend_hello();
         self.lock_broadcast();

@@ -1,6 +1,9 @@
 //! What the About tab shows: the version and the engines (the core's "about"), the how-to and the licences.
 
-use routedock_core::i18n::{self, tr};
+use routedock_core::{
+    cli::Program,
+    i18n::{self, tr},
+};
 use serde_json::Value;
 
 const REPO: &str = "https://github.com/NenkaLab/route-dock";
@@ -103,6 +106,31 @@ pub fn how_to() -> Vec<(String, Vec<Block>)> {
         "es" => include_str!("../../../../locales/help/es.md"),
         _ => include_str!("../../../../locales/help/en.md"),
     })
+}
+
+/// How each program is used from a command line (`dir`: where they are), a chapter each.
+pub fn command_line(dir: &std::path::Path) -> Vec<(String, Vec<Block>)> {
+    let text = |t: &str| Span { text: t.into(), ..Default::default() };
+    let code = |t: &str| Span { code: true, ..text(t) };
+    let chapter = |p: &Program| {
+        let mut out = vec![Block::Text(vec![text(&tr(p.about))])];
+        for part in p.parts {
+            out.push(Block::Heading(tr(part.title)));
+            let row = |(what, does): &(&str, &str)| Block::Row {
+                cells: vec![vec![code(what)], vec![text(&tr(does))]],
+                head: false,
+            };
+            out.extend(part.rows.iter().map(row));
+        }
+        let examples = p.commands(dir);
+        if !examples.is_empty() {
+            let shell = if cfg!(windows) { " (PowerShell)" } else { "" };
+            out.push(Block::Heading(tr("Examples") + shell));
+            out.extend(examples.into_iter().map(|e| Block::Text(vec![code(&e)])));
+        }
+        (p.file.to_string(), out)
+    };
+    routedock_core::cli::programs().into_iter().map(chapter).collect()
 }
 
 fn chapters(md: &str) -> Vec<(String, Vec<Block>)> {

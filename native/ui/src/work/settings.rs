@@ -566,6 +566,13 @@ impl Settings {
                 let registered = st["registered"] == json!(true);
                 let mut out = Vec::new();
                 if self.core["startup_supported"] == json!(true) {
+                    let mut window = row(
+                        "startup_window",
+                        "Open the window at login",
+                        "Off: only the tray icon when started automatically",
+                        Kind::Now(st["window"] == json!(true)),
+                    );
+                    window.enabled = registered;
                     let mut hidden = row(
                         "startup_hidden",
                         "Hide startup notification",
@@ -582,6 +589,7 @@ impl Settings {
                                 "Runs RouteDock automatically when you sign in",
                                 Kind::Now(registered),
                             ),
+                            window,
                             hidden,
                         ],
                     ));

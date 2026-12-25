@@ -89,19 +89,29 @@ pub fn exe_icon(_path: &str, _size: u32) -> Option<(u32, u32, Vec<u8>)> {
     None
 }
 
-/// The file a shortcut (.lnk) points at, through Windows' IShellLink (called through its COM table: windows-sys
-/// has no COM wrappers). Runs COM on the calling thread, so call it from a thread of its own.
+/// A COM object of Windows' shell, called through its table (windows-sys has no COM wrappers).
 #[cfg(windows)]
-pub fn shortcut_target(lnk: &std::path::Path) -> Option<std::path::PathBuf> {
+type Raw = *mut *const usize;
+
+#[cfg(windows)]
+unsafe fn slot<F: Copy>(obj: Raw, n: usize) -> F {
+    unsafe { std::mem::transmute_copy(&*(*obj).add(n)) }
+}
+
+#[cfg(windows)]
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain([0]).collect()
+}
+
+/// Runs `f` with a new IShellLinkW and its IPersistFile. Runs COM on the calling thread, so call it from a thread
+/// of its own.
+#[cfg(windows)]
+fn with_link<T>(f: impl FnOnce(Raw, Raw) -> Option<T>) -> Option<T> {
     use windows_sys::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
     };
     use windows_sys::core::GUID;
 
-    type Raw = *mut *const usize;
-    unsafe fn slot<F: Copy>(obj: Raw, n: usize) -> F {
-        unsafe { std::mem::transmute_copy(&*(*obj).add(n)) }
-    }
     unsafe fn release(obj: Raw) {
         if !obj.is_null() {
             unsafe { slot::<unsafe extern "system" fn(Raw) -> u32>(obj, 2)(obj) };
@@ -110,9 +120,7 @@ pub fn shortcut_target(lnk: &std::path::Path) -> Option<std::path::PathBuf> {
     const CLSID_SHELL_LINK: GUID = GUID::from_u128(0x00021401_0000_0000_c000_000000000046);
     const IID_SHELL_LINK_W: GUID = GUID::from_u128(0x000214f9_0000_0000_c000_000000000046);
     const IID_PERSIST_FILE: GUID = GUID::from_u128(0x0000010b_0000_0000_c000_000000000046);
-    const STGM_READ: u32 = 0;
 
-    let wide: Vec<u16> = lnk.as_os_str().to_string_lossy().encode_utf16().chain([0]).collect();
     unsafe {
         let init = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
         let mut out = None;
@@ -126,33 +134,11 @@ pub fn shortcut_target(lnk: &std::path::Path) -> Option<std::path::PathBuf> {
         ) >= 0
             && !link.is_null()
         {
-            // IUnknown::QueryInterface (0) for IPersistFile, then its Load (5); IShellLinkW::GetPath (3)
+            // IUnknown::QueryInterface (0) for IPersistFile
             let mut file: Raw = std::ptr::null_mut();
-            if slot::<unsafe extern "system" fn(Raw, *const GUID, *mut Raw) -> i32>(link, 0)(
-                link,
-                &IID_PERSIST_FILE,
-                &mut file,
-            ) >= 0
-                && !file.is_null()
-            {
-                if slot::<unsafe extern "system" fn(Raw, *const u16, u32) -> i32>(file, 5)(
-                    file,
-                    wide.as_ptr(),
-                    STGM_READ,
-                ) >= 0
-                {
-                    let mut buf = [0u16; 1024];
-                    if slot::<unsafe extern "system" fn(Raw, *mut u16, i32, *mut core::ffi::c_void, u32) -> i32>(
-                        link, 3,
-                    )(link, buf.as_mut_ptr(), buf.len() as i32, std::ptr::null_mut(), 0)
-                        >= 0
-                    {
-                        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-                        if len > 0 {
-                            out = Some(std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len])));
-                        }
-                    }
-                }
+            let query = slot::<unsafe extern "system" fn(Raw, *const GUID, *mut Raw) -> i32>(link, 0);
+            if query(link, &IID_PERSIST_FILE, &mut file) >= 0 && !file.is_null() {
+                out = f(link, file);
                 release(file);
             }
             release(link);
@@ -161,6 +147,70 @@ pub fn shortcut_target(lnk: &std::path::Path) -> Option<std::path::PathBuf> {
             CoUninitialize();
         }
         out
+    }
+}
+
+/// IPersistFile::Load (5)
+#[cfg(windows)]
+fn load_link(file: Raw, lnk: &std::path::Path) -> Option<()> {
+    const STGM_READ: u32 = 0;
+    let path = wide(&lnk.to_string_lossy());
+    let load = unsafe { slot::<unsafe extern "system" fn(Raw, *const u16, u32) -> i32>(file, 5) };
+    (unsafe { load(file, path.as_ptr(), STGM_READ) } >= 0).then_some(())
+}
+
+#[cfg(windows)]
+fn text_of(buf: &[u16]) -> String {
+    String::from_utf16_lossy(&buf[..buf.iter().position(|&c| c == 0).unwrap_or(buf.len())])
+}
+
+/// The file a shortcut (.lnk) points at. (On a thread of its own: `with_link`.)
+#[cfg(windows)]
+pub fn shortcut_target(lnk: &std::path::Path) -> Option<std::path::PathBuf> {
+    type GetPath = unsafe extern "system" fn(Raw, *mut u16, i32, *mut core::ffi::c_void, u32) -> i32;
+    with_link(|link, file| {
+        load_link(file, lnk)?;
+        let mut buf = [0u16; 1024];
+        let get = unsafe { slot::<GetPath>(link, 3) };
+        let ok = unsafe { get(link, buf.as_mut_ptr(), buf.len() as i32, std::ptr::null_mut(), 0) } >= 0;
+        Some(text_of(&buf)).filter(|t| ok && !t.is_empty()).map(Into::into)
+    })
+}
+
+/// The arguments a shortcut gives to its program. (On a thread of its own: `with_link`.)
+#[cfg(windows)]
+pub fn shortcut_args(lnk: &std::path::Path) -> Option<String> {
+    with_link(|link, file| {
+        load_link(file, lnk)?;
+        let mut buf = [0u16; 2048];
+        let get = unsafe { slot::<unsafe extern "system" fn(Raw, *mut u16, i32) -> i32>(link, 10) };
+        (unsafe { get(link, buf.as_mut_ptr(), buf.len() as i32) } >= 0).then(|| text_of(&buf))
+    })
+}
+
+/// Writes a shortcut to `exe` with `args`; `note` is shown under the mouse. (On a thread of its own: `with_link`.)
+#[cfg(windows)]
+pub fn write_shortcut(lnk: &std::path::Path, exe: &std::path::Path, args: &str, note: &str) -> Result<(), String> {
+    type Set = unsafe extern "system" fn(Raw, *const u16) -> i32;
+    type Save = unsafe extern "system" fn(Raw, *const u16, i32) -> i32;
+    let folder = exe.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    let saved = with_link(|link, file| {
+        // SetPath (20), SetArguments (11), SetWorkingDirectory (9), SetDescription (7)
+        for (n, text) in [(20, &*exe.to_string_lossy()), (11, args), (9, &*folder), (7, note)] {
+            let text = wide(text);
+            let r = unsafe { slot::<Set>(link, n)(link, text.as_ptr()) };
+            if r < 0 {
+                return Some(r);
+            }
+        }
+        // IPersistFile::Save (6)
+        let path = wide(&lnk.to_string_lossy());
+        Some(unsafe { slot::<Save>(file, 6)(file, path.as_ptr(), 1) })
+    });
+    match saved {
+        Some(r) if r >= 0 => Ok(()),
+        Some(r) => Err(std::io::Error::from_raw_os_error(r).to_string()),
+        None => Err("IShellLink".into()),
     }
 }
 

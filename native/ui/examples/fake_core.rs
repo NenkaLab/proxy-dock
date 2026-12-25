@@ -1117,7 +1117,7 @@ fn fake_settings(lang: &str) -> Value {
         "languages": LANGUAGES.iter().map(|(_, n)| *n).collect::<Vec<_>>(),
         "text_sizes": routedock_core::config::TEXT_SIZES.map(|s| if s == 115 { format!("{s}% ({})", tr("Default")) } else { format!("{s}%") }),
         "themes": [tr("System"), tr("Light"), tr("Dark")],
-        "windows": true, "startup_supported": true, "startup": {"registered": false, "hidden": false},
+        "windows": true, "startup_supported": true, "startup": {"registered": false, "window": false, "hidden": false},
         "firewall": false, "log_dir": dir("logs"), "default_log_dir": dir("logs"),
         "default_log_backup_dir": dir("backups/logs"), "default_settings_backup_dir": dir("backups/settings"),
         "log_backup_last": "2026-12-22", "settings_backup_last": "", "backup_busy": false,
@@ -1744,8 +1744,8 @@ fn serve_window(
             fake_bypass::command(&v, &vms, &settings, &send);
             continue;
         }
-        if cmd == "startup" || cmd == "startup_hidden" {
-            let key = if cmd == "startup" { "registered" } else { "hidden" };
+        if let "startup" | "startup_window" | "startup_hidden" = cmd {
+            let key = cmd.strip_prefix("startup_").unwrap_or("registered");
             settings["startup"][key] = json!(v["on"] == json!(true));
             send(json!({"ev": "settings", "settings": settings}));
             continue;

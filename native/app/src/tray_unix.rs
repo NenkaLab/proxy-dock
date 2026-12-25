@@ -143,6 +143,8 @@ fn hooks() -> controller::Hooks {
         look: std::sync::Arc::new(|look: &str| ask(Ask::Look(look.to_string()))),
         open: std::sync::Arc::new(|page: u32| ask(Ask::Show(page))),
         hotkeys: std::sync::Arc::new(|| ask(Ask::Hotkeys)),
+        ask: std::sync::Arc::new(crate::open_ask),
+        desktop: None,
     }
 }
 
@@ -163,19 +165,21 @@ fn start_core(note: Option<String>) -> bool {
     true
 }
 
-/// the window at start, and the notice that says what runs (started by the user, not at login with --hidden:
-/// Python `show_start_notice`)
-fn show_at_start(page: Option<u32>) {
+/// the window at start, and the notice that says what runs (not with --hidden: Python `show_start_notice`)
+fn show_at_start(page: Option<u32>, notice: bool) {
+    crate::do_started_for();
     if let Some(page) = page {
         open_ui(page);
         crate::show_started_with();
+    }
+    if notice {
         let auto = CORE.get().map_or(0, |c| c.cards().iter().filter(|c| c.autostart).count());
         notify(&routedock_core::i18n::tr("Running · {len} autostart cards").replace("{len}", &auto.to_string()));
     }
 }
 
 #[cfg(target_os = "macos")]
-pub fn run_tray(show_at_start_page: Option<u32>, note: Option<String>) {
+pub fn run_tray(show_at_start_page: Option<u32>, notice: bool, note: Option<String>) {
     let event_loop = EventLoopBuilder::<Ask>::with_user_event().build();
     let _ = PROXY.set(Mutex::new(event_loop.create_proxy()));
     if !start_core(note) {
@@ -209,7 +213,7 @@ pub fn run_tray(show_at_start_page: Option<u32>, note: Option<String>) {
                     Ok(t) => tray = Some(t),
                     Err(e) => eprintln!("RouteDock: no tray icon ({e})"),
                 }
-                show_at_start(show_at_start_page);
+                show_at_start(show_at_start_page, notice);
             }
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => remake = true,
             Event::UserEvent(Ask::Quit) => quit(),
@@ -320,7 +324,7 @@ fn sni_icon(size: u32, look: &str) -> ksni::Icon {
 }
 
 #[cfg(target_os = "linux")]
-pub fn run_tray(show_at_start_page: Option<u32>, note: Option<String>) {
+pub fn run_tray(show_at_start_page: Option<u32>, notice: bool, note: Option<String>) {
     use ksni::blocking::TrayMethods;
     use std::sync::mpsc::RecvTimeoutError;
     let (tx, rx) = std::sync::mpsc::channel();
@@ -341,7 +345,7 @@ pub fn run_tray(show_at_start_page: Option<u32>, note: Option<String>) {
         }
     };
     super::hotkeys::apply();
-    show_at_start(show_at_start_page);
+    show_at_start(show_at_start_page, notice);
 
     let mut next_menu = Instant::now() + Duration::from_secs(1);
     loop {

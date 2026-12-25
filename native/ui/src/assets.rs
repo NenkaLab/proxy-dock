@@ -20,6 +20,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "minimap",
     "download",
     "home",
+    "terminal",
     "tune",
     "monitoring",
     "palette",

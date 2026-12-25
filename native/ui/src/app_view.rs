@@ -1249,7 +1249,7 @@ fn connect_core(
     cx: &mut Context<AppView>,
 ) -> Option<crate::panel::link::Sender> {
     std::env::var_os(crate::panel::link::ENV)?;
-    let mut link = match crate::panel::link::Link::connect_as(false) {
+    let mut link = match crate::panel::link::Link::connect_as(crate::panel::link::Role::Window) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("no core: {e}");

@@ -184,6 +184,18 @@ impl WindowLook {
     }
 }
 
+/// Keeps `window` above every other, or lets it down among them.
+pub fn on_top(window: &Window, on: bool, cx: &App) {
+    let hwnd = crate::lock::device::owner(window);
+    cx.spawn(async move |_| system::pin(hwnd, on)).detach();
+}
+
+/// `window` over the whole display the mouse is on, in front and with the keyboard.
+pub fn cover_display(window: &Window, cx: &App) {
+    let hwnd = crate::lock::device::owner(window);
+    cx.spawn(async move |_| system::cover(hwnd)).detach();
+}
+
 /// The system's window menu (Restore, Move, Size … Close) at the mouse (Windows: GPUI does not open it).
 pub fn window_menu(window: &Window, cx: &App) {
     let hwnd = crate::lock::device::owner(window);
@@ -194,15 +206,21 @@ pub fn window_menu(window: &Window, cx: &App) {
 mod system {
     use windows_sys::Win32::{
         Foundation::{POINT, RECT},
-        Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect},
+        Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DwmSetWindowAttribute},
+        Graphics::Gdi::{
+            GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
+            MonitorFromRect,
+        },
         System::Threading::GetCurrentProcessId,
+        System::Threading::{AttachThreadInput, GetCurrentThreadId},
         UI::WindowsAndMessaging::{
-            EnableMenuItem, GWL_EXSTYLE, GetCursorPos, GetSystemMenu, GetWindowLongPtrW, GetWindowPlacement,
-            GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IsZoomed, LWA_ALPHA, MF_BYCOMMAND, MF_ENABLED,
-            MF_GRAYED, PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE, SW_SHOWMAXIMIZED,
-            SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetLayeredWindowAttributes,
-            SetMenuDefaultItem, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-            TrackPopupMenu, WINDOWPLACEMENT, WM_SYSCOMMAND, WS_EX_LAYERED, WindowFromPoint,
+            EnableMenuItem, GWL_EXSTYLE, GWL_STYLE, GetCursorPos, GetForegroundWindow, GetSystemMenu,
+            GetWindowLongPtrW, GetWindowPlacement, GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IsZoomed,
+            LWA_ALPHA, MF_BYCOMMAND, MF_ENABLED, MF_GRAYED, PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MOVE, SC_RESTORE,
+            SC_SIZE, SW_SHOWMAXIMIZED, SW_SHOWNORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+            SetForegroundWindow, SetLayeredWindowAttributes, SetMenuDefaultItem, SetWindowLongPtrW, SetWindowPlacement,
+            SetWindowPos, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WINDOWPLACEMENT, WM_SYSCOMMAND, WS_CAPTION,
+            WS_EX_LAYERED, WS_THICKFRAME, WindowFromPoint,
         },
     };
 
@@ -247,6 +265,38 @@ mod system {
         if hwnd != 0 {
             let after = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
             unsafe { SetWindowPos(hwnd as _, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+        }
+    }
+
+    pub fn cover(hwnd: isize) {
+        unsafe {
+            let mut at = POINT { x: 0, y: 0 };
+            GetCursorPos(&mut at);
+            let mut info: MONITORINFO = std::mem::zeroed();
+            info.cbSize = size_of::<MONITORINFO>() as u32;
+            if hwnd == 0 || GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTOPRIMARY), &mut info) == 0 {
+                return;
+            }
+            let r = info.rcMonitor;
+            // (a caption, even one not drawn, leaves a line in the accent colour along the top)
+            let style = GetWindowLongPtrW(hwnd as _, GWL_STYLE);
+            SetWindowLongPtrW(hwnd as _, GWL_STYLE, style & !((WS_CAPTION | WS_THICKFRAME) as isize));
+            let (w, h) = (r.right - r.left, r.bottom - r.top);
+            SetWindowPos(hwnd as _, HWND_TOPMOST, r.left, r.top, w, h, SWP_FRAMECHANGED);
+            // (Windows lets the user's own program take the front only: the input of the window in front is joined
+            // for the moment, as the core does it)
+            let front = GetForegroundWindow();
+            let me = GetCurrentThreadId();
+            let theirs = if front.is_null() { 0 } else { GetWindowThreadProcessId(front, std::ptr::null_mut()) };
+            let joined = theirs != 0 && theirs != me && AttachThreadInput(me, theirs, 1) != 0;
+            SetForegroundWindow(hwnd as _);
+            if joined {
+                AttachThreadInput(me, theirs, 0);
+            }
+            // no system border, no round corners at the display's edges
+            for (what, value) in [(DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE), (DWMWA_WINDOW_CORNER_PREFERENCE, 1)] {
+                DwmSetWindowAttribute(hwnd as _, what as u32, (&raw const value).cast(), 4);
+            }
         }
     }
 
@@ -316,6 +366,7 @@ mod system {
     }
     pub fn place(_: isize, _: Place) {}
     pub fn pin(_: isize, _: bool) {}
+    pub fn cover(_: isize) {}
     pub fn alpha(_: isize, _: f32) {}
     pub fn menu(_: isize) {}
     pub fn mouse_over_us() -> bool {
