@@ -3,7 +3,7 @@
 
 use super::{
     board::{Board, Edit, End, Hit, Link, Pin, Side},
-    geom::{P, Route, Shape, View, apart},
+    geom::{P, Rect, Route, STUB, Shape, Stretch, View, apart},
 };
 
 /// a point's little box on the board, and from which zoom it is there to be seen and taken
@@ -15,6 +15,8 @@ const HIT: f32 = 10.0;
 const SNAP: f32 = 8.0;
 /// a link bends at no more points than the core keeps
 const MOST: usize = 64;
+/// a link goes no nearer than this past another block of its group on its way out of the box
+const CLEAR: f32 = 8.0;
 /// links at right angles from one block's outputs turn this far apart
 const APART: f32 = 12.0;
 
@@ -36,8 +38,43 @@ impl Board {
         let (a, b) = (n.pin(Side::Out, l.from.1), self.node(l.to.0)?.pin(Side::In, l.to.1));
         // (down: the lower one turns first; up: the upper one. So they do not cross)
         let aside = (l.from.1 as f32 - (n.outs.len() as f32 - 1.0) / 2.0) * APART * (a.1 - b.1).signum();
+        let reach = [
+            self.reach(l.from.0, l.to.0, Side::Out, a, *l.points.first().unwrap_or(&b)),
+            self.reach(l.to.0, l.from.0, Side::In, b, *l.points.last().unwrap_or(&a)),
+        ];
         let points: Vec<P> = l.points.iter().map(|p| view.to_screen(*p)).collect();
-        Some(Route::link(self.shape_of(l), view.to_screen(a), &points, view.to_screen(b), view.zoom, aside))
+        let (a, b) = (view.to_screen(a), view.to_screen(b));
+        Some(Route::reaching(self.shape_of(l), a, &points, b, view.zoom, aside, reach))
+    }
+
+    /// How far a link goes straight on from `pin` of block `id` before it may turn: out of an open group to block
+    /// `other`, which is not in it, clear of the group's box. `next`: where it goes from there.
+    fn reach(&self, id: u32, other: u32, side: Side, pin: P, next: P) -> f32 {
+        let Some(i) = self.groups.iter().position(|g| !g.collapsed && g.members.contains(&id)) else { return STUB };
+        let members = &self.groups[i].members;
+        let Some(rect) = self.group_rect(i).filter(|_| !members.contains(&other)) else { return STUB };
+        let (gap, ahead) = match side {
+            Side::Out => (rect.x + rect.w - pin.0, next.0 - pin.0),
+            Side::In => (pin.0 - rect.x, pin.0 - next.0),
+        };
+        // (it leaves through the top or the bottom)
+        if (STUB..=gap).contains(&ahead) {
+            return STUB;
+        }
+        // (not across another block of the group)
+        let x = if side == Side::Out { pin.0 } else { rect.x };
+        let way = Rect::new(x, pin.1 - CLEAR, gap.max(0.0), 2.0 * CLEAR);
+        if self.nodes.iter().any(|n| n.id != id && members.contains(&n.id) && n.rect().intersects(&way)) {
+            return STUB;
+        }
+        // (a loose block lying on the box is not out of it)
+        let place = |id: u32| self.nodes.iter().position(|n| n.id == id);
+        let loose = !self.groups.iter().any(|g| !g.collapsed && g.members.contains(&other));
+        let over = loose && place(other) > members.iter().filter_map(|&m| place(m)).max();
+        if over && self.node(other).is_some_and(|n| n.rect().intersects(&rect)) {
+            return STUB;
+        }
+        (gap + STUB).max(STUB)
     }
 
     /// The line of link `l` on the board.
@@ -60,12 +97,17 @@ impl Board {
         self.picked_bend = point.map(|i| (link, i));
     }
 
-    /// The point at `w`, of those links that are `on` there.
-    pub(super) fn bend_at(&self, w: P, zoom: f32, on: impl Fn(&Link) -> bool) -> Option<Hit> {
+    /// The point at `w`, of those that are not on a stretch `behind` something there.
+    pub(super) fn bend_at(&self, w: P, zoom: f32, behind: impl Fn(&Link, &Route) -> Option<Stretch>) -> Option<Hit> {
         let r = (HIT / zoom).max(BOX / 2.0);
-        let of =
-            |l: &Link| l.points.iter().position(|p| apart(*p, w) <= r).map(|point| Hit::Bend { link: l.id, point });
-        self.links.iter().rev().filter(|l| zoom >= SEEN && on(l)).find_map(of)
+        let free = |l: &Link, i: usize| {
+            self.line(l).is_some_and(|line| behind(l, &line).is_none_or(|s| !s.contains(&line.along(i, l.points[i]))))
+        };
+        let of = |l: &Link| {
+            let point = (0..l.points.len()).find(|&i| apart(l.points[i], w) <= r && free(l, i))?;
+            Some(Hit::Bend { link: l.id, point })
+        };
+        self.links.iter().rev().filter(|_| zoom >= SEEN).find_map(of)
     }
 
     /// A new point on link `id`, where its line is nearest to `w`; it is selected then.
@@ -269,7 +311,7 @@ mod tests {
         assert_eq!(b.link(id).unwrap().points[0], (mid - 36.0, from.1));
         assert_eq!((a.from, a.to), (b.links[0].from, b.links[0].to));
         // (far out the points are not there)
-        assert_eq!(b.bend_at((mid - 36.0, from.1), 0.2, |_| true), None);
+        assert_eq!(b.bend_at((mid - 36.0, from.1), 0.2, |_, _| None), None);
     }
 
     #[test]
@@ -341,6 +383,38 @@ mod tests {
         assert_eq!((l.to.0, l.shape, l.points.len()), (out, Some(Shape::Straight), 0));
         let shape = Some(Shape::Straight);
         assert_eq!(b.take_edits().last(), Some(&Edit::Connect { from: end("card"), to: end("out"), shape }));
+    }
+
+    #[test]
+    fn a_link_out_of_a_group_turns_clear_of_its_box() {
+        let (mut b, [card, pass, out], _) = board();
+        b.shape = Shape::Square;
+        // the pass-through is in a group with a block further right; its link goes back to the left
+        b.nodes.iter_mut().find(|n| n.id == out).unwrap().x = -600.0;
+        let more = b.add(Kind::Outbound, "more", "", (660.0, 600.0), &["i"], &[]);
+        b.groups.push(Group::new("g", "G", None, vec![pass, more], false));
+        let r = b.group_rect(0).unwrap();
+        let ends = |b: &Board, from: u32| {
+            let box_ = b.line(b.links.iter().find(|l| l.from.0 == from).unwrap()).unwrap().bounds();
+            (box_.x, box_.x + box_.w)
+        };
+        assert_eq!(ends(&b, pass).1, r.x + r.w + STUB);
+        // into the group from its right: round clear of its left side
+        b.nodes.iter_mut().find(|n| n.id == card).unwrap().x = 1500.0;
+        assert_eq!(ends(&b, card).0, r.x - STUB);
+        // another block of the group in the way: not across it
+        let y = b.node(pass).unwrap().y;
+        (b.nodes[3].x, b.nodes[3].y) = (900.0, y);
+        let pin = b.pin_pos(Pin { node: pass, side: Side::Out, lane: 0 }).unwrap();
+        assert_eq!(ends(&b, pass).1, pin.0 + STUB);
+        // to a loose block lying on the box: it stays there; under the box: out and round
+        (b.nodes[3].x, b.nodes[3].y) = (660.0, 900.0);
+        let at = b.nodes.iter_mut().find(|n| n.id == out).unwrap();
+        (at.x, at.y) = (590.0, 600.0);
+        assert_eq!(ends(&b, pass).1, b.group_rect(0).unwrap().x + b.group_rect(0).unwrap().w + STUB);
+        let on_top = b.nodes.remove(2);
+        b.nodes.push(on_top);
+        assert_eq!(ends(&b, pass).1, pin.0 + STUB);
     }
 
     #[test]

@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use routedock_core::i18n::tr;
 
 use super::bends::Bent;
-use super::geom::{P, Rect, Shape, View};
+use super::geom::{P, Rect, Route, Shape, Stretch, View};
 use super::groups::{Group, GroupOp, HEAD as HEADER, STANDIN};
 
 pub const NODE_W: f32 = 240.0;
@@ -543,8 +543,9 @@ impl Board {
             if let Some(g) = layer.group.filter(|_| !covered)
                 && let Some(r) = self.group_rect(g).filter(|r| r.contains(w))
             {
-                let above = super::stack::loose_above(&stack, k);
-                if let Some(hit) = self.link_at(w, zoom, |l| self.link_on(l, g, &r, &above)) {
+                let (above, view) = (super::stack::loose_above(&stack, k), View::default());
+                let behind = |l: &Link, line: &Route| self.link_behind(l, line, g, &view, &above);
+                if let Some(hit) = self.link_at(w, zoom, behind) {
                     return hit;
                 }
                 if w.1 <= r.y + HEADER {
@@ -556,15 +557,21 @@ impl Board {
         if covered {
             return Hit::Empty;
         }
-        self.link_at(w, zoom, |_| true).unwrap_or(Hit::Empty)
+        self.link_at(w, zoom, |_, _| None).unwrap_or(Hit::Empty)
     }
 
-    /// the link at `w`, or the point of one, of those that are `on` there
-    fn link_at(&self, w: P, zoom: f32, on: impl Fn(&Link) -> bool) -> Option<Hit> {
+    /// the link at `w`, or the point of one, without the stretches that are `behind` something there
+    fn link_at(&self, w: P, zoom: f32, behind: impl Fn(&Link, &Route) -> Option<Stretch>) -> Option<Hit> {
         let lr = LINK_HIT / zoom;
-        let near = |l: &&Link| self.line(l).is_some_and(|r| r.bounds().inflate(lr).contains(w) && r.nearest(w).1 <= lr);
-        let line = || self.links.iter().rev().filter(|l| on(l)).find(near).map(|l| Hit::Link(l.id));
-        self.bend_at(w, zoom, &on).or_else(line)
+        let near = |l: &&Link| {
+            let Some(line) = self.line(l).filter(|r| r.bounds().inflate(lr).contains(w)) else { return false };
+            match behind(l, &line) {
+                None => line.nearest(w).1 <= lr,
+                Some(gone) => line.without(&gone).any(|r| r.nearest(w).1 <= lr),
+            }
+        };
+        let line = || self.links.iter().rev().find(near).map(|l| Hit::Link(l.id));
+        self.bend_at(w, zoom, &behind).or_else(line)
     }
 
     /// what of block `n` is at `w`: its pins first (they sit on its edges)

@@ -3,9 +3,13 @@
 //! right angles or straight, by way of the points they bend at) with their hit test and the way along them that
 //! traffic takes.
 
+use std::ops::RangeInclusive;
+
 use crate::curve::{Cubic, through};
 
 pub type P = (f32, f32);
+/// A stretch of a link's line, from and to so far along its pieces: 2.5 is halfway through the third.
+pub type Stretch = RangeInclusive<f32>;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
@@ -101,7 +105,7 @@ const STRAIGHT: f32 = 20.0;
 pub const MIN_REACH: f32 = 50.0;
 
 /// how far a link at right angles goes straight on from a pin before it turns, and at least
-const STUB: f32 = 24.0;
+pub const STUB: f32 = 24.0;
 /// how far from a corner its rounding starts
 const ROUND: f32 = 16.0;
 /// less than this off is level
@@ -158,6 +162,27 @@ impl Bezier {
         Self { p0: a, p1: (a.0 + reach, a.1), p2: (b.0 - reach, b.1), p3: b }
     }
 
+    /// This curve, bulging at least `out` past its output and `into` before its input.
+    fn bulging(mut self, out: f32, into: f32) -> Self {
+        let dx = self.p3.0 - self.p0.0;
+        // (how far one handle has to reach for that, the other reaching `other`: the least over the curve)
+        let need = |by: f32, other: f32| {
+            let at = (1..32).map(|i| i as f32 / 32.0).map(|t| {
+                let u = 1.0 - t;
+                (by - 3.0 * u * t * t * (dx - other) - t * t * t * dx) / (3.0 * u * u * t)
+            });
+            at.fold(f32::MAX, f32::min)
+        };
+        // (each pulls the other's bulge in a little)
+        for _ in 0..4 {
+            let (r, l) = (self.p1.0 - self.p0.0, self.p3.0 - self.p2.0);
+            let r = if out > 0.0 { r.max(need(out, l)) } else { r };
+            let l = if into > 0.0 { l.max(need(into, r)) } else { l };
+            (self.p1.0, self.p2.0) = (self.p0.0 + r, self.p3.0 - l);
+        }
+        self
+    }
+
     /// Straight from `a` to `b`.
     pub fn line(a: P, b: P) -> Self {
         Self { p0: a, p1: a, p2: b, p3: b }
@@ -209,6 +234,42 @@ impl Bezier {
         let d = |p0: f32, p1: f32, p2: f32, p3: f32| a * (p1 - p0) + b * (p2 - p1) + c * (p3 - p2);
         (d(self.p0.0, self.p1.0, self.p2.0, self.p3.0), d(self.p0.1, self.p1.1, self.p2.1, self.p3.1))
     }
+
+    /// Where it crosses the sides of `r` (or their lengthenings), in order.
+    fn crossings(&self, r: &Rect) -> Vec<f32> {
+        let n = if self.is_line() { 1 } else { 32 };
+        let mut out = vec![];
+        for (side, across) in [(r.x, true), (r.x + r.w, true), (r.y, false), (r.y + r.h, false)] {
+            let before = |t: f32| {
+                let p = self.at(t);
+                (if across { p.0 } else { p.1 }) < side
+            };
+            for i in 0..n {
+                let (mut a, mut b) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
+                let from = before(a);
+                if from == before(b) {
+                    continue;
+                }
+                for _ in 0..16 {
+                    let mid = (a + b) / 2.0;
+                    if before(mid) == from { a = mid } else { b = mid }
+                }
+                out.push(b);
+            }
+        }
+        out.sort_by(f32::total_cmp);
+        out
+    }
+
+    /// The part of it from `t0` to `t1`.
+    fn part(&self, t0: f32, t1: f32) -> Self {
+        let (a, b) = (self.at(t0), self.at(t1));
+        if self.is_line() {
+            return Self::line(a, b);
+        }
+        let (u, v, k) = (self.slope(t0), self.slope(t1), (t1 - t0) / 3.0);
+        Self { p0: a, p1: (a.0 + u.0 * k, a.1 + u.1 * k), p2: (b.0 - v.0 * k, b.1 - v.1 * k), p3: b }
+    }
 }
 
 /// A link's whole line, from its output to its input.
@@ -223,8 +284,20 @@ impl Route {
     /// The line from an output at `a` to an input at `b` through `points`. `scale`: how many of their units one
     /// world unit is. `aside`: how far off the middle (world) a link at right angles without points turns.
     pub fn link(shape: Shape, a: P, points: &[P], b: P, scale: f32, aside: f32) -> Self {
+        Self::reaching(shape, a, points, b, scale, aside, [STUB; 2])
+    }
+
+    /// `link`, going on from its output and coming to its input at least so far (world units, no less than `STUB`)
+    /// before it turns back. Not a straight one, nor a curve with points: those go where the points lead them.
+    pub fn reaching(shape: Shape, a: P, points: &[P], b: P, scale: f32, aside: f32, reach: [f32; 2]) -> Self {
         match shape {
-            Shape::Curve if points.is_empty() => Self { pieces: vec![Bezier::link(a, b, scale)], legs: vec![0] },
+            Shape::Curve if points.is_empty() => {
+                let line = Bezier::link(a, b, scale);
+                let [out, into] = reach.map(|r| if r > STUB { r * scale } else { 0.0 });
+                // (one that goes on to the right gets there anyhow)
+                let back = b.0 - a.0 < 2.0 * STUB * scale && !line.is_line();
+                Self { pieces: vec![if back { line.bulging(out, into) } else { line }], legs: vec![0] }
+            }
             Shape::Curve => {
                 let all: Vec<P> = [a].iter().chain(points).chain([&b]).copied().collect();
                 // (as far out of the pins as a link without points)
@@ -235,7 +308,7 @@ impl Route {
             Shape::Straight => {
                 Self::cornered(a, points.iter().chain([&b]).copied().enumerate().map(|(i, p)| (p, i)), scale)
             }
-            Shape::Square => Self::cornered(a, square(a, points, b, scale, aside).into_iter(), scale),
+            Shape::Square => Self::cornered(a, square(a, points, b, scale, aside, reach).into_iter(), scale),
         }
     }
 
@@ -300,6 +373,62 @@ impl Route {
         all.min_by(|a, b| a.1.total_cmp(&b.1)).expect("a line has a piece")
     }
 
+    /// How far along its pieces the line ends.
+    pub fn end(&self) -> f32 {
+        self.pieces.len() as f32
+    }
+
+    /// The stretches of the line that lie in `r`, in order.
+    pub fn inside(&self, r: &Rect) -> Vec<Stretch> {
+        let mut out: Vec<(f32, f32)> = vec![];
+        for (i, b) in self.pieces.iter().enumerate() {
+            let cuts: Vec<f32> = [0.0].into_iter().chain(b.crossings(r)).chain([1.0]).collect();
+            for w in cuts.windows(2) {
+                let (t0, t1) = (i as f32 + w[0], i as f32 + w[1]);
+                if t1 - t0 < 1e-4 || !r.contains(b.at((w[0] + w[1]) / 2.0)) {
+                    continue;
+                }
+                match out.last_mut().filter(|s| t0 - s.1 < 1e-3) {
+                    Some(s) => s.1 = t1,
+                    None => out.push((t0, t1)),
+                }
+            }
+        }
+        out.into_iter().map(|(a, b)| a..=b).collect()
+    }
+
+    /// That stretch of the line alone (None: there is nothing of it).
+    pub fn part(&self, of: &Stretch) -> Option<Route> {
+        let mut out = Self { pieces: vec![], legs: vec![] };
+        for (i, (b, leg)) in self.pieces.iter().zip(&self.legs).enumerate() {
+            let (t0, t1) = ((of.start() - i as f32).max(0.0), (of.end() - i as f32).min(1.0));
+            if t1 - t0 > 1e-4 {
+                out.pieces.push(if t0 == 0.0 && t1 == 1.0 { *b } else { b.part(t0, t1) });
+                out.legs.push(*leg);
+            }
+        }
+        (!out.pieces.is_empty()).then_some(out)
+    }
+
+    /// The line shorter by those lengths at its ends (None: there is nothing left).
+    pub fn shorter(&self, (start, end): (f32, f32)) -> Option<Route> {
+        let track = self.track();
+        self.part(&(track.along(start)..=track.along(track.len() - end)))
+    }
+
+    /// The line without the stretch `gone`: what is before it and what is after it.
+    pub fn without(&self, gone: &Stretch) -> impl Iterator<Item = Route> {
+        [0.0..=*gone.start(), *gone.end()..=self.end()].into_iter().filter_map(|s| self.part(&s))
+    }
+
+    /// How far along its pieces the line comes by point `i` of those it bends at, `p`.
+    pub fn along(&self, i: usize, p: P) -> f32 {
+        // (that is where its stretch ends, or the middle of the corner there)
+        let Some(k) = self.legs.iter().rposition(|leg| *leg <= i) else { return 0.0 };
+        let far = |t: f32| apart(self.pieces[k].at(t), p);
+        k as f32 + if far(0.5) < far(1.0) { 0.5 } else { 1.0 }
+    }
+
     pub fn track(&self) -> Track {
         // (a curve is measured in more steps when it is all there is)
         let steps = if self.pieces.len() == 1 { 48 } else { 16 };
@@ -323,10 +452,20 @@ impl Route {
 
 /// Where a link at right angles turns or bends, with the stretch each piece up to there is on. It leaves its output to
 /// the right and comes to its input from the left. At one of `points` it turns, if it has to anywhere.
-fn square(a: P, points: &[P], b: P, scale: f32, aside: f32) -> Vec<(P, usize)> {
+fn square(a: P, points: &[P], b: P, scale: f32, aside: f32, reach: [f32; 2]) -> Vec<(P, usize)> {
     let stub = STUB * scale;
     let near = |a: f32, b: f32| (a - b).abs() < LEVEL * scale;
-    let (out, into) = (a.0 + stub, b.0 - stub);
+    let (least, most) = (a.0 + stub, b.0 - stub);
+    // (as far as asked, but not past what it goes to when that is ahead)
+    let (next, last) = (points.first().map_or(most, |p| p.0), points.last().map_or(least, |p| p.0));
+    let far = (a.0 + reach[0] * scale).max(least);
+    let mut out = if next >= least { far.min(next) } else { far };
+    let far = (b.0 - reach[1] * scale).min(most);
+    let mut into = if last <= most { far.max(last) } else { far };
+    if points.is_empty() && least <= most && out > into {
+        out = (out + into) / 2.0;
+        into = out;
+    }
     let Some((&first, rest)) = points.split_first() else {
         let turns = if near(a.1, b.1) && b.0 >= a.0 {
             vec![]
@@ -395,12 +534,24 @@ impl Track {
         self.lens[self.lens.len() - 1]
     }
 
-    /// The point `d` along the line and the way it goes there (a unit vector).
-    pub fn at(&self, d: f32) -> (P, P) {
+    /// the piece `d` along the line, and how far through it that is
+    fn piece(&self, d: f32) -> (usize, f32) {
         let k = self.lens.partition_point(|l| *l < d).clamp(1, self.lens.len() - 1);
         let step = (self.lens[k] - self.lens[k - 1]).max(1e-6);
-        let b = &self.pieces[(k - 1) / self.steps];
         let t = (((k - 1) % self.steps) as f32 + ((d - self.lens[k - 1]) / step).clamp(0.0, 1.0)) / self.steps as f32;
+        ((k - 1) / self.steps, t)
+    }
+
+    /// `d` along the line as a `Stretch` counts it.
+    pub fn along(&self, d: f32) -> f32 {
+        let (i, t) = self.piece(d);
+        i as f32 + t
+    }
+
+    /// The point `d` along the line and the way it goes there (a unit vector).
+    pub fn at(&self, d: f32) -> (P, P) {
+        let (i, t) = self.piece(d);
+        let b = &self.pieces[i];
         let (x, y) = b.slope(t);
         let l = x.hypot(y).max(1e-6);
         (b.at(t), (x / l, y / l))
@@ -538,6 +689,40 @@ mod tests {
         assert_eq!(bent(Shape::Straight, a, &[], a).track().len(), 0.0);
     }
 
+    #[test]
+    fn a_line_reaches_as_far_as_asked_before_it_turns_back() {
+        let (a, far) = ((0.0, 0.0), [80.0, 60.0]);
+        let ends = |r: &Route| {
+            let t = r.track();
+            let xs: Vec<f32> = (0..=200).map(|i| t.at(t.len() * i as f32 / 200.0).0.0).collect();
+            (xs.iter().copied().fold(f32::MIN, f32::max), xs.iter().copied().fold(f32::MAX, f32::min))
+        };
+        for scale in [1.0, 0.5] {
+            let b = (-500.0 * scale, 200.0 * scale);
+            for shape in [Shape::Curve, Shape::Square] {
+                let r = Route::reaching(shape, a, &[], b, scale, 0.0, far);
+                let (right, left) = ends(&r);
+                assert!(right / scale > 78.0 && right / scale < 110.0, "{shape:?}: {right}");
+                assert!((b.0 - left) / scale > 58.0 && (b.0 - left) / scale < 100.0, "{shape:?}: {left}");
+                assert_eq!(
+                    Route::reaching(shape, a, &[], b, scale, 0.0, [STUB; 2]),
+                    Route::link(shape, a, &[], b, scale, 0.0)
+                );
+            }
+        }
+        // by a point behind it: out first, too
+        let r = Route::reaching(Shape::Square, a, &[(-300.0, 100.0)], (-200.0, 300.0), 1.0, 0.0, [80.0, STUB]);
+        assert!((ends(&r).0 - 80.0).abs() < 0.01);
+        // what it goes to is ahead, and nearer than that: never past it and back
+        for x in [60.0, 90.0, 120.0, 400.0] {
+            let r = Route::reaching(Shape::Square, a, &[], (x, 200.0), 1.0, 0.0, far);
+            assert_eq!(turns(&r), "hvh");
+            assert!(close(ends(&r), (x, 0.0)), "{x}: {:?}", ends(&r));
+            let r = Route::reaching(Shape::Square, a, &[(x, 100.0)], (900.0, 200.0), 1.0, 0.0, far);
+            assert!(close(ends(&r), (900.0, 0.0)), "{x}: {:?}", ends(&r));
+        }
+    }
+
     /// a straight piece with its handles at its thirds
     fn thirds(b: &Bezier) -> Cubic {
         let at = |t| b.at(t);
@@ -564,6 +749,46 @@ mod tests {
         let t = link((300.0, 300.0)).track();
         assert!(t.at(0.0).1.1 < 0.01 && t.at(t.len()).1.1 < 0.01 && t.at(t.len() / 2.0).1.1 > 0.7);
         assert!(close(link((0.0, 10.0)).track().at(0.0).1, (0.0, 1.0)));
+    }
+
+    #[test]
+    fn a_line_is_cut_where_it_leaves_a_box_and_comes_back() {
+        let r = Rect::new(-50.0, -50.0, 200.0, 400.0);
+        // out of it to the right, back through all of it, out to the left
+        let points = [(300.0, 0.0), (300.0, 200.0), (-200.0, 200.0)];
+        for shape in Shape::ALL {
+            let line = bent(shape, (0.0, 0.0), &points, (-150.0, 320.0));
+            let inside = line.inside(&r);
+            assert_eq!(inside.len(), 2, "{shape:?}: {inside:?}");
+            assert_eq!(*inside[0].start(), 0.0);
+            for s in &inside {
+                let part = line.part(s).unwrap();
+                let track = part.track();
+                for k in 0..=20 {
+                    let p = track.at(track.len() * k as f32 / 20.0).0;
+                    assert!(r.inflate(0.1).contains(p) && line.nearest(p).1 < 0.5, "{shape:?}: {p:?}");
+                }
+            }
+            // what is left without a stretch, and the stretch: all of the line
+            let len = |r: &Route| r.track().len();
+            let rest: f32 = line.without(&inside[1]).map(|r| len(&r)).sum();
+            let all = rest + len(&line.part(&inside[1]).unwrap());
+            assert!((all - len(&line)).abs() < 1.0, "{shape:?}: {all} {}", len(&line));
+            assert!((len(&line.shorter((30.0, 50.0)).unwrap()) - len(&line) + 80.0).abs() < 1.0, "{shape:?}");
+            assert_eq!(line.shorter((len(&line), 50.0)), None);
+            // the points are on the line in their order
+            let at: Vec<f32> = points.iter().enumerate().map(|(i, p)| line.along(i, *p)).collect();
+            assert!(at.windows(2).all(|w| w[0] < w[1]), "{shape:?}: {at:?}");
+            for (t, p) in at.iter().zip(points) {
+                let end = line.part(&(0.0..=*t)).unwrap().pieces().last().unwrap().p3;
+                assert!(apart(end, p) < 4.0, "{shape:?}: {end:?} {p:?}");
+            }
+            assert_eq!(line.without(&(0.0..=line.end())).count(), 0);
+        }
+        // nowhere in it, and all of it
+        let line = bent(Shape::Curve, (0.0, 0.0), &[], (100.0, 80.0));
+        assert!(line.inside(&Rect::new(500.0, 0.0, 10.0, 10.0)).is_empty());
+        assert_eq!(line.inside(&r), [0.0..=1.0]);
     }
 
     #[test]
