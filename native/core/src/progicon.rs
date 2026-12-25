@@ -1,6 +1,25 @@
 //! The program picker's helpers: a program file's icon as RGBA, and the program a shortcut (.lnk) opens.
 //! Windows only; elsewhere there is no icon and a shortcut is not followed.
 
+/// RouteDock.exe's icons besides its own: the number in app/app.rc, and the look in `routedock::icon`, which is the
+/// name of the file in app/icons too. The last four are the kinds of a RouteDock file (`setfile::Content::key`).
+pub const ICONS: [(i32, &str); 9] = [
+    (2, "switch_on"),
+    (3, "switch_off"),
+    (4, "card_on"),
+    (5, "card_off"),
+    (6, "routine"),
+    (7, "settings"),
+    (8, "profile"),
+    (9, "snippet"),
+    (10, "prefab"),
+];
+
+/// The number of an icon in `ICONS` as Windows' shell takes it (negative: not its place in the exe); 0: the program's own.
+pub fn icon_number(look: &str) -> i32 {
+    ICONS.iter().find(|i| i.1 == look).map_or(0, |i| -i.0)
+}
+
 /// The icon of the program file at `path`, about `size` px square: (width, height, RGBA with straight alpha)
 #[cfg(windows)]
 pub fn exe_icon(path: &str, size: u32) -> Option<(u32, u32, Vec<u8>)> {

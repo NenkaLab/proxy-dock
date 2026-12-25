@@ -2805,6 +2805,7 @@ dependencies = [
  "ab_glyph",
  "base64 0.22.1",
  "embed-resource",
+ "flate2",
  "global-hotkey",
  "ksni",
  "rcgen",

@@ -6,7 +6,7 @@ use super::*;
 use routedock_core::lock::{self, Keys, Secret, Vault};
 use routedock_core::shortcut::{self, Kind, Shortcut, Shown};
 
-/// The desktop shortcuts' icons: blue while the card or switch is on, red while it is off. Told from the core's
+/// The desktop shortcuts' icons: green while the card or switch is on, red while it is off. Told from the core's
 /// thread, done on one of its own (files and the shell).
 #[derive(Default)]
 pub(super) struct Icons {
@@ -116,7 +116,7 @@ impl Controller {
     pub(super) fn shortcut_make(&mut self, n: u64, kind: Kind, id: &str) {
         let name = self.shortcut_name(kind, id).unwrap_or_default();
         let (Some(what), Some(dir)) = (Shortcut::new(kind.key(), id, &name), self.desktop()) else { return };
-        let icon = self.shortcuts_shown().icon(kind, id).unwrap_or(shortcut::ON_ICON);
+        let icon = self.shortcuts_shown().icon(kind, id).unwrap_or_else(|| shortcut::icon(kind, false));
         let tx = self.tx.clone();
         // (the shell's COM objects want a thread of their own)
         std::thread::spawn(move || {

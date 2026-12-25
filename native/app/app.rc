@@ -1,4 +1,12 @@
 // the exe files' icon (made by examples/make_ico.rs)
 1 ICON "icons/routedock.ico"
-// a desktop shortcut's while what it turns on is off (routedock_core::shortcut::OFF_ICON)
-2 ICON "icons/stopped.ico"
+// desktop shortcuts and RouteDock's files (routedock_core::progicon::ICONS)
+2 ICON "icons/switch_on.ico"
+3 ICON "icons/switch_off.ico"
+4 ICON "icons/card_on.ico"
+5 ICON "icons/card_off.ico"
+6 ICON "icons/routine.ico"
+7 ICON "icons/settings.ico"
+8 ICON "icons/profile.ico"
+9 ICON "icons/snippet.ico"
+10 ICON "icons/prefab.ico"

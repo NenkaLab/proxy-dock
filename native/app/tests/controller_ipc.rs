@@ -3398,8 +3398,8 @@ fn desktop_shortcuts_do_one_thing_and_ask_when_locked() {
         assert!(args.starts_with(r#""--do" "switch" "s1" "Work""#), "{args}");
         assert!(desktop.join("Run Evening.lnk").exists());
         // its icon says whether the switch is on
-        use routedock_core::shortcut::{OFF_ICON, ON_ICON};
-        let icon = |want: i32| {
+        let icon = |on: bool| {
+            let want = routedock_core::shortcut::icon(Kind::Switch, on);
             let lnk = desktop.join("Work on or off.lnk");
             let end = Instant::now() + Duration::from_secs(8);
             let mut now = None;
@@ -3409,13 +3409,13 @@ fn desktop_shortcuts_do_one_thing_and_ask_when_locked() {
             }
             assert_eq!(now, Some(want));
         };
-        icon(ON_ICON);
+        icon(true);
         open("switch", "s1", "");
         note("'Work' off");
-        icon(OFF_ICON);
+        icon(false);
         open("switch", "s1", "");
         note("'Work' on");
-        icon(ON_ICON);
+        icon(true);
     }
 
     let policy = json!({"lock_on_open": false, "idle_minutes": 0, "lock_on_os_lock": false, "grace_minutes": 0,

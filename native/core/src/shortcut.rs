@@ -97,10 +97,16 @@ impl Shortcut {
     }
 }
 
-/// The icon of RouteDock.exe a shortcut has while what it turns on is on (the program's own) and off (app/app.rc's
-/// number 2, which the shell wants negative).
-pub const ON_ICON: i32 = 0;
-pub const OFF_ICON: i32 = -2;
+/// The icon of RouteDock.exe for a shortcut to something that is on or off (a routine is neither).
+pub fn icon(kind: Kind, on: bool) -> i32 {
+    crate::progicon::icon_number(match (kind, on) {
+        (Kind::Switch, true) => "switch_on",
+        (Kind::Switch, false) => "switch_off",
+        (Kind::Card, true) => "card_on",
+        (Kind::Card, false) => "card_off",
+        (Kind::Routine, _) => "routine",
+    })
+}
 
 /// What is on, for the shortcuts' icons
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -117,10 +123,9 @@ impl Shown {
         let on = match kind {
             Kind::Card => self.cards.contains(id),
             Kind::Switch => self.switches.as_ref()?.contains(id),
-            // (nothing that is on or off)
-            Kind::Routine => true,
+            Kind::Routine => false,
         };
-        Some(if on { ON_ICON } else { OFF_ICON })
+        Some(icon(kind, on))
     }
 }
 
@@ -311,37 +316,38 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let exe = std::env::current_exe().unwrap();
         let s = Shortcut::new("switch", "a1", "광고: \"막기\"").unwrap();
-        let first = create(&dir, &exe, &s, OFF_ICON).unwrap();
+        let first = create(&dir, &exe, &s, icon(Kind::Switch, false)).unwrap();
         assert_eq!(crate::progicon::shortcut_target(&first), Some(exe.clone()));
         let args = crate::progicon::shortcut_args(&first).unwrap();
         assert!(args.starts_with(r#""--do" "switch" "a1" "광고: \"막기\"""#), "{args}");
-        assert_eq!(create(&dir, &exe, &s, OFF_ICON).unwrap(), first);
+        assert_eq!(create(&dir, &exe, &s, icon(Kind::Switch, false)).unwrap(), first);
         // another block of the same name gets its own
-        let other = create(&dir, &exe, &Shortcut { id: "b2".into(), ..s }, OFF_ICON).unwrap();
+        let other = create(&dir, &exe, &Shortcut { id: "b2".into(), ..s }, icon(Kind::Switch, false)).unwrap();
         assert_ne!(other, first);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
 
         // the icons follow what is on, and nothing else of the shortcut changes
         use crate::progicon::{set_shortcut_icon, shortcut_icon, write_shortcut};
-        let icon = |p: &std::path::Path| shortcut_icon(p).unwrap().1;
-        let card = create(&dir, &exe, &Shortcut::new("card", "c", "Card").unwrap(), ON_ICON).unwrap();
+        let now = |p: &std::path::Path| shortcut_icon(p).unwrap().1;
+        let (switch, run) = (|on| icon(Kind::Switch, on), |on| icon(Kind::Card, on));
+        let card = create(&dir, &exe, &Shortcut::new("card", "c", "Card").unwrap(), icon(Kind::Card, true)).unwrap();
         let theirs = dir.join("other.lnk");
         write_shortcut(&theirs, &dir.join("other.exe"), r#""--do" "card" "c" "Card""#, "", 0).unwrap();
         let set = |ids: &[&str]| ids.iter().map(|i| i.to_string()).collect::<HashSet<String>>();
         let shown = Shown { cards: set(&[]), switches: Some(set(&["a1"])) };
         assert_eq!(show(&dir, &exe, &shown), 2);
-        assert_eq!([&first, &other, &card, &theirs].map(|p| icon(p)), [ON_ICON, OFF_ICON, OFF_ICON, 0]);
+        assert_eq!([&first, &other, &card, &theirs].map(|p| now(p)), [switch(true), switch(false), run(false), 0]);
         assert_eq!(crate::progicon::shortcut_args(&first).unwrap(), args);
         assert_eq!(crate::progicon::shortcut_target(&first), Some(exe.clone()));
         assert_eq!(show(&dir, &exe, &shown), 0);
         // locked: a switch's stays
         assert_eq!(show(&dir, &exe, &Shown { cards: set(&["c"]), switches: None }), 1);
-        assert_eq!([&first, &other, &card].map(|p| icon(p)), [ON_ICON, OFF_ICON, ON_ICON]);
+        assert_eq!([&first, &other, &card].map(|p| now(p)), [switch(true), switch(false), run(true)]);
         // one the user gave another icon keeps it
         write_shortcut(&card, &exe, r#""--do" "card" "c" "Card""#, "", 0).unwrap();
         assert!(set_shortcut_icon(&card, &exe, 5));
         assert!(!set_shortcut_icon(&card, &dir.join("other.exe"), 0));
-        assert_eq!(icon(&card), 5);
+        assert_eq!(now(&card), 5);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
