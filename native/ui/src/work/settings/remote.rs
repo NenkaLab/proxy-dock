@@ -212,7 +212,7 @@ impl Settings {
                     let mut token = row(
                         "web_ui_acme_cf_token",
                         "Cloudflare API token",
-                        "A token that may edit the zone's DNS (Zone.DNS: Edit). It is kept encrypted for this Windows user",
+                        "A token that may edit the zone's DNS (Zone.DNS: Edit). It is kept encrypted for this user account",
                         Kind::Secret { min: 0, clear: None },
                     );
                     if self.core["values"]["web_ui_acme_cf_set"] == json!(true) {

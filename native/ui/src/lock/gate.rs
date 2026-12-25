@@ -174,7 +174,7 @@ impl LockGate {
             .flex_col()
             .items_center()
             .gap(px(16.))
-            .children(intro(badge, tr("The proxies keep running. Unlock to see and change them"), &c))
+            .children(intro(badge, tr("The cards keep running. Unlock to see and change them"), &c))
             .child(div().w_full().pt(px(8.)).child(self.form.clone()));
         let scroll = crate::ui::focus::scroll("lock-screen", window, cx);
         let page = div()

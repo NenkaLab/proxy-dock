@@ -616,7 +616,7 @@ impl Controller {
         {
             self.app_log(
                 Level::Info,
-                &tr("Opened by the company key server ({url}): the proxies start, the window stays locked")
+                &tr("Opened by the company key server ({url}): the cards start, the window stays locked")
                     .replace("{url}", &url),
             );
             self.lock_opened_alone(keys, &vault);
@@ -626,7 +626,7 @@ impl Controller {
             let label = vault.slots.iter().find(|s| s.id == keys.slot).and_then(|s| s.rules()).map(|r| r.label());
             self.app_log(
                 Level::Info,
-                &tr("Opened on a trusted network ({net}): the proxies start, the window stays locked")
+                &tr("Opened on a trusted network ({net}): the cards start, the window stays locked")
                     .replace("{net}", &label.unwrap_or_default()),
             );
             self.lock_opened_alone(keys, &vault);

@@ -2,7 +2,7 @@
 
 [English](../README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · **Français** · [Español](README.es.md)
 
-Une application de bureau qui fait tourner plusieurs proxys et tunnels côte à côte. Sur un canevas, on relie des blocs
+Une application de bureau qui fait tourner plusieurs proxys, serveurs VPN et tunnels côte à côte. Sur un canevas, on relie des blocs
 **entrants** (comment le trafic arrive, p. ex. un port SOCKS5 local) à des blocs **sortants** (comment il sort,
 p. ex. un serveur Shadowsocks), et chaque carte s'allume ou s'éteint.
 
@@ -50,7 +50,7 @@ Guide : [le wiki](https://github.com/NenkaLab/route-dock/wiki) (anglais, coréen
 - **Page d'accueil** : un interrupteur pour toute l'app (désactivé, il refuse toute connexion, un kill switch ; chaque
   carte garde son propre état), l'état des cartes, le trafic en direct et les VM de ligne directe
 
-Les proxys tournent sur [sing-box](https://github.com/SagerNet/sing-box), fourni avec la version publiée.
+Les cartes tournent sur [sing-box](https://github.com/SagerNet/sing-box), fourni avec la version publiée.
 
 ## Lancer
 

@@ -1491,7 +1491,7 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
                 Some(format!("{who} -> {target} {}", tr("private address {host}").replace("{host}", &target)))
             }
             Some(Reason::Banned) => Some(format!("{who} -> {target} {}", tr("blocked (temporarily banned IP)"))),
-            Some(Reason::SelfPort) => Some(format!("{who} -> {target} {}", tr("blocked (this proxy's own port)"))),
+            Some(Reason::SelfPort) => Some(format!("{who} -> {target} {}", tr("blocked (this card's own port)"))),
             Some(Reason::Off) => Some(format!("{who} -> {target} {}", tr("blocked (RouteDock is switched off)"))),
             Some(Reason::DnsRule(name)) => {
                 Some(format!("{who} -> {target} {}", tr("blocked by DNS rule '{name}'").replace("{name}", &name)))

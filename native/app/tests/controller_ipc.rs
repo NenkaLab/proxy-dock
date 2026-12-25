@@ -600,7 +600,7 @@ fn undo_rename_duplicate_and_notices() {
     // rename: a settings change, shown in the open window (not the tray) and saved; one undo step
     let before = tray.lock().unwrap().len();
     ipc::send(&mut w, &json!({"cmd": "rename", "key": "d", "name": "  Exit  "})).unwrap();
-    assert!(expect(&rx, 5, |v| v["ev"] == "info" && v["message"] == "Saved proxy 'Exit'").is_some());
+    assert!(expect(&rx, 5, |v| v["ev"] == "info" && v["message"] == "Saved card 'Exit'").is_some());
     assert!(expect(&rx, 5, |v| v["ev"] == "undo" && v["undo"] == true && v["redo"] == false).is_some());
     assert_eq!(names(&path), ["card", "Exit"]);
     assert_eq!(tray.lock().unwrap().len(), before);
@@ -639,7 +639,7 @@ fn undo_rename_duplicate_and_notices() {
     // "Save the log to a file": the settings changes are in it, one line each
     h.quit(Duration::from_secs(10));
     let text = std::fs::read_to_string(home.join("logs").join("routedock.log")).unwrap();
-    assert!(text.lines().any(|l| l.ends_with("] SET   Saved proxy 'Exit'")), "{text}");
+    assert!(text.lines().any(|l| l.ends_with("] SET   Saved card 'Exit'")), "{text}");
     assert!(text.lines().any(|l| l.ends_with("] SET   Undone")), "{text}");
     let _ = std::fs::remove_dir_all(&home);
 }

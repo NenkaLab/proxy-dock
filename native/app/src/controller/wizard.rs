@@ -42,7 +42,7 @@ impl Controller {
         self.glob.insert("welcome_done".into(), json!(true));
         *self.shared_glob.locked() = self.glob.clone();
         let name = graph::find(&self.graph, &id).map(|(_, n)| name_of(n)).unwrap_or_default();
-        self.app_log(Level::Setting, &tr("Created proxy '{name}'").replace("{name}", &name));
+        self.app_log(Level::Setting, &tr("Created card '{name}'").replace("{name}", &name));
         self.graph_changed();
         let Some(card) = self.proxy(&id).cloned() else { return };
         let address = wizard::address(&card, &routedock_core::wg::local_lan_ip());

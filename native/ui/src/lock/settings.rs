@@ -38,7 +38,7 @@ use dialogs::{labels, needed};
 
 // what each setting does, for its row and the settings' search
 const ABOUT: &str = "Encrypts the settings and asks for a password or PIN to open RouteDock and to change its settings. A recovery phrase is made too: keep it somewhere safe";
-const ABOUT_NOW: &str = "Locks the window and the tray panel; the proxies keep running";
+const ABOUT_NOW: &str = "Locks the window and the tray panel; the cards keep running";
 const ABOUT_PAUSE: &str = "While paused, RouteDock does not lock by itself: not when idle, when the screen locks or the computer sleeps, or when the window opens. Changing settings still asks. Restarting the computer ends the pause; restarting RouteDock does not";
 const ABOUT_CODE: &str = "After the password, PIN or another way, a 6-digit code from an authenticator app on your phone is asked too. The recovery phrase opens without it";
 const ABOUT_ADMIN: &str =

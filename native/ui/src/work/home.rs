@@ -170,7 +170,7 @@ impl Home {
         self.minute.iter().flatten().copied().fold(0.0, f64::max)
     }
 
-    /// "2 of 3 proxies running · 1 with errors"
+    /// "2 of 3 cards running · 1 with errors"
     pub fn status(&self) -> String {
         let count = |f: fn(&Card) -> bool| self.cards.iter().filter(|c| f(c)).count() as u64;
         status(count(|c| c.state.on()), self.cards.len() as u64, count(|c| c.state == CardState::Error))
@@ -179,7 +179,7 @@ impl Home {
 
 /// How many cards run, as the home page and the status panel say it.
 pub fn status(running: u64, total: u64, errors: u64) -> String {
-    let text = tr("{running} of {total} proxies running")
+    let text = tr("{running} of {total} cards running")
         .replace("{running}", &running.to_string())
         .replace("{total}", &total.to_string());
     if errors == 0 {

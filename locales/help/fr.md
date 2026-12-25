@@ -2,7 +2,7 @@
 
 ## Ce qu'est RouteDock
 
-RouteDock est une application de bureau qui fait tourner plusieurs proxys et tunnels côte à côte. Sur le canevas, vous reliez par des lignes des blocs d'**entrée** (comment le trafic arrive) à des blocs de **sortie** (comment il repart) et vous activez ou désactivez chaque carte. Le moteur est [sing-box](https://github.com/SagerNet/sing-box), fourni avec la version.
+RouteDock est une application de bureau qui fait tourner plusieurs proxys, serveurs VPN et tunnels côte à côte. Sur le canevas, vous reliez par des lignes des blocs d'**entrée** (comment le trafic arrive) à des blocs de **sortie** (comment il repart) et vous activez ou désactivez chaque carte. Le moteur est [sing-box](https://github.com/SagerNet/sing-box), fourni avec la version.
 
 ## Notions de base
 
@@ -40,13 +40,13 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 ## Accueil et interrupteur général
 
 - L'accueil a un grand **interrupteur général (kill switch)**. Éteint, chaque carte en cours garde son port ouvert mais refuse toutes les connexions et coupe celles qui sont ouvertes. Rallumé, le trafic repasse aussitôt sans redémarrage. Chaque carte garde son propre état marche/arrêt, et le réglage survit à un redémarrage.
-- En dessous, vous voyez le téléchargement et l'envoi en direct avec les totaux et un graphique de 60 secondes, chaque proxy avec son interrupteur (et la raison d'un échec), les interrupteurs IF, l'état des machines virtuelles de Ligne directe, vos profils et les routines actives.
+- En dessous, vous voyez le téléchargement et l'envoi en direct avec les totaux et un graphique de 60 secondes, chaque carte avec son interrupteur (et la raison d'un échec), les interrupteurs IF, l'état des machines virtuelles de Ligne directe, vos profils et les routines actives.
 - Le même interrupteur se trouve dans le menu et la fenêtre d'état de la zone de notification.
 
 ## Zone de notification et fermeture
 
-- Le X masque seulement la fenêtre et les proxys continuent de tourner dans la zone de notification. Quittez par le menu de la zone de notification, ou activez **Quitter avec le bouton X** (Paramètres > Affichage) pour quitter avec le X.
-- Un **clic gauche** sur l'icône ouvre la fenêtre d'état : interrupteur général, proxys en cours, débit actuel, nombre de connexions et un graphique de 60 secondes. L'onglet Interrupteurs bascule les interrupteurs IF et l'onglet Groupes change le membre d'un groupe que vous choisissez vous-même.
+- Le X masque seulement la fenêtre et les cartes continuent de tourner dans la zone de notification. Quittez par le menu de la zone de notification, ou activez **Quitter avec le bouton X** (Paramètres > Affichage) pour quitter avec le X.
+- Un **clic gauche** sur l'icône ouvre la fenêtre d'état : interrupteur général, cartes en cours, débit actuel, nombre de connexions et un graphique de 60 secondes. L'onglet Interrupteurs bascule les interrupteurs IF et l'onglet Groupes change le membre d'un groupe que vous choisissez vous-même.
 - Le menu du **clic droit** contient Ouvrir la fenêtre, Journal, la liste des cartes (clic = démarrer/arrêter), Tout arrêter, interrupteurs IF, membres de groupe, Éteindre le proxy du PC, Redémarrer et Quitter.
 - Lancer l'application une seconde fois affiche la fenêtre déjà ouverte. Avec `--hidden`, elle démarre uniquement dans la zone de notification.
 
@@ -124,7 +124,7 @@ Clic droit sur une entrée HTTP → **Utiliser comme proxy du PC** : tant qu'ell
 - **Détecter le nom des sites** (sniffing) : lit le nom du site au début de chaque connexion (TLS, HTTP, QUIC) pour que les règles de domaine et les domaines autorisés s'appliquent aussi aux applications qui se connectent par adresse IP. Les cartes TUN le font toujours.
 - **Port du fichier PAC** (cartes HTTP, SOCKS5 + HTTP et SOCKS5) : tant que la carte tourne, `http://<adresse de la carte>:<port>/proxy.pac` sert un fichier de configuration automatique du proxy. Réglez un navigateur, Windows ou un téléphone sur « proxy automatique » avec cette adresse ; les adresses locales vont en direct. « Copier l’adresse du fichier PAC » est dans le menu de la carte.
 - **Adresse · port** : `127.0.0.1` = ce PC seulement, `0.0.0.0` = les autres PC aussi. **Vérifier la disponibilité** indique si le port est libre.
-- **Réglages locaux (remplacements)** : domaines autorisés, bloquer le réseau privé, délai d'inactivité, journaliser les connexions, journaliser les détails de fermeture, serveur DNS, DNS via la sortie. Chacun affiche la valeur globale suivie ; choisissez-en une autre, ou **Valeur propre**, pour cette carte seule. Les valeurs par défaut viennent de **Réglages > Proxy**.
+- **Réglages locaux (remplacements)** : domaines autorisés, bloquer le réseau privé, délai d'inactivité, journaliser les connexions, journaliser les détails de fermeture, serveur DNS, DNS via la sortie. Chacun affiche la valeur globale suivie ; choisissez-en une autre, ou **Valeur propre**, pour cette carte seule. Les valeurs par défaut viennent de **Réglages > Cartes et DNS**.
 - **TUN** demande des droits d'administrateur : une invite UAC sous Windows, un mot de passe sous macOS et Linux. **Strict route** arrête aussi le trafic qui tente de contourner le TUN, mais peut casser IPv6 sous Windows ; ne l'activez que si nécessaire. **DNS Fake-IP** donne aux applications des adresses factices (198.18.x.x) et résout le vrai nom là où le trafic repart, pour que les noms ne fuient pas.
 
 ## Blocs de sortie
@@ -172,7 +172,7 @@ Un bloc Block choisit **comment refuser**.
 | Mode | Effet |
 |---|---|
 | Connexion : refuser / abandonner / fermer / garder ouvert | Refus TCP RST et UDP ICMP / aucune réponse / TCP FIN / tarpit (jusqu'à 15 minutes) |
-| DNS (cartes TUN, conditions de domaine et geosite seulement) | Nom inexistant (NXDOMAIN) / adresse nulle (0.0.0.0, ::) |
+| DNS (cartes TUN et serveur VPN, conditions de domaine et geosite seulement) | Nom inexistant (NXDOMAIN) / adresse nulle (0.0.0.0, ::) |
 | TLS | Alerte TLS (type au choix) / un certificat autosigné propre à chaque nom (erreur de certificat) |
 | HTTP | Code d'état (403, 404, 410, 451, 503) / page vide (200) |
 
@@ -209,7 +209,7 @@ Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent 
 - **Serveurs** : simple (UDP), TCP, DoT (`tls://`), DoH (`https://`), DoQ (`quic://`), HTTP/3 (`h3://`), `local` (le DNS du PC). Par serveur, vous pouvez choisir la sortie par laquelle il est interrogé (par exemple le DNS de l'entreprise via le VPN de l'entreprise), le serveur par défaut, l'interrogation simultanée de tous (race, jusqu'à 5) et la famille d'adresses.
 - **Règles** : de haut en bas, elles regardent domaine, suffixe, mot-clé ou Geosite et interrogent un autre serveur, ou répondent nom inexistant (NXDOMAIN) ou adresse nulle (0.0.0.0).
 - **Enregistrements** : réponses fixes A, AAAA, CNAME et TXT, comme un fichier hosts. `*.nom` couvre tous les noms en dessous.
-- Une carte TUN répond elle-même aux requêtes DNS des applications. Une entrée de serveur DNS peut aussi être reliée à ce bloc.
+- Les cartes TUN, serveur WireGuard et serveur OpenVPN répondent elles-mêmes aux requêtes DNS de leurs applications et appareils. Une entrée de serveur DNS peut aussi être reliée à ce bloc.
 
 ## Chaînes (via) et UDP
 
@@ -242,7 +242,7 @@ Les champs de l'éditeur qui nécessitent le moteur sing-box fourni l'indiquent 
 ## Statistiques
 
 - Six tuiles : TCP et UDP actifs, connexions totales, téléchargement, envoi, bloquées / échouées.
-- Un graphique de 60 secondes en total / par proxy / par sortie. L'échelle montre les débits et, au survol, la valeur de chaque ligne pour cette seconde.
+- Un graphique de 60 secondes en total / par carte / par sortie. L'échelle montre les débits et, au survol, la valeur de chaque ligne pour cette seconde.
 - Clic droit sur le graphique : copier les valeurs (un tableau par seconde), fréquence d'actualisation (1, 2, 5 s, pause), effacer le graphique.
 
 ## Test réseau
@@ -275,7 +275,7 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 - **Notes, recherche et mini-carte du canevas** : « Note », dans le menu du clic droit du canevas vide, pose du texte libre (déplacez-la par sa bande du haut) ; Ctrl+F trouve des blocs par nom ou texte, Entrée passe au suivant ; « Mini-carte », dans la barre d'outils (dans son menu « Plus d'options » si la fenêtre est étroite), montre tout le tableau dans un coin, un clic y mène.
 
-- **Un nouveau proxy, pas à pas** : s’ouvre depuis le guide sur un tableau vide, depuis les proxys de l’accueil et par **Nouveau proxy, pas à pas...** dans le menu du canevas. Choisissez qui l’utilise, par où il sort, puis son nom et son port ; RouteDock le crée, le démarre et vérifie la connexion. Depuis le guide, vous pouvez aussi explorer vous-même.
+- **Une nouvelle carte, pas à pas** : s’ouvre depuis le guide sur un tableau vide, depuis les cartes de l’accueil et par **Nouvelle carte, pas à pas...** dans le menu du canevas. Choisissez qui l’utilise, par où elle sort, puis son nom et son port ; RouteDock la crée, la démarre et vérifie la connexion. Depuis le guide, vous pouvez aussi explorer vous-même.
 
 - **Profils** (clic droit sur le canevas vide → Profils) : gardez des tableaux entiers sous des noms comme Maison et Travail et basculez en une fois ; le tableau quitté est d’abord enregistré dans son profil et les cartes à démarrage auto du nouveau démarrent. `routedock-ctl profile <nom>` bascule aussi.
 
@@ -290,13 +290,13 @@ Le badge de latence du canevas est mesuré pour le bloc sélectionné ou pour to
 
 **Vérifier l’IP et le DNS de la sortie** (menu d’une sortie) affiche l’adresse vue par les sites via cette sortie, avec son pays et son réseau, et les serveurs DNS qui résolvent les noms pour elle (avec le service bash.ws). Un avertissement apparaît si les serveurs DNS sont dans un autre pays.
 
-**Surveiller les sorties** (Réglages > Proxy) mesure toutes les quelques minutes les sorties des cartes actives. Quand l’une échoue deux fois de suite, une notification et une ligne du journal le signalent, et de nouveau quand elle répond.
+**Surveiller les sorties** (Réglages > Cartes et DNS) mesure toutes les quelques minutes les sorties des cartes actives. Quand l’une échoue deux fois de suite, une notification et une ligne du journal le signalent, et de nouveau quand elle répond.
 
 # Réglages et sauvegarde
 
 ## La page des réglages
 
-Les paramètres ont un onglet par catégorie : Proxy / Affichage / Système et démarrage / Accès à distance / Ligne directe / Journaux et sauvegarde / Verrouillage de l'application / À propos. Le mode d'emploi (cette aide) et les licences sont sous À propos. Les réglages d'une fonction qu'on active et désactive en entier (tableau de bord web, connexion, abonnement, sauvegardes automatiques) n'apparaissent sous son interrupteur que lorsqu'elle est activée. Quand vous changez quelque chose, une barre apparaît en bas : [Appliquer] ou Ctrl+S enregistre, [Annuler] rétablit. Vous pouvez d'abord regarder une autre page : les changements attendent que vous les appliquiez ou les annuliez.
+Les paramètres ont un onglet par catégorie : Cartes et DNS / Affichage / Système et démarrage / Accès à distance / Ligne directe / Journaux et sauvegarde / Verrouillage de l'application / À propos. Le mode d'emploi (cette aide) et les licences sont sous À propos. Les réglages d'une fonction qu'on active et désactive en entier (tableau de bord web, connexion, abonnement, sauvegardes automatiques) n'apparaissent sous son interrupteur que lorsqu'elle est activée. Quand vous changez quelque chose, une barre apparaît en bas : [Appliquer] ou Ctrl+S enregistre, [Annuler] rétablit. Vous pouvez d'abord regarder une autre page : les changements attendent que vous les appliquiez ou les annuliez.
 
 Le champ de recherche au-dessus des paramètres (Ctrl+F) trouve un réglage dans tous les onglets par n'importe quel mot de son nom ou de sa description. Chaque résultat indique où il se trouve ; Entrée ou un clic y mène et met la ligne en évidence un instant. Si le réglage se trouve dans une fonction désactivée, le résultat mène à l'interrupteur de cette fonction : activez-la pour voir le réglage. Les flèches haut et bas parcourent les résultats, Échap ferme la liste.
 
@@ -312,7 +312,7 @@ Langue (8), **Termes techniques** (les mots réseau comme inbound, outbound et r
 - **Ligne de commande** : `routedock-ctl` (à côté de RouteDock) pilote l’application en cours depuis un terminal ou un script : `routedock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Les noms ignorent la casse. Code de sortie 0 = fait, 1 = non fait, 3 = RouteDock ne tourne pas.
 - **Pare-feu Windows**, bloquer l'accès externe : active ou désactive une règle qui bloque les connexions d'autres PC vers RouteDock, sing-box et Hysteria (UAC). Le même PC (127.0.0.1) fonctionne toujours. Si une règle créée par Windows quand sa demande d'autorisation a été fermée ou refusée empêche les autres appareils d'entrer, la carte, le journal et cette page l'indiquent, et **Autoriser** la supprime (UAC).
 
-## Proxy
+## Cartes et DNS
 
 - **Domaines autorisés** (`*` = tous, `*.example.com` = sous-domaines inclus), **bloquer le réseau privé** (IP privées, localhost) et **délai d'inactivité**. Aussi : **journaliser les connexions** et **journaliser les détails de fermeture**.
 - **Serveur DNS** (plusieurs séparés par des virgules) et **DNS via la sortie**.
@@ -323,7 +323,7 @@ Langue (8), **Termes techniques** (les mots réseau comme inbound, outbound et r
 
 Le **tableau de bord web** (port, adresse d'écoute, son adresse, HTTPS), la **connexion** et l'**abonnement pour les autres appareils**, chacun sur sa carte. Ce que fait chacun est décrit plus haut sous **Latence**.
 
-## Moteur de proxy
+## Moteur
 
 La version du sing-box fourni est indiquée sous **À propos**. **Utiliser le dernier sing-box** (expérimental, sous **Système et démarrage**) télécharge la version la plus récente en arrière-plan.
 
@@ -353,18 +353,18 @@ Sous Windows 11, RouteDock dessine sa propre barre de titre (Windows 10 garde la
 
 ## Verrouillage de l'application
 
-Paramètres > **Verrouillage de l'application** chiffre tous les paramètres (proxys, profils, sauvegardes automatiques, clés des certificats) et demande une méthode de déverrouillage à l'ouverture de RouteDock et avant toute modification. Les proxys continuent de fonctionner pendant le verrouillage ; le panneau de la barre d'état cache ses interrupteurs jusqu'à son déverrouillage (dans le panneau lui-même ou dans la fenêtre), et la ligne de commande et le tableau de bord web ne peuvent que lire.
+Paramètres > **Verrouillage de l'application** chiffre tous les paramètres (cartes, profils, sauvegardes automatiques, clés des certificats) et demande une méthode de déverrouillage à l'ouverture de RouteDock et avant toute modification. Les cartes continuent de fonctionner pendant le verrouillage ; le panneau de la barre d'état cache ses interrupteurs jusqu'à son déverrouillage (dans le panneau lui-même ou dans la fenêtre), et la ligne de commande et le tableau de bord web ne peuvent que lire.
 
 - **Méthodes de déverrouillage** : un mot de passe (au moins 8 caractères), un code PIN (6 à 12 chiffres, sur ce PC et ce compte uniquement), un **Fichier clé** (n'importe quel fichier de 16 octets ou plus, ou un nouveau créé avec **Créer un fichier clé...** ; à garder sur une clé USB, par exemple), **Windows Hello** (visage, empreinte ou code PIN Windows ; affiché là où Hello est configuré) ou **Ce compte système** (sans saisie ; pour ouvrir à la connexion). N'importe laquelle ouvre.
 - **Touch ID** (Mac) et **Empreinte digitale** (Linux, via fprintd : un doigt enregistré avec `fprintd-enroll` et un trousseau Secret Service) y remplacent Windows Hello. Le système vérifie le doigt, puis RouteDock prend une clé gardée dans le trousseau de session, donc cela ne marche que sur cet ordinateur et ce compte. La vérification du doigt est faite par l'application : elle arrête quelqu'un devant votre session déverrouillée, pas un programme qui tourne déjà sous votre compte (comme le PIN).
 - **Noms** : donnez un nom à un moyen en l'ajoutant (**Nom (facultatif)**) ou plus tard avec son bouton crayon, pour distinguer deux du même type (deux mots de passe, une clé de sécurité du travail et de la maison). L'écran de verrouillage montre le moyen utilisé sur une ligne avec son icône, son nom et son type ; cliquez dessus pour en choisir un autre. La phrase de récupération vient en dernier.
 - **Mettre le verrouillage en pause** : le bouton de verrouillage de la barre de titre verrouille aussitôt ; **Mettre le verrouillage en pause** dans Paramètres > Verrouillage de l'application arrête les verrouillages automatiques (inactivité, verrouillage de l'écran, veille, ouverture de la fenêtre) **jusqu'à ce que je le réactive** ou **pour une durée** : cochez une ou plusieurs durées (5 min à 2 sem.), elles s'additionnent, 30 jours au plus. Les changements de réglages sont toujours confirmés, et la pause elle-même se confirme comme un changement de réglage (par l'administrateur si le verrouillage administrateur est actif). Redémarrer RouteDock garde la pause ; redémarrer l'ordinateur ou se déconnecter y met fin (jusque-là, la clé des données est gardée sous ce compte, liée à ce démarrage). Verrouiller à la main y met fin aussi.
 - **Barre d'état et ordre** : le panneau de la barre d'état se déverrouille seul. Y déverrouiller n'ouvre que la barre d'état (interrupteurs, groupes, menu et raccourcis) ; la fenêtre demande toujours. Déverrouiller la fenêtre ouvre aussi la barre d'état, et tout verrouillage (à la main, inactivité, écran verrouillé) verrouille les deux. Les changements de paramètres ne sont jamais confirmés depuis la barre d'état. Appuyez sur **Modifier l'ordre** au-dessus de la liste, puis utilisez les flèches à côté des moyens pour changer leur ordre ; **Terminé** y met fin : le premier est celui que l'écran de verrouillage montre d'abord. **Déverrouillage dans la zone de notification** choisit le moyen que le panneau montre d'abord (le premier de la liste, sauf choix contraire) ; les autres y sont aussi à un clic.
-- **Réseau de confiance** : ouvre les données tout seul tant que le PC est sur un réseau qui remplit toutes les conditions indiquées : MAC de la passerelle, plage IP, nom du Wi-Fi, suffixe DNS. **Utiliser ce réseau** les remplit à partir du réseau actuel. Comme **Ce compte système**, il ne fait que démarrer les proxys ; la fenêtre reste verrouillée. N'importe qui sur ce réseau peut imiter ces conditions : à utiliser là où une fenêtre verrouillée suffit (un PC de bureau qui ne doit pas demander à chaque démarrage).
+- **Réseau de confiance** : ouvre les données tout seul tant que le PC est sur un réseau qui remplit toutes les conditions indiquées : MAC de la passerelle, plage IP, nom du Wi-Fi, suffixe DNS. **Utiliser ce réseau** les remplit à partir du réseau actuel. Comme **Ce compte système**, il ne fait que démarrer les cartes ; la fenêtre reste verrouillée. N'importe qui sur ce réseau peut imiter ces conditions : à utiliser là où une fenêtre verrouillée suffit (un PC de bureau qui ne doit pas demander à chaque démarrage).
 - **Code en deux étapes** : **Configurer** affiche un QR code pour une application d'authentification (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...) ; saisissez son code pour l'activer. Après un moyen de déverrouillage, le code à 6 chiffres est aussi demandé, à chaque déverrouillage ou seulement pour confirmer les changements. Un code erroné compte comme un mot de passe erroné. La phrase de récupération ouvre sans lui, au cas où le téléphone serait perdu.
 - **Clés de sécurité** (Windows) : une **Clé de sécurité (FIDO2)** (une YubiKey 5, SoloKey, Titan... avec `hmac-secret` ; Windows demande deux touches à l'ajout, une au déverrouillage) ou une **YubiKey (défi-réponse)** (emplacement 2 réglé d'abord en défi-réponse HMAC-SHA1 dans YubiKey Manager ; comme KeePassXC). La clé répond à une question fixe par un secret qu'elle seule peut produire : comme un fichier clé, elle ouvre donc les paramètres sur un autre PC aussi. Gardez un autre moyen : une clé perdue ne se remplace pas. Pas encore sur macOS ni Linux.
 - **Clé d'accès du téléphone (ce PC)** : pour un téléphone dont les clés d'accès ne fournissent pas de secret (celles de Samsung, par exemple). Le téléphone signe à chaque fois un nouveau défi et RouteDock vérifie la signature avec la clé enregistrée à l'ajout ; la clé de l'emplacement reste dans le magasin de ce compte du système, comme celle du code PIN. Elle ne marche donc que sur ce PC et ce compte, et quelqu'un déjà connecté sous votre nom pourrait passer sans le téléphone. Des clés d'accès avec PRF (Gestionnaire de mots de passe de Google, trousseau iCloud) s'ajoutent plutôt comme **Clé de sécurité (FIDO2)**, plus forte.
-- **Serveur de clés de l'entreprise (Tang)** : ouvre les données tout seul tant que ce PC peut joindre le serveur [Tang](https://github.com/latchset/tang) de l'entreprise (celui que Clevis utilise pour déverrouiller les disques). Saisissez son adresse et appuyez sur **Rechercher** : l'empreinte de la clé de signature du serveur s'affiche, et elle doit correspondre à celle que donne l'administrateur (sinon un faux serveur pourrait être approuvé). Le serveur n'apprend jamais la clé ; il répond seulement à une question masquée, et la clé de l'emplacement exige aussi le magasin de ce compte du système, donc elle ne marche que sur ce PC et ce compte. Comme **Réseau de confiance**, elle démarre seulement les proxys ; la fenêtre demande toujours. Le verrou interroge le serveur toutes les 15 secondes tant que les données sont fermées, et le journal indique l'ouverture.
+- **Serveur de clés de l'entreprise (Tang)** : ouvre les données tout seul tant que ce PC peut joindre le serveur [Tang](https://github.com/latchset/tang) de l'entreprise (celui que Clevis utilise pour déverrouiller les disques). Saisissez son adresse et appuyez sur **Rechercher** : l'empreinte de la clé de signature du serveur s'affiche, et elle doit correspondre à celle que donne l'administrateur (sinon un faux serveur pourrait être approuvé). Le serveur n'apprend jamais la clé ; il répond seulement à une question masquée, et la clé de l'emplacement exige aussi le magasin de ce compte du système, donc elle ne marche que sur ce PC et ce compte. Comme **Réseau de confiance**, elle démarre seulement les cartes ; la fenêtre demande toujours. Le verrou interroge le serveur toutes les 15 secondes tant que les données sont fermées, et le journal indique l'ouverture.
 - **Phrase de récupération** : 12, 18 ou 24 mots anglais créés à l'activation. Notez-les : ils ouvrent les paramètres quand toutes les autres méthodes sont perdues, et deux d'entre eux sont redemandés pour vérifier. **Créer une nouvelle phrase** rend l'ancienne inutilisable.
 - **Quand verrouiller** : à l'ouverture de la fenêtre, après un temps sans saisie (10 minutes par défaut), avec l'ordinateur (verrouillage de session ou veille), ou tout de suite avec **Verrouiller maintenant**. Après une confirmation, les modifications suivantes passent pendant 5 minutes.
 - **Verrou administrateur** (PC partagés ou d'entreprise) : seules les méthodes de l'administrateur modifient les paramètres ; les autres ouvrent seulement RouteDock.

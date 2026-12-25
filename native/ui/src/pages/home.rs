@@ -227,9 +227,9 @@ impl HomePage {
         let on = self.home.app_on;
         let title = tr(if on { "RouteDock is on" } else { "RouteDock is off" });
         let more = tr(if on {
-            "Each proxy runs as you set it"
+            "Each card runs as you set it"
         } else {
-            "Every connection is refused (a kill switch). Each proxy keeps its own on / off"
+            "Every connection is refused (a kill switch). Each card keeps its own on / off"
         });
         let (fg, quiet) =
             if on { (c.on_primary_container, c.on_primary_container) } else { (c.on_surface, c.on_surface_variant) };
@@ -328,7 +328,7 @@ impl HomePage {
 
     /// A proxy made step by step.
     fn new_proxy(&self, style: ButtonStyle, cx: &mut Context<Self>) -> Button {
-        Button::new("new-proxy", tr("New proxy")).style(style).icon("add").on_click(cx.listener(|_, _, _, cx| {
+        Button::new("new-proxy", tr("New card")).style(style).icon("add").on_click(cx.listener(|_, _, _, cx| {
             cx.emit(Open::NewProxy);
         }))
     }
@@ -361,7 +361,7 @@ impl HomePage {
                 .gap(px(12.))
                 .type_style(typescale::BODY_MEDIUM)
                 .text_color(c.on_surface_variant)
-                .child(tr("No proxy yet: make one here, or add blocks on the canvas"))
+                .child(tr("No card yet: make one here, or add blocks on the canvas"))
                 .child(self.new_proxy(ButtonStyle::Filled, cx))
                 .into_any_element();
         }
@@ -423,7 +423,7 @@ impl Render for HomePage {
             .child(page_title(tr("Home"), cx))
             .child(self.hero(width < 520.0, cx))
             .child(section(tr("Traffic"), cx).child(self.tiles(width, cx)).child(self.graph(cx)))
-            .child(super::section_with(tr("Proxies"), self.proxy_buttons(cx), cx).child(self.cards(cx)))
+            .child(super::section_with(tr("Cards"), self.proxy_buttons(cx), cx).child(self.cards(cx)))
             .when(!self.home.switches.is_empty(), |d| d.child(section(tr("Switches"), cx).child(self.switches(cx))))
             .children(self.vms(cx))
             .child(self.profiles.clone())

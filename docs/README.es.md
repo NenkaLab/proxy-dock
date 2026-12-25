@@ -2,7 +2,7 @@
 
 [English](../README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · **Español**
 
-Una aplicación de escritorio que ejecuta varios proxies y túneles a la vez. En un lienzo se conectan bloques de
+Una aplicación de escritorio que ejecuta varios proxies, servidores VPN y túneles a la vez. En un lienzo se conectan bloques de
 **entrada** (cómo entra el tráfico, p. ej. un puerto SOCKS5 local) con bloques de **salida** (cómo sale,
 p. ej. un servidor Shadowsocks), y cada tarjeta se enciende o se apaga.
 
@@ -51,7 +51,7 @@ Guía: [la wiki](https://github.com/NenkaLab/route-dock/wiki) (inglés, coreano,
 - **Inicio**: un interruptor para toda la app (apagado rechaza toda conexión, un kill switch; cada tarjeta mantiene
   su propio encendido / apagado), el estado de las tarjetas, el tráfico en vivo y las VM de línea directa
 
-Los proxies funcionan con [sing-box](https://github.com/SagerNet/sing-box), incluido en la versión publicada.
+Las tarjetas funcionan con [sing-box](https://github.com/SagerNet/sing-box), incluido en la versión publicada.
 
 ## Ejecutar
 

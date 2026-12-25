@@ -295,7 +295,7 @@ impl ConnTest {
             return self.outcome.clone();
         }
         let Some((_, name)) = self.cards.get(self.card_at()) else {
-            return tr("No proxy is running");
+            return tr("No card is running");
         };
         tr("Connects to {len} sites over HTTPS through '{name}' ({PROBE_WORKERS} at a time, up to {PROBE_TIMEOUT}s per site).")
             .replace("{name}", name)

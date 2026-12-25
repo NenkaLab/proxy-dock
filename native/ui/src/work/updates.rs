@@ -154,11 +154,11 @@ impl Updates {
         tr(if cfg!(target_os = "macos") {
             "The disk image opens. Quit RouteDock, then drag RouteDock into Applications to replace the old version."
         } else if cfg!(target_os = "linux") {
-            "The AppImage file is replaced with the new version and RouteDock restarts. Running proxies stop until then."
+            "The AppImage file is replaced with the new version and RouteDock restarts. Running cards stop until then."
         } else if path.ends_with(".zip") {
-            "RouteDock restarts with the new version. Running proxies keep running."
+            "RouteDock restarts with the new version. Running cards keep running."
         } else {
-            "RouteDock closes, the installer updates it and then starts it again. Running proxies stop until then."
+            "RouteDock closes, the installer updates it and then starts it again. Running cards stop until then."
         })
     }
 

@@ -972,7 +972,7 @@ fn start_message(e: &StartError, proxy: &Value) -> String {
     match e {
         StartError::PortInUse(_) => tr("Port {port} is already in use by another program").replace("{port}", &port),
         StartError::AccessDenied(_) => {
-            tr("Port {port} cannot be used (reserved by Windows, or no permission)").replace("{port}", &port)
+            tr("Port {port} cannot be used (reserved by the system, or no permission)").replace("{port}", &port)
         }
         StartError::AddressNotAvailable(_) => {
             tr("This PC does not have the address {host}").replace("{host}", ib["host"].as_str().unwrap_or(""))

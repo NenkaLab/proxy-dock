@@ -602,10 +602,10 @@ pub fn validate_proxy(raw: &Value) -> Map<String, Value> {
     };
     let name = match r.get("name") {
         Some(Value::String(s)) => {
-            let base = if s.is_empty() { crate::i18n::tr("Proxy") } else { s.clone() };
+            let base = if s.is_empty() { crate::i18n::tr("Card") } else { s.clone() };
             crate::py::head(crate::py::strip(&base), 60)
         }
-        _ => crate::i18n::tr("Proxy"),
+        _ => crate::i18n::tr("Card"),
     };
     let ov_empty = Value::Object(Map::new());
     let ov = r.get("overrides").filter(|v| v.is_object()).unwrap_or(&ov_empty);

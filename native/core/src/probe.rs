@@ -103,7 +103,7 @@ pub fn check_port(host: &str, port: u16, udp: bool) -> (bool, String) {
         Err(e) => {
             let code = e.raw_os_error();
             let msg = if code == Some(10048) || e.kind() == std::io::ErrorKind::AddrInUse {
-                tr("Another program (or another running proxy) is already using this port.")
+                tr("Another program (or another running card) is already using this port.")
             } else if code == Some(10013) {
                 tr("The port is in a range reserved by Windows, or access was denied (Hyper-V/WSL reservations etc.).")
             } else if e.kind() == std::io::ErrorKind::PermissionDenied {
@@ -1065,24 +1065,18 @@ pub fn site_result(res: &Map<String, Value>) -> (String, String, String, bool) {
 }
 
 /// what an answer's HTTP status means, in a sentence (any answer is a working connection: the code is the site's
-/// reply to the test's request, which the proxy cannot see inside HTTPS)
+/// reply to the test's request, which RouteDock cannot see inside HTTPS)
 fn status_meaning(status: &str, method: &str) -> String {
     match status.parse::<u16>().unwrap_or(0) {
         0 => tr("The route and the site's TLS server were reached, so the connection works."),
-        200..=399 => tr("The site answered through the proxy (HTTP {status}), so the connection works."),
-        405 | 501 => tr(
-            "The site answered through the proxy, so the connection works. HTTP {status} only means the site does \
-             not take the test's {method} request: not a block.",
-        ),
-        403 | 451 => tr(
-            "The site answered through the proxy, so the connection works. HTTP {status}: the site refused the \
-             request, which can mean it does not serve this exit's address or country.",
-        ),
-        400..=499 => tr(
-            "The site answered through the proxy, so the connection works. HTTP {status} is the site's own reply to \
-             the test's {method} request, not a proxy error.",
-        ),
-        _ => tr("The site answered through the proxy, so the connection works. HTTP {status} is a problem on the site's side."),
+        200..=399 => tr("The site answered (HTTP {status}), so the connection works."),
+        405 | 501 => tr("The site answered, so the connection works. HTTP {status} only means the site does \
+             not take the test's {method} request: not a block."),
+        403 | 451 => tr("The site answered, so the connection works. HTTP {status}: the site refused the \
+             request, which can mean it does not serve this exit's address or country."),
+        400..=499 => tr("The site answered, so the connection works. HTTP {status} is the site's own reply to \
+             the test's {method} request, not an error on the way."),
+        _ => tr("The site answered, so the connection works. HTTP {status} is a problem on the site's side."),
     }
     .replace("{status}", status)
     .replace("{method}", method)
@@ -1114,7 +1108,7 @@ pub fn site_tip(res: &Map<String, Value>) -> String {
     };
     let mut lines = vec![];
     if let Some(all) = res.get("methods").and_then(Value::as_array) {
-        lines.push(tr("Each method's answer is the site's own: the proxy cannot see the request method inside HTTPS."));
+        lines.push(tr("Each method's answer is the site's own: RouteDock cannot see the request method inside HTTPS."));
         for m in all {
             let (name, status) = (m[0].as_str().unwrap_or(""), m[1].as_str().unwrap_or(""));
             lines.push(if m[2] == json!(true) {
@@ -1171,11 +1165,11 @@ mod tests {
         let res = |v: Value| v.as_object().unwrap().clone();
         let tip = site_tip(&res(json!({"ok": true, "status": "405", "tls": "TLS 1.3",
             "issuer": "Amazon", "server": "Server"})));
-        assert!(tip.starts_with("The site answered through the proxy") && tip.contains("405 only means"), "{tip}");
+        assert!(tip.starts_with("The site answered, so") && tip.contains("405 only means"), "{tip}");
         assert!(tip.ends_with("\nTLS 1.3 · Certificate: Amazon · Server: Server"), "{tip}");
         assert!(site_tip(&res(json!({"ok": true, "status": "200"}))).contains("(HTTP 200)"));
         assert!(site_tip(&res(json!({"ok": true, "status": "403"}))).contains("this exit's address"));
-        assert!(site_tip(&res(json!({"ok": true, "status": "404"}))).contains("not a proxy error"));
+        assert!(site_tip(&res(json!({"ok": true, "status": "404"}))).contains("not an error on the way"));
         assert!(site_tip(&res(json!({"ok": true, "status": "503"}))).contains("on the site's side"));
         // a certificate this PC cannot check: no status, the note
         let tip = site_tip(&res(json!({"ok": true, "status": "", "note": "Certificate not verified"})));

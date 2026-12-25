@@ -208,7 +208,7 @@ impl LogsPage {
     // ---- drawing ----
 
     fn filters(&self, wide: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let mut cards = vec![tr("All (app + all proxies)")];
+        let mut cards = vec![tr("All (app + all cards)")];
         cards.extend(self.logs.cards.iter().map(|c| c.1.clone()));
         let at = self.logs.cards.iter().position(|c| Some(&c.0) == self.logs.card.as_ref()).map_or(0, |i| i + 1);
         let card =

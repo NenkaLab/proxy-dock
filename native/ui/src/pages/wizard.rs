@@ -437,7 +437,7 @@ impl WizardView {
                 let what = if w.exit == Exit::Subscription { "Getting the servers…" } else { "Making it…" };
                 let wait = div().flex().flex_col().items_center().gap(px(12.)).py(px(24.));
                 (
-                    tr("New proxy"),
+                    tr("New card"),
                     wait.child(LoadingIndicator::new("wizard-making", tr(what))).child(tr(what)).into_any_element(),
                 )
             }

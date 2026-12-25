@@ -33,7 +33,7 @@ impl Tab {
 
     pub fn label(self) -> String {
         match self {
-            Tab::Proxy => tr("Proxy"),
+            Tab::Proxy => tr("Cards and DNS"),
             Tab::Display => tr("Display"),
             Tab::System => tr("System and startup"),
             Tab::Remote => tr("Remote access"),
@@ -424,7 +424,7 @@ impl Settings {
                 let mut dns = row(
                     "dns_server",
                     "DNS server",
-                    "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where RouteDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine",
+                    "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where RouteDock looks names up itself (Direct, IP rules, TUN, VPN server and DNS server cards). Needs the sing-box engine",
                     Kind::Text,
                 );
                 // (on a line of its own: the first text ends without a full stop)
@@ -433,7 +433,7 @@ impl Settings {
                     &tr("Several servers (separated by commas): all are asked at once and the first answer is used.");
                 vec![
                     section(
-                        "Proxy defaults (apply to items set to 'Use global' in each proxy)",
+                        "Card defaults (apply to items set to 'Use global' in each card)",
                         vec![
                             row(
                                 "allowed_domains",
@@ -444,7 +444,7 @@ impl Settings {
                             row(
                                 "timeout",
                                 "Idle timeout (s)",
-                                "Time after which an idle TCP connection is closed",
+                                "Time after which an idle connection (TCP or UDP) is closed",
                                 Kind::Number { min: 10, max: 86400 },
                             ),
                             row(
@@ -474,7 +474,7 @@ impl Settings {
                             row(
                                 "dns_via_outbound",
                                 "DNS through the outbound",
-                                "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)",
+                                "The card's own lookups go out through its outbound instead of leaving this PC directly (needs a DNS server above)",
                                 Kind::Switch,
                             ),
                         ],
@@ -619,7 +619,7 @@ impl Settings {
                 app.push(row(
                     "restart",
                     "Restart RouteDock",
-                    "Starts the whole app again. Running proxies keep running (TUN, Hysteria and direct line VM cards restart briefly).",
+                    "Starts the whole app again. Running cards keep running (TUN, Hysteria and direct line VM cards restart briefly).",
                     Kind::Do(Do::Restart),
                 ));
                 out.push(section("General", app));
@@ -631,7 +631,7 @@ impl Settings {
                     let mut block = row(
                         "firewall",
                         "Block external access",
-                        "Blocks connections from other PCs to RouteDock (all proxies, needs administrator rights). Turn off to use servers for other devices (Shadowsocks, Hysteria2, etc.)",
+                        "Blocks connections from other devices to RouteDock (all cards, needs administrator rights). Turn off to let other devices use a card (a VPN, proxy or DNS server)",
                         Kind::Now(on == Some(true)),
                     );
                     block.enabled = on.is_some();
@@ -660,7 +660,7 @@ impl Settings {
                 }
                 use routedock_core::singbox::latest;
                 out.push(section(
-                    "Proxy engine",
+                    "Engine",
                     vec![row("singbox_latest", latest::SETTING_LABEL, latest::SETTING_HELP, Kind::Switch)],
                 ));
                 out
@@ -745,7 +745,7 @@ impl Settings {
                 auto.push(row(
                     "settings_backup_plain",
                     "Restorable on other PCs",
-                    "Off: passwords and keys stay locked to this PC and Windows account. On: they are saved as plain text, so anyone who gets the file can read them.",
+                    "Off: passwords and keys stay locked to this PC and user account. On: they are saved as plain text, so anyone who gets the file can read them.",
                     Kind::Switch,
                 ));
                 auto.push(now("settings_backup_now", "settings_backup_last", Do::SettingsNow));

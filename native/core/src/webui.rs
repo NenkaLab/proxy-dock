@@ -748,7 +748,7 @@ fn texts_in(tr: &dyn Fn(&str) -> String) -> Value {
     json!({
         "title": "RouteDock",
         "on": tr("RouteDock on"), "off": tr("RouteDock off"),
-        "cards": tr("Proxies"), "switches": tr("Switches"), "groups": tr("Groups"), "profiles": tr("Profiles"),
+        "cards": tr("Cards"), "switches": tr("Switches"), "groups": tr("Groups"), "profiles": tr("Profiles"),
         "start": tr("Start"), "stop": tr("Stop"), "restart": tr("Restart"),
         "running": tr("Running"), "stopped": tr("Stopped"), "starting": tr("Starting"), "failed": tr("Failed"),
         "offline": tr("RouteDock does not answer"),
@@ -768,7 +768,7 @@ fn texts_in(tr: &dyn Fn(&str) -> String) -> Value {
         "sign_out": tr("Sign out"), "wrong": tr("Wrong password or key"),
         "wait": tr("Too many tries: wait {n} s"),
         "insecure": tr("This connection is not encrypted: the password can be read on the way"),
-        "off_note": tr("Every connection is refused (a kill switch). Each proxy keeps its own on / off"),
+        "off_note": tr("Every connection is refused (a kill switch). Each card keeps its own on / off"),
         "choose_file": tr("Choose file"), "no_file": tr("No file chosen"),
         "language": tr("Language"), "device_lang": tr("This device's language"),
         "lang_note": tr("Kept in this browser (not a cookie)"),

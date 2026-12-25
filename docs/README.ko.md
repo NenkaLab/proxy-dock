@@ -2,7 +2,7 @@
 
 [English](../README.md) · **한국어** · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md)
 
-여러 프록시와 터널을 나란히 돌리는 데스크톱 앱입니다. 캔버스에서 **받는 쪽** 블록(트래픽이 들어오는 곳, 예: 로컬 SOCKS5 포트)을
+여러 프록시, VPN 서버, 터널을 나란히 돌리는 데스크톱 앱입니다. 캔버스에서 **받는 쪽** 블록(트래픽이 들어오는 곳, 예: 로컬 SOCKS5 포트)을
 **내보내는 쪽** 블록(나가는 방법, 예: Shadowsocks 서버)에 잇고, 카드마다 켜고 끕니다.
 
 <sub>개인적으로 쓰려고 만든 것을 그대로 공유합니다.</sub>
@@ -44,7 +44,7 @@
 - **홈 화면**: 앱 전체 스위치(끄면 모든 연결 거부, 킬 스위치. 각 카드의 켜짐/꺼짐은 그대로), 카드 상태, 실시간
   트래픽, 회선 직결 VM
 
-프록시는 [sing-box](https://github.com/SagerNet/sing-box)로 돌아가며 릴리스에 포함되어 있습니다.
+카드는 [sing-box](https://github.com/SagerNet/sing-box)로 돌아가며 릴리스에 포함되어 있습니다.
 
 ## 실행
 

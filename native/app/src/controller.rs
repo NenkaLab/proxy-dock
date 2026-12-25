@@ -1906,7 +1906,7 @@ impl Controller {
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| {
                 match result {
                     Ok(routedock_core::singbox::latest::Outcome::Installed(v)) => {
-                        let msg = tr("Downloaded sing-box {version}; each proxy uses it from its next start")
+                        let msg = tr("Downloaded sing-box {version}; each card uses it from its next start")
                             .replace("{version}", &v.to_string());
                         c.app_log(Level::Setting, &msg);
                     }
@@ -3071,7 +3071,7 @@ impl Controller {
                         &json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}),
                     );
                     self.graph = graph::validate(&Value::Object(graph_old));
-                    let msg = tr("Imported settings from the previous version ({old_dir}) - {len} proxies")
+                    let msg = tr("Imported settings from the previous version ({old_dir}) - {len} cards")
                         .replace("{old_dir}", &old.unwrap_or_default().display().to_string())
                         .replace("{len}", &n.to_string());
                     self.app_log(Level::Info, &msg);
@@ -3473,7 +3473,7 @@ impl Controller {
         self.drafts.remove(&client);
         self.draft_base.remove(&client);
         let name = node["name"].as_str().unwrap_or("").to_string();
-        self.app_log(Level::Setting, &tr("Saved proxy '{name}'").replace("{name}", &name));
+        self.app_log(Level::Setting, &tr("Saved card '{name}'").replace("{name}", &name));
         self.graph_changed();
         if kind == "inbound" {
             let ib = &node["inbound"];
@@ -3561,7 +3561,7 @@ impl Controller {
         let l = match loaded {
             Ok(l) if !l.notes.undecryptable.is_empty() => {
                 let msg = tr(
-                    "This backup's passwords are locked to the PC and Windows account that made it; restore it there, or make the backup with \"Restorable on other PCs\"",
+                    "This backup's passwords are locked to the PC and user account that made it; restore it there, or make the backup with \"Restorable on other PCs\"",
                 );
                 self.notice(client, false, &title, &msg);
                 return;
@@ -3766,7 +3766,7 @@ impl Controller {
         });
         if self.manager.state(id) == State::Running && saved_same {
             let title = tr("Port {port}").replace("{port}", &port.to_string());
-            self.notice(client, true, &title, &tr("This proxy is running on this port."));
+            self.notice(client, true, &title, &tr("This card is running on this port."));
             return;
         }
         let (ok, msg) = routedock_core::probe::check_port(&host, port, routedock_core::checks::udp_only(ib));
@@ -4067,7 +4067,7 @@ impl Controller {
             }
             "rename" => match edit::rename(&mut self.graph, &s("key"), &s("name")) {
                 Some(name) => {
-                    self.app_log(Level::Setting, &tr("Saved proxy '{name}'").replace("{name}", &name));
+                    self.app_log(Level::Setting, &tr("Saved card '{name}'").replace("{name}", &name));
                     Ok(())
                 }
                 None => {
@@ -4262,11 +4262,11 @@ impl Controller {
                 open = Some(id.clone());
                 id
             }
-            // the list page's "New proxy": an inbound (and its outbound); the outbound opens, else the inbound
+            // the list page's "New card": an inbound (and its outbound); the outbound opens, else the inbound
             "template" => {
                 let (id, fresh) = edit::add_template(&mut self.graph, v["index"].as_u64().unwrap_or(0) as usize)?;
                 let name = graph::find(&self.graph, &id).map(|(_, n)| name_of(n)).unwrap_or_default();
-                self.app_log(Level::Setting, &tr("Created proxy '{name}'").replace("{name}", &name));
+                self.app_log(Level::Setting, &tr("Created card '{name}'").replace("{name}", &name));
                 self.graph_changed();
                 return Some(fresh.unwrap_or(id));
             }
@@ -5091,7 +5091,7 @@ impl Controller {
                 self.handing_off = true;
                 self.app_log(
                     Level::Info,
-                    &tr("Restarting: {n} proxies keep running").replace("{n}", &package.cards.len().to_string()),
+                    &tr("Restarting: {n} cards keep running").replace("{n}", &package.cards.len().to_string()),
                 );
                 Some(path)
             }
@@ -6234,7 +6234,7 @@ impl Controller {
             self.tray_look = look;
         }
         let head = if updating { tr("Updating RouteDock…") } else { "RouteDock".to_string() };
-        let tip = tr("{APP_NAME}\n{running} proxies running\n↓ {fmt_rate}  ↑ {fmt_rate2}  · connections {value}")
+        let tip = tr("{APP_NAME}\n{running} cards running\n↓ {fmt_rate}  ↑ {fmt_rate2}  · connections {value}")
             .replace("{APP_NAME}", &head)
             .replace("{running}", &running.to_string())
             .replace("{fmt_rate2}", &format!("{}/s", routedock_core::log::fmt_size(up)))
@@ -6250,7 +6250,7 @@ impl Controller {
             )
         };
         let tip = if failed > 0 {
-            format!("{tip}\n{}", tr("{n} proxies stopped with an error").replace("{n}", &failed.to_string()))
+            format!("{tip}\n{}", tr("{n} cards stopped with an error").replace("{n}", &failed.to_string()))
         } else {
             tip
         };

@@ -106,12 +106,12 @@ impl CanvasPage {
             MenuEntry::submenu(tr("Add router"), routers).icon("alt_route"),
         ];
         let steps = page.clone();
-        let steps = MenuEntry::item(tr("New proxy, step by step..."), move |_, cx| {
+        let steps = MenuEntry::item(tr("New card, step by step..."), move |_, cx| {
             let _ = steps.update(cx, |_, cx| cx.emit(NewProxy));
         });
         out.insert(0, steps.icon("add"));
         if !ready.is_empty() {
-            out.push(MenuEntry::submenu(tr("New proxy"), ready).icon("bolt"));
+            out.push(MenuEntry::submenu(tr("New card"), ready).icon("bolt"));
         }
         out.push(MenuEntry::Separator);
         out.push(self.snippets_menu(w, cx));

@@ -1,4 +1,4 @@
-//! The step-by-step maker of a proxy (the window's "New proxy, step by step"): where it is used (apps on this PC, a
+//! The step-by-step maker of a card (the window's "New card, step by step"): where it is used (apps on this PC, a
 //! phone on the same network, the whole PC), where it goes (straight out, a share link's server, a subscription, a
 //! server typed in, an exit already on the board), its name and port. What it makes are ordinary blocks.
 

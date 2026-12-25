@@ -190,7 +190,7 @@ impl Manage {
             texts(
                 "autostart",
                 "At sign-in",
-                "For a PC only you use, opening with this OS account is easier: the proxies start and the window still asks",
+                "For a PC only you use, opening with this OS account is easier: the cards start and the window still asks",
                 vec![("prompt".into(), tr("Ask to unlock")), ("os".into(), tr("Open with this OS account"))],
             ),
             texts(

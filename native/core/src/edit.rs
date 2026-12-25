@@ -90,7 +90,7 @@ pub fn set_target(g: &mut Obj, iid: &str, tid: Option<&str>) -> Result<(), Strin
         && let Some(cycle) = crate::checks::find_cycle(p, &proxies)
     {
         node_mut(g, "inbounds", iid).unwrap()["target"] = old;
-        return cannot(&format!("{}{}", tr("The proxy chain loops: "), cycle.join(" → ")));
+        return cannot(&format!("{}{}", tr("The chain loops: "), cycle.join(" → ")));
     }
     Ok(())
 }
@@ -130,7 +130,7 @@ pub fn set_via(g: &mut Obj, oid: &str, vid: Option<&str>) -> Result<(), String> 
         node_mut(g, "outbounds", oid).unwrap()["via"] = old;
         let mut names = graph::chain_names(g, vid.unwrap_or(""));
         names.push(graph::find(g, oid).and_then(|(_, n)| n["name"].as_str().map(String::from)).unwrap_or_default());
-        return cannot(&format!("{}{}", tr("The proxy chain loops: "), names.join(" → ")));
+        return cannot(&format!("{}{}", tr("The chain loops: "), names.join(" → ")));
     }
     Ok(())
 }
@@ -1412,7 +1412,7 @@ fn own_menu(g: &Obj, key: &str) -> Value {
     menu(head, sub_title, sub, true, true)
 }
 
-// --- the list page's "New proxy" templates (Python `ui/proxies.TEMPLATES`, `window.new_proxy / new_inbound`) ---
+// --- the list page's "New card" templates (Python `ui/proxies.TEMPLATES`, `window.new_proxy / new_inbound`) ---
 
 /// (name, what it is for, inbound, outbound)
 pub fn templates() -> Vec<(String, String, Value, Value)> {

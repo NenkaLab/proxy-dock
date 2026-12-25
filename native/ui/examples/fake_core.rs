@@ -1770,7 +1770,7 @@ fn serve_window(
                 }
             }
             let taken = ["app", "switch", "group"].iter().any(|k| h[k] == "F9");
-            let why = routedock_core::i18n::tr("used by another program or by Windows");
+            let why = routedock_core::i18n::tr("used by another program or by the system");
             h["error"] = json!(if taken { format!("F9: {why}") } else { String::new() });
             send(json!({"ev": "settings", "settings": settings}));
             continue;

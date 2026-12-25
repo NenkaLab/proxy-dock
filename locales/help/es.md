@@ -2,7 +2,7 @@
 
 ## Qué es RouteDock
 
-RouteDock es una aplicación de escritorio que ejecuta varios proxies y túneles en paralelo. En el lienzo unes con líneas los bloques de **entrada** (cómo entra el tráfico) con los de **salida** (cómo sale) y activas o desactivas cada tarjeta. El motor es [sing-box](https://github.com/SagerNet/sing-box), que viene incluido en la versión.
+RouteDock es una aplicación de escritorio que ejecuta varios proxies, servidores VPN y túneles en paralelo. En el lienzo unes con líneas los bloques de **entrada** (cómo entra el tráfico) con los de **salida** (cómo sale) y activas o desactivas cada tarjeta. El motor es [sing-box](https://github.com/SagerNet/sing-box), que viene incluido en la versión.
 
 ## Ideas básicas
 
@@ -40,13 +40,13 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 ## Inicio e interruptor general
 
 - Inicio tiene un gran **interruptor general (kill switch)**. Apagado, cada tarjeta en marcha mantiene el puerto abierto pero rechaza todas las conexiones y corta las abiertas. Al encenderlo, el tráfico fluye al instante sin reiniciar. Cada tarjeta conserva su propio estado de encendido/apagado, y el ajuste se mantiene tras reiniciar.
-- Debajo ves la descarga y la subida en vivo con los totales y un gráfico de 60 segundos, cada proxy con su interruptor (y por qué falló alguno), los interruptores IF, el estado de las máquinas virtuales de Línea directa, tus perfiles y las rutinas activas.
+- Debajo ves la descarga y la subida en vivo con los totales y un gráfico de 60 segundos, cada tarjeta con su interruptor (y por qué falló alguna), los interruptores IF, el estado de las máquinas virtuales de Línea directa, tus perfiles y las rutinas activas.
 - El mismo interruptor está en el menú de la bandeja y en su ventana de estado.
 
 ## Bandeja y cierre
 
-- La X solo oculta la ventana y los proxies siguen funcionando en la bandeja. Sal desde el menú de la bandeja, o activa **Salir con el botón X** (Configuración > Pantalla) para salir con la X.
-- **Clic izquierdo** en el icono de la bandeja abre la ventana de estado: interruptor general, proxies en marcha, velocidad actual, número de conexiones y un gráfico de 60 segundos. La pestaña Interruptores cambia los interruptores IF y la pestaña Grupos cambia el miembro de un grupo que eliges tú.
+- La X solo oculta la ventana y las tarjetas siguen funcionando en la bandeja. Sal desde el menú de la bandeja, o activa **Salir con el botón X** (Configuración > Pantalla) para salir con la X.
+- **Clic izquierdo** en el icono de la bandeja abre la ventana de estado: interruptor general, tarjetas en marcha, velocidad actual, número de conexiones y un gráfico de 60 segundos. La pestaña Interruptores cambia los interruptores IF y la pestaña Grupos cambia el miembro de un grupo que eliges tú.
 - El menú de **clic derecho** tiene Abrir ventana, Registro, la lista de tarjetas (clic = iniciar/parar), Parar todo, interruptores IF, miembros de grupo, Apagar proxy del PC, Reiniciar y Salir.
 - Si inicias la aplicación otra vez, aparece la ventana ya abierta. Con `--hidden` arranca solo en la bandeja.
 
@@ -124,7 +124,7 @@ Clic derecho en una entrada HTTP → **Usar como proxy del PC** y mientras funci
 - **Detectar nombres de sitio** (sniffing): lee el nombre del sitio al inicio de cada conexión (TLS, HTTP, QUIC) para que las reglas de dominio y los dominios permitidos también funcionen con las apps que se conectan por dirección IP. Las tarjetas TUN siempre lo hacen.
 - **Puerto del archivo PAC** (tarjetas HTTP, SOCKS5 + HTTP y SOCKS5): mientras la tarjeta funciona, `http://<dirección de la tarjeta>:<puerto>/proxy.pac` sirve un archivo de configuración automática de proxy. Configura un navegador, Windows o un teléfono con «proxy automático» y esa dirección; las direcciones locales van directas. «Copiar dirección del archivo PAC» está en el menú de la tarjeta.
 - **Dirección · puerto**: `127.0.0.1` es solo este PC, `0.0.0.0` admite otros PC. **Comprobar disponibilidad** dice si el puerto está libre.
-- **Ajustes locales (sobrescrituras)**: dominios permitidos, bloquear red privada, tiempo de inactividad, registrar conexiones, registrar detalles de cierre, servidor DNS, DNS por la salida. Cada uno muestra el valor global que sigue; elige otro, o **Valor propio**, solo para esta tarjeta. Los valores por defecto vienen de **Ajustes > Proxy**.
+- **Ajustes locales (sobrescrituras)**: dominios permitidos, bloquear red privada, tiempo de inactividad, registrar conexiones, registrar detalles de cierre, servidor DNS, DNS por la salida. Cada uno muestra el valor global que sigue; elige otro, o **Valor propio**, solo para esta tarjeta. Los valores por defecto vienen de **Ajustes > Tarjetas y DNS**.
 - **TUN** necesita derechos de administrador: un aviso UAC en Windows, una contraseña en macOS y Linux. **Strict route** también detiene el tráfico que intenta rodear el TUN, pero puede romper IPv6 en Windows, así que actívalo solo si hace falta. **DNS Fake-IP** da a las aplicaciones direcciones ficticias (198.18.x.x) y resuelve el nombre real donde sale el tráfico, para que no se filtren nombres.
 
 ## Bloques de salida
@@ -172,7 +172,7 @@ Un bloque Block elige **cómo rechazar**.
 | Método | Qué hace |
 |---|---|
 | Conexión: rechazar / descartar / cerrar / mantener abierta | Rechazo TCP RST y UDP ICMP / sin respuesta / TCP FIN / tarpit (hasta 15 minutos) |
-| DNS (tarjetas TUN, solo condiciones de dominio y geosite) | Nombre inexistente (NXDOMAIN) / dirección nula (0.0.0.0, ::) |
+| DNS (tarjetas TUN y servidor VPN, solo condiciones de dominio y geosite) | Nombre inexistente (NXDOMAIN) / dirección nula (0.0.0.0, ::) |
 | TLS | Alerta TLS (tipo a elegir) / un certificado autofirmado propio por nombre (error de certificado) |
 | HTTP | Código de estado (403, 404, 410, 451, 503) / página vacía (200) |
 
@@ -209,7 +209,7 @@ Los campos del editor que necesitan el motor sing-box incluido lo indican: elegi
 - **Servidores**: simple (UDP), TCP, DoT (`tls://`), DoH (`https://`), DoQ (`quic://`), HTTP/3 (`h3://`), `local` (el DNS del PC). Por servidor puedes elegir la salida por la que se consulta (por ejemplo el DNS de la empresa por la VPN de la empresa), el servidor predeterminado, consultar a todos a la vez (race, hasta 5) y la familia de direcciones.
 - **Reglas**: de arriba abajo, miran dominio, sufijo, palabra clave o Geosite y consultan a otro servidor, o responden nombre inexistente (NXDOMAIN) o dirección nula (0.0.0.0).
 - **Registros**: respuestas fijas A, AAAA, CNAME y TXT, como un archivo hosts. `*.nombre` cubre todos los nombres por debajo.
-- Una tarjeta TUN responde ella misma a las consultas DNS de las aplicaciones. Una entrada de servidor DNS también puede unirse a este bloque.
+- Las tarjetas TUN, servidor WireGuard y servidor OpenVPN responden ellas mismas a las consultas DNS de sus aplicaciones y dispositivos. Una entrada de servidor DNS también puede unirse a este bloque.
 
 ## Cadenas (a través de) y UDP
 
@@ -242,7 +242,7 @@ Los campos del editor que necesitan el motor sing-box incluido lo indican: elegi
 ## Estadísticas
 
 - Seis mosaicos: TCP y UDP activos, conexiones totales, descarga, subida, bloqueadas / fallidas.
-- Un gráfico de 60 segundos como total / por proxy / por salida. La escala muestra velocidades y al pasar el ratón ves el valor de cada línea en ese segundo.
+- Un gráfico de 60 segundos como total / por tarjeta / por salida. La escala muestra velocidades y al pasar el ratón ves el valor de cada línea en ese segundo.
 - Clic derecho en el gráfico: copiar valores (una tabla por segundo), velocidad de actualización (1, 2, 5 s, pausa), borrar gráfico.
 
 ## Prueba de red
@@ -275,7 +275,7 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 - **Notas, búsqueda y minimapa del lienzo**: «Nota», en el menú de clic derecho del lienzo vacío, coloca texto libre (muévela por su franja superior); Ctrl+F busca bloques por nombre o texto e Intro va a cada coincidencia; «Minimapa», en la barra de herramientas (en su menú «Más opciones» si la ventana es estrecha), muestra todo el tablero en una esquina y un clic lleva allí.
 
-- **Un proxy nuevo, paso a paso**: se abre desde la guía con el tablero vacío, desde los proxys de Inicio y desde **Nuevo proxy, paso a paso...** en el menú del lienzo. Elige quién lo usa, por dónde sale, y su nombre y puerto; RouteDock lo crea, lo inicia y comprueba la conexión. Desde la guía también puedes explorar el lienzo por tu cuenta.
+- **Una tarjeta nueva, paso a paso**: se abre desde la guía con el tablero vacío, desde las tarjetas de Inicio y desde **Nueva tarjeta, paso a paso...** en el menú del lienzo. Elige quién la usa, por dónde sale, y su nombre y puerto; RouteDock la crea, la inicia y comprueba la conexión. Desde la guía también puedes explorar el lienzo por tu cuenta.
 
 - **Perfiles** (clic derecho en el lienzo vacío → Perfiles): guarda tableros completos con nombres como Casa y Trabajo y cambia en un paso; el tablero que dejas se guarda antes en su perfil y arrancan las tarjetas de inicio automático del nuevo. `routedock-ctl profile <nombre>` también cambia.
 
@@ -290,13 +290,13 @@ La insignia de latencia del lienzo se mide para el bloque seleccionado o para to
 
 **Comprobar IP y DNS de la salida** (menú de una salida) muestra la dirección que ven los sitios a través de esa salida, con su país y red, y los servidores DNS que resuelven los nombres para ella (con el servicio bash.ws). Aparece un aviso si los servidores DNS están en otro país.
 
-**Vigilar salidas** (Ajustes > Proxy) mide cada pocos minutos las salidas de las tarjetas en marcha. Cuando una falla dos veces seguidas, lo indican una notificación y una línea del registro, y también cuando vuelve a responder.
+**Vigilar salidas** (Ajustes > Tarjetas y DNS) mide cada pocos minutos las salidas de las tarjetas en marcha. Cuando una falla dos veces seguidas, lo indican una notificación y una línea del registro, y también cuando vuelve a responder.
 
 # Ajustes y copia de seguridad
 
 ## La página de ajustes
 
-La configuración tiene una pestaña por categoría: Proxy / Pantalla / Sistema e inicio / Acceso remoto / Línea directa / Registros y copia de seguridad / Bloqueo de la aplicación / Acerca de. Cómo se usa (esta ayuda) y las licencias están en Acerca de. Los ajustes de una función que se activa y desactiva entera (panel web, inicio de sesión, suscripción, copias automáticas) aparecen bajo su interruptor solo mientras está activada. Al cambiar algo aparece abajo una barra: [Aplicar] o Ctrl+S guarda, [Revertir] lo deshace. Puedes mirar antes otra página: los cambios esperan hasta que los apliques o los reviertas.
+La configuración tiene una pestaña por categoría: Tarjetas y DNS / Pantalla / Sistema e inicio / Acceso remoto / Línea directa / Registros y copia de seguridad / Bloqueo de la aplicación / Acerca de. Cómo se usa (esta ayuda) y las licencias están en Acerca de. Los ajustes de una función que se activa y desactiva entera (panel web, inicio de sesión, suscripción, copias automáticas) aparecen bajo su interruptor solo mientras está activada. Al cambiar algo aparece abajo una barra: [Aplicar] o Ctrl+S guarda, [Revertir] lo deshace. Puedes mirar antes otra página: los cambios esperan hasta que los apliques o los reviertas.
 
 El cuadro de búsqueda sobre los ajustes (Ctrl+F) encuentra un ajuste en todas las pestañas por cualquier palabra de su nombre o descripción. Cada resultado indica dónde está; Intro o un clic lleva allí y resalta la fila un momento. Si el ajuste está dentro de una función apagada, el resultado lleva al interruptor de esa función: actívala para ver el ajuste. Las flechas arriba y abajo recorren los resultados; Esc los cierra.
 
@@ -312,7 +312,7 @@ Idioma (8), **Términos técnicos** (palabras de red como inbound, outbound y ro
 - **Línea de comandos**: `routedock-ctl` (junto a RouteDock) controla la app en ejecución desde una terminal o un script: `routedock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Los nombres no distinguen mayúsculas. Código de salida 0 = hecho, 1 = no hecho, 3 = RouteDock no está en ejecución.
 - **Cortafuegos de Windows**, bloquear acceso externo: activa o desactiva una regla que bloquea las conexiones de otros PC hacia RouteDock, sing-box y Hysteria (UAC). El mismo PC (127.0.0.1) sigue funcionando. Si una regla que Windows creó al cerrar o rechazar su aviso de permiso deja fuera a otros dispositivos, lo indican la tarjeta, el registro y esta página, y **Permitir** la quita (UAC).
 
-## Proxy
+## Tarjetas y DNS
 
 - **Dominios permitidos** (`*` = todos, `*.example.com` = incluidos subdominios), **bloquear red privada** (IP privadas, localhost) y **tiempo de inactividad**. También **registrar conexiones** y **registrar detalles de cierre**.
 - **Servidor DNS** (varios separados por comas) y **DNS por la salida**.
@@ -323,7 +323,7 @@ Idioma (8), **Términos técnicos** (palabras de red como inbound, outbound y ro
 
 El **panel web** (puerto, dirección en la que escucha, su dirección, HTTPS), el **inicio de sesión** y la **suscripción para otros dispositivos**, cada uno en su tarjeta. Lo que hace cada uno se explica arriba en **Latencia**.
 
-## Motor de proxy
+## Motor
 
 La versión del sing-box incluido está en **Acerca de**. **Usar el último sing-box** (experimental, en **Sistema e inicio**) descarga la versión más reciente en segundo plano.
 
@@ -353,18 +353,18 @@ En Windows 11 RouteDock dibuja su propia barra de título (Windows 10 conserva l
 
 ## Bloqueo de la aplicación
 
-Configuración > **Bloqueo de la aplicación** cifra toda la configuración (proxys, perfiles, copias automáticas, claves de certificados) y pide un método de desbloqueo al abrir RouteDock y antes de cambiar algo. Los proxys siguen funcionando mientras está bloqueado; el panel de la bandeja oculta sus interruptores hasta desbloquearlo (en el propio panel o en la ventana), y la línea de comandos y el panel web solo pueden leer.
+Configuración > **Bloqueo de la aplicación** cifra toda la configuración (tarjetas, perfiles, copias automáticas, claves de certificados) y pide un método de desbloqueo al abrir RouteDock y antes de cambiar algo. Las tarjetas siguen funcionando mientras está bloqueado; el panel de la bandeja oculta sus interruptores hasta desbloquearlo (en el propio panel o en la ventana), y la línea de comandos y el panel web solo pueden leer.
 
 - **Métodos de desbloqueo**: una contraseña (al menos 8 caracteres), un PIN (de 6 a 12 dígitos, solo en este PC y cuenta), un **Archivo de clave** (cualquier archivo de 16 bytes o más, o uno nuevo creado con **Crear un archivo de clave...**; guárdalo en una memoria USB, por ejemplo), **Windows Hello** (cara, huella o el PIN de Windows; aparece donde Hello está configurado) o **Esta cuenta del sistema** (sin escribir; para abrir al iniciar sesión). Cualquiera de ellos abre.
 - **Touch ID** (Mac) y **Huella digital** (Linux, mediante fprintd: un dedo registrado con `fprintd-enroll` y un llavero Secret Service) sustituyen allí a Windows Hello. El sistema comprueba el dedo y luego RouteDock toma una clave guardada en el llavero de la sesión, así que solo funciona en este equipo y esta cuenta. La comprobación del dedo la hace la propia app: detiene a alguien frente a tu sesión desbloqueada, no a un programa que ya se ejecuta como tú (como el PIN).
 - **Nombres**: ponle nombre a una forma al añadirla (**Nombre (opcional)**) o después con su botón de lápiz, para distinguir dos del mismo tipo (dos contraseñas, una llave de seguridad del trabajo y otra de casa). La pantalla de bloqueo muestra la forma que usará en una fila con su icono, nombre y tipo; haz clic para elegir otra. La frase de recuperación va al final.
 - **Pausar el bloqueo**: el botón de bloqueo de la barra de título bloquea al instante; **Pausar el bloqueo** en Configuración > Bloqueo de la aplicación detiene los bloqueos automáticos (inactividad, bloqueo de pantalla, suspensión, abrir la ventana) **hasta que lo vuelva a activar** o **durante un tiempo**: marca uno o más periodos (5 min a 2 sem.) y se suman, como máximo 30 días. Los cambios de ajustes se siguen confirmando, y la pausa misma se confirma como un cambio de ajustes (por el administrador si el bloqueo de administrador está activo). Reiniciar RouteDock mantiene la pausa; reiniciar el equipo o cerrar sesión la termina (hasta entonces la clave de los datos se guarda en esta cuenta, ligada a este arranque). Bloquear a mano también la termina.
 - **Bandeja y orden**: el panel de la bandeja tiene su propio desbloqueo. Desbloquear ahí abre solo la bandeja (interruptores, grupos, menú y atajos); la ventana sigue pidiéndolo. Desbloquear la ventana abre también la bandeja, y cualquier bloqueo (a mano, por inactividad, al bloquear la pantalla) bloquea ambas. Los cambios de configuración nunca se confirman desde la bandeja. Pulsa **Cambiar orden** sobre la lista y usa las flechas junto a las formas para cambiar el orden; **Listo** lo termina: la primera es la que muestra primero la pantalla de bloqueo. **Desbloqueo en la bandeja** elige la forma que el panel muestra primero (la primera de la lista, salvo que elijas otra); las demás también están a un clic ahí.
-- **Red de confianza**: abre los datos por sí sola mientras el PC está en una red que cumple todas las condiciones indicadas: MAC de la puerta de enlace, rango de IP, nombre de la Wi-Fi, sufijo DNS. **Usar esta red** las rellena con la red actual. Como **Esta cuenta del sistema**, solo arranca los proxies; la ventana sigue pidiendo desbloqueo. Cualquiera en esa red puede falsificar estas condiciones, así que úsala donde baste con una ventana bloqueada (un PC de oficina que no debe preguntar en cada arranque).
+- **Red de confianza**: abre los datos por sí sola mientras el PC está en una red que cumple todas las condiciones indicadas: MAC de la puerta de enlace, rango de IP, nombre de la Wi-Fi, sufijo DNS. **Usar esta red** las rellena con la red actual. Como **Esta cuenta del sistema**, solo arranca las tarjetas; la ventana sigue pidiendo desbloqueo. Cualquiera en esa red puede falsificar estas condiciones, así que úsala donde baste con una ventana bloqueada (un PC de oficina que no debe preguntar en cada arranque).
 - **Código en dos pasos**: **Configurar** muestra un código QR para una app de autenticación (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...); escribe su código para activarlo. Tras un método de desbloqueo también se pide el código de 6 dígitos, en cada desbloqueo o solo para confirmar cambios. Un código erróneo cuenta como una contraseña errónea. La frase de recuperación abre sin él, por si se pierde el teléfono.
 - **Llaves de seguridad** (Windows): una **Llave de seguridad (FIDO2)** (una YubiKey 5, SoloKey, Titan... con `hmac-secret`; Windows pide dos toques al añadirla y uno al desbloquear) o una **YubiKey (desafío-respuesta)** (antes, la ranura 2 en desafío-respuesta HMAC-SHA1 con YubiKey Manager; igual que KeePassXC). La llave responde a una pregunta fija con un secreto que solo ella puede generar, así que, como un archivo de clave, abre la configuración también en otro PC. Conserva otro método: una llave perdida no se puede reemplazar. Aún no en macOS ni Linux.
 - **Llave de acceso del teléfono (este PC)**: para un teléfono cuyas llaves de acceso no dan un secreto (las de Samsung, por ejemplo). El teléfono firma cada vez un desafío nuevo y RouteDock comprueba la firma con la clave guardada al añadirlo; la clave de la ranura queda en el almacén de esta cuenta del sistema, como la del PIN. Por eso solo funciona en este PC y cuenta, y alguien que ya haya iniciado sesión como tú podría pasar sin el teléfono. Las llaves de acceso con PRF (Gestor de contraseñas de Google, llavero de iCloud) mejor añádelas como **Llave de seguridad (FIDO2)**, que es más fuerte.
-- **Servidor de claves de la empresa (Tang)**: abre los datos por sí solo mientras este PC pueda alcanzar el servidor [Tang](https://github.com/latchset/tang) de la empresa (el que usa Clevis para desbloquear discos). Escribe su dirección y pulsa **Buscar**: aparece la huella de la clave de firma del servidor, que debe coincidir con la que da el administrador (si no, se podría confiar en un servidor falso). El servidor nunca conoce la clave; solo responde una pregunta enmascarada, y la clave de la ranura también necesita el almacén de esta cuenta del sistema, así que solo funciona en este PC y esta cuenta. Como **Red de confianza**, solo arranca los proxies; la ventana sigue preguntando. Mientras los datos están cerrados se consulta al servidor cada 15 segundos, y el registro indica cuándo se abrió.
+- **Servidor de claves de la empresa (Tang)**: abre los datos por sí solo mientras este PC pueda alcanzar el servidor [Tang](https://github.com/latchset/tang) de la empresa (el que usa Clevis para desbloquear discos). Escribe su dirección y pulsa **Buscar**: aparece la huella de la clave de firma del servidor, que debe coincidir con la que da el administrador (si no, se podría confiar en un servidor falso). El servidor nunca conoce la clave; solo responde una pregunta enmascarada, y la clave de la ranura también necesita el almacén de esta cuenta del sistema, así que solo funciona en este PC y esta cuenta. Como **Red de confianza**, solo arranca las tarjetas; la ventana sigue preguntando. Mientras los datos están cerrados se consulta al servidor cada 15 segundos, y el registro indica cuándo se abrió.
 - **Frase de recuperación**: 12, 18 o 24 palabras en inglés creadas al activar el bloqueo. Anótalas: abren la configuración cuando se pierden todos los demás métodos, y se piden dos de ellas para comprobar. **Crear una frase nueva** hace que la anterior deje de servir.
 - **Cuándo bloquear**: al abrir la ventana, tras un tiempo sin actividad (10 minutos por defecto), con el equipo (bloqueo de sesión o suspensión) o ya con **Bloquear ahora**. Tras una confirmación, los cambios siguientes se aplican durante 5 minutos.
 - **Bloqueo de administrador** (PC compartidos o de empresa): solo los métodos del administrador cambian la configuración; los demás solo abren RouteDock.

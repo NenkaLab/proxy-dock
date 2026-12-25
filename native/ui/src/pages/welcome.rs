@@ -24,7 +24,7 @@ const WAYS: [(Start, &str, &str, &str); 2] = [
     (
         Start::Steps,
         "add",
-        "Make a proxy step by step",
+        "Make a card step by step",
         "Three questions: where you use it, where it goes out, its name. Then it runs and is checked",
     ),
     (
@@ -83,7 +83,7 @@ impl Welcome {
                 .on_click(cx.listener(move |this, _, _, cx| this.choose(start, cx)))
         });
         let dialog = Dialog::new("welcome", tr("Welcome to RouteDock"))
-            .child(tr("RouteDock runs proxies on this PC: a card takes connections in, blocks on the canvas decide where they go. How would you like to start?"))
+            .child(tr("RouteDock decides where connections go: a card (a proxy, VPN or DNS server on this PC) takes them in, blocks on the canvas send them on. How would you like to start?"))
             // (on the dialog's own colour the rows need a step more)
             .child(div().pt(px(4.)).child(list(c.surface_container_highest, ways)))
             .action(tr("Skip"), cx.listener(|this, _, _, cx| this.choose(Start::Skip, cx)))

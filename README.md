@@ -2,7 +2,7 @@
 
 **English** · [한국어](docs/README.ko.md) · [日本語](docs/README.ja.md) · [简体中文](docs/README.zh-CN.md) · [繁體中文](docs/README.zh-TW.md) · [Deutsch](docs/README.de.md) · [Français](docs/README.fr.md) · [Español](docs/README.es.md)
 
-A desktop app that runs several proxies and tunnels side by side. Link **inbound** blocks (how traffic enters,
+A desktop app that runs several proxies, VPN servers and tunnels side by side. Link **inbound** blocks (how traffic enters,
 e.g. a local SOCKS5 port) to **outbound** blocks (how it leaves, e.g. a Shadowsocks server) on a canvas, and
 turn each card on or off.
 
@@ -49,7 +49,7 @@ Guide: [the wiki](https://github.com/NenkaLab/route-dock/wiki) (English, [日本
 - **Home page**: one switch for the whole app (off refuses every connection, a kill switch; each card keeps its
   own on / off), the cards' state, live traffic and the Direct line VMs
 
-Proxies run on [sing-box](https://github.com/SagerNet/sing-box), bundled in the release.
+Cards run on [sing-box](https://github.com/SagerNet/sing-box), bundled in the release.
 
 ## Running
 

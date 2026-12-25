@@ -38,11 +38,11 @@ fn language(args: &[String]) {
     }
 }
 
-/// "{n} running proxies keep running" (as many as the app says; empty: none)
+/// "{n} running cards keep running" (as many as the app says; empty: none)
 fn running_text(args: &[String]) -> String {
     match arg(args, "--running").and_then(|n| n.parse::<usize>().ok()) {
         None | Some(0) => String::new(),
-        Some(n) => tr("{n} running proxies keep running").replace("{n}", &n.to_string()),
+        Some(n) => tr("{n} running cards keep running").replace("{n}", &n.to_string()),
     }
 }
 
@@ -229,9 +229,9 @@ fn restart_app(args: &[String], app_args: Vec<String>, ui: &Updates) -> i32 {
     let info = if running == 0 {
         String::new()
     } else if kept >= running {
-        tr("{n} running proxies keep running").replace("{n}", &running.to_string())
+        tr("{n} running cards keep running").replace("{n}", &running.to_string())
     } else {
-        tr("{k} of {n} running proxies keep running; the others restart briefly")
+        tr("{k} of {n} running cards keep running; the others restart briefly")
             .replace("{k}", &kept.to_string())
             .replace("{n}", &running.to_string())
     };

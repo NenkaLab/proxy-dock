@@ -2,7 +2,7 @@
 
 [English](../README.md) · [한국어](README.ko.md) · **日本語** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md)
 
-複数のプロキシやトンネルを並べて動かすデスクトップアプリです。キャンバスで**受信側**ブロック (通信の入口、例: ローカル SOCKS5 ポート) を
+複数のプロキシ、VPN サーバー、トンネルを並べて動かすデスクトップアプリです。キャンバスで**受信側**ブロック (通信の入口、例: ローカル SOCKS5 ポート) を
 **送信側**ブロック (出口、例: Shadowsocks サーバー) につなぎ、カードごとにオン・オフします。
 
 <sub>個人的に使うために作ったものを、そのまま公開しています。</sub>
@@ -45,7 +45,7 @@
 - **ホーム画面**: アプリ全体のスイッチ (オフですべての接続を拒否するキルスイッチ。各カードのオン/オフはそのまま)、
   カードの状態、リアルタイムの通信量、回線直結 VM
 
-プロキシは [sing-box](https://github.com/SagerNet/sing-box) で動き、リリースに同梱されています。
+カードは [sing-box](https://github.com/SagerNet/sing-box) で動き、リリースに同梱されています。
 
 ## 実行
 

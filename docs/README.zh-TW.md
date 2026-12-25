@@ -2,7 +2,7 @@
 
 [English](../README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · **繁體中文** · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md)
 
-同時執行多個代理與通道的桌面應用程式。在畫布上把**傳入端**區塊 (流量進入的方式，例如本機 SOCKS5 連接埠) 連到
+同時執行多個代理、VPN 伺服器與通道的桌面應用程式。在畫布上把**傳入端**區塊 (流量進入的方式，例如本機 SOCKS5 連接埠) 連到
 **傳出端**區塊 (流量離開的方式，例如 Shadowsocks 伺服器)，每張卡片可個別開關。
 
 <sub>這是為個人使用而做的工具，按原樣分享。</sub>
@@ -44,7 +44,7 @@
 - **首頁**：整個應用程式的開關（關閉即拒絕所有連線的斷線開關；每張卡片的開關狀態保持不變）、卡片狀態、即時流量、
   線路直連虛擬機
 
-代理由 [sing-box](https://github.com/SagerNet/sing-box) 執行，已隨發行版附帶。
+卡片由 [sing-box](https://github.com/SagerNet/sing-box) 執行，已隨發行版附帶。
 
 ## 執行
 

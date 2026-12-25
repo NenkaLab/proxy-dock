@@ -52,11 +52,10 @@ pub fn apply() {
         let mut problems = vec![];
         for (what, text) in wanted {
             // (Windows' key is "Super" to the library)
-            let r = text
-                .replace("Win+", "Super+")
-                .parse::<HotKey>()
-                .map_err(|e| e.to_string())
-                .and_then(|h| mgr.register(h).map(|()| h).map_err(|_| tr("used by another program or by Windows")));
+            let r =
+                text.replace("Win+", "Super+").parse::<HotKey>().map_err(|e| e.to_string()).and_then(|h| {
+                    mgr.register(h).map(|()| h).map_err(|_| tr("used by another program or by the system"))
+                });
             match r {
                 Ok(h) => {
                     map.insert(h.id(), what);

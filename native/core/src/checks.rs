@@ -571,7 +571,7 @@ pub fn check_proxy(p: &Value, others: &[Value]) -> Vec<String> {
     if let Some(cycle) = find_cycle(p, &all) {
         errs.push(format!(
             "{}{}{}",
-            tr("The proxy chain loops: "),
+            tr("The chain loops: "),
             cycle.join(" → "),
             tr(" (check the outbound address/port)")
         ));

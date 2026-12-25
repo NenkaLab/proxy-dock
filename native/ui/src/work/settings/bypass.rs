@@ -241,7 +241,7 @@ impl Vm {
     pub fn short(&self) -> String {
         let text = match (self.ready, self.enabled, self.running) {
             (false, ..) => tr("not set up"),
-            (_, false, _) => tr("off"),
+            (_, false, _) => tr("Not running"),
             (.., true) => self.state.clone(),
             _ => tr("on · starts when a card needs it"),
         };

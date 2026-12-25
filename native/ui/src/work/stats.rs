@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 /// seconds in the live graph
 const POINTS: usize = 60;
 /// what the graph splits the traffic by, and the time it covers
-pub const MODES: [&str; 3] = ["Combined", "Per proxy", "Per exit"];
+pub const MODES: [&str; 3] = ["Combined", "Per card", "Per exit"];
 pub const RANGES: [&str; 4] = ["Live", "Hour", "Day", "Month"];
 /// how often the live graph moves on (seconds; 0: it does not, and what comes meanwhile is not kept)
 pub const SPEEDS: [(&str, u32); 4] =
@@ -218,7 +218,7 @@ impl Stats {
         self.ticks = 0;
         self.lines = if self.mode == 0 { self.combined() } else { self.split() };
         let quiet = match (self.range, self.mode) {
-            (0, 1) => "No proxy is running",
+            (0, 1) => "No card is running",
             (0, _) => "No traffic in the last minute",
             _ => "No traffic in this time",
         };

@@ -58,7 +58,7 @@ impl SettingsPage {
         let words = div()
             .type_style(typescale::BODY_MEDIUM)
             .text_color(c.on_surface_variant)
-            .child(tr("Creates and runs proxies from inbound and outbound blocks."));
+            .child(tr("Makes and runs proxies, VPN servers and DNS servers from inbound and outbound blocks."));
         let engines = self.about.engines().into_iter().map(|(name, text)| {
             ListItem::new(format!("engine-{name}"), name).supporting(text).leading("memory").wrap()
         });

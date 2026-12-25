@@ -2,7 +2,7 @@
 
 ## What RouteDock is
 
-RouteDock is a desktop app that runs several proxies and tunnels side by side. On the canvas you link **inbound** blocks (how traffic enters) to **outbound** blocks (how it leaves) with lines, and turn each card on or off. The engine is [sing-box](https://github.com/SagerNet/sing-box), which comes with the release.
+RouteDock is a desktop app that runs several proxies, VPN servers and tunnels side by side. On the canvas you link **inbound** blocks (how traffic enters) to **outbound** blocks (how it leaves) with lines, and turn each card on or off. The engine is [sing-box](https://github.com/SagerNet/sing-box), which comes with the release.
 
 ## Basic ideas
 
@@ -40,13 +40,13 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 ## Home and the app-wide switch
 
 - Home has a big **app-wide switch (kill switch)**. Off, every running card keeps its port open but refuses all connections and cuts the open ones. On again, traffic flows at once without a restart. Each card keeps its own on / off state, and the setting survives a restart.
-- Below it you see live download and upload with totals and a 60-second graph, every proxy with its own on / off switch (and why one failed), the IF switches, the state of the Direct line VMs, your profiles and the active routines.
+- Below it you see live download and upload with totals and a 60-second graph, every card with its own on / off switch (and why one failed), the IF switches, the state of the Direct line VMs, your profiles and the active routines.
 - The same switch is in the tray menu and the tray status window.
 
 ## Tray and closing
 
-- X hides the window and the proxies keep running in the tray. Quit from the tray menu, or turn on **Quit with the X button** (Settings > Display) to quit with X.
-- **Left-click** the tray icon for the status window: the app-wide switch, running proxies, current speed, connection counts and a 60-second graph. The Switches tab flips IF switches and the Groups tab changes the member of a group you pick yourself.
+- X hides the window and the cards keep running in the tray. Quit from the tray menu, or turn on **Quit with the X button** (Settings > Display) to quit with X.
+- **Left-click** the tray icon for the status window: the app-wide switch, running cards, current speed, connection counts and a 60-second graph. The Switches tab flips IF switches and the Groups tab changes the member of a group you pick yourself.
 - The **right-click** menu has Open window, Log, the card list (click to run / stop), Stop all, IF switches, group members, Turn off PC proxy, Restart and Quit.
 - Starting the app a second time shows the window that is already open. Start with `--hidden` for the tray only.
 
@@ -124,7 +124,7 @@ Right-click an HTTP inbound → **Use as the PC proxy**, and it becomes the Wind
 - **Detect site names** (sniffing): reads the site name from the start of each connection (TLS, HTTP, QUIC), so domain rules and allowed domains also work for apps that connect by IP address. TUN cards always do this.
 - **PAC file port** (HTTP, SOCKS5 + HTTP and SOCKS5 cards): while the card runs, `http://<card address>:<port>/proxy.pac` serves a proxy auto-config file. Set a browser, Windows or a phone to "automatic proxy" with that address; local addresses go direct. "Copy PAC file address" is on the card's menu.
 - **Address · port**: `127.0.0.1` is this PC only, `0.0.0.0` lets other PCs in. **Check availability** tells you whether the port is free.
-- **Local settings (overrides)**: allowed domains, block private network, idle timeout, log connections, log close details, DNS server, DNS through the outbound. Each shows the global value it follows; choose another one, or **Own value**, for this card only. The defaults come from **Settings > Proxy**.
+- **Local settings (overrides)**: allowed domains, block private network, idle timeout, log connections, log close details, DNS server, DNS through the outbound. Each shows the global value it follows; choose another one, or **Own value**, for this card only. The defaults come from **Settings > Cards and DNS**.
 - **TUN** needs administrator rights: a UAC prompt on Windows, a password on macOS and Linux. **Strict route** also stops traffic that tries to go around the TUN, but it can break IPv6 on Windows, so turn it on only if needed. **Fake-IP DNS** hands apps placeholder addresses (198.18.x.x) and looks the real name up where the traffic leaves, so names do not leak.
 
 ## Outbound blocks
@@ -172,7 +172,7 @@ A Block block chooses **how to refuse**.
 | Method | What it does |
 |---|---|
 | Connection: refuse / drop / close / hold open | TCP RST and UDP ICMP refusal / no answer / TCP FIN / tarpit (up to 15 minutes) |
-| DNS (TUN cards, domain and geosite conditions only) | No such name (NXDOMAIN) / null address (0.0.0.0, ::) |
+| DNS (TUN and VPN server cards, domain and geosite conditions only) | No such name (NXDOMAIN) / null address (0.0.0.0, ::) |
 | TLS | TLS alert (choose the kind) / an own self-signed certificate per name (certificate error) |
 | HTTP | Status code (403, 404, 410, 451, 503) / empty page (200) |
 
@@ -209,7 +209,7 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 - **Servers**: plain (UDP), TCP, DoT (`tls://`), DoH (`https://`), DoQ (`quic://`), HTTP/3 (`h3://`), `local` (the PC's DNS). Per server you can pick the exit it is asked through (for example the company DNS through the company VPN), the default server, asking all at once (race, up to 5) and the address family.
 - **Rules**: from the top, look at domain, suffix, keyword or Geosite and ask another server, or answer no such name (NXDOMAIN) or a null address (0.0.0.0).
 - **Records**: fixed A, AAAA, CNAME and TXT answers, like a hosts file. `*.name` covers every name below it.
-- A TUN card answers the apps' DNS queries themselves. A DNS server inbound can be linked to this block too.
+- TUN, WireGuard server and OpenVPN server cards answer the DNS queries of their apps and devices themselves. A DNS server inbound can be linked to this block too.
 
 ## Chains (via) and UDP
 
@@ -242,7 +242,7 @@ Editor fields that need the bundled sing-box engine say so: choosing a network i
 ## Statistics
 
 - Six tiles: active TCP and UDP, total connections, download, upload, blocked / failed.
-- A 60-second graph as total / per proxy / per exit. The scale shows speeds and hovering shows each line's value for that second.
+- A 60-second graph as total / per card / per exit. The scale shows speeds and hovering shows each line's value for that second.
 - Right-click the graph: copy values (a table per second), update rate (1, 2, 5 s, pause), clear graph.
 
 ## Network test
@@ -275,7 +275,7 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 - **Canvas notes, search and minimap**: "Note" in the empty canvas's right-click menu puts free text on the board (move it by its top strip); Ctrl+F finds blocks by name or text and goes to each match with Enter; "Minimap" on the toolbar (in a narrow window, in its "More options" menu) shows the whole board in the corner, click it to go there.
 
-- **A new proxy, step by step**: opens from the guide on an empty board, from the proxies on Home, and from **New proxy, step by step...** in the canvas menu. Choose who uses it, where it goes out, and its name and port; RouteDock makes it, starts it and checks the connection. From the guide you can also explore the canvas yourself.
+- **A new card, step by step**: opens from the guide on an empty board, from the cards on Home, and from **New card, step by step...** in the canvas menu. Choose who uses it, where it goes out, and its name and port; RouteDock makes it, starts it and checks the connection. From the guide you can also explore the canvas yourself.
 
 - **Profiles** (empty canvas right-click → Profiles): keep whole boards under names, such as Home and Work, and switch in one step; the board you leave is saved into its profile first and the new board's autostart cards start. `routedock-ctl profile <name>` switches too.
 
@@ -290,13 +290,13 @@ The latency badge on the canvas is measured for the selected block or for all ex
 
 **Check exit IP and DNS** (an exit's menu) shows the address sites see through that exit, with its country and network, and the DNS servers that look names up for it (with the bash.ws service). A warning appears when the DNS servers are in another country.
 
-**Watch exits** (Settings > Proxy) measures the exits of running cards every few minutes. When one fails twice in a row, a notification and a log line say so, and again when it answers.
+**Watch exits** (Settings > Cards and DNS) measures the exits of running cards every few minutes. When one fails twice in a row, a notification and a log line say so, and again when it answers.
 
 # Settings and backup
 
 ## The settings page
 
-Settings has a tab for each category: Proxy / Display / System and startup / Remote access / Direct line / Logs and backup / App lock / About. How to use (this help) and the licences are under About. The settings of a feature that is turned on and off as a whole (web dashboard, sign-in, subscription, automatic backups) appear under its switch only while it is on. When you change something, a bar appears at the bottom: [Apply] or Ctrl+S saves, [Revert] undoes it. You can look at another page first: the changes wait until you apply or revert them.
+Settings has a tab for each category: Cards and DNS / Display / System and startup / Remote access / Direct line / Logs and backup / App lock / About. How to use (this help) and the licences are under About. The settings of a feature that is turned on and off as a whole (web dashboard, sign-in, subscription, automatic backups) appear under its switch only while it is on. When you change something, a bar appears at the bottom: [Apply] or Ctrl+S saves, [Revert] undoes it. You can look at another page first: the changes wait until you apply or revert them.
 
 The search box over the settings (Ctrl+F) finds a setting by any word of its name or description, in every tab. Each result says where it is; Enter or a click goes there and lights the row for a moment. A setting inside a feature that is off leads to that feature's switch: turn it on to see the setting. Up and Down move through the results, Escape closes them.
 
@@ -312,7 +312,7 @@ Language (8), **Technical terms** (networking words such as inbound, outbound an
 - **Command line**: `routedock-ctl` (next to RouteDock) controls the running app from a terminal or script: `routedock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Names are matched in any case. Exit code 0 = done, 1 = not done, 3 = RouteDock is not running.
 - **Windows firewall** block external access: turns a rule on or off that blocks connections from other PCs into RouteDock, sing-box and Hysteria (UAC). The same PC (127.0.0.1) still works. When a rule that Windows made because its permission prompt was closed or refused shuts other devices out, the card, the log and this page say so, and **Allow** removes it (UAC).
 
-## Proxy
+## Cards and DNS
 
 - **Allowed domains** (`*` = all, `*.example.com` = including subdomains), **block private network** (private IPs, localhost) and **idle timeout**. Also **log connections** and **log close details**.
 - **DNS server** (several separated by commas) and **DNS through the outbound**.
@@ -323,7 +323,7 @@ Language (8), **Technical terms** (networking words such as inbound, outbound an
 
 The **web dashboard** (port, the address it listens on, its address, HTTPS), **sign-in** and the **subscription for other devices**, each a card of its own. What each does is described under **Latency** above.
 
-## Proxy engine
+## Engine
 
 The version of the bundled sing-box is under **About**. **Use the latest sing-box** (experimental, in **System and startup**) downloads the newest version in the background.
 
@@ -353,18 +353,18 @@ On Windows 11 RouteDock draws its own title bar (Windows 10 keeps the normal one
 
 ## App lock
 
-Settings > **App lock** encrypts all the settings (proxies, profiles, automatic backups, certificate keys) and asks for a way to unlock when RouteDock opens and before a setting changes. The proxies keep running while it is locked; the tray panel hides its switches until it is unlocked (in the panel itself or in the window), and the command line and web dashboard can only read.
+Settings > **App lock** encrypts all the settings (cards, profiles, automatic backups, certificate keys) and asks for a way to unlock when RouteDock opens and before a setting changes. The cards keep running while it is locked; the tray panel hides its switches until it is unlocked (in the panel itself or in the window), and the command line and web dashboard can only read.
 
 - **Ways to unlock**: a password (at least 8 characters), a PIN (6 to 12 digits, only on this PC and account), a **Key file** (any file of 16 bytes or more, or a new one made with **Make a key file...**; keep it on a USB stick, say), **Windows Hello** (face, fingerprint or the Windows PIN; shown where Hello is set up) or **This OS account** (no typing; for opening at sign-in). Any one of them opens it.
 - **Touch ID** (Mac) and **Fingerprint** (Linux, through fprintd: a finger enrolled with `fprintd-enroll` and a Secret Service keyring) take the place of Windows Hello there. The system checks the finger, then RouteDock takes a key kept in the login Keychain / keyring, so it works only on this computer and account. The finger check is the app's own: it keeps out someone at your unlocked session, not a program already running as you (like the PIN).
 - **Names**: give a way a name when adding it (**Name (optional)**) or later with its pencil button, so two of the same kind (two passwords, a work and a home security key) can be told apart. The lock screen shows the way it will use as a row with its icon, name and kind; click it to choose another. The recovery phrase comes last.
 - **Pause the lock**: the title bar's lock button locks at once; **Pause the lock** in Settings > App lock stops the automatic locks (idle, screen lock, sleep, opening the window) **until you turn them back on**, or **for a time**: tick one or more lengths (5 min to 2 wk) and they add up, at most 30 days. Changing settings still asks, and the pause itself is confirmed like a settings change (by the admin with the admin lock on). Restarting RouteDock keeps the pause; restarting the computer or signing out ends it (until then the data key is kept under this OS account, bound to this boot). Locking by hand ends it too.
 - **Tray and order**: the tray panel has its own unlock. Unlocking there opens only the tray (its switches, groups, menu and hotkeys); the window still asks. Unlocking the window opens the tray too, and any lock (by hand, idle, the screen locking) locks both. Settings changes are never confirmed from the tray. Press **Change order** above the list, then use the up and down arrows beside the ways to change their order; **Done** ends it: the first is the one the lock screen shows first. **Tray unlock** picks the way the panel shows first (the first in the list, unless another is chosen); the others are a click away there too.
-- **Trusted network**: opens the data by itself while the PC is on a network that meets every condition given: gateway MAC, IP range, Wi-Fi name, DNS suffix. **Use this network** fills them from the network now. Like **This OS account** it only starts the proxies; the window still asks. Anyone on that network can fake these conditions, so use it where a locked window is enough (an office PC that should not ask at every boot).
+- **Trusted network**: opens the data by itself while the PC is on a network that meets every condition given: gateway MAC, IP range, Wi-Fi name, DNS suffix. **Use this network** fills them from the network now. Like **This OS account** it only starts the cards; the window still asks. Anyone on that network can fake these conditions, so use it where a locked window is enough (an office PC that should not ask at every boot).
 - **Two-step code**: **Set up** shows a QR code for an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...); type its code to turn it on. After a way to unlock, the 6-digit code is asked too, at every unlock or only to confirm changes. A wrong code counts like a wrong password. The recovery phrase opens without it, in case the phone is lost.
 - **Security keys** (Windows): a **Security key (FIDO2)** (a YubiKey 5, SoloKey, Titan... with `hmac-secret`; Windows asks for two touches when adding it, one at unlock) or a **YubiKey (challenge-response)** (slot 2 set to HMAC-SHA1 challenge-response in YubiKey Manager first; KeePassXC uses the same). The key answers a fixed question with a secret only it can make, so like a key file it opens the settings on another PC too. Keep another way: a lost key cannot be replaced. Not on macOS and Linux yet.
 - **Phone passkey (this PC)**: for a phone whose passkeys give no secret (Samsung's, for one). The phone signs a fresh challenge and RouteDock checks the signature against the key saved when it was added; the slot's key stays in this OS account's store, like the PIN's. So it works only on this PC and account, and someone already signed in as you could get past it without the phone. A phone whose passkeys support PRF (Google Password Manager, iCloud Keychain) can be added as a **Security key (FIDO2)** instead, which is stronger.
-- **Company key server (Tang)**: opens the data by itself while this PC can reach the company's [Tang](https://github.com/latchset/tang) server, the one Clevis uses to unlock disks. Type its address and press **Look up**: the thumbprint of the server's signing key appears, and it must match the one the administrator gives (otherwise a fake server could be trusted). The server never learns the key; it only answers a blinded question, and the slot's key also needs this OS account's store, so it works only on this PC and account. Like **Trusted network** it starts the proxies and the window still asks. The lock asks the server every 15 seconds while the data is closed, and the log says when it opened.
+- **Company key server (Tang)**: opens the data by itself while this PC can reach the company's [Tang](https://github.com/latchset/tang) server, the one Clevis uses to unlock disks. Type its address and press **Look up**: the thumbprint of the server's signing key appears, and it must match the one the administrator gives (otherwise a fake server could be trusted). The server never learns the key; it only answers a blinded question, and the slot's key also needs this OS account's store, so it works only on this PC and account. Like **Trusted network** it starts the cards and the window still asks. The lock asks the server every 15 seconds while the data is closed, and the log says when it opened.
 - **Recovery phrase**: 12, 18 or 24 English words made when the lock is turned on. Write them down: they open the settings when every other way is lost, and you are asked to type two of them back. **Make a new phrase** makes the old one stop working.
 - **When to lock**: when the window opens, after a time without input (10 minutes by default), with the computer (session lock or sleep), or now with **Lock now**. After a confirmation, further changes go through for 5 minutes.
 - **Admin lock** (shared or company PCs): only the admin's ways can change settings; the other ways only open RouteDock.

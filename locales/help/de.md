@@ -2,7 +2,7 @@
 
 ## Was RouteDock ist
 
-RouteDock ist eine Desktop-App, die mehrere Proxys und Tunnel nebeneinander laufen lässt. Auf der Leinwand verbindest du **Eingangs-Blöcke** (wie der Verkehr hereinkommt) per Linie mit **Ausgangs-Blöcken** (wie er hinausgeht) und schaltest jede Karte ein oder aus. Die Engine ist [sing-box](https://github.com/SagerNet/sing-box) und liegt dem Release bei.
+RouteDock ist eine Desktop-App, die mehrere Proxys, VPN-Server und Tunnel nebeneinander laufen lässt. Auf der Leinwand verbindest du **Eingangs-Blöcke** (wie der Verkehr hereinkommt) per Linie mit **Ausgangs-Blöcken** (wie er hinausgeht) und schaltest jede Karte ein oder aus. Die Engine ist [sing-box](https://github.com/SagerNet/sing-box) und liegt dem Release bei.
 
 ## Grundbegriffe
 
@@ -40,13 +40,13 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 ## Startseite und App-Hauptschalter
 
 - Die Startseite hat einen großen **App-Hauptschalter (Kill-Switch)**. Aus: Jede laufende Karte lässt den Port offen, lehnt aber alle Verbindungen ab und trennt offene. Wieder an: Der Verkehr fließt sofort ohne Neustart. Jede Karte behält ihren eigenen Ein/Aus-Zustand, und die Einstellung bleibt nach einem Neustart erhalten.
-- Darunter siehst du Download und Upload live mit Summen und einem 60-Sekunden-Diagramm, jeden Proxy mit eigenem Schalter (und warum einer fehlschlug), die IF-Schalter, den Zustand der Direktleitung-VMs, deine Profile und die aktiven Routinen.
+- Darunter siehst du Download und Upload live mit Summen und einem 60-Sekunden-Diagramm, jede Karte mit eigenem Schalter (und warum eine fehlschlug), die IF-Schalter, den Zustand der Direktleitung-VMs, deine Profile und die aktiven Routinen.
 - Derselbe Schalter ist im Tray-Menü und im Tray-Statusfenster.
 
 ## Tray und Schließen
 
-- X blendet nur das Fenster aus, die Proxys laufen im Tray weiter. Beenden geht über das Tray-Menü. Soll X beenden, schalte **Mit X-Schaltfläche beenden** ein (Einstellungen > Anzeige).
-- **Linksklick** auf das Tray-Symbol öffnet das Statusfenster: App-Hauptschalter, laufende Proxys, aktuelle Geschwindigkeit, Verbindungszahlen und ein 60-Sekunden-Diagramm. Im Tab Schalter bedienst du IF-Schalter, im Tab Gruppen änderst du das Mitglied einer selbst gewählten Gruppe.
+- X blendet nur das Fenster aus, die Karten laufen im Tray weiter. Beenden geht über das Tray-Menü. Soll X beenden, schalte **Mit X-Schaltfläche beenden** ein (Einstellungen > Anzeige).
+- **Linksklick** auf das Tray-Symbol öffnet das Statusfenster: App-Hauptschalter, laufende Karten, aktuelle Geschwindigkeit, Verbindungszahlen und ein 60-Sekunden-Diagramm. Im Tab Schalter bedienst du IF-Schalter, im Tab Gruppen änderst du das Mitglied einer selbst gewählten Gruppe.
 - Das **Rechtsklick**-Menü enthält Fenster öffnen, Protokoll, die Kartenliste (Klick = starten/stoppen), Alle stoppen, IF-Schalter, Gruppenmitglieder, PC-Proxy ausschalten, Neustart und Beenden.
 - Wird die App ein zweites Mal gestartet, erscheint das bereits offene Fenster. Mit `--hidden` startet sie nur im Tray.
 
@@ -124,7 +124,7 @@ Rechtsklick auf einen HTTP-Eingang → **Als PC-Proxy verwenden**: Solange er l�
 - **Seitennamen erkennen** (Sniffing): liest den Seitennamen am Anfang jeder Verbindung (TLS, HTTP, QUIC), damit Domainregeln und erlaubte Domains auch für Apps gelten, die sich per IP-Adresse verbinden. TUN-Karten tun das immer.
 - **PAC-Datei-Port** (HTTP-, SOCKS5 + HTTP- und SOCKS5-Karten): Solange die Karte läuft, liefert `http://<Kartenadresse>:<Port>/proxy.pac` eine Proxy-Autokonfiguration. Browser, Windows oder Handy auf „automatischer Proxy“ mit dieser Adresse stellen; lokale Adressen gehen direkt. „PAC-Dateiadresse kopieren“ steht im Kartenmenü.
 - **Adresse · Port**: `127.0.0.1` = nur dieser PC, `0.0.0.0` = auch andere PCs. **Verfügbarkeit prüfen** zeigt, ob der Port frei ist.
-- **Lokale Einstellungen (Überschreibungen)**: erlaubte Domains, privates Netz blockieren, Leerlauf-Zeitlimit, Verbindungen protokollieren, Details zum Verbindungsende protokollieren, DNS-Server, DNS über den Ausgang. Jeder Eintrag zeigt den globalen Wert, dem er folgt; wähle einen anderen oder **Eigener Wert** nur für diese Karte. Die Vorgaben stammen aus **Einstellungen > Proxy**.
+- **Lokale Einstellungen (Überschreibungen)**: erlaubte Domains, privates Netz blockieren, Leerlauf-Zeitlimit, Verbindungen protokollieren, Details zum Verbindungsende protokollieren, DNS-Server, DNS über den Ausgang. Jeder Eintrag zeigt den globalen Wert, dem er folgt; wähle einen anderen oder **Eigener Wert** nur für diese Karte. Die Vorgaben stammen aus **Einstellungen > Karten und DNS**.
 - **TUN** braucht Administratorrechte: eine UAC-Abfrage unter Windows, ein Passwort unter macOS und Linux. **Strict Route** stoppt auch Verkehr, der das TUN umgehen will, kann aber unter Windows IPv6 stören; schalte es nur bei Bedarf ein. **Fake-IP-DNS** gibt Apps Platzhalteradressen (198.18.x.x) und löst den echten Namen dort auf, wo der Verkehr hinausgeht, damit keine Namen durchsickern.
 
 ## Ausgangs-Blöcke
@@ -172,7 +172,7 @@ Ein Block-Block wählt, **wie abgelehnt wird**.
 | Art | Wirkung |
 |---|---|
 | Verbindung: ablehnen / verwerfen / schließen / offen halten | TCP-RST und UDP-ICMP-Ablehnung / keine Antwort / TCP-FIN / Tarpit (bis zu 15 Minuten) |
-| DNS (TUN-Karten, nur Domain- und Geosite-Bedingungen) | Name existiert nicht (NXDOMAIN) / Nulladresse (0.0.0.0, ::) |
+| DNS (TUN- und VPN-Server-Karten, nur Domain- und Geosite-Bedingungen) | Name existiert nicht (NXDOMAIN) / Nulladresse (0.0.0.0, ::) |
 | TLS | TLS-Alert (Art wählbar) / ein eigenes selbstsigniertes Zertifikat je Name (Zertifikatsfehler) |
 | HTTP | Statuscode (403, 404, 410, 451, 503) / leere Seite (200) |
 
@@ -209,7 +209,7 @@ Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Ne
 - **Server**: einfach (UDP), TCP, DoT (`tls://`), DoH (`https://`), DoQ (`quic://`), HTTP/3 (`h3://`), `local` (DNS des PCs). Je Server wählst du den Ausgang, über den gefragt wird (z. B. Firmen-DNS über das Firmen-VPN), den Standardserver, gleichzeitiges Fragen aller (Race, bis zu 5) und die Adressfamilie.
 - **Regeln**: von oben nach Domain, Suffix, Stichwort oder Geosite schauen und einen anderen Server fragen oder mit „Name existiert nicht“ (NXDOMAIN) oder einer Nulladresse (0.0.0.0) antworten.
 - **Einträge**: feste A-, AAAA-, CNAME- und TXT-Antworten wie in einer hosts-Datei. `*.name` gilt für alle Namen darunter.
-- Eine TUN-Karte beantwortet die DNS-Anfragen der Apps selbst. Ein DNS-Server-Eingang lässt sich ebenfalls mit diesem Block verbinden.
+- TUN-, WireGuard-Server- und OpenVPN-Server-Karten beantworten die DNS-Anfragen ihrer Apps und Geräte selbst. Ein DNS-Server-Eingang lässt sich ebenfalls mit diesem Block verbinden.
 
 ## Ketten (Über) und UDP
 
@@ -242,7 +242,7 @@ Editor-Felder, die die mitgelieferte sing-box-Engine brauchen, sagen es dazu: Ne
 ## Statistik
 
 - Sechs Kacheln: aktive TCP und UDP, Verbindungen gesamt, Download, Upload, blockiert / fehlgeschlagen.
-- Ein 60-Sekunden-Diagramm als Summe / je Proxy / je Ausgang. Die Skala zeigt Geschwindigkeiten, und beim Darüberfahren siehst du den Wert jeder Linie für diese Sekunde.
+- Ein 60-Sekunden-Diagramm als Summe / je Karte / je Ausgang. Die Skala zeigt Geschwindigkeiten, und beim Darüberfahren siehst du den Wert jeder Linie für diese Sekunde.
 - Rechtsklick auf das Diagramm: Werte kopieren (Tabelle pro Sekunde), Aktualisierungsrate (1, 2, 5 s, Pause), Diagramm leeren.
 
 ## Netzwerktest
@@ -275,7 +275,7 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 - **Canvas-Notizen, Suche und Minikarte**: „Notiz“ im Rechtsklick-Menü der leeren Fläche legt freien Text aufs Brett (an der oberen Leiste verschieben); Strg+F findet Blöcke nach Name oder Text, Enter springt zum nächsten Treffer; „Minikarte“ in der Werkzeugleiste (im schmalen Fenster in ihrem Menü „Weitere Optionen“) zeigt das ganze Brett in der Ecke, ein Klick springt dorthin.
 
-- **Neuer Proxy, Schritt für Schritt**: öffnet sich über die Einführung bei leerer Fläche, bei den Proxys auf der Startseite und über **Neuer Proxy, Schritt für Schritt...** im Menü der Fläche. Wähle, wer ihn nutzt, wohin er geht, dazu Name und Port; RouteDock legt ihn an, startet ihn und prüft die Verbindung. In der Einführung kannst du dich auch selbst umsehen.
+- **Neue Karte, Schritt für Schritt**: öffnet sich über die Einführung bei leerer Fläche, bei den Karten auf der Startseite und über **Neue Karte, Schritt für Schritt...** im Menü der Fläche. Wähle, wer sie nutzt, wohin sie geht, dazu Name und Port; RouteDock legt sie an, startet sie und prüft die Verbindung. In der Einführung kannst du dich auch selbst umsehen.
 
 - **Profile** (Rechtsklick auf die leere Fläche → Profile): ganze Bretter unter Namen wie Zuhause und Arbeit ablegen und in einem Schritt wechseln; das verlassene Brett wird zuerst in sein Profil gespeichert, die Autostart-Karten des neuen starten. Auch `routedock-ctl profile <Name>` wechselt.
 
@@ -290,13 +290,13 @@ Das Latenz-Abzeichen auf der Leinwand wird für den gewählten Block oder für a
 
 **Ausgangs-IP und DNS prüfen** (Menü eines Ausgangs) zeigt die Adresse, die Seiten über diesen Ausgang sehen, mit Land und Netz, und die DNS-Server, die dafür Namen nachschlagen (über den Dienst bash.ws). Liegen die DNS-Server in einem anderen Land, erscheint eine Warnung.
 
-**Ausgänge überwachen** (Einstellungen > Proxy) misst alle paar Minuten die Ausgänge laufender Karten. Scheitert einer zweimal hintereinander, melden das eine Benachrichtigung und eine Logzeile, ebenso wenn er wieder antwortet.
+**Ausgänge überwachen** (Einstellungen > Karten und DNS) misst alle paar Minuten die Ausgänge laufender Karten. Scheitert einer zweimal hintereinander, melden das eine Benachrichtigung und eine Logzeile, ebenso wenn er wieder antwortet.
 
 # Einstellungen und Backup
 
 ## Die Einstellungsseite
 
-Die Einstellungen haben einen Tab je Kategorie: Proxy / Anzeige / System und Start / Fernzugriff / Direktleitung / Logs und Sicherung / App-Sperre / Über. Die Anleitung (diese Hilfe) und die Lizenzen stehen unter Über. Bei einer Funktion, die als Ganzes ein- und ausgeschaltet wird (Web-Dashboard, Anmeldung, Abonnement, automatische Sicherungen), erscheinen die Einstellungen nur unter ihrem Schalter, solange sie an ist. Änderst du etwas, erscheint unten eine Leiste: [Übernehmen] oder Strg+S speichert, [Zurücksetzen] macht rückgängig. Du kannst vorher eine andere Seite ansehen: Die Änderungen warten, bis du sie übernimmst oder zurücksetzt.
+Die Einstellungen haben einen Tab je Kategorie: Karten und DNS / Anzeige / System und Start / Fernzugriff / Direktleitung / Logs und Sicherung / App-Sperre / Über. Die Anleitung (diese Hilfe) und die Lizenzen stehen unter Über. Bei einer Funktion, die als Ganzes ein- und ausgeschaltet wird (Web-Dashboard, Anmeldung, Abonnement, automatische Sicherungen), erscheinen die Einstellungen nur unter ihrem Schalter, solange sie an ist. Änderst du etwas, erscheint unten eine Leiste: [Übernehmen] oder Strg+S speichert, [Zurücksetzen] macht rückgängig. Du kannst vorher eine andere Seite ansehen: Die Änderungen warten, bis du sie übernimmst oder zurücksetzt.
 
 Das Suchfeld über den Einstellungen (Strg+F) findet eine Einstellung in allen Tabs über ein beliebiges Wort aus Name oder Beschreibung. Jeder Treffer nennt seinen Ort; Enter oder ein Klick springt dorthin und hebt die Zeile kurz hervor. Liegt die Einstellung in einer ausgeschalteten Funktion, führt der Treffer zu deren Schalter: Schalte sie ein, um die Einstellung zu sehen. Pfeil hoch/runter wählt, Esc schließt die Liste.
 
@@ -312,7 +312,7 @@ Sprache (8), **Fachbegriffe** (Netzwerkwörter wie Inbound, Outbound und Router 
 - **Befehlszeile**: `routedock-ctl` (neben RouteDock) steuert die laufende App aus einem Terminal oder Skript: `routedock-ctl status`, `start|stop|restart <card|all>`, `switch <name> on|off|toggle`, `group <name> <member>`, `on|off`. Namen ohne Rücksicht auf Groß-/Kleinschreibung. Exit-Code 0 = erledigt, 1 = nicht erledigt, 3 = RouteDock läuft nicht.
 - **Windows-Firewall**, Zugriff von außen blockieren: Schaltet eine Regel ein oder aus, die Verbindungen anderer PCs zu RouteDock, sing-box und Hysteria blockiert (UAC). Derselbe PC (127.0.0.1) funktioniert weiter. Sperrt eine Regel andere Geräte aus, die Windows beim Schließen oder Ablehnen seiner Nachfrage angelegt hat, steht das auf der Karte, im Protokoll und auf dieser Seite; **Erlauben** entfernt sie (UAC).
 
-## Proxy
+## Karten und DNS
 
 - **Erlaubte Domains** (`*` = alle, `*.example.com` = inklusive Subdomains), **privates Netz blockieren** (private IPs, localhost) und **Leerlauf-Zeitlimit**. Außerdem **Verbindungen protokollieren** und **Details zum Verbindungsende protokollieren**.
 - **DNS-Server** (mehrere durch Komma getrennt) und **DNS über den Ausgang**.
@@ -323,7 +323,7 @@ Sprache (8), **Fachbegriffe** (Netzwerkwörter wie Inbound, Outbound und Router 
 
 **Web-Dashboard** (Port, Adresse, auf der es lauscht, seine Adresse, HTTPS), **Anmeldung** und **Abonnement für andere Geräte**, jeweils eine eigene Karte. Was sie tun, steht oben unter **Latenz**.
 
-## Proxy-Engine
+## Engine
 
 Die Version des mitgelieferten sing-box steht unter **Über**. **Neuestes sing-box verwenden** (experimentell, unter **System und Start**) lädt die neueste Version im Hintergrund herunter.
 
@@ -353,18 +353,18 @@ Unter Windows 11 zeichnet RouteDock eine eigene Titelleiste (Windows 10 behält 
 
 ## App-Sperre
 
-Einstellungen > **App-Sperre** verschlüsselt alle Einstellungen (Proxys, Profile, automatische Sicherungen, Zertifikatsschlüssel) und fragt beim Öffnen von RouteDock und vor jeder Änderung nach einer Entsperrmethode. Die Proxys laufen während der Sperre weiter; das Tray-Panel verbirgt seine Schalter, bis es entsperrt ist (im Panel selbst oder im Fenster), Befehlszeile und Web-Dashboard können nur lesen.
+Einstellungen > **App-Sperre** verschlüsselt alle Einstellungen (Karten, Profile, automatische Sicherungen, Zertifikatsschlüssel) und fragt beim Öffnen von RouteDock und vor jeder Änderung nach einer Entsperrmethode. Die Karten laufen während der Sperre weiter; das Tray-Panel verbirgt seine Schalter, bis es entsperrt ist (im Panel selbst oder im Fenster), Befehlszeile und Web-Dashboard können nur lesen.
 
 - **Entsperrmethoden**: ein Passwort (mindestens 8 Zeichen), eine PIN (6 bis 12 Ziffern, nur auf diesem PC und Konto), eine **Schlüsseldatei** (eine beliebige Datei ab 16 Byte oder eine neue über **Schlüsseldatei erstellen...**; etwa auf einem USB-Stick aufbewahren), **Windows Hello** (Gesicht, Fingerabdruck oder die Windows-PIN; nur sichtbar, wo Hello eingerichtet ist) oder **Dieses Betriebssystemkonto** (ohne Eingabe; zum Öffnen bei der Anmeldung). Jede davon öffnet.
 - **Touch ID** (Mac) und **Fingerabdruck** (Linux, über fprintd: ein mit `fprintd-enroll` eingelernter Finger und ein Secret-Service-Schlüsselbund) ersetzen dort Windows Hello. Das System prüft den Finger, dann nimmt RouteDock einen Schlüssel aus dem Anmelde-Schlüsselbund, daher funktioniert es nur auf diesem Computer und Konto. Die Fingerprüfung macht die App selbst: Sie hält jemanden an Ihrer entsperrten Sitzung fern, aber kein Programm, das schon als Sie läuft (wie die PIN).
 - **Namen**: Einer Art beim Hinzufügen (**Name (optional)**) oder später mit dem Stift-Knopf einen Namen geben, damit zwei gleicher Art (zwei Passwörter, ein Sicherheitsschlüssel für Arbeit und Zuhause) unterscheidbar sind. Der Sperrbildschirm zeigt die gewählte Art als Zeile mit Symbol, Name und Art; ein Klick darauf wählt eine andere. Die Wiederherstellungsphrase steht zuletzt.
 - **Sperre pausieren**: Die Sperrtaste in der Titelleiste sperrt sofort; **Sperre pausieren** unter Einstellungen > App-Sperre stoppt die automatischen Sperren (Inaktivität, Bildschirmsperre, Ruhezustand, Öffnen des Fensters) **bis ich sie wieder einschalte** oder **für eine Zeit**: eine oder mehrere Zeitspannen (5 Min. bis 2 Wo.) ankreuzen, sie werden addiert, höchstens 30 Tage. Änderungen an Einstellungen werden weiterhin bestätigt, und die Pause selbst wird wie eine Einstellungsänderung bestätigt (mit Admin-Sperre vom Admin). Ein Neustart von RouteDock behält die Pause; ein Neustart des Computers oder Abmelden beendet sie (bis dahin liegt der Datenschlüssel, an diesen Start gebunden, unter diesem OS-Konto). Auch Sperren von Hand beendet sie.
 - **Tray und Reihenfolge**: Das Tray-Panel hat eine eigene Entsperrung. Dort entsperren öffnet nur das Tray (Schalter, Gruppen, Menü und Tastenkürzel); das Fenster fragt weiterhin. Das Fenster zu entsperren öffnet auch das Tray, und jede Sperre (von Hand, bei Inaktivität, bei Bildschirmsperre) sperrt beide. Änderungen an Einstellungen werden nie im Tray bestätigt. Über der Liste **Reihenfolge ändern** drücken, dann mit den Pfeilen neben den Arten die Reihenfolge ändern; **Fertig** beendet es: Die erste zeigt der Sperrbildschirm zuerst. **Entsperren in der Taskleiste** wählt die Art, die das Panel zuerst zeigt (die erste der Liste, wenn keine andere gewählt ist); die anderen sind dort ebenfalls einen Klick entfernt.
-- **Vertrauenswürdiges Netzwerk**: öffnet die Daten von selbst, solange der PC in einem Netzwerk ist, das jede angegebene Bedingung erfüllt: Gateway-MAC, IP-Bereich, WLAN-Name, DNS-Suffix. **Dieses Netzwerk verwenden** füllt sie aus dem aktuellen Netzwerk. Wie **Dieses Betriebssystemkonto** startet es nur die Proxys; das Fenster fragt trotzdem. Jeder in diesem Netzwerk kann die Bedingungen fälschen, also nur dort verwenden, wo ein gesperrtes Fenster genügt (etwa ein Büro-PC, der nicht bei jedem Start fragen soll).
+- **Vertrauenswürdiges Netzwerk**: öffnet die Daten von selbst, solange der PC in einem Netzwerk ist, das jede angegebene Bedingung erfüllt: Gateway-MAC, IP-Bereich, WLAN-Name, DNS-Suffix. **Dieses Netzwerk verwenden** füllt sie aus dem aktuellen Netzwerk. Wie **Dieses Betriebssystemkonto** startet es nur die Karten; das Fenster fragt trotzdem. Jeder in diesem Netzwerk kann die Bedingungen fälschen, also nur dort verwenden, wo ein gesperrtes Fenster genügt (etwa ein Büro-PC, der nicht bei jedem Start fragen soll).
 - **Zwei-Schritt-Code**: **Einrichten** zeigt einen QR-Code für eine Authenticator-App (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...); mit ihrem Code wird er eingeschaltet. Nach einer Entsperrmethode wird zusätzlich der 6-stellige Code abgefragt, bei jedem Entsperren oder nur zum Bestätigen von Änderungen. Ein falscher Code zählt wie ein falsches Passwort. Die Wiederherstellungsphrase öffnet ohne ihn, falls das Handy verloren geht.
 - **Sicherheitsschlüssel** (Windows): ein **Sicherheitsschlüssel (FIDO2)** (ein YubiKey 5, SoloKey, Titan... mit `hmac-secret`; Windows verlangt beim Hinzufügen zwei Berührungen, beim Entsperren eine) oder ein **YubiKey (Challenge-Response)** (vorher Slot 2 im YubiKey Manager auf HMAC-SHA1-Challenge-Response stellen; wie bei KeePassXC). Der Schlüssel beantwortet eine feste Frage mit einem Geheimnis, das nur er erzeugen kann, und öffnet die Einstellungen daher wie eine Schlüsseldatei auch auf einem anderen PC. Eine weitere Methode behalten: ein verlorener Schlüssel lässt sich nicht ersetzen. Unter macOS und Linux noch nicht verfügbar.
 - **Handy-Passkey (dieser PC)**: für ein Handy, dessen Passkeys kein Geheimnis liefern (etwa die von Samsung). Das Handy signiert jedes Mal eine neue Abfrage, und RouteDock prüft die Signatur mit dem beim Hinzufügen gespeicherten Schlüssel; der Schlüssel des Slots liegt wie der der PIN im Speicher dieses OS-Kontos. Er funktioniert daher nur auf diesem PC und Konto, und wer bereits als Sie angemeldet ist, kommt ohne das Handy daran vorbei. Passkeys mit PRF (Google Passwortmanager, iCloud-Schlüsselbund) lieber als stärkeren **Sicherheitsschlüssel (FIDO2)** hinzufügen.
-- **Firmen-Schlüsselserver (Tang)**: öffnet die Daten selbst, solange dieser PC den [Tang](https://github.com/latchset/tang)-Server der Firma erreicht (den, mit dem Clevis Datenträger entsperrt). Adresse eingeben und **Nachschlagen** drücken: Der Fingerabdruck des Signaturschlüssels des Servers erscheint und muss mit dem des Administrators übereinstimmen (sonst könnte einem gefälschten Server vertraut werden). Der Server erfährt den Schlüssel nie, er beantwortet nur eine verblendete Frage; der Schlüssel des Slots braucht außerdem den Speicher dieses OS-Kontos, er funktioniert also nur auf diesem PC und Konto. Wie **Vertrauenswürdiges Netzwerk** startet er nur die Proxys; das Fenster fragt weiterhin. Solange die Daten geschlossen sind, wird der Server alle 15 Sekunden gefragt, und das Protokoll vermerkt das Öffnen.
+- **Firmen-Schlüsselserver (Tang)**: öffnet die Daten selbst, solange dieser PC den [Tang](https://github.com/latchset/tang)-Server der Firma erreicht (den, mit dem Clevis Datenträger entsperrt). Adresse eingeben und **Nachschlagen** drücken: Der Fingerabdruck des Signaturschlüssels des Servers erscheint und muss mit dem des Administrators übereinstimmen (sonst könnte einem gefälschten Server vertraut werden). Der Server erfährt den Schlüssel nie, er beantwortet nur eine verblendete Frage; der Schlüssel des Slots braucht außerdem den Speicher dieses OS-Kontos, er funktioniert also nur auf diesem PC und Konto. Wie **Vertrauenswürdiges Netzwerk** startet er nur die Karten; das Fenster fragt weiterhin. Solange die Daten geschlossen sind, wird der Server alle 15 Sekunden gefragt, und das Protokoll vermerkt das Öffnen.
 - **Wiederherstellungsphrase**: 12, 18 oder 24 englische Wörter, beim Einschalten erstellt. Aufschreiben: Sie öffnet die Einstellungen, wenn alle anderen Methoden verloren sind; zwei der Wörter werden zur Kontrolle abgefragt. **Neue Phrase erstellen** macht die alte ungültig.
 - **Wann sperren**: beim Öffnen des Fensters, nach einer Zeit ohne Eingabe (standardmäßig 10 Minuten), mit dem Computer (Sitzungssperre oder Ruhezustand) oder sofort mit **Jetzt sperren**. Nach einer Bestätigung gehen weitere Änderungen 5 Minuten lang durch.
 - **Admin-Sperre** (gemeinsam genutzte oder Firmen-PCs): Nur die Methoden des Admins können Einstellungen ändern; die anderen öffnen RouteDock nur.

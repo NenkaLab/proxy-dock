@@ -323,7 +323,7 @@ fn block_method_desc(method: &str) -> String {
     let mut d = tr(text);
     if matches!(method, "nxdomain" | "null_ip") {
         d.push('\n');
-        d.push_str(&tr("Only a TUN card answers lookups, and only for name conditions (domain, geosite); the connections that still come are refused."));
+        d.push_str(&tr("Only TUN, WireGuard server and OpenVPN server cards answer lookups, and only for name conditions (domain, geosite); the connections that still come are refused."));
     }
     d
 }
@@ -538,13 +538,13 @@ pub const OVERRIDABLE: [(&str, &str, &str); 7] = [
     (
         "dns_server",
         "DNS server",
-        "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where RouteDock looks names up itself (Direct, IP rules, TUN). Needs the sing-box engine",
+        "Empty = the PC's DNS. Otherwise 1.1.1.1 (UDP), tcp://, tls:// (DoT), https://…/dns-query (DoH), quic:// or h3://. Used where RouteDock looks names up itself (Direct, IP rules, TUN, VPN server and DNS server cards). Needs the sing-box engine",
     ),
     // (several servers in the same field: the extra ones go to dns_extra)
     (
         "dns_via_outbound",
         "DNS through the outbound",
-        "The card's own lookups go through its tunnel or upstream instead of leaving this PC directly (needs a DNS server above)",
+        "The card's own lookups go out through its outbound instead of leaving this PC directly (needs a DNS server above)",
     ),
 ];
 
@@ -563,7 +563,7 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     let auth = ib["auth_enabled"] == json!(true);
     let mut b = Builder { node, prefix: "inbound", out: vec![] };
     b.add("name", "Name", "", Kind::Text, true);
-    b.add("autostart", "Start with the app", "Starts this proxy when RouteDock starts", Kind::Bool, true);
+    b.add("autostart", "Start with the app", "Starts this card when RouteDock starts", Kind::Bool, true);
     b.add("auto_restart", "Restart automatically", "If it stops on its own or fails to start (engine exit, port busy), try again after 3 s, then less often up to every minute", Kind::Bool, true);
     for f in schedule_fields(node, "Start at", "Stop at", false, true) {
         b.push(f);
@@ -849,7 +849,7 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     // this card's own settings instead of the global ones
     b.push(field("", "Check connection", "", Kind::Heading, json!(null), true));
     b.push(field("probe", "Check connection", "Tests the current, unsaved settings: connects to an HTTPS site through the outbound and checks that the inbound port can be opened (including the certificate).", Kind::Button, json!(null), true));
-    b.push(field("", "Settings for this proxy only", "", Kind::Heading, json!(null), true));
+    b.push(field("", "Settings for this card only", "", Kind::Heading, json!(null), true));
     let usual = crate::config::global_defaults();
     for (key, label, desc) in OVERRIDABLE {
         let own = &node["overrides"][key];
@@ -943,7 +943,10 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
                     ("tarpit", "Hold open (tarpit)"),
                 ],
             ),
-            ("DNS (TUN cards)", &[("nxdomain", "No such name (NXDOMAIN)"), ("null_ip", "Null address (0.0.0.0)")]),
+            (
+                "DNS (TUN and VPN server cards)",
+                &[("nxdomain", "No such name (NXDOMAIN)"), ("null_ip", "Null address (0.0.0.0)")],
+            ),
             ("TLS", &[("tls_alert", "TLS alert"), ("cert", "Own certificate (certificate error)")]),
             ("HTTP", &[("http_status", "HTTP status code"), ("http_empty", "Empty page (200)")]),
         ]),
@@ -2994,7 +2997,7 @@ fn errors_for(g: &Obj, kind: &str, node: &Value, for_check: bool) -> Vec<String>
             if graph::via_loop(&g2, id) {
                 let mut names = graph::chain_names(&g2, s(node, "via"));
                 names.push(name.to_string());
-                errs.push(format!("{}{}", tr("The proxy chain loops: "), names.join(" → ")));
+                errs.push(format!("{}{}", tr("The chain loops: "), names.join(" → ")));
                 return errs;
             }
             errs.extend(crate::checks::outbound_errors(&graph::resolve_outbound(&g2, id)));

@@ -304,7 +304,7 @@ fn restart(ui_only: bool) {
                     && !routedock_core::handoff::wait_taken(p, Duration::from_secs(15))
                     && let Some(core) = CORE.get()
                 {
-                    core.warn(&tr("The new copy did not take over the running proxies"));
+                    core.warn(&tr("The new copy did not take over the running cards"));
                 }
                 quit()
             }
@@ -558,7 +558,7 @@ fn menu_entries() -> (Vec<Entry>, Box<dyn Fn(u32)>) {
                 id: ID_CARD + i as u32,
             });
         }
-        entries.push(Entry::Item { label: tr("Stop all proxies"), id: ID_STOP_ALL });
+        entries.push(Entry::Item { label: tr("Stop all cards"), id: ID_STOP_ALL });
     }
     // quick controls without the window (Python `_tray_quick_actions`, the startup items)
     let quick = core.quick();
@@ -739,7 +739,7 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
         let auto = CORE.get().map_or(0, |c| c.cards().iter().filter(|c| c.autostart).count());
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(800));
-            tray_message(&tr("Running · {len} autostart proxies").replace("{len}", &auto.to_string()));
+            tray_message(&tr("Running · {len} autostart cards").replace("{len}", &auto.to_string()));
         });
     }
     unsafe {
@@ -805,7 +805,7 @@ fn main() {
     let adopt_note = args.iter().position(|a| a == "--adopt").and_then(|i| args.get(i + 1)).and_then(|p| {
         routedock_core::handoff::receive(std::path::Path::new(p))
             .err()
-            .map(|e| tr("Could not take over the running proxies: {e}").replace("{e}", &e))
+            .map(|e| tr("Could not take over the running cards: {e}").replace("{e}", &e))
     });
     // a restart: the old copy is still quitting (Python `become_primary(wait=True)`): wait up to 15 s
     let mut mutex = first_instance();
