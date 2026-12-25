@@ -75,17 +75,14 @@ enum Looked {
     Plain(Box<config::Loaded>),
 }
 
-fn read_text(path: &str) -> Result<String, String> {
+fn read_bytes(path: &str) -> Result<Vec<u8>, String> {
     let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut bytes = vec![];
     f.take(setfile::MAX_BYTES + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
     if bytes.len() as u64 > setfile::MAX_BYTES {
         return Err(tr("The file is too large"));
     }
-    String::from_utf8(bytes).map_err(|e| {
-        let ours = setfile::is_ours(&String::from_utf8_lossy(e.as_bytes()));
-        why(if ours { Error::Broken } else { Error::NotOurs })
-    })
+    Ok(bytes)
 }
 
 fn why(e: Error) -> String {
@@ -106,14 +103,15 @@ fn why(e: Error) -> String {
 }
 
 fn look(path: &str) -> Result<Looked, String> {
-    let text = read_text(path)?;
-    if setfile::is_ours(&text) {
-        let h = setfile::head(&text).map_err(why)?;
+    let file = read_bytes(path)?;
+    if setfile::is_ours(&file) {
+        let h = setfile::head(&file).map_err(why)?;
         if h.key.is_some() {
             return Ok(Looked::Locked(h.kind, h.meta));
         }
-        return setfile::read(&text, None).map(|p| Looked::Open(h.kind, h.meta, Box::new(p))).map_err(why);
+        return setfile::read(&file, None).map(|p| Looked::Open(h.kind, h.meta, Box::new(p))).map_err(why);
     }
+    let text = String::from_utf8(file).map_err(|_| why(Error::NotOurs))?;
     // (any JSON would read as empty settings)
     let settings = serde_json::from_str::<Value>(&text)
         .is_ok_and(|v| routedock_core::lock::is_sealed(&text) || v["graph"].is_object() || v["proxies"].is_array());
@@ -348,9 +346,9 @@ impl Controller {
         let (path, tx) = (path.to_string(), self.tx.clone());
         let password = zeroize::Zeroizing::new(password.to_string());
         std::thread::spawn(move || {
-            let read = read_text(&path).and_then(|text| {
-                let head = setfile::head(&text).map_err(why)?;
-                setfile::read(&text, Some(&password)).map(|p| (head, p)).map_err(why)
+            let read = read_bytes(&path).and_then(|file| {
+                let head = setfile::head(&file).map_err(why)?;
+                setfile::read(&file, Some(&password)).map(|p| (head, p)).map_err(why)
             });
             let _ = tx.send(Msg::Work(Box::new(move |c: &mut Controller| match read {
                 Ok((head, p)) => c.file_ready(client, path, head.kind, p, Some(head.meta)),

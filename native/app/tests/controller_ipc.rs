@@ -2888,12 +2888,13 @@ fn settings_files_are_shown_then_used() {
     assert!(!std::path::Path::new(&out).exists());
     say(json!({"cmd": "file_save", "kind": "settings", "path": out, "password": "correct horse"}));
     told(true);
-    let text = std::fs::read_to_string(&out).unwrap();
-    assert!(["made up", "exit.example", "First"].iter().all(|s| !text.contains(s)), "{text}");
+    let text = std::fs::read(&out).unwrap();
+    let seen = String::from_utf8_lossy(&text);
+    assert!(["made up", "exit.example", "First"].iter().all(|s| !seen.contains(s)), "{seen}");
 
-    // cut off on its way (also in what is not text): told at once, no password asked
+    // cut off on its way, or saved in a text editor: told at once, no password asked
     let cut = home.join("cut.rdconf");
-    for bytes in [&text.as_bytes()[..text.len() / 2], &[&text.as_bytes()[..60], &[0xff; 9]].concat()] {
+    for bytes in [&text[..text.len() / 2], seen.as_bytes()] {
         std::fs::write(&cut, bytes).unwrap();
         say(json!({"cmd": "file_look", "path": cut.display().to_string()}));
         told(false);
@@ -3565,11 +3566,12 @@ fn prefabs_and_files_to_share() {
     told(false);
     say(save("prefab", &id, &title, &open, ""));
     told(true);
-    let text = std::fs::read_to_string(&open).unwrap();
+    let what = routedock_core::setfile::read(&std::fs::read(&open).unwrap(), None).unwrap();
+    let text = serde_json::to_string(&what).unwrap();
     assert!(text.contains("two.example") && !text.contains("made up pw") && !text.contains("dpapi"), "{text}");
     say(save("prefab", &id, &title, &sealed, "correct horse"));
     told(true);
-    assert!(!std::fs::read_to_string(&sealed).unwrap().contains("two.example"));
+    assert!(!String::from_utf8_lossy(&std::fs::read(&sealed).unwrap()).contains("two.example"));
 
     // opened: it is there already, so it can take its place (the passwords stay) or come beside it
     say(json!({"cmd": "file_look", "path": open}));
