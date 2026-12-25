@@ -3,26 +3,29 @@
 //! `.rdprefab` a prefab. The first two are always under a password of the user's; the others can go without one, and
 //! then hold no passwords or keys.
 //!
-//! ```json
-//! {
-//!   "format": "routedock", "version": 1, "kind": "settings",
-//!   "meta": {"app": "RouteDock", "app_version": "4.6.0", "created": 1798243200},
-//!   "key": {"algorithm": "argon2id", "memory_kib": 65536, "passes": 3, "lanes": 1, "salt": "..."},
-//!   "cipher": "chacha20-poly1305",
-//!   "data": "base64(nonce | ciphertext and tag)",
-//!   "checksum": "sha256:hex, of all the rest"
-//! }
+//! ```text
+//! 14 bytes  89 "ROUTEDOCK" 0D 0A 1A 0A   what it is (an editor that saves it as text breaks these)
+//!  2        the layout's version, 4 the head's length (little endian)
+//!           the head: {"kind": "settings", "meta": {"app", "app_version", "created"},
+//!               "key": {"algorithm": "argon2id", "memory_kib", "passes", "lanes", "salt"},
+//!               "cipher": "chacha20-poly1305"}
+//!           the content: nonce | ciphertext and tag, or without a password (no "key" and "cipher") as it is
+//! 32        SHA-256 of all the rest
 //! ```
-//! (without a password: no `key`, `cipher` and `data`, and what would be encrypted as `content`)
+//! The head and the content are JSON, deflated.
 //!
-//! What is outside `data` can be read without the password, so it says nothing of what is inside; it is bound to the
-//! encryption all the same (the AEAD's additional data), so nothing of the file can be changed without the password.
-//! The checksum keeps nobody out (anyone can make a new one): it tells a file broken on its way, before a password
-//! is asked for.
+//! What is outside the content can be read without the password, so it says nothing of what is inside; it is bound to
+//! the encryption all the same (the AEAD's additional data), so nothing of the file can be changed without the
+//! password. The checksum keeps nobody out (anyone can make a new one, also of a file without a password): it tells a
+//! file broken on its way, or edited as text, before a password is asked for.
 //! Inside is a [`Payload`]: the settings with the type of every field ([`Types`]). A value that is not of its
 //! field's type makes the file damaged, and a field this version knows differently is told before it is used.
 
-use std::{collections::BTreeMap, io::Write, path::Path};
+use std::{
+    collections::BTreeMap,
+    io::{Read, Write},
+    path::Path,
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -32,17 +35,20 @@ use zeroize::Zeroizing;
 use crate::{config, lock, prefabs::Prefab, util};
 
 /// the newest layout this version reads, and the one it writes
-pub const VERSION: u32 = 1;
+pub const VERSION: u16 = 1;
 /// the largest file read
 pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
+/// the most a file's content, and its head, may be once inflated
+const MAX_PLAIN: u64 = 256 * 1024 * 1024;
+const MAX_HEAD: u64 = 64 * 1024;
+
+/// how each file starts, whatever its version
+pub const MAGIC: &[u8; 14] = b"\x89ROUTEDOCK\r\n\x1a\n";
+/// the magic, the version and the head's length
+const START: usize = MAGIC.len() + 2 + 4;
+const SUM: usize = 32;
 
 type Obj = Map<String, Value>;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Format {
-    #[serde(rename = "routedock")]
-    RouteDock,
-}
 
 /// What the file holds. (What it says counts, not the file name's ending.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,11 +127,9 @@ pub enum Cipher {
     ChaCha20Poly1305,
 }
 
-/// The file without its encrypted part
+/// What is told of the content before it
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Head {
-    pub format: Format,
-    pub version: u32,
     pub kind: Content,
     pub meta: Meta,
     /// both or neither: under a password or not
@@ -355,7 +359,7 @@ impl Payload {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
-    /// not a `.routedock` file
+    /// not one of these files
     NotOurs,
     /// made by a newer RouteDock (its version, if it can be read), or of a kind only that one knows
     Newer(String),
@@ -375,15 +379,13 @@ pub enum Error {
     TooLarge,
 }
 
-/// The file's text. Without a password it is plain: the caller has taken the secrets out.
-pub fn write(kind: Content, payload: &Payload, password: Option<&str>) -> Result<String, Error> {
+/// The file. Without a password anybody can read it: the caller has taken the secrets out.
+pub fn write(kind: Content, payload: &Payload, password: Option<&str>) -> Result<Vec<u8>, Error> {
     if password.map_or(kind.always_sealed(), |p| p.chars().count() < lock::MIN_PASSWORD) {
         return Err(Error::PasswordShort);
     }
     let (memory_kib, passes, lanes) = lock::KDF;
     let head = Head {
-        format: Format::RouteDock,
-        version: VERSION,
         kind,
         meta: Meta {
             app: "RouteDock".into(),
@@ -399,25 +401,47 @@ pub fn write(kind: Content, payload: &Payload, password: Option<&str>) -> Result
     seal(&head, payload, password.unwrap_or(""))
 }
 
-fn seal(head: &Head, payload: &Payload, password: &str) -> Result<String, Error> {
+fn seal(head: &Head, payload: &Payload, password: &str) -> Result<Vec<u8>, Error> {
     let bad = |e: serde_json::Error| Error::Damaged(e.to_string());
-    let mut file = serde_json::to_value(head).map_err(bad)?;
-    if let Some(from) = &head.key {
-        let plain = Zeroizing::new(serde_json::to_vec(payload).map_err(bad)?);
-        let data = lock::seal_bytes(&*key(from, password)?, &plain, bound(&file).as_bytes());
-        file["data"] = Value::String(data);
-    } else {
-        file["content"] = serde_json::to_value(payload).map_err(bad)?;
+    let plain = Zeroizing::new(serde_json::to_vec(payload).map_err(bad)?);
+    if plain.len() as u64 > MAX_PLAIN {
+        return Err(Error::TooLarge);
     }
-    file["checksum"] = Value::String(checksum(&file));
-    serde_json::to_string_pretty(&file).map_err(bad)
+    let plain = deflate(&plain);
+    let head_bytes = deflate(&serde_json::to_vec(head).map_err(bad)?);
+    let mut file = MAGIC.to_vec();
+    file.extend(VERSION.to_le_bytes());
+    file.extend(u32::try_from(head_bytes.len()).map_err(|_| Error::TooLarge)?.to_le_bytes());
+    file.extend(head_bytes.iter());
+    match &head.key {
+        Some(from) => {
+            let data = lock::seal_raw(&*key(from, password)?, &plain, &file);
+            file.extend(data);
+        }
+        None => file.extend(plain.iter()),
+    }
+    file.extend(Sha256::digest(&file));
+    Ok(file)
+}
+
+fn deflate(plain: &[u8]) -> Zeroizing<Vec<u8>> {
+    let mut e = flate2::write::DeflateEncoder::new(vec![], flate2::Compression::best());
+    e.write_all(plain).expect("writing to memory");
+    Zeroizing::new(e.finish().expect("writing to memory"))
+}
+
+/// None: it is not deflated, or more than `max` (a small file from somebody else must not fill the memory)
+fn inflate(data: &[u8], max: u64) -> Option<Zeroizing<Vec<u8>>> {
+    let mut plain = Zeroizing::new(vec![]);
+    flate2::read::DeflateDecoder::new(data).take(max + 1).read_to_end(&mut plain).ok()?;
+    (plain.len() as u64 <= max).then_some(plain)
 }
 
 /// Writes a file to `path`. It is written beside it, read back and opened first, so that a file already there
 /// is lost only to a good one.
 pub fn save(path: &Path, kind: Content, payload: &Payload, password: Option<&str>) -> Result<(), Error> {
-    let text = write(kind, payload, password)?;
-    if text.len() as u64 > MAX_BYTES {
+    let file = write(kind, payload, password)?;
+    if file.len() as u64 > MAX_BYTES {
         return Err(Error::TooLarge);
     }
     // (a link stays one: what it points to is replaced)
@@ -425,9 +449,9 @@ pub fn save(path: &Path, kind: Content, payload: &Payload, password: Option<&str
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".{}.tmp", util::hex(&lock::random::<4>())));
     let tmp = path.with_file_name(name);
-    let saved = put(&tmp, &text).and_then(|()| {
+    let saved = put(&tmp, &file).and_then(|()| {
         let back = std::fs::read(&tmp).map_err(disk)?;
-        if back != text.as_bytes() || read(&text, password).is_err() {
+        if back != file || read(&back, password).is_err() {
             return Err(Error::NotAsWritten);
         }
         std::fs::rename(&tmp, &path).map_err(disk)
@@ -439,7 +463,7 @@ pub fn save(path: &Path, kind: Content, payload: &Payload, password: Option<&str
 }
 
 /// a new file, on the disk when this returns
-fn put(path: &Path, text: &str) -> Result<(), Error> {
+fn put(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(disk)?;
     }
@@ -448,26 +472,11 @@ fn put(path: &Path, text: &str) -> Result<(), Error> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
     let mut f = o.open(path).map_err(disk)?;
-    f.write_all(text.as_bytes()).and_then(|()| f.sync_all()).map_err(disk)
+    f.write_all(bytes).and_then(|()| f.sync_all()).map_err(disk)
 }
 
 fn disk(e: std::io::Error) -> Error {
     Error::Disk(e.to_string())
-}
-
-/// the file without some of its fields, on one line
-fn without(file: &Value, fields: &[&str]) -> String {
-    let rest = file.as_object().into_iter().flatten().filter(|(k, _)| !fields.contains(&k.as_str()));
-    Value::Object(rest.map(|(k, v)| (k.clone(), v.clone())).collect()).to_string()
-}
-
-/// What the encryption is bound to: everything but the data itself, also what a later version adds.
-fn bound(file: &Value) -> String {
-    without(file, &["data", "checksum"])
-}
-
-fn checksum(file: &Value) -> String {
-    format!("sha256:{}", util::hex(&Sha256::digest(without(file, &["checksum"]))))
 }
 
 fn key(from: &KeyFrom, password: &str) -> Result<lock::Key, Error> {
@@ -486,31 +495,36 @@ pub fn is_path(arg: &str) -> bool {
     !arg.starts_with("--") && ext.is_some_and(|e| Content::ALL.iter().any(|k| e.eq_ignore_ascii_case(k.ext())))
 }
 
-/// Whether the text is meant to be one of these files, a broken one too (a backup of an older version is not).
-pub fn is_ours(text: &str) -> bool {
-    serde_json::from_str::<Value>(text).map_or_else(|_| starts_as_ours(text), |v| v["format"] == "routedock")
+/// Whether it is meant to be one of these files, a broken one too (a backup of an older version is not).
+pub fn is_ours(file: &[u8]) -> bool {
+    // (saved as text by an editor the name is still there, a few bytes further on)
+    let name = &MAGIC[1..10];
+    file.iter().take(32).copied().collect::<Vec<_>>().windows(name.len()).any(|w| w == name)
 }
 
-/// the first field is still there
-fn starts_as_ours(text: &str) -> bool {
-    let start: String = text.chars().take(64).filter(|c| !c.is_whitespace()).collect();
-    start.starts_with(r#"{"format":"routedock""#)
-}
-
-fn file(text: &str) -> Result<(Head, Value), Error> {
-    let v: Value =
-        serde_json::from_str(text).map_err(|_| if starts_as_ours(text) { Error::Broken } else { Error::NotOurs })?;
-    if v["format"] != "routedock" {
-        return Err(Error::NotOurs);
+/// A file in its parts, whole: the head, and where the content is.
+fn parts(file: &[u8]) -> Result<(Head, std::ops::Range<usize>), Error> {
+    if !file.starts_with(MAGIC) {
+        return Err(if is_ours(file) { Error::Broken } else { Error::NotOurs });
     }
+    let start = file.get(MAGIC.len()..START).ok_or(Error::Broken)?;
+    let version = u16::from_le_bytes([start[0], start[1]]);
+    let len = u32::from_le_bytes([start[2], start[3], start[4], start[5]]) as usize;
+    let head = file[START..].get(..len).and_then(|h| inflate(h, MAX_HEAD));
+    let head = head.and_then(|h| serde_json::from_slice::<Value>(&h).ok());
+    let newer = || {
+        let v = head.as_ref().and_then(|h| h["meta"]["app_version"].as_str());
+        Error::Newer(v.unwrap_or("").chars().take(32).collect())
+    };
     // (looked at first: the rest of a newer file may not be readable)
-    let newer = || Error::Newer(v["meta"]["app_version"].as_str().unwrap_or("").chars().take(32).collect());
-    if v["version"].as_u64().is_some_and(|n| n > u64::from(VERSION)) {
+    if version > VERSION {
         return Err(newer());
     }
-    if v["checksum"] != checksum(&v) {
+    let end = file.len().checked_sub(SUM).filter(|end| *end >= START).ok_or(Error::Broken)?;
+    if Sha256::digest(&file[..end])[..] != file[end..] {
         return Err(Error::Broken);
     }
+    let v = head.as_ref().filter(|_| START + len <= end).ok_or_else(|| Error::Damaged("head".into()))?;
     // (whole, but with something this version has no name for)
     let known = |v: &Value, ok: fn(&str) -> bool| v.as_str().is_none_or(ok);
     if !known(&v["kind"], |k| Content::of_key(k).is_some())
@@ -519,31 +533,31 @@ fn file(text: &str) -> Result<(Head, Value), Error> {
     {
         return Err(newer());
     }
-    let head = Head::deserialize(&v).map_err(|e| Error::Damaged(e.to_string()))?;
+    let head = Head::deserialize(v).map_err(|e| Error::Damaged(e.to_string()))?;
     if head.key.is_some() != head.cipher.is_some() || (head.key.is_none() && head.kind.always_sealed()) {
         return Err(Error::Damaged("key".into()));
     }
-    Ok((head, v))
+    Ok((head, START + len..end))
 }
 
 /// What can be told without the password.
-pub fn head(text: &str) -> Result<Head, Error> {
-    file(text).map(|(head, _)| head)
+pub fn head(file: &[u8]) -> Result<Head, Error> {
+    parts(file).map(|(head, _)| head)
 }
 
 /// What is in the file, each value of the type the file says its field has. (The password: of one that has one.)
-pub fn read(text: &str, password: Option<&str>) -> Result<Payload, Error> {
-    let (head, v) = file(text)?;
-    let damaged = |e: serde_json::Error| Error::Damaged(e.to_string());
-    let p: Payload = match &head.key {
+pub fn read(file: &[u8], password: Option<&str>) -> Result<Payload, Error> {
+    let (head, content) = parts(file)?;
+    let (before, data) = (&file[..content.start], &file[content]);
+    let plain = match &head.key {
         Some(from) => {
-            let data = v["data"].as_str().ok_or_else(|| Error::Damaged("data".into()))?;
             let key = key(from, password.unwrap_or(""))?;
-            let plain = lock::open_bytes(&key, data, bound(&v).as_bytes()).ok_or(Error::Password)?;
-            serde_json::from_slice(&plain).map_err(damaged)?
+            inflate(&lock::open_raw(&key, data, before).ok_or(Error::Password)?, MAX_PLAIN)
         }
-        None => Payload::deserialize(&v["content"]).map_err(damaged)?,
+        None => inflate(data, MAX_PLAIN),
     };
+    let plain = plain.ok_or_else(|| Error::Damaged("content".into()))?;
+    let p: Payload = serde_json::from_slice(&plain).map_err(|e| Error::Damaged(e.to_string()))?;
     p.graphs().into_iter().try_for_each(|g| p.types.check(&p.global, g))?;
     Ok(p)
 }
@@ -572,7 +586,7 @@ mod tests {
         (global, graph)
     }
 
-    fn write(global: &Obj, graph: &Obj, password: &str) -> Result<String, Error> {
+    fn write(global: &Obj, graph: &Obj, password: &str) -> Result<Vec<u8>, Error> {
         super::write(Content::Settings, &Payload::settings(global, graph), Some(password))
     }
 
@@ -580,25 +594,41 @@ mod tests {
         super::save(path, Content::Settings, &Payload::settings(global, graph), Some(password))
     }
 
-    fn read(text: &str, password: &str) -> Result<Payload, Error> {
-        super::read(text, Some(password))
+    fn read(file: &[u8], password: &str) -> Result<Payload, Error> {
+        super::read(file, Some(password))
+    }
+
+    fn has(file: &[u8], text: &str) -> bool {
+        file.windows(text.len()).any(|w| w == text.as_bytes())
+    }
+
+    /// `file` with its head changed by `f`, the checksum still the old one
+    fn with_head(file: &[u8], f: impl FnOnce(&mut Value)) -> Vec<u8> {
+        let (_, content) = parts(file).unwrap();
+        let mut head = serde_json::from_slice(&inflate(&file[START..content.start], MAX_HEAD).unwrap()).unwrap();
+        f(&mut head);
+        let head = deflate(&serde_json::to_vec(&head).unwrap());
+        let len = u32::try_from(head.len()).unwrap().to_le_bytes();
+        [&file[..START - 4], &len, &head, &file[content.start..]].concat()
     }
 
     /// as somebody would who changes a file on purpose
-    fn sum_again(mut v: Value) -> String {
-        v["checksum"] = json!(checksum(&v));
-        v.to_string()
+    fn sum_again(mut file: Vec<u8>) -> Vec<u8> {
+        file.truncate(file.len() - SUM);
+        file.extend(Sha256::digest(&file));
+        file
     }
 
     #[test]
     fn settings_come_back_as_they_were() {
         let (global, graph) = settings();
         let text = write(&global, &graph, PW).unwrap();
+        assert!(text.starts_with(MAGIC) && std::str::from_utf8(&text).is_err());
         for hidden in ["secret-in", "secret-out", "h.example", "Router"] {
-            assert!(!text.contains(hidden), "{hidden} can be read without the password");
+            assert!(!has(&text, hidden), "{hidden} can be read without the password");
         }
         let h = head(&text).unwrap();
-        assert_eq!((h.meta.app.as_str(), h.version, h.kind), ("RouteDock", VERSION, Content::Settings));
+        assert_eq!((h.meta.app.as_str(), h.kind), ("RouteDock", Content::Settings));
         assert!(h.meta.created > 1_700_000_000 && !h.meta.app_version.is_empty());
         let p = read(&text, PW).unwrap();
         assert_eq!((&p.global, &p.graph), (&global, &graph));
@@ -609,7 +639,7 @@ mod tests {
         // what this version wrote it knows
         assert_eq!(p.types.unknown_here(), Vec::<String>::new());
         assert!(is_path(r"C:\My files\a.RdConf") && !is_path("a.json") && !is_path("--x.rdconf"));
-        assert!(is_ours(&text) && !is_ours("{\"version\": 3}") && !is_ours("no"));
+        assert!(is_ours(&text) && !is_ours(b"{\"version\": 3}") && !is_ours(b"no"));
     }
 
     #[test]
@@ -618,51 +648,53 @@ mod tests {
         assert_eq!(write(&global, &graph, "short").unwrap_err(), Error::PasswordShort);
         let text = write(&global, &graph, PW).unwrap();
         assert_eq!(read(&text, "made up 2").unwrap_err(), Error::Password);
-        let v: Value = serde_json::from_str(&text).unwrap();
-        let changed = |f: &dyn Fn(&mut Value)| {
-            let mut v = v.clone();
-            f(&mut v);
+        let changed = |file: Vec<u8>| {
             // (seen without the password, unless the checksum is made again)
-            assert_eq!(head(&v.to_string()).unwrap_err(), Error::Broken);
-            read(&sum_again(v), PW).map(|_| ()).unwrap_err()
+            assert_eq!(head(&file).unwrap_err(), Error::Broken);
+            read(&sum_again(file), PW).map(|_| ()).unwrap_err()
         };
-        assert_eq!(changed(&|v| v["meta"]["created"] = json!(1)), Error::Password);
-        assert_eq!(changed(&|v| v["note"] = json!("trust me")), Error::Password);
-        assert_eq!(
-            changed(&|v| {
-                let mut data = v["data"].as_str().unwrap().to_string().into_bytes();
-                data[40] = if data[40] == b'A' { b'B' } else { b'A' };
-                v["data"] = json!(String::from_utf8(data).unwrap());
-            }),
-            Error::Password
-        );
-        // (written on one line it is still the same file)
-        assert!(read(&v.to_string(), PW).is_ok());
+        assert_eq!(changed(with_head(&text, |h| h["meta"]["created"] = json!(1))), Error::Password);
+        assert_eq!(changed(with_head(&text, |h| h["note"] = json!("trust me"))), Error::Password);
+        let mut one = text.clone();
+        let at = one.len() - SUM - 20;
+        one[at] ^= 1;
+        assert_eq!(changed(one), Error::Password);
     }
 
     #[test]
     fn files_that_are_not_to_be_read() {
         let (global, graph) = settings();
-        let v: Value = serde_json::from_str(&write(&global, &graph, PW).unwrap()).unwrap();
-        assert_eq!(head("{}").unwrap_err(), Error::NotOurs);
-        assert_eq!(head("hello").unwrap_err(), Error::NotOurs);
-        let mut newer = v.clone();
-        newer["version"] = json!(2);
-        newer["cipher"] = json!("something new");
-        newer["meta"]["app_version"] = json!("9.0.0");
-        assert_eq!(head(&newer.to_string()).unwrap_err(), Error::Newer("9.0.0".into()));
+        let file = write(&global, &graph, PW).unwrap();
+        for other in ["{}", "hello", "", "\u{89}PNG"] {
+            assert_eq!(head(other.as_bytes()).unwrap_err(), Error::NotOurs);
+        }
+        let mut newer = with_head(&file, |h| {
+            h["cipher"] = json!("something new");
+            h["meta"]["app_version"] = json!("9.0.0");
+        });
+        assert_eq!(head(&sum_again(newer.clone())).unwrap_err(), Error::Newer("9.0.0".into()));
+        newer[MAGIC.len()] = 2;
+        assert_eq!(head(&newer).unwrap_err(), Error::Newer("9.0.0".into()));
+        // (one that has another head altogether)
+        assert_eq!(head(&newer[..START]).unwrap_err(), Error::Newer(String::new()));
         // a kind of a later version is no damage
-        let mut kind = v.clone();
-        kind["kind"] = json!("theme");
-        kind["meta"]["app_version"] = json!("9.0.0");
+        let kind = with_head(&file, |h| {
+            h["kind"] = json!("theme");
+            h["meta"]["app_version"] = json!("9.0.0");
+        });
         assert_eq!(head(&sum_again(kind)).unwrap_err(), Error::Newer("9.0.0".into()));
         // a key that would take all the memory is not even tried
-        let mut greedy = v.clone();
-        greedy["key"]["memory_kib"] = json!(u32::MAX);
+        let greedy = with_head(&file, |h| h["key"]["memory_kib"] = json!(u32::MAX));
         assert_eq!(read(&sum_again(greedy), PW).unwrap_err(), Error::Damaged("key".into()));
-        let mut empty = v;
-        empty.as_object_mut().unwrap().remove("data");
-        assert_eq!(read(&sum_again(empty), PW).unwrap_err(), Error::Damaged("data".into()));
+        // a head longer than the file, and no content
+        let mut long = file.clone();
+        long[MAGIC.len() + 2..START].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(head(&sum_again(long)).unwrap_err(), Error::Damaged("head".into()));
+        let mut empty = file[..parts(&file).unwrap().1.start].to_vec();
+        empty.extend([0; SUM]);
+        assert_eq!(read(&sum_again(empty), PW).unwrap_err(), Error::Password);
+        // what would inflate to more than there may be is not taken
+        assert!(inflate(&deflate(&[0; 1000]), 999).is_none() && inflate(&deflate(&[0; 1000]), 1000).is_some());
     }
 
     /// a few blocks can go without a password, the whole settings and a board cannot: not written and not read so
@@ -671,21 +703,20 @@ mod tests {
         let (global, graph) = settings();
         let blocks = Payload::blocks("My blocks", &graph);
         let text = super::write(Content::Snippet, &blocks, None).unwrap();
-        assert!(text.contains("My blocks") && head(&text).unwrap().key.is_none());
+        assert!(head(&text).unwrap().key.is_none() && std::str::from_utf8(&text).is_err());
         let p = super::read(&text, None).unwrap();
         assert_eq!((p.name.as_str(), &p.graph, p.global.is_empty()), ("My blocks", &graph, true));
         assert_eq!(p.types.unknown_here(), Vec::<String>::new());
         assert_eq!(super::write(Content::Snippet, &blocks, Some("short")).unwrap_err(), Error::PasswordShort);
         let sealed = super::write(Content::Snippet, &blocks, Some(PW)).unwrap();
-        assert!(!sealed.contains("My blocks"));
+        assert!(!has(&sealed, "My blocks"));
         assert_eq!(super::read(&sealed, None).unwrap_err(), Error::Password);
         assert_eq!(super::read(&sealed, Some(PW)).unwrap().name, "My blocks");
         for kind in [Content::Settings, Content::Profile] {
             let p = Payload::settings(&global, &graph);
             assert_eq!(super::write(kind, &p, None).unwrap_err(), Error::PasswordShort);
-            let mut v: Value = serde_json::from_str(&text).unwrap();
-            v["kind"] = json!(kind.key());
-            assert_eq!(head(&sum_again(v)).unwrap_err(), Error::Damaged("key".into()));
+            let other = with_head(&text, |h| h["kind"] = json!(kind.key()));
+            assert_eq!(head(&sum_again(other)).unwrap_err(), Error::Damaged("key".into()));
         }
     }
 
@@ -707,7 +738,7 @@ mod tests {
             Some(vec![prefab]),
         );
         let text = super::write(Content::Settings, &p, Some(PW)).unwrap();
-        assert!(!text.contains("work.example") && !text.contains("secret-kept"));
+        assert!(!has(&text, "work.example") && !has(&text, "secret-kept"));
         let back = read(&text, PW).unwrap();
         assert_eq!((&back.profiles, &back.snippets, &back.prefabs), (&p.profiles, &Some(vec![]), &p.prefabs));
         assert_eq!(back.prefabs.unwrap()[0].graphs().count(), 2);
@@ -734,17 +765,19 @@ mod tests {
         let (global, graph) = settings();
         let text = write(&global, &graph, PW).unwrap();
         // cut off anywhere after its start, or the rest never written
-        for part in [40, text.len() / 2, text.len() - 1] {
+        for part in [MAGIC.len(), START + 3, text.len() / 2, text.len() - 1] {
             let cut = &text[..part];
             assert!(is_ours(cut), "{part}");
             assert_eq!(head(cut).unwrap_err(), Error::Broken, "{part}");
-            assert_eq!(head(&format!("{cut}{}", "\0".repeat(50))).unwrap_err(), Error::Broken, "{part}");
+            assert_eq!(head(&[cut, &[0; 50]].concat()).unwrap_err(), Error::Broken, "{part}");
         }
-        let v: Value = serde_json::from_str(&text).unwrap();
-        for field in ["checksum", "data", "cipher"] {
-            let mut v = v.clone();
-            v.as_object_mut().unwrap().remove(field);
-            assert_eq!(read(&v.to_string(), PW).unwrap_err(), Error::Broken, "{field}");
+        // opened in a text editor and saved again, in one way or another
+        let as_text = String::from_utf8_lossy(&text);
+        let latin: String = text.iter().map(|b| char::from(*b)).collect();
+        let lines: Vec<u8> = text.iter().copied().filter(|b| *b != b'\r').collect();
+        for saved in [as_text.as_bytes(), format!("\u{feff}{as_text}").as_bytes(), latin.as_bytes(), &lines] {
+            assert!(is_ours(saved));
+            assert_eq!(head(saved).unwrap_err(), Error::Broken);
         }
     }
 
@@ -763,7 +796,7 @@ mod tests {
         save(&path, &global, &graph, PW).unwrap();
         global["language"] = json!("de");
         save(&path, &global, &graph, PW).unwrap();
-        assert_eq!(read(&std::fs::read_to_string(&path).unwrap(), PW).unwrap().global["language"], "de");
+        assert_eq!(read(&std::fs::read(&path).unwrap(), PW).unwrap().global["language"], "de");
         // what cannot be put in place leaves everything as it was
         let taken = dir.join("taken.rdconf");
         std::fs::create_dir(&taken).unwrap();
@@ -771,7 +804,7 @@ mod tests {
         assert!(matches!(save(&taken, &global, &graph, PW).unwrap_err(), Error::Disk(_)));
         assert_eq!(save(&path, &global, &graph, "short").unwrap_err(), Error::PasswordShort);
         assert_eq!((names(&dir), names(&taken)), (vec!["a.rdconf".into(), "taken.rdconf".into()], vec!["x".into()]));
-        assert!(read(&std::fs::read_to_string(&path).unwrap(), PW).is_ok());
+        assert!(read(&std::fs::read(&path).unwrap(), PW).is_ok());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

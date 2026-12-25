@@ -67,8 +67,17 @@ pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-/// base64(nonce | ciphertext and tag) of `plain` under `key`, bound to `aad`
+/// [`seal_raw`] in base64
 pub(crate) fn seal_bytes(key: &[u8; 32], plain: &[u8], aad: &[u8]) -> String {
+    b64(&seal_raw(key, plain, aad))
+}
+
+pub(crate) fn open_bytes(key: &[u8; 32], sealed: &str, aad: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+    open_raw(key, &unb64(sealed)?, aad)
+}
+
+/// nonce | ciphertext and tag of `plain` under `key`, bound to `aad`
+pub(crate) fn seal_raw(key: &[u8; 32], plain: &[u8], aad: &[u8]) -> Vec<u8> {
     let k = LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, key).expect("32-byte key"));
     let nonce: [u8; NONCE_LEN] = random();
     let mut buf = plain.to_vec();
@@ -77,11 +86,10 @@ pub(crate) fn seal_bytes(key: &[u8; 32], plain: &[u8], aad: &[u8]) -> String {
     let mut out = nonce.to_vec();
     out.extend_from_slice(&buf);
     zeroize::Zeroize::zeroize(&mut buf);
-    b64(&out)
+    out
 }
 
-pub(crate) fn open_bytes(key: &[u8; 32], sealed: &str, aad: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
-    let raw = unb64(sealed)?;
+pub(crate) fn open_raw(key: &[u8; 32], raw: &[u8], aad: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     if raw.len() < NONCE_LEN + 16 {
         return None;
     }
