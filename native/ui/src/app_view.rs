@@ -1757,7 +1757,7 @@ mod tests {
         cx.simulate_keystrokes("enter");
         settle(cx);
         assert!(!cx.did_prompt_for_new_path());
-        cx.simulate_keystrokes("ctrl-a backspace enter");
+        cx.simulate_keystrokes("secondary-a backspace enter");
         settle(cx);
         cx.simulate_new_path_selection(|dir| Some(dir.join("Ads.rdsnippet")));
         settle(cx);
