@@ -58,6 +58,17 @@ impl CanvasPage {
         MenuEntry::submenu(tr("Snippets"), self.snippet_rows(put, cx)).icon("save")
     }
 
+    /// A snippet or a prefab to a file: a row for each. None: there are none.
+    pub(super) fn to_file_menu(&self, cx: &Context<Self>) -> Option<MenuEntry> {
+        let mut rows = self.snippet_rows(|i| json!({"cmd": "file_new", "kind": "snippet", "what": i}), cx);
+        let prefabs = self.prefab_rows(|id| json!({"cmd": "file_new", "kind": "prefab", "what": id}), cx);
+        if !rows.is_empty() && !prefabs.is_empty() {
+            rows.push(MenuEntry::Separator);
+        }
+        rows.extend(prefabs);
+        (!rows.is_empty()).then(|| MenuEntry::submenu(tr("Save a snippet or prefab to a file"), rows).icon("download"))
+    }
+
     /// Deleting a saved one: a menu of its own, away from them (it cannot be undone). None: there are none.
     pub(super) fn snippet_delete_menu(&self, cx: &Context<Self>) -> Option<MenuEntry> {
         let rows = self.snippet_rows(|i| json!({"cmd": "snippet_delete", "index": i}), cx);

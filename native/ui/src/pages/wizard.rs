@@ -153,6 +153,13 @@ impl WizardView {
         self.fields.as_ref().map(|f| f.typed(cx)).unwrap_or_default()
     }
 
+    /// The app lock's question was given up: nothing is being made.
+    pub fn refused(&mut self, cx: &mut Context<Self>) {
+        if self.wizard.step == Step::Making {
+            self.back(cx);
+        }
+    }
+
     /// Says under the fields what is right or wrong with them.
     fn typed_in(&mut self, cx: &mut Context<Self>) {
         self.wizard.error.clear();

@@ -38,6 +38,25 @@ pub struct Group {
     pub hidden_wires: Vec<usize>,
     /// its ports in the order its settings give them, inputs and outputs
     pub ports: [Vec<u32>; 2],
+    /// the prefab it is a copy of
+    pub prefab: Option<PrefabTag>,
+}
+
+/// A group's prefab: the core's id and name of it, and how the copy stands to it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PrefabTag {
+    pub id: String,
+    pub name: String,
+    pub state: PrefabState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrefabState {
+    Same,
+    /// changed here
+    Changed,
+    /// the prefab has a newer version
+    Behind,
 }
 
 impl Group {
@@ -56,6 +75,7 @@ impl Group {
             lanes: Default::default(),
             hidden_wires: Vec::new(),
             ports: Default::default(),
+            prefab: None,
         }
     }
 }

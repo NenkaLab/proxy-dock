@@ -10,7 +10,7 @@ use super::*;
 use routedock_core::lock::{self, Keys, Kind, Policy, Secret, UnlockError, Vault};
 
 /// commands the window sends that change settings: confirmed first
-const CHANGE_CMDS: [&str; 50] = [
+const CHANGE_CMDS: [&str; 56] = [
     "wizard_make",
     "settings_save",
     "routines_save",
@@ -21,8 +21,14 @@ const CHANGE_CMDS: [&str; 50] = [
     "profile_delete",
     "snippet_save",
     "snippet_delete",
-    "restore",
-    "backup",
+    "file_apply",
+    "file_save",
+    "prefab_make",
+    "prefab_apply",
+    "prefab_update",
+    "prefab_revert",
+    "prefab_detach",
+    "prefab_delete",
     "log_files_delete",
     "note",
     "undo",
@@ -87,8 +93,11 @@ pub(super) struct LockState {
     may_change: bool,
     /// the last time a window or the panel was used (idle time where the OS does not tell)
     last_use: Option<Instant>,
-    /// each window's command that waits for a confirmation; the one confirmed just now passes once
-    pending: HashMap<u64, Value>,
+    /// each window's commands that wait for a confirmation (one action may be several); one confirmed just now
+    /// passes once
+    pending: HashMap<u64, Vec<Value>>,
+    /// windows that locked over a change that was not made: they get everything as it is once unlocked
+    owed: std::collections::HashSet<u64>,
     pass_once: bool,
     policy: Policy,
     admin_separate: bool,
@@ -127,6 +136,7 @@ impl LockState {
     /// a window went away: its waiting command with it
     pub fn forget(&mut self, n: u64) {
         self.pending.remove(&n);
+        self.owed.remove(&n);
         if self.otp_wait.as_ref().is_some_and(|w| w.n == n) {
             self.otp_wait = None;
         }
@@ -232,6 +242,7 @@ impl Controller {
             }
         }
         self.glob = config::validate_global(&Value::Object(g));
+        self.prefabs = Default::default();
         routedock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
         self.graph = graph::validate(&json!({}));
         // (never written over the locked file)
@@ -346,11 +357,15 @@ impl Controller {
         self.lock.tray_open = false;
         self.lock.grace_until = None;
         self.lock.admin_keys = None;
-        self.lock.pending.clear();
+        let waited: Vec<u64> = self.lock.pending.keys().copied().collect();
         self.lock.otp_wait = None;
         self.lock.otp_draft = None;
+        self.file_close();
         self.app_log(Level::Info, &tr("RouteDock locked ({why})").replace("{why}", why));
         self.lock_broadcast();
+        for n in waited {
+            self.lock_refuse_pending(n);
+        }
     }
 
     /// Pause the automatic locks for `minutes` (0: until turned back on), kept for a restart of the app on this boot.
@@ -405,23 +420,54 @@ impl Controller {
             self.send_to(n, &json!({"ev": "lock", "lock": self.lock_json()}));
             return false;
         }
+        let change = CHANGE_CMDS.contains(&cmd)
+            || (cmd.starts_with("web_ui_") && cmd != "web_ui_copy")
+            || cmd.starts_with("bypass_") && cmd != "bypass_refresh" && cmd != "bypass_check";
         if self.ui_locked() {
             if LOCKED_CMDS.contains(&cmd) || lock::dev_skip_screens() {
                 return true;
             }
             self.send_to(n, &json!({"ev": "lock", "lock": self.lock_json()}));
+            // (sent just as it locked)
+            if change || matches!(cmd, "move" | "group_collapse") {
+                self.lock_refused(n);
+            }
             return false;
         }
-        let change = CHANGE_CMDS.contains(&cmd)
-            || (cmd.starts_with("web_ui_") && cmd != "web_ui_copy")
-            || cmd.starts_with("bypass_") && cmd != "bypass_refresh" && cmd != "bypass_check";
         if !change || lock::dev_skip_screens() || (self.lock.may_change && self.lock.grace()) {
             return true;
         }
-        self.lock.pending.insert(n, v.clone());
+        self.lock.pending.entry(n).or_default().push(v.clone());
         let admin = self.lock.admin_separate && !self.lock.may_change;
         self.send_to(n, &json!({"ev": "lock_confirm", "admin": admin, "lock": self.lock_json()}));
         false
+    }
+
+    /// The changes that waited for window `n`'s confirmation will not be made.
+    fn lock_refuse_pending(&mut self, n: u64) {
+        let Some(waited) = self.lock.pending.remove(&n) else { return };
+        if waited.iter().any(|v| v["cmd"] == "file_apply") {
+            self.file_close();
+        }
+        self.lock_refused(n);
+    }
+
+    /// A change of window `n` was not made: the window, which may show it already (a deleted block is off its
+    /// canvas at once), gets everything as it is (a locked one is shown nothing: once it is unlocked).
+    fn lock_refused(&mut self, n: u64) {
+        self.send_to(n, &json!({"ev": "lock_refused"}));
+        if self.ui_locked() {
+            self.lock.owed.insert(n);
+        } else {
+            self.lock_restore(n);
+        }
+    }
+
+    fn lock_restore(&mut self, n: u64) {
+        let graph = self.graph_json();
+        self.send_to(n, &graph);
+        let settings = json!({"ev": "settings", "settings": self.settings_json()});
+        self.send_to(n, &settings);
     }
 
     /// whether the tray's own actions (its menu, hotkeys) may run: not while locked
@@ -435,7 +481,9 @@ impl Controller {
 
     /// `routedock-ctl` and the web dashboard: only reading while locked
     pub(super) fn lock_allows_ctl(&self, args: &[&str]) -> Result<(), String> {
-        if !self.ui_locked() || args.first().is_some_and(|a| CTL_READ.contains(a) && args.len() == 1) {
+        // (a file opened while locked waits for the window to be unlocked)
+        let read = args.first().is_some_and(|a| CTL_READ.contains(a) && args.len() == 1);
+        if !self.ui_locked() || read || args.first() == Some(&ctl::OPEN_FILE) {
             return Ok(());
         }
         Err(tr("RouteDock is locked: unlock it in the window first"))
@@ -643,6 +691,7 @@ impl Controller {
             c.with_file_name("config.v2.json"),
             PathBuf::from(format!("{}.broken", c.display())),
             routedock_core::profiles::dir_of(c),
+            routedock_core::prefabs::path_of(c),
         ]
     }
 
@@ -676,10 +725,10 @@ impl Controller {
             }
             "lock_resume" => self.lock_pause_end(&tr("turned back on by the user")),
             "lock_cancel" => {
-                self.lock.pending.remove(&n);
                 if self.lock.otp_wait.as_ref().is_some_and(|w| w.n == n) {
                     self.lock.otp_wait = None;
                 }
+                self.lock_refuse_pending(n);
             }
             // the second step's code
             "lock_otp" => {
@@ -788,6 +837,10 @@ impl Controller {
                     &routedock_core::profiles::dir_of(&self.config_path),
                     None,
                     Some(&keys),
+                ) + routedock_core::prefabs::rewrite(
+                    &routedock_core::prefabs::path_of(&self.config_path),
+                    None,
+                    Some(&keys),
                 ) + routedock_core::tls::rewrite_keys(&self.data_dir().join("certs"), None, Some(&keys));
                 if failed > 0 {
                     self.app_log(
@@ -849,11 +902,17 @@ impl Controller {
             self.resend_hello();
         }
         self.lock_broadcast();
+        for n in std::mem::take(&mut self.lock.owed) {
+            self.lock_restore(n);
+        }
+        self.file_waiting(n);
         if let Some(p) = self.lock.pending.remove(&n) {
             if self.lock.may_change {
-                self.lock.pass_once = true;
-                self.on_command(n, &p);
-                self.lock.pass_once = false;
+                for v in &p {
+                    self.lock.pass_once = true;
+                    self.on_command(n, v);
+                    self.lock.pass_once = false;
+                }
             } else {
                 self.send_to(n, &json!({"ev": "lock_confirm", "admin": true, "lock": self.lock_json()}));
                 // (why it is asked again)
@@ -905,6 +964,10 @@ impl Controller {
             &routedock_core::profiles::dir_of(&self.config_path),
             Some(&keys),
             None,
+        ) + routedock_core::prefabs::rewrite(
+            &routedock_core::prefabs::path_of(&self.config_path),
+            Some(&keys),
+            None,
         ) + routedock_core::tls::rewrite_keys(&self.data_dir().join("certs"), Some(&keys), None);
         lock::set_open(None);
         // (plain over the locked file: on purpose here)
@@ -939,7 +1002,7 @@ impl Controller {
         }
         let confirmed = std::mem::take(&mut self.lock.pass_once) && self.lock.may_change;
         if !confirmed && !(self.lock.may_change && self.lock.grace()) {
-            self.lock.pending.insert(n, v.clone());
+            self.lock.pending.entry(n).or_default().push(v.clone());
             let admin = self.lock.admin_separate && !self.lock.may_change;
             self.send_to(n, &json!({"ev": "lock_confirm", "admin": admin, "lock": self.lock_json()}));
             return;

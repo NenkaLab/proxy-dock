@@ -21,7 +21,7 @@ use crate::{
     canvas::{
         board::{Gesture, Side},
         geom::Rect,
-        groups::{GroupOp, HEAD, STANDIN},
+        groups::{GroupOp, HEAD, PrefabTag, STANDIN},
         lines::Colored,
         stack::Layer,
     },
@@ -60,6 +60,7 @@ pub(super) fn menu(
     key: &str,
     collapsed: bool,
     color: Option<u32>,
+    prefab: Option<&PrefabTag>,
     on_core: bool,
     page: WeakEntity<CanvasPage>,
 ) -> Vec<MenuEntry> {
@@ -96,6 +97,9 @@ pub(super) fn menu(
     if !looks.is_empty() {
         out.insert(4, MenuEntry::Separator);
         out.splice(5..5, looks);
+    }
+    if on_core {
+        out.insert(4, super::prefabs::group_entry(key, prefab, &page));
     }
     out
 }
@@ -244,6 +248,10 @@ impl CanvasPage {
             )
             .ripple(r)
         };
+        let name = match &g.prefab {
+            Some(p) => format!("{}  ·  {}", g.name, super::prefabs::mark(p)),
+            None => g.name.clone(),
+        };
         let fold = clear.then(|| fold(window, cx));
         let buttons = (near && clear).then(|| {
             [
@@ -255,7 +263,7 @@ impl CanvasPage {
             div()
                 .id(SharedString::from(format!("group-{}", g.key)))
                 .role(Role::Group)
-                .aria_label(SharedString::from(g.name.clone()))
+                .aria_label(SharedString::from(name.clone()))
                 .absolute()
                 .left(px(r.x))
                 .top(px(r.y))
@@ -268,15 +276,7 @@ impl CanvasPage {
                 .zoomed_type(typescale::TITLE_SMALL, z)
                 .text_color(title)
                 .child(Icon::new("drag_indicator").size(px(20.0 * z)).color(title))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .whitespace_nowrap()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .child(g.name.clone()),
-                )
+                .child(div().flex_1().min_w(px(0.)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(name))
                 .children(buttons.into_iter().flatten())
                 .children(fold)
                 .into_any_element(),

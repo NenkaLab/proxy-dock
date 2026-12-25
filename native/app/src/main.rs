@@ -2,6 +2,8 @@
 // links no GUI toolkit, so it stays small; the window is routedock-ui.exe, started while it is wanted and exiting
 // when it closes.
 //   routedock.exe [--hidden | --logs]   tray (and the window unless --hidden; --logs: on the log page)
+//   routedock.exe <file>.rdconf         show a file of RouteDock's in the window (a double click on one; also
+//                                       .rdprofile, .rdsnippet, .rdprefab)
 //   routedock.exe --version             print the version
 //   routedock.exe --restart             (internal) wait for the old copy to end, then start
 //   routedock.exe --tun-helper ...      the elevated TUN helper (started by the app itself through UAC)
@@ -53,6 +55,8 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 static CORE: OnceLock<Handle> = OnceLock::new();
+/// the settings file this copy was started with
+static STARTED_WITH: OnceLock<String> = OnceLock::new();
 static UI_CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
 #[cfg(windows)]
 /// the tray icon's window (its notifications go through it)
@@ -113,6 +117,33 @@ fn focus_process_window(pid: u32) -> bool {
     routedock::front::allow(pid);
     routedock::front::bring_to_front(find.hwnd as usize, topmost);
     true
+}
+
+/// The settings file among the arguments, its whole path (the running copy has another folder).
+fn file_argument(args: &[String]) -> Option<String> {
+    let path = std::path::absolute(args.iter().find(|a| routedock_core::setfile::is_path(a))?).ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
+/// A second start with a file: the running copy shows it. False: it could not be asked.
+fn hand_over_file(path: String) -> bool {
+    // (this start is the user's: the running RouteDock's window may come to the front)
+    routedock::front::allow_any();
+    let args = [routedock::ctl::OPEN_FILE.to_string(), path];
+    // (it may be starting itself: a few seconds until it answers)
+    (0..20).any(|i| {
+        if i > 0 {
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        routedock::ctl::send(&routedock_core::paths::config_path(), &args).0 == 0
+    })
+}
+
+/// The file this copy was started with, once the core runs.
+fn show_started_with() {
+    if let (Some(core), Some(path)) = (CORE.get(), STARTED_WITH.get()) {
+        core.open_file(path.clone());
+    }
 }
 
 /// start (or bring up) the window process; `page`: 0 canvas, 1 proxy cards, 2 log
@@ -667,6 +698,7 @@ fn relaunch_elevated(args: &[String], mutex: windows_sys::Win32::Foundation::HAN
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut extra = vec!["--elevated".to_string()];
     extra.extend(args.iter().filter(|a| *a == "--hidden" || *a == "--logs").cloned());
+    extra.extend(file_argument(args));
     routedock_core::singbox::helper::runas(&exe, &extra).map(|()| true)
 }
 
@@ -735,6 +767,7 @@ fn run_tray(show_at_start: Option<u32>, note: Option<String>) {
     hotkeys::apply();
     if let Some(page) = show_at_start {
         open_ui(page);
+        show_started_with();
         // started by the user (not at login with --hidden): say what runs (Python `show_start_notice`)
         let auto = CORE.get().map_or(0, |c| c.cards().iter().filter(|c| c.autostart).count());
         std::thread::spawn(move || {
@@ -820,6 +853,9 @@ fn main() {
     }
     let Some(mutex) = mutex else {
         // already running: show its window instead (Python `_on_second_instance`)
+        if file_argument(&args).is_some_and(hand_over_file) {
+            return;
+        }
         wake_first_instance(args.iter().any(|a| a == "--logs"));
         return;
     };
@@ -856,7 +892,15 @@ fn main() {
         (None, false) => None,
     };
     if let Ok(exe) = std::env::current_exe() {
+        // (setup does this too; an update in place does not run it)
+        #[cfg(windows)]
+        if std::env::var_os("ROUTEDOCK_HOME").is_none() && exe.with_file_name("unins000.exe").exists() {
+            routedock_core::platform::register_file_type(&exe);
+        }
         routedock_core::pcguard::set_exe(exe);
+    }
+    if let Some(path) = file_argument(&args) {
+        let _ = STARTED_WITH.set(path);
     }
     // (a restart opens the window again unless it was started hidden)
     run_tray(

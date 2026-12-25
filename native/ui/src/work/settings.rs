@@ -753,13 +753,13 @@ impl Settings {
                     row(
                         "backup",
                         "Back up the settings",
-                        "Every block, card and setting in one file, to move to another PC or keep. The file holds the passwords as they are: keep it somewhere safe",
+                        "Every block, card and setting, and your profiles, snippets and prefabs, in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC",
                         Kind::Do(Do::Backup),
                     ),
                     row(
                         "restore",
                         "Restore from a backup",
-                        "Replaces the blocks, cards and settings with the backup's (running cards restart as needed); Undo brings the blocks back",
+                        "Shows what is in a backup (.rdconf or .json), then replaces yours with it or adds it to yours. Files of a single profile, snippet or prefab open here too",
                         Kind::Do(Do::Restore),
                     ),
                 ];

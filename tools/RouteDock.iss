@@ -52,6 +52,8 @@ VersionInfoVersion={#Copy(AppVersion, 1, Pos("-", AppVersion) - 1)}
 VersionInfoVersion={#AppVersion}
 #endif
 ShowLanguageDialog=auto
+; (RouteDock's files: .rdconf and the others)
+ChangesAssociations=yes
 ; Inno Setup 6.7 turns on Windows' RedirectionGuard by default (Windows 11 / 10 22H2); on some Windows 10 PCs setup
 ; then would not start unless run in Windows 8 compatibility mode (which skips it). Per-user install: little to gain.
 RedirectionGuard=no
@@ -150,6 +152,26 @@ Type: files; Name: "{autodesktop}\ProxyDock.lnk"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+; RouteDock's files (settings, a profile, a snippet, a prefab) open with RouteDock, which shows them and asks; the app
+; writes the same after an update in place, which does not run setup (core/src/platform.rs register_file_type)
+Root: HKA; Subkey: "Software\Classes\.rdconf"; ValueType: string; ValueName: ""; ValueData: "RouteDock.Settings"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\RouteDock.Settings"; ValueType: string; ValueName: ""; ValueData: "RouteDock settings"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\RouteDock.Settings\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",0"
+Root: HKA; Subkey: "Software\Classes\RouteDock.Settings\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.rdprofile"; ValueType: string; ValueName: ""; ValueData: "RouteDock.Profile"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\RouteDock.Profile"; ValueType: string; ValueName: ""; ValueData: "RouteDock profile"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\RouteDock.Profile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",0"
+Root: HKA; Subkey: "Software\Classes\RouteDock.Profile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.rdsnippet"; ValueType: string; ValueName: ""; ValueData: "RouteDock.Snippet"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\RouteDock.Snippet"; ValueType: string; ValueName: ""; ValueData: "RouteDock snippet"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\RouteDock.Snippet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",0"
+Root: HKA; Subkey: "Software\Classes\RouteDock.Snippet\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.rdprefab"; ValueType: string; ValueName: ""; ValueData: "RouteDock.Prefab"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\RouteDock.Prefab"; ValueType: string; ValueName: ""; ValueData: "RouteDock prefab"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\RouteDock.Prefab\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",0"
+Root: HKA; Subkey: "Software\Classes\RouteDock.Prefab\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"" ""%1"""
 
 [Icons]
 Name: "{autoprograms}\RouteDock"; Filename: "{app}\RouteDock.exe"; Tasks: startmenuicon

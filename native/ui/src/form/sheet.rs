@@ -92,6 +92,11 @@ impl EditorSheet {
         cx.notify();
     }
 
+    /// The app lock's question about its last command was given up.
+    pub fn refused(&mut self) {
+        self.draft.refused();
+    }
+
     /// What the core says is wrong with the save.
     pub fn errors(&mut self, errors: Vec<String>, cx: &mut Context<Self>) {
         self.draft.errors = errors;

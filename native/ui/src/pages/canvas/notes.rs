@@ -90,13 +90,18 @@ impl CanvasPage {
         }
         self.notes.typing += 1;
         self.notes.unsent.insert(id.to_string());
-        let (round, id, text) = (self.notes.typing, id.to_string(), text.to_string());
+        let round = self.notes.typing;
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(TYPING_PAUSE).await;
             let _ = this.update(cx, |this, _| {
-                if this.notes.typing == round {
-                    this.notes.unsent.clear();
-                    this.send(json!({"cmd": "note", "op": "text", "id": id, "text": text}));
+                if this.notes.typing != round {
+                    return;
+                }
+                // (another note may have been typed in just before)
+                for id in std::mem::take(&mut this.notes.unsent) {
+                    if let Some(n) = this.notes.list.iter().find(|n| n.id == id) {
+                        this.send(json!({"cmd": "note", "op": "text", "id": id, "text": n.text}));
+                    }
                 }
             });
         })

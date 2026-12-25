@@ -44,6 +44,7 @@ impl CanvasPage {
             self.offer = Offer { inbounds, outbounds, templates };
         }
         self.core_snippets(&v["snippets"]);
+        self.core_prefabs(&v["prefabs"]);
     }
 
     /// The menu rows that put something on the board with its top left corner at world point `w`.
@@ -115,13 +116,21 @@ impl CanvasPage {
         }
         out.push(MenuEntry::Separator);
         out.push(self.snippets_menu(w, cx));
+        out.push(self.prefabs_menu(w, cx));
         let to = page.clone();
         let import = move |_: &mut Window, cx: &mut gpui::App| {
             let _ = to.update(cx, |p, cx| p.import_file(w, cx));
         };
+        let core = self.core.clone();
+        let open = move |_: &mut Window, cx: &mut gpui::App| {
+            if let Some(core) = core.clone() {
+                crate::pages::setfile::pick(move |v| core.send(&v), cx);
+            }
+        };
         out.extend([
             add(tr("Note"), "note", "").icon("sticky_note"),
             MenuEntry::item(tr("Import a Clash / sing-box config..."), import).icon("folder_open"),
+            MenuEntry::item(tr("Open a RouteDock file…"), open).icon("folder_open"),
         ]);
         out
     }
