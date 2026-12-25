@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 mod applock;
 mod firewall;
+mod prefabs;
 mod routines;
 mod setfile;
 mod webdash;
@@ -459,6 +460,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         undo_quiet: false,
         switched_from: None,
         setfile: Default::default(),
+        prefabs: Default::default(),
         lock: Default::default(),
     };
     c.load();
@@ -644,6 +646,7 @@ struct Controller {
     lock: applock::LockState,
     /// a settings file being opened (setfile.rs)
     setfile: setfile::SetFile,
+    prefabs: prefabs::Prefabs,
 }
 
 /// one undo (or redo) step
@@ -652,6 +655,8 @@ struct Step {
     /// the current profile that comes back with the graph ("" = none): only for a step that switched it (None =
     /// an ordinary change: the current profile stays)
     profile: Option<String>,
+    /// a prefab as it was (its id; None: there was none), for a step that changed it
+    prefab: Option<(String, Option<routedock_core::prefabs::Prefab>)>,
 }
 
 fn entry_json(e: &Entry) -> Value {
@@ -764,8 +769,15 @@ impl Controller {
         {
             last.profile = from.take();
         }
+        let mut prefab = self.prefabs.before.take();
+        if self.undo_open
+            && let Some(last) = self.undo.last_mut()
+            && last.prefab.is_none()
+        {
+            last.prefab = prefab.take();
+        }
         // (a switch to a profile with the same board is a step too: it changes whose board it is)
-        if snap == self.undo_base && from.is_none() {
+        if snap == self.undo_base && from.is_none() && prefab.is_none() {
             return;
         }
         // the save while loading (an older file sealed again, a new file): the starting point, not a step
@@ -775,7 +787,7 @@ impl Controller {
         }
         if !self.undo_quiet && !self.undo_open {
             let before = std::mem::replace(&mut self.undo_base, Value::Null);
-            self.undo.push(Step { graph: before, profile: from });
+            self.undo.push(Step { graph: before, profile: from, prefab });
             if self.undo.len() > UNDO_LIMIT {
                 self.undo.remove(0);
             }
@@ -800,7 +812,8 @@ impl Controller {
         let popped = if redo { self.redo.pop() } else { self.undo.pop() };
         let Some(step) = popped else { return };
         let current = self.current_profile();
-        let now = Step { graph: self.snapshot(), profile: step.profile.is_some().then(|| current.clone()) };
+        let prefab = step.prefab.map(|(id, was)| self.prefab_swap(id, was));
+        let now = Step { graph: self.snapshot(), profile: step.profile.is_some().then(|| current.clone()), prefab };
         if redo {
             self.undo.push(now);
         } else {
@@ -3062,6 +3075,7 @@ impl Controller {
             self.load_locked();
             return;
         }
+        self.load_prefabs();
         match config::load_from(&self.config_path) {
             Ok(l) => {
                 self.glob = l.global;
@@ -3286,7 +3300,7 @@ impl Controller {
     /// the canvas for the window, each block with its right-click menu
     fn canvas_json(&self) -> Value {
         let mut canvas = canvas::to_json(&self.view, &|id| state_name(&self.manager.state(id)));
-        canvas["groups"] = self.graph.get("groups").cloned().unwrap_or(json!([]));
+        canvas["groups"] = self.groups_json();
         canvas["fills"] = self.graph.get("fills").cloned().unwrap_or(json!({}));
         canvas["notes"] = self.graph.get("notes").cloned().unwrap_or(json!([]));
         // the list page's PC bar (Python `PcBar`): its state and text
@@ -3321,7 +3335,8 @@ impl Controller {
         let ob: Vec<Value> =
             routedock_core::config::OUTBOUND_TYPES.iter().map(|t| json!([t, graph::outbound_label(t)])).collect();
         let templates: Vec<Value> = edit::templates().into_iter().map(|(n, d, _, _)| json!([n, d])).collect();
-        json!({"inbounds": ib, "outbounds": ob, "templates": templates, "snippets": self.snippet_names()})
+        json!({"inbounds": ib, "outbounds": ob, "templates": templates, "snippets": self.snippet_names(),
+            "prefabs": self.prefab_names()})
     }
 
     /// where the snippets are kept: beside the settings file
@@ -4091,6 +4106,7 @@ impl Controller {
                     self.app_log(Level::Warn, &format!("{}: {e}", tr("Could not save the profile")));
                 }
                 self.graph = graph::validate(&loaded);
+                self.prefabs_catch_up();
                 self.glob.insert("profile".into(), json!(name));
                 *self.shared_glob.locked() = self.glob.clone();
                 self.switched_from = (current != name).then_some(current);
@@ -4245,6 +4261,11 @@ impl Controller {
                     Ok(msg) => self.broadcast(&json!({"ev": "info", "message": msg})),
                     Err(e) => self.broadcast(&json!({"ev": "error", "message": e})),
                 }
+                return None;
+            }
+            // a copy of a prefab, there too
+            "prefab" => {
+                self.prefab_insert(t, x, y);
                 return None;
             }
             // a saved snippet, its top-left corner where the menu was opened
@@ -4777,12 +4798,13 @@ impl Controller {
             "toggle" => self.toggle(id),
             "stop_all" => self.stop_all(),
             "log_files_delete" => self.delete_log_files(),
-            "backup" => self.backup(n, v["path"].as_str().unwrap_or(""), v["password"].as_str().unwrap_or("")),
+            "file_new" => self.file_new(n, v),
+            "file_save" => self.file_save(n, v),
             "file_look" => self.file_look(n, v["path"].as_str().unwrap_or("")),
             "file_open" => {
                 self.file_open(n, v["path"].as_str().unwrap_or(""), v["password"].as_str().unwrap_or(""));
             }
-            "file_apply" => self.file_apply(n, v["how"] == json!("add")),
+            "file_apply" => self.file_apply(n, v["how"].as_str().unwrap_or("")),
             "file_close" => self.file_close(),
             "backup_now" => {
                 let what = v["what"].as_str().unwrap_or("");
@@ -4889,6 +4911,7 @@ impl Controller {
             }
             "node_action" => self.node_action(n, v),
             "snippet_save" | "snippet_delete" => self.snippet_command(cmd, v),
+            c if c.starts_with("prefab_") => self.prefab_command(n, c, v),
             "settings_save" => self.save_settings(v),
             "latency" => {
                 let keys: Vec<String> =

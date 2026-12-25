@@ -14,6 +14,7 @@ mod inspect;
 mod lines;
 mod notes;
 mod paint;
+mod prefabs;
 mod rules;
 mod snippets;
 mod toolbar;
@@ -158,6 +159,8 @@ pub struct CanvasPage {
     after_menu: Option<FocusHandle>,
     /// the saved snippets' names
     snippets: Vec<String>,
+    /// the prefabs: (id, name)
+    prefabs: Vec<(String, String)>,
     /// what the core offers to add
     offer: adding::Offer,
     fitted: bool,
@@ -203,6 +206,7 @@ impl CanvasPage {
             waiting: None,
             after_menu: None,
             snippets: Vec::new(),
+            prefabs: Vec::new(),
             offer: Default::default(),
             fitted: false,
             fit_new: false,
@@ -520,13 +524,13 @@ impl CanvasPage {
             _ if group.is_some() => {
                 let i = group.expect("matched");
                 let g = &self.board.groups[i];
-                let (key, collapsed, color) = (g.key.clone(), g.collapsed, g.color);
+                let (key, collapsed, color, prefab) = (g.key.clone(), g.collapsed, g.color, g.prefab.clone());
                 match g.standin {
                     Some(s) => self.board.selected = [s].into(),
                     None => self.board.select_group(i, false),
                 }
                 self.board.selected_group = Some(i);
-                groups::menu(i, &key, collapsed, color, self.on_core(), page.clone())
+                groups::menu(i, &key, collapsed, color, prefab.as_ref(), self.on_core(), page.clone())
             }
             Hit::Node(id)
             | Hit::Fold(id)
@@ -547,6 +551,9 @@ impl CanvasPage {
                     if tail {
                         // (between Duplicate and Delete)
                         entries.insert(entries.len() - 1, self.snippet_entry(cx));
+                        if let Some(make) = self.prefab_entry(cx) {
+                            entries.insert(entries.len() - 1, make);
+                        }
                         if self.board.selected.len() == 1 && self.board.renaming(id).is_some() {
                             let page = page.clone();
                             let rename = move |window: &mut Window, cx: &mut App| {
@@ -663,7 +670,9 @@ impl CanvasPage {
                     entries.push(MenuEntry::Separator);
                     let list = p.update(cx, |p, cx| p.entries(cx));
                     entries.push(MenuEntry::submenu(tr("Profiles"), list).icon("folder_open"));
+                    entries.extend(self.to_file_menu(cx));
                     entries.extend(self.snippet_delete_menu(cx));
+                    entries.extend(self.prefab_delete_menu(cx));
                 }
                 entries
             }

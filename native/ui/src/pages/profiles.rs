@@ -161,6 +161,9 @@ impl ProfilesView {
             out.push(MenuEntry::item(tr("Save to this profile"), act(p.save())).icon("save"));
         }
         out.push(MenuEntry::item(tr("Save the board as a profile…"), act(Step::Ask(Ask::Name))).icon("add"));
+        if !p.current.is_empty() {
+            out.push(MenuEntry::item(tr("Save to a file…"), act(p.to_file(&p.current))).icon("download"));
+        }
         out
     }
 
@@ -176,6 +179,7 @@ impl ProfilesView {
         if name == self.profiles.current {
             entries.push(MenuEntry::item(tr("Save to this profile"), act(self.profiles.save())).icon("save"));
         }
+        entries.push(MenuEntry::item(tr("Save to a file…"), act(self.profiles.to_file(name))).icon("download"));
         entries.push(MenuEntry::item(tr("Delete"), act(Step::Ask(Ask::Delete(name.into())))).icon("delete").danger());
         self.back = window.focused(cx);
         let menu = cx.new(|cx| ContextMenu::new(entries, window, cx));
@@ -294,12 +298,26 @@ impl Render for ProfilesView {
                 }
             })
             .child(
-                div().flex().child(
-                    Button::new("profile-save-as", tr("Save the board as a profile…"))
-                        .icon("add")
-                        .style(ButtonStyle::Text)
-                        .on_click(cx.listener(|this, _, window, cx| this.open(Ask::Name, window, cx))),
-                ),
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(8.))
+                    .child(
+                        Button::new("profile-save-as", tr("Save the board as a profile…"))
+                            .icon("add")
+                            .style(ButtonStyle::Text)
+                            .on_click(cx.listener(|this, _, window, cx| this.open(Ask::Name, window, cx))),
+                    )
+                    .child(
+                        Button::new("profile-open-file", tr("Open a RouteDock file…"))
+                            .icon("folder_open")
+                            .style(ButtonStyle::Text)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if let Some(core) = this.core.clone() {
+                                    super::setfile::pick(move |v| core.send(&v), cx);
+                                }
+                            })),
+                    ),
             )
             .when_some(self.menu.as_ref(), |d, (menu, at, _)| {
                 d.child(
@@ -345,7 +363,7 @@ mod tests {
         let at = cx.debug_bounds("profile-more-1").unwrap();
         cx.simulate_click(at.center(), Modifiers::default());
         view.read_with(cx, |p, _| assert!(p.menu.is_some() && p.ask.is_none()));
-        cx.simulate_keystrokes("down enter");
+        cx.simulate_keystrokes("down down enter");
         view.read_with(cx, |p, _| assert_eq!(p.ask, Some(Ask::Delete("Work".into()))));
         // (the question takes the keyboard, and keeps it as the menu goes)
         cx.run_until_parked();

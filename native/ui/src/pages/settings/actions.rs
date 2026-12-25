@@ -138,28 +138,16 @@ impl SettingsPage {
             ),
             Do::Backup => {
                 let day: String = routedock_core::log::now_text().chars().take(10).collect();
-                let name = format!("RouteDock-backup-{day}.{}", routedock_core::setfile::EXT);
+                let name = routedock_core::setfile::Content::Settings.file_name(&format!("RouteDock-backup-{day}"));
                 let dir = start_in(&self.settings.backup_dir());
                 // (its password is asked first: pages::setfile)
-                cx.emit(super::Tell(json!({"ev": "file", "stage": "new", "dir": dir.to_string_lossy(), "name": name})));
+                cx.emit(super::Tell(json!({"ev": "file", "stage": "new", "kind": "settings", "sealed": true,
+                    "dir": dir.to_string_lossy(), "name": name})));
             }
             Do::Restore => {
-                let path = one_path(
-                    gpui::PathPromptOptions {
-                        files: true,
-                        directories: false,
-                        multiple: false,
-                        prompt: Some(tr("Restore from a backup").into()),
-                    },
-                    cx,
-                );
-                cx.spawn(async move |this, cx| {
-                    let Some(path) = path.await else { return };
-                    // (the core looks at it, and the window then asks: pages::setfile)
-                    let _ = this
-                        .update(cx, |this, _| this.send(json!({"cmd": "file_look", "path": path.to_string_lossy()})));
-                })
-                .detach();
+                if let Some(core) = self.core.clone() {
+                    crate::pages::setfile::pick(move |v| core(v), cx);
+                }
             }
         }
     }

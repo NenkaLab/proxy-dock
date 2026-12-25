@@ -1,5 +1,7 @@
-//! A `.routedock` file: the whole settings (blocks, cards, passwords) under a password of the user's, to keep or to
-//! carry to another PC.
+//! RouteDock's own files, to keep or to give to another PC or person. One layout, a kind for each ([`Content`]):
+//! `.rdconf` the whole settings (blocks, cards, passwords), `.rdprofile` one board, `.rdsnippet` a few blocks,
+//! `.rdprefab` a prefab. The first two are always under a password of the user's; the others can go without one, and
+//! then hold no passwords or keys.
 //!
 //! ```json
 //! {
@@ -11,6 +13,7 @@
 //!   "checksum": "sha256:hex, of all the rest"
 //! }
 //! ```
+//! (without a password: no `key`, `cipher` and `data`, and what would be encrypted as `content`)
 //!
 //! What is outside `data` can be read without the password, so it says nothing of what is inside; it is bound to the
 //! encryption all the same (the AEAD's additional data), so nothing of the file can be changed without the password.
@@ -28,8 +31,6 @@ use zeroize::Zeroizing;
 
 use crate::{config, lock, util};
 
-/// the file name's ending
-pub const EXT: &str = "routedock";
 /// the newest layout this version reads, and the one it writes
 pub const VERSION: u32 = 1;
 /// the largest file read
@@ -43,12 +44,59 @@ pub enum Format {
     RouteDock,
 }
 
-/// what the file holds
+/// What the file holds. (What it says counts, not the file name's ending.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Content {
     /// every block, card and setting
     Settings,
+    /// one board under a name
+    Profile,
+    /// a few blocks
+    Snippet,
+    /// a prefab (`crate::prefabs`)
+    Prefab,
+}
+
+impl Content {
+    pub const ALL: [Content; 4] = [Content::Settings, Content::Profile, Content::Snippet, Content::Prefab];
+
+    /// the file name's ending
+    pub fn ext(self) -> &'static str {
+        match self {
+            Content::Settings => "rdconf",
+            Content::Profile => "rdprofile",
+            Content::Snippet => "rdsnippet",
+            Content::Prefab => "rdprefab",
+        }
+    }
+
+    /// what it is called in the file
+    pub fn key(self) -> &'static str {
+        match self {
+            Content::Settings => "settings",
+            Content::Profile => "profile",
+            Content::Snippet => "snippet",
+            Content::Prefab => "prefab",
+        }
+    }
+
+    pub fn of_key(key: &str) -> Option<Content> {
+        Content::ALL.into_iter().find(|k| k.key() == key)
+    }
+
+    /// never written or read without a password: it has passwords in it
+    pub fn always_sealed(self) -> bool {
+        matches!(self, Content::Settings | Content::Profile)
+    }
+
+    /// A file name for one called `name`.
+    pub fn file_name(self, name: &str) -> String {
+        let clean = |c: char| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '_' } else { c };
+        let name: String = name.chars().take(80).map(clean).collect();
+        let name = name.trim_matches([' ', '.']);
+        format!("{}.{}", if name.is_empty() { "RouteDock" } else { name }, self.ext())
+    }
 }
 
 /// Who made it and when (readable without the password)
@@ -80,8 +128,11 @@ pub struct Head {
     pub version: u32,
     pub kind: Content,
     pub meta: Meta,
-    pub key: KeyFrom,
-    pub cipher: Cipher,
+    /// both or neither: under a password or not
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<KeyFrom>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cipher: Option<Cipher>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -237,15 +288,40 @@ impl Types {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Payload {
     pub types: Types,
+    /// a profile's, a snippet's or a prefab's
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// a prefab's id: the same one again is a new version of it
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    /// the whole settings': the app's own
+    #[serde(default, skip_serializing_if = "Obj::is_empty")]
     pub global: Obj,
     pub graph: Obj,
+}
+
+impl Payload {
+    pub fn settings(global: &Obj, graph: &Obj) -> Payload {
+        Payload {
+            types: Types::of(global, graph),
+            name: String::new(),
+            id: String::new(),
+            global: global.clone(),
+            graph: graph.clone(),
+        }
+    }
+
+    /// blocks under a name
+    pub fn blocks(name: &str, graph: &Obj) -> Payload {
+        Payload { name: name.into(), ..Payload::settings(&Obj::new(), graph) }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
     /// not a `.routedock` file
     NotOurs,
-    /// made by a newer RouteDock (its version, if it can be read)
+    /// made by a newer RouteDock (its version, if it can be read), or of a kind only that one knows
     Newer(String),
     /// fewer than [`lock::MIN_PASSWORD`] characters (writing)
     PasswordShort,
@@ -261,43 +337,48 @@ pub enum Error {
     NotAsWritten,
 }
 
-/// The file's text for these settings.
-pub fn write(global: &Obj, graph: &Obj, password: &str) -> Result<String, Error> {
-    if password.chars().count() < lock::MIN_PASSWORD {
+/// The file's text. Without a password it is plain: the caller has taken the secrets out.
+pub fn write(kind: Content, payload: &Payload, password: Option<&str>) -> Result<String, Error> {
+    if password.map_or(kind.always_sealed(), |p| p.chars().count() < lock::MIN_PASSWORD) {
         return Err(Error::PasswordShort);
     }
     let (memory_kib, passes, lanes) = lock::KDF;
-    let salt: [u8; 16] = lock::random();
     let head = Head {
         format: Format::RouteDock,
         version: VERSION,
-        kind: Content::Settings,
+        kind,
         meta: Meta {
             app: "RouteDock".into(),
             app_version: crate::update::current_version().into(),
             created: lock::now(),
         },
-        key: KeyFrom::Argon2id { memory_kib, passes, lanes, salt: lock::b64(&salt) },
-        cipher: Cipher::ChaCha20Poly1305,
+        key: password.map(|_| {
+            let salt = lock::b64(&lock::random::<16>());
+            KeyFrom::Argon2id { memory_kib, passes, lanes, salt }
+        }),
+        cipher: password.map(|_| Cipher::ChaCha20Poly1305),
     };
-    let payload = Payload { types: Types::of(global, graph), global: global.clone(), graph: graph.clone() };
-    seal(&head, &payload, password)
+    seal(&head, payload, password.unwrap_or(""))
 }
 
 fn seal(head: &Head, payload: &Payload, password: &str) -> Result<String, Error> {
     let bad = |e: serde_json::Error| Error::Damaged(e.to_string());
-    let plain = Zeroizing::new(serde_json::to_vec(payload).map_err(bad)?);
     let mut file = serde_json::to_value(head).map_err(bad)?;
-    let data = lock::seal_bytes(&*key(&head.key, password)?, &plain, bound(&file).as_bytes());
-    file["data"] = Value::String(data);
+    if let Some(from) = &head.key {
+        let plain = Zeroizing::new(serde_json::to_vec(payload).map_err(bad)?);
+        let data = lock::seal_bytes(&*key(from, password)?, &plain, bound(&file).as_bytes());
+        file["data"] = Value::String(data);
+    } else {
+        file["content"] = serde_json::to_value(payload).map_err(bad)?;
+    }
     file["checksum"] = Value::String(checksum(&file));
     serde_json::to_string_pretty(&file).map_err(bad)
 }
 
-/// Writes the settings to `path`. It is written beside it, read back and opened first, so that a file already there
+/// Writes a file to `path`. It is written beside it, read back and opened first, so that a file already there
 /// is lost only to a good one.
-pub fn save(path: &Path, global: &Obj, graph: &Obj, password: &str) -> Result<(), Error> {
-    let text = write(global, graph, password)?;
+pub fn save(path: &Path, kind: Content, payload: &Payload, password: Option<&str>) -> Result<(), Error> {
+    let text = write(kind, payload, password)?;
     // (a link stays one: what it points to is replaced)
     let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let mut name = path.file_name().unwrap_or_default().to_os_string();
@@ -361,10 +442,10 @@ fn key(from: &KeyFrom, password: &str) -> Result<lock::Key, Error> {
 /// Whether a program argument is such a file's path (the system starts RouteDock with it when one is opened).
 pub fn is_path(arg: &str) -> bool {
     let ext = Path::new(arg).extension();
-    !arg.starts_with("--") && ext.is_some_and(|e| e.eq_ignore_ascii_case(EXT))
+    !arg.starts_with("--") && ext.is_some_and(|e| Content::ALL.iter().any(|k| e.eq_ignore_ascii_case(k.ext())))
 }
 
-/// Whether the text is meant to be a `.routedock` file, a broken one too (a backup of an older version is not).
+/// Whether the text is meant to be one of these files, a broken one too (a backup of an older version is not).
 pub fn is_ours(text: &str) -> bool {
     serde_json::from_str::<Value>(text).map_or_else(|_| starts_as_ours(text), |v| v["format"] == "routedock")
 }
@@ -382,13 +463,25 @@ fn file(text: &str) -> Result<(Head, Value), Error> {
         return Err(Error::NotOurs);
     }
     // (looked at first: the rest of a newer file may not be readable)
+    let newer = || Error::Newer(v["meta"]["app_version"].as_str().unwrap_or("").chars().take(32).collect());
     if v["version"].as_u64().is_some_and(|n| n > u64::from(VERSION)) {
-        return Err(Error::Newer(v["meta"]["app_version"].as_str().unwrap_or("").chars().take(32).collect()));
+        return Err(newer());
     }
     if v["checksum"] != checksum(&v) {
         return Err(Error::Broken);
     }
+    // (whole, but with something this version has no name for)
+    let known = |v: &Value, ok: fn(&str) -> bool| v.as_str().is_none_or(ok);
+    if !known(&v["kind"], |k| Content::of_key(k).is_some())
+        || !known(&v["cipher"], |c| c == "chacha20-poly1305")
+        || !known(&v["key"]["algorithm"], |a| a == "argon2id")
+    {
+        return Err(newer());
+    }
     let head = Head::deserialize(&v).map_err(|e| Error::Damaged(e.to_string()))?;
+    if head.key.is_some() != head.cipher.is_some() || (head.key.is_none() && head.kind.always_sealed()) {
+        return Err(Error::Damaged("key".into()));
+    }
     Ok((head, v))
 }
 
@@ -397,12 +490,19 @@ pub fn head(text: &str) -> Result<Head, Error> {
     file(text).map(|(head, _)| head)
 }
 
-/// The settings in the file, each value of the type the file says its field has.
-pub fn read(text: &str, password: &str) -> Result<Payload, Error> {
+/// What is in the file, each value of the type the file says its field has. (The password: of one that has one.)
+pub fn read(text: &str, password: Option<&str>) -> Result<Payload, Error> {
     let (head, v) = file(text)?;
-    let data = v["data"].as_str().ok_or_else(|| Error::Damaged("data".into()))?;
-    let plain = lock::open_bytes(&*key(&head.key, password)?, data, bound(&v).as_bytes()).ok_or(Error::Password)?;
-    let p: Payload = serde_json::from_slice(&plain).map_err(|e| Error::Damaged(e.to_string()))?;
+    let damaged = |e: serde_json::Error| Error::Damaged(e.to_string());
+    let p: Payload = match &head.key {
+        Some(from) => {
+            let data = v["data"].as_str().ok_or_else(|| Error::Damaged("data".into()))?;
+            let key = key(from, password.unwrap_or(""))?;
+            let plain = lock::open_bytes(&key, data, bound(&v).as_bytes()).ok_or(Error::Password)?;
+            serde_json::from_slice(&plain).map_err(damaged)?
+        }
+        None => Payload::deserialize(&v["content"]).map_err(damaged)?,
+    };
     p.types.check(&p.global, &p.graph)?;
     Ok(p)
 }
@@ -431,6 +531,18 @@ mod tests {
         (global, graph)
     }
 
+    fn write(global: &Obj, graph: &Obj, password: &str) -> Result<String, Error> {
+        super::write(Content::Settings, &Payload::settings(global, graph), Some(password))
+    }
+
+    fn save(path: &Path, global: &Obj, graph: &Obj, password: &str) -> Result<(), Error> {
+        super::save(path, Content::Settings, &Payload::settings(global, graph), Some(password))
+    }
+
+    fn read(text: &str, password: &str) -> Result<Payload, Error> {
+        super::read(text, Some(password))
+    }
+
     /// as somebody would who changes a file on purpose
     fn sum_again(mut v: Value) -> String {
         v["checksum"] = json!(checksum(&v));
@@ -455,7 +567,7 @@ mod tests {
         assert_eq!(p.types.inbound_block["target"], Field { kind: FieldType::Text, optional: true });
         // what this version wrote it knows
         assert_eq!(p.types.unknown_here(), Vec::<String>::new());
-        assert!(is_path(r"C:\My files\a.RouteDock") && !is_path("a.json") && !is_path("--x.routedock"));
+        assert!(is_path(r"C:\My files\a.RdConf") && !is_path("a.json") && !is_path("--x.rdconf"));
         assert!(is_ours(&text) && !is_ours("{\"version\": 3}") && !is_ours("no"));
     }
 
@@ -498,6 +610,11 @@ mod tests {
         newer["cipher"] = json!("something new");
         newer["meta"]["app_version"] = json!("9.0.0");
         assert_eq!(head(&newer.to_string()).unwrap_err(), Error::Newer("9.0.0".into()));
+        // a kind of a later version is no damage
+        let mut kind = v.clone();
+        kind["kind"] = json!("theme");
+        kind["meta"]["app_version"] = json!("9.0.0");
+        assert_eq!(head(&sum_again(kind)).unwrap_err(), Error::Newer("9.0.0".into()));
         // a key that would take all the memory is not even tried
         let mut greedy = v.clone();
         greedy["key"]["memory_kib"] = json!(u32::MAX);
@@ -505,6 +622,40 @@ mod tests {
         let mut empty = v;
         empty.as_object_mut().unwrap().remove("data");
         assert_eq!(read(&sum_again(empty), PW).unwrap_err(), Error::Damaged("data".into()));
+    }
+
+    /// a few blocks can go without a password, the whole settings and a board cannot: not written and not read so
+    #[test]
+    fn what_needs_a_password_and_what_does_not() {
+        let (global, graph) = settings();
+        let blocks = Payload::blocks("My blocks", &graph);
+        let text = super::write(Content::Snippet, &blocks, None).unwrap();
+        assert!(text.contains("My blocks") && head(&text).unwrap().key.is_none());
+        let p = super::read(&text, None).unwrap();
+        assert_eq!((p.name.as_str(), &p.graph, p.global.is_empty()), ("My blocks", &graph, true));
+        assert_eq!(p.types.unknown_here(), Vec::<String>::new());
+        assert_eq!(super::write(Content::Snippet, &blocks, Some("short")).unwrap_err(), Error::PasswordShort);
+        let sealed = super::write(Content::Snippet, &blocks, Some(PW)).unwrap();
+        assert!(!sealed.contains("My blocks"));
+        assert_eq!(super::read(&sealed, None).unwrap_err(), Error::Password);
+        assert_eq!(super::read(&sealed, Some(PW)).unwrap().name, "My blocks");
+        for kind in [Content::Settings, Content::Profile] {
+            let p = Payload::settings(&global, &graph);
+            assert_eq!(super::write(kind, &p, None).unwrap_err(), Error::PasswordShort);
+            let mut v: Value = serde_json::from_str(&text).unwrap();
+            v["kind"] = json!(kind.key());
+            assert_eq!(head(&sum_again(v)).unwrap_err(), Error::Damaged("key".into()));
+        }
+    }
+
+    #[test]
+    fn names_of_files() {
+        assert_eq!(Content::Prefab.file_name("a/b: \"c\" "), "a_b_ _c_.rdprefab");
+        assert_eq!(Content::Snippet.file_name(" .. "), "RouteDock.rdsnippet");
+        for k in Content::ALL {
+            assert_eq!((Content::of_key(k.key()), serde_json::to_value(k).unwrap()), (Some(k), json!(k.key())));
+            assert!(is_path(&k.file_name("x")));
+        }
     }
 
     #[test]
@@ -537,21 +688,18 @@ mod tests {
         };
         let (mut global, graph) = settings();
         // (the folder is made)
-        let path = dir.join("a.routedock");
+        let path = dir.join("a.rdconf");
         save(&path, &global, &graph, PW).unwrap();
         global["language"] = json!("de");
         save(&path, &global, &graph, PW).unwrap();
         assert_eq!(read(&std::fs::read_to_string(&path).unwrap(), PW).unwrap().global["language"], "de");
         // what cannot be put in place leaves everything as it was
-        let taken = dir.join("taken.routedock");
+        let taken = dir.join("taken.rdconf");
         std::fs::create_dir(&taken).unwrap();
         std::fs::write(taken.join("x"), "x").unwrap();
         assert!(matches!(save(&taken, &global, &graph, PW).unwrap_err(), Error::Disk(_)));
         assert_eq!(save(&path, &global, &graph, "short").unwrap_err(), Error::PasswordShort);
-        assert_eq!(
-            (names(&dir), names(&taken)),
-            (vec!["a.routedock".into(), "taken.routedock".into()], vec!["x".into()])
-        );
+        assert_eq!((names(&dir), names(&taken)), (vec!["a.rdconf".into(), "taken.rdconf".into()], vec!["x".into()]));
         assert!(read(&std::fs::read_to_string(&path).unwrap(), PW).is_ok());
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -562,7 +710,7 @@ mod tests {
         let head = head(&write(&global, &graph, PW).unwrap()).unwrap();
         let types = Types::of(&global, &graph);
         let read_with = |types: Types, global: Obj, graph: Obj| {
-            read(&seal(&head, &Payload { types, global, graph }, PW).unwrap(), PW)
+            read(&seal(&head, &Payload { types, ..Payload::settings(&global, &graph) }, PW).unwrap(), PW)
         };
         let mut g = graph.clone();
         g["inbounds"][0]["inbound"]["port"] = json!("1080");

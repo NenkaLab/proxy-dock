@@ -1,13 +1,14 @@
-//! A settings file (`.routedock`), in a dialog over any page: the password it is saved under; the password that
-//! opens it, then what is in it and what to do with that. The core reads and writes it (controller/setfile.rs).
+//! RouteDock's files (the settings, a profile, a snippet, a prefab), in a dialog over any page: the password one is
+//! saved under; the password that opens it, then what is in it and what to do with that. The core reads and writes
+//! them (controller/setfile.rs).
 
 use std::path::PathBuf;
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, KeyDownEvent, ParentElement, Styled,
-    Subscription, Window, div, prelude::*, px,
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, KeyDownEvent, ParentElement,
+    Styled, Subscription, Window, div, prelude::*, px,
 };
-use routedock_core::{i18n::tr, lock::MIN_PASSWORD};
+use routedock_core::{i18n::tr, lock::MIN_PASSWORD, setfile::Content};
 use serde_json::{Value, json};
 
 use crate::{
@@ -18,12 +19,65 @@ use crate::{
 
 #[derive(Clone, Debug, PartialEq)]
 enum Stage {
-    /// saving one: a password, twice; the folder the file dialog starts in and the file's name
-    New { dir: PathBuf, name: String },
+    /// saving one: a password, twice (`sealed`: it needs one); the folder the file dialog starts in and the file's
+    /// name; what the core is to save, and whether there are passwords in it
+    New { kind: Content, what: Value, dir: PathBuf, name: String, sealed: bool, secrets: bool, holds: Holds },
     /// opening one: its password (`asked`: sent, not answered yet)
     Locked { path: String, made: String, asked: bool },
-    /// what is in it
-    Ready { path: String, made: String, holds: String, servers: String, cautions: Vec<String> },
+    /// what is in it (`there`: there is this prefab already)
+    Ready { kind: Content, path: String, made: String, holds: Holds, cautions: Vec<String>, there: bool },
+}
+
+/// What a file holds: its name, how many blocks, the servers' addresses.
+#[derive(Clone, Debug, PartialEq)]
+struct Holds {
+    title: String,
+    blocks: String,
+    servers: String,
+}
+
+impl Holds {
+    fn read(v: &Value) -> Self {
+        let n = |k: &str| v[k].as_u64().unwrap_or(0).to_string();
+        let blocks = [(tr("Cards"), "cards"), (tr("Exits"), "exits"), (tr("Other blocks"), "others")]
+            .map(|(label, k)| format!("{label} {}", n(k)))
+            .join("  ·  ");
+        let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+        Self { title: s("title"), blocks, servers: s("servers") }
+    }
+
+    fn row(&self) -> ListItem {
+        // (short, so that what to know before replacing is seen without scrolling)
+        let row = ListItem::new("file-holds", self.blocks.clone()).wrap();
+        if self.servers.is_empty() { row } else { row.supporting(format!("{}: {}", tr("Servers"), self.servers)) }
+    }
+}
+
+/// What the buttons of an opened file do (`file_apply`'s "how", the label), the main one last.
+fn uses(kind: Content, there: bool) -> Vec<(&'static str, String)> {
+    match kind {
+        Content::Settings => vec![("add", tr("Add")), ("replace", tr("Replace"))],
+        Content::Snippet => vec![("add", tr("Keep as a snippet")), ("insert", tr("Put on the board"))],
+        Content::Prefab if there => vec![("add", tr("Add as new")), ("replace", tr("Replace"))],
+        Content::Profile | Content::Prefab => vec![("add", tr("Add"))],
+    }
+}
+
+/// Asks for a file, which the core then looks at (and the dialog comes).
+pub fn pick(send: impl FnOnce(Value) + 'static, cx: &mut App) {
+    let asked = cx.prompt_for_paths(gpui::PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: false,
+        prompt: Some(tr("Open").into()),
+    });
+    cx.spawn(async move |_| {
+        let path = asked.await.ok().and_then(Result::ok).flatten().and_then(|p| p.into_iter().next());
+        if let Some(path) = path {
+            send(json!({"cmd": "file_look", "path": path.to_string_lossy()}));
+        }
+    })
+    .detach();
 }
 
 pub struct FileView {
@@ -58,9 +112,20 @@ impl FileView {
     /// "file" from the core (a file to be opened) or from the settings (one to be saved).
     pub fn event(&mut self, v: &Value, cx: &mut Context<Self>) {
         let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+        let kind = Content::of_key(&s("kind")).unwrap_or(Content::Settings);
         match s("stage").as_str() {
             "new" => {
-                self.start(Stage::New { dir: s("dir").into(), name: s("name") }, cx);
+                let dir = Some(s("dir")).filter(|d| !d.is_empty()).map(PathBuf::from);
+                let new = Stage::New {
+                    kind,
+                    what: v["what"].clone(),
+                    dir: dir.or_else(std::env::home_dir).unwrap_or_default(),
+                    name: s("name"),
+                    sealed: v["sealed"] == json!(true),
+                    secrets: v["secrets"] == json!(true),
+                    holds: Holds::read(v),
+                };
+                self.start(new, cx);
             }
             "locked" => {
                 self.start(Stage::Locked { path: s("path"), made: made_by(&v["meta"]), asked: false }, cx);
@@ -78,18 +143,15 @@ impl FileView {
                 if matches!(self.stage, Some(Stage::Locked { .. })) && !self.shown {
                     return self.send(json!({"cmd": "file_close"}));
                 }
-                let n = |k: &str| v[k].as_u64().unwrap_or(0).to_string();
-                let holds = [(tr("Cards"), "cards"), (tr("Exits"), "exits"), (tr("Other blocks"), "others")]
-                    .map(|(label, k)| format!("{label} {}", n(k)))
-                    .join("  ·  ");
                 let list = |k: &str| v[k].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from);
                 self.fields = None;
                 self.stage = Some(Stage::Ready {
+                    kind,
                     path: s("path"),
                     made: made_by(&v["meta"]),
-                    holds,
-                    servers: s("servers"),
+                    holds: Holds::read(v),
                     cautions: list("cautions").collect(),
+                    there: v["there"] == json!(true),
                 });
                 self.shown = true;
             }
@@ -99,7 +161,11 @@ impl FileView {
     }
 
     fn start(&mut self, stage: Stage, cx: &mut Context<Self>) {
-        let label = if matches!(stage, Stage::New { .. }) { "Password (at least 8 characters)" } else { "Password" };
+        let label = match stage {
+            Stage::New { sealed: true, .. } => "Password (at least 8 characters)",
+            Stage::New { .. } => "Password (at least 8 characters, or none)",
+            _ => "Password",
+        };
         let fields = [label, "Type it again"].map(|label| {
             cx.new(|cx| {
                 let mut f = TextField::new(tr(label), cx);
@@ -142,7 +208,9 @@ impl FileView {
     fn ready(&self, cx: &gpui::App) -> bool {
         let [one, two] = self.typed(cx);
         match &self.stage {
-            Some(Stage::New { .. }) => one.chars().count() >= MIN_PASSWORD && one == two,
+            Some(Stage::New { sealed, .. }) => {
+                one == two && (one.chars().count() >= MIN_PASSWORD || (one.is_empty() && !sealed))
+            }
             Some(Stage::Locked { asked, .. }) => !asked && !one.is_empty(),
             Some(Stage::Ready { .. }) => true,
             None => false,
@@ -155,12 +223,13 @@ impl FileView {
         }
         let [password, _] = self.typed(cx);
         match self.stage.clone() {
-            Some(Stage::New { dir, name }) => {
+            Some(Stage::New { kind, what, dir, name, holds, .. }) => {
                 let path = cx.prompt_for_new_path(&dir, Some(&name));
                 cx.spawn_in(window, async move |this, cx| {
                     let Some(path) = path.await.ok().and_then(Result::ok).flatten() else { return };
                     let _ = this.update_in(cx, |this, window, cx| {
-                        this.send(json!({"cmd": "backup", "path": path.to_string_lossy(), "password": password}));
+                        this.send(json!({"cmd": "file_save", "kind": kind.key(), "what": what, "title": holds.title,
+                            "path": path.to_string_lossy(), "password": password}));
                         this.close(window, cx);
                     });
                 })
@@ -173,12 +242,16 @@ impl FileView {
                 self.send(json!({"cmd": "file_open", "path": path, "password": password}));
                 cx.notify();
             }
-            Some(Stage::Ready { .. }) => self.apply("replace", window, cx),
+            Some(Stage::Ready { kind, there, .. }) => {
+                if let Some((how, _)) = uses(kind, there).pop() {
+                    self.apply(how, window, cx);
+                }
+            }
             None => {}
         }
     }
 
-    fn apply(&mut self, how: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn apply(&mut self, how: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.shown {
             self.send(json!({"cmd": "file_apply", "how": how}));
             self.close(window, cx);
@@ -221,52 +294,88 @@ impl FileView {
             self.back = window.focused(cx);
         }
         let c = *Theme::colors(cx);
+        let heading = |text: String| div().type_style(typescale::TITLE_MEDIUM).text_color(c.on_surface).child(text);
         let file = |path: &str| {
             let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned());
-            div().type_style(typescale::TITLE_MEDIUM).text_color(c.on_surface).child(name.unwrap_or_default())
+            heading(name.unwrap_or_default())
         };
         let content = div().w(px(440.)).max_w_full().flex().flex_col().gap(px(16.));
         let fields = self.fields.as_ref().map(|(f, _)| f.clone());
         let (title, page, content) = match &stage {
-            Stage::New { .. } => (
-                tr("Back up the settings"),
+            Stage::New { kind, sealed, secrets, holds, .. } => (
+                if *kind == Content::Settings { tr("Back up the settings") } else { tr("Save to a file") },
                 0,
                 content
-                    .child(tr(
-                        "The file is encrypted with this password, passwords and keys in it too. Without the password nobody can open it, and it cannot be recovered.",
-                    ))
+                    .when(*kind != Content::Settings, |d| {
+                        d.child(heading(holds.title.clone())).child(list(c.surface_container_highest, [holds.row()]))
+                    })
+                    .child(if *sealed {
+                        tr(
+                            "The file is encrypted with this password, passwords and keys in it too. Without the password nobody can open it, and it cannot be recovered.",
+                        )
+                    } else {
+                        tr(
+                            "Without a password anyone who gets the file can open it and see the server addresses in it. With one it is encrypted, and it cannot be opened without the password.",
+                        )
+                    })
+                    .when(*secrets, |d| {
+                        d.child(tr("The passwords and keys of its blocks go into the file only with a password."))
+                    })
                     .children(fields.into_iter().flatten()),
             ),
             Stage::Locked { path, made, .. } => (
-                tr("Open a settings file"),
+                tr("Open a file"),
                 1,
                 content.child(file(path)).child(made.clone()).children(fields.map(|[one, _]| one)),
             ),
-            Stage::Ready { path, made, holds, servers, cautions } => {
-                // (short, so that what to know before replacing is seen without scrolling)
-                let mut row = ListItem::new("file-holds", holds.clone()).wrap();
-                if !servers.is_empty() {
-                    row = row.supporting(format!("{}: {servers}", tr("Servers")));
-                }
+            Stage::Ready { kind, path, made, holds, cautions, there } => {
+                let trust = "Use only files from people you trust: your traffic goes where the file says.";
+                let (title, know, says) = match kind {
+                    Content::Settings => (
+                        tr("Use these settings?"),
+                        tr("If you replace yours, know that:"),
+                        tr(
+                            "Replace: every block, card and setting becomes the file's; Undo brings the blocks back. Add: its blocks go under yours, not started, and your settings stay. Use only files from people you trust: your traffic goes where the file says.",
+                        ),
+                    ),
+                    Content::Profile => (
+                        tr("Add this profile?"),
+                        tr("When you switch to it, know that:"),
+                        format!("{} {}", tr("It is added to your profiles. The board stays as it is until you switch to it."), tr(trust)),
+                    ),
+                    Content::Snippet => (
+                        tr("Use this snippet?"),
+                        tr("Before you use it, know that:"),
+                        format!("{} {}", tr("Its blocks go under yours, not started, or into your snippets."), tr(trust)),
+                    ),
+                    Content::Prefab => (
+                        tr("Add this prefab?"),
+                        tr("Before you use it, know that:"),
+                        if *there {
+                            format!("{} {}", tr("You have this prefab. Replace: yours becomes the file's, and its copies change with it. Add as new: yours stays, and this one comes beside it."), tr(trust))
+                        } else {
+                            format!("{} {}", tr("It is added to your prefabs. Put it on the board from the canvas menu."), tr(trust))
+                        },
+                    ),
+                };
                 let notes = cautions.iter().enumerate().map(|(i, text)| {
                     ListItem::new(format!("file-caution-{i}"), text.clone())
                         .leading_element(Icon::new("warning").size(px(24.)).color(c.error))
                         .wrap()
                 });
                 let notes: Vec<_> = notes.collect();
+                let named = if *kind == Content::Settings { file(path) } else { heading(holds.title.clone()) };
                 (
-                    tr("Use these settings?"),
+                    title,
                     2,
                     content
-                        .child(file(path))
+                        .child(named)
                         .when(!made.is_empty(), |d| d.child(made.clone()))
-                        .child(list(c.surface_container_highest, [row]))
+                        .child(list(c.surface_container_highest, [holds.row()]))
                         .when(!notes.is_empty(), |d| {
-                            d.child(tr("If you replace yours, know that:")).child(list(c.surface_container_highest, notes))
+                            d.child(know).child(list(c.surface_container_highest, notes))
                         })
-                        .child(tr(
-                            "Replace: every block, card and setting becomes the file's; Undo brings the blocks back. Add: its blocks go under yours, not started, and your settings stay. Use only files from people you trust: your traffic goes where the file says.",
-                        )),
+                        .child(says),
                 )
             }
         };
@@ -276,17 +385,13 @@ impl FileView {
             .shown(self.shown)
             .ready(self.ready(cx))
             .action(tr("Cancel"), cx.listener(|this, _, window, cx| this.cancel(window, cx)));
-        let next = match stage {
-            Stage::New { .. } => tr("Save"),
-            Stage::Locked { .. } => tr("Open"),
-            Stage::Ready { .. } => tr("Replace"),
+        let dialog = match stage {
+            Stage::Ready { kind, there, .. } => uses(kind, there).into_iter().fold(dialog, |d, (how, label)| {
+                d.action(label, cx.listener(move |this, _, window, cx| this.apply(how, window, cx)))
+            }),
+            Stage::New { .. } => dialog.action(tr("Save"), cx.listener(|this, _, window, cx| this.next(window, cx))),
+            Stage::Locked { .. } => dialog.action(tr("Open"), cx.listener(|this, _, window, cx| this.next(window, cx))),
         };
-        let dialog = if page == 2 {
-            dialog.action(tr("Add"), cx.listener(|this, _, window, cx| this.apply("add", window, cx)))
-        } else {
-            dialog
-        };
-        let dialog = dialog.action(next, cx.listener(|this, _, window, cx| this.next(window, cx)));
         Some(
             div()
                 .absolute()

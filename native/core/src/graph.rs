@@ -994,7 +994,7 @@ pub fn canvas_keys(g: &Obj) -> HashSet<String> {
     keys
 }
 
-/// Canvas groups as rows {id, name, color, members, collapsed, ports: {in, out}}: members that are gone are
+/// Canvas groups as rows {id, name, color, members, collapsed, ports: {in, out}} (and `prefab`): members that are gone are
 /// dropped (and a block is in one group only), a group left with none goes; no groups = no key. A port is a
 /// pass-through with one lane (its outer end on the group's edge, its inner end inside), in one group only and
 /// never a member.
@@ -1038,14 +1038,19 @@ pub fn clean_groups(g: &mut Obj) {
         if members.is_empty() {
             continue;
         }
-        out.push(json!({
+        let mut row = json!({
             "id": id_or_new(x.get("id")),
             "name": x.get("name").and_then(Value::as_str).map(|s| crate::py::head(crate::py::strip(s), 60)).unwrap_or_default(),
             "color": valid_color(x.get("color")),
             "members": members,
             "collapsed": x.get("collapsed") == Some(&json!(true)),
             "ports": {"in": pin, "out": pout},
-        }));
+        });
+        // (a prefab's: which one, the version, and its blocks' ids there and here)
+        if let Some(tag) = x.get("prefab").and_then(crate::prefabs::clean_tag) {
+            row["prefab"] = tag;
+        }
+        out.push(row);
     }
     if out.is_empty() {
         g.remove("groups");

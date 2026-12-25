@@ -9,16 +9,70 @@ use std::path::Path;
 
 type Obj = Map<String, Value>;
 
-const LISTS: [(&str, &str); 4] =
+pub(crate) const LISTS: [(&str, &str); 4] =
     [("inbound", "inbounds"), ("outbound", "outbounds"), ("router", "routers"), ("relay", "relays")];
 
 /// every id a block owns: its own, its rules', its lanes'
-fn owned_ids(n: &Value) -> Vec<String> {
+pub(crate) fn owned_ids(n: &Value) -> Vec<String> {
     let mut ids = vec![n["id"].as_str().unwrap_or("").to_string()];
     for list in ["rules", "inputs", "outputs"] {
         ids.extend(n[list].as_array().into_iter().flatten().filter_map(|x| x["id"].as_str()).map(String::from));
     }
     ids
+}
+
+/// Every place in a block that names another block (or a lane) goes through `f`; a group's member it makes null goes.
+pub(crate) fn each_link(n: &mut Value, f: &dyn Fn(&Value) -> Value) {
+    for k in ["target", "via", "default"] {
+        if n.get(k).is_some() {
+            n[k] = f(&n[k]);
+        }
+    }
+    for (list, k) in [("rules", "target"), ("outputs", "target")] {
+        for x in n.get_mut(list).and_then(Value::as_array_mut).into_iter().flatten() {
+            x[k] = f(&x[k]);
+        }
+    }
+    // (a DNS block's servers can be reached through an exit)
+    for x in n.pointer_mut("/dns/servers").and_then(Value::as_array_mut).into_iter().flatten() {
+        x["via"] = f(&x["via"]);
+    }
+    if let Some(m) = n.get_mut("members").and_then(Value::as_array_mut) {
+        *m = m.iter().map(f).filter(|v| !v.is_null()).collect();
+    }
+}
+
+/// The block's own ids and its links as `f` says.
+pub(crate) fn rename_ids(n: &mut Value, f: &dyn Fn(&Value) -> Value) {
+    n["id"] = f(&n["id"]);
+    for list in ["rules", "inputs", "outputs"] {
+        for x in n.get_mut(list).and_then(Value::as_array_mut).into_iter().flatten() {
+            x["id"] = f(&x["id"]);
+            if x.get("out").is_some() {
+                x["out"] = f(&x["out"]);
+            }
+        }
+    }
+    each_link(n, f);
+}
+
+/// The passwords and keys of a block emptied.
+pub fn without_secrets(n: &mut Value) {
+    for side in ["inbound", "outbound"] {
+        for k in crate::secret::SECRET_FIELDS {
+            if n[side].get(k).is_none() {
+                continue;
+            }
+            n[side][k] = match k {
+                // (the host and the rest are no secret)
+                "ss_plugin_opts" => {
+                    json!(n[side][k].as_str().map(crate::transport::plugin_opts_without_password).unwrap_or_default())
+                }
+                "wg_peers" | "sub_servers" if side == "outbound" => json!([]),
+                _ => json!(""),
+            };
+        }
+    }
 }
 
 /// The blocks `keys` (canvas keys: "<id>" or "<id>/out") as a snippet named `name`: links to blocks outside it are
@@ -53,42 +107,10 @@ pub fn take(g: &Obj, keys: &[&str], name: &str) -> Option<Value> {
         if n.get("pos_out").is_some_and(Value::is_array) {
             n["pos_out"] = shift(&n["pos_out"]);
         }
-        match kind {
-            "inbound" => {
-                n["target"] = keep(&n["target"]);
-                n["autostart"] = json!(false);
-                for k in crate::secret::SECRET_FIELDS {
-                    if n["inbound"].get(k).is_some() {
-                        n["inbound"][k] = json!("");
-                    }
-                }
-            }
-            "outbound" => {
-                n["via"] = keep(&n["via"]);
-                if let Some(m) = n["members"].as_array_mut() {
-                    m.retain(|x| x.as_str().is_some_and(|s| inside.contains(s)));
-                }
-                for k in crate::secret::SECRET_FIELDS {
-                    if k == "ss_plugin_opts" {
-                        // (the host and the rest are no secret)
-                        let opts = n["outbound"][k].as_str().map(crate::transport::plugin_opts_without_password);
-                        n["outbound"][k] = json!(opts.unwrap_or_default());
-                    } else if n["outbound"].get(k).is_some() {
-                        n["outbound"][k] = if k == "wg_peers" || k == "sub_servers" { json!([]) } else { json!("") };
-                    }
-                }
-            }
-            "router" => {
-                n["default"] = keep(&n["default"]);
-                for r in n["rules"].as_array_mut().into_iter().flatten() {
-                    r["target"] = keep(&r["target"]);
-                }
-            }
-            _ => {
-                for o in n["outputs"].as_array_mut().into_iter().flatten() {
-                    o["target"] = keep(&o["target"]);
-                }
-            }
+        each_link(&mut n, &keep);
+        without_secrets(&mut n);
+        if kind == "inbound" {
+            n["autostart"] = json!(false);
         }
         let list = LISTS.iter().find(|(k, _)| *k == kind).unwrap().1;
         out.entry(list).or_insert_with(|| json!([])).as_array_mut().unwrap().push(n);
@@ -100,7 +122,11 @@ pub fn take(g: &Obj, keys: &[&str], name: &str) -> Option<Value> {
 /// Snippet `snip` on the canvas with its top-left corner at x, y: fresh ids, free names, inbounds on free ports
 /// (not starting by themselves), wireless pairs with numbers of their own. Returns the new block ids.
 pub fn insert(g: &mut Obj, snip: &Value, x: f64, y: f64) -> Vec<String> {
-    let src = &snip["graph"];
+    place(g, &snip["graph"], x, y).0
+}
+
+/// [`insert`] of a graph's blocks: the new blocks' ids, and what became of each id (blocks, rules, lanes).
+pub(crate) fn place(g: &mut Obj, src: &Value, x: f64, y: f64) -> (Vec<String>, HashMap<String, String>) {
     // old id -> new id, for every block, rule and lane
     let mut map: HashMap<String, String> = HashMap::new();
     for (_, list) in LISTS {
@@ -119,27 +145,7 @@ pub fn insert(g: &mut Obj, snip: &Value, x: f64, y: f64) -> Vec<String> {
     for (kind, list) in LISTS {
         for n in src[list].as_array().into_iter().flatten() {
             let mut n = n.clone();
-            n["id"] = re(&n["id"]);
-            for l in ["rules", "inputs", "outputs"] {
-                for x in n[l].as_array_mut().into_iter().flatten() {
-                    x["id"] = re(&x["id"]);
-                    for k in ["target", "out"] {
-                        if x.get(k).is_some() {
-                            x[k] = re(&x[k]);
-                        }
-                    }
-                }
-            }
-            for k in ["target", "via", "default"] {
-                if n.get(k).is_some() {
-                    n[k] = re(&n[k]);
-                }
-            }
-            if let Some(m) = n["members"].as_array_mut() {
-                for v in m.iter_mut() {
-                    *v = re(v);
-                }
-            }
+            rename_ids(&mut n, &re);
             n["pos"] = place(&n["pos"]);
             if n.get("pos_out").is_some_and(Value::is_array) {
                 n["pos_out"] = place(&n["pos_out"]);
@@ -147,14 +153,7 @@ pub fn insert(g: &mut Obj, snip: &Value, x: f64, y: f64) -> Vec<String> {
             n["name"] = json!(crate::edit::unique_name(g, n["name"].as_str().unwrap_or("")));
             match kind {
                 "inbound" => {
-                    let used: HashSet<i64> = g["inbounds"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|x| x["inbound"]["port"].as_i64())
-                        .collect();
-                    let start = n["inbound"]["port"].as_i64().unwrap_or(1080);
-                    n["inbound"]["port"] = json!((start..).find(|p| !used.contains(p)).unwrap());
+                    n["inbound"]["port"] = json!(free_port(g, n["inbound"]["port"].as_i64().unwrap_or(1080)));
                     n["autostart"] = json!(false);
                 }
                 "relay" if n["wireless"] == json!(true) => {
@@ -169,7 +168,14 @@ pub fn insert(g: &mut Obj, snip: &Value, x: f64, y: f64) -> Vec<String> {
     if let Some(src) = src.as_object() {
         crate::lines::copy(src, g, &map, (x, y));
     }
-    made
+    (made, map)
+}
+
+/// the first port from `start` that no inbound has
+pub(crate) fn free_port(g: &Obj, start: i64) -> i64 {
+    let used: HashSet<i64> =
+        g["inbounds"].as_array().into_iter().flatten().filter_map(|x| x["inbound"]["port"].as_i64()).collect();
+    (start..).find(|p| !used.contains(p)).unwrap()
 }
 
 /// a name for a snippet of these blocks: "A + B + 1 more"

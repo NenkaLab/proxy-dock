@@ -10,7 +10,7 @@ use super::*;
 use routedock_core::lock::{self, Keys, Kind, Policy, Secret, UnlockError, Vault};
 
 /// commands the window sends that change settings: confirmed first
-const CHANGE_CMDS: [&str; 50] = [
+const CHANGE_CMDS: [&str; 56] = [
     "wizard_make",
     "settings_save",
     "routines_save",
@@ -22,7 +22,13 @@ const CHANGE_CMDS: [&str; 50] = [
     "snippet_save",
     "snippet_delete",
     "file_apply",
-    "backup",
+    "file_save",
+    "prefab_make",
+    "prefab_apply",
+    "prefab_update",
+    "prefab_revert",
+    "prefab_detach",
+    "prefab_delete",
     "log_files_delete",
     "note",
     "undo",
@@ -232,6 +238,7 @@ impl Controller {
             }
         }
         self.glob = config::validate_global(&Value::Object(g));
+        self.prefabs = Default::default();
         routedock_core::i18n::apply(&json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}));
         self.graph = graph::validate(&json!({}));
         // (never written over the locked file)
@@ -646,6 +653,7 @@ impl Controller {
             c.with_file_name("config.v2.json"),
             PathBuf::from(format!("{}.broken", c.display())),
             routedock_core::profiles::dir_of(c),
+            routedock_core::prefabs::path_of(c),
         ]
     }
 
@@ -791,6 +799,10 @@ impl Controller {
                     &routedock_core::profiles::dir_of(&self.config_path),
                     None,
                     Some(&keys),
+                ) + routedock_core::prefabs::rewrite(
+                    &routedock_core::prefabs::path_of(&self.config_path),
+                    None,
+                    Some(&keys),
                 ) + routedock_core::tls::rewrite_keys(&self.data_dir().join("certs"), None, Some(&keys));
                 if failed > 0 {
                     self.app_log(
@@ -907,6 +919,10 @@ impl Controller {
         let Ok(vault) = Vault::load(&dir) else { return };
         let failed = routedock_core::profiles::rewrite_all(
             &routedock_core::profiles::dir_of(&self.config_path),
+            Some(&keys),
+            None,
+        ) + routedock_core::prefabs::rewrite(
+            &routedock_core::prefabs::path_of(&self.config_path),
             Some(&keys),
             None,
         ) + routedock_core::tls::rewrite_keys(&self.data_dir().join("certs"), Some(&keys), None);

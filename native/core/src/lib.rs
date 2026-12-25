@@ -38,6 +38,7 @@ pub mod pac;
 pub mod paths;
 pub mod pcguard;
 pub mod platform;
+pub mod prefabs;
 pub mod presence;
 pub mod previous;
 pub mod probe;

@@ -10,7 +10,7 @@ use super::{
     bends::Bent,
     board::{Board, CoreMenu, Edit, End, Kind, MenuItem, Side, Status, Tone},
     geom::Shape,
-    groups::{Group, GroupOp},
+    groups::{Group, GroupOp, PrefabState, PrefabTag},
     lines::{Card, Colored, Out},
 };
 
@@ -145,6 +145,15 @@ fn groups(b: &mut Board, rows: &Value) {
         let collapsed = r["collapsed"] == Value::Bool(true);
         let mut group = Group::new(s("id"), s("name"), hex(s("color")), members, collapsed);
         group.ports = [keys(&r["ports"]["in"]), keys(&r["ports"]["out"])];
+        group.prefab = r["prefab"].as_object().map(|p| PrefabTag {
+            id: p["id"].as_str().unwrap_or("").into(),
+            name: p["name"].as_str().unwrap_or("").into(),
+            state: match p["state"].as_str() {
+                Some("changed") => PrefabState::Changed,
+                Some("behind") => PrefabState::Behind,
+                _ => PrefabState::Same,
+            },
+        });
         b.groups.push(group);
         if collapsed {
             let i = b.groups.len() - 1;

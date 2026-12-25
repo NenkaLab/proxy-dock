@@ -54,6 +54,11 @@ impl Profiles {
         self.save_as(&self.current)
     }
 
+    /// `name` to a file (what is asked first: `pages::setfile`).
+    pub fn to_file(&self, name: &str) -> Step {
+        Step::Send(json!({"cmd": "file_new", "kind": "profile", "what": name}))
+    }
+
     pub fn save_as(&self, name: &str) -> Step {
         clean_name(name).map_or(Step::Nothing, |n| Step::Send(json!({"cmd": "profile_save", "name": n})))
     }

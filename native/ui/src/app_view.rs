@@ -678,6 +678,7 @@ impl AppView {
                 });
             }
             "snippets" => self.canvas.update(cx, |p, _| p.core_snippets(&v["list"])),
+            "prefabs" => self.canvas.update(cx, |p, _| p.core_prefabs(&v["list"])),
             "rule_test" | "link_check" => self.canvas.update(cx, |p, cx| p.inspect_answer(v, cx)),
             "undo" => {
                 self.canvas.update(cx, |p, cx| {
@@ -1672,7 +1673,8 @@ mod tests {
         };
 
         let dir = std::env::temp_dir();
-        let new = json!({"ev": "file", "stage": "new", "dir": dir.to_string_lossy(), "name": "a.routedock"});
+        let new = json!({"ev": "file", "stage": "new", "kind": "settings", "sealed": true, "dir": dir.to_string_lossy(),
+            "name": "a.rdconf"});
         tell(new, cx);
         assert_eq!(at(cx), Some(0));
         // (the second one is missing, then another: nothing happens)
@@ -1686,26 +1688,29 @@ mod tests {
         cx.simulate_input("rse");
         cx.simulate_keystrokes("enter");
         settle(cx);
-        cx.simulate_new_path_selection(|dir| Some(dir.join("a.routedock")));
+        cx.simulate_new_path_selection(|dir| Some(dir.join("a.rdconf")));
         settle(cx);
         let v = said();
-        assert_eq!((v["cmd"].as_str(), v["password"].as_str()), (Some("backup"), Some("correct horse")));
-        assert!(v["path"].as_str().unwrap().ends_with("a.routedock"));
+        assert_eq!(
+            (v["cmd"].as_str(), v["kind"].as_str(), v["password"].as_str()),
+            (Some("file_save"), Some("settings"), Some("correct horse"))
+        );
+        assert!(v["path"].as_str().unwrap().ends_with("a.rdconf"));
         assert_eq!(at(cx), None);
 
-        let locked = json!({"ev": "file", "stage": "locked", "path": "C:/x/a.routedock",
+        let locked = json!({"ev": "file", "stage": "locked", "kind": "settings", "path": "C:/x/a.rdconf",
             "meta": {"app": "RouteDock", "app_version": "4.6.0", "created": 1_798_243_200}});
         tell(locked.clone(), cx);
         cx.simulate_input("wrong");
         cx.simulate_keystrokes("enter enter");
-        assert_eq!(said(), json!({"cmd": "file_open", "path": "C:/x/a.routedock", "password": "wrong"}));
-        tell(json!({"ev": "file", "stage": "refused", "path": "C:/x/a.routedock", "text": "Wrong"}), cx);
+        assert_eq!(said(), json!({"cmd": "file_open", "path": "C:/x/a.rdconf", "password": "wrong"}));
+        tell(json!({"ev": "file", "stage": "refused", "path": "C:/x/a.rdconf", "text": "Wrong"}), cx);
         assert_eq!(at(cx), Some(1));
         cx.simulate_input("!");
         cx.simulate_keystrokes("enter");
         assert_eq!(said()["password"], "wrong!");
         tell(
-            json!({"ev": "file", "stage": "ready", "path": "C:/x/a.routedock", "cards": 2, "exits": 1, "others": 0,
+            json!({"ev": "file", "stage": "ready", "kind": "settings", "path": "C:/x/a.rdconf", "cards": 2, "exits": 1, "others": 0,
             "servers": "a.example", "cautions": ["Watch out"]}),
             cx,
         );
@@ -1714,6 +1719,30 @@ mod tests {
         cx.simulate_keystrokes("escape");
         assert_eq!(said(), json!({"cmd": "file_close"}));
         assert_eq!(at(cx), None);
+        // a snippet's needs no password, but a short one is none; a file without one is shown at once
+        let new = json!({"ev": "file", "stage": "new", "kind": "snippet", "what": 3, "title": "Ads", "name": "Ads.rdsnippet",
+            "sealed": false, "cards": 0, "exits": 1, "others": 1, "servers": ""});
+        tell(new, cx);
+        cx.simulate_input("short");
+        cx.simulate_keystrokes("enter");
+        settle(cx);
+        assert!(!cx.did_prompt_for_new_path());
+        cx.simulate_keystrokes("ctrl-a backspace enter");
+        settle(cx);
+        cx.simulate_new_path_selection(|dir| Some(dir.join("Ads.rdsnippet")));
+        settle(cx);
+        let v = said();
+        assert_eq!(
+            (v["kind"].as_str(), v["what"].as_u64(), v["title"].as_str(), v["password"].as_str()),
+            (Some("snippet"), Some(3), Some("Ads"), Some(""))
+        );
+        let ready = json!({"ev": "file", "stage": "ready", "kind": "prefab", "title": "Way", "there": true,
+            "path": "C:/x/Way.rdprefab", "cards": 1, "exits": 1, "others": 0, "servers": "", "cautions": []});
+        tell(ready, cx);
+        assert_eq!(at(cx), Some(2));
+        view.update_in(cx, |v, window, cx| v.file.update(cx, |f, cx| f.apply("add", window, cx)));
+        assert_eq!(said(), json!({"cmd": "file_apply", "how": "add"}));
+        settle(cx);
         // the lock takes it away with what was typed
         tell(locked, cx);
         assert_eq!(at(cx), Some(1));

@@ -2,7 +2,8 @@
 // links no GUI toolkit, so it stays small; the window is routedock-ui.exe, started while it is wanted and exiting
 // when it closes.
 //   routedock.exe [--hidden | --logs]   tray (and the window unless --hidden; --logs: on the log page)
-//   routedock.exe <file>.routedock      show a settings file in the window (a double click on one)
+//   routedock.exe <file>.rdconf         show a file of RouteDock's in the window (a double click on one; also
+//                                       .rdprofile, .rdsnippet, .rdprefab)
 //   routedock.exe --version             print the version
 //   routedock.exe --restart             (internal) wait for the old copy to end, then start
 //   routedock.exe --tun-helper ...      the elevated TUN helper (started by the app itself through UAC)
