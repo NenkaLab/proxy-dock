@@ -319,6 +319,13 @@ impl AppView {
     /// save closes it.
     fn apply_editor_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for news in std::mem::take(&mut self.editor_in) {
+            // (a change on the board is told to an open editor of that block only)
+            if let EditorIn::Form(form) = &news
+                && form.board.is_some()
+                && (self.editor_closing || self.editor.as_ref().is_none_or(|(e, _)| e.read(cx).block() != form.id))
+            {
+                continue;
+            }
             // (a form while the last sheet leaves: a new sheet)
             if self.editor_closing && matches!(news, EditorIn::Form(_)) {
                 self.editor = None;
@@ -359,6 +366,14 @@ impl AppView {
                             self.close_leaving(window, cx);
                             self.leave_to(to, Some(e), true, window, cx);
                         }
+                        None => e.update(cx, |e, cx| e.done(window, cx)),
+                    }
+                }
+                (EditorIn::Gone(id), Some((e, _))) if !self.editor_closing && e.read(cx).block() == id => {
+                    let e = e.clone();
+                    // (nothing is left to ask about: what waited for the answer goes on)
+                    match self.close_leaving(window, cx) {
+                        Some(to) => self.leave_to(to, Some(e), true, window, cx),
                         None => e.update(cx, |e, cx| e.done(window, cx)),
                     }
                 }
@@ -605,6 +620,10 @@ impl AppView {
                 self.editor_in.push(EditorIn::Saved);
                 cx.notify();
             }
+            "form_gone" => {
+                self.editor_in.push(EditorIn::Gone(s("id")));
+                cx.notify();
+            }
             // the speed test: its choices and a run's progress; started from a block's menu here, it comes forward
             "speed_info" | "speed_open" | "speed_start" | "speed_progress" | "speed_result" => {
                 if self.speed.update(cx, |p, cx| p.core_event(v, cx)) {
@@ -655,6 +674,15 @@ impl AppView {
             "log" => self.logs.update(cx, |p, cx| p.core_event(v, cx)),
             "conn_sites" | "conn_start" | "conn_result" | "conn_done" => self.conn_event(v, cx),
             "lock" | "lock_confirm" | "lock_error" | "lock_otp" => self.lock_event(v, cx),
+            // a change was not confirmed: what waited for it waits no more (the board and settings come anew)
+            "lock_refused" => {
+                self.after_save = None;
+                self.settings.update(cx, |p, _| p.save_refused());
+                self.wizard.update(cx, |w, cx| w.refused(cx));
+                if let Some((e, _)) = &self.editor {
+                    e.update(cx, |e, _| e.refused());
+                }
+            }
             "lock_phrase" | "lock_otp_new" | "lock_net" => {
                 let page = self.settings.read(cx).lock.clone();
                 page.update(cx, |p, cx| p.core_event(v, cx));
@@ -1322,6 +1350,8 @@ enum EditorIn {
     /// choose programs for this field (a rule for programs was just added)
     Pick(String),
     Saved,
+    /// the block with this id is no longer on the board
+    Gone(String),
     /// this page was asked for
     Leave(usize),
 }
@@ -1964,6 +1994,27 @@ mod tests {
         says(serde_json::json!({"ev": "form_saved"}), cx);
         assert_eq!(now(cx), (false, false, true));
         view.read_with(cx, |v, _| assert_eq!(v.page, CANVAS_PAGE));
+        // the board changed: the open editor follows, a closed one stays closed
+        let followed = |id: &str, cx: &mut gpui::VisualTestContext| {
+            let v = serde_json::json!({"ev": "form", "id": id, "kind": "inbound", "dirty": false, "fields": [],
+                "board": {"moved": false}});
+            says(v, cx);
+        };
+        followed("a", cx);
+        assert!(!now(cx).0);
+        edit(true, cx);
+        followed("b", cx);
+        view.read_with(cx, |v, cx| assert_eq!(v.editor.as_ref().unwrap().0.read(cx).block(), "a"));
+        // a save whose confirmation was given up does not turn the page after a later one
+        says(serde_json::json!({"ev": "go", "page": 2}), cx);
+        answer(Leave::Save, cx);
+        says(serde_json::json!({"ev": "lock_refused"}), cx);
+        assert!(view.read_with(cx, |v, _| v.after_save.is_none() && v.editor.is_some()));
+        // the block is gone: so is its editor, without a question
+        says(serde_json::json!({"ev": "form_gone", "id": "b"}), cx);
+        assert!(now(cx).0);
+        says(serde_json::json!({"ev": "form_gone", "id": "a"}), cx);
+        assert_eq!((now(cx).0, now(cx).1), (false, false));
     }
 
     #[gpui::test]

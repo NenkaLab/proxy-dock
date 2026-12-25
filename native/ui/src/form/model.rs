@@ -88,6 +88,15 @@ pub struct Form {
     pub fields: Vec<Field>,
     /// the core's draft differs from the block as it was opened
     pub dirty: bool,
+    /// it came because the board changed under the editor, not as an answer to it
+    pub board: Option<Board>,
+}
+
+/// What a change on the board did to the open block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Board {
+    /// rows of its lists have other places now
+    pub moved: bool,
 }
 
 /// The form in a core "form" message.
@@ -142,7 +151,14 @@ pub fn parse(v: &Value) -> Form {
             }
         })
         .collect();
-    Form { id: s(v, "id"), kind: s(v, "kind"), title: s(v, "title"), fields, dirty: v["dirty"] == Value::Bool(true) }
+    Form {
+        id: s(v, "id"),
+        kind: s(v, "kind"),
+        title: s(v, "title"),
+        fields,
+        dirty: v["dirty"] == Value::Bool(true),
+        board: v["board"].is_object().then(|| Board { moved: v["board"]["moved"] == Value::Bool(true) }),
+    }
 }
 
 /// An open editor: the form the core sent last and the values typed into it.
@@ -172,12 +188,34 @@ impl Draft {
             *self = Self::new(form);
             return;
         }
+        if let Some(board) = form.board {
+            return self.follow(form, board);
+        }
         self.form = form;
         self.edited.clear();
         // (typed again while the action was on its way: kept)
         if let Some(sent) = self.acted.take() {
             self.values.retain(|k, v| sent.get(k) != Some(v));
         }
+    }
+
+    /// The board changed: what was typed and is not in the core's draft yet stays, but for a value the board itself
+    /// changed (that is the newer one) and for a row's when the rows moved.
+    fn follow(&mut self, form: Form, board: Board) {
+        let was = std::mem::replace(&mut self.form, form);
+        let of = |f: &Form, key: &str| f.fields.iter().find(|f| f.key == key).map(Field::text);
+        let row = |key: &str| key.split('.').any(|p| p.parse::<usize>().is_ok());
+        let now = &self.form;
+        self.values.retain(|k, v| {
+            let old = of(&was, k);
+            old != Some(text_of(v)) && old == of(now, k) && !(board.moved && row(k))
+        });
+        self.edited.retain(|k| self.values.contains_key(k));
+    }
+
+    /// The last command was not done (the app lock's question was given up): what it carried is still only here.
+    pub fn refused(&mut self) {
+        self.acted = None;
     }
 
     pub fn field(&self, key: &str) -> Option<&Field> {
@@ -365,6 +403,34 @@ mod tests {
         other["id"] = json!("osaka");
         d.update(parse(&other));
         assert_eq!(d.save()["values"], json!({}));
+    }
+
+    #[test]
+    fn a_change_on_the_board_keeps_what_is_typed() {
+        let mut d = Draft::new(parse(&form()));
+        d.set("name", json!("Osaka"));
+        d.set("outbound.port", json!("80"));
+        let mut again = form();
+        again["board"] = json!({"moved": false});
+        again["fields"][2]["value"] = json!(8443);
+        d.update(parse(&again));
+        assert!(d.dirty());
+        assert_eq!((d.text("name"), d.text("outbound.port")), ("Osaka".into(), "8443".into()));
+        assert_eq!(d.save()["values"], json!({"name": "Osaka"}));
+        // renamed there: the newer name, and nothing is left to save
+        again["fields"][0]["value"] = json!("Kyoto");
+        d.update(parse(&again));
+        assert!(!d.dirty() && d.text("name") == "Kyoto");
+    }
+
+    #[test]
+    fn what_a_refused_button_carried_is_still_typed() {
+        let mut d = Draft::new(parse(&form()));
+        d.set("name", json!("Osaka"));
+        d.action("rule.del.0", None);
+        d.refused();
+        d.update(parse(&form()));
+        assert_eq!(d.save()["values"], json!({"name": "Osaka"}));
     }
 
     #[test]

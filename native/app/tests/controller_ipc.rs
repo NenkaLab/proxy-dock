@@ -3647,3 +3647,113 @@ fn prefabs_and_files_to_share() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// A controller without cards that run: Direct, another exit, a router and a card, with the window's side of it.
+fn quiet_board(name: &str) -> (controller::Handle, TcpStream, Receiver<Value>, PathBuf) {
+    let home = std::env::temp_dir().join(format!("routedock-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = json!({
+        "version": 3,
+        "global": {"language": "en", "singbox_path": home.join("missing.exe").display().to_string()},
+        "graph": {
+            "inbounds": [{"id": "a", "name": "A", "inbound": {"type": "socks5", "host": "127.0.0.1", "port": 1080}, "target": null}],
+            "outbounds": [{"id": "d", "name": "Direct", "outbound": {"type": "direct"}},
+                {"id": "e", "name": "Other", "outbound": {"type": "direct"}}],
+            "routers": [{"id": "r", "name": "R", "rules": [{"id": "x", "name": "kr", "match": {"geoip": ["kr"]}, "target": "e"}], "default": "d"}],
+        },
+    });
+    let path = home.join("config.json");
+    std::fs::write(&path, settings.to_string()).unwrap();
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path).unwrap();
+    let (w, rx) = connect(&h, &h.token);
+    assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
+    (h, w, rx, home)
+}
+
+#[test]
+fn a_change_not_confirmed_is_put_back_in_the_window() {
+    let _serial = serial();
+    let (h, mut w, rx, home) = quiet_board("refused");
+    let mut say = |v: Value| ipc::send(&mut w, &v).unwrap();
+    let policy = json!({"lock_on_open": false, "idle_minutes": 0, "lock_on_os_lock": false, "grace_minutes": 0,
+        "wipe_after": 0, "autostart": "prompt"});
+    say(json!({"cmd": "lock_setup", "kind": "password", "text": "correct horse", "words": 12, "policy": policy}));
+    assert!(expect(&rx, 20, |v| v["ev"] == "lock_phrase").is_some());
+    let asked = |rx: &Receiver<Value>| assert!(expect(rx, 5, |v| v["ev"] == "lock_confirm").is_some());
+    let has = |v: &Value, key: &str| v["canvas"]["nodes"].as_array().unwrap().iter().any(|n| n["key"] == key);
+    let unlock = json!({"cmd": "lock_unlock", "kind": "password", "text": "correct horse"});
+
+    // given up: told so, and the board comes again with the block
+    say(json!({"cmd": "delete", "keys": ["d"], "links": []}));
+    asked(&rx);
+    say(json!({"cmd": "lock_cancel"}));
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_refused").is_some());
+    let g = expect(&rx, 5, |v| v["ev"] == "graph").expect("the board as it is");
+    assert!(has(&g, "d") && has(&g, "e"));
+    // locked while it asked: the same, once it is unlocked
+    say(json!({"cmd": "delete", "keys": ["d"], "links": []}));
+    asked(&rx);
+    say(json!({"cmd": "lock_now"}));
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_refused").is_some());
+    // (nothing of the board while locked: with the unlock)
+    assert!(expect(&rx, 1, |v| v["ev"] == "graph").is_none());
+    say(unlock.clone());
+    assert!(expect(&rx, 20, |v| v["ev"] == "lock" && v["lock"]["locked"] == false).is_some());
+    assert!(has(&expect(&rx, 5, |v| v["ev"] == "graph").unwrap(), "d"));
+
+    // several commands wait for one confirmation: all of them are done
+    say(json!({"cmd": "rename", "key": "a", "name": "Renamed"}));
+    asked(&rx);
+    say(json!({"cmd": "delete", "keys": ["e"], "links": []}));
+    asked(&rx);
+    say(unlock);
+    let g = expect(&rx, 20, |v| v["ev"] == "graph" && !has(v, "e")).expect("deleted");
+    assert!(g["canvas"]["nodes"].as_array().unwrap().iter().any(|n| n["title"] == "Renamed"), "{g}");
+    h.quit(Duration::from_secs(10));
+    routedock_core::lock::set_open(None);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn an_open_editor_follows_the_canvas() {
+    let _serial = serial();
+    let (h, mut w, rx, home) = quiet_board("follows");
+    let mut say = |v: Value| ipc::send(&mut w, &v).unwrap();
+    let value = |f: &Value, key: &str| {
+        f["fields"].as_array().unwrap().iter().find(|f| f["key"] == key).unwrap_or_else(|| panic!("{key}"))["value"]
+            .clone()
+    };
+    let form = |rx: &Receiver<Value>| expect(rx, 5, |v| v["ev"] == "form").expect("form");
+
+    // linked on the canvas with its editor open: shown there, and nothing to save
+    say(json!({"cmd": "edit_open", "id": "r"}));
+    assert_eq!(value(&form(&rx), "rules.0.target"), "e");
+    say(json!({"cmd": "connect", "from": "r", "out": 0, "to": "d", "in": 0}));
+    let f = form(&rx);
+    assert_eq!((&f["board"], &f["dirty"]), (&json!({"moved": false}), &json!(false)));
+    assert_eq!(value(&f, "rules.0.target"), "d");
+    // moved (which redraws nothing), then a name typed and saved: the link and the place stay
+    say(json!({"cmd": "move", "blocks": [{"key": "r", "x": 640.0, "y": 80.0}]}));
+    say(json!({"cmd": "edit_save", "id": "r", "values": {"name": "Typed"}}));
+    assert!(expect(&rx, 5, |v| v["ev"] == "form_saved").is_some());
+    let file: Value = serde_json::from_str(&std::fs::read_to_string(home.join("config.json")).unwrap()).unwrap();
+    let r = &file["graph"]["routers"][0];
+    assert_eq!((&r["name"], &r["rules"][0]["target"]), (&json!("Typed"), &json!("d")));
+    assert_eq!(r["pos"], json!([640.0, 80.0]));
+
+    // closed without saving: the canvas's work stays
+    say(json!({"cmd": "edit_open", "id": "a"}));
+    form(&rx);
+    say(json!({"cmd": "connect", "from": "a", "out": 0, "to": "r", "in": 0}));
+    assert_eq!(value(&form(&rx), "target"), "r");
+    say(json!({"cmd": "edit_close"}));
+    say(json!({"cmd": "edit_open", "id": "a"}));
+    assert_eq!(value(&form(&rx), "target"), "r");
+    // the block deleted: its editor has nothing to edit
+    say(json!({"cmd": "delete", "keys": ["a"], "links": []}));
+    assert_eq!(expect(&rx, 5, |v| v["ev"] == "form_gone").expect("gone")["id"], "a");
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

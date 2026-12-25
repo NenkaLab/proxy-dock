@@ -380,6 +380,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         tray_look: "ok",
         drafts: HashMap::new(),
         draft_base: HashMap::new(),
+        draft_seen: HashMap::new(),
         flow_last: HashMap::new(),
         flow_sent: vec![],
         busy: std::collections::HashSet::new(),
@@ -516,6 +517,8 @@ struct Controller {
     drafts: HashMap<u64, (&'static str, Value)>,
     /// each window's draft as it was opened: the editor has unsaved changes while the draft differs
     draft_base: HashMap<u64, Value>,
+    /// the block on the board as each window's draft last knew it: what changed there since goes into the draft
+    draft_seen: HashMap<u64, Value>,
     /// per way (card, exit block, by a rule): up bytes, down bytes and connections opened, at the last tick (for the
     /// per-link rates)
     flow_last: HashMap<crate::canvas::Way, [f64; 3]>,
@@ -3295,6 +3298,47 @@ impl Controller {
         self.save();
         self.send_canvas();
         self.send_latency();
+        // (open editors: the block as it is now, and the blocks to choose from)
+        for client in self.drafts.keys().copied().collect::<Vec<_>>() {
+            if let Some(moved) = self.draft_catch_up(client) {
+                self.send_form_as(client, Some(moved));
+            }
+        }
+    }
+
+    /// The block (or canvas group) `id` as the board has it.
+    fn on_board(&self, kind: &str, id: &Value) -> Option<&Value> {
+        let list = self.graph.get(&format!("{kind}s")).and_then(Value::as_array)?;
+        list.iter().find(|x| x["id"] == *id)
+    }
+
+    fn drop_draft(&mut self, client: u64) {
+        self.drafts.remove(&client);
+        self.draft_base.remove(&client);
+        self.draft_seen.remove(&client);
+    }
+
+    /// What changed on the board since the window's draft was made goes into the draft (saving it would put the board
+    /// back otherwise). Some: whether rows of its lists have other places now. None: there is no draft, or its block
+    /// is gone (its editor closes).
+    fn draft_catch_up(&mut self, client: u64) -> Option<bool> {
+        use routedock_core::merge;
+        let (kind, draft) = self.drafts.get(&client).cloned()?;
+        let Some(now) = self.on_board(kind, &draft["id"]).cloned() else {
+            self.drop_draft(client);
+            self.send_to(client, &json!({"ev": "form_gone", "id": draft["id"]}));
+            return None;
+        };
+        let seen = self.draft_seen.insert(client, now.clone()).unwrap_or_else(|| now.clone());
+        let mut new = merge::merge(&seen, &now, &draft);
+        merge::cut_dead(&self.graph, kind, &mut new);
+        let moved = merge::moved(&draft, &new);
+        if let Some(base) = self.draft_base.get_mut(&client) {
+            *base = merge::merge(&seen, &now, base);
+            merge::cut_dead(&self.graph, kind, base);
+        }
+        self.drafts.insert(client, (kind, new));
+        Some(moved)
     }
 
     /// the canvas for the window, each block with its right-click menu
@@ -3379,10 +3423,14 @@ impl Controller {
         self.broadcast(&json!({"ev": "snippets", "list": self.snippet_names()}));
     }
 
-    fn send_canvas(&mut self) {
+    fn graph_json(&self) -> Value {
         let cards: Vec<Value> = self.proxies.iter().map(|p| self.card_json(p)).collect();
-        let canvas = self.canvas_json();
-        self.broadcast(&json!({"ev": "graph", "cards": cards, "canvas": canvas, "stat_meta": self.stat_meta()}));
+        json!({"ev": "graph", "cards": cards, "canvas": self.canvas_json(), "stat_meta": self.stat_meta()})
+    }
+
+    fn send_canvas(&mut self) {
+        let graph = self.graph_json();
+        self.broadcast(&graph);
         // (the speed test's choice of exits follows the board)
         let speed = json!({"ev": "speed_info", "speed": self.speed_json()});
         self.broadcast(&speed);
@@ -3412,6 +3460,7 @@ impl Controller {
                     return;
                 };
                 self.draft_base.insert(client, row.clone());
+                self.draft_seen.insert(client, row.clone());
                 self.drafts.insert(client, ("group", row));
                 self.probe_text.remove(&client);
                 self.send_form(client);
@@ -3423,6 +3472,7 @@ impl Controller {
                 reply(self, json!({"ev": "error", "message": tr("This block has no settings to edit yet")}));
                 return;
             }
+            self.draft_seen.insert(client, node.clone());
             let mut node = node;
             form::on_open(kind, &mut node);
             if matches!(kind, "inbound" | "outbound") {
@@ -3430,10 +3480,15 @@ impl Controller {
             }
             self.drafts.insert(client, (kind, node));
             self.probe_text.remove(&client);
+        } else if self.draft_catch_up(client).is_none() {
+            // (blocks moved on the canvas do not come through `graph_changed`)
+            return;
         }
         let Some((kind, draft)) = self.drafts.get(&client).cloned() else { return };
         form::start_own(&self.glob, &draft, &mut values);
         let mut node = form::apply(kind, &draft, &values);
+        // (a block chosen in the editor may be gone by now)
+        routedock_core::merge::cut_dead(&self.graph, kind, &mut node);
         if cmd == "edit_open" {
             self.draft_base.insert(client, node.clone());
         }
@@ -3510,8 +3565,7 @@ impl Controller {
             return;
         }
         self.graph = form::with_node(&self.graph, kind, &node);
-        self.drafts.remove(&client);
-        self.draft_base.remove(&client);
+        self.drop_draft(client);
         let name = node["name"].as_str().unwrap_or("").to_string();
         self.app_log(Level::Setting, &tr("Saved card '{name}'").replace("{name}", &name));
         self.graph_changed();
@@ -3537,6 +3591,12 @@ impl Controller {
 
     /// the editor's fields for the window's draft (buttons whose work runs are shown busy)
     fn send_form(&mut self, client: u64) {
+        self.send_form_as(client, None);
+    }
+
+    /// `board`: it comes because the board changed, not as an answer (what is typed and not sent yet stays), and
+    /// whether rows of its lists have other places now.
+    fn send_form_as(&mut self, client: u64, board: Option<bool>) {
         let Some((kind, node)) = self.drafts.get(&client).cloned() else { return };
         let id = node["id"].as_str().unwrap_or("").to_string();
         let fields: Vec<Value> = form::form(&self.graph, &self.glob, kind, &node)
@@ -3562,7 +3622,10 @@ impl Controller {
             graph::find(&self.graph, &id).and_then(|(_, n)| n["name"].as_str().map(String::from)).unwrap_or_default()
         };
         let dirty = self.draft_base.get(&client).is_some_and(|base| *base != node);
-        let msg = json!({"ev": "form", "id": id, "kind": kind, "title": title, "fields": fields, "dirty": dirty});
+        let mut msg = json!({"ev": "form", "id": id, "kind": kind, "title": title, "fields": fields, "dirty": dirty});
+        if let Some(moved) = board {
+            msg["board"] = json!({"moved": moved});
+        }
         self.send_to(client, &msg);
     }
 
@@ -4652,6 +4715,7 @@ impl Controller {
                 Msg::ClientGone(n) => {
                     let window = self.clients.remove(&n).is_some_and(|c| c.ready && !c.panel);
                     self.lock.forget(n);
+                    self.drop_draft(n);
                     if window {
                         self.lock_window_closed();
                     }
@@ -5007,8 +5071,7 @@ impl Controller {
             "redo" => self.undo_step(true),
             "edit_open" | "edit_preview" | "edit_action" | "edit_save" => self.editor(n, cmd, v),
             "edit_close" => {
-                self.drafts.remove(&n);
-                self.draft_base.remove(&n);
+                self.drop_draft(n);
             }
             _ => {}
         }

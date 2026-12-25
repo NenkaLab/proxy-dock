@@ -223,6 +223,8 @@ impl CanvasPage {
             self.pending = Some(canvas.clone());
             return;
         }
+        // (an older one that waited must not come over this one later)
+        self.pending = None;
         self.set_notes(canvas, cx);
         let first = !self.from_core;
         self.from_core = true;
@@ -833,6 +835,10 @@ impl CanvasPage {
             if e.pressed_button.is_none() {
                 // the button came up where we did not see it
                 self.board.release(s, &self.view, mods(&e.modifiers));
+                self.flush();
+                if let Some(c) = self.pending.take() {
+                    self.core_canvas(&c, cx);
+                }
             } else {
                 self.board.hold_alt(e.modifiers.alt);
                 self.board.drag(s, &mut self.view);
@@ -1930,6 +1936,24 @@ mod tests {
             p.core_card(&json!({"id": "a", "state": "error"}), cx);
             assert_eq!(state(p, "a"), Some(Status::Error));
             assert_eq!(p.pending.as_ref().unwrap()["nodes"][0]["state"], "error");
+        });
+    }
+
+    #[gpui::test]
+    fn a_board_that_waited_does_not_come_over_a_newer_one(cx: &mut TestAppContext) {
+        let page = cx.new(CanvasPage::new);
+        page.update(cx, |p, cx| {
+            let board = |keys: &[&str]| {
+                let nodes: Vec<_> = keys.iter().map(|k| json!({"key": k, "kind": 0, "title": k})).collect();
+                json!({"nodes": nodes, "links": []})
+            };
+            p.pending = Some(board(&["old"]));
+            p.core_canvas(&board(&["a", "b"]), cx);
+            assert!(p.pending.is_none());
+            // (a deleted block the core still has is back with its board)
+            p.board.nodes.retain(|n| n.key != "b");
+            p.core_canvas(&board(&["a", "b"]), cx);
+            assert_eq!(p.board.nodes.len(), 2);
         });
     }
 

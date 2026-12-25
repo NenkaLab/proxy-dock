@@ -30,6 +30,7 @@ pub mod links;
 pub mod lock;
 pub mod log;
 pub mod manager;
+pub mod merge;
 pub mod net;
 pub mod netinfo;
 pub mod netwatch;
