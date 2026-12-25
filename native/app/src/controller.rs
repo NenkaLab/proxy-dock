@@ -4734,6 +4734,9 @@ impl Controller {
                     // (the app lock's keys go with it)
                     routedock_core::lock::set_open(None);
                     let _ = self.usage.save(&self.config_path.with_file_name("usage.json"));
+                    // (their ports are free once this has quit: the next controller opens them again)
+                    self.webui = None;
+                    self.subserve = None;
                     let _ = done.send(());
                     break;
                 }

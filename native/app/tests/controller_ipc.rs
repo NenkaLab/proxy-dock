@@ -2387,6 +2387,7 @@ fn web_dashboard_https_sign_in_and_new_address() {
     }
     h.quit(Duration::from_secs(10));
     drop(w);
+    std::net::TcpListener::bind(("127.0.0.1", wport)).expect("the dashboard's port is free after quitting");
     h = controller::spawn(path.clone()).unwrap();
     (w, rx) = connect(&h, &h.token);
     expect(&rx, 5, |v| v["ev"] == "hello").expect("hello again");
