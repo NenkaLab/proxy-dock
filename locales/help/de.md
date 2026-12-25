@@ -338,7 +338,7 @@ Die Version des mitgelieferten sing-box steht unter **Über**. **Neuestes sing-b
 
 ## Updates (System und Start)
 
-**Beim Start nach Updates suchen** (einmal täglich, sendet nur die App-Version) und die Schaltfläche **Jetzt prüfen**. Eine neue Version wird für diesen PC heruntergeladen, mit SHA256SUMS geprüft und installiert. Das geht nur von einer installierten Kopie, und das Installationsprogramm schließt ein laufendes RouteDock, bevor es Dateien ändert. Läuft es als Administrator, wirst du gefragt, ob es beendet werden soll. Solange es eine neuere Version gibt, steht in der Titelleiste eine gefüllte Download-Schaltfläche: Sie zeigt, was neu ist.
+**Automatisch nach Updates suchen** (einmal täglich, sendet nur die App-Version) und die Schaltfläche **Jetzt prüfen**. Eine neue Version wird für diesen PC heruntergeladen, mit SHA256SUMS geprüft und installiert. Das geht nur von einer installierten Kopie, und das Installationsprogramm schließt ein laufendes RouteDock, bevor es Dateien ändert. Läuft es als Administrator, wirst du gefragt, ob es beendet werden soll. Solange es eine neuere Version gibt, steht in der Titelleiste eine gefüllte Download-Schaltfläche: Sie zeigt, was neu ist.
 
 ## Titelleiste
 

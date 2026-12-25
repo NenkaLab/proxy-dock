@@ -134,7 +134,7 @@
   "prof": "Apps bekommen sofort Platzhalteradressen (198.18.x.x); der echte Name wird dort aufgelöst, wo der Traffic hinausgeht (z. B. am VPN-Server), sodass Namen nicht ins lokale Netz gelangen. Braucht die sing-box-Engine"
  },
  "Asking for administrator permission to start the TUN…": "Frage nach Administratorrechten, um den TUN zu starten…",
- "Asks GitHub for the latest release at most once a day. Only the app version is sent (as the User-Agent).": "Fragt GitHub höchstens einmal am Tag nach der neuesten Version. Gesendet wird nur die App-Version (als User-Agent).",
+ "Asks GitHub for the latest release once a day, and at the start while an update is waiting. Only the app version is sent (as the User-Agent).": "Fragt GitHub einmal am Tag nach der neuesten Version, und beim Start, solange ein Update bereitsteht. Gesendet wird nur die App-Version (als User-Agent).",
  "At least 8 characters": "Mindestens 8 Zeichen",
  "At start": "Beim Start",
  "Australia": "Australien",
@@ -183,7 +183,7 @@
  "Check availability": "Verfügbarkeit prüfen",
  "Check connection": "Verbindung prüfen",
  "Check for updates": "Nach Updates suchen",
- "Check for updates at startup": "Beim Start nach Updates suchen",
+ "Check for updates automatically": "Automatisch nach Updates suchen",
  "Check that the cipher and password match the server (the server does not answer if they are wrong)": {
   "easy": "Prüfen Sie, ob Verschlüsselung und Passwort mit dem Server übereinstimmen (sonst antwortet der Server nicht)",
   "prof": "Prüfen Sie, ob Cipher und Passwort mit dem Server übereinstimmen (sonst antwortet der Server nicht)"
@@ -1639,6 +1639,7 @@
  "Show its way on the canvas": "Weg auf der Arbeitsfläche zeigen",
  "Copied {n} log lines to the clipboard.": "{n} Protokollzeilen in die Zwischenablage kopiert.",
  "Copy the values": "Werte kopieren",
+ "Update": "Aktualisieren",
  "Update speed": "Aktualisierungsrate",
  "Every second": "Jede Sekunde",
  "Every 2 seconds": "Alle 2 Sekunden",

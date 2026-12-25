@@ -12,6 +12,8 @@ macro_rules! icons {
 }
 
 const ICONS: &[(&str, &[u8])] = icons![
+    // (the app's own icon, in its colours: drawn with `img`, not `Icon`)
+    "app_squircle",
     "search",
     "sticky_note",
     "menu",

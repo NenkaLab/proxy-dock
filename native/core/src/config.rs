@@ -144,7 +144,9 @@ pub fn global_defaults() -> Map<String, Value> {
         // its sign-in (webui.rs): asked for or not, the password's hash, the key file's hash, how long "Remember
         // this device" lasts, and the remembered sessions ("token hash:expires") kept across restarts
         "web_ui_login": false, "web_ui_pass_hash": "", "web_ui_key_hash": "", "web_ui_remember_days": 30, "web_ui_sessions": [],
-        "check_updates": true, "update_checked": 0,
+        // the last update check that got an answer, and the newer version it found ("" = none): only its number, the
+        // release itself is asked for again
+        "check_updates": true, "update_checked": 0, "update_found": "",
         // global hotkeys ("Ctrl+Alt+P"; "" = none): RouteDock's switch, one IF switch, the next member of one group
         "hotkey_app": "", "hotkey_switch": "", "hotkey_switch_id": "", "hotkey_group": "", "hotkey_group_id": "",
         // the log folder ("" = `logs` next to config.json) and its daily backup (logs-YYYY-MM-DD.tar.xz)

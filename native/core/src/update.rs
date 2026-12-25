@@ -13,7 +13,7 @@ use std::time::Duration;
 
 pub const API_URL: &str = "https://api.github.com/repos/NenkaLab/route-dock/releases/latest";
 pub const RELEASES_URL: &str = "https://github.com/NenkaLab/route-dock/releases";
-/// the automatic check at startup: at most once a day
+/// the automatic check: once a day
 pub const CHECK_INTERVAL: i64 = 24 * 3600;
 pub const SUMS_NAME: &str = "SHA256SUMS.txt";
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -137,10 +137,17 @@ pub fn release_for_tag(tag: &str) -> Result<Release, String> {
     parse_release(&v)?.ok_or_else(|| tr("GitHub returned an unexpected answer"))
 }
 
-/// the automatic startup check is due (switched on and the last one a day old) (Python `due`)
+/// the automatic check is due (switched on and the last one a day old) (Python `due`)
 pub fn due(glob: &serde_json::Map<String, Value>, now: i64) -> bool {
     let last = glob.get("update_checked").and_then(Value::as_i64).unwrap_or(0);
     glob.get("check_updates") != Some(&Value::Bool(false)) && (now - last >= CHECK_INTERVAL || last > now)
+}
+
+/// An earlier check found a version newer than this one (and the automatic check is on): after a restart it is asked
+/// for again at once, so that the window goes on showing it.
+pub fn found_before(glob: &serde_json::Map<String, Value>) -> bool {
+    let found = glob.get("update_found").and_then(Value::as_str).unwrap_or("");
+    glob.get("check_updates") != Some(&Value::Bool(false)) && is_newer(found, current_version())
 }
 
 /// (os name, arch) as in the release file names
@@ -424,6 +431,11 @@ mod tests {
         assert!(due(&glob, 1000 + CHECK_INTERVAL) && !due(&glob, 1001));
         let off: serde_json::Map<String, Value> = json!({"check_updates": false}).as_object().unwrap().clone();
         assert!(!due(&off, 1 << 40));
+        let found = |version: &str, on: bool| {
+            found_before(json!({"check_updates": on, "update_found": version}).as_object().unwrap())
+        };
+        assert!(found("999.0.0", true) && !found("999.0.0", false));
+        assert!(!found("", true) && !found(current_version(), true) && !found_before(&off));
         let cmd =
             installer_command(Path::new(r"C:\t\setup.exe"), Path::new(r"C:\Users\u\AppData\Local\RouteDock"), "ko");
         assert_eq!(cmd.last().map(String::as_str), Some("/RELAUNCH=1"));

@@ -33,7 +33,14 @@ pub fn start(window: &Window) -> Pixels {
 pub fn drag(el: Stateful<Div>, window: &mut Window, cx: &mut App) -> Stateful<Div> {
     let el = el.window_control_area(WindowControlArea::Drag);
     if !(MAC || LINUX) {
-        return el;
+        // (both halves of the click are ours: what Windows makes of them opens nothing)
+        return el.on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation()).on_mouse_up(
+            MouseButton::Right,
+            |_, window, cx| {
+                cx.stop_propagation();
+                crate::win::window_menu(window, cx);
+            },
+        );
     }
     // (moved only once the pointer moves, so that a double click stays one)
     let held = window.use_keyed_state("title-held", cx, |_, _| Rc::new(Cell::new(false))).read(cx).clone();

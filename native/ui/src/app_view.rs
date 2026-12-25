@@ -3,7 +3,7 @@
 
 use gpui::{
     AnimationExt as _, AnimationPhase, AnyView, App, AppContext, Context, Entity, FocusHandle, Focusable as _,
-    IntoElement, ParentElement, Render, Role, SharedString, SpringAnimation, Styled, Window, div, prelude::*, px,
+    IntoElement, ParentElement, Render, Role, SharedString, SpringAnimation, Styled, Window, div, img, prelude::*, px,
 };
 
 use routedock_core::i18n::tr;
@@ -28,7 +28,7 @@ use crate::{
         wizard::{WizardEvent, WizardView},
     },
     theme::{Theme, look, motion, typescale},
-    ui::{self, Icon, StyledExt, nav::NavItem, nav::Navigation, title},
+    ui::{self, StyledExt, nav::NavItem, nav::Navigation, title},
     win::WindowLook,
 };
 
@@ -861,18 +861,28 @@ impl AppView {
         }
     }
 
+    /// "RouteDock · Home"; only the page's name in a `narrow` window, only the app's while the pages are `hidden`.
+    fn bar_title(&self, narrow: bool, hidden: bool) -> SharedString {
+        let page = &Self::items()[self.page].label;
+        match (hidden, narrow) {
+            (true, _) => "RouteDock".into(),
+            (_, true) => page.clone(),
+            _ => format!("RouteDock · {page}").into(),
+        }
+    }
+
     fn title_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let width = f32::from(window.viewport_size().width);
-        // (a narrow window: the button for the navigation, and the page's name in place of the app's)
+        // (a narrow window: the button for the navigation, and the page's name alone)
         let narrow = SizeClass::of(width).nav() == NavKind::Modal;
         let menu = (narrow && !self.awaiting_core && !self.lock.read(cx).locked()).then(|| {
             let button = ui::IconButton::new("nav-open", "menu", tr("Open navigation"));
             button.on_click(cx.listener(|this, _, window, cx| this.open_nav(window, cx)))
         });
-        let name = if menu.is_some() { Self::items()[self.page].label.clone() } else { "RouteDock".into() };
-        let named = menu.is_some();
         let hidden = self.awaiting_core || self.lock.read(cx).locked();
+        let name = self.bar_title(menu.is_some(), hidden);
+        let named = menu.is_some();
         let update = if hidden { None } else { self.settings.read(cx).update_waiting() };
         div()
             .id("titlebar")
@@ -892,12 +902,10 @@ impl AppView {
                     .h_full()
                     .items_center()
                     .gap(px(12.))
-                    .map(|d| {
-                        if named {
-                            return d.pl(px(4.));
-                        }
-                        d.pl(title::start(window)).child(Icon::new("shield").size(px(20.)).color(c.primary))
-                    })
+                    // (the app's icon; right after the menu button, where there is one. A right click on it, or anywhere
+                    // on the part the window is moved by, opens the system's window menu)
+                    .pl(if named { px(4.) } else { title::start(window) })
+                    .child(img("icons/app_squircle.svg").size(px(20.)).flex_none())
                     // (in the narrowest windows the buttons leave no room for a name)
                     .when(named || width >= 420., |d| {
                         d.child(
@@ -910,13 +918,22 @@ impl AppView {
                         )
                     }),
             )
-            // (only while there is a newer version, and then the bar's one filled button)
+            // (only while there is a newer version, and then the bar's one filled button; with its word where there is
+            // room for it)
             .when_some(update, |d, name| {
                 let settings = self.settings.clone();
-                let button = ui::IconButton::new("title-update", "download", name)
-                    .style(ui::icon_button::IconButtonStyle::Filled)
-                    .size(ui::ButtonSize::ExtraSmall)
-                    .on_click(move |_, _, cx| settings.update(cx, |p, cx| p.show_update(cx)));
+                let show = move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+                    settings.update(cx, |p, cx| p.show_update(cx))
+                };
+                let size = ui::ButtonSize::ExtraSmall;
+                let button = if narrow {
+                    let style = ui::icon_button::IconButtonStyle::Filled;
+                    let b = ui::IconButton::new("title-update", "download", name).style(style);
+                    b.size(size).on_click(show).into_any_element()
+                } else {
+                    let b = ui::Button::new("title-update", tr("Update")).icon("download");
+                    b.size(size).on_click(show).into_any_element()
+                };
                 let place = div().flex_none().px(px(4.)).debug_selector(|| "title-update".into()).child(button);
                 d.child(ui::motion::appear(place, "title-update-in", true, ui::motion::From::Fade))
             })
@@ -1721,6 +1738,22 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_title_bar_names_the_page(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        view.update(cx, |v, _| {
+            v.page = SETTINGS_PAGE;
+            let page = AppView::items()[SETTINGS_PAGE].label.clone();
+            assert_eq!(v.bar_title(false, false), format!("RouteDock · {page}"));
+            assert_eq!(v.bar_title(true, false), page);
+            assert_eq!(v.bar_title(false, true), "RouteDock");
+        });
+    }
+
+    #[gpui::test]
     fn the_title_bar_has_a_button_for_a_newer_version(cx: &mut TestAppContext) {
         cx.update(|cx| {
             let t = Theme::build(Default::default(), cx.window_appearance());
@@ -1739,6 +1772,14 @@ mod tests {
         news(&view, serde_json::Value::Null, cx);
         assert!(cx.debug_bounds("title-update").is_none());
         news(&view, serde_json::json!({"version": "4.1.0", "notes": ""}), cx);
+        // (a narrow window: its icon alone; else the word beside it)
+        let mut wide = |width: f32| {
+            cx.simulate_resize(gpui::size(px(width), px(700.)));
+            cx.run_until_parked();
+            f32::from(cx.debug_bounds("title-update").unwrap().size.width)
+        };
+        let (narrow, word) = (wide(500.), wide(900.));
+        assert!(narrow == 40. && word > 70., "{narrow} {word}");
         let at = cx.debug_bounds("title-update").unwrap().center();
         cx.simulate_click(at, gpui::Modifiers::default());
         cx.run_until_parked();

@@ -184,6 +184,12 @@ impl WindowLook {
     }
 }
 
+/// The system's window menu (Restore, Move, Size … Close) at the mouse (Windows: GPUI does not open it).
+pub fn window_menu(window: &Window, cx: &App) {
+    let hwnd = crate::lock::device::owner(window);
+    cx.spawn(async move |_| system::menu(hwnd)).detach();
+}
+
 #[cfg(windows)]
 mod system {
     use windows_sys::Win32::{
@@ -191,10 +197,12 @@ mod system {
         Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect},
         System::Threading::GetCurrentProcessId,
         UI::WindowsAndMessaging::{
-            GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowPlacement, GetWindowThreadProcessId, HWND_NOTOPMOST,
-            HWND_TOPMOST, LWA_ALPHA, SW_SHOWMAXIMIZED, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-            SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT,
-            WS_EX_LAYERED, WindowFromPoint,
+            EnableMenuItem, GWL_EXSTYLE, GetCursorPos, GetSystemMenu, GetWindowLongPtrW, GetWindowPlacement,
+            GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IsZoomed, LWA_ALPHA, MF_BYCOMMAND, MF_ENABLED,
+            MF_GRAYED, PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE, SW_SHOWMAXIMIZED,
+            SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetLayeredWindowAttributes,
+            SetMenuDefaultItem, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+            TrackPopupMenu, WINDOWPLACEMENT, WM_SYSCOMMAND, WS_EX_LAYERED, WindowFromPoint,
         },
     };
 
@@ -259,6 +267,31 @@ mod system {
         }
     }
 
+    /// Returns once it is closed; what was chosen goes to the window as the system's own menu sends it.
+    pub fn menu(hwnd: isize) {
+        unsafe {
+            let menu = GetSystemMenu(hwnd as _, 0);
+            let mut at = POINT { x: 0, y: 0 };
+            if hwnd == 0 || menu.is_null() || GetCursorPos(&mut at) == 0 {
+                return;
+            }
+            let maximized = IsZoomed(hwnd as _) != 0;
+            for (item, on) in
+                [(SC_RESTORE, maximized), (SC_MOVE, !maximized), (SC_SIZE, !maximized), (SC_MAXIMIZE, !maximized)]
+            {
+                EnableMenuItem(menu, item, MF_BYCOMMAND | if on { MF_ENABLED } else { MF_GRAYED });
+            }
+            SetMenuDefaultItem(menu, SC_CLOSE, 0);
+            // (a menu of a window that is not in front does not stay open)
+            SetForegroundWindow(hwnd as _);
+            let flags = TPM_RETURNCMD | TPM_RIGHTBUTTON;
+            let chosen = TrackPopupMenu(menu, flags, at.x, at.y, 0, hwnd as _, std::ptr::null());
+            if chosen != 0 {
+                PostMessageW(hwnd as _, WM_SYSCOMMAND, chosen as _, 0);
+            }
+        }
+    }
+
     pub fn mouse_over_us() -> bool {
         unsafe {
             let mut at = POINT { x: 0, y: 0 };
@@ -284,6 +317,7 @@ mod system {
     pub fn place(_: isize, _: Place) {}
     pub fn pin(_: isize, _: bool) {}
     pub fn alpha(_: isize, _: f32) {}
+    pub fn menu(_: isize) {}
     pub fn mouse_over_us() -> bool {
         false
     }

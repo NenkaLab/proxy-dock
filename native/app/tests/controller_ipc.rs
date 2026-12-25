@@ -1283,6 +1283,66 @@ fn update_check_finds_a_newer_release() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// A version found before the restart: looked up again by itself, though the last check is not a day old, and shown
+/// without another message or dialog about it
+#[test]
+fn a_newer_release_is_still_known_after_a_restart() {
+    if !cfg!(debug_assertions) {
+        eprintln!("release build: skipped");
+        return;
+    }
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("routedock-upd-again-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    let checked = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - 60;
+    let global = json!({"check_updates": true, "update_checked": checked, "update_found": "99.0.0"});
+    std::fs::write(&path, json!({"version": 3, "global": global, "graph": {}}).to_string()).unwrap();
+    let release = json!({"tag_name": "v99.0.0", "name": "RouteDock 99", "body": "", "html_url": "https://github.com/x",
+                         "assets": []});
+    unsafe { std::env::set_var("ROUTEDOCK_UPDATE_URL", serve_once(release.to_string())) };
+    let h = controller::spawn(path.clone()).unwrap();
+    let (_w, rx) = connect(&h, &h.token);
+    let told = std::cell::Cell::new(false);
+    let u = expect(&rx, 25, |v| {
+        told.set(told.get() || v["ev"] == "info" || v["ev"] == "update_dialog");
+        v["ev"] == "update" && v["update"]["release"].is_object()
+    });
+    assert_eq!(u.expect("release")["update"]["release"]["version"], "99.0.0");
+    assert!(!told.get() && expect(&rx, 1, |v| v["ev"] == "info" || v["ev"] == "update_dialog").is_none());
+    assert!(saved(&path)["global"]["update_checked"].as_u64().unwrap() > checked);
+    unsafe { std::env::remove_var("ROUTEDOCK_UPDATE_URL") };
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A check without an answer does not count as the day's check, and what was found stays known
+#[test]
+fn an_update_check_without_an_answer_stays_due() {
+    if !cfg!(debug_assertions) {
+        eprintln!("release build: skipped");
+        return;
+    }
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("routedock-upd-none-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.json");
+    let global = json!({"check_updates": false, "update_checked": 5, "update_found": "99.0.0"});
+    std::fs::write(&path, json!({"version": 3, "global": global, "graph": {}}).to_string()).unwrap();
+    unsafe { std::env::set_var("ROUTEDOCK_UPDATE_URL", serve_once("no json".into())) };
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    ipc::send(&mut w, &json!({"cmd": "update_check"})).unwrap();
+    expect(&rx, 10, |v| v["ev"] == "update" && v["update"]["status"] == "Update check failed").expect("failed");
+    unsafe { std::env::remove_var("ROUTEDOCK_UPDATE_URL") };
+    h.quit(Duration::from_secs(10));
+    let g = saved(&path)["global"].clone();
+    assert_eq!((&g["update_checked"], &g["update_found"]), (&json!(5), &json!("99.0.0")));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 #[test]
 fn unreadable_settings_are_kept_aside() {
     // (Python `config.load`): a broken config.json is copied to config.json.broken and the app starts with defaults

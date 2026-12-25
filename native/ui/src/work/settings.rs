@@ -598,8 +598,8 @@ impl Settings {
                 let updates = vec![
                     row(
                         "check_updates",
-                        "Check for updates at startup",
-                        "Asks GitHub for the latest release at most once a day. Only the app version is sent (as the User-Agent).",
+                        "Check for updates automatically",
+                        "Asks GitHub for the latest release once a day, and at the start while an update is waiting. Only the app version is sent (as the User-Agent).",
                         Kind::Switch,
                     ),
                     found,

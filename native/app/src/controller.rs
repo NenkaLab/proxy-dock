@@ -109,6 +109,8 @@ pub const STAT_POINTS: usize = 60;
 
 /// the first automatic update check after starting (Python: 10 s)
 const UPDATE_FIRST: Duration = Duration::from_secs(10);
+/// how often it is seen whether the next one is due (one that got no answer stays due)
+const UPDATE_POLL: Duration = Duration::from_secs(10 * 60);
 
 /// updates (Python `ui/updater.py`): the newer release found, what the About page says, a download in progress
 #[derive(Default)]
@@ -118,8 +120,10 @@ struct UpdateState {
     checking: bool,
     downloading: bool,
     cancel: Arc<std::sync::atomic::AtomicBool>,
-    /// the startup check (once, when due)
+    /// when to see whether an automatic check is due
     next_check: Option<Instant>,
+    /// the last check got no answer (the automatic ones after it do not log that again)
+    unanswered: bool,
     /// an update that did not go through: (what happened, "setup" | "restart" | "": what its button does)
     failure: Option<(String, String)>,
     /// the update is being put in place (until this copy quits, or it failed)
@@ -2597,13 +2601,24 @@ impl Controller {
 
     fn on_update_checked(&mut self, r: Result<Option<routedock_core::update::Release>, String>, manual: bool) {
         self.update.checking = false;
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-        self.glob.insert("update_checked".into(), json!(now));
-        self.save();
+        let repeated = std::mem::replace(&mut self.update.unanswered, r.is_err());
+        // (what is found again, a day later or after a restart, is not news)
+        let mut news = false;
+        if let Ok(found) = &r {
+            let now =
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+            let version = json!(found.as_ref().map_or("", |rel| rel.version.as_str()));
+            news = self.glob.get("update_found") != Some(&version);
+            self.glob.insert("update_checked".into(), json!(now));
+            self.glob.insert("update_found".into(), version);
+            self.save();
+        }
         match r {
             Err(e) => {
                 self.update.status = tr("Update check failed");
-                self.app_log(Level::Warn, &tr("Update check failed: {e}").replace("{e}", &e));
+                if manual || !repeated {
+                    self.app_log(Level::Warn, &tr("Update check failed: {e}").replace("{e}", &e));
+                }
                 // (the failed update's "Install the usual way" waits on this check: say so, and give up on it)
                 if manual || std::mem::take(&mut self.update.setup_after_check) {
                     self.broadcast(&json!({"ev": "error", "message": format!("{}: {e}", tr("Update check failed"))}));
@@ -2625,7 +2640,7 @@ impl Controller {
                 self.update.status = text.clone();
                 self.update.release = Some(rel);
                 self.app_log(Level::Info, &text);
-                if !manual {
+                if !manual && news {
                     // the window shows it (with a way to the details); with no window, the tray
                     self.notify_user(&text);
                 }
@@ -6184,10 +6199,12 @@ impl Controller {
             self.start_relinked();
         }
         if self.update.next_check.is_some_and(|t| now >= t) {
-            self.update.next_check = None;
+            use routedock_core::update;
+            self.update.next_check = Some(now + UPDATE_POLL);
             let unix =
                 std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-            if routedock_core::update::due(&self.glob, unix) {
+            let lost = self.update.release.is_none() && update::found_before(&self.glob);
+            if !(self.update.downloading || self.update.installing) && (update::due(&self.glob, unix) || lost) {
                 self.check_update(false);
             }
         }
