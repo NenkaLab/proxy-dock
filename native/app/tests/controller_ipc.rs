@@ -2824,13 +2824,17 @@ fn a_routine_does_its_steps_and_puts_things_back() {
     // started again: still active, and it knows how things were before it
     let h = controller::spawn(path.clone()).unwrap();
     let (mut w, rx) = connect(&h, &h.token);
-    expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
+    let hello = expect(&rx, 5, |v| v["ev"] == "hello").expect("hello");
     ipc::send(&mut w, &json!({"cmd": "ctl", "args": ["routine", "by hand", "run"]})).unwrap();
     becomes(&h, "abcd");
-    expect(&rx, 30, |v| {
-        v["ev"] == "log" && v["entries"][0]["message"].as_str().is_some_and(|m| m.contains("'Follow' started"))
-    })
-    .expect("active again");
+    // (it may have started before this client came: the hello has the log so far)
+    let started = |entries: &Value| {
+        let mut all = entries.as_array().into_iter().flatten();
+        all.any(|e| e["message"].as_str().is_some_and(|m| m.contains("'Follow' started")))
+    };
+    if !started(&hello["logs"]) {
+        expect(&rx, 30, |v| v["ev"] == "log" && started(&v["entries"])).expect("active again");
+    }
     // (what the one run by hand did stays)
     ipc::send(&mut w, &json!({"cmd": "set_switch", "id": "a", "on": false})).unwrap();
     becomes(&h, "d");
