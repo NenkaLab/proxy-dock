@@ -2476,8 +2476,8 @@
  "If you replace yours, know that:": "如果替换，请注意：",
  "Replace: every block, card and setting becomes the file's; Undo brings the blocks back. Add: its blocks go under yours, not started, and your settings stay. Use only files from people you trust: your traffic goes where the file says.": "替换：所有块、卡片和设置都变为文件中的内容，块可用“撤销”恢复。添加：文件中的块放在现有块下方且不启动，设置保持不变。流量会发往文件指定的地方，请只使用可信来源的文件。",
  "Replace": "替换",
- "Every block, card and setting in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC": "将所有块、卡片和设置用您选择的密码加密，保存为一个 .rdconf 文件，可留存或在另一台电脑上打开",
- "Shows what is in a backup (.rdconf or .json), then replaces your blocks, cards and settings with it or adds its blocks. Files of profiles, snippets and prefabs open here too": "先显示备份（.rdconf 或 .json）的内容，再用它替换您的块、卡片和设置，或添加其中的块。配置方案、片段和预制件文件也可在此打开",
+ "Every block, card and setting, and your profiles, snippets and prefabs, in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC": "将所有块、卡片和设置，以及配置方案、片段和预制件，用您选择的密码加密，保存为一个 .rdconf 文件，可留存或在另一台电脑上打开",
+ "Shows what is in a backup (.rdconf or .json), then replaces yours with it or adds it to yours. Files of a single profile, snippet or prefab open here too": "先显示备份（.rdconf 或 .json）的内容，再用它替换现有内容，或添加到现有内容中。单个配置方案、片段或预制件的文件也可在此打开",
  "The prefabs could not be read": "无法读取预制件",
  "Could not save the prefabs": "无法保存预制件",
  "Prefab copies on this board brought up to date: {n}": "此画板上已更新的预制件副本：{n}",
@@ -2531,5 +2531,8 @@
  "Its blocks go under yours, not started, or into your snippets.": "它的块会以未启动状态放到您现有块的下方，也可以只添加到片段。",
  "Add this prefab?": "添加此预制件吗？",
  "You have this prefab. Replace: yours becomes the file's, and its copies change with it. Add as new: yours stays, and this one comes beside it.": "您已有此预制件。替换：您的预制件变为文件中的内容，其副本随之更改。作为新项添加：保留您的，另外添加这一个。",
- "It is added to your prefabs. Put it on the board from the canvas menu.": "它会添加到您的预制件中，可从画布菜单放到画板上。"
+ "It is added to your prefabs. Put it on the board from the canvas menu.": "它会添加到您的预制件中，可从画布菜单放到画板上。",
+ "Its profiles, snippets and prefabs come along. Replace: they take the place of yours of the same name. Add: yours stay as they are, and what differs comes beside them. Neither removes any of your others.": "其中的配置方案、片段和预制件也会一并导入。替换：同名的变为文件中的内容。添加：现有的保持不变，内容不同的另外添加。两种方式都不会删除其他内容。",
+ "Replaced too, and Undo does not bring them back: {names}": "也会被替换，且无法用“撤销”恢复：{names}",
+ "Profiles, snippets and prefabs from it: {n}": "来自文件的配置方案、片段和预制件：{n} 个"
 }

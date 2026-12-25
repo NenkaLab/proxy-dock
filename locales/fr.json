@@ -2599,8 +2599,8 @@
  "If you replace yours, know that:": "Si vous remplacez les vôtres, sachez que :",
  "Replace: every block, card and setting becomes the file's; Undo brings the blocks back. Add: its blocks go under yours, not started, and your settings stay. Use only files from people you trust: your traffic goes where the file says.": "Remplacer : tous les blocs, cartes et paramètres deviennent ceux du fichier ; Annuler ramène les blocs. Ajouter : ses blocs vont sous les vôtres, non démarrés, et vos paramètres restent. N'utilisez que des fichiers de personnes de confiance : votre trafic va là où le fichier l'indique.",
  "Replace": "Remplacer",
- "Every block, card and setting in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC": "Tous les blocs, cartes et paramètres dans un fichier .rdconf, chiffré avec un mot de passe de votre choix, à conserver ou à ouvrir sur un autre PC",
- "Shows what is in a backup (.rdconf or .json), then replaces your blocks, cards and settings with it or adds its blocks. Files of profiles, snippets and prefabs open here too": "Montre le contenu d'une sauvegarde (.rdconf ou .json), puis remplace vos blocs, cartes et paramètres ou ajoute ses blocs. Les fichiers de profils, d’extraits et de préfabriqués s’ouvrent aussi ici",
+ "Every block, card and setting, and your profiles, snippets and prefabs, in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC": "Tous les blocs, cartes et paramètres, ainsi que vos profils, extraits et préfabriqués, dans un fichier .rdconf, chiffré avec un mot de passe de votre choix, à conserver ou à ouvrir sur un autre PC",
+ "Shows what is in a backup (.rdconf or .json), then replaces yours with it or adds it to yours. Files of a single profile, snippet or prefab open here too": "Montre le contenu d'une sauvegarde (.rdconf ou .json), puis remplace vos données ou l’ajoute aux vôtres. Les fichiers d’un seul profil, extrait ou préfabriqué s’ouvrent aussi ici",
  "The prefabs could not be read": "Impossible de lire les préfabriqués",
  "Could not save the prefabs": "Impossible d’enregistrer les préfabriqués",
  "Prefab copies on this board brought up to date: {n}": "Copies de préfabriqués mises à jour sur ce tableau : {n}",
@@ -2654,5 +2654,8 @@
  "Its blocks go under yours, not started, or into your snippets.": "Ses blocs se placent sous les vôtres, sans être démarrés, ou il rejoint vos extraits.",
  "Add this prefab?": "Ajouter ce préfabriqué ?",
  "You have this prefab. Replace: yours becomes the file's, and its copies change with it. Add as new: yours stays, and this one comes beside it.": "Vous avez déjà ce préfabriqué. Remplacer : le vôtre devient celui du fichier et ses copies changent avec lui. Ajouter comme nouveau : le vôtre reste et celui-ci s’ajoute à côté.",
- "It is added to your prefabs. Put it on the board from the canvas menu.": "Il est ajouté à vos préfabriqués. Placez-le sur le tableau depuis le menu du canevas."
+ "It is added to your prefabs. Put it on the board from the canvas menu.": "Il est ajouté à vos préfabriqués. Placez-le sur le tableau depuis le menu du canevas.",
+ "Its profiles, snippets and prefabs come along. Replace: they take the place of yours of the same name. Add: yours stay as they are, and what differs comes beside them. Neither removes any of your others.": "Ses profils, extraits et préfabriqués viennent avec. Remplacer : ils prennent la place des vôtres de même nom. Ajouter : les vôtres restent tels quels, et ce qui diffère s’ajoute à côté. Dans les deux cas, les autres ne sont pas supprimés.",
+ "Replaced too, and Undo does not bring them back: {names}": "Remplacés aussi, sans retour possible avec Annuler : {names}",
+ "Profiles, snippets and prefabs from it: {n}": "Profils, extraits et préfabriqués du fichier : {n}"
 }

@@ -2635,8 +2635,8 @@
  "If you replace yours, know that:": "如果取代，請注意：",
  "Replace: every block, card and setting becomes the file's; Undo brings the blocks back. Add: its blocks go under yours, not started, and your settings stay. Use only files from people you trust: your traffic goes where the file says.": "取代：所有區塊、卡片和設定都變為檔案中的內容，區塊可用「復原」還原。新增：檔案中的區塊放在現有區塊下方且不啟動，設定保持不變。流量會送往檔案指定的地方，請只使用可信來源的檔案。",
  "Replace": "取代",
- "Every block, card and setting in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC": "將所有區塊、卡片和設定用您選擇的密碼加密，儲存為一個 .rdconf 檔案，可留存或在另一台電腦上開啟",
- "Shows what is in a backup (.rdconf or .json), then replaces your blocks, cards and settings with it or adds its blocks. Files of profiles, snippets and prefabs open here too": "先顯示備份（.rdconf 或 .json）的內容，再用它取代您的區塊、卡片和設定，或新增其中的區塊。設定檔、片段和預製件檔案也可在此開啟",
+ "Every block, card and setting, and your profiles, snippets and prefabs, in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC": "將所有區塊、卡片和設定，以及設定檔、片段和預製件，用您選擇的密碼加密，儲存為一個 .rdconf 檔案，可留存或在另一台電腦上開啟",
+ "Shows what is in a backup (.rdconf or .json), then replaces yours with it or adds it to yours. Files of a single profile, snippet or prefab open here too": "先顯示備份（.rdconf 或 .json）的內容，再用它取代現有內容，或新增到現有內容中。單一設定檔、片段或預製件的檔案也可在此開啟",
  "The prefabs could not be read": "無法讀取預製件",
  "Could not save the prefabs": "無法儲存預製件",
  "Prefab copies on this board brought up to date: {n}": "此畫板上已更新的預製件副本：{n}",
@@ -2690,5 +2690,8 @@
  "Its blocks go under yours, not started, or into your snippets.": "它的區塊會以未啟動狀態放到您現有區塊的下方，也可以只加入片段。",
  "Add this prefab?": "新增此預製件嗎？",
  "You have this prefab. Replace: yours becomes the file's, and its copies change with it. Add as new: yours stays, and this one comes beside it.": "您已有此預製件。取代：您的預製件變為檔案中的內容，其副本隨之變更。新增為新項目：保留您的，另外新增這一個。",
- "It is added to your prefabs. Put it on the board from the canvas menu.": "它會加入您的預製件，可從畫布選單放到畫板上。"
+ "It is added to your prefabs. Put it on the board from the canvas menu.": "它會加入您的預製件，可從畫布選單放到畫板上。",
+ "Its profiles, snippets and prefabs come along. Replace: they take the place of yours of the same name. Add: yours stay as they are, and what differs comes beside them. Neither removes any of your others.": "其中的設定檔、片段和預製件也會一併匯入。取代：同名的變為檔案中的內容。新增：現有的保持不變，內容不同的另外新增。兩種方式都不會刪除其他內容。",
+ "Replaced too, and Undo does not bring them back: {names}": "也會被取代，且無法用「復原」還原：{names}",
+ "Profiles, snippets and prefabs from it: {n}": "來自檔案的設定檔、片段和預製件：{n} 個"
 }

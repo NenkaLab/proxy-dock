@@ -81,6 +81,53 @@ impl Prefab {
         self.old.drain(..over);
     }
 
+    /// its newest version and the earlier ones
+    pub fn graphs(&self) -> impl Iterator<Item = &Obj> {
+        std::iter::once(&self.graph).chain(self.old.iter().map(|v| &v.graph))
+    }
+
+    /// One from a backup, checked; None: it cannot be used.
+    pub fn from_backup(mut self) -> Option<Prefab> {
+        self.graph = board(self.graph);
+        group(&self.graph)?;
+        if self.id.is_empty() || self.id.len() > 64 || self.rev > u64::from(u32::MAX) {
+            return None;
+        }
+        self.old.retain(|v| v.rev < self.rev);
+        self.old.sort_by_key(|v| v.rev);
+        self.old.dedup_by_key(|v| v.rev);
+        for v in &mut self.old {
+            v.graph = board(std::mem::take(&mut v.graph));
+        }
+        Some(self)
+    }
+
+    /// The same prefab as it is here and as it is in a backup, made one: as `self` is, and copies that follow a
+    /// version of either still find it. (Changed on both sides since they parted, `self`'s versions count.)
+    pub fn join(self, other: Prefab) -> Prefab {
+        let versions = |p: &Prefab| {
+            let mut all: BTreeMap<u64, Obj> = p.old.iter().map(|v| (v.rev, v.graph.clone())).collect();
+            all.insert(p.rev, p.graph.clone());
+            all
+        };
+        let (mine, mut all) = (versions(&self), versions(&other));
+        let has = |a: &BTreeMap<u64, Obj>, b: &BTreeMap<u64, Obj>| {
+            let first = a.keys().next().copied().unwrap_or(0);
+            b.iter().all(|(rev, g)| *rev < first || a.get(rev) == Some(g))
+        };
+        if has(&mine, &all) {
+            return self;
+        }
+        if self.graph == other.graph && has(&all, &mine) {
+            return Prefab { name: self.name, ..other };
+        }
+        all.extend(mine);
+        let rev = all.keys().next_back().copied().unwrap_or(0) + 1;
+        let over = all.len().saturating_sub(OLD);
+        let old = all.into_iter().skip(over).map(|(rev, graph)| Version { rev, graph }).collect();
+        Prefab { rev, old, ..self }
+    }
+
     /// One from a file.
     pub fn from_file(id: &str, name: &str, graph: &Obj) -> Option<Prefab> {
         let graph = board(graph.clone());
@@ -916,6 +963,41 @@ mod tests {
             p.push(p.graph.clone());
         }
         assert_eq!((p.old.len(), p.old.last().unwrap().rev), (OLD, p.rev - 1));
+    }
+
+    /// a prefab here and the same one in a backup: whichever counts, copies that follow either's versions find them
+    #[test]
+    fn two_histories_become_one() {
+        let (mut g, a, b, first) = two();
+        let host = |g: &mut Obj, gid: &str, to: &str| of(g, gid, "outbounds", "S")["outbound"]["host"] = json!(to);
+        let mut here = first.clone();
+        host(&mut g, &a, "here.example");
+        assert_eq!(apply(&mut g, &a, &mut here), Applied::Yes(1));
+        // (the backup is older: nothing new here; put back, it is a newer version of it)
+        assert_eq!(here.clone().join(first.clone()), here);
+        let mut back = first.clone().join(here.clone());
+        assert_eq!((back.rev, &back.graph, back.old.len()), (3, &first.graph, 2));
+        assert_eq!(back.clone().join(here.clone()), back);
+        assert_eq!(first.clone().join(back.clone()), back);
+        assert_eq!(update_all(&mut g, &back), 2);
+        assert_eq!(of(&mut g, &b, "outbounds", "S")["outbound"]["host"], "one.example");
+        assert_eq!(state(&g, &a, &back), Some(State::Same));
+
+        // changed on both sides since: one's versions count, and the number is new to both
+        let mut there = first.clone();
+        there.push(first.without_secrets());
+        there.push(first.without_secrets());
+        let both = here.clone().join(there.clone());
+        assert_eq!((both.rev, &both.graph), (4, &here.graph));
+        assert_eq!((both.version(2), both.version(3)), (Some(&here.graph), Some(&there.graph)));
+        // however often: no more are kept than of any
+        for _ in 0..OLD + 5 {
+            back.push(first.graph.clone());
+        }
+        assert_eq!(here.join(back).old.len(), OLD);
+        // numbers no version has are not taken
+        assert!(Prefab { rev: u64::MAX, ..first.clone() }.from_backup().is_none());
+        assert_eq!(first.clone().from_backup(), Some(first));
     }
 
     #[test]

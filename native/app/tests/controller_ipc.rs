@@ -3757,3 +3757,139 @@ fn an_open_editor_follows_the_canvas() {
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// A whole backup has the profiles, snippets and prefabs too: added beside what is here, in place of it, and on
+/// another PC.
+#[test]
+fn a_backup_has_what_is_kept() {
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("routedock-whole-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let start = |dir: &str, outbounds: Value| {
+        let dir = home.join(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("missing.exe").display().to_string();
+        let settings = json!({"version": 3, "global": {"language": "en", "singbox_path": exe, "web_ui": false},
+            "graph": {"inbounds": [], "outbounds": outbounds}});
+        let path = dir.join("config.json");
+        std::fs::write(&path, settings.to_string()).unwrap();
+        routedock_core::singbox::guard::set_run_dir(dir.join("run"));
+        let h = controller::spawn(path.clone()).unwrap();
+        let (w, rx) = connect(&h, &h.token);
+        assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
+        (h, w, rx, path)
+    };
+    let (h, mut w, rx, path) = start(
+        "one",
+        json!([{"id": "s", "name": "Server", "pos": [0, 0], "outbound": {"type": "trojan", "host": "one.example", "port": 443, "password": "made up pw"}},
+            {"id": "d", "name": "Out", "pos": [300, 0], "outbound": {"type": "direct"}}]),
+    );
+    let mut say = |v: Value| ipc::send(&mut w, &v).unwrap();
+    let profiles = |rx: &Receiver<Value>, names: Value| {
+        let v = expect(rx, 10, |v| v["ev"] == "profiles" && v["profiles"]["list"] == names);
+        v.unwrap_or_else(|| panic!("no profiles {names}"))["profiles"]["current"].clone()
+    };
+    let ready =
+        |rx: &Receiver<Value>| expect(rx, 20, |v| v["ev"] == "file" && v["stage"] == "ready").expect("the file");
+    let told = |rx: &Receiver<Value>| expect(rx, 20, |v| v["ev"] == "notice" && v["ok"] == true).expect("a notice");
+    let host = |path: &std::path::Path| {
+        let list = saved(path)["graph"]["outbounds"].clone();
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find_map(|n| n["outbound"]["host"].as_str().filter(|h| h.contains("example")).map(String::from))
+            .unwrap()
+    };
+    let same = |rx: &Receiver<Value>| {
+        let ok = |v: &Value| v["ev"] == "graph" && v["canvas"]["groups"][0]["prefab"]["state"] == "same";
+        expect(rx, 10, ok).expect("a copy like its prefab");
+    };
+
+    say(json!({"cmd": "prefab_make", "keys": ["s", "d"]}));
+    let v = expect(&rx, 5, |v| v["ev"] == "graph" && v["canvas"]["groups"][0]["prefab"].is_object()).unwrap();
+    let group = v["canvas"]["groups"][0].clone();
+    say(json!({"cmd": "snippet_save", "keys": ["s", "d"]}));
+    say(json!({"cmd": "profile_save", "name": "Work"}));
+    say(json!({"cmd": "profile_save", "name": "Home"}));
+    assert_eq!(profiles(&rx, json!(["Home", "Work"])), "Home");
+    say(json!({"cmd": "file_new", "kind": "settings"}));
+    let v = expect(&rx, 10, |v| v["ev"] == "file" && v["stage"] == "new").unwrap();
+    assert_eq!((&v["profiles"], &v["snippets"], &v["prefabs"]), (&json!(2), &json!(1), &json!(1)));
+    let out = home.join("all.rdconf").display().to_string();
+    say(json!({"cmd": "file_save", "kind": "settings", "path": out, "password": "correct horse"}));
+    told(&rx);
+    let open = json!({"cmd": "file_open", "path": out, "password": "correct horse"});
+
+    // nothing has changed: nothing is lost, and only the blocks are added
+    say(open.clone());
+    assert_eq!(ready(&rx)["cautions"], json!([]));
+    say(json!({"cmd": "file_close"}));
+
+    // the prefab and "Home" change, "Work" goes, another comes
+    say(json!({"cmd": "edit_open", "id": "s"}));
+    assert!(expect(&rx, 5, |v| v["ev"] == "form").is_some());
+    say(json!({"cmd": "edit_save", "id": "s", "values": {"outbound.host": "two.example"}}));
+    // (the board is "Home", which Undo brings back: not said to be lost)
+    say(open.clone());
+    assert_eq!(ready(&rx)["cautions"], json!([]));
+    say(json!({"cmd": "file_apply", "how": "replace"}));
+    told(&rx);
+    assert_eq!(host(&path), "one.example");
+    say(json!({"cmd": "undo"}));
+    assert!(expect(&rx, 5, |v| v["ev"] == "graph").is_some());
+    assert_eq!(host(&path), "two.example");
+    say(json!({"cmd": "prefab_apply", "id": group["id"]}));
+    say(json!({"cmd": "profile_save", "name": "Home"}));
+    say(json!({"cmd": "profile_save", "name": "Mine"}));
+    say(json!({"cmd": "profile_delete", "name": "Work"}));
+    assert_eq!(profiles(&rx, json!(["Home", "Mine"])), "Mine");
+    say(open.clone());
+    let v = ready(&rx);
+    assert_eq!((&v["profiles"], &v["snippets"], &v["prefabs"]), (&json!(2), &json!(1), &json!(1)));
+    let lost =
+        format!("Replaced too, and Undo does not bring them back: Home, {}", group["prefab"]["name"].as_str().unwrap());
+    assert_eq!(v["cautions"], json!([lost]));
+
+    // added: mine stay, what differs comes beside them; again: it is all here
+    for _ in 0..2 {
+        say(json!({"cmd": "file_apply", "how": "add"}));
+        assert_eq!(profiles(&rx, json!(["Home", "Home 2", "Mine", "Work"])), "Mine");
+        told(&rx);
+        say(open.clone());
+        ready(&rx);
+    }
+    assert_eq!(host(&path), "two.example");
+    let prefab = || routedock_core::prefabs::load(&path.with_file_name("prefabs.json")).unwrap();
+    assert_eq!(prefab().len(), 1);
+    assert_eq!(routedock_core::snippets::load(&path.with_file_name("snippets.json")).len(), 1);
+
+    // in place of mine: the others stay, and a copy on a board that is not in the backup follows
+    say(json!({"cmd": "file_apply", "how": "replace"}));
+    same(&rx);
+    assert_eq!(profiles(&rx, json!(["Home", "Home 2", "Mine", "Work"])), "Home");
+    told(&rx);
+    assert_eq!(host(&path), "one.example");
+    let p = prefab().remove(0);
+    assert!(p.graph["outbounds"].as_array().unwrap().iter().any(|n| n["outbound"]["password"] == "made up pw"));
+    say(json!({"cmd": "profile_load", "name": "Mine"}));
+    assert_eq!(profiles(&rx, json!(["Home", "Home 2", "Mine", "Work"])), "Mine");
+    assert_eq!(host(&path), "one.example");
+    h.quit(Duration::from_secs(10));
+
+    // on another PC
+    let (h, mut w, rx, path) = start("two", json!([]));
+    let mut say = |v: Value| ipc::send(&mut w, &v).unwrap();
+    say(open);
+    assert_eq!(ready(&rx)["cautions"], json!([]));
+    say(json!({"cmd": "file_apply", "how": "replace"}));
+    same(&rx);
+    assert_eq!(profiles(&rx, json!(["Home", "Work"])), "Home");
+    told(&rx);
+    assert_eq!(routedock_core::snippets::load(&path.with_file_name("snippets.json")).len(), 1);
+    let all = std::fs::read_dir(path.with_file_name("profiles")).unwrap().map(|e| e.unwrap().path());
+    for file in all.chain([path.clone(), path.with_file_name("snippets.json"), path.with_file_name("prefabs.json")]) {
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("made up pw"), "{file:?}");
+    }
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}

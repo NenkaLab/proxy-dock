@@ -2683,8 +2683,8 @@
  "If you replace yours, know that:": "교체하면 이렇게 바뀌어요:",
  "Replace: every block, card and setting becomes the file's; Undo brings the blocks back. Add: its blocks go under yours, not started, and your settings stay. Use only files from people you trust: your traffic goes where the file says.": "교체: 모든 블록·카드·설정이 파일의 것으로 바뀌고, 블록은 실행 취소로 되돌릴 수 있어요. 추가: 파일의 블록을 지금 블록 아래에 꺼진 채로 넣고, 설정은 그대로 둬요. 통신이 파일에 적힌 곳으로 나가니 믿을 수 있는 사람의 파일만 사용하세요.",
  "Replace": "교체",
- "Every block, card and setting in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC": "모든 블록·카드·설정을 직접 정한 비밀번호로 암호화해 .rdconf 파일 하나로 저장합니다. 보관하거나 다른 PC에서 열 수 있습니다",
- "Shows what is in a backup (.rdconf or .json), then replaces your blocks, cards and settings with it or adds its blocks. Files of profiles, snippets and prefabs open here too": "백업(.rdconf 또는 .json)에 든 내용을 먼저 보여준 뒤, 블록·카드·설정을 교체하거나 블록만 추가합니다. 프로필·스니펫·프리팹 파일도 여기서 열 수 있습니다",
+ "Every block, card and setting, and your profiles, snippets and prefabs, in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC": "모든 블록·카드·설정과 프로필·스니펫·프리팹을 직접 정한 비밀번호로 암호화해 .rdconf 파일 하나로 저장합니다. 보관하거나 다른 PC에서 열 수 있습니다",
+ "Shows what is in a backup (.rdconf or .json), then replaces yours with it or adds it to yours. Files of a single profile, snippet or prefab open here too": "백업(.rdconf 또는 .json)에 든 내용을 먼저 보여준 뒤, 지금 것을 교체하거나 지금 것에 추가합니다. 프로필·스니펫·프리팹 하나만 든 파일도 여기서 열 수 있습니다",
  "The prefabs could not be read": "프리팹을 읽을 수 없습니다",
  "Could not save the prefabs": "프리팹을 저장할 수 없습니다",
  "Prefab copies on this board brought up to date: {n}": "이 보드에서 최신으로 바꾼 프리팹 사본: {n}개",
@@ -2738,5 +2738,8 @@
  "Its blocks go under yours, not started, or into your snippets.": "보드에 넣으면 지금 블록 아래에 꺼진 채로 들어갑니다. 스니펫 목록에만 추가할 수도 있습니다.",
  "Add this prefab?": "이 프리팹을 추가할까요?",
  "You have this prefab. Replace: yours becomes the file's, and its copies change with it. Add as new: yours stays, and this one comes beside it.": "이미 있는 프리팹입니다. 교체: 내 프리팹이 파일의 것으로 바뀌고 사본도 함께 바뀝니다. 새로 추가: 내 프리팹은 그대로 두고 따로 추가합니다.",
- "It is added to your prefabs. Put it on the board from the canvas menu.": "내 프리팹에 추가됩니다. 캔버스 메뉴에서 보드에 넣을 수 있습니다."
+ "It is added to your prefabs. Put it on the board from the canvas menu.": "내 프리팹에 추가됩니다. 캔버스 메뉴에서 보드에 넣을 수 있습니다.",
+ "Its profiles, snippets and prefabs come along. Replace: they take the place of yours of the same name. Add: yours stay as they are, and what differs comes beside them. Neither removes any of your others.": "프로필·스니펫·프리팹도 함께 들어와요. 교체: 이름이 같은 것은 파일의 것으로 바뀌어요. 추가: 지금 것은 그대로 두고, 내용이 다른 것만 따로 추가해요. 어느 쪽이든 나머지는 지우지 않아요.",
+ "Replaced too, and Undo does not bring them back: {names}": "함께 교체되고 실행 취소로 되돌릴 수 없는 것: {names}",
+ "Profiles, snippets and prefabs from it: {n}": "파일에서 가져온 프로필·스니펫·프리팹: {n}개"
 }

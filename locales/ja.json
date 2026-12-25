@@ -2602,8 +2602,8 @@
  "If you replace yours, know that:": "置き換えると次のようになります:",
  "Replace: every block, card and setting becomes the file's; Undo brings the blocks back. Add: its blocks go under yours, not started, and your settings stay. Use only files from people you trust: your traffic goes where the file says.": "置き換え: すべてのブロック・カード・設定がファイルのものになります。ブロックは「元に戻す」で戻せます。追加: ファイルのブロックを今のブロックの下に停止した状態で置き、設定はそのままです。通信はファイルに書かれた先へ出ていくので、信頼できる人のファイルだけを使ってください。",
  "Replace": "置き換え",
- "Every block, card and setting in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC": "すべてのブロック・カード・設定を、決めたパスワードで暗号化して 1 つの .rdconf ファイルに保存します。保管や別の PC で開くのに使えます",
- "Shows what is in a backup (.rdconf or .json), then replaces your blocks, cards and settings with it or adds its blocks. Files of profiles, snippets and prefabs open here too": "バックアップ (.rdconf または .json) の中身を表示してから、ブロック・カード・設定を置き換えるか、ブロックを追加します。プロファイル・スニペット・プレハブのファイルもここで開けます",
+ "Every block, card and setting, and your profiles, snippets and prefabs, in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC": "すべてのブロック・カード・設定とプロファイル・スニペット・プレハブを、決めたパスワードで暗号化して 1 つの .rdconf ファイルに保存します。保管や別の PC で開くのに使えます",
+ "Shows what is in a backup (.rdconf or .json), then replaces yours with it or adds it to yours. Files of a single profile, snippet or prefab open here too": "バックアップ (.rdconf または .json) の中身を表示してから、今のものを置き換えるか、今のものに追加します。プロファイル・スニペット・プレハブ単体のファイルもここで開けます",
  "The prefabs could not be read": "プレハブを読み込めません",
  "Could not save the prefabs": "プレハブを保存できません",
  "Prefab copies on this board brought up to date: {n}": "このボードで最新にしたプレハブのコピー: {n}",
@@ -2657,5 +2657,8 @@
  "Its blocks go under yours, not started, or into your snippets.": "ボードに置くと、今のブロックの下に停止した状態で入ります。スニペットに追加するだけにもできます。",
  "Add this prefab?": "このプレハブを追加しますか?",
  "You have this prefab. Replace: yours becomes the file's, and its copies change with it. Add as new: yours stays, and this one comes beside it.": "このプレハブはすでにあります。置き換え: 手元のものがファイルの内容になり、コピーも一緒に変わります。新規として追加: 手元のものはそのままで、別に追加します。",
- "It is added to your prefabs. Put it on the board from the canvas menu.": "プレハブに追加されます。キャンバスのメニューからボードに置けます。"
+ "It is added to your prefabs. Put it on the board from the canvas menu.": "プレハブに追加されます。キャンバスのメニューからボードに置けます。",
+ "Its profiles, snippets and prefabs come along. Replace: they take the place of yours of the same name. Add: yours stay as they are, and what differs comes beside them. Neither removes any of your others.": "プロファイル・スニペット・プレハブも一緒に入ります。置き換え: 同じ名前のものはファイルのものになります。追加: 今のものはそのままで、内容の違うものだけを別に追加します。どちらでも、ほかのものは消えません。",
+ "Replaced too, and Undo does not bring them back: {names}": "一緒に置き換わり、「元に戻す」で戻せないもの: {names}",
+ "Profiles, snippets and prefabs from it: {n}": "ファイルから入ったプロファイル・スニペット・プレハブ: {n} 個"
 }

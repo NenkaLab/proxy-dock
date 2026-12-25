@@ -8,7 +8,7 @@ use routedock_core::prefabs::{self, Applied, Prefab, State as Copy};
 pub(super) struct Prefabs {
     pub(super) list: Vec<Prefab>,
     /// the file is there but cannot be read (why): nothing is written over it
-    bad: Option<String>,
+    pub(super) bad: Option<String>,
     /// for the undo step of the change under way: the prefab it changes, as it was
     pub(super) before: Option<(String, Option<Prefab>)>,
 }
@@ -100,7 +100,7 @@ impl Controller {
         (id, now)
     }
 
-    fn send_prefabs(&mut self) {
+    pub(super) fn send_prefabs(&mut self) {
         let list = self.prefab_names();
         self.broadcast(&json!({"ev": "prefabs", "list": list}));
     }

@@ -4,7 +4,7 @@
 
 use super::*;
 use routedock_core::prefabs::{self, Prefab};
-use routedock_core::setfile::{self, Content, Error, Meta, Payload};
+use routedock_core::setfile::{self, Content, Error, Meta, Named, Payload};
 use std::io::Read;
 
 /// Settings that stay as they are here, whatever the file says: programs RouteDock would start (a file from
@@ -37,6 +37,33 @@ fn holds(graph: &Map<String, Value>, msg: &mut Value) {
     msg["exits"] = json!(list("outbounds").count());
     msg["others"] = json!(list("routers").count() + list("relays").count());
     msg["servers"] = json!(names(servers));
+}
+
+/// ... and of a whole backup how many profiles, snippets and prefabs (null: it says nothing of them)
+fn holds_kept(p: &Payload, msg: &mut Value) {
+    msg["profiles"] = json!(p.profiles.as_ref().map(Vec::len));
+    msg["snippets"] = json!(p.snippets.as_ref().map(Vec::len));
+    msg["prefabs"] = json!(p.prefabs.as_ref().map(Vec::len));
+}
+
+/// a board without what is only true of now
+fn at_rest(mut graph: Map<String, Value>) -> Map<String, Value> {
+    if let Some(pc) = graph.get_mut("pc").and_then(Value::as_object_mut) {
+        for k in PC_RUNTIME {
+            pc.remove(k);
+        }
+    }
+    graph
+}
+
+/// a snippet as it is kept: its file is plain text, and the PC is no part of it
+fn as_snippet(mut graph: Map<String, Value>) -> Map<String, Value> {
+    for list in ["inbounds", "outbounds"] {
+        let blocks = graph.get_mut(list).and_then(Value::as_array_mut).into_iter().flatten();
+        blocks.for_each(routedock_core::snippets::without_secrets);
+    }
+    graph.shift_remove("pc");
+    graph
 }
 
 enum Looked {
@@ -73,6 +100,7 @@ fn why(e: Error) -> String {
         Error::Password => tr("Wrong password"),
         Error::Damaged(what) => tr("The file is damaged: {what}").replace("{what}", &what),
         Error::Disk(e) => tr("The file could not be saved: {e}").replace("{e}", &e),
+        Error::TooLarge => tr("The file is too large"),
         Error::NotAsWritten => tr("The file did not read back as it was saved, so it was not kept. Try another place"),
     }
 }
@@ -155,6 +183,17 @@ fn cautions(global: &Map<String, Value>, graph: &Map<String, Value>, unknown: &[
     out
 }
 
+/// What was done, and what came of the backup's profiles, snippets and prefabs.
+fn with_kept(done: String, kept: Result<usize, String>) -> Result<String, String> {
+    match kept {
+        Ok(0) => Ok(done),
+        Ok(n) => {
+            Ok(format!("{done}\n{}", tr("Profiles, snippets and prefabs from it: {n}").replace("{n}", &n.to_string())))
+        }
+        Err(e) => Err(format!("{done}\n{e}")),
+    }
+}
+
 impl Controller {
     /// The window wants to save something to a file: it gets what to ask (`pages/setfile.rs`). {"kind", "what": the
     /// profile's name, the snippet's place in the list, the prefab's id}
@@ -167,28 +206,33 @@ impl Controller {
         let mut msg = json!({"ev": "file", "stage": "new", "kind": kind.key(), "what": v["what"], "title": p.name,
             "name": kind.file_name(&p.name), "sealed": kind.always_sealed(), "secrets": secrets});
         holds(&p.graph, &mut msg);
+        holds_kept(&p, &mut msg);
         self.send_to(client, &msg);
     }
 
     /// What a file of `kind` holds. `sealed`: it goes under a password.
     fn file_payload(&mut self, kind: Content, what: &Value, sealed: bool) -> Option<Payload> {
         match kind {
-            Content::Settings => Some(Payload::settings(&self.glob, &self.board_to_file())),
+            Content::Settings => {
+                let names = routedock_core::profiles::list(&routedock_core::profiles::dir_of(&self.config_path));
+                let profiles = names.into_iter().filter_map(|name| {
+                    let graph = self.profile_graph(&name)?;
+                    Some(Named { name, graph })
+                });
+                let profiles = profiles.collect();
+                // (some that cannot be read are not the same as none)
+                let prefabs = self.prefabs.bad.is_none().then(|| self.prefabs.list.clone());
+                let p = Payload::settings(&self.glob, &self.board_to_file());
+                Some(p.with_kept(profiles, self.snippets_kept(), prefabs))
+            }
             Content::Profile => {
                 let name = what.as_str()?;
-                // (the board is ahead of its profile's file)
-                if name == self.current_profile() {
-                    return Some(Payload::blocks(name, &self.board_to_file()));
-                }
-                let dir = routedock_core::profiles::dir_of(&self.config_path);
-                let (graph, notes) = routedock_core::profiles::load_noted(&dir, name)?;
-                self.warn_undecryptable(&notes);
-                Some(Payload::blocks(name, &graph::validate(&graph)))
+                Some(Payload::blocks(name, &self.profile_graph(name)?))
             }
             Content::Snippet => {
-                let list = routedock_core::snippets::load(&self.snippets_path());
+                let list = self.snippets_kept();
                 let s = list.get(usize::try_from(what.as_u64()?).ok()?)?;
-                Some(Payload::blocks(s["name"].as_str().unwrap_or(""), &graph::validate(&s["graph"])))
+                Some(Payload::blocks(&s.name, &s.graph))
             }
             Content::Prefab => {
                 let p = self.prefabs.list.iter().find(|p| Some(p.id.as_str()) == what.as_str())?;
@@ -198,15 +242,28 @@ impl Controller {
         }
     }
 
-    /// the board without what is only true of now
     fn board_to_file(&self) -> Map<String, Value> {
-        let mut graph = self.graph.clone();
-        if let Some(pc) = graph.get_mut("pc").and_then(Value::as_object_mut) {
-            for k in PC_RUNTIME {
-                pc.remove(k);
-            }
+        at_rest(self.graph.clone())
+    }
+
+    fn profile_graph(&mut self, name: &str) -> Option<Map<String, Value>> {
+        // (the board is ahead of its profile's file)
+        if name == self.current_profile() {
+            return Some(at_rest(graph::validate(&Value::Object(self.graph.clone()))));
         }
-        graph
+        let dir = routedock_core::profiles::dir_of(&self.config_path);
+        let (graph, notes) = routedock_core::profiles::load_noted(&dir, name)?;
+        self.warn_undecryptable(&notes);
+        Some(at_rest(graph::validate(&graph)))
+    }
+
+    fn snippets_kept(&self) -> Vec<Named> {
+        let list = routedock_core::snippets::load(&self.snippets_path());
+        let named = |s: &Value| Named {
+            name: s["name"].as_str().unwrap_or("").into(),
+            graph: as_snippet(graph::validate(&s["graph"])),
+        };
+        list.iter().map(named).collect()
     }
 
     /// {"kind", "what", "path", "password": "" = without one}
@@ -234,9 +291,13 @@ impl Controller {
                         Content::Settings => tr("Settings backed up to {path}"),
                         _ => tr("'{name}' saved to {path}").replace("{name}", &what.name),
                     };
-                    let text = text.replace("{path}", &path);
+                    let mut text = text.replace("{path}", &path);
                     c.app_log(Level::Setting, &text);
-                    c.notice(client, true, &title, &text);
+                    let whole = kind != Content::Settings || what.prefabs.is_some();
+                    if !whole {
+                        text += &format!("\n{}", tr("The prefabs could not be read"));
+                    }
+                    c.notice(client, whole, &title, &text);
                 }
                 Err(e) => c.notice(client, false, &title, &e),
             })));
@@ -318,9 +379,31 @@ impl Controller {
         } else {
             what.graph = graph::validate(&Value::Object(what.graph));
         }
+        for (list, profile) in [(&mut what.profiles, true), (&mut what.snippets, false)] {
+            let mut seen = std::collections::HashSet::new();
+            *list = list.take().map(|list| {
+                let checked = list.into_iter().filter_map(|n| {
+                    let graph = graph::validate(&Value::Object(n.graph));
+                    if !profile {
+                        return Some(Named { name: n.name, graph: as_snippet(graph) });
+                    }
+                    let name = routedock_core::profiles::clean_name(&n.name).filter(|n| seen.insert(n.clone()))?;
+                    Some(Named { name, graph: at_rest(graph) })
+                });
+                checked.collect()
+            });
+        }
+        what.prefabs = what.prefabs.map(|l| l.into_iter().filter_map(Prefab::from_backup).collect());
+        let mut cautions = cautions(&what.global, &what.graph, &unknown);
+        let lost = self.kept_replaced(&what);
+        if !lost.is_empty() {
+            let text = tr("Replaced too, and Undo does not bring them back: {names}");
+            cautions.push(text.replace("{names}", &names(lost.iter().map(String::as_str))));
+        }
         let mut msg = json!({"ev": "file", "stage": "ready", "path": path, "meta": meta, "kind": kind.key(),
-            "title": what.name, "there": there, "cautions": cautions(&what.global, &what.graph, &unknown)});
+            "title": what.name, "there": there, "cautions": cautions});
         holds(&what.graph, &mut msg);
+        holds_kept(&what, &mut msg);
         self.setfile.opened = Some(Opened { client, path, kind, what });
         self.send_to(client, &msg);
     }
@@ -336,13 +419,15 @@ impl Controller {
         if o.kind == Content::Settings && how == "replace" {
             return self.replace_settings(client, o);
         }
+        let kept = if o.kind == Content::Settings && how == "add" { self.keep_all(&o.what, false) } else { Ok(0) };
         let done = match (o.kind, how) {
             (Content::Settings, "add") | (Content::Snippet, "insert") => {
                 let snip = json!({"graph": o.what.graph});
                 let (x, y) = (0.0, self.below_blocks());
                 let n = routedock_core::snippets::insert(&mut self.graph, &snip, x, y).len();
                 self.graph_changed();
-                Ok(tr("Added {n} blocks from {path}").replace("{n}", &n.to_string()).replace("{path}", &o.path))
+                let text = tr("Added {n} blocks from {path}").replace("{n}", &n.to_string());
+                with_kept(text.replace("{path}", &o.path), kept)
             }
             (Content::Profile, "add") => self.keep_profile(&o.what),
             (Content::Snippet, "add") => self.keep_snippet(&o.what),
@@ -370,17 +455,112 @@ impl Controller {
 
     fn keep_snippet(&mut self, p: &Payload) -> Result<String, String> {
         use routedock_core::snippets;
-        let mut graph = p.graph.clone();
-        // (their file is plain text)
-        for list in ["inbounds", "outbounds"] {
-            graph.get_mut(list).and_then(Value::as_array_mut).into_iter().flatten().for_each(snippets::without_secrets);
-        }
+        let graph = as_snippet(p.graph.clone());
         let path = self.snippets_path();
         let mut list = snippets::load(&path);
         list.push(json!({"name": p.name, "graph": graph}));
         snippets::save(&path, &list).map_err(|e| format!("{}: {e}", tr("Could not save the snippets")))?;
         self.broadcast(&json!({"ev": "snippets", "list": self.snippet_names()}));
         Ok(tr("Added the snippet '{name}'").replace("{name}", &p.name))
+    }
+
+    /// The names of what [`Self::keep_all`] would replace for good. (Not the profile this board is: Undo brings the
+    /// board back, and which profile it is.)
+    fn kept_replaced(&mut self, what: &Payload) -> Vec<String> {
+        let mut out = vec![];
+        let current = self.current_profile();
+        for p in what.profiles.iter().flatten().filter(|p| p.name != current) {
+            if self.profile_graph(&p.name).is_some_and(|g| g != p.graph) {
+                out.push(p.name.clone());
+            }
+        }
+        let theirs = what.snippets.as_deref().unwrap_or_default();
+        let lost = self.snippets_kept().into_iter().filter(|s| theirs.iter().any(|t| t.name == s.name));
+        out.extend(lost.filter(|s| !theirs.contains(s)).map(|s| s.name));
+        for p in what.prefabs.iter().flatten() {
+            let mine = self.prefabs.list.iter().find(|x| x.id == p.id && x.graph != p.graph);
+            out.extend(mine.map(|x| x.name.clone()));
+        }
+        out
+    }
+
+    /// A backup's profiles, snippets and prefabs kept here. `replace`: they take the place of those of the same name
+    /// (a prefab: the same one); else these stay, and what differs comes beside them. The others stay either way.
+    /// How many came; Err: what could not be saved (the rest is).
+    fn keep_all(&mut self, what: &Payload, replace: bool) -> Result<usize, String> {
+        let (mut n, mut errors) = (0, vec![]);
+        for p in what.profiles.iter().flatten() {
+            match self.keep_one_profile(p, replace) {
+                Ok(new) => n += usize::from(new),
+                Err(e) => errors.push(format!("{} ({}): {e}", tr("Could not save the profile"), p.name)),
+            }
+        }
+        if let Some(theirs) = &what.snippets {
+            let mine = self.snippets_kept();
+            let mut list = mine.clone();
+            if replace {
+                list.retain(|s| theirs.contains(s) || !theirs.iter().any(|t| t.name == s.name));
+            }
+            let new: Vec<_> = theirs.iter().filter(|t| !mine.contains(t)).cloned().collect();
+            if !new.is_empty() || list != mine {
+                n += new.len();
+                list.extend(new);
+                let rows: Vec<Value> = list.iter().map(|s| json!({"name": s.name, "graph": s.graph})).collect();
+                match routedock_core::snippets::save(&self.snippets_path(), &rows) {
+                    Ok(()) => self.broadcast(&json!({"ev": "snippets", "list": self.snippet_names()})),
+                    Err(e) => errors.push(format!("{}: {e}", tr("Could not save the snippets"))),
+                }
+            }
+        }
+        match self.keep_prefabs(what.prefabs.as_deref().unwrap_or_default(), replace) {
+            Ok(new) => n += new,
+            Err(e) => errors.push(format!("{}: {e}", tr("Could not save the prefabs"))),
+        }
+        if what.profiles.is_some() {
+            self.send_profiles();
+        }
+        if errors.is_empty() { Ok(n) } else { Err(errors.join("\n")) }
+    }
+
+    /// false: it is here already
+    fn keep_one_profile(&mut self, p: &Named, replace: bool) -> std::io::Result<bool> {
+        let mut name = p.name.clone();
+        for i in 2.. {
+            match self.profile_graph(&name) {
+                Some(g) if g == p.graph => return Ok(false),
+                Some(_) if !replace => name = format!("{} {i}", p.name),
+                _ => break,
+            }
+        }
+        let dir = routedock_core::profiles::dir_of(&self.config_path);
+        routedock_core::profiles::save(&dir, &name, &Value::Object(p.graph.clone())).map(|()| true)
+    }
+
+    fn keep_prefabs(&mut self, theirs: &[Prefab], replace: bool) -> Result<usize, String> {
+        let mut list = self.prefabs.list.clone();
+        let mut n = 0;
+        for p in theirs.iter().cloned() {
+            if let Some(i) = list.iter().position(|x| x.id == p.id) {
+                let mine = list[i].clone();
+                n += usize::from(replace && mine.graph != p.graph);
+                list[i] = if replace { p.join(mine) } else { mine.join(p) };
+            } else {
+                let name = prefabs::free_name(&list, &p.name);
+                list.push(Prefab { name, ..p });
+                n += 1;
+            }
+        }
+        if list != self.prefabs.list {
+            if let Some(e) = &self.prefabs.bad {
+                return Err(e.clone());
+            }
+            prefabs::save(&prefabs::path_of(&self.config_path), &list)?;
+            self.prefabs.list = list;
+            self.send_prefabs();
+            // (the board's copies: the same blocks, under the number the version has now)
+            self.prefabs_catch_up();
+        }
+        Ok(n)
     }
 
     fn keep_prefab(&mut self, what: Payload, replace: bool) -> Result<String, String> {
@@ -417,6 +597,20 @@ impl Controller {
             .filter(|(k, _)| PC_RUNTIME.contains(&k.as_str()))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
+        // (the profile this board is: its file has the board as it is left, unless the backup has another)
+        let current = self.current_profile();
+        let mut kept = Ok(0);
+        if !current.is_empty() {
+            let dir = routedock_core::profiles::dir_of(&self.config_path);
+            if let Err(e) = routedock_core::profiles::save(&dir, &current, &Value::Object(self.board_to_file())) {
+                kept = Err(format!("{} ({current}): {e}", tr("Could not save the profile")));
+            }
+        }
+        kept = match (kept, self.keep_all(&o.what, true)) {
+            (Err(a), Err(b)) => Err(format!("{a}\n{b}")),
+            (Err(e), _) | (_, Err(e)) => Err(e),
+            (_, n) => n,
+        };
         let mut g = o.what.graph;
         if let Some(pc) = g.get_mut("pc").and_then(Value::as_object_mut) {
             pc.extend(live);
@@ -429,6 +623,7 @@ impl Controller {
         self.renew_lost_addresses();
         *self.shared_glob.locked() = self.glob.clone();
         self.graph = g;
+        self.prefabs_catch_up();
         // (the backup's current profile comes with it)
         let switched = self.glob["profile"] != old["profile"];
         self.switched_from = switched.then(|| old["profile"].as_str().unwrap_or("").to_string());
@@ -446,9 +641,11 @@ impl Controller {
             self.broadcast(&json!({"ev": "language", "language": lang["language"], "tech_terms": lang["tech_terms"]}));
         }
         self.send_settings();
-        let text = tr("Settings restored from {path}").replace("{path}", &o.path);
-        self.app_log(Level::Setting, &text);
-        self.notice(client, true, &tr("Restore from a backup"), &text);
+        let done = with_kept(tr("Settings restored from {path}").replace("{path}", &o.path), kept);
+        let ok = done.is_ok();
+        let text = done.unwrap_or_else(|e| e);
+        self.app_log(if ok { Level::Setting } else { Level::Warn }, &text);
+        self.notice(client, ok, &tr("Restore from a backup"), &text);
     }
 
     /// where blocks from elsewhere go: under the ones there are

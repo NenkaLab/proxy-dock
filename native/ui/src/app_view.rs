@@ -1741,7 +1741,7 @@ mod tests {
         assert_eq!(said()["password"], "wrong!");
         tell(
             json!({"ev": "file", "stage": "ready", "kind": "settings", "path": "C:/x/a.rdconf", "cards": 2, "exits": 1, "others": 0,
-            "servers": "a.example", "cautions": ["Watch out"]}),
+            "servers": "a.example", "profiles": 2, "snippets": 0, "prefabs": 1, "cautions": ["Watch out"]}),
             cx,
         );
         assert_eq!(at(cx), Some(2));

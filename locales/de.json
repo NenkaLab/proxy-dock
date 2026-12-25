@@ -2788,8 +2788,8 @@
  "If you replace yours, know that:": "Beim Ersetzen zu beachten:",
  "Replace: every block, card and setting becomes the file's; Undo brings the blocks back. Add: its blocks go under yours, not started, and your settings stay. Use only files from people you trust: your traffic goes where the file says.": "Ersetzen: Alle Blöcke, Karten und Einstellungen werden die der Datei; Rückgängig holt die Blöcke zurück. Hinzufügen: Ihre Blöcke kommen unter die vorhandenen, nicht gestartet, und Ihre Einstellungen bleiben. Verwenden Sie nur Dateien von Personen, denen Sie vertrauen: Ihr Datenverkehr geht dorthin, wohin die Datei ihn schickt.",
  "Replace": "Ersetzen",
- "Every block, card and setting in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC": "Alle Blöcke, Karten und Einstellungen in einer .rdconf-Datei, verschlüsselt mit einem Passwort Ihrer Wahl, zum Aufbewahren oder Öffnen auf einem anderen PC",
- "Shows what is in a backup (.rdconf or .json), then replaces your blocks, cards and settings with it or adds its blocks. Files of profiles, snippets and prefabs open here too": "Zeigt, was in einer Sicherung (.rdconf oder .json) steckt, und ersetzt dann Ihre Blöcke, Karten und Einstellungen oder fügt ihre Blöcke hinzu. Dateien von Profilen, Bausteinen und Prefabs lassen sich hier ebenfalls öffnen",
+ "Every block, card and setting, and your profiles, snippets and prefabs, in one .rdconf file, encrypted with a password you choose, to keep or to open on another PC": "Alle Blöcke, Karten und Einstellungen sowie Ihre Profile, Bausteine und Prefabs in einer .rdconf-Datei, verschlüsselt mit einem Passwort Ihrer Wahl, zum Aufbewahren oder Öffnen auf einem anderen PC",
+ "Shows what is in a backup (.rdconf or .json), then replaces yours with it or adds it to yours. Files of a single profile, snippet or prefab open here too": "Zeigt, was in einer Sicherung (.rdconf oder .json) steckt, und ersetzt dann Ihre Daten damit oder fügt sie Ihren hinzu. Dateien mit einem einzelnen Profil, Baustein oder Prefab lassen sich hier ebenfalls öffnen",
  "The prefabs could not be read": "Die Prefabs können nicht gelesen werden",
  "Could not save the prefabs": "Die Prefabs können nicht gespeichert werden",
  "Prefab copies on this board brought up to date: {n}": "Aktualisierte Prefab-Kopien auf diesem Brett: {n}",
@@ -2843,5 +2843,8 @@
  "Its blocks go under yours, not started, or into your snippets.": "Seine Blöcke kommen ungestartet unter Ihre, oder er kommt zu Ihren Bausteinen.",
  "Add this prefab?": "Dieses Prefab hinzufügen?",
  "You have this prefab. Replace: yours becomes the file's, and its copies change with it. Add as new: yours stays, and this one comes beside it.": "Dieses Prefab haben Sie bereits. Ersetzen: Ihres wird zu dem der Datei, und seine Kopien ändern sich mit. Als neu hinzufügen: Ihres bleibt, dieses kommt daneben.",
- "It is added to your prefabs. Put it on the board from the canvas menu.": "Es wird Ihren Prefabs hinzugefügt. Legen Sie es über das Menü der Arbeitsfläche aufs Brett."
+ "It is added to your prefabs. Put it on the board from the canvas menu.": "Es wird Ihren Prefabs hinzugefügt. Legen Sie es über das Menü der Arbeitsfläche aufs Brett.",
+ "Its profiles, snippets and prefabs come along. Replace: they take the place of yours of the same name. Add: yours stay as they are, and what differs comes beside them. Neither removes any of your others.": "Profile, Bausteine und Prefabs der Datei kommen mit. Ersetzen: Sie treten an die Stelle Ihrer gleichnamigen. Hinzufügen: Ihre bleiben, wie sie sind, und was abweicht, kommt daneben. Alles Übrige bleibt in beiden Fällen erhalten.",
+ "Replaced too, and Undo does not bring them back: {names}": "Wird ebenfalls ersetzt und lässt sich nicht rückgängig machen: {names}",
+ "Profiles, snippets and prefabs from it: {n}": "Profile, Bausteine und Prefabs daraus: {n}"
 }

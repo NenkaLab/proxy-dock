@@ -34,6 +34,8 @@ struct Holds {
     title: String,
     blocks: String,
     servers: String,
+    /// a whole backup's: how many profiles, snippets and prefabs ("": it says nothing of them)
+    kept: String,
 }
 
 impl Holds {
@@ -42,14 +44,22 @@ impl Holds {
         let blocks = [(tr("Cards"), "cards"), (tr("Exits"), "exits"), (tr("Other blocks"), "others")]
             .map(|(label, k)| format!("{label} {}", n(k)))
             .join("  ·  ");
+        let kept = [(tr("Profiles"), "profiles"), (tr("Snippets"), "snippets"), (tr("Prefabs"), "prefabs")]
+            .into_iter()
+            .filter(|(_, k)| v[*k].is_u64())
+            .map(|(label, k)| format!("{label} {}", n(k)))
+            .collect::<Vec<_>>()
+            .join("  ·  ");
         let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
-        Self { title: s("title"), blocks, servers: s("servers") }
+        Self { title: s("title"), blocks, servers: s("servers"), kept }
     }
 
     fn row(&self) -> ListItem {
         // (short, so that what to know before replacing is seen without scrolling)
         let row = ListItem::new("file-holds", self.blocks.clone()).wrap();
-        if self.servers.is_empty() { row } else { row.supporting(format!("{}: {}", tr("Servers"), self.servers)) }
+        let servers = Some(&self.servers).filter(|s| !s.is_empty()).map(|s| format!("{}: {s}", tr("Servers")));
+        let more: Vec<String> = Some(self.kept.clone()).filter(|k| !k.is_empty()).into_iter().chain(servers).collect();
+        if more.is_empty() { row } else { row.supporting(more.join("\n")) }
     }
 }
 
@@ -306,9 +316,8 @@ impl FileView {
                 if *kind == Content::Settings { tr("Back up the settings") } else { tr("Save to a file") },
                 0,
                 content
-                    .when(*kind != Content::Settings, |d| {
-                        d.child(heading(holds.title.clone())).child(list(c.surface_container_highest, [holds.row()]))
-                    })
+                    .when(*kind != Content::Settings, |d| d.child(heading(holds.title.clone())))
+                    .child(list(c.surface_container_highest, [holds.row()]))
                     .child(if *sealed {
                         tr(
                             "The file is encrypted with this password, passwords and keys in it too. Without the password nobody can open it, and it cannot be recovered.",
@@ -375,7 +384,12 @@ impl FileView {
                         .when(!notes.is_empty(), |d| {
                             d.child(know).child(list(c.surface_container_highest, notes))
                         })
-                        .child(says),
+                        .child(says)
+                        .when(!holds.kept.is_empty(), |d| {
+                            d.child(tr(
+                                "Its profiles, snippets and prefabs come along. Replace: they take the place of yours of the same name. Add: yours stay as they are, and what differs comes beside them. Neither removes any of your others.",
+                            ))
+                        }),
                 )
             }
         };

@@ -1,5 +1,5 @@
 //! RouteDock's own files, to keep or to give to another PC or person. One layout, a kind for each ([`Content`]):
-//! `.rdconf` the whole settings (blocks, cards, passwords), `.rdprofile` one board, `.rdsnippet` a few blocks,
+//! `.rdconf` the whole settings (blocks, cards, passwords; the kept profiles, snippets and prefabs), `.rdprofile` one board, `.rdsnippet` a few blocks,
 //! `.rdprefab` a prefab. The first two are always under a password of the user's; the others can go without one, and
 //! then hold no passwords or keys.
 //!
@@ -29,7 +29,7 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use crate::{config, lock, util};
+use crate::{config, lock, prefabs::Prefab, util};
 
 /// the newest layout this version reads, and the one it writes
 pub const VERSION: u32 = 1;
@@ -229,15 +229,17 @@ fn settings_of<'a>(graph: &'a Obj, list: &str, field: &'static str) -> impl Iter
 }
 
 impl Types {
-    pub fn of(global: &Obj, graph: &Obj) -> Types {
+    pub fn of(global: &Obj, graphs: &[&Obj]) -> Types {
+        let blocks = |list: &'static str| graphs.iter().flat_map(move |g| blocks(g, list));
+        let settings_of = |list: &'static str, field| graphs.iter().flat_map(move |g| settings_of(g, list, field));
         Types {
             global: fields_of(std::iter::once(global)),
-            inbound: fields_of(settings_of(graph, "inbounds", "inbound")),
-            outbound: fields_of(settings_of(graph, "outbounds", "outbound")),
-            inbound_block: fields_of(blocks(graph, "inbounds")),
-            outbound_block: fields_of(blocks(graph, "outbounds")),
-            router_block: fields_of(blocks(graph, "routers")),
-            relay_block: fields_of(blocks(graph, "relays")),
+            inbound: fields_of(settings_of("inbounds", "inbound")),
+            outbound: fields_of(settings_of("outbounds", "outbound")),
+            inbound_block: fields_of(blocks("inbounds")),
+            outbound_block: fields_of(blocks("outbounds")),
+            router_block: fields_of(blocks("routers")),
+            relay_block: fields_of(blocks("relays")),
         }
     }
 
@@ -298,17 +300,51 @@ pub struct Payload {
     #[serde(default, skip_serializing_if = "Obj::is_empty")]
     pub global: Obj,
     pub graph: Obj,
+    /// the whole settings': what is kept beside them (None: the file says nothing of it)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profiles: Option<Vec<Named>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snippets: Option<Vec<Named>>,
+    /// with their earlier versions: copies on the boards may follow one of those
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefabs: Option<Vec<Prefab>>,
+}
+
+/// blocks kept under a name: a profile or a snippet
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Named {
+    pub name: String,
+    pub graph: Obj,
 }
 
 impl Payload {
     pub fn settings(global: &Obj, graph: &Obj) -> Payload {
         Payload {
-            types: Types::of(global, graph),
+            types: Types::of(global, &[graph]),
             name: String::new(),
             id: String::new(),
             global: global.clone(),
             graph: graph.clone(),
+            profiles: None,
+            snippets: None,
+            prefabs: None,
         }
+    }
+
+    /// The whole settings with what is kept beside them.
+    pub fn with_kept(mut self, profiles: Vec<Named>, snippets: Vec<Named>, prefabs: Option<Vec<Prefab>>) -> Payload {
+        (self.profiles, self.snippets, self.prefabs) = (Some(profiles), Some(snippets), prefabs);
+        self.types = Types::of(&self.global, &self.graphs());
+        self
+    }
+
+    /// every board in it
+    fn graphs(&self) -> Vec<&Obj> {
+        let named = self.profiles.iter().chain(&self.snippets).flatten().map(|n| &n.graph);
+        std::iter::once(&self.graph)
+            .chain(named)
+            .chain(self.prefabs.iter().flatten().flat_map(Prefab::graphs))
+            .collect()
     }
 
     /// blocks under a name
@@ -335,6 +371,8 @@ pub enum Error {
     Disk(String),
     /// written, but it does not read back
     NotAsWritten,
+    /// over [`MAX_BYTES`]: it could not be read again
+    TooLarge,
 }
 
 /// The file's text. Without a password it is plain: the caller has taken the secrets out.
@@ -379,6 +417,9 @@ fn seal(head: &Head, payload: &Payload, password: &str) -> Result<String, Error>
 /// is lost only to a good one.
 pub fn save(path: &Path, kind: Content, payload: &Payload, password: Option<&str>) -> Result<(), Error> {
     let text = write(kind, payload, password)?;
+    if text.len() as u64 > MAX_BYTES {
+        return Err(Error::TooLarge);
+    }
     // (a link stays one: what it points to is replaced)
     let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let mut name = path.file_name().unwrap_or_default().to_os_string();
@@ -503,7 +544,7 @@ pub fn read(text: &str, password: Option<&str>) -> Result<Payload, Error> {
         }
         None => Payload::deserialize(&v["content"]).map_err(damaged)?,
     };
-    p.types.check(&p.global, &p.graph)?;
+    p.graphs().into_iter().try_for_each(|g| p.types.check(&p.global, g))?;
     Ok(p)
 }
 
@@ -648,6 +689,36 @@ mod tests {
         }
     }
 
+    /// the kept profiles, snippets and prefabs go along, and their values are looked at like the board's
+    #[test]
+    fn what_is_kept_beside_the_settings() {
+        let (global, graph) = settings();
+        let named = |name: &str, host: &str| {
+            let g = json!({"outbounds": [{"id": "p", "name": "P", "outbound": {"type": "trojan", "host": host,
+                "port": 443, "password": "secret-kept"}}],
+                "groups": [{"id": "g", "name": "G", "members": ["p"]}]});
+            Named { name: name.into(), graph: crate::graph::validate(&g) }
+        };
+        let mut prefab = Prefab::from_file("lib", "Way", &named("", "old.example").graph).unwrap();
+        prefab.take_file(Prefab::from_file("lib", "Way", &named("", "new.example").graph).unwrap());
+        let p = Payload::settings(&global, &graph).with_kept(
+            vec![named("Work", "work.example")],
+            vec![],
+            Some(vec![prefab]),
+        );
+        let text = super::write(Content::Settings, &p, Some(PW)).unwrap();
+        assert!(!text.contains("work.example") && !text.contains("secret-kept"));
+        let back = read(&text, PW).unwrap();
+        assert_eq!((&back.profiles, &back.snippets, &back.prefabs), (&p.profiles, &Some(vec![]), &p.prefabs));
+        assert_eq!(back.prefabs.unwrap()[0].graphs().count(), 2);
+        // (a file without them says nothing of them)
+        assert!(read(&write(&global, &graph, PW).unwrap(), PW).unwrap().profiles.is_none());
+        let mut bad = p;
+        bad.profiles.as_mut().unwrap()[0].graph["outbounds"][0]["outbound"]["port"] = json!("443");
+        let text = super::write(Content::Settings, &bad, Some(PW)).unwrap();
+        assert_eq!(read(&text, PW).unwrap_err(), Error::Damaged("outbound.port".into()));
+    }
+
     #[test]
     fn names_of_files() {
         assert_eq!(Content::Prefab.file_name("a/b: \"c\" "), "a_b_ _c_.rdprefab");
@@ -708,7 +779,7 @@ mod tests {
     fn a_value_of_another_type_is_found() {
         let (global, graph) = settings();
         let head = head(&write(&global, &graph, PW).unwrap()).unwrap();
-        let types = Types::of(&global, &graph);
+        let types = Types::of(&global, &[&graph]);
         let read_with = |types: Types, global: Obj, graph: Obj| {
             read(&seal(&head, &Payload { types, ..Payload::settings(&global, &graph) }, PW).unwrap(), PW)
         };
@@ -724,7 +795,7 @@ mod tests {
         assert_eq!(read_with(types, g.clone(), graph.clone()).unwrap_err(), Error::Damaged("global.surprise".into()));
         // with one it is a setting of another version: told, not refused
         g["timeout"] = json!("long");
-        let p = read_with(Types::of(&g, &graph), g, graph).unwrap();
+        let p = read_with(Types::of(&g, &[&graph]), g, graph).unwrap();
         assert_eq!(p.types.unknown_here(), ["global.surprise", "global.timeout"]);
     }
 
