@@ -36,24 +36,24 @@ const SEALED_TAG: &str = "proxydock-vault";
 
 /// Argon2id cost of passwords and PINs: 64 MiB, 3 passes (about 0.3 s here); kept in each slot so it can grow
 #[cfg(not(test))]
-const KDF: (u32, u32, u32) = (64 * 1024, 3, 1);
+pub(crate) const KDF: (u32, u32, u32) = (64 * 1024, 3, 1);
 #[cfg(test)]
-const KDF: (u32, u32, u32) = (256, 1, 1);
+pub(crate) const KDF: (u32, u32, u32) = (256, 1, 1);
 
 /// failures allowed before each try must wait
 const FREE_TRIES: u32 = 5;
 
 pub type Key = Zeroizing<[u8; 32]>;
 
-fn b64(b: &[u8]) -> String {
+pub(crate) fn b64(b: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(b)
 }
 
-fn unb64(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn unb64(s: &str) -> Option<Vec<u8>> {
     base64::engine::general_purpose::STANDARD.decode(s.trim()).ok()
 }
 
-fn random<const N: usize>() -> [u8; N] {
+pub(crate) fn random<const N: usize>() -> [u8; N] {
     let mut b = [0u8; N];
     SystemRandom::new().fill(&mut b).expect("the system has a secure random source");
     b
@@ -68,7 +68,7 @@ pub fn now() -> i64 {
 }
 
 /// base64(nonce | ciphertext and tag) of `plain` under `key`, bound to `aad`
-fn seal_bytes(key: &[u8; 32], plain: &[u8], aad: &[u8]) -> String {
+pub(crate) fn seal_bytes(key: &[u8; 32], plain: &[u8], aad: &[u8]) -> String {
     let k = LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, key).expect("32-byte key"));
     let nonce: [u8; NONCE_LEN] = random();
     let mut buf = plain.to_vec();
@@ -80,7 +80,7 @@ fn seal_bytes(key: &[u8; 32], plain: &[u8], aad: &[u8]) -> String {
     b64(&out)
 }
 
-fn open_bytes(key: &[u8; 32], sealed: &str, aad: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+pub(crate) fn open_bytes(key: &[u8; 32], sealed: &str, aad: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     let raw = unb64(sealed)?;
     if raw.len() < NONCE_LEN + 16 {
         return None;
@@ -109,7 +109,7 @@ fn hkdf(ikm: &[u8], salt: &[u8], info: &str) -> Key {
     out
 }
 
-fn argon2id(secret: &[u8], salt: &[u8], (m, t, p): (u32, u32, u32)) -> Result<Key, String> {
+pub(crate) fn argon2id(secret: &[u8], salt: &[u8], (m, t, p): (u32, u32, u32)) -> Result<Key, String> {
     let params = argon2::Params::new(m, t, p, Some(32)).map_err(|e| e.to_string())?;
     let a = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
     let mut out = new_key();

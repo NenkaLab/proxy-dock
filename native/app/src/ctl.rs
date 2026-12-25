@@ -25,6 +25,9 @@ pub const USAGE: &str = "usage: routedock-ctl <command>
   card <card> name <new name> | port <port> | autostart on|off
   import <file>               a Clash / sing-box config as blocks";
 
+/// what a second start of RouteDock sends for a settings file it was started with (its whole path)
+pub const OPEN_FILE: &str = "open-settings-file";
+
 fn file(config_path: &Path) -> PathBuf {
     config_path.with_file_name("ctl.json")
 }

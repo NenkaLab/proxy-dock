@@ -1,0 +1,596 @@
+//! A `.routedock` file: the whole settings (blocks, cards, passwords) under a password of the user's, to keep or to
+//! carry to another PC.
+//!
+//! ```json
+//! {
+//!   "format": "routedock", "version": 1, "kind": "settings",
+//!   "meta": {"app": "RouteDock", "app_version": "4.6.0", "created": 1798243200},
+//!   "key": {"algorithm": "argon2id", "memory_kib": 65536, "passes": 3, "lanes": 1, "salt": "..."},
+//!   "cipher": "chacha20-poly1305",
+//!   "data": "base64(nonce | ciphertext and tag)",
+//!   "checksum": "sha256:hex, of all the rest"
+//! }
+//! ```
+//!
+//! What is outside `data` can be read without the password, so it says nothing of what is inside; it is bound to the
+//! encryption all the same (the AEAD's additional data), so nothing of the file can be changed without the password.
+//! The checksum keeps nobody out (anyone can make a new one): it tells a file broken on its way, before a password
+//! is asked for.
+//! Inside is a [`Payload`]: the settings with the type of every field ([`Types`]). A value that is not of its
+//! field's type makes the file damaged, and a field this version knows differently is told before it is used.
+
+use std::{collections::BTreeMap, io::Write, path::Path};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+use zeroize::Zeroizing;
+
+use crate::{config, lock, util};
+
+/// the file name's ending
+pub const EXT: &str = "routedock";
+/// the newest layout this version reads, and the one it writes
+pub const VERSION: u32 = 1;
+/// the largest file read
+pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+type Obj = Map<String, Value>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Format {
+    #[serde(rename = "routedock")]
+    RouteDock,
+}
+
+/// what the file holds
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Content {
+    /// every block, card and setting
+    Settings,
+}
+
+/// Who made it and when (readable without the password)
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Meta {
+    pub app: String,
+    pub app_version: String,
+    /// seconds since 1970, UTC
+    pub created: i64,
+}
+
+/// how the key is made from the password
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "algorithm", rename_all = "lowercase")]
+pub enum KeyFrom {
+    Argon2id { memory_kib: u32, passes: u32, lanes: u32, salt: String },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Cipher {
+    #[serde(rename = "chacha20-poly1305")]
+    ChaCha20Poly1305,
+}
+
+/// The file without its encrypted part
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Head {
+    pub format: Format,
+    pub version: u32,
+    pub kind: Content,
+    pub meta: Meta,
+    pub key: KeyFrom,
+    pub cipher: Cipher,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FieldType {
+    Bool,
+    Integer,
+    Number,
+    Text,
+    List,
+    Object,
+    /// blocks have it with different types (or it was empty everywhere)
+    Any,
+}
+
+impl FieldType {
+    fn of(v: &Value) -> FieldType {
+        match v {
+            Value::Null => FieldType::Any,
+            Value::Bool(_) => FieldType::Bool,
+            Value::Number(n) if n.is_f64() => FieldType::Number,
+            Value::Number(_) => FieldType::Integer,
+            Value::String(_) => FieldType::Text,
+            Value::Array(_) => FieldType::List,
+            Value::Object(_) => FieldType::Object,
+        }
+    }
+
+    /// the type that holds both
+    fn with(self, other: FieldType) -> FieldType {
+        use FieldType::*;
+        match (self, other) {
+            (a, b) if a == b => a,
+            (Integer, Number) | (Number, Integer) => Number,
+            _ => Any,
+        }
+    }
+
+    fn holds(self, v: &Value) -> bool {
+        self == FieldType::Any || self.with(FieldType::of(v)) == self
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Field {
+    #[serde(rename = "type")]
+    pub kind: FieldType,
+    /// it may be null
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
+}
+
+pub type Fields = BTreeMap<String, Field>;
+
+/// The type of every field, by what has it: the app's settings, an inbound / outbound card's settings, and the
+/// blocks themselves (name, place, links).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Types {
+    pub global: Fields,
+    pub inbound: Fields,
+    pub outbound: Fields,
+    pub inbound_block: Fields,
+    pub outbound_block: Fields,
+    pub router_block: Fields,
+    pub relay_block: Fields,
+}
+
+fn fields_of<'a>(records: impl Iterator<Item = &'a Obj>) -> Fields {
+    let mut out = Fields::new();
+    for (k, v) in records.flatten() {
+        let new = Field { kind: FieldType::of(v), optional: v.is_null() };
+        out.entry(k.clone())
+            .and_modify(|f| {
+                // (a null says nothing of the type)
+                f.kind = match (f.optional && f.kind == FieldType::Any, v.is_null()) {
+                    (_, true) => f.kind,
+                    (true, false) => new.kind,
+                    (false, false) => f.kind.with(new.kind),
+                };
+                f.optional |= new.optional;
+            })
+            .or_insert(new);
+    }
+    out
+}
+
+/// a graph's blocks of one kind
+fn blocks<'a>(graph: &'a Obj, list: &str) -> impl Iterator<Item = &'a Obj> {
+    graph.get(list).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object)
+}
+
+fn settings_of<'a>(graph: &'a Obj, list: &str, field: &'static str) -> impl Iterator<Item = &'a Obj> {
+    blocks(graph, list).filter_map(move |b| b.get(field)?.as_object())
+}
+
+impl Types {
+    pub fn of(global: &Obj, graph: &Obj) -> Types {
+        Types {
+            global: fields_of(std::iter::once(global)),
+            inbound: fields_of(settings_of(graph, "inbounds", "inbound")),
+            outbound: fields_of(settings_of(graph, "outbounds", "outbound")),
+            inbound_block: fields_of(blocks(graph, "inbounds")),
+            outbound_block: fields_of(blocks(graph, "outbounds")),
+            router_block: fields_of(blocks(graph, "routers")),
+            relay_block: fields_of(blocks(graph, "relays")),
+        }
+    }
+
+    /// every value is of the type its field is said to have
+    fn check(&self, global: &Obj, graph: &Obj) -> Result<(), Error> {
+        fn all<'a>(what: &str, fields: &Fields, records: impl Iterator<Item = &'a Obj>) -> Result<(), Error> {
+            for (k, v) in records.flatten() {
+                let ok = fields.get(k).is_some_and(|f| if v.is_null() { f.optional } else { f.kind.holds(v) });
+                if !ok {
+                    return Err(Error::Damaged(format!("{what}.{k}")));
+                }
+            }
+            Ok(())
+        }
+        all("global", &self.global, std::iter::once(global))?;
+        all("inbound", &self.inbound, settings_of(graph, "inbounds", "inbound"))?;
+        all("outbound", &self.outbound, settings_of(graph, "outbounds", "outbound"))?;
+        all("inbound_block", &self.inbound_block, blocks(graph, "inbounds"))?;
+        all("outbound_block", &self.outbound_block, blocks(graph, "outbounds"))?;
+        all("router_block", &self.router_block, blocks(graph, "routers"))?;
+        all("relay_block", &self.relay_block, blocks(graph, "relays"))
+    }
+
+    /// The settings this version does not have, or has with another type: it leaves them out.
+    pub fn unknown_here(&self) -> Vec<String> {
+        let ours = [
+            ("global", &self.global, config::global_defaults()),
+            ("inbound", &self.inbound, config::inbound_defaults()),
+            ("outbound", &self.outbound, config::outbound_defaults()),
+        ];
+        let mut out = vec![];
+        for (what, fields, defaults) in ours {
+            for (k, f) in fields {
+                let same = defaults.get(k).is_some_and(|d| {
+                    let d = FieldType::of(d);
+                    d == FieldType::Any || f.kind == FieldType::Any || d.with(f.kind) != FieldType::Any
+                });
+                if !same {
+                    out.push(format!("{what}.{k}"));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// What is encrypted
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Payload {
+    pub types: Types,
+    pub global: Obj,
+    pub graph: Obj,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    /// not a `.routedock` file
+    NotOurs,
+    /// made by a newer RouteDock (its version, if it can be read)
+    Newer(String),
+    /// fewer than [`lock::MIN_PASSWORD`] characters (writing)
+    PasswordShort,
+    /// cut off, or not as it was written (its checksum tells)
+    Broken,
+    /// the password is not the file's (or somebody changed the file and its checksum: the two look the same)
+    Password,
+    /// decrypted, but not what it says it is: where
+    Damaged(String),
+    /// it could not be written: what the system said
+    Disk(String),
+    /// written, but it does not read back
+    NotAsWritten,
+}
+
+/// The file's text for these settings.
+pub fn write(global: &Obj, graph: &Obj, password: &str) -> Result<String, Error> {
+    if password.chars().count() < lock::MIN_PASSWORD {
+        return Err(Error::PasswordShort);
+    }
+    let (memory_kib, passes, lanes) = lock::KDF;
+    let salt: [u8; 16] = lock::random();
+    let head = Head {
+        format: Format::RouteDock,
+        version: VERSION,
+        kind: Content::Settings,
+        meta: Meta {
+            app: "RouteDock".into(),
+            app_version: crate::update::current_version().into(),
+            created: lock::now(),
+        },
+        key: KeyFrom::Argon2id { memory_kib, passes, lanes, salt: lock::b64(&salt) },
+        cipher: Cipher::ChaCha20Poly1305,
+    };
+    let payload = Payload { types: Types::of(global, graph), global: global.clone(), graph: graph.clone() };
+    seal(&head, &payload, password)
+}
+
+fn seal(head: &Head, payload: &Payload, password: &str) -> Result<String, Error> {
+    let bad = |e: serde_json::Error| Error::Damaged(e.to_string());
+    let plain = Zeroizing::new(serde_json::to_vec(payload).map_err(bad)?);
+    let mut file = serde_json::to_value(head).map_err(bad)?;
+    let data = lock::seal_bytes(&*key(&head.key, password)?, &plain, bound(&file).as_bytes());
+    file["data"] = Value::String(data);
+    file["checksum"] = Value::String(checksum(&file));
+    serde_json::to_string_pretty(&file).map_err(bad)
+}
+
+/// Writes the settings to `path`. It is written beside it, read back and opened first, so that a file already there
+/// is lost only to a good one.
+pub fn save(path: &Path, global: &Obj, graph: &Obj, password: &str) -> Result<(), Error> {
+    let text = write(global, graph, password)?;
+    // (a link stays one: what it points to is replaced)
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.tmp", util::hex(&lock::random::<4>())));
+    let tmp = path.with_file_name(name);
+    let saved = put(&tmp, &text).and_then(|()| {
+        let back = std::fs::read(&tmp).map_err(disk)?;
+        if back != text.as_bytes() || read(&text, password).is_err() {
+            return Err(Error::NotAsWritten);
+        }
+        std::fs::rename(&tmp, &path).map_err(disk)
+    });
+    if saved.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    saved
+}
+
+/// a new file, on the disk when this returns
+fn put(path: &Path, text: &str) -> Result<(), Error> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(disk)?;
+    }
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+    let mut f = o.open(path).map_err(disk)?;
+    f.write_all(text.as_bytes()).and_then(|()| f.sync_all()).map_err(disk)
+}
+
+fn disk(e: std::io::Error) -> Error {
+    Error::Disk(e.to_string())
+}
+
+/// the file without some of its fields, on one line
+fn without(file: &Value, fields: &[&str]) -> String {
+    let rest = file.as_object().into_iter().flatten().filter(|(k, _)| !fields.contains(&k.as_str()));
+    Value::Object(rest.map(|(k, v)| (k.clone(), v.clone())).collect()).to_string()
+}
+
+/// What the encryption is bound to: everything but the data itself, also what a later version adds.
+fn bound(file: &Value) -> String {
+    without(file, &["data", "checksum"])
+}
+
+fn checksum(file: &Value) -> String {
+    format!("sha256:{}", util::hex(&Sha256::digest(without(file, &["checksum"]))))
+}
+
+fn key(from: &KeyFrom, password: &str) -> Result<lock::Key, Error> {
+    let KeyFrom::Argon2id { memory_kib, passes, lanes, salt } = from;
+    // (a file from somebody else must not take the PC's memory or minutes)
+    if *memory_kib > 512 * 1024 || *passes > 16 || *lanes > 8 {
+        return Err(Error::Damaged("key".into()));
+    }
+    let salt = lock::unb64(salt).ok_or_else(|| Error::Damaged("key.salt".into()))?;
+    lock::argon2id(password.as_bytes(), &salt, (*memory_kib, *passes, *lanes)).map_err(Error::Damaged)
+}
+
+/// Whether a program argument is such a file's path (the system starts RouteDock with it when one is opened).
+pub fn is_path(arg: &str) -> bool {
+    let ext = Path::new(arg).extension();
+    !arg.starts_with("--") && ext.is_some_and(|e| e.eq_ignore_ascii_case(EXT))
+}
+
+/// Whether the text is meant to be a `.routedock` file, a broken one too (a backup of an older version is not).
+pub fn is_ours(text: &str) -> bool {
+    serde_json::from_str::<Value>(text).map_or_else(|_| starts_as_ours(text), |v| v["format"] == "routedock")
+}
+
+/// the first field is still there
+fn starts_as_ours(text: &str) -> bool {
+    let start: String = text.chars().take(64).filter(|c| !c.is_whitespace()).collect();
+    start.starts_with(r#"{"format":"routedock""#)
+}
+
+fn file(text: &str) -> Result<(Head, Value), Error> {
+    let v: Value =
+        serde_json::from_str(text).map_err(|_| if starts_as_ours(text) { Error::Broken } else { Error::NotOurs })?;
+    if v["format"] != "routedock" {
+        return Err(Error::NotOurs);
+    }
+    // (looked at first: the rest of a newer file may not be readable)
+    if v["version"].as_u64().is_some_and(|n| n > u64::from(VERSION)) {
+        return Err(Error::Newer(v["meta"]["app_version"].as_str().unwrap_or("").chars().take(32).collect()));
+    }
+    if v["checksum"] != checksum(&v) {
+        return Err(Error::Broken);
+    }
+    let head = Head::deserialize(&v).map_err(|e| Error::Damaged(e.to_string()))?;
+    Ok((head, v))
+}
+
+/// What can be told without the password.
+pub fn head(text: &str) -> Result<Head, Error> {
+    file(text).map(|(head, _)| head)
+}
+
+/// The settings in the file, each value of the type the file says its field has.
+pub fn read(text: &str, password: &str) -> Result<Payload, Error> {
+    let (head, v) = file(text)?;
+    let data = v["data"].as_str().ok_or_else(|| Error::Damaged("data".into()))?;
+    let plain = lock::open_bytes(&*key(&head.key, password)?, data, bound(&v).as_bytes()).ok_or(Error::Password)?;
+    let p: Payload = serde_json::from_slice(&plain).map_err(|e| Error::Damaged(e.to_string()))?;
+    p.types.check(&p.global, &p.graph)?;
+    Ok(p)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const PW: &str = "made up 1";
+
+    fn obj(v: Value) -> Obj {
+        v.as_object().unwrap().clone()
+    }
+
+    fn settings() -> (Obj, Obj) {
+        let global = config::validate_global(&json!({"language": "ko", "routines": [{"id": "r", "name": "R"}],
+            "speed_servers": [{"id": "custom-1", "name": "A", "download": "https://a.example/f"}]}));
+        let graph = crate::graph::validate(&json!({
+            "inbounds": [{"id": "i", "name": "In", "target": "r", "pos": [1.5, 2],
+                "inbound": {"type": "socks5", "port": 1080, "auth_enabled": true, "username": "u", "password": "secret-in"}},
+                {"id": "j", "name": "Alone", "inbound": {"type": "http", "port": 1081}}],
+            "outbounds": [{"id": "o", "name": "Out", "outbound": {"type": "trojan", "host": "h.example", "port": 443,
+                "password": "secret-out"}}],
+            "routers": [{"id": "r", "name": "Router", "default": "o", "rules": []}]}));
+        (global, graph)
+    }
+
+    /// as somebody would who changes a file on purpose
+    fn sum_again(mut v: Value) -> String {
+        v["checksum"] = json!(checksum(&v));
+        v.to_string()
+    }
+
+    #[test]
+    fn settings_come_back_as_they_were() {
+        let (global, graph) = settings();
+        let text = write(&global, &graph, PW).unwrap();
+        for hidden in ["secret-in", "secret-out", "h.example", "Router"] {
+            assert!(!text.contains(hidden), "{hidden} can be read without the password");
+        }
+        let h = head(&text).unwrap();
+        assert_eq!((h.meta.app.as_str(), h.version, h.kind), ("RouteDock", VERSION, Content::Settings));
+        assert!(h.meta.created > 1_700_000_000 && !h.meta.app_version.is_empty());
+        let p = read(&text, PW).unwrap();
+        assert_eq!((&p.global, &p.graph), (&global, &graph));
+        assert_eq!(p.types.inbound["port"], Field { kind: FieldType::Integer, optional: false });
+        assert_eq!(p.types.inbound["auth_enabled"].kind, FieldType::Bool);
+        // (one card goes somewhere, the other nowhere)
+        assert_eq!(p.types.inbound_block["target"], Field { kind: FieldType::Text, optional: true });
+        // what this version wrote it knows
+        assert_eq!(p.types.unknown_here(), Vec::<String>::new());
+        assert!(is_path(r"C:\My files\a.RouteDock") && !is_path("a.json") && !is_path("--x.routedock"));
+        assert!(is_ours(&text) && !is_ours("{\"version\": 3}") && !is_ours("no"));
+    }
+
+    #[test]
+    fn nothing_opens_it_but_its_password_and_no_part_can_be_changed() {
+        let (global, graph) = settings();
+        assert_eq!(write(&global, &graph, "short").unwrap_err(), Error::PasswordShort);
+        let text = write(&global, &graph, PW).unwrap();
+        assert_eq!(read(&text, "made up 2").unwrap_err(), Error::Password);
+        let v: Value = serde_json::from_str(&text).unwrap();
+        let changed = |f: &dyn Fn(&mut Value)| {
+            let mut v = v.clone();
+            f(&mut v);
+            // (seen without the password, unless the checksum is made again)
+            assert_eq!(head(&v.to_string()).unwrap_err(), Error::Broken);
+            read(&sum_again(v), PW).map(|_| ()).unwrap_err()
+        };
+        assert_eq!(changed(&|v| v["meta"]["created"] = json!(1)), Error::Password);
+        assert_eq!(changed(&|v| v["note"] = json!("trust me")), Error::Password);
+        assert_eq!(
+            changed(&|v| {
+                let mut data = v["data"].as_str().unwrap().to_string().into_bytes();
+                data[40] = if data[40] == b'A' { b'B' } else { b'A' };
+                v["data"] = json!(String::from_utf8(data).unwrap());
+            }),
+            Error::Password
+        );
+        // (written on one line it is still the same file)
+        assert!(read(&v.to_string(), PW).is_ok());
+    }
+
+    #[test]
+    fn files_that_are_not_to_be_read() {
+        let (global, graph) = settings();
+        let v: Value = serde_json::from_str(&write(&global, &graph, PW).unwrap()).unwrap();
+        assert_eq!(head("{}").unwrap_err(), Error::NotOurs);
+        assert_eq!(head("hello").unwrap_err(), Error::NotOurs);
+        let mut newer = v.clone();
+        newer["version"] = json!(2);
+        newer["cipher"] = json!("something new");
+        newer["meta"]["app_version"] = json!("9.0.0");
+        assert_eq!(head(&newer.to_string()).unwrap_err(), Error::Newer("9.0.0".into()));
+        // a key that would take all the memory is not even tried
+        let mut greedy = v.clone();
+        greedy["key"]["memory_kib"] = json!(u32::MAX);
+        assert_eq!(read(&sum_again(greedy), PW).unwrap_err(), Error::Damaged("key".into()));
+        let mut empty = v;
+        empty.as_object_mut().unwrap().remove("data");
+        assert_eq!(read(&sum_again(empty), PW).unwrap_err(), Error::Damaged("data".into()));
+    }
+
+    #[test]
+    fn a_broken_file_is_told_from_a_wrong_password() {
+        let (global, graph) = settings();
+        let text = write(&global, &graph, PW).unwrap();
+        // cut off anywhere after its start, or the rest never written
+        for part in [40, text.len() / 2, text.len() - 1] {
+            let cut = &text[..part];
+            assert!(is_ours(cut), "{part}");
+            assert_eq!(head(cut).unwrap_err(), Error::Broken, "{part}");
+            assert_eq!(head(&format!("{cut}{}", "\0".repeat(50))).unwrap_err(), Error::Broken, "{part}");
+        }
+        let v: Value = serde_json::from_str(&text).unwrap();
+        for field in ["checksum", "data", "cipher"] {
+            let mut v = v.clone();
+            v.as_object_mut().unwrap().remove(field);
+            assert_eq!(read(&v.to_string(), PW).unwrap_err(), Error::Broken, "{field}");
+        }
+    }
+
+    #[test]
+    fn a_file_is_replaced_only_by_a_good_one() {
+        let dir = std::env::temp_dir().join(format!("routedock-setfile-{}", util::hex(&lock::random::<8>())));
+        let names = |dir: &Path| {
+            let mut names: Vec<_> =
+                std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+            names.sort();
+            names
+        };
+        let (mut global, graph) = settings();
+        // (the folder is made)
+        let path = dir.join("a.routedock");
+        save(&path, &global, &graph, PW).unwrap();
+        global["language"] = json!("de");
+        save(&path, &global, &graph, PW).unwrap();
+        assert_eq!(read(&std::fs::read_to_string(&path).unwrap(), PW).unwrap().global["language"], "de");
+        // what cannot be put in place leaves everything as it was
+        let taken = dir.join("taken.routedock");
+        std::fs::create_dir(&taken).unwrap();
+        std::fs::write(taken.join("x"), "x").unwrap();
+        assert!(matches!(save(&taken, &global, &graph, PW).unwrap_err(), Error::Disk(_)));
+        assert_eq!(save(&path, &global, &graph, "short").unwrap_err(), Error::PasswordShort);
+        assert_eq!(
+            (names(&dir), names(&taken)),
+            (vec!["a.routedock".into(), "taken.routedock".into()], vec!["x".into()])
+        );
+        assert!(read(&std::fs::read_to_string(&path).unwrap(), PW).is_ok());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_value_of_another_type_is_found() {
+        let (global, graph) = settings();
+        let head = head(&write(&global, &graph, PW).unwrap()).unwrap();
+        let types = Types::of(&global, &graph);
+        let read_with = |types: Types, global: Obj, graph: Obj| {
+            read(&seal(&head, &Payload { types, global, graph }, PW).unwrap(), PW)
+        };
+        let mut g = graph.clone();
+        g["inbounds"][0]["inbound"]["port"] = json!("1080");
+        assert_eq!(read_with(types.clone(), global.clone(), g).unwrap_err(), Error::Damaged("inbound.port".into()));
+        let mut g = global.clone();
+        g["language"] = Value::Null;
+        assert_eq!(read_with(types.clone(), g, graph.clone()).unwrap_err(), Error::Damaged("global.language".into()));
+        // a field without a type
+        let mut g = global.clone();
+        g.insert("surprise".into(), json!(1));
+        assert_eq!(read_with(types, g.clone(), graph.clone()).unwrap_err(), Error::Damaged("global.surprise".into()));
+        // with one it is a setting of another version: told, not refused
+        g["timeout"] = json!("long");
+        let p = read_with(Types::of(&g, &graph), g, graph).unwrap();
+        assert_eq!(p.types.unknown_here(), ["global.surprise", "global.timeout"]);
+    }
+
+    #[test]
+    fn types_that_differ_between_blocks() {
+        let rows = [
+            obj(json!({"a": 1, "b": null, "c": 1, "d": [], "e": null})),
+            obj(json!({"a": 1.5, "b": "x", "c": "x", "d": [1], "e": null})),
+            obj(json!({"a": 2, "b": null, "c": true, "d": [2]})),
+        ];
+        let f = fields_of(rows.iter());
+        let kinds: Vec<_> = f.values().map(|f| (f.kind, f.optional)).collect();
+        use FieldType::*;
+        assert_eq!(kinds, [(Number, false), (Text, true), (Any, false), (List, false), (Any, true)]);
+        assert_eq!(serde_json::to_value(f["b"]).unwrap(), json!({"type": "text", "optional": true}));
+    }
+}

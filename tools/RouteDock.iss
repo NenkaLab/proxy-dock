@@ -52,6 +52,8 @@ VersionInfoVersion={#Copy(AppVersion, 1, Pos("-", AppVersion) - 1)}
 VersionInfoVersion={#AppVersion}
 #endif
 ShowLanguageDialog=auto
+; (the .routedock files' type)
+ChangesAssociations=yes
 ; Inno Setup 6.7 turns on Windows' RedirectionGuard by default (Windows 11 / 10 22H2); on some Windows 10 PCs setup
 ; then would not start unless run in Windows 8 compatibility mode (which skips it). Per-user install: little to gain.
 RedirectionGuard=no
@@ -150,6 +152,14 @@ Type: files; Name: "{autodesktop}\ProxyDock.lnk"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+; a .routedock file (settings under a password) opens with RouteDock, which shows it and asks; the app writes the same
+; after an update in place, which does not run setup (core/src/platform.rs register_file_type)
+Root: HKA; Subkey: "Software\Classes\.routedock"; ValueType: string; ValueName: ""; ValueData: "RouteDock.Settings"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\RouteDock.Settings"; ValueType: string; ValueName: ""; ValueData: "RouteDock settings"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\RouteDock.Settings\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"",0"
+Root: HKA; Subkey: "Software\Classes\RouteDock.Settings\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\RouteDock.exe"" ""%1"""
 
 [Icons]
 Name: "{autoprograms}\RouteDock"; Filename: "{app}\RouteDock.exe"; Tasks: startmenuicon

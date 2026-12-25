@@ -168,6 +168,7 @@ fn start_core(note: Option<String>) -> bool {
 fn show_at_start(page: Option<u32>) {
     if let Some(page) = page {
         open_ui(page);
+        crate::show_started_with();
         let auto = CORE.get().map_or(0, |c| c.cards().iter().filter(|c| c.autostart).count());
         notify(&routedock_core::i18n::tr("Running · {len} autostart cards").replace("{len}", &auto.to_string()));
     }

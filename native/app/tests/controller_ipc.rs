@@ -673,13 +673,14 @@ fn undo_restores_the_profile_of_the_board() {
     };
     let at = |board: &str, profile: &str| (board.to_string(), profile.to_string());
     // a command, waited for by the message it ends with; the current profile the windows were told of, if any
+    let mut look = routedock_core::net::clone_stream(&w).unwrap();
     let mut run = |cmd: Value| -> Option<String> {
         let (last, message) = match cmd["cmd"].as_str().unwrap() {
             // (an undo sends its "undo" event twice: the message comes once, when it is done)
             "undo" => ("info", json!("Undone")),
             "redo" => ("info", json!("Redone")),
             "rename" => ("undo", Value::Null),
-            "restore" => ("notice", Value::Null),
+            "file_apply" => ("notice", Value::Null),
             _ => ("profiles", Value::Null),
         };
         ipc::send(&mut w, &cmd).unwrap();
@@ -741,7 +742,9 @@ fn undo_restores_the_profile_of_the_board() {
     let mut b = settings.clone();
     b["global"]["profile"] = json!("A");
     std::fs::write(&backup, b.to_string()).unwrap();
-    assert_eq!(run(json!({"cmd": "restore", "path": backup.display().to_string()})), Some("A".into()));
+    ipc::send(&mut look, &json!({"cmd": "file_look", "path": backup.display().to_string()})).unwrap();
+    assert!(expect(&rx, 5, |v| v["ev"] == "file" && v["stage"] == "ready").is_some());
+    assert_eq!(run(json!({"cmd": "file_apply", "how": "replace"})), Some("A".into()));
     assert_eq!(now(), at("First", "A"));
     assert_eq!(run(undo()), Some("C".into()));
     assert_eq!(now(), at("Second", "C"));
@@ -2838,6 +2841,137 @@ fn a_routine_does_its_steps_and_puts_things_back() {
     // (what the one run by hand did stays)
     ipc::send(&mut w, &json!({"cmd": "set_switch", "id": "a", "on": false})).unwrap();
     becomes(&h, "d");
+    h.quit(Duration::from_secs(10));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A `.routedock` file: saved under a password, shown before it is used, then in place of the settings or added.
+#[test]
+fn settings_files_are_shown_then_used() {
+    use routedock_core::config;
+    let _serial = serial();
+    let home = std::env::temp_dir().join(format!("routedock-setfile-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let mine = home.join("missing.exe").display().to_string();
+    let settings = |name: &str, exe: &str| {
+        json!({"version": 3, "global": {"language": "en", "singbox_path": exe, "timeout": 77, "web_ui": false},
+            "graph": {"inbounds": [{"id": "i", "name": name, "target": "d", "autostart": false,
+                "inbound": {"type": "socks5", "host": "0.0.0.0", "port": 31080, "auth_enabled": true,
+                    "username": "u", "password": "made up pw"}}],
+                "outbounds": [{"id": "d", "name": "Out", "outbound": {"type": "trojan", "host": "exit.example",
+                    "port": 443, "password": "made up too"}}]}})
+    };
+    let path = home.join("config.json");
+    std::fs::write(&path, settings("First", &mine).to_string()).unwrap();
+    routedock_core::singbox::guard::set_run_dir(home.join("run"));
+    let h = controller::spawn(path.clone()).unwrap();
+    let (mut w, rx) = connect(&h, &h.token);
+    assert!(expect(&rx, 5, |v| v["ev"] == "hello").is_some());
+    let mut say = |v: Value| ipc::send(&mut w, &v).unwrap();
+    let file = |stage: &str| {
+        expect(&rx, 20, |v| v["ev"] == "file" && v["stage"] == stage).unwrap_or_else(|| panic!("no file {stage}"))
+    };
+    let told = |ok: bool| expect(&rx, 20, |v| v["ev"] == "notice" && v["ok"] == ok).expect("a notice");
+    let names = || -> Vec<String> {
+        let list = saved(&path)["graph"]["inbounds"].clone();
+        list.as_array().unwrap().iter().map(|n| n["name"].as_str().unwrap().to_string()).collect()
+    };
+
+    // saved: not under a short password, and nothing of it readable
+    let out = home.join("mine.routedock").display().to_string();
+    say(json!({"cmd": "backup", "path": out, "password": "short"}));
+    told(false);
+    assert!(!std::path::Path::new(&out).exists());
+    say(json!({"cmd": "backup", "path": out, "password": "correct horse"}));
+    told(true);
+    let text = std::fs::read_to_string(&out).unwrap();
+    assert!(["made up", "exit.example", "First"].iter().all(|s| !text.contains(s)), "{text}");
+
+    // cut off on its way (also in what is not text): told at once, no password asked
+    let cut = home.join("cut.routedock");
+    for bytes in [&text.as_bytes()[..text.len() / 2], &[&text.as_bytes()[..60], &[0xff; 9]].concat()] {
+        std::fs::write(&cut, bytes).unwrap();
+        say(json!({"cmd": "file_look", "path": cut.display().to_string()}));
+        told(false);
+    }
+
+    // opened from outside (a second start of RouteDock): its password is asked
+    let args = [routedock::ctl::OPEN_FILE.to_string(), out.clone()];
+    assert_eq!(routedock::ctl::send(&path, &args).0, 0);
+    let v = file("locked");
+    assert_eq!((v["path"].as_str(), v["meta"]["app"].as_str()), (Some(out.as_str()), Some("RouteDock")));
+    say(json!({"cmd": "file_open", "path": out, "password": "wrong horse"}));
+    file("refused");
+    // (nothing was opened: nothing is used)
+    say(json!({"cmd": "file_apply", "how": "replace"}));
+    say(json!({"cmd": "file_open", "path": out, "password": "correct horse"}));
+    let v = file("ready");
+    assert_eq!(
+        (v["cards"].as_u64(), v["exits"].as_u64(), v["servers"].as_str()),
+        (Some(1), Some(1), Some("exit.example"))
+    );
+    assert_eq!(v["cautions"], json!(["Other devices can connect to: First"]));
+
+    // added: the blocks come beside the ones there are, on a free port, with their passwords
+    say(json!({"cmd": "file_apply", "how": "add"}));
+    told(true);
+    assert_eq!(names(), ["First", "First 2"]);
+    let l = config::load_from(&path).unwrap();
+    let (a, b) = (&l.graph["inbounds"][0], &l.graph["inbounds"][1]);
+    assert_eq!((b["inbound"]["password"].as_str(), b["autostart"].as_bool()), (Some("made up pw"), Some(false)));
+    assert!(a["inbound"]["port"] != b["inbound"]["port"] && a["id"] != b["id"] && a["target"] != b["target"]);
+
+    // in place of the settings; the file used is the one shown, and it cannot name a program to run
+    let theirs = home.join("theirs.routedock");
+    let l = config::parse(&settings("Theirs", r"\\evil.example\x.exe").to_string()).unwrap();
+    let write = |l: &config::Loaded| routedock_core::setfile::write(&l.global, &l.graph, "correct horse").unwrap();
+    std::fs::write(&theirs, write(&l)).unwrap();
+    let theirs_path = theirs.display().to_string();
+    say(json!({"cmd": "file_open", "path": theirs_path, "password": "correct horse"}));
+    file("ready");
+    std::fs::write(&theirs, "changed since").unwrap();
+    say(json!({"cmd": "file_apply", "how": "replace"}));
+    told(true);
+    assert_eq!(names(), ["Theirs"]);
+    let now = saved(&path);
+    assert_eq!(
+        (now["global"]["singbox_path"].as_str(), now["global"]["timeout"].as_i64()),
+        (Some(mine.as_str()), Some(77))
+    );
+
+    // not settings at all, and a file put away
+    let other = home.join("other.json");
+    std::fs::write(&other, r#"{"hello": 1}"#).unwrap();
+    say(json!({"cmd": "file_look", "path": other.display().to_string()}));
+    told(false);
+    say(json!({"cmd": "file_open", "path": out, "password": "correct horse"}));
+    file("ready");
+    say(json!({"cmd": "file_close"}));
+    say(json!({"cmd": "file_apply", "how": "replace"}));
+    say(json!({"cmd": "file_look", "path": out}));
+    file("locked");
+    assert_eq!(names(), ["Theirs"]);
+
+    // opened from outside while the app is locked: shown once it is unlocked, and using it is confirmed first
+    let policy = json!({"lock_on_open": false, "idle_minutes": 0, "lock_on_os_lock": false, "grace_minutes": 0,
+        "wipe_after": 0, "autostart": "prompt"});
+    say(json!({"cmd": "lock_setup", "kind": "password", "text": "battery staple", "words": 12, "policy": policy}));
+    assert!(expect(&rx, 20, |v| v["ev"] == "lock_phrase").is_some());
+    say(json!({"cmd": "lock_now"}));
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock" && v["lock"]["locked"] == true).is_some());
+    assert_eq!(routedock::ctl::send(&path, &args).0, 0);
+    assert!(expect(&rx, 1, |v| v["ev"] == "file").is_none(), "nothing of it while locked");
+    let unlock = json!({"cmd": "lock_unlock", "kind": "password", "text": "battery staple"});
+    say(unlock.clone());
+    file("locked");
+    say(json!({"cmd": "file_open", "path": out, "password": "correct horse"}));
+    file("ready");
+    say(json!({"cmd": "file_apply", "how": "replace"}));
+    assert!(expect(&rx, 5, |v| v["ev"] == "lock_confirm").is_some());
+    say(unlock);
+    told(true);
+
     h.quit(Duration::from_secs(10));
     let _ = std::fs::remove_dir_all(&home);
 }

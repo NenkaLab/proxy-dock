@@ -21,7 +21,7 @@ const CHANGE_CMDS: [&str; 50] = [
     "profile_delete",
     "snippet_save",
     "snippet_delete",
-    "restore",
+    "file_apply",
     "backup",
     "log_files_delete",
     "note",
@@ -349,6 +349,7 @@ impl Controller {
         self.lock.pending.clear();
         self.lock.otp_wait = None;
         self.lock.otp_draft = None;
+        self.file_close();
         self.app_log(Level::Info, &tr("RouteDock locked ({why})").replace("{why}", why));
         self.lock_broadcast();
     }
@@ -435,7 +436,9 @@ impl Controller {
 
     /// `routedock-ctl` and the web dashboard: only reading while locked
     pub(super) fn lock_allows_ctl(&self, args: &[&str]) -> Result<(), String> {
-        if !self.ui_locked() || args.first().is_some_and(|a| CTL_READ.contains(a) && args.len() == 1) {
+        // (a file opened while locked waits for the window to be unlocked)
+        let read = args.first().is_some_and(|a| CTL_READ.contains(a) && args.len() == 1);
+        if !self.ui_locked() || read || args.first() == Some(&ctl::OPEN_FILE) {
             return Ok(());
         }
         Err(tr("RouteDock is locked: unlock it in the window first"))
@@ -849,6 +852,7 @@ impl Controller {
             self.resend_hello();
         }
         self.lock_broadcast();
+        self.file_waiting(n);
         if let Some(p) = self.lock.pending.remove(&n) {
             if self.lock.may_change {
                 self.lock.pass_once = true;

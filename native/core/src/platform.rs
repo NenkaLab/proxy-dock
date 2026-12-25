@@ -187,6 +187,15 @@ mod reg {
         Ok(Key(h))
     }
 
+    pub fn exists(root: HKEY, path: &str) -> bool {
+        let mut h: HKEY = std::ptr::null_mut();
+        if unsafe { RegOpenKeyExW(root, wide(path).as_ptr(), 0, KEY_READ, &mut h) } != ERROR_SUCCESS {
+            return false;
+        }
+        drop(Key(h));
+        true
+    }
+
     /// a value: Some(string) for REG_SZ / REG_EXPAND_SZ, Some(number) for REG_DWORD, None when missing
     pub fn get(k: &Key, name: &str) -> Option<serde_json::Value> {
         let name = wide(name);
@@ -333,6 +342,44 @@ fn take_old_startup(name: &str) -> Option<String> {
         std::fs::remove_file(&path).ok()?;
         Some(old)
     }
+}
+
+// --- settings files (.routedock) ---
+
+/// The kind of file a `.routedock` file is in the registry (tools/RouteDock.iss writes the same)
+#[cfg(windows)]
+const FILE_TYPE: &str = "RouteDock.Settings";
+
+/// Files ending in `.routedock` open with `exe`, for this user, unless something opens them already.
+#[cfg(windows)]
+pub fn register_file_type(exe: &Path) {
+    use windows_sys::Win32::System::Registry::HKEY_CLASSES_ROOT;
+    // (this user's and every user's together)
+    let ext = format!(".{}", crate::setfile::EXT);
+    if reg::exists(HKEY_CLASSES_ROOT, &ext) {
+        return;
+    }
+    if register_file_type_in(r"Software\Classes", exe).is_ok() {
+        use windows_sys::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()) };
+    }
+}
+
+#[cfg(windows)]
+fn register_file_type_in(classes: &str, exe: &Path) -> std::io::Result<()> {
+    let exe = exe.display();
+    let kind = format!(r"{classes}\{FILE_TYPE}");
+    let ext = format!(r"{classes}\.{}", crate::setfile::EXT);
+    // (the ending last: it is what says the rest is there)
+    for (key, text) in [
+        (kind.clone(), "RouteDock settings".to_string()),
+        (format!(r"{kind}\DefaultIcon"), format!("\"{exe}\",0")),
+        (format!(r"{kind}\shell\open\command"), format!("\"{exe}\" \"%1\"")),
+        (ext, FILE_TYPE.to_string()),
+    ] {
+        reg::set_str(&reg::open(&key, true)?, "", &text)?;
+    }
+    Ok(())
 }
 
 // --- the system proxy (the PC block) ---
@@ -900,6 +947,20 @@ pub(crate) fn run_elevated(cmds: &str) -> Result<(), String> {
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_files_open_with_the_app() {
+        use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteTreeW};
+        let base = format!(r"Software\RouteDockTest\types-{}", std::process::id());
+        register_file_type_in(&base, Path::new(r"C:\Apps\Route Dock\RouteDock.exe")).unwrap();
+        let text = |key: &str| reg::get(&reg::open(&format!(r"{base}\{key}"), false).unwrap(), "").unwrap();
+        assert_eq!(text(".routedock"), "RouteDock.Settings");
+        let command = text(r"RouteDock.Settings\shell\open\command");
+        assert_eq!(command, r#""C:\Apps\Route Dock\RouteDock.exe" "%1""#);
+        assert!(reg::exists(HKEY_CURRENT_USER, &base) && !reg::exists(HKEY_CURRENT_USER, &format!(r"{base}\none")));
+        let path: Vec<u16> = base.encode_utf16().chain(Some(0)).collect();
+        unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, path.as_ptr()) };
+    }
 
     #[test]
     fn startup_and_system_proxy_on_test_keys() {

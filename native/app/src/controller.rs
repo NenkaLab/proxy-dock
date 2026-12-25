@@ -2,7 +2,7 @@
 //! through the manager (autostart, auto-restart with back-off), keeps the recent log, and serves the window
 //! process over ipc. Everything happens on one controller thread fed by a channel.
 
-use crate::{canvas, ipc};
+use crate::{canvas, ctl, ipc};
 use routedock_core::i18n::tr;
 use routedock_core::log::{Entry, Level};
 use routedock_core::manager::{self, Events, Manager, State};
@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 mod applock;
 mod firewall;
 mod routines;
+mod setfile;
 mod webdash;
 mod wizard;
 
@@ -248,6 +249,11 @@ impl Handle {
         let _ = self.tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.open_window(page))));
     }
 
+    /// a settings file the user opened: the window shows it and asks what to do with it
+    pub fn open_file(&self, path: String) {
+        let _ = self.tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.file_from_outside(path))));
+    }
+
     /// close the window only (it keeps its place; the tray and the cards go on)
     pub fn close_window(&self) {
         let _ = self.tx.send(Msg::Work(Box::new(|c: &mut Controller| c.broadcast(&json!({"ev": "close_window"})))));
@@ -279,7 +285,7 @@ impl Handle {
 }
 
 /// This copy's arguments for the next one (a restart, an update): without what only this start was told
-/// (`--restart`, `--adopt <file>`)
+/// (`--restart`, `--adopt <file>`, a settings file to show)
 pub fn app_args(args: Vec<String>) -> Vec<String> {
     let mut out = vec![];
     let mut it = args.into_iter();
@@ -289,6 +295,7 @@ pub fn app_args(args: Vec<String>) -> Vec<String> {
             "--adopt" => {
                 it.next();
             }
+            _ if routedock_core::setfile::is_path(&a) => {}
             _ => out.push(a),
         }
     }
@@ -451,6 +458,7 @@ pub fn spawn_with(config_path: PathBuf, hooks: Hooks) -> std::io::Result<Handle>
         undo_open: false,
         undo_quiet: false,
         switched_from: None,
+        setfile: Default::default(),
         lock: Default::default(),
     };
     c.load();
@@ -634,6 +642,8 @@ struct Controller {
     switched_from: Option<String>,
     /// the app lock (applock.rs)
     lock: applock::LockState,
+    /// a settings file being opened (setfile.rs)
+    setfile: setfile::SetFile,
 }
 
 /// one undo (or redo) step
@@ -3547,92 +3557,6 @@ impl Controller {
         }
     }
 
-    /// Settings > Backup: every block, card and setting in one file (passwords as they are)
-    fn backup(&mut self, client: u64, path: &str) {
-        let mut graph = self.graph.clone();
-        if let Some(pc) = graph.get_mut("pc").and_then(Value::as_object_mut) {
-            for k in PC_RUNTIME {
-                pc.remove(k);
-            }
-        }
-        let text = config::backup_text(&self.glob, &graph);
-        let title = tr("Back up the settings");
-        match routedock_core::singbox::process::write_private(std::path::Path::new(path), &text) {
-            Ok(()) => {
-                self.app_log(Level::Setting, &tr("Settings backed up to {path}").replace("{path}", path));
-                self.notice(client, true, &title, &tr("Settings backed up to {path}").replace("{path}", path));
-            }
-            Err(e) => self.notice(client, false, &title, &e.to_string()),
-        }
-    }
-
-    /// Settings > Backup > Restore: the backup's blocks, cards and settings in place of these (one undo step for
-    /// the blocks; the PC block's live state and the app switch stay as they are)
-    fn restore(&mut self, client: u64, path: &str) {
-        let title = tr("Restore from a backup");
-        let loaded = std::fs::read_to_string(path)
-            .map_err(|e| e.to_string())
-            .and_then(|t| config::parse(&t).map_err(|e| format!("{e:?}")));
-        let l = match loaded {
-            Ok(l) if !l.notes.undecryptable.is_empty() => {
-                let msg = tr(
-                    "This backup's passwords are locked to the PC and user account that made it; restore it there, or make the backup with \"Restorable on other PCs\"",
-                );
-                self.notice(client, false, &title, &msg);
-                return;
-            }
-            Ok(l) => l,
-            Err(e) => {
-                self.notice(
-                    client,
-                    false,
-                    &title,
-                    &tr("This is not a RouteDock settings file: {e}").replace("{e}", &e),
-                );
-                return;
-            }
-        };
-        let live: Vec<(String, Value)> = self
-            .graph
-            .get("pc")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .filter(|(k, _)| PC_RUNTIME.contains(&k.as_str()))
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        let mut g = graph::validate(&Value::Object(l.graph));
-        if let Some(pc) = g.get_mut("pc").and_then(Value::as_object_mut) {
-            pc.extend(live);
-        }
-        let old = std::mem::replace(&mut self.glob, config::validate_global(&Value::Object(l.global)));
-        self.renew_lost_addresses();
-        *self.shared_glob.locked() = self.glob.clone();
-        self.graph = g;
-        // (the backup's current profile comes with it)
-        let switched = self.glob["profile"] != old["profile"];
-        self.switched_from = switched.then(|| old["profile"].as_str().unwrap_or("").to_string());
-        self.graph_changed();
-        self.switched_from = None;
-        if switched {
-            self.send_profiles();
-        }
-        self.manager.apply_global(&self.glob, &self.proxies);
-        let to_file = self.glob["log_to_file"] == json!(true);
-        self.apply_file_logging(to_file);
-        if self.glob["language"] != old["language"] || self.glob["tech_terms"] != old["tech_terms"] {
-            routedock_core::i18n::apply(
-                &json!({"language": self.glob["language"], "tech_terms": self.glob["tech_terms"]}),
-            );
-            let lang =
-                json!({"ev": "language", "language": self.glob["language"], "tech_terms": self.glob["tech_terms"]});
-            self.broadcast(&lang);
-        }
-        self.send_settings();
-        self.app_log(Level::Setting, &tr("Settings restored from {path}").replace("{path}", path));
-        self.notice(client, true, &title, &tr("Settings restored from {path}").replace("{path}", path));
-    }
-
     fn notice(&mut self, client: u64, ok: bool, title: &str, text: &str) {
         self.send_to(client, &json!({"ev": "notice", "ok": ok, "title": title, "text": text}));
     }
@@ -4822,6 +4746,7 @@ impl Controller {
                 if let Some(c) = self.clients.get_mut(&n) {
                     c.ready = ipc::send(&mut c.stream, &hello).is_ok();
                 }
+                self.file_waiting(n);
             } else if let Some(c) = self.clients.remove(&n) {
                 let _ = c.stream.shutdown(std::net::Shutdown::Both); // wrong token: drop it
             }
@@ -4852,8 +4777,13 @@ impl Controller {
             "toggle" => self.toggle(id),
             "stop_all" => self.stop_all(),
             "log_files_delete" => self.delete_log_files(),
-            "backup" => self.backup(n, v["path"].as_str().unwrap_or("")),
-            "restore" => self.restore(n, v["path"].as_str().unwrap_or("")),
+            "backup" => self.backup(n, v["path"].as_str().unwrap_or(""), v["password"].as_str().unwrap_or("")),
+            "file_look" => self.file_look(n, v["path"].as_str().unwrap_or("")),
+            "file_open" => {
+                self.file_open(n, v["path"].as_str().unwrap_or(""), v["password"].as_str().unwrap_or(""));
+            }
+            "file_apply" => self.file_apply(n, v["how"] == json!("add")),
+            "file_close" => self.file_close(),
             "backup_now" => {
                 let what = v["what"].as_str().unwrap_or("");
                 self.run_backups(what == "logs", what == "settings", true);
@@ -6253,16 +6183,15 @@ impl Controller {
         }
         let q = self.quick.locked().clone();
         match a.as_slice() {
+            // (a second start of RouteDock with a file: main.rs; not in ctl's own usage)
+            [ctl::OPEN_FILE, path] => {
+                self.file_from_outside(path.to_string());
+                (true, String::new())
+            }
             // (ctl reads the file and sends its name and text)
             ["import", name, text] => {
                 // (under the blocks there are)
-                let bottom = ["inbounds", "outbounds", "routers", "relays"]
-                    .iter()
-                    .flat_map(|k| self.graph[*k].as_array().cloned().unwrap_or_default())
-                    .filter_map(|n| n["pos"][1].as_f64())
-                    .fold(f64::MIN, f64::max);
-                let y = if bottom == f64::MIN { 0.0 } else { bottom + 300.0 };
-                match self.import_config(text, name, 0.0, y) {
+                match self.import_config(text, name, 0.0, self.below_blocks()) {
                     Ok(msg) => (true, msg),
                     Err(e) => (false, e),
                 }

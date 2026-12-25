@@ -138,18 +138,12 @@ impl SettingsPage {
             ),
             Do::Backup => {
                 let day: String = routedock_core::log::now_text().chars().take(10).collect();
-                let name = format!("RouteDock-backup-{day}.json");
-                let path = cx.prompt_for_new_path(&start_in(&self.settings.backup_dir()), Some(&name));
-                cx.spawn(async move |this, cx| {
-                    let Some(path) = path.await.ok().and_then(Result::ok).flatten() else { return };
-                    let _ = this.update(cx, |this, _| {
-                        this.send(json!({"cmd": "backup", "path": path.to_string_lossy()}));
-                    });
-                })
-                .detach();
+                let name = format!("RouteDock-backup-{day}.{}", routedock_core::setfile::EXT);
+                let dir = start_in(&self.settings.backup_dir());
+                // (its password is asked first: pages::setfile)
+                cx.emit(super::Tell(json!({"ev": "file", "stage": "new", "dir": dir.to_string_lossy(), "name": name})));
             }
             Do::Restore => {
-                let before = window.focused(cx);
                 let path = one_path(
                     gpui::PathPromptOptions {
                         files: true,
@@ -161,11 +155,9 @@ impl SettingsPage {
                 );
                 cx.spawn(async move |this, cx| {
                     let Some(path) = path.await else { return };
-                    let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let text = tr("Replace every block, card and setting with the backup \"{file}\"?")
-                        .replace("{file}", &file);
-                    let command = json!({"cmd": "restore", "path": path.to_string_lossy()});
-                    let _ = this.update(cx, |this, cx| this.ask(text, tr("Restore"), command, before, cx));
+                    // (the core looks at it, and the window then asks: pages::setfile)
+                    let _ = this
+                        .update(cx, |this, _| this.send(json!({"cmd": "file_look", "path": path.to_string_lossy()})));
                 })
                 .detach();
             }

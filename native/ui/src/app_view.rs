@@ -21,6 +21,7 @@ use crate::{
         network::NetworkPage,
         profiles::ProfilesView,
         routines::RoutinesPage,
+        setfile::FileView,
         settings::SettingsPage,
         speed::SpeedPage,
         stats::StatsPage,
@@ -84,6 +85,8 @@ pub struct AppView {
     /// the first-run guide
     welcome: Entity<Welcome>,
     wizard: Entity<WizardView>,
+    /// a settings file saved or opened
+    file: Entity<FileView>,
     /// a narrow window's navigation is over the page: shown, or on its way out; and where the keyboard was before it
     nav: Option<bool>,
     nav_from: Option<FocusHandle>,
@@ -163,6 +166,8 @@ impl AppView {
         .detach();
         let wizard = cx.new(|_| WizardView::new(core.clone()));
         cx.observe(&wizard, |_, _, cx| cx.notify()).detach();
+        let file = cx.new(|_| FileView::new(core.clone()));
+        cx.observe(&file, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&wizard, window, |this, _, e: &WizardEvent, window, cx| {
             match e {
                 WizardEvent::Made => this.canvas.update(cx, |p, _| p.show_new()),
@@ -241,6 +246,7 @@ impl AppView {
             close_exits: false,
             welcome,
             wizard,
+            file,
             nav: None,
             nav_from: None,
             nav_in: false,
@@ -296,6 +302,7 @@ impl AppView {
         let only_state = serde_json::json!({"ev": "lock", "lock": v["lock"]});
         self.lock.update(cx, |l, cx| l.core_event(if to_page { &only_state } else { v }, cx));
         if self.lock.read(cx).locked() {
+            self.file.update(cx, |f, _| f.put_away());
             self.qr = None;
             self.focus_before = None;
             self.leaving = None;
@@ -567,6 +574,7 @@ impl AppView {
                 })
                 .detach();
             }
+            "file" => self.file.update(cx, |f, cx| f.event(v, cx)),
             "wizard" | "wizard_info" => self.wizard.update(cx, |w, cx| w.core_event(v, cx)),
             "show_qr" => {
                 if ui::dialog::qr_code(&s("text"), 1.0).is_some() {
@@ -1076,6 +1084,7 @@ impl Render for AppView {
         let routine = if hidden { None } else { self.routines.update(cx, |p, cx| p.dialog(cx)) };
         let welcome = if hidden { None } else { self.welcome.update(cx, |w, cx| w.dialog(cx)) };
         let wizard = if hidden { None } else { self.wizard.update(cx, |w, cx| w.dialog(cx)) };
+        let file = if hidden { None } else { self.file.update(cx, |f, cx| f.dialog(window, cx)) };
         let consent = if hidden { None } else { self.settings.update(cx, |p, cx| p.vm_dialog(cx)) };
         let leave = if hidden { None } else { self.leave_dialog(cx) };
         let lock_dialog = if hidden { None } else { lock_page.update(cx, |p, cx| p.dialog(window, cx)) };
@@ -1098,6 +1107,7 @@ impl Render for AppView {
         self.asking = asked.contains(&true)
             || welcome.is_some()
             || wizard.is_some()
+            || file.is_some()
             || consent.is_some()
             || lock_dialog.is_some()
             || leave.is_some()
@@ -1171,6 +1181,7 @@ impl Render for AppView {
                 )
             })
             .children(wizard)
+            .children(file)
             .children(over)
             .children(lock_dialog)
             .children(question)
@@ -1619,6 +1630,95 @@ mod tests {
         cx.executor().advance_clock(ui::motion::EXIT * 2);
         settle(cx);
         view.read_with(cx, |v, _| assert!(!v.asking));
+    }
+
+    /// A settings file with the keyboard alone: saved under a password typed twice; opened with its own, refused,
+    /// shown, used.
+    #[gpui::test]
+    fn a_settings_file_is_saved_and_opened(cx: &mut TestAppContext) {
+        use serde_json::json;
+        cx.update(|cx| {
+            let t = Theme::build(Default::default(), cx.window_appearance());
+            cx.set_global(t);
+            crate::bind_keys(cx);
+            ui::text_field::bind_keys(cx);
+        });
+        let (view, cx) = cx.add_window_view(AppView::new);
+        cx.simulate_resize(gpui::size(px(900.), px(900.)));
+        let (core, heard) = crate::panel::link::Sender::heard();
+        heard.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        let mut heard = std::io::BufReader::new(heard);
+        view.update(cx, |v, cx| {
+            v.awaiting_core = false;
+            v.file = cx.new(|_| FileView::new(Some(core)));
+        });
+        let settle = |cx: &mut gpui::VisualTestContext| {
+            cx.run_until_parked();
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+            cx.run_until_parked();
+        };
+        let at = |cx: &gpui::VisualTestContext| view.read_with(cx, |v, cx| v.file.read(cx).at());
+        let tell = |ev: serde_json::Value, cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |v, cx| {
+                v.core_event(&ev, cx);
+                cx.notify();
+            });
+            settle(cx);
+        };
+        let mut said = || {
+            let mut line = String::new();
+            std::io::BufRead::read_line(&mut heard, &mut line).unwrap();
+            serde_json::from_str::<serde_json::Value>(&line).unwrap()
+        };
+
+        let dir = std::env::temp_dir();
+        let new = json!({"ev": "file", "stage": "new", "dir": dir.to_string_lossy(), "name": "a.routedock"});
+        tell(new, cx);
+        assert_eq!(at(cx), Some(0));
+        // (the second one is missing, then another: nothing happens)
+        cx.simulate_input("correct horse");
+        cx.simulate_keystrokes("enter tab tab");
+        cx.simulate_input("correct hose");
+        cx.simulate_keystrokes("enter");
+        settle(cx);
+        assert!(!cx.did_prompt_for_new_path());
+        cx.simulate_keystrokes("backspace backspace");
+        cx.simulate_input("rse");
+        cx.simulate_keystrokes("enter");
+        settle(cx);
+        cx.simulate_new_path_selection(|dir| Some(dir.join("a.routedock")));
+        settle(cx);
+        let v = said();
+        assert_eq!((v["cmd"].as_str(), v["password"].as_str()), (Some("backup"), Some("correct horse")));
+        assert!(v["path"].as_str().unwrap().ends_with("a.routedock"));
+        assert_eq!(at(cx), None);
+
+        let locked = json!({"ev": "file", "stage": "locked", "path": "C:/x/a.routedock",
+            "meta": {"app": "RouteDock", "app_version": "4.6.0", "created": 1_798_243_200}});
+        tell(locked.clone(), cx);
+        cx.simulate_input("wrong");
+        cx.simulate_keystrokes("enter enter");
+        assert_eq!(said(), json!({"cmd": "file_open", "path": "C:/x/a.routedock", "password": "wrong"}));
+        tell(json!({"ev": "file", "stage": "refused", "path": "C:/x/a.routedock", "text": "Wrong"}), cx);
+        assert_eq!(at(cx), Some(1));
+        cx.simulate_input("!");
+        cx.simulate_keystrokes("enter");
+        assert_eq!(said()["password"], "wrong!");
+        tell(
+            json!({"ev": "file", "stage": "ready", "path": "C:/x/a.routedock", "cards": 2, "exits": 1, "others": 0,
+            "servers": "a.example", "cautions": ["Watch out"]}),
+            cx,
+        );
+        assert_eq!(at(cx), Some(2));
+        // Escape puts it away, here and in the core
+        cx.simulate_keystrokes("escape");
+        assert_eq!(said(), json!({"cmd": "file_close"}));
+        assert_eq!(at(cx), None);
+        // the lock takes it away with what was typed
+        tell(locked, cx);
+        assert_eq!(at(cx), Some(1));
+        tell(json!({"ev": "lock", "lock": {"enabled": true, "locked": true}}), cx);
+        assert_eq!(at(cx), None);
     }
 
     #[gpui::test]
