@@ -1,15 +1,24 @@
-//! The app icon (icon.svg at the project root: a blue square, three bars on a dock), drawn here for the tray
+//! The app icon (icon.svg at the project root: a blue square with round corners, three bars on a dock), drawn here for the tray
 //! and for the exe files' .ico (`cargo run -p routedock --example make_ico` writes app/icons/routedock.ico).
 
-/// size x size RGBA (straight alpha, every pixel opaque), drawn with anti-aliasing
+/// size x size RGBA (straight alpha), drawn with anti-aliasing
 pub fn rgba(size: u32) -> Vec<u8> {
     rgba_look(size, "ok")
 }
 
 /// The tray icon for a state of the app: "ok" (blue), "updating" (orange, a down arrow in a white badge), "off"
 /// (grey: switched off on purpose), "error" (red, "!" in a white badge: a card stopped with an error). The badges
-/// tell the two apart without their colours.
+/// tell the two apart without their colours. And "stopped" (red, no badge): a desktop shortcut's, while what it
+/// turns on is off.
 pub fn rgba_look(size: u32, look: &str) -> Vec<u8> {
+    let straight = |p: &tiny_skia::PremultipliedColorU8| {
+        let c = p.demultiply();
+        [c.red(), c.green(), c.blue(), c.alpha()]
+    };
+    pixmap(size, look).pixels().iter().flat_map(straight).collect()
+}
+
+pub(crate) fn pixmap(size: u32, look: &str) -> tiny_skia::Pixmap {
     use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Rect, Transform};
     // icon.svg is 163 units wide
     let k = size as f32 / 163.0;
@@ -34,11 +43,27 @@ pub fn rgba_look(size: u32, look: &str) -> Vec<u8> {
     let bg = match look {
         "updating" => (0xE8, 0x71, 0x0A),
         "off" => (0x6E, 0x6E, 0x6E),
-        "error" => (0xC4, 0x2B, 0x1C),
+        "error" | "stopped" => (0xC4, 0x2B, 0x1C),
         _ => (0x00, 0x78, 0xD4),
     };
     paint.set_color_rgba8(bg.0, bg.1, bg.2, 255);
-    pm.fill_rect(Rect::from_xywh(0.0, 0.0, size as f32, size as f32).unwrap(), &paint, Transform::identity(), None);
+    // (each corner is one curve that is straight where it leaves the sides, so that no bend is seen there; it is as
+    // round as an arc of about 27 units)
+    let (s, c) = (size as f32, 64.0 * k);
+    let mut pb = PathBuilder::new();
+    pb.move_to(c, 0.0);
+    pb.line_to(s - c, 0.0);
+    pb.cubic_to(s, 0.0, s, 0.0, s, c);
+    pb.line_to(s, s - c);
+    pb.cubic_to(s, s, s, s, s - c, s);
+    pb.line_to(c, s);
+    pb.cubic_to(0.0, s, 0.0, s, 0.0, s - c);
+    pb.line_to(0.0, c);
+    pb.cubic_to(0.0, 0.0, 0.0, 0.0, c, 0.0);
+    pb.close();
+    if let Some(path) = pb.finish() {
+        pm.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+    }
     paint.set_color_rgba8(0xD9, 0xD9, 0xD9, 255);
     for (x, y, w, h) in
         [(24.0, 106.0, 116.0, 20.0), (104.0, 65.0, 20.0, 35.0), (72.0, 49.0, 20.0, 51.0), (40.0, 37.0, 20.0, 63.0)]
@@ -73,16 +98,15 @@ pub fn rgba_look(size: u32, look: &str) -> Vec<u8> {
             pm.fill_path(&sign, &paint, FillRule::Winding, Transform::identity(), None);
         }
     }
-    // (every pixel is opaque: premultiplied and straight alpha are the same)
-    pm.take()
+    pm
 }
 
-/// A Windows .ico holding the icon at each of `sizes` (32-bit BGRA bitmaps)
-pub fn ico(sizes: &[u32]) -> Vec<u8> {
+/// A Windows .ico holding the icon in this look at each of `sizes` (32-bit BGRA bitmaps)
+pub fn ico(sizes: &[u32], look: &str) -> Vec<u8> {
     let images: Vec<Vec<u8>> = sizes
         .iter()
         .map(|&s| {
-            let px = rgba(s);
+            let px = rgba_look(s, look);
             let mut dib = Vec::new();
             // BITMAPINFOHEADER: the height counts the colour rows and the mask rows
             for v in [40u32, s, s * 2] {
@@ -98,9 +122,14 @@ pub fn ico(sizes: &[u32]) -> Vec<u8> {
                     dib.extend_from_slice(&[px[i + 2], px[i + 1], px[i], px[i + 3]]);
                 }
             }
-            // the AND mask (all opaque), rows padded to 4 bytes
-            let row = s.div_ceil(32) * 4;
-            dib.extend(std::iter::repeat_n(0u8, (row * s) as usize));
+            // the AND mask (1: see-through; for what does not know alpha), rows padded to 4 bytes
+            for y in (0..s).rev() {
+                let mut row = vec![0u8; (s.div_ceil(32) * 4) as usize];
+                for x in (0..s).filter(|x| px[((y * s + x) * 4 + 3) as usize] < 128) {
+                    row[(x / 8) as usize] |= 0x80 >> (x % 8);
+                }
+                dib.extend(row);
+            }
             dib
         })
         .collect();
@@ -187,13 +216,15 @@ mod tests {
 
     #[test]
     fn ico_has_every_size() {
-        let ico = super::ico(&[16, 32, 256]);
+        let ico = super::ico(&[16, 32, 256], "ok");
         assert_eq!(&ico[..6], &[0, 0, 1, 0, 3, 0]);
         // the first image starts after the header and three entries
         assert_eq!(u32::from_le_bytes(ico[18..22].try_into().unwrap()), 6 + 48);
         let px = super::rgba(32);
         assert_eq!(px.len(), 32 * 32 * 4);
-        // the corner is the blue background
-        assert_eq!(&px[..4], &[0x00, 0x78, 0xD4, 0xFF]);
+        // the corner is cut round, the middle of a side is the blue background
+        assert_eq!(px[3], 0);
+        assert_eq!(&px[64..68], &[0x00, 0x78, 0xD4, 0xFF]);
+        assert_eq!(&super::rgba_look(32, "stopped")[64..68], &[0xC4, 0x2B, 0x1C, 0xFF]);
     }
 }

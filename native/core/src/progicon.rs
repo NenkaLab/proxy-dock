@@ -159,6 +159,64 @@ fn load_link(file: Raw, lnk: &std::path::Path) -> Option<()> {
     (unsafe { load(file, path.as_ptr(), STGM_READ) } >= 0).then_some(())
 }
 
+/// IPersistFile::Save (6)
+#[cfg(windows)]
+fn save_link(file: Raw, lnk: &std::path::Path) -> i32 {
+    let path = wide(&lnk.to_string_lossy());
+    unsafe { slot::<unsafe extern "system" fn(Raw, *const u16, i32) -> i32>(file, 6)(file, path.as_ptr(), 1) }
+}
+
+/// IShellLinkW::SetIconLocation (17)
+#[cfg(windows)]
+fn set_icon(link: Raw, file: &std::path::Path, icon: i32) -> i32 {
+    let file = wide(&file.to_string_lossy());
+    unsafe { slot::<unsafe extern "system" fn(Raw, *const u16, i32) -> i32>(link, 17)(link, file.as_ptr(), icon) }
+}
+
+/// Gives a shortcut the icon `icon` of the program `exe`, and nothing else of it changes. Nothing is done to one that
+/// has it already, or that was given an icon from another file. True: it was changed. (On a thread of its own:
+/// `with_link`.)
+#[cfg(windows)]
+pub fn set_shortcut_icon(lnk: &std::path::Path, exe: &std::path::Path, icon: i32) -> bool {
+    use windows_sys::Win32::UI::Shell::{SHCNE_UPDATEITEM, SHCNF_PATHW, SHChangeNotify};
+    let changed = with_link(|link, file| {
+        load_link(file, lnk)?;
+        let (from, now) = icon_of(link)?;
+        if !(from.is_empty() || same_file(&from, exe)) || now == icon {
+            return None;
+        }
+        (set_icon(link, exe, icon) >= 0 && save_link(file, lnk) >= 0).then_some(())
+    });
+    if changed.is_some() {
+        // (the desktop draws it again)
+        let path = wide(&lnk.to_string_lossy());
+        unsafe { SHChangeNotify(SHCNE_UPDATEITEM as i32, SHCNF_PATHW, path.as_ptr() as _, std::ptr::null()) };
+    }
+    changed.is_some()
+}
+
+/// IShellLinkW::GetIconLocation (16): "" and 0 when it has none of its own
+#[cfg(windows)]
+fn icon_of(link: Raw) -> Option<(String, i32)> {
+    let (mut buf, mut n) = ([0u16; 1024], 0i32);
+    let get = unsafe { slot::<unsafe extern "system" fn(Raw, *mut u16, i32, *mut i32) -> i32>(link, 16) };
+    (unsafe { get(link, buf.as_mut_ptr(), buf.len() as i32, &mut n) } >= 0).then(|| (text_of(&buf), n))
+}
+
+/// The file and number of a shortcut's own icon. (On a thread of its own: `with_link`.)
+#[cfg(windows)]
+pub fn shortcut_icon(lnk: &std::path::Path) -> Option<(String, i32)> {
+    with_link(|link, file| {
+        load_link(file, lnk)?;
+        icon_of(link)
+    })
+}
+
+#[cfg(windows)]
+pub(crate) fn same_file(a: &str, b: &std::path::Path) -> bool {
+    a.to_lowercase() == b.to_string_lossy().to_lowercase()
+}
+
 #[cfg(windows)]
 fn text_of(buf: &[u16]) -> String {
     String::from_utf16_lossy(&buf[..buf.iter().position(|&c| c == 0).unwrap_or(buf.len())])
@@ -188,11 +246,17 @@ pub fn shortcut_args(lnk: &std::path::Path) -> Option<String> {
     })
 }
 
-/// Writes a shortcut to `exe` with `args`; `note` is shown under the mouse. (On a thread of its own: `with_link`.)
+/// Writes a shortcut to `exe` with `args` and the program's icon `icon`; `note` is shown under the mouse. (On a thread
+/// of its own: `with_link`.)
 #[cfg(windows)]
-pub fn write_shortcut(lnk: &std::path::Path, exe: &std::path::Path, args: &str, note: &str) -> Result<(), String> {
+pub fn write_shortcut(
+    lnk: &std::path::Path,
+    exe: &std::path::Path,
+    args: &str,
+    note: &str,
+    icon: i32,
+) -> Result<(), String> {
     type Set = unsafe extern "system" fn(Raw, *const u16) -> i32;
-    type Save = unsafe extern "system" fn(Raw, *const u16, i32) -> i32;
     let folder = exe.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let saved = with_link(|link, file| {
         // SetPath (20), SetArguments (11), SetWorkingDirectory (9), SetDescription (7)
@@ -203,9 +267,8 @@ pub fn write_shortcut(lnk: &std::path::Path, exe: &std::path::Path, args: &str, 
                 return Some(r);
             }
         }
-        // IPersistFile::Save (6)
-        let path = wide(&lnk.to_string_lossy());
-        Some(unsafe { slot::<Save>(file, 6)(file, path.as_ptr(), 1) })
+        let r = set_icon(link, exe, icon);
+        Some(if r < 0 { r } else { save_link(file, lnk) })
     });
     match saved {
         Some(r) if r >= 0 => Ok(()),
