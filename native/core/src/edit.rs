@@ -61,8 +61,6 @@ fn target_id(g: &Obj, key: &str, lane: usize) -> Option<String> {
     }
 }
 
-// --- the Python setters, one per kind of output ---
-
 /// inbound iid sends traffic to tid (Python `set_target`)
 pub fn set_target(g: &mut Obj, iid: &str, tid: Option<&str>) -> Result<(), String> {
     let Some(old) = node_mut(g, "inbounds", iid).map(|n| n["target"].clone()) else { return Ok(()) };
@@ -198,8 +196,6 @@ pub fn set_lane_target(g: &mut Obj, rid: &str, lane: usize, tid: Option<&str>) -
     Ok(())
 }
 
-// --- canvas operations ---
-
 /// A link drawn on the canvas from output `out` of block `from` to input `inp` of block `to`.
 pub fn connect(g: &mut Obj, from: &str, out: usize, to: &str, inp: usize) -> Result<(), String> {
     let Some(tid) = target_id(g, to, inp) else { return cannot("") };
@@ -261,7 +257,7 @@ pub fn move_block(g: &mut Obj, key: &str, x: f64, y: f64) {
     }
 }
 
-// --- canvas groups (a box around blocks; display only: the wiring does not change) ---
+// canvas groups (a box around blocks; display only: the wiring does not change)
 
 fn groups_mut(g: &mut Obj) -> &mut Vec<Value> {
     if !g.get("groups").is_some_and(Value::is_array) {
@@ -618,7 +614,6 @@ pub fn set_relay_folded(g: &mut Obj, rid: &str, folded: bool) -> bool {
     true
 }
 
-/// the group a block is in
 pub fn group_of(g: &Obj, key: &str) -> Option<String> {
     g.get("groups")
         .and_then(Value::as_array)
@@ -925,8 +920,8 @@ pub fn duplicate(g: &mut Obj, keys: &[&str]) -> Vec<String> {
     made
 }
 
-// --- blocks by type, wireless pairs, cutting links, lanes (Python `ui/canvas.add_inbound`, `window.new_*`,
-// `graph.add_wireless / break_wireless / repair_wireless / cut_links / remove_lane`) ---
+// blocks by type, wireless pairs, cutting links, lanes (Python `ui/canvas.add_inbound`, `window.new_*`,
+// `graph.add_wireless / break_wireless / repair_wireless / cut_links / remove_lane`)
 
 /// the name of an inbound type as menus and new blocks show it (Python `INBOUND_TYPES`)
 pub fn inbound_label(t: &str) -> String {
@@ -1412,7 +1407,7 @@ fn own_menu(g: &Obj, key: &str) -> Value {
     menu(head, sub_title, sub, true, true)
 }
 
-// --- the list page's "New card" templates (Python `ui/proxies.TEMPLATES`, `window.new_proxy / new_inbound`) ---
+// the list page's "New card" templates (Python `ui/proxies.TEMPLATES`, `window.new_proxy / new_inbound`)
 
 /// (name, what it is for, inbound, outbound)
 pub fn templates() -> Vec<(String, String, Value, Value)> {

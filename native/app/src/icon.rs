@@ -1,7 +1,6 @@
 //! The app icon (icon.svg at the project root: a blue square with round corners, three bars on a dock), drawn here for the tray
 //! and for the exe files' .ico (`cargo run -p routedock --example make_ico` writes app/icons/routedock.ico).
 
-/// the sizes in an .ico
 pub const SIZES: &[u32] = &[16, 20, 24, 32, 40, 48, 64, 256];
 
 /// size x size RGBA (straight alpha), drawn with anti-aliasing

@@ -20,7 +20,6 @@ const HEIGHT: f32 = 64.0;
 /// How much of the toolbar shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Fold {
-    /// everything
     Whole,
     /// zoom, undo and redo, the rest in the menu
     Menu,

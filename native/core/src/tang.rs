@@ -20,9 +20,7 @@ use zeroize::Zeroizing;
 const CRV: &str = "P-521";
 /// a P-521 coordinate's bytes
 const COORD: usize = 66;
-/// how long the server is waited for
 const TIMEOUT: Duration = Duration::from_secs(4);
-/// the largest answer read
 const LIMIT: u64 = 64 * 1024;
 
 /// a P-521 public key as a JWK (base64url coordinates)

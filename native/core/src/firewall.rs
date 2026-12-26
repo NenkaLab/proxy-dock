@@ -73,7 +73,6 @@ fn expand(path: &str) -> String {
     }
 }
 
-/// The firewall as it is now.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
     pub blocks: Vec<Block>,

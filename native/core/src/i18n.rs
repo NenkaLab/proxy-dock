@@ -153,13 +153,11 @@ pub fn recent_for(text: &str) -> Vec<String> {
     })
 }
 
-/// a language's table, shared
 type Table = Arc<HashMap<String, String>>;
 
 /// a language's code, technical terms or not, and its table
 type Made = (String, bool, Table);
 
-/// the tables made for [`in_language`]
 static TABLES: std::sync::Mutex<Vec<Made>> = std::sync::Mutex::new(Vec::new());
 
 fn table_of(code: &str) -> Arc<HashMap<String, String>> {

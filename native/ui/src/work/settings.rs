@@ -110,7 +110,6 @@ pub enum Kind {
         min: usize,
         clear: Option<&'static str>,
     },
-    /// a file's path
     File,
     /// an address the core made, shown with what can be done with it
     Address(remote::Address),

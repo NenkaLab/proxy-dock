@@ -1525,7 +1525,7 @@ fn exit_tag(tags: &[ExitTag], r: &Value) -> String {
     own.map_or_else(|| "out0".into(), |t| format!("{}0", t.prefix))
 }
 
-// --- switches (`graph::compile`'s "live"): both their sides are in the config, and a rule-set file each says which
+// switches (`graph::compile`'s "live"): both their sides are in the config, and a rule-set file each says which
 // one holds. sing-box reads the file again when it changes, so that turning one restarts nothing
 
 /// the outbound a card's DNS servers are asked through when its default way depends on a switch

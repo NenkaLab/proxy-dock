@@ -263,7 +263,6 @@ pub enum Kind {
     Caption,
     /// read-only text that can be selected (a public key)
     Info,
-    /// a heading between groups of fields
     Heading,
 }
 
@@ -581,7 +580,6 @@ fn peers(ib: &Value) -> Vec<Value> {
     }
 }
 
-/// The fields of an inbound block (a card).
 pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Field> {
     let ib = &node["inbound"];
     let it = ib["type"].as_str().unwrap_or("socks5");
@@ -867,7 +865,7 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     b.push(field(
         "target",
         "Outbound block",
-        "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.",
+        "Where this inbound sends its traffic. Choosing another inbound relays into it.",
         inbound_targets(g, id),
         json!(node["target"].as_str().unwrap_or("")),
         true,
@@ -925,7 +923,6 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
     b.out
 }
 
-/// The fields of an outbound block.
 pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     let ob = &node["outbound"];
     let st = |k: &str| ob[k].as_str().unwrap_or("").to_string();
@@ -1012,8 +1009,15 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
             .filter(|x| s(x, "id") != id && !matches!(x["outbound"]["type"].as_str(), Some("direct" | "group")))
             .map(|x| (s(x, "id").into(), s(x, "name").into())),
     );
-    b.push(field("via", "Through", "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.",
-        Kind::Choice(vias), json!(node["via"].as_str().unwrap_or("")), !matches!(ot, "direct" | "hysteria2" | "hysteria" | "block" | "subscription" | "group"))).rerender = true;
+    b.push(field(
+        "via",
+        "Through",
+        "Connect to this server through another outbound block (e.g. a tunnel through the company proxy).",
+        Kind::Choice(vias),
+        json!(node["via"].as_str().unwrap_or("")),
+        !matches!(ot, "direct" | "hysteria2" | "hysteria" | "block" | "subscription" | "group"),
+    ))
+    .rerender = true;
     address_fields(
         &mut b,
         "bind",
@@ -1089,7 +1093,6 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         Kind::Text,
         ot == "ssh",
     );
-    // subscription
     let servers: Vec<(String, String)> = crate::singbox::compile::servers_of(ob)
         .iter()
         .filter_map(|x| x["name"].as_str().map(|n| (n.to_string(), n.to_string())))
@@ -1157,7 +1160,7 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
     for f in schedule_fields(node, "", "", true, grp && gm == "select") {
         b.push(f);
     }
-    b.push(field("", "Members", "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.", Kind::Heading, json!(null), grp));
+    b.push(field("", "Members", "Outbound blocks this group uses, first one on top.", Kind::Heading, json!(null), grp));
     for (i, m) in members.iter().enumerate() {
         let buttons = vec![
             (format!("member.up.{i}"), tr("Move up")),
@@ -1272,7 +1275,6 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         ot == "tuic",
     );
     b.add("tuic_udp_relay", "UDP relay", "", plain(&["native", "quic"]), ot == "tuic");
-    // TLS
     b.add(
         "tls_verify",
         "Verify server certificate",
@@ -1409,7 +1411,6 @@ pub fn outbound_form(g: &Obj, node: &Value) -> Vec<Field> {
         ot == "hysteria2",
     );
     b.add("hy2_hop_interval", "Port change interval (s)", "", Kind::Int { min: 5, max: 3600 }, ot == "hysteria2");
-    // WireGuard
     let wg = ot == "wireguard";
     b.push(field(
         "ui.wg.import",
@@ -1636,7 +1637,6 @@ pub fn dns_form(g: &Obj, node: &Value) -> Vec<Field> {
             rerender: false,
         }
     };
-    // servers
     out.push(field(
         "",
         "Servers",
@@ -1713,7 +1713,6 @@ pub fn dns_form(g: &Obj, node: &Value) -> Vec<Field> {
         json!(d["strategy"].as_str().unwrap_or("")),
         true,
     ));
-    // rules
     out.push(field(
         "",
         "Rules",
@@ -1770,7 +1769,6 @@ pub fn dns_form(g: &Obj, node: &Value) -> Vec<Field> {
         ));
     }
     out.push(field("dns.add.rules", "Add rule", "", Kind::Button, json!(null), true));
-    // records
     out.push(field(
         "",
         "Records",

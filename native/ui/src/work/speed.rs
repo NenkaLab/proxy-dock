@@ -9,11 +9,9 @@ use serde_json::{Value, json};
 
 /// a new run waits this long after the last one
 pub const COOLDOWN: Duration = Duration::from_secs(10);
-/// the size's units: KB, MB, GB
 pub const UNITS: [(&str, u64); 3] = [("KB", 1 << 10), ("MB", 1 << 20), ("GB", 1 << 30)];
 /// the connections it can use at once
 pub const STREAMS_SHOWN: [usize; 3] = [1, 4, 8];
-/// the runs kept in the table
 const HISTORY: usize = 20;
 
 /// A speed test server the core offers.
@@ -508,8 +506,6 @@ impl SpeedTest {
         json!({"cmd": "speed_settings", "speed_server": server, "speed_bytes": bytes, "speed_streams": streams})
     }
 }
-
-// ---- the charts ----
 
 /// The chart's top: a round number a little over `max` (1, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten),
 /// so the line never reaches it and fills most of the chart.

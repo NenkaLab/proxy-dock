@@ -43,7 +43,6 @@ struct Tip {
     next: Option<Task<()>>,
 }
 
-/// The tooltips that are up.
 struct Tips {
     up: Vec<WeakEntity<Tip>>,
     /// The last key moved the focus. (Focus that comes back from a closed menu brings no tooltip.)

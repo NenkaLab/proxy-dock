@@ -88,7 +88,6 @@ pub fn find_hysteria(glob: &serde_json::Map<String, serde_json::Value>) -> Optio
 /// which native program runs a card
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// one sing-box process
     SingBox,
     /// the official Hysteria2 core in front of the card's sing-box (a Hysteria2 server open to other PCs)
     Hysteria,

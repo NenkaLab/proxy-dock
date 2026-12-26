@@ -674,7 +674,6 @@ struct Controller {
     setfile: setfile::SetFile,
     /// a desktop shortcut's action that waits for the lock (shortcut.rs)
     shortcut: Option<shortcut::Waiting>,
-    /// the icons of the shortcuts on the desktop
     icons: shortcut::Icons,
     prefabs: prefabs::Prefabs,
 }
@@ -1203,7 +1202,6 @@ impl Controller {
         });
     }
 
-    /// Settings > VPN bypass actions
     fn bypass_command(&mut self, v: &Value) {
         use routedock_core::bypass::{self, Consent, Instance, Store};
         let name = v["name"].as_str().unwrap_or("").to_string();
@@ -3130,7 +3128,6 @@ impl Controller {
                     // plain-text passwords of an older version: saved sealed right away (as the Python app does)
                     self.save();
                 }
-                // (the same for the profiles)
                 let failed = routedock_core::profiles::seal_plain(&routedock_core::profiles::dir_of(&self.config_path));
                 if failed > 0 {
                     self.app_log(
@@ -4176,7 +4173,6 @@ impl Controller {
         self.glob["profile"].as_str().unwrap_or("").to_string()
     }
 
-    /// tell the windows the profiles and the current one
     fn send_profiles(&mut self) {
         let p = self.profiles_json();
         self.broadcast(&json!({"ev": "profiles", "profiles": p}));
@@ -6662,7 +6658,6 @@ fn speed_badge(s: &routedock_core::speedtest::Speed) -> String {
     }
 }
 
-/// a ms value as the results show it
 fn ms_text(v: f64) -> String {
     if v < 10.0 { format!("{v:.1} ms") } else { format!("{v:.0} ms") }
 }

@@ -164,7 +164,6 @@ impl Controller {
         self.lock.enabled && !lock::dev_skip_screens()
     }
 
-    /// the window is locked now
     pub(super) fn ui_locked(&self) -> bool {
         self.lock_screens() && !(self.lock.data_open && self.lock.ui_open)
     }
@@ -698,7 +697,6 @@ impl Controller {
         ]
     }
 
-    /// The `lock_*` commands of the window.
     pub(super) fn lock_command(&mut self, n: u64, cmd: &str, v: &Value) {
         let dir = self.lock_dir();
         let kind = v["kind"].as_str().unwrap_or("");

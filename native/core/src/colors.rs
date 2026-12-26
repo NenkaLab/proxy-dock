@@ -45,7 +45,7 @@ fn oklab_to_srgb((ll, a, b): (f64, f64, f64)) -> String {
     format!("#{:02x}{:02x}{:02x}", enc(rgb[0]), enc(rgb[1]), enc(rgb[2]))
 }
 
-// --- colours beyond sRGB -------------------------------------------------------------------------------------
+// colours beyond sRGB
 //
 // A block's colour is "#rrggbb" (sRGB, what the Python app reads) or, for a colour sRGB cannot hold,
 // "oklch(L C H)" (L 0..1, C chroma, H degrees) kept within Display P3. The window draws in sRGB, so such a

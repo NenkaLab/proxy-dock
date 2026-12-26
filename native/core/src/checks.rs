@@ -136,7 +136,6 @@ pub fn server_errors(ib: &Value) -> Vec<String> {
     errs
 }
 
-/// OpenVPN server inbound
 fn ovpn_server_errors(ib: &Value) -> Vec<String> {
     let mut errs = vec![];
     if crate::ovpn::pki(ib).is_none() {

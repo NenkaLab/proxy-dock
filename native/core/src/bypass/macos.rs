@@ -34,7 +34,7 @@ use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-// --- vmnet and xpc (C APIs; vmnet.framework, libSystem) ---
+// vmnet and xpc (C APIs; vmnet.framework, libSystem)
 
 type XpcObject = *mut c_void;
 type InterfaceRef = *mut c_void;
@@ -189,8 +189,6 @@ impl Drop for Bridge {
         unsafe { vmnet_stop_interface(self.iface, raw_queue(&self.queue), &done) };
     }
 }
-
-// --- the VM ---
 
 /// A running guest: its VM (used on its own queue only), the bridge and the host relay.
 struct Guest {

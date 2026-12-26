@@ -128,7 +128,6 @@ pub fn start_shows(args: &[String]) -> (bool, bool) {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Startup {
     pub registered: bool,
-    /// it opens the window
     pub window: bool,
     /// it does not say what runs
     pub hidden: bool,
@@ -170,8 +169,6 @@ pub fn login_item_text(exe: &Path, how: Startup, mac: bool) -> String {
         )
     }
 }
-
-// --- the registry (HKCU) ---
 
 #[cfg(windows)]
 mod reg {
@@ -284,8 +281,6 @@ mod reg {
     }
 }
 
-// --- start at login (Windows: HKCU Run value "RouteDock") ---
-
 /// the command that starts this program at login (Python `_launch_argv`)
 pub fn launch_command(exe: &Path, how: Startup) -> String {
     format!("\"{}\" {}", exe.display(), how.args().join(" "))
@@ -385,8 +380,6 @@ fn take_old_startup(name: &str) -> Option<String> {
     }
 }
 
-// --- RouteDock's files (crate::setfile) ---
-
 /// What they are in the registry: the kind's key and its name in Explorer (tools/RouteDock.iss writes the same)
 #[cfg(windows)]
 fn file_type(kind: crate::setfile::Content) -> (&'static str, &'static str) {
@@ -416,7 +409,6 @@ pub fn register_file_type(exe: &Path) {
     }
 }
 
-/// A kind's icon in the registry
 #[cfg(windows)]
 fn file_icon(kind: crate::setfile::Content, exe: &Path) -> String {
     format!("\"{}\",{}", exe.display(), crate::progicon::icon_number(kind.key()))
@@ -463,8 +455,6 @@ fn register_file_type_in(classes: &str, kind: crate::setfile::Content, exe: &Pat
     }
     Ok(())
 }
-
-// --- the system proxy (the PC block) ---
 
 /// (ProxyServer value, error) for using this inbound as the system proxy (Python `system_proxy_server`)
 pub fn system_proxy_server(inbound: &Value) -> Result<String, String> {
@@ -555,7 +545,7 @@ pub fn proxy_values_for(server: &str, backup: &Value) -> Map<String, Value> {
     m
 }
 
-// --- the system proxy on macOS (networksetup) and Linux (GNOME gsettings, KDE kioslaverc) ---
+// the system proxy on macOS (networksetup) and Linux (GNOME gsettings, KDE kioslaverc)
 //
 // The same four values as WinINet's, so the PC block keeps one backup format: ProxyEnable (0/1), ProxyServer
 // ("host:port" for an HTTP proxy, "socks=host:port" for SOCKS), ProxyOverride (bypass entries joined by ";") and
@@ -674,7 +664,6 @@ pub fn mac_values(web: &str, socks: &str, bypass: &str, auto: &str) -> Map<Strin
     m
 }
 
-/// GNOME: the gsettings commands for `values`
 pub fn gnome_set_commands(values: &Map<String, Value>) -> Vec<Vec<String>> {
     let on = values.get("ProxyEnable").and_then(Value::as_u64) == Some(1);
     let server = values.get("ProxyServer").and_then(Value::as_str).and_then(parse_server);
@@ -922,8 +911,6 @@ fn set_system_proxy_unix(values: &Map<String, Value>) -> Result<(), String> {
     }
     if done { Ok(()) } else { Err(tr("This desktop has no system proxy setting RouteDock can change")) }
 }
-
-// --- Windows Firewall: block connections from other PCs to RouteDock's programs ---
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;

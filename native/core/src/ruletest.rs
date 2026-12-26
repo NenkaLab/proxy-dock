@@ -18,7 +18,6 @@ pub struct Query {
 
 /// What has to be found out while a card's rules are followed (`rulefacts::Real`).
 pub trait Facts {
-    /// the addresses of a site's name
     fn addresses(&mut self, host: &str) -> Result<Vec<IpAddr>, String>;
     /// whether the "geoip" / "geosite" category or the "list" `name` has one of `items` (a name, addresses)
     fn in_set(&mut self, kind: &str, name: &str, items: &[String]) -> Result<bool, String>;

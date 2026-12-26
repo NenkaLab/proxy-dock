@@ -14,7 +14,6 @@ use std::collections::{HashMap, HashSet};
 
 /// end a chain (their servers dial out themselves)
 pub const NO_VIA: [&str; 6] = ["direct", "hysteria2", "hysteria", "block", "subscription", "group"];
-/// cannot be a group member
 pub const NO_MEMBER: [&str; 2] = ["group", "block"];
 /// ("source_ip_cidr": the client's address; "inbound": the cards the rule is for, by id - a card's own sing-box
 /// gets only its rules, see `compile`)
@@ -501,8 +500,6 @@ fn compiled_dns(g: &Obj, r: &Value) -> Value {
     d
 }
 
-// --- lookups over a validated graph ---
-
 fn list<'a>(g: &'a Obj, key: &str) -> &'a [Value] {
     g.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
 }
@@ -837,7 +834,6 @@ pub fn validate(raw: &Value) -> Obj {
             .collect();
         n["members"] = Value::Array(members);
     }
-    // the PC block
     let pc_empty = Value::Object(Obj::new());
     let pc = r.get("pc").filter(|v| v.is_object()).unwrap_or(&pc_empty);
     let inbound_ids = ids_of(&g, "inbounds");
@@ -1058,8 +1054,6 @@ pub fn clean_groups(g: &mut Obj) {
         g.insert("groups".into(), Value::Array(out));
     }
 }
-
-// --- compile to runtime proxies ---
 
 /// The graph with every link into a pass-through lane replaced by where the lanes lead (and no relays).
 pub fn without_relays(g: &Obj) -> Obj {

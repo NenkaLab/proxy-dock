@@ -186,9 +186,9 @@
  "Connect at least one outbound block to the group's 'members' output": "請把至少一個出站區塊連到群組的「成員」輸出",
  "Connect from this address of the PC. To always leave through the same network card or VPN, choose it in 'Network interface' instead: its address can change": "從電腦的這個位址連線。若要一律從同一張網路卡或 VPN 出去，請改在「網路介面」中選擇，因為位址可能會變",
  "Connect to": "連線至",
- "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": {
-  "easy": "經由另一個傳出端區塊連線至此伺服器 (例如穿過公司代理的通道)。也可以在畫布上變更。",
-  "prof": "經由另一個出站區塊連線至此伺服器 (例如穿過公司代理的隧道)。也可以在畫布上變更。"
+ "Connect to this server through another outbound block (e.g. a tunnel through the company proxy).": {
+  "easy": "經由另一個傳出端區塊連線至此伺服器 (例如穿過公司代理的通道)。",
+  "prof": "經由另一個出站區塊連線至此伺服器 (例如穿過公司代理的隧道)。"
  },
  "Connected · {note}": "已連線 · {note}",
  "Connected, but the way to an exit is cut - {why}": "已連線，但到出口的路徑中斷 - {why}",
@@ -204,7 +204,7 @@
  "Connections (TCP+UDP)": "連線 (TCP+UDP)",
  "Connects to {len} sites over HTTPS through '{name}' ({PROBE_WORKERS} at a time, up to {PROBE_TIMEOUT}s per site).": "透過 '{name}' 以 HTTPS 連線 {len} 個網站 (同時 {PROBE_WORKERS} 個，每個網站最多 {PROBE_TIMEOUT} 秒)。",
  "Copied": "已複製",
- "Copied the visible log to the clipboard.": "已將顯示的記錄複製到剪貼簿。",
+ "Copied the visible log.": "已複製顯示的記錄。",
  "Copy": "複製",
  "Copy a vless://, vmess://, trojan://, tuic://, ss:// or hysteria2:// link first": "請先複製 vless://、vmess://、trojan://、tuic://、ss:// 或 hysteria2:// 連結",
  "Copy address/link for clients": "複製用戶端用的位址/連結",
@@ -582,7 +582,7 @@
   "easy": "傳出端區塊",
   "prof": "出站區塊"
  },
- "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": "這個群組使用的出站區塊，上面的優先。也可以在畫布上從群組的「成員」輸出連接。",
+ "Outbound blocks this group uses, first one on top.": "這個群組使用的出站區塊，上面的優先。",
  "Outbound failed · {value}": {
   "easy": "傳出端失敗 · {value}",
   "prof": "出站失敗 · {value}"
@@ -951,9 +951,9 @@
  "Waiting…": "等待中…",
  "When off, successful connections are not logged (errors always are)": "關閉時不記錄成功的連線 (錯誤一律會記錄)",
  "When off, the app keeps running in the tray after X": "關閉時，按 X 後應用程式仍在系統匣中執行",
- "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": {
-  "easy": "此接收端傳送流量的去處。選擇另一個接收端會中繼到它。也可以在畫布上變更。",
-  "prof": "此入站傳送流量的去處。選擇另一個入站會中繼到它。也可以在畫布上變更。"
+ "Where this inbound sends its traffic. Choosing another inbound relays into it.": {
+  "easy": "此接收端傳送流量的去處。選擇另一個接收端會中繼到它。",
+  "prof": "此入站傳送流量的去處。選擇另一個入站會中繼到它。"
  },
  "Windows Firewall": "Windows 防火牆",
  "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": {
@@ -1190,7 +1190,7 @@
  "Add a VM": "新增虛擬機",
  "Add the VM first": "請先新增虛擬機",
  "Direct line: make a VM in Settings > Direct line, then pick it here.": "線路直連：先在 設定 > 線路直連 中建立虛擬機，然後在這裡選擇。",
- "Give it a name, then choose its network card and memory below and press Create. Each VM gets its own address.": "先取個名稱，再在下方選擇網路卡和記憶體，然後按「建立」。每台虛擬機都有自己的位址。",
+ "Each VM gets its own address.": "每台虛擬機都有自己的位址。",
  "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": {
   "easy": "讓選定的區塊直接從網路卡送出，繞過接管整台電腦網路的 VPN、TUN 或其他應用程式，不需它們的分流功能：由直接連接到網路卡的小型虛擬機 送出它們的流量。在這裡建立虛擬機（可建立多台），然後在區塊的網路介面中依名稱選擇。",
   "prof": "讓選定的區塊直接從網路卡送出，繞過接管整台電腦網路的 VPN、TUN 或其他應用程式，不需它們的分割隧道功能：由直接連接到網路卡的小型虛擬機 送出它們的流量。在這裡建立虛擬機（可建立多台），然後在區塊的網路介面中依名稱選擇。"
@@ -1477,7 +1477,7 @@
  "Select all": "全選",
  "Wrap long lines": "長行自動換行",
  "Show its way on the canvas": "在畫布上顯示路徑",
- "Copied {n} log lines to the clipboard.": "已將 {n} 行記錄複製到剪貼簿。",
+ "Copied {n} log lines.": "已複製 {n} 行記錄。",
  "Copy the values": "複製數值",
  "Update": "更新",
  "Update speed": "更新速度",
@@ -1487,7 +1487,7 @@
  "Paused": "已暫停",
  "Clear the graph": "清除圖表",
  "Seconds ago": "秒前",
- "Copied the graph's values to the clipboard.": "已將圖表數值複製到剪貼簿。",
+ "Copied the graph's values.": "已複製圖表數值。",
  "{running} of {total} cards running": "{total} 張卡片中 {running} 張正在執行",
  "Connections": "連線",
  "Open RouteDock": "開啟 RouteDock",
@@ -2289,7 +2289,7 @@
  "Code": "代碼",
  "Only to confirm changes": "僅在確認變更時",
  "Or type this key into the app by hand": "或在 App 中手動輸入此金鑰",
- "Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...), then type the code it shows": "用驗證器 App（Google Authenticator、Microsoft Authenticator、1Password、Aegis 等）掃描，然後輸入它顯示的代碼",
+ "Scan this with an authenticator app (Google Authenticator...), then type the code it shows": "用驗證器 App（Google Authenticator 等）掃描，然後輸入它顯示的代碼",
  "Set up": "設定",
  "That code is not right: check the phone's clock and try the next one": "代碼不正確：請檢查手機時鐘並嘗試下一個代碼",
  "The two-step code cannot be checked: open with the recovery phrase": "無法驗證兩步代碼：請用復原片語開啟",
@@ -2585,7 +2585,7 @@
  "if {what}: …": "如果 {what}：…",
  "only if {what}": "僅當 {what}",
  "A routine does its steps in order when something starts it: a network, a time, a card, an address that answers, or you.": "例行程序在被觸發時依序執行步驟：網路、時間、卡片、可存取的位址，或由您手動執行。",
- "No routines yet. Add one: for example, while the office Wi-Fi is connected, load the Work profile, and put the board back when it is gone.": "還沒有例行程序。例如：連線到公司 Wi-Fi 期間載入「工作」設定檔，中斷後恢復原狀。",
+ "No routines yet.": "還沒有例行程序。",
  "Conditions": "條件",
  "Group of conditions": "條件群組",
  "Several conditions together": "多個條件一起",

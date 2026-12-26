@@ -252,7 +252,7 @@ mod changes {
     }
 }
 
-// --- what the system tools print (pure, so every OS's parser is tested everywhere) ---
+// what the system tools print (pure, so every OS's parser is tested everywhere)
 
 /// the value of the first line "key : value" (key trimmed, exactly `key`)
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]

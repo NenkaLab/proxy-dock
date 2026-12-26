@@ -49,7 +49,6 @@ pub enum Open {
     Routines,
     /// the settings of the direct line VMs
     Vms,
-    /// the steps of a new proxy
     NewProxy,
 }
 

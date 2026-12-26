@@ -157,7 +157,6 @@ pub struct CanvasPage {
     waiting: Option<unsaved::Then>,
     /// what a menu's row opened: the keys go there once the menu has gone
     after_menu: Option<FocusHandle>,
-    /// the saved snippets' names
     snippets: Vec<String>,
     /// the prefabs: (id, name)
     prefabs: Vec<(String, String)>,
@@ -493,8 +492,6 @@ impl CanvasPage {
         true
     }
 
-    // ---- the right-click menu ----
-
     /// The menu for what is under the pointer: a block (selected first if it was not), a link, or empty space.
     fn open_menu(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.board.cancel();
@@ -752,8 +749,6 @@ impl CanvasPage {
         ]
     }
 
-    // ---- pointer ----
-
     fn mouse_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
         let looking = self.inspecting();
@@ -906,7 +901,6 @@ const PALETTE: [(u32, &str); 10] = [
     (0x9aa0a6, "Gray"),
 ];
 
-/// the icon for one of the core's block actions
 fn action_icon(action: &str) -> Option<&'static str> {
     Some(match action {
         "edit" => "edit",

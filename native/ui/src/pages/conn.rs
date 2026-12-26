@@ -24,7 +24,6 @@ use crate::{
 pub struct ConnPage {
     test: ConnTest,
     core: Option<crate::panel::link::Sender>,
-    /// a site to add
     site: Entity<TextField>,
     /// the host whose row is open
     open: Option<String>,
@@ -87,8 +86,6 @@ impl ConnPage {
             self.send(json!({"cmd": "test_site_add", "text": text}));
         }
     }
-
-    // ---- drawing ----
 
     fn controls(&self, wide: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let c = *Theme::colors(cx);

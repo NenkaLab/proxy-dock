@@ -275,8 +275,6 @@ impl CanvasPage {
         out
     }
 
-    // ---- the minimap ----
-
     /// the minimap's map of the board now (None with nothing on it)
     fn map(&self) -> Option<Map> {
         let mut items: Vec<Rect> = self.board.nodes.iter().map(|n| n.rect()).collect();

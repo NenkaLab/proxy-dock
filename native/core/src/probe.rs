@@ -15,8 +15,6 @@ use std::time::{Duration, Instant};
 const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 pub const CHECK_SITES: [&str; 3] = ["www.google.com", "www.cloudflare.com", "www.microsoft.com"];
 
-// --- errors as the Python app words them ---
-
 fn winerror(e: &std::io::Error) -> Option<i32> {
     if cfg!(windows) { e.raw_os_error() } else { None }
 }
@@ -117,8 +115,6 @@ pub fn check_port(host: &str, port: u16, udp: bool) -> (bool, String) {
         }
     }
 }
-
-// --- one site through the SOCKS5 card ---
 
 fn rep_name(rep: u8) -> String {
     match rep {
@@ -396,8 +392,6 @@ fn probe_once(host: &str, port: u16, method: &str, timeout: Duration) -> Map<Str
     res
 }
 
-// --- the temporary card ---
-
 /// `checker_for`: a SOCKS5 card on 127.0.0.1:`port` with the proxy's outbound (its whole chain: Python's lost the
 /// "via" chain and group members here) and the proxy's local settings, every destination allowed, not logged
 pub fn checker_for(proxy: &Value, glob: &Map<String, Value>, id: &str, port: u16) -> Value {
@@ -462,8 +456,6 @@ pub fn check_outbound(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, ch
     let _ = mgr.stop(check_id).recv_timeout(Duration::from_secs(5));
     res
 }
-
-// --- simple requests through the proxy (the exit check; the speed test is in speedtest.rs) ---
 
 pub use crate::speedtest::mbps;
 
@@ -668,7 +660,7 @@ fn socks_handshake(s: &mut TcpStream, host: &str, port: u16, greeted: &mut dyn F
     Ok(())
 }
 
-// --- the exit's address and DNS servers (bash.ws) ---
+// the exit's address and DNS servers (bash.ws)
 
 pub const LEAK_SITE: &str = "bash.ws";
 
@@ -908,7 +900,7 @@ pub fn latency_key(g: &crate::graph::Obj, oid: &str) -> Value {
     crate::graph::resolve_outbound(g, oid)
 }
 
-// --- the connection test page (Python `ui/conntest.py`) ---
+// the connection test page (Python `ui/conntest.py`)
 
 /// sites tried at the same time, seconds before the test can run again, the temporary bridge card's id
 pub const PROBE_WORKERS: usize = 6;

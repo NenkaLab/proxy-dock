@@ -201,9 +201,9 @@
  },
  "Connect from this address of the PC. To always leave through the same network card or VPN, choose it in 'Network interface' instead: its address can change": "PC のこのアドレスから接続します。いつも同じネットワークカードや VPN から出すには、アドレスが変わることがあるので「ネットワークインターフェース」で選んでください",
  "Connect to": "接続先",
- "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": {
-  "easy": "このサーバーに別の送信側ブロックを経由して接続します (例: 会社のプロキシ越しのトンネル)。キャンバスでも変更できます。",
-  "prof": "このサーバーに別のアウトバウンドブロックを経由して接続します (例: 会社のプロキシ越しのトンネル)。キャンバスでも変更できます。"
+ "Connect to this server through another outbound block (e.g. a tunnel through the company proxy).": {
+  "easy": "このサーバーに別の送信側ブロックを経由して接続します (例: 会社のプロキシ越しのトンネル)。",
+  "prof": "このサーバーに別のアウトバウンドブロックを経由して接続します (例: 会社のプロキシ越しのトンネル)。"
  },
  "Connected · {note}": "接続済み · {note}",
  "Connected, but the way to an exit is cut - {why}": "接続されていますが、出口までの経路が途切れています - {why}",
@@ -219,7 +219,7 @@
  "Connections (TCP+UDP)": "接続 (TCP+UDP)",
  "Connects to {len} sites over HTTPS through '{name}' ({PROBE_WORKERS} at a time, up to {PROBE_TIMEOUT}s per site).": "'{name}' 経由で {len} サイトに HTTPS で接続します (同時 {PROBE_WORKERS} 件、サイトごとに最大 {PROBE_TIMEOUT} 秒)。",
  "Copied": "コピーしました",
- "Copied the visible log to the clipboard.": "表示中のログをクリップボードにコピーしました。",
+ "Copied the visible log.": "表示中のログをコピーしました。",
  "Copy": "コピー",
  "Copy a vless://, vmess://, trojan://, tuic://, ss:// or hysteria2:// link first": "先に vless://、vmess://、trojan://、tuic://、ss:// または hysteria2:// のリンクをコピーしてください",
  "Copy address/link for clients": "クライアント用のアドレス/リンクをコピー",
@@ -588,9 +588,9 @@
   "easy": "送信側ブロック",
   "prof": "アウトバウンドブロック"
  },
- "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": {
-  "easy": "このグループが使う送信側ブロックです。上にあるものが優先です。キャンバスでグループの「メンバー」出力からつないでも構いません。",
-  "prof": "このグループが使うアウトバウンドブロックです。上にあるものが優先です。キャンバスでグループの「メンバー」出力からつないでも構いません。"
+ "Outbound blocks this group uses, first one on top.": {
+  "easy": "このグループが使う送信側ブロックです。上にあるものが優先です。",
+  "prof": "このグループが使うアウトバウンドブロックです。上にあるものが優先です。"
  },
  "Outbound failed · {value}": {
   "easy": "送信側 失敗 · {value}",
@@ -936,9 +936,9 @@
  "Waiting…": "待機中…",
  "When off, successful connections are not logged (errors always are)": "オフにすると成功した接続は記録しません (エラーは常に記録)",
  "When off, the app keeps running in the tray after X": "オフにすると X を押してもトレイで動き続けます",
- "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": {
-  "easy": "この受信側がトラフィックを送る先。別の受信側を選ぶとそこへ中継します。キャンバスでも変更できます。",
-  "prof": "このインバウンドがトラフィックを送る先。別のインバウンドを選ぶとそこへリレーします。キャンバスでも変更できます。"
+ "Where this inbound sends its traffic. Choosing another inbound relays into it.": {
+  "easy": "この受信側がトラフィックを送る先。別の受信側を選ぶとそこへ中継します。",
+  "prof": "このインバウンドがトラフィックを送る先。別のインバウンドを選ぶとそこへリレーします。"
  },
  "Windows Firewall": "Windows ファイアウォール",
  "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": {
@@ -1175,7 +1175,7 @@
  "Add a VM": "VM を追加",
  "Add the VM first": "先に VM を追加してください",
  "Direct line: make a VM in Settings > Direct line, then pick it here.": "回線直結: 設定 > 回線直結 で VM を作成してから、ここで選んでください。",
- "Give it a name, then choose its network card and memory below and press Create. Each VM gets its own address.": "名前を付けてから、下でネットワークカードとメモリを選び「作成」を押してください。VM ごとに独自のアドレスを持ちます。",
+ "Each VM gets its own address.": "VM ごとに独自のアドレスを持ちます。",
  "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": "選んだブロックだけをネットワークカードから直接送り出します。PC 全体のネットワークを握る VPN、TUN、その他のアプリを、そのアプリのスプリットトンネリングなしで迂回します。カードに直接つないだ小さな仮想マシン がその通信を運びます。ここで VM を作成し (複数可)、ブロックのネットワークインターフェイスで名前を選んでください。",
  "VM name": "VM 名",
  "Direct line VMs": "回線直結 VM",
@@ -1444,7 +1444,7 @@
  "Select all": "すべて選択",
  "Wrap long lines": "長い行を折り返す",
  "Show its way on the canvas": "キャンバスで経路を表示",
- "Copied {n} log lines to the clipboard.": "ログ {n} 行をクリップボードにコピーしました。",
+ "Copied {n} log lines.": "ログ {n} 行をコピーしました。",
  "Copy the values": "値をコピー",
  "Update": "更新",
  "Update speed": "更新速度",
@@ -1454,7 +1454,7 @@
  "Paused": "一時停止",
  "Clear the graph": "グラフを消去",
  "Seconds ago": "秒前",
- "Copied the graph's values to the clipboard.": "グラフの値をクリップボードにコピーしました。",
+ "Copied the graph's values.": "グラフの値をコピーしました。",
  "{running} of {total} cards running": "{total} 枚中 {running} 枚のカードが実行中",
  "Connections": "接続",
  "Open RouteDock": "RouteDock を開く",
@@ -2256,7 +2256,7 @@
  "Code": "コード",
  "Only to confirm changes": "変更を確認するときだけ",
  "Or type this key into the app by hand": "またはこのキーをアプリに手入力してください",
- "Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...), then type the code it shows": "認証アプリ (Google Authenticator、Microsoft Authenticator、1Password、Aegis など) でスキャンし、表示されたコードを入力してください",
+ "Scan this with an authenticator app (Google Authenticator...), then type the code it shows": "認証アプリ (Google Authenticator など) でスキャンし、表示されたコードを入力してください",
  "Set up": "設定",
  "That code is not right: check the phone's clock and try the next one": "コードが正しくありません: スマートフォンの時計を確認し、次のコードでお試しください",
  "The two-step code cannot be checked: open with the recovery phrase": "2 段階コードを確認できません: 回復フレーズで開いてください",
@@ -2552,7 +2552,7 @@
  "if {what}: …": "もし {what}: …",
  "only if {what}": "{what} のときだけ",
  "A routine does its steps in order when something starts it: a network, a time, a card, an address that answers, or you.": "ルーチンは、きっかけがあると手順を順番に実行します。ネットワーク、時刻、カード、アドレスへの接続、または手動で始まります。",
- "No routines yet. Add one: for example, while the office Wi-Fi is connected, load the Work profile, and put the board back when it is gone.": "まだルーチンがありません。例: 会社の Wi-Fi につながっている間は「仕事」プロファイルを使い、切れたら元に戻します。",
+ "No routines yet.": "まだルーチンがありません。",
  "Conditions": "条件",
  "Group of conditions": "条件のグループ",
  "Several conditions together": "複数の条件をまとめて",

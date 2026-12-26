@@ -6,21 +6,16 @@
 pub enum Level {
     /// TCP connect / close
     Tcp = 0,
-    /// internal error
     Error = 1,
-    /// settings change
     Setting = 2,
     /// startup / status info
     Info = 3,
-    /// UDP session
     Udp = 4,
     /// allow list, private network, IP ban
     Blocked = 5,
-    /// authentication failure
     Auth = 6,
     /// remote connection failure (DNS, refused, timeout, upstream proxy error)
     Fail = 7,
-    /// warning
     Warn = 8,
 }
 

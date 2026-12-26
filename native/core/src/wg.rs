@@ -30,7 +30,6 @@ pub fn reality_public_of(private_key: &str) -> String {
     B64_URL.encode(B64.decode(public_of(&B64.encode(raw))).unwrap_or_default())
 }
 
-/// a random UUID (version 4)
 pub fn uuid4() -> String {
     let mut b = crate::util::random_bytes(16);
     b[6] = (b[6] & 0x0f) | 0x40;

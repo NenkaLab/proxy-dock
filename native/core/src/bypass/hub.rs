@@ -56,7 +56,6 @@ impl From<String> for Refused {
 
 #[derive(Default)]
 pub struct Hub {
-    /// a helper for each engine in use
     conns: HashMap<Engine, Conn>,
     used: HashMap<String, Used>,
     /// left running without a user ("Keep the VMs running")

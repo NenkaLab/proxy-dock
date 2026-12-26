@@ -128,7 +128,7 @@ impl TextArea {
         cx.notify();
     }
 
-    // ---- where things are (local to the text's top-left corner) ----
+    // where things are (local to the text's top-left corner)
 
     /// the top-left corner of the character at `offset`
     fn pos(&self, offset: usize) -> Point<Pixels> {
@@ -169,8 +169,6 @@ impl TextArea {
         }
         self.index_at_local(point(x, y))
     }
-
-    // ---- keys ----
 
     fn left(&mut self, _: &Left, w: &mut Window, cx: &mut Context<Self>) {
         let to = if self.edit.selected.is_empty() {
@@ -280,8 +278,6 @@ impl TextArea {
             self.changed(w, cx);
         }
     }
-
-    // ---- the pointer ----
 
     fn mouse_down(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let i = self.index_at(e.position);

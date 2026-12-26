@@ -5,9 +5,7 @@ use super::*;
 use routedock_core::dashcert::{self, CertInfo, Pem};
 use routedock_core::webui::{self, Auth};
 
-/// lines of the log the page keeps
 const LOG_LINES: usize = 100;
-/// results of tests the page keeps
 const RESULTS: usize = 20;
 /// how often the Let's Encrypt certificate's date is looked at; after a failed renewal, when to try again
 const ACME_LOOK: Duration = Duration::from_secs(3600);
@@ -81,7 +79,6 @@ impl Controller {
         self.data_dir().join("certs")
     }
 
-    /// a log line for the page
     pub(super) fn web_log(&mut self, e: &Entry) {
         self.web.log.push_back(WebLog {
             time: e.time.get(11..19).unwrap_or(&e.time).to_string(),

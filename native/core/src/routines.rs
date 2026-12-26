@@ -73,7 +73,9 @@ impl Default for Routine {
 #[serde(tag = "at", rename_all = "snake_case")]
 pub enum Start {
     /// for as long as this holds
-    While { cond: Cond },
+    While {
+        cond: Cond,
+    },
     /// at a time of the day, on these weekdays (bit 0 Monday)
     Time {
         #[serde(default)]
@@ -81,7 +83,6 @@ pub enum Start {
         #[serde(default = "every_day")]
         days: u8,
     },
-    /// RouteDock starts
     AppStart,
     /// a card stops with an error (by id; "" = any)
     CardFailed {
@@ -250,7 +251,6 @@ pub enum Step {
         #[serde(default)]
         member: String,
     },
-    /// a notification
     Notify {
         #[serde(default)]
         text: String,
@@ -265,7 +265,6 @@ pub enum Step {
         #[serde(default)]
         secs: u32,
     },
-    /// one or the other
     If {
         #[serde(default)]
         when: Group,
@@ -564,7 +563,6 @@ pub enum Moment {
         minute: u32,
     },
     AppStart,
-    /// the card of this id failed
     CardFailed(String),
 }
 
@@ -638,18 +636,15 @@ const ANSWER_WITHIN: u64 = 15_000;
 /// What a run is of
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Why {
-    /// the routine started
     Started,
     /// it is over: its `end`
     Over,
-    /// run by hand
     ByHand,
 }
 
 /// A routine's steps on their way.
 #[derive(Clone, Debug)]
 pub struct Run {
-    /// the routine
     pub id: String,
     pub why: Why,
     left: VecDeque<Step>,

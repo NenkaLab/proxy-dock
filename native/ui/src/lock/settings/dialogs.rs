@@ -4,8 +4,6 @@ use super::*;
 use crate::ui::Dropdown;
 
 impl LockSettings {
-    // ---- the dialogs ----
-
     /// The open dialog over the window (none while it is locked: the window does not draw it).
     pub fn dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if let Some(i) = self.to_field.take() {
@@ -252,13 +250,16 @@ impl LockSettings {
                 for t in manage::otp_times() {
                     times = times.item(t, None);
                 }
-                out.child(note(tr("Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...), then type the code it shows"), &c))
-                    .children(crate::ui::dialog::qr_code(uri, 180.).map(|q| div().flex().justify_center().child(q)))
-                    .child(note(tr("Or type this key into the app by hand"), &c))
-                    .child(div().type_style(typescale::BODY_LARGE).text_color(c.on_surface).child(groups.join(" ")))
-                    .children(fields)
-                    .child(note(tr("Ask for it"), &c))
-                    .child(times)
+                out.child(note(
+                    tr("Scan this with an authenticator app (Google Authenticator...), then type the code it shows"),
+                    &c,
+                ))
+                .children(crate::ui::dialog::qr_code(uri, 180.).map(|q| div().flex().justify_center().child(q)))
+                .child(note(tr("Or type this key into the app by hand"), &c))
+                .child(div().type_style(typescale::BODY_LARGE).text_color(c.on_surface).child(groups.join(" ")))
+                .children(fields)
+                .child(note(tr("Ask for it"), &c))
+                .child(times)
             }
             Open::Admin => out
                 .child(note(tr("A new password only the admin knows. The ways there are now only open RouteDock"), &c))

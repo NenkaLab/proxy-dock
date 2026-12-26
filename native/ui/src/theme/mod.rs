@@ -14,7 +14,6 @@ pub use tokens::{motion, shape, space, state, typescale};
 /// The colour RouteDock used so far.
 pub const BRAND_SEED: u32 = 0x0061a4;
 
-/// Where the seed colour comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Seed {
     /// The system accent colour (Material You), falling back to the brand colour.

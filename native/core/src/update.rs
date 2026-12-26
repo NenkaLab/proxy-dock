@@ -13,7 +13,6 @@ use std::time::Duration;
 
 pub const API_URL: &str = "https://api.github.com/repos/NenkaLab/route-dock/releases/latest";
 pub const RELEASES_URL: &str = "https://github.com/NenkaLab/route-dock/releases";
-/// the automatic check: once a day
 pub const CHECK_INTERVAL: i64 = 24 * 3600;
 pub const SUMS_NAME: &str = "SHA256SUMS.txt";
 const TIMEOUT: Duration = Duration::from_secs(20);

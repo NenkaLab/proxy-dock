@@ -122,8 +122,8 @@ fn node(key: &str, kind: i32, title: &str, detail: String, p: (f64, f64)) -> Nod
     }
 }
 
-// --- the blocks' info lines (Python `ui/canvas.update_states`, `graph.users / used_by / lane_sources`,
-// `ui/proxies.outbound_summary`, `ui/router.match_summary`) ---
+// the blocks' info lines (Python `ui/canvas.update_states`, `graph.users / used_by / lane_sources`,
+// `ui/proxies.outbound_summary`, `ui/router.match_summary`)
 
 const NORMAL: i32 = 0;
 const WARN: i32 = 1;

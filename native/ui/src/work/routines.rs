@@ -48,8 +48,6 @@ pub struct Routines {
     answers: HashMap<(String, String), Answer>,
 }
 
-// ---- places in the draft ----
-
 /// Some steps: the routine's, or (`end`) those for when it is over; then into the "if" at a place among them, its
 /// "then" (true) or "otherwise", and so on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -111,8 +109,6 @@ pub struct Draft {
     /// the list sent to be saved: once the core has it, the draft is done
     sent: Option<Value>,
 }
-
-// ---- what there is to add ----
 
 /// The conditions to add, by what they are about
 pub fn all_conds() -> Vec<(&'static str, &'static str, Vec<CondKind>)> {
@@ -281,7 +277,6 @@ impl Routines {
         self.running.contains(&r.id)
     }
 
-    /// The names of those active now.
     pub fn active_names(&self) -> Vec<String> {
         self.list.iter().filter(|r| self.active(r)).map(title).collect()
     }
@@ -296,8 +291,6 @@ impl Routines {
         list.push(me);
         problems(&list).iter().filter_map(|p| p.strip_prefix(&before).map(String::from)).collect()
     }
-
-    // ---- the list ----
 
     pub fn turn(&self, id: &str, on: bool) -> Value {
         let mut list = self.list.clone();
@@ -314,8 +307,6 @@ impl Routines {
         let mut list = self.list.clone();
         shift(&mut list, i, up).then(|| save(&list))
     }
-
-    // ---- the draft ----
 
     /// Starts editing the routine `id` (None: a new one).
     pub fn edit(&mut self, id: Option<&str>) {
@@ -459,8 +450,6 @@ impl Routines {
         self.targets.now(c).is_some()
     }
 
-    // ---- whether an address answers ----
-
     /// Asks now (None: it is being asked).
     pub fn check(&mut self, target: &str, via: &str) -> Option<Value> {
         let key = (target.to_string(), via.to_string());
@@ -483,8 +472,6 @@ impl Routines {
     pub fn answer(&self, target: &str, via: &str) -> Option<&Answer> {
         self.answers.get(&(target.to_string(), via.to_string()))
     }
-
-    // ---- as text ----
 
     /// "Wi-Fi Home, 09:00 Mon Tue → Load profile: Work, Wait 5 s"
     pub fn summary(&self, r: &Routine) -> String {

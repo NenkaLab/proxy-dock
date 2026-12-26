@@ -32,7 +32,6 @@ pub enum State {
 /// threads): keep them short, hand the work to the UI's own thread.
 /// a card's state changed (its id, the state)
 pub type OnStatus = Arc<dyn Fn(&str, &State) + Send + Sync>;
-/// a log entry
 pub type OnLog = Arc<dyn Fn(Entry) + Send + Sync>;
 
 #[derive(Clone)]

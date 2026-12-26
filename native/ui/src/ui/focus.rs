@@ -163,7 +163,6 @@ impl Roving {
         self
     }
 
-    /// item `i`'s focus
     pub fn handle(&self, i: usize) -> FocusHandle {
         self.items[i].0.clone()
     }

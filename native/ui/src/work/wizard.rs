@@ -238,7 +238,6 @@ impl Wizard {
         })
     }
 
-    /// Where it goes, in a few words.
     pub fn exit_name(&self, t: &Typed) -> String {
         match self.exit {
             Exit::Direct => tr("Straight out"),

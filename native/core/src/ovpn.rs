@@ -26,7 +26,6 @@ pub fn pki(ib: &Value) -> Option<Value> {
     ["ca", "ca_key", "cert", "key", "tls_crypt"].iter().all(|k| !s(&p, k).is_empty()).then_some(p)
 }
 
-/// the card's devices
 pub fn devices(ib: &Value) -> Vec<Value> {
     match serde_json::from_str::<Value>(s(ib, "ovpn_peers")) {
         Ok(Value::Array(a)) => a.into_iter().filter(|x| x["cert"].is_string() && x["key"].is_string()).collect(),

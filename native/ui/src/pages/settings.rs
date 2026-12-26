@@ -60,7 +60,6 @@ pub struct SettingsPage {
     tab: Tab,
     /// the text boxes by their value's key, made when first shown
     fields: HashMap<&'static str, (Entity<TextField>, Subscription)>,
-    /// the app lock's tab
     pub lock: Entity<LockSettings>,
     /// the apply bar: shown, or on its way out
     bar: Option<bool>,
@@ -457,7 +456,6 @@ impl SettingsPage {
             .into_any_element()
     }
 
-    /// The colour picker for the theme's colour.
     fn pick_colour(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((field, _)) = self.fields.get("theme_color") else { return };
         let field = field.clone();

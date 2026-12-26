@@ -183,7 +183,6 @@ impl Bezier {
         self
     }
 
-    /// Straight from `a` to `b`.
     pub fn line(a: P, b: P) -> Self {
         Self { p0: a, p1: a, p2: b, p3: b }
     }

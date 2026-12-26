@@ -474,7 +474,7 @@ mod tests {
     }
 }
 
-// --- the other way: what a client app needs to use a card (Python `ui/proxies.client_url`) ---
+// the other way: what a client app needs to use a card (Python `ui/proxies.client_url`)
 
 fn bracket(host: &str) -> String {
     if host.contains(':') { format!("[{host}]") } else { host.to_string() }

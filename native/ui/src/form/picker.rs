@@ -34,7 +34,6 @@ pub fn is_path(entry: &str) -> bool {
     entry.contains(['\\', '/'])
 }
 
-/// the file name of an entry
 pub fn file_name(entry: &str) -> &str {
     entry.rsplit(['\\', '/']).next().unwrap_or(entry)
 }

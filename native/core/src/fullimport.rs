@@ -296,8 +296,6 @@ fn clash_cfg(text: &str, doc: &Y, name: &str) -> Result<Build, String> {
     Ok(b)
 }
 
-// --- sing-box ---
-
 /// a sing-box outbound as a Clash proxy (the server kinds clash.rs knows), None for any other
 fn as_clash(o: &Value) -> Option<Value> {
     let kind = match o["type"].as_str()? {

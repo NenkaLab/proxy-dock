@@ -104,8 +104,6 @@ fn or<'a>(a: Option<&'a Y>, b: Option<&'a Y>) -> Option<&'a Y> {
     if truthy(a) { a } else { b }
 }
 
-// --- reading the YAML like PyYAML ---
-
 static BOOL: LazyLock<regex_lite::Regex> = LazyLock::new(|| {
     regex_lite::Regex::new(r"^(?:yes|Yes|YES|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF)$").unwrap()
 });
@@ -319,8 +317,6 @@ pub fn safe_load(text: &str) -> Result<Y, String> {
     }
     Ok(b.doc.unwrap_or(Y::Null))
 }
-
-// --- clash.py ---
 
 pub fn looks_like_clash(text: &str) -> bool {
     static RE: LazyLock<regex_lite::Regex> = LazyLock::new(|| regex_lite::Regex::new(r"(?m)^proxies\s*:").unwrap());

@@ -145,12 +145,10 @@ impl EditorSheet {
         self.core.send(&self.draft.action(action, clipboard));
     }
 
-    /// Whether its program picker is open.
     pub fn picking(&self) -> bool {
         self.picker.is_some()
     }
 
-    /// The program picker for `field`.
     pub fn open_picker(&mut self, field: &str, window: &mut Window, cx: &mut Context<Self>) {
         let text = self
             .inputs
