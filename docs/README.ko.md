@@ -62,7 +62,7 @@
 
 설정은 `%APPDATA%\RouteDock`(Windows), `~/Library/Application Support/RouteDock`(macOS),
 `~/.config/RouteDock`(Linux)에 저장되며, 버전 4는 2.x와 3.x의 설정을 그대로 읽어 씁니다. 나머지는 앱의 **사용법**
-페이지에 있습니다. RouteDock은 버전 3부터 Rust로 만들며, 2.x는 [`old`](https://github.com/NenkaLab/route-dock/tree/old) 브랜치에 있습니다.
+페이지에 있습니다. RouteDock은 버전 3부터 Rust로 만들며, 2.x의 마지막 버전은 [`v2.6.0`](https://github.com/NenkaLab/route-dock/tree/v2.6.0) 태그에 있습니다.
 
 RouteDock의 이름은 4.1.0까지 **ProxyDock**이었습니다. 처음 시작할 때 ProxyDock의 설정을 복사하고 옛 폴더는 그대로 둡니다.
 

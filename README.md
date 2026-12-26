@@ -67,7 +67,7 @@ From [Releases](https://github.com/NenkaLab/route-dock/releases):
 
 Settings are saved in `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) or
 `~/.config/RouteDock` (Linux); version 4 reads and keeps the settings of 2.x and 3.x. The **How to use** page in the app
-explains the rest. RouteDock is written in Rust since version 3; 2.x is on the [`old`](https://github.com/NenkaLab/route-dock/tree/old) branch.
+explains the rest. RouteDock is written in Rust since version 3; the last 2.x is the [`v2.6.0`](https://github.com/NenkaLab/route-dock/tree/v2.6.0) tag.
 
 RouteDock was called **ProxyDock** up to 4.1.0. The first start copies ProxyDock's settings and leaves the old folder.
 
