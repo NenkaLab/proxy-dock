@@ -15,7 +15,7 @@ use crate::{
     pages::group,
     theme::{Theme, shape, typescale},
     ui::{
-        Button, ButtonStyle, Checkbox, Dropdown, Icon, IconButton, LinearProgress, ListItem, StyledExt, TextField,
+        Button, ButtonStyle, Checkbox, Icon, IconButton, LinearProgress, ListItem, StyledExt, TextField,
         dialog::Dialog, list_item::list, mark, motion, row_actions::with_field, text_field::TextChanged,
     },
     work::settings::bypass::{
@@ -175,14 +175,12 @@ impl SettingsPage {
         cx.notify();
     }
 
-    pub(super) fn vm_groups(&mut self, window: &Window, cx: &mut Context<Self>) -> Vec<(usize, AnyElement)> {
+    pub(super) fn vm_groups(&mut self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let vms = self.settings.vms();
-        let mut groups = vec![(if vms.shows_qemu() { 9 } else { 5 }, self.vm_intro(&vms, window, cx))];
-        groups.push((2, self.vm_add(window, cx)));
+        let mut groups = vec![self.vm_intro(&vms, cx)];
+        groups.push(self.vm_add(window, cx));
         for (i, vm) in vms.items.iter().enumerate() {
-            // (its address' boxes make it higher)
-            let boxes = self.editing(vm, cx).fixed;
-            groups.push((if boxes { 12 } else { 8 }, self.vm(&vms, vm, i == 0, window, cx)));
+            groups.push(self.vm(&vms, vm, i == 0, cx));
         }
         groups
     }
@@ -297,7 +295,7 @@ impl SettingsPage {
             .into_any_element()
     }
 
-    fn vm_intro(&self, vms: &Vms, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn vm_intro(&self, vms: &Vms, cx: &mut Context<Self>) -> AnyElement {
         let c = *Theme::colors(cx);
         // (what is done to a VM is told at it, if it is still there)
         let here = vms.working && !self.vms.asked.as_ref().is_some_and(|n| vms.get(n).is_some());
@@ -327,21 +325,21 @@ impl SettingsPage {
         let mode = vms.windows.then(|| {
             let page = cx.entity().downgrade();
             let at = Mode::ALL.iter().position(|m| *m == vms.mode).unwrap_or(0);
-            let pick = Dropdown::new("vm-mode", texts("vm-mode").0, &Mode::ALL.map(Mode::name), at)
+            ListItem::new("vm-mode", texts("vm-mode").0)
+                .mark(self.find.mark("vm-mode"))
+                .wrap()
                 .supporting(vms.mode_text())
-                .disabled(vms.working)
-                .on_pick(move |i, _, cx| {
+                .enabled(!vms.working)
+                .choice(&Mode::ALL.map(Mode::name), at, move |i, _, cx| {
                     let mode = Mode::ALL[*i].key();
                     let _ = page.update(cx, |p, _| p.send_for_all(json!({"cmd": "bypass_mode", "mode": mode})));
-                });
-            mark::around(pick, self.find.mark("vm-mode"), window, cx)
+                })
         });
         let qemu = vms.shows_qemu().then(|| self.vm_qemu(vms, cx));
         group(tr("Direct line"), None, cx)
             .child(about)
-            .children(mode)
+            .child(list(c.surface_container, mode.into_iter().chain([keep])))
             .children(qemu)
-            .child(list(c.surface_container, [keep]))
             .into_any_element()
     }
 
@@ -408,7 +406,7 @@ impl SettingsPage {
     }
 
     /// `first`: what the search leads to is in this one.
-    fn vm(&mut self, vms: &Vms, vm: &Vm, first: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn vm(&mut self, vms: &Vms, vm: &Vm, first: bool, cx: &mut Context<Self>) -> AnyElement {
         let found = |p: &Self, key| p.find.mark(key).filter(|_| first);
         let c = *Theme::colors(cx);
         let page = cx.entity().downgrade();
@@ -453,29 +451,35 @@ impl SettingsPage {
         let (cards, card) = vms.cards(vm);
         let gone = !vm.adapter.is_empty() && !vms.has_card(vm);
         let (pick, names) = (set("bypass_set", "adapter"), cards.clone());
-        let cards = Dropdown::new(id("adapter"), texts("vm-card").0, &cards, card)
+        let choice = |this: &Self, part: &str, key: &'static str| {
+            ListItem::new(id(part), texts(key).0).mark(found(this, key)).wrap().supporting(texts(key).1)
+        };
+        let card = choice(self, "adapter", "vm-card")
             .supporting(if gone { tr("Network card not connected") } else { texts("vm-card").1 })
-            .disabled(!vms.available || !still || vms.adapters.is_empty())
-            .on_pick(move |i, _, cx| pick(json!(names[*i]), cx));
+            .enabled(vms.available && still && !vms.adapters.is_empty())
+            .choice(&cards, card, move |i, _, cx| pick(json!(names[*i]), cx));
 
         let (sizes, size) = amounts(&vms.memories, vm.memory);
         let names: Vec<_> = sizes.iter().map(|m| format!("{m} MB")).collect();
         let pick = set("bypass_set", "memory_mb");
-        let memory = Dropdown::new(id("memory"), texts("vm-memory").0, &names, size)
-            .supporting(texts("vm-memory").1)
-            .disabled(!still)
-            .on_pick(move |i, _, cx| pick(json!(sizes[*i]), cx));
+        let memory = choice(self, "memory", "vm-memory")
+            .enabled(still)
+            .choice(&names, size, move |i, _, cx| pick(json!(sizes[*i]), cx));
+        rows.extend([card, memory]);
 
-        let speed = vms.windows.then(|| {
+        if vms.windows {
             let (limits, limit) = amounts(&vms.bandwidths, vm.mbps);
             let names: Vec<_> =
                 limits.iter().map(|m| if *m == 0 { tr("No limit") } else { format!("{m} Mbps") }).collect();
             let pick = set("bypass_bandwidth", "mbps");
-            Dropdown::new(id("speed"), texts("vm-speed").0, &names, limit)
-                .supporting(texts("vm-speed").1)
-                .disabled(vms.working)
-                .on_pick(move |i, _, cx| pick(json!(limits[*i]), cx))
-        });
+            rows.push(choice(self, "speed", "vm-speed").enabled(!vms.working).choice(
+                &names,
+                limit,
+                move |i, _, cx| pick(json!(limits[*i]), cx),
+            ));
+        }
+        let (address, boxes) = self.vm_address(vm, still, found(self, "vm-address"), cx);
+        rows.push(address);
 
         let end = vm.in_use.then(|| {
             let label = div().type_style(typescale::LABEL_LARGE).text_color(c.on_surface_variant).child(tr("in use"));
@@ -485,44 +489,45 @@ impl SettingsPage {
         group(vm.label.clone(), end, cx)
             .when(busy, |d| d.child(progress("vm-progress", &vms.progress, cx)))
             .child(list(c.surface_container, rows))
-            // (why what is under it cannot change now)
+            // (why some of it cannot change now)
             .when(vm.in_use, |d| {
                 d.child(note(tr("Stop the cards that use this direct line first"), "info", c.on_surface_variant))
             })
-            .child(mark::around(cards, found(self, "vm-card"), window, cx))
-            .child(mark::around(memory, found(self, "vm-memory"), window, cx))
-            .children(speed.map(|s| mark::around(s, found(self, "vm-speed"), window, cx)))
-            .child({
-                let address = self.vm_address(vm, still, cx);
-                mark::around(address, found(self, "vm-address"), window, cx)
-            })
+            .children(boxes)
             .child(self.vm_buttons(vms, vm, still, cx))
             .into_any_element()
     }
 
-    /// From the router, or a fixed address with its boxes.
-    fn vm_address(&mut self, vm: &Vm, still: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// From the router or a fixed address, and the boxes of a fixed one.
+    fn vm_address(
+        &mut self,
+        vm: &Vm,
+        still: bool,
+        mark: Option<mark::Mark>,
+        cx: &mut Context<Self>,
+    ) -> (ListItem, Option<AnyElement>) {
         let page = cx.entity().downgrade();
         let e = self.editing(vm, cx);
         let of = vm.clone();
         let modes = [tr("Automatic (DHCP)"), tr("Fixed address")];
-        let mode =
-            Dropdown::new(format!("vm-{}-address", vm.name), texts("vm-address").0, &modes, usize::from(e.fixed))
-                .supporting(texts("vm-address").1)
-                .disabled(!still)
-                .on_pick(move |i, _, cx| {
-                    let fixed = *i == 1;
-                    let _ = page.update(cx, |p, cx| {
-                        if !fixed && of.fixed {
-                            // (the boxes go once the core has it so)
-                            return p.send(set_address(&of.name, false, &of.address));
-                        }
-                        p.editing(&of, cx).fixed = fixed;
-                        cx.notify();
-                    });
+        let mode = ListItem::new(format!("vm-{}-address", vm.name), texts("vm-address").0)
+            .mark(mark)
+            .wrap()
+            .supporting(texts("vm-address").1)
+            .enabled(still)
+            .choice(&modes, usize::from(e.fixed), move |i, _, cx| {
+                let fixed = *i == 1;
+                let _ = page.update(cx, |p, cx| {
+                    if !fixed && of.fixed {
+                        // (the boxes go once the core has it so)
+                        return p.send(set_address(&of.name, false, &of.address));
+                    }
+                    p.editing(&of, cx).fixed = fixed;
+                    cx.notify();
                 });
-        let mut out = div().flex().flex_col().gap(px(12.)).child(mode);
-        if e.fixed {
+            });
+        let boxes = e.fixed.then(|| {
+            let mut out = div().flex().flex_col().gap(px(12.));
             let examples = ["192.168.0.50/24", "192.168.0.1", "1.1.1.1, 8.8.8.8"];
             for (i, field) in e.boxes.iter().enumerate() {
                 let wrong = e.wrong.as_ref().filter(|(at, _)| *at == i).map(|(_, text)| text.clone());
@@ -534,16 +539,17 @@ impl SettingsPage {
             let typed = e.boxes.each_ref().map(|f| f.read(cx).text().trim().to_string());
             let changed = e.known != (true, typed);
             let name = vm.name.clone();
-            out = out.child(
+            out.child(
                 div().flex().justify_end().child(
                     Button::new(format!("vm-{name}-save"), tr("Save"))
                         .style(ButtonStyle::Tonal)
                         .disabled(!still || !changed)
                         .on_click(cx.listener(move |this, _, window, cx| this.save_address(&name, window, cx))),
                 ),
-            );
-        }
-        out.into_any_element()
+            )
+            .into_any_element()
+        });
+        (mode, boxes)
     }
 
     fn vm_buttons(&self, vms: &Vms, vm: &Vm, still: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {

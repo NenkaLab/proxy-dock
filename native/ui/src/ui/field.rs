@@ -54,6 +54,8 @@ pub struct Look {
     pub active: bool,
     pub error: bool,
     pub disabled: bool,
+    /// it is on a list row, which has the container a field has elsewhere
+    pub in_row: bool,
 }
 
 impl Look {
@@ -61,6 +63,7 @@ impl Look {
         match (self.disabled, self.error) {
             (true, _) => c.on_surface.opacity(0.04),
             (_, true) => c.error_container,
+            _ if self.in_row => c.surface_container_highest,
             _ => c.surface_container,
         }
     }
@@ -162,8 +165,8 @@ mod tests {
         for seed in [0x6750A4, 0xE81123, 0x0078D4, 0x107C10, 0xFFB900] {
             for dark in [false, true] {
                 let c = roles(seed, SchemeVariant::TonalSpot, dark, 0.0);
-                for error in [false, true] {
-                    let look = Look { error, ..Look::default() };
+                for (error, in_row) in [(false, false), (true, false), (false, true)] {
+                    let look = Look { error, in_row, ..Look::default() };
                     for fg in [look.label(&c), look.value(&c)] {
                         let r = contrast_ratio(fg, look.container(&c));
                         assert!(r >= 4.5, "{seed:06x} dark={dark} error={error}: {r}");

@@ -22,7 +22,7 @@ use crate::{
     pages::{group, group_with},
     theme::{Theme, typescale},
     ui::{
-        Button, ButtonGroup, ButtonStyle, Dropdown, FilterChip, IconButton, ListItem, StyledExt,
+        Button, ButtonGroup, ButtonStyle, FilterChip, IconButton, ListItem, StyledExt,
         dialog::Dialog,
         list_item::list,
         mark::{self, Mark},
@@ -540,18 +540,17 @@ impl LockSettings {
     }
 
     /// The tab's groups, each with how much it holds.
-    pub fn groups(&mut self, window: &Window, cx: &mut Context<Self>) -> Vec<(usize, AnyElement)> {
+    pub fn groups(&mut self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         if !self.lock.enabled() {
-            return vec![(1, self.turned_off(cx).into_any_element())];
+            return vec![self.turned_off(cx).into_any_element()];
         }
-        let code_on = !self.lock.otp().is_empty();
         vec![
-            (self.lock.slots.len() + 1, mark::around(self.ways(cx), self.found("ways"), window, cx)),
-            (3, self.now(cx).into_any_element()),
-            (10, self.when(window, cx).into_any_element()),
-            (if code_on { 3 } else { 2 }, mark::around(self.two_step(cx), self.found("two-step"), window, cx)),
-            (2, self.admin(cx).into_any_element()),
-            (2, self.turn_off(cx).into_any_element()),
+            mark::around(self.ways(cx), self.found("ways"), window, cx),
+            self.now(cx).into_any_element(),
+            self.when(cx).into_any_element(),
+            mark::around(self.two_step(cx), self.found("two-step"), window, cx),
+            self.admin(cx).into_any_element(),
+            self.turn_off(cx).into_any_element(),
         ]
     }
 
@@ -706,7 +705,7 @@ impl LockSettings {
         group(tr("Lock"), None, cx).child(list(Theme::colors(cx).surface_container, [lock, pause]))
     }
 
-    fn when(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn when(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let page = cx.entity().downgrade();
         let switches: Vec<_> = self
             .lock
@@ -723,21 +722,20 @@ impl LockSettings {
                 )
             })
             .collect();
-        group(tr("When to lock"), None, cx).child(list(Theme::colors(cx).surface_container, switches)).children(
-            self.lock.choices().into_iter().map(|choice| {
-                let mark = self.found(choice.key);
-                mark::around(self.choice(choice, cx), mark, window, cx)
-            }),
-        )
+        let choices: Vec<_> = self.lock.choices().into_iter().map(|choice| self.choice(choice, cx)).collect();
+        let rows = switches.into_iter().chain(choices);
+        group(tr("When to lock"), None, cx).child(list(Theme::colors(cx).surface_container, rows))
     }
 
-    fn choice(&self, choice: manage::Choice, cx: &mut Context<Self>) -> Dropdown {
+    fn choice(&self, choice: manage::Choice, cx: &mut Context<Self>) -> ListItem {
         let page = cx.entity().downgrade();
-        Dropdown::new(format!("policy-{}", choice.key), choice.label.clone(), &choice.items, choice.now)
-            .supporting(choice.desc.clone())
-            .on_pick(move |i, _, cx| {
-                let _ = page.update(cx, |p, _| p.send(p.lock.choose(&choice, *i)));
-            })
+        let row =
+            ListItem::new(format!("policy-{}", choice.key), choice.label.clone()).mark(self.found(choice.key)).wrap();
+        let row = if choice.desc.is_empty() { row } else { row.supporting(choice.desc.clone()) };
+        let (items, now) = (choice.items.clone(), choice.now);
+        row.choice(&items, now, move |i, _, cx| {
+            let _ = page.update(cx, |p, _| p.send(p.lock.choose(&choice, *i)));
+        })
     }
 
     fn two_step(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -758,7 +756,8 @@ impl LockSettings {
             })
         };
         let choice = on.then(|| self.choice(self.lock.otp_choice(), cx));
-        group(tr("Two-step code"), None, cx).child(list(Theme::colors(cx).surface_container, [row])).children(choice)
+        group(tr("Two-step code"), None, cx)
+            .child(list(Theme::colors(cx).surface_container, std::iter::once(row).chain(choice)))
     }
 
     fn admin(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -813,7 +812,7 @@ mod tests {
     impl Render for Host {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let (groups, dialog) = self.0.update(cx, |l, cx| (l.groups(window, cx), l.dialog(window, cx)));
-            div().size_full().children(groups.into_iter().map(|g| g.1)).children(dialog)
+            div().size_full().children(groups).children(dialog)
         }
     }
 

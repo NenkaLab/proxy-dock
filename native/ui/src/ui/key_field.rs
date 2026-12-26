@@ -77,7 +77,7 @@ impl RenderOnce for KeyField {
             kept.update(cx, |k, _| *k = None);
         }
         let waits = kept.read(cx).is_some();
-        let look = Look { active: waits, error: self.error, disabled: self.disabled };
+        let look = Look { active: waits, error: self.error, disabled: self.disabled, in_row: false };
         let shown = if waits { self.waiting } else { self.value.clone() };
         let label_id = ElementId::Name(format!("{}-label", self.id).into());
         let (stop, on_keys, own) = (kept.downgrade(), self.on_keys, handle.clone());

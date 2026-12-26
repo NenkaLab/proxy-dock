@@ -7,10 +7,10 @@
 use std::f32::consts::PI;
 
 use gpui::{
-    AnimationExt as _, AnimationPhase, App, AppContext as _, Bounds, DismissEvent, ElementId, Entity,
-    InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, SpringAnimation,
-    StatefulInteractiveElement, Styled, Subscription, Transformation, Window, anchored, canvas, deferred, div, point,
-    prelude::*, px, radians, size, svg,
+    Anchor, AnimationExt as _, AnimationPhase, AnyElement, App, AppContext as _, Bounds, DismissEvent, ElementId,
+    Entity, Focusable, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString,
+    SpringAnimation, StatefulInteractiveElement, Styled, Subscription, Transformation, Window, anchored, canvas,
+    deferred, div, point, prelude::*, px, radians, relative, size, svg,
 };
 
 use super::{
@@ -34,17 +34,33 @@ pub struct Select {
     label: SharedString,
     value: SharedString,
     disabled: bool,
+    /// at the end of a list row, which shows its name
+    in_row: bool,
     open: bool,
     on_open: Option<OnOpen>,
 }
 
 impl Select {
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>, value: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), label: label.into(), value: value.into(), disabled: false, open: false, on_open: None }
+        Self {
+            id: id.into(),
+            label: label.into(),
+            value: value.into(),
+            disabled: false,
+            in_row: false,
+            open: false,
+            on_open: None,
+        }
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// At the end of a list row: without its name, on a container that stands out from the row's.
+    pub fn in_row(mut self, in_row: bool) -> Self {
+        self.in_row = in_row;
         self
     }
 
@@ -65,8 +81,8 @@ impl RenderOnce for Select {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let open = self.open && !self.disabled;
-        let look = Look { active: open, error: false, disabled: self.disabled };
-        let labelled = !self.label.is_empty();
+        let look = Look { active: open, error: false, disabled: self.disabled, in_row: self.in_row };
+        let labelled = !self.label.is_empty() && !self.in_row;
         let up = open || !self.value.is_empty();
         let label_id = ElementId::Name(SharedString::from(format!("{}-label", self.id)));
         // (where it is, for placing its menu)
@@ -75,7 +91,6 @@ impl RenderOnce for Select {
         });
         let (b1, b2) = (bounds.clone(), bounds);
         let arrow = if self.disabled { look.value(&c) } else { c.on_surface_variant };
-        let turn = SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if open { 1.0 } else { 0.0 }));
         let focus = focus::handle(&self.id, window, cx).tab_stop(!self.disabled);
         let focused = focus::shown(&focus, window);
         div()
@@ -98,20 +113,7 @@ impl RenderOnce for Select {
                     .when(labelled, |d| d.pt(field::under_label()))
                     .child(cut(format!("{}-value", self.id), self.value).focused(focused)),
             )
-            // the arrow, turning over while the menu is open
-            .child(div().flex_none().size(px(24.)).with_spring(
-                ElementId::Name(SharedString::from(format!("{}-arrow", self.id))),
-                turn,
-                move |d, p| {
-                    d.child(
-                        svg()
-                            .path("icons/arrow_drop_down.svg")
-                            .size(px(24.))
-                            .text_color(arrow)
-                            .with_transformation(Transformation::rotate(radians(PI * p.0))),
-                    )
-                },
-            ))
+            .child(turning_arrow(&self.id, open, arrow))
             .when(labelled, |d| d.child(field::label(label_id, self.label, look.label(&c), up)))
             .child(
                 canvas(move |b, _, cx| b1.update(cx, |x, _| *x = b), |_, _, _, _| {})
@@ -129,7 +131,112 @@ impl RenderOnce for Select {
     }
 }
 
-type OnPick = std::rc::Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>;
+/// The arrow of the select `id`, turning over while its menu is `open`.
+fn turning_arrow(id: &SharedString, open: bool, color: Hsla) -> impl IntoElement + use<> {
+    div().flex_none().size(px(24.)).with_spring(
+        ElementId::Name(SharedString::from(format!("{id}-arrow"))),
+        SpringAnimation::new(motion::SPATIAL_FAST).to(AnimationPhase(if open { 1.0 } else { 0.0 })),
+        move |d, p| {
+            d.child(
+                svg()
+                    .path("icons/arrow_drop_down.svg")
+                    .size(px(24.))
+                    .text_color(color)
+                    .with_transformation(Transformation::rotate(radians(PI * p.0))),
+            )
+        },
+    )
+}
+
+pub type OnPick = std::rc::Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>;
+
+/// The least width of a list row's menu (it is at the row's end, not as wide as the row).
+const ROW_MENU: Pixels = px(200.);
+
+/// What a list row that chooses one of `items` has (`ListItem::choice`).
+pub(super) struct RowChoice {
+    pub items: Vec<SharedString>,
+    pub now: usize,
+    pub on_pick: OnPick,
+}
+
+/// `RowChoice` as the row draws it.
+pub(super) struct RowParts {
+    /// the chosen one and the arrow, for the row's end
+    pub trailing: AnyElement,
+    pub value: SharedString,
+    pub menu: Option<AnyElement>,
+    /// opens the menu under the end of the row, which is there
+    pub open: OnOpen,
+}
+
+impl RowChoice {
+    pub fn parts(self, id: &SharedString, color: Hsla, window: &mut Window, cx: &mut App) -> RowParts {
+        let open = window.use_keyed_state(SharedString::from(format!("{id}-menu")), cx, |_, _| -> OpenMenu { None });
+        let menu = open.read(cx).as_ref().map(|(m, at, _)| (m.clone(), *at));
+        let value = self.items.get(self.now).cloned().unwrap_or_default();
+        let trailing = div()
+            // (a long one leaves the row's name its half)
+            .max_w(relative(0.5))
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .text_color(color)
+            .child(
+                div().min_w(px(0.)).type_style(typescale::BODY_MEDIUM).child(cut(format!("{id}-value"), value.clone())),
+            )
+            .child(turning_arrow(id, menu.is_some(), color))
+            .into_any_element();
+        let menu = menu.map(|(menu, at)| {
+            deferred(anchored().anchor(Anchor::TopRight).position(at).snap_to_window_with_margin(px(8.)).child(menu))
+                .priority(2)
+                .into_any_element()
+        });
+        let Self { items, now, on_pick } = self;
+        let open = move |row: &Bounds<Pixels>, window: &mut Window, cx: &mut App| {
+            let at = point(row.right(), row.bottom() + px(2.));
+            open_menu(&open, &items, now, &on_pick, at, ROW_MENU.min(row.size.width), window, cx);
+        };
+        RowParts { trailing, value, menu, open: Box::new(open) }
+    }
+}
+
+/// Opens the menu of `items` at `at` and keeps it in `open` until it is dismissed.
+#[allow(clippy::too_many_arguments)]
+fn open_menu(
+    open: &Entity<OpenMenu>,
+    items: &[SharedString],
+    now: usize,
+    pick: &OnPick,
+    at: gpui::Point<Pixels>,
+    width: Pixels,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let entries = items.iter().enumerate().map(|(i, name)| {
+        let pick = pick.clone();
+        MenuEntry::item(name.clone(), move |window, cx| pick(&i, window, cx)).checked(i == now)
+    });
+    let entries = entries.collect();
+    let menu = cx.new(|cx| ContextMenu::new(entries, window, cx).min_width(width).highlight(now));
+    let kept = open.downgrade();
+    let before = window.focused(cx);
+    let sub = window.subscribe(&menu, cx, move |menu, _: &DismissEvent, window, cx| {
+        // (the keys go back to what opened it, unless they went elsewhere)
+        let keys = menu.focus_handle(cx).contains_focused(window, cx);
+        if let Some(before) = before.as_ref().filter(|_| keys) {
+            window.focus(before, cx);
+        }
+        let _ = kept.update(cx, |m, cx| {
+            *m = None;
+            cx.notify();
+        });
+    });
+    open.update(cx, |m, cx| {
+        *m = Some((menu, at, sub));
+        cx.notify();
+    });
+}
 
 /// A select with its menu: one of `items`, `now` chosen. It keeps the menu itself, so its owner only hears the pick.
 #[derive(IntoElement)]
@@ -140,6 +247,7 @@ pub struct Dropdown {
     items: Vec<SharedString>,
     now: usize,
     disabled: bool,
+    in_row: bool,
     on_pick: Option<OnPick>,
 }
 
@@ -158,6 +266,7 @@ impl Dropdown {
             items,
             now,
             disabled: false,
+            in_row: false,
             on_pick: None,
         }
     }
@@ -170,6 +279,12 @@ impl Dropdown {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// At the end of a list row (`Select::in_row`).
+    pub fn in_row(mut self) -> Self {
+        self.in_row = true;
         self
     }
 
@@ -189,27 +304,11 @@ impl RenderOnce for Dropdown {
         let menu = open.read(cx).as_ref().map(|(m, at, _)| (m.clone(), *at));
         let value = self.items.get(self.now).cloned().unwrap_or_default();
         let (items, now) = (self.items, self.now);
-        let mut select = Select::new(self.id, self.label, value).disabled(self.disabled).open(menu.is_some());
+        let mut select =
+            Select::new(self.id, self.label, value).disabled(self.disabled).in_row(self.in_row).open(menu.is_some());
         if let Some(pick) = self.on_pick {
             select = select.on_open(move |at, window, cx| {
-                let entries = items.iter().enumerate().map(|(i, name)| {
-                    let pick = pick.clone();
-                    MenuEntry::item(name.clone(), move |window, cx| pick(&i, window, cx)).checked(i == now)
-                });
-                let entries = entries.collect();
-                let width = at.size.width;
-                let menu = cx.new(|cx| ContextMenu::new(entries, window, cx).min_width(width).highlight(now));
-                let kept = open.downgrade();
-                let sub = cx.subscribe(&menu, move |_, _: &DismissEvent, cx| {
-                    let _ = kept.update(cx, |m, cx| {
-                        *m = None;
-                        cx.notify();
-                    });
-                });
-                open.update(cx, |m, cx| {
-                    *m = Some((menu, menu_at(at), sub));
-                    cx.notify();
-                });
+                open_menu(&open, &items, now, &pick, menu_at(at), at.size.width, window, cx);
             });
         }
         div()
@@ -263,11 +362,16 @@ mod tests {
         let (_, cx) = cx.add_window_view(|_, _| Host(picked.clone()));
         cx.update(|window, cx| window.focus_next(cx));
         assert!(cx.update(|window, cx| window.focused(cx).is_some()), "Tab does not come to it");
+        let field = cx.update(|window, cx| window.focused(cx));
         cx.simulate_keystrokes("enter");
         cx.simulate_event(gpui::KeyUpEvent { keystroke: gpui::Keystroke::parse("enter").unwrap() });
         cx.run_until_parked();
         cx.simulate_keystrokes("down enter");
         cx.run_until_parked();
         assert_eq!(picked.get(), 1);
+        // (the keys are on the field again once the menu is gone)
+        cx.executor().advance_clock(crate::ui::motion::EXIT * 2);
+        cx.run_until_parked();
+        assert_eq!(cx.update(|window, cx| window.focused(cx)), field);
     }
 }

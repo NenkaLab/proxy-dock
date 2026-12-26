@@ -43,7 +43,7 @@ pub(super) struct Reading {
 }
 
 impl SettingsPage {
-    pub(super) fn about_groups(&self, cx: &mut Context<Self>) -> Vec<(usize, AnyElement)> {
+    pub(super) fn about_groups(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let c = *Theme::colors(cx);
         let color = c.surface_container;
         let icon = |name: &'static str| crate::ui::Icon::new(name).size(px(24.)).color(c.on_surface_variant);
@@ -99,11 +99,11 @@ impl SettingsPage {
         let (engines, web, texts) = (list(color, engines), list(color, web), list(color, texts));
         let group = |title: &str, cx: &App| super::super::group(tr(title), None, cx);
         vec![
-            (3, group("About", cx).child(words).child(list(color, app)).into_any_element()),
-            (4, group("Engines", cx).child(engines).into_any_element()),
-            (1, group("Settings folder", cx).child(list(color, [data])).into_any_element()),
-            (2, group("Links", cx).child(web).into_any_element()),
-            (7, group("Licenses", cx).child(texts).into_any_element()),
+            group("About", cx).child(words).child(list(color, app)).into_any_element(),
+            group("Engines", cx).child(engines).into_any_element(),
+            group("Settings folder", cx).child(list(color, [data])).into_any_element(),
+            group("Links", cx).child(web).into_any_element(),
+            group("Licenses", cx).child(texts).into_any_element(),
         ]
     }
 
@@ -210,29 +210,7 @@ impl SettingsPage {
         let column = |el: gpui::Div| {
             div().w_full().flex().justify_center().px(px(margin)).child(el.w_full().min_w_0().max_w(px(MAX_CONTENT)))
         };
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            // (the button's picture, not its edge, is at the page's edge)
-            .ml(px(-12.))
-            .child(
-                IconButton::new("reading-back", "arrow_back", tr("Back"))
-                    .on_click(cx.listener(|this, _, window, cx| this.stop_reading(window, cx))),
-            )
-            .child(
-                div()
-                    .id("reading-title")
-                    .role(Role::Heading)
-                    .aria_level(1)
-                    .aria_label(r.title.clone())
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .type_style(typescale::HEADLINE_SMALL.emphasized())
-                    .text_color(c.on_surface)
-                    .child(r.title.clone()),
-            );
+        let head = super::panes::head("reading", r.title.clone(), Self::stop_reading, cx);
         let tabs = (r.chapters.len() > 1).then(|| {
             let tabs = Tabs::new("reading-tabs", r.title.clone(), r.at)
                 .on_select(cx.listener(|this, i: &usize, _, cx| this.chapter(*i, cx)));
