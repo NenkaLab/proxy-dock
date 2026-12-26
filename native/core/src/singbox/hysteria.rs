@@ -1,4 +1,4 @@
-//! A Hysteria2 server card open to other PCs, run by the official Hysteria2 core (Python: `singbox/hysteria.py`).
+//! A Hysteria2 server card open to other PCs, run by the official Hysteria2 core.
 //!
 //! sing-box's Hysteria2 server does not report wrong passwords, so IP bans would not work there. The official core
 //! asks an HTTP auth server for every connection with the client address (`auth: type: http`), so RouteDock
@@ -179,7 +179,7 @@ fn hysteria_config(
         "auth": {"type": "http", "http": {"url": format!("http://127.0.0.1:{auth_port}/auth")}},
         "outbounds": [{"name": "singbox", "type": "socks5", "socks5": {
             "addr": format!("127.0.0.1:{}", login.0), "username": login.1, "password": login.2}}],
-        "udpIdleTimeout": format!("{}s", crate::singbox::compile::py_str(timeout)),
+        "udpIdleTimeout": format!("{}s", crate::singbox::compile::text_of(timeout)),
     });
     let truthy = crate::secret::truthy;
     if ib.get("hy2_obfs_password").is_some_and(truthy) {
@@ -188,7 +188,7 @@ fn hysteria_config(
     let mut bw = Map::new();
     for (k, name) in [("hy2_up_mbps", "up"), ("hy2_down_mbps", "down")] {
         if let Some(v) = ib.get(k).filter(|v| truthy(v)) {
-            bw.insert(name.into(), json!(format!("{} mbps", crate::singbox::compile::py_str(v))));
+            bw.insert(name.into(), json!(format!("{} mbps", crate::singbox::compile::text_of(v))));
         }
     }
     if !bw.is_empty() {
@@ -197,11 +197,11 @@ fn hysteria_config(
     conf
 }
 
-/// answer one request of hysteria's HTTP auth (POST /auth {"addr", "auth"} -> {"ok", "id"})
-/// authentication requests answered at once (all cards together)
+/// answered at once, all cards together
 const AUTH_MAX: usize = 256;
 static AUTHING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+/// POST /auth {"addr", "auth"} -> {"ok", "id"}
 fn auth_client(shared: &Shared, mut s: TcpStream) {
     let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
     let mut r = BufReader::new(match crate::net::clone_stream(&s) {

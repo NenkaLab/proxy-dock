@@ -1064,8 +1064,7 @@ impl FakeLock {
     }
 }
 
-/// The settings as the core sends them (controller.rs `settings_json`), those the page shows.
-/// The routines `list` in the settings, looked at on a made-up office network (nothing is run).
+/// The routines `list`, looked at on a made-up office network (nothing is run).
 fn fake_routines(settings: &mut Value, list: Value) {
     use routedock_core::{netwatch, routines};
     let list: Vec<routines::Routine> = serde_json::from_value(list).unwrap();
@@ -1287,8 +1286,7 @@ fn serve_window(
     let mut snippets: Vec<Value> = vec![];
     let on: &[&str] = if readme { &["browser", "apps", "Phone"] } else { &["mixed"] };
     let running = Arc::new(Mutex::new(on.iter().map(|s| s.to_string()).collect::<Vec<_>>()));
-    // the open editor's block: (its id, its kind, the block as opened, the draft)
-    // the profiles, by name, and the one the board is (--no-profile: none yet)
+    // the profiles by name, and the one the board is (--no-profile: none yet)
     let mut profiles: std::collections::BTreeMap<String, Graph> = Default::default();
     let mut profile = String::new();
     if !std::env::args().any(|a| a == "--no-profile") {

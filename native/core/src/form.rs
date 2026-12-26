@@ -1,10 +1,8 @@
-//! The block editor as data (Python: `ui/proxies.EditorInterface`, `ui/router.RouterSection`,
-//! `ui/relay.RelaySection` - their rows, `_sync` for which rows show, `collect` and `_errors` for saving, and the
-//! buttons: key generation, WireGuard devices, group members, rules, lanes).
+//! The block editor as data.
 //!
-//! The controller keeps a draft of the block being edited: the window sends the values typed so far, they go into
-//! the draft (`apply`), and the form is built again from the draft. Buttons (`act`) change the draft too (add a
-//! rule, a device, a member, a key), so list indexes always refer to the draft the window is showing.
+//! The controller keeps a draft of the block being edited: the window sends the values typed so far, they go into the
+//! draft (`apply`), and the form is built again from the draft. Buttons (`act`) change the draft too, so list indexes
+//! always refer to the draft the window is showing.
 
 use crate::graph::{self, Obj};
 use crate::i18n::tr;
@@ -21,13 +19,13 @@ pub fn refresh_ifaces() {
     *IFACES.lock().unwrap() = crate::netinfo::interfaces();
 }
 
-/// the interface `name` is up but has no route to the internet (Python `ifaces_unrouted`)
+/// the interface `name` is up but has no route to the internet
 pub fn iface_unrouted(name: &str) -> bool {
     IFACES.lock().unwrap().iter().any(|i| i.name == name && !i.routed)
 }
 
-/// the "Network interface" choices: automatic, the ones up (with their IPv4 and a warning when they have no
-/// internet route), and the saved one when it is not up now (Python `_fill_ifaces`)
+/// automatic, the interfaces that are up (with a warning when they have no internet route), and the saved one when it
+/// is not up now
 fn iface_choices(current: &str) -> Kind {
     let mut o = vec![(String::new(), tr("Automatic"))];
     // the Direct line VMs the user made (Windows: Hyper-V, Linux: a network namespace, macOS: a small VM)
@@ -132,7 +130,7 @@ fn device_host(ib: &Value, k: &str) -> Result<String, String> {
     })
 }
 
-/// the router conditions: (key, label, example) as the Python router editor
+/// the router conditions: (key, label, example)
 const CONDS: [(&str, &str, &str); 11] = [
     ("domain_suffix", "Domain (with subdomains)", "example.com, ads.example.net"),
     ("domain", "Domain (exact)", "www.example.com"),
@@ -147,7 +145,7 @@ const CONDS: [(&str, &str, &str); 11] = [
     ("rule_list", "Rule list (URL or file)", "https://example.com/ads.txt, C:\\lists\\work.srs"),
 ];
 
-/// "Add rule"'s templates (Python `router.templates`): menu label, rule name, conditions, target block type
+/// "Add rule"'s templates: menu label, rule name, conditions, target block type
 type Template = (String, Option<String>, Value, Option<&'static str>);
 
 fn rule_templates() -> Vec<Template> {
@@ -449,7 +447,7 @@ fn name_of(g: &Obj, id: &str) -> String {
     graph::find(g, id).map(|(_, n)| s(n, "name").to_string()).unwrap_or_default()
 }
 
-/// "Wireless #3" / "Pass-through · lane 2" for a pass-through input lane (Python `lane_label`)
+/// "Wireless #3" / "Pass-through · lane 2" for a pass-through input lane
 fn lane_choices(g: &Obj) -> Vec<(String, String)> {
     let mut out = vec![];
     for r in g.get("relays").and_then(Value::as_array).into_iter().flatten() {
@@ -472,7 +470,7 @@ fn list<'a>(g: &'a Obj, key: &str) -> impl Iterator<Item = &'a Value> {
     g.get(key).and_then(Value::as_array).into_iter().flatten()
 }
 
-/// where an inbound block can send its traffic (Python `_after_fill`)
+/// where an inbound block can send its traffic
 fn inbound_targets(g: &Obj, own: &str) -> Kind {
     let mut o = vec![(String::new(), tr("(not connected)"))];
     o.extend(list(g, "outbounds").map(|x| (s(x, "id").into(), s(x, "name").into())));
@@ -553,7 +551,7 @@ fn ss_methods() -> Kind {
     plain(&crate::checks::SS_METHODS.iter().map(|m| m.0).collect::<Vec<_>>())
 }
 
-/// the keys a card can set for itself instead of the global settings (Python `OVERRIDABLE`)
+/// the keys a card can set for itself instead of the global settings
 pub const OVERRIDABLE: [(&str, &str, &str); 7] = [
     ("allowed_domains", "Allowed domains", "Comma separated · * = all · *.example.com = including subdomains"),
     ("block_private", "Block private network destinations", "Refuse connections to loopback and private IPs"),
@@ -690,7 +688,7 @@ pub fn inbound_form(g: &Obj, glob: &Map<String, Value>, node: &Value) -> Vec<Fie
             (format!("wgdev.save.{i}"), tr("Save .conf")),
             (format!("wgdev.del.{i}"), tr("Remove")),
         ];
-        let name = p.get("name").map_or_else(|| "?".to_string(), crate::singbox::compile::py_str);
+        let name = p.get("name").map_or_else(|| "?".to_string(), crate::singbox::compile::text_of);
         b.push(Field {
             key: format!("wgdev.{i}"),
             label: name,
@@ -1595,8 +1593,6 @@ pub fn router_form(g: &Obj, node: &Value) -> Vec<Field> {
     out
 }
 
-/// The fields of a DNS block: its servers, rules and records (a list each, a row per item with its settings
-/// under it), its lanes and where each goes, and the cards it answers for.
 pub fn dns_form(g: &Obj, node: &Value) -> Vec<Field> {
     let id = s(node, "id");
     let d = &node["dns"];
@@ -1811,8 +1807,6 @@ pub fn dns_form(g: &Obj, node: &Value) -> Vec<Field> {
     out
 }
 
-/// The fields of a pass-through block (Python `RelaySection`): lanes, wiring and where each output goes; a
-/// wireless pair: its titles and number.
 pub fn relay_form(g: &Obj, node: &Value) -> Vec<Field> {
     if graph::is_dns(node) {
         return dns_form(g, node);
@@ -1882,8 +1876,8 @@ pub fn relay_form(g: &Obj, node: &Value) -> Vec<Field> {
         }
     }
     if !wireless {
-        // each lane: move it up / down, remove it (a straight block's lanes go in pairs)
-        // a lane's row: its number, its name, and where it goes (an input lane of a routed block: which output)
+        // its number, its name, and where it goes (an input lane of a routed block: which output); a straight block's
+        // lanes go in pairs
         let lane_name = |l: &Value, k: usize| {
             let name = g.get("lane_names").and_then(|m| m.get(s(l, "id"))).and_then(Value::as_str);
             let out_of = |oid: &str| outs.iter().position(|o| s(o, "id") == oid);
@@ -1944,8 +1938,7 @@ pub fn relay_form(g: &Obj, node: &Value) -> Vec<Field> {
     out
 }
 
-/// A canvas group's settings: its name and the order of its ports (input ports on the left of its block, output
-/// ports on the right, top first). Ports are added from the group's header.
+/// Ports are added from the group's header.
 pub fn group_form(g: &Obj, node: &Value) -> Vec<Field> {
     let mut out = vec![field("name", "Name", "", Kind::Text, node["name"].clone(), true)];
     for (side, head) in [("in", "Input ports"), ("out", "Output ports")] {
@@ -1997,7 +1990,7 @@ pub fn form(g: &Obj, glob: &Map<String, Value>, kind: &str, node: &Value) -> Vec
 /// a typed value in the field's type (numbers from text boxes, booleans from switches)
 fn typed(old: &Value, new: &Value) -> Value {
     match (old, new) {
-        (Value::Number(_), Value::String(t)) => crate::py::int(t).map_or_else(|| old.clone(), |n| json!(n)),
+        (Value::Number(_), Value::String(t)) => crate::parse::int(t).map_or_else(|| old.clone(), |n| json!(n)),
         (Value::Bool(_), Value::String(t)) => json!(t == "true"),
         _ => new.clone(),
     }
@@ -2015,7 +2008,7 @@ fn truth(v: &Value) -> bool {
 }
 
 fn port_of(v: &Value) -> Option<i64> {
-    v.as_i64().or_else(|| v.as_str().and_then(crate::py::int)).filter(|p| (0..=65535).contains(p))
+    v.as_i64().or_else(|| v.as_str().and_then(crate::parse::int)).filter(|p| (0..=65535).contains(p))
 }
 
 /// The typed numbers that are none, or out of their field's range (`apply` keeps the old value or the nearest one).
@@ -2023,7 +2016,7 @@ pub fn number_errors(fields: &[Field], values: &Map<String, Value>) -> Vec<Strin
     let mut errs = vec![];
     for f in fields.iter().filter(|f| f.visible) {
         let (Kind::Int { min, max }, Some(v)) = (&f.kind, values.get(&f.key)) else { continue };
-        let n = v.as_i64().or_else(|| v.as_str().and_then(crate::py::int));
+        let n = v.as_i64().or_else(|| v.as_str().and_then(crate::parse::int));
         if !n.is_some_and(|n| (*min..=*max).contains(&n)) {
             errs.push(
                 tr("{name}: enter a number from {min} to {max}")
@@ -2060,7 +2053,7 @@ pub fn start_own(glob: &Map<String, Value>, node: &Value, values: &mut Map<Strin
     }
 }
 
-/// Python `graph.set_lane_count`: grow or shrink a side (straight blocks keep both sides equal)
+/// grow or shrink a side (straight blocks keep both sides equal)
 pub fn set_lane_count(n: &mut Value, side: &str, count: usize) {
     let count = if n["wireless"] == json!(true) { 1 } else { count.clamp(1, graph::MAX_LANES) };
     let routed = n["routed"] == json!(true);
@@ -2090,7 +2083,7 @@ pub fn set_lane_count(n: &mut Value, side: &str, count: usize) {
     }
 }
 
-/// The draft with the values typed so far put in (Python `collect`), validated like a loaded block; links stay.
+/// The draft with the values typed so far put in, validated like a loaded block; links stay.
 pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
     let mut n = node.clone();
     let strip_keys = [
@@ -2126,7 +2119,7 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
         let parts: Vec<&str> = key.split('.').collect();
         match parts.as_slice() {
             ["name"] => n["name"] = json!(v.as_str().unwrap_or("").trim()),
-            ["name_out"] => n["name_out"] = json!(crate::py::head(v.as_str().unwrap_or("").trim(), 60)),
+            ["name_out"] => n["name_out"] = json!(crate::parse::head(v.as_str().unwrap_or("").trim(), 60)),
             [k @ ("autostart" | "auto_restart" | "switch" | "switch_on")] => n[*k] = json!(truth(v)),
             ["schedule", k @ ("days" | "on" | "off" | "slots")] => {
                 let text = v.as_str().unwrap_or("").trim().to_string();
@@ -2209,7 +2202,7 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
                 if strip_keys.contains(k)
                     && let Some(t) = v.as_str()
                 {
-                    v = json!(crate::py::strip(t));
+                    v = json!(crate::parse::strip(t));
                 }
                 n[*section][*k] = v;
             }
@@ -2237,7 +2230,7 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
                             // (kept as typed: the check names it)
                             Err(_) => {
                                 n["overrides"]["dns_extra"] = json!([]);
-                                json!(crate::py::strip(text))
+                                json!(crate::parse::strip(text))
                             }
                         }
                     }
@@ -2280,7 +2273,7 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
     for (section, k) in ADDRESSES {
         let before = s(&node[section], k);
         let typed = !in_list(k, before);
-        let text = values.get(&format!("{section}.{k}")).and_then(Value::as_str).map(crate::py::strip);
+        let text = values.get(&format!("{section}.{k}")).and_then(Value::as_str).map(crate::parse::strip);
         let from = match values.get(&format!("{section}.{k}_from")).and_then(Value::as_str) {
             Some(f) => f,
             // (only the box: emptied, it is still the box that counts)
@@ -2314,7 +2307,7 @@ pub fn apply(kind: &str, node: &Value, values: &Map<String, Value>) -> Value {
     }
     match kind {
         "group" => {
-            n["name"] = json!(crate::py::head(crate::py::strip(n["name"].as_str().unwrap_or("")), 60));
+            n["name"] = json!(crate::parse::head(crate::parse::strip(n["name"].as_str().unwrap_or("")), 60));
             n
         }
         "inbound" => {
@@ -2404,13 +2397,13 @@ fn short_id() -> String {
     crate::util::random_bytes(4).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// a random password for Hysteria2 (Python `secrets.token_urlsafe(18)`)
+/// a random password for Hysteria2
 fn token() -> String {
     use base64::Engine;
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(crate::util::random_bytes(18))
 }
 
-/// Python `ss_generate_password`: a base64 key for 2022 ciphers, a random password otherwise
+/// a base64 key for 2022 ciphers, a random password otherwise
 fn ss_password(method: &str) -> String {
     use base64::Engine;
     match crate::checks::SS_METHODS.iter().find(|m| m.0 == method) {
@@ -2419,7 +2412,7 @@ fn ss_password(method: &str) -> String {
     }
 }
 
-/// Fill in what Python fills in when it opens a card: a Shadowsocks / Hysteria2 password, a WireGuard key.
+/// What an opened card gets when it has none: a Shadowsocks / Hysteria2 password, a WireGuard key.
 pub fn on_open(kind: &str, node: &mut Value) {
     if kind != "inbound" {
         return;
@@ -2468,8 +2461,7 @@ pub struct Acted {
     pub pick: Option<String>,
 }
 
-/// "Paste share link": the outbound from the link (the subscription's servers stay), the link's name when the
-/// block still has an empty or type name (Python `_paste_link`)
+/// The subscription's servers stay; the link's name is used while the block still has an empty or type name.
 fn paste_link(n: &mut Value, clipboard: &str) -> (bool, String, String) {
     let (fields, name) = match crate::links::parse(clipboard) {
         Ok(x) => x,
@@ -2493,27 +2485,23 @@ fn paste_link(n: &mut Value, clipboard: &str) -> (bool, String, String) {
         ob.insert(k, v);
     }
     n["outbound"] = Value::Object(ob);
-    let current = py_strip(s(n, "name"));
+    let current = crate::parse::strip(s(n, "name"));
     let Kind::Choice(types) = outbound_types() else { unreachable!() };
     if current.is_empty() || types.iter().any(|(_, label)| current.starts_with(label.as_str())) {
-        n["name"] = json!(crate::py::head(&name, 60));
+        n["name"] = json!(crate::parse::head(&name, 60));
     }
     (true, tr("Filled in from the link"), name)
 }
 
-fn py_strip(t: &str) -> String {
-    crate::py::strip(t).to_string()
-}
-
 /// the name typed for a new device, else "Device 3"
 fn device_name(values: &Map<String, Value>, key: &str, have: usize) -> String {
-    let typed = crate::py::head(values.get(key).and_then(Value::as_str).unwrap_or("").trim(), 40);
+    let typed = crate::parse::head(values.get(key).and_then(Value::as_str).unwrap_or("").trim(), 40);
     if typed.is_empty() { tr("Device {n}").replace("{n}", &(have + 1).to_string()) } else { typed }
 }
 
-/// a device's name as a file name (Python `_wgi_save`: only letters, digits, - and _)
+/// a device's name as a file name: only letters, digits, - and _
 fn device_file(dev: &Value) -> String {
-    let name = dev.get("name").map_or_else(String::new, crate::singbox::compile::py_str);
+    let name = dev.get("name").map_or_else(String::new, crate::singbox::compile::text_of);
     let safe: String =
         name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
     if safe.is_empty() { "device".to_string() } else { safe }
@@ -2571,7 +2559,7 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
             let devs = peers(&n["inbound"]);
             let Some(p) = idx(i).and_then(|i| devs.get(i)) else { return Err(String::new()) };
             let endpoint = device_host(&n["inbound"], "wg_endpoint")?;
-            let title = p.get("name").map_or_else(|| "?".to_string(), crate::singbox::compile::py_str);
+            let title = p.get("name").map_or_else(|| "?".to_string(), crate::singbox::compile::text_of);
             let shown = Some((title, crate::wg::client_conf(&n["inbound"], p, &endpoint)));
             if *which == "qr" {
                 qr = shown;
@@ -2617,14 +2605,14 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
                     for (k, v) in fields {
                         n["outbound"][&k] = v;
                     }
-                    // a new block still named after its type takes the file's name (Python `_wg_import`)
-                    let current = py_strip(s(&n, "name"));
+                    // a new block still named after its type takes the file's name
+                    let current = crate::parse::strip(s(&n, "name")).to_string();
                     if current.is_empty() || current.starts_with(&graph::outbound_label("wireguard")) {
                         let stem = std::path::Path::new(file)
                             .file_stem()
                             .map(|x| x.to_string_lossy().into_owned())
                             .unwrap_or_default();
-                        n["name"] = json!(crate::py::head(&stem, 60));
+                        n["name"] = json!(crate::parse::head(&stem, 60));
                     }
                     let text = if notes.is_empty() { file.to_string() } else { notes.join("\n") };
                     notice = Some((true, tr("Imported"), text));
@@ -2763,7 +2751,7 @@ pub fn act(g: &Obj, kind: &str, node: &Value, action: &str, values: &Map<String,
             notice = Some(paste_link(&mut n, values.get("clipboard").and_then(Value::as_str).unwrap_or("")));
         }
         ["rule", "add", t] => {
-            // from the chosen template (Python `RouterSection.add_rule`): its target is the first block of its type
+            // from the chosen template: its target is the first block of its type
             let k = n["rules"].as_array().map_or(0, Vec::len);
             let pick_t = idx(t).unwrap_or(0);
             let (_, name, m, target_type) =
@@ -2852,7 +2840,7 @@ pub fn with_node(g: &Obj, kind: &str, node: &Value) -> Obj {
             }
         }
     }
-    // links into lanes a pass-through no longer has are cut (Python drop_dead_lane_links)
+    // links into lanes a pass-through no longer has are cut
     if kind == "relay" {
         let lanes = graph::lane_index(&g);
         let blocks: Vec<String> = ["inbounds", "outbounds", "routers"]
@@ -2887,7 +2875,7 @@ pub fn with_node(g: &Obj, kind: &str, node: &Value) -> Obj {
     g
 }
 
-/// What has to be fixed before the edited node can be saved (Python `EditorInterface._errors`).
+/// What has to be fixed before the edited node can be saved.
 pub fn errors(g: &Obj, kind: &str, node: &Value) -> Vec<String> {
     errors_for(g, kind, node, false)
 }
@@ -2897,8 +2885,8 @@ pub fn check_errors(g: &Obj, kind: &str, node: &Value) -> Vec<String> {
     errors_for(g, kind, node, true)
 }
 
-/// The proxy the connection check uses for the edited block (Python `_as_proxy`): a card as compiled with the
-/// draft, or for an outbound block one that leaves through it (its chain and group members included).
+/// A card as compiled with the draft, or for an outbound block one that leaves through it (its chain and group members
+/// included).
 pub fn as_proxy(g: &Obj, kind: &str, node: &Value) -> Option<Value> {
     let g2 = with_node(g, kind, node);
     match kind {
@@ -3006,7 +2994,7 @@ fn errors_for(g: &Obj, kind: &str, node: &Value, for_check: bool) -> Vec<String>
                 {
                     errs.push(
                         tr("#{n} is already used by another wireless pair")
-                            .replace("{n}", &crate::singbox::compile::py_str(&number)),
+                            .replace("{n}", &crate::singbox::compile::text_of(&number)),
                     );
                 }
             }

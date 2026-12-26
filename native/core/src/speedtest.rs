@@ -134,7 +134,7 @@ pub struct Target {
 }
 
 pub fn target(url: &str) -> Result<Target, String> {
-    let u = crate::py::urlsplit(url)?;
+    let u = crate::parse::urlsplit(url).ok_or_else(|| tr("The test address must start with http:// or https://"))?;
     let https = match u.scheme.as_str() {
         "https" => true,
         "http" => false,
@@ -574,7 +574,7 @@ pub fn custom_server(id: &str, name: &str, download: &str, upload: &str) -> Resu
     }
     let name = match name.trim() {
         "" => target(&download.replace("{bytes}", "0"))?.host,
-        n => crate::py::head(n, 60).to_string(),
+        n => crate::parse::head(n, 60).to_string(),
     };
     Ok(json!({"id": id, "name": name, "download": download, "upload": upload}))
 }

@@ -1067,7 +1067,7 @@
  "{APP_NAME} {version} is available": "{APP_NAME} {version} 已推出",
  "{APP_NAME} {version} is the latest version": "{APP_NAME} {version} 已是最新版本",
  "{bind_host}:{port} is available.": "{bind_host}:{port} 可以使用。",
- "{client} authentication failed (user {user!r})": "{client} 驗證失敗 (使用者 {user!r})",
+ "{client} authentication failed (user '{user}')": "{client} 驗證失敗 (使用者 '{user}')",
  "{count} members": "{count} 個成員",
  "{count} rules": "{count} 條規則",
  "{count} servers": "{count} 台伺服器",

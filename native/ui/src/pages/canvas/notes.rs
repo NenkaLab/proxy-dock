@@ -1,6 +1,5 @@
-//! The canvas page's notes and minimap. Notes: sticky notes on the board (the core keeps them; Rust app only),
-//! moved by their top strip, typed into in place, sent after a pause in typing. Minimap: the board in a little box
-//! at the top right, the part in view outlined; a press or drag on it brings that part into view.
+//! The canvas page's notes and minimap. Notes (the core keeps them) are moved by their top strip, typed into in place,
+//! and sent after a pause in typing. A press or drag on the minimap brings that part into view.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -156,8 +155,7 @@ impl CanvasPage {
         true
     }
 
-    /// The notes over the board.
-    /// The notes, each with the open group whose box it lies on.
+    /// Each with the open group whose box it lies on.
     pub(super) fn note_views(
         &self,
         c: &ColorRoles,

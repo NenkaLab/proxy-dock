@@ -40,7 +40,7 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
   $env:ROUTEDOCK_HOME = "$env:TEMP\routedock-check"; & "C:\proxy\native\target\release\routedock.exe"
   ```
   - 단, 아래의 시작 시 실행·방화벽·시스템 프록시는 설정 폴더와 상관없이 **실제 시스템**에 적용됩니다.
-- 2.x(Python) RouteDock이 켜져 있으면 먼저 종료합니다(같은 포트·같은 시작 등록 이름을 씀).
+- 2.x RouteDock이 켜져 있으면 먼저 종료합니다(같은 포트·같은 시작 등록 이름을 씀).
 
 ### 1. 관리자 권한으로 실행 (UAC)
 
@@ -89,7 +89,7 @@ python tools\build_rust.py           # dist\release-rust 에 zip·설치기 (각
    ```
    - 기대 결과: `"…\RouteDock.exe" --background`, 창 열기를 켰다면 `--foreground`, 숨기기를 켰다면 뒤에 ` --hidden`.
    - 4.6 이전 등록(옵션 없음)은 새 버전을 한 번 실행하면 `--background`로 바뀝니다.
-   - 2.x(Python) 앱과 같은 이름("RouteDock")이라, 켜면 2.x의 등록을 덮어씁니다.
+   - 2.x와 같은 이름("RouteDock")이라, 켜면 2.x의 등록을 덮어씁니다.
 3. 로그아웃 후 다시 로그인해 트레이에만 뜨는지(창 열기를 켰다면 창도) 봅니다.
 - 되돌리기: 같은 스위치를 끄면 값이 지워집니다.
 

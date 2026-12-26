@@ -74,7 +74,7 @@ Hysteria2 서버만 공식 Hysteria2 코어를 함께 씁니다. 둘 다 릴리�
   도우미로 도는 TUN, 공식 Hysteria2 코어로 도는 카드, 회선 직결 VM을 쓰는 카드는 껐다가 다시 켭니다.
 - **설정 파일**: `%APPDATA%\RouteDock`(Windows), `~/Library/Application Support/RouteDock`(macOS),
   `~/.config/RouteDock`(Linux). 환경 변수 `ROUTEDOCK_HOME`으로 다른 폴더를 쓰면 포터블로 쓰거나 따로 하나 더 띄울 수
-  있습니다. 2.x(Python 앱)의 설정을 그대로 읽습니다. 설정 파일을 읽을 수 없으면 원본을 `config.json.broken`으로 남기고 기본값으로
+  있습니다. 2.x의 설정을 그대로 읽습니다. 설정 파일을 읽을 수 없으면 원본을 `config.json.broken`으로 남기고 기본값으로
   시작합니다.
 - **옛 이름에서 옮기기**: 4.1.0까지의 이름은 ProxyDock입니다. RouteDock을 처음 시작하면 실행 중인 ProxyDock을 끝내고(Windows)
   설정 폴더를 복사합니다. 옛 폴더는 남깁니다. 시작프로그램 등록도 옮깁니다. "외부 접속 차단"은 다시 켜야 하며, 켜져 있었다면 로그에

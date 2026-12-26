@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-# preserve_order: config.json keeps its key order, like the Python app writes it
+# preserve_order: config.json keeps its key order
 serde_json = { version = "1", features = ["preserve_order"] }
 base64 = "0.22"
 regex-lite = "0.1"

@@ -1,5 +1,4 @@
-//! M3 checkbox with its label: an 18 box with 2px corners in a 40 state layer. The label turns it as well. Selected,
-//! the box fills and the check is drawn along its length.
+//! M3 checkbox with its label, which turns it as well: an 18 box with 2px corners in a 40 state layer.
 
 use gpui::{
     AnimationExt as _, AnimationPhase, App, InteractiveElement, IntoElement, ParentElement, PathBuilder, RenderOnce,

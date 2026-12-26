@@ -23,8 +23,8 @@ struct WebResult {
     made: HashMap<String, String>,
 }
 
-/// a log line for the page: its message, the strings it was made from and in which language (read again in each
-/// page's language, see `i18n::retranslate`)
+/// the strings a log line was made from and their language are kept: each page reads it in its own
+/// (`i18n::retranslate`)
 struct WebLog {
     time: String,
     level: &'static str,
@@ -141,8 +141,7 @@ impl Controller {
         )
     }
 
-    /// the certificate the settings ask for; when it cannot be had (no Let's Encrypt one yet, a file gone), a
-    /// self-signed one for now, with a warning
+    /// when it cannot be had (no Let's Encrypt one yet, a file gone), a self-signed one for now, with a warning
     fn web_cert(&mut self) -> Option<Pem> {
         let dir = self.certs();
         match dashcert::load(&self.glob, &dir) {
@@ -161,8 +160,6 @@ impl Controller {
         }
     }
 
-    /// The web dashboard as the settings say: opened (its buttons run ctl commands here), moved, given a new
-    /// certificate, or closed
     pub(super) fn apply_webui(&mut self) {
         let ip: std::net::IpAddr =
             self.glob["web_ui_host"].as_str().and_then(|h| h.parse().ok()).unwrap_or([0, 0, 0, 0].into());
@@ -418,8 +415,8 @@ impl Controller {
         }
     }
 
-    /// The open connections, and the time here (the device's clock may be another). A program by its name alone: its
-    /// folder names this PC's user
+    /// With the time here, as the device's clock may be another. A program by its name alone: its folder names this
+    /// PC's user.
     fn web_conns(&self) -> Value {
         let mut list = self.connection_list();
         for c in &mut list {
@@ -433,9 +430,9 @@ impl Controller {
         json!({"now": unix_now(), "list": list})
     }
 
-    /// Traffic over `range` (`webui::STATS`), the oldest first: [up, down] of all together and of each card, both in
-    /// one of each exit; bytes a second for "live", else bytes in each minute, hour or day. With each card's sums of
-    /// today and this month, and its monthly limit (0: none)
+    /// Oldest first: [up, down] of all together and of each card, both in one of each exit; bytes a second for "live",
+    /// else bytes in each minute, hour or day. With each card's sums of today and this month, and its monthly limit (0:
+    /// none).
     fn web_stats(&self, range: &str) -> Value {
         let unix = unix_now();
         let day = routedock_core::usage::local_day(unix);
@@ -817,7 +814,7 @@ impl Controller {
 
     /// The dashboard's fields of a settings save into `g`; Err: what to tell the user (nothing saved)
     pub(super) fn web_settings_save(&mut self, vals: &Value, g: &mut Map<String, Value>) -> Result<(), String> {
-        let text = |k: &str| routedock_core::py::strip(vals[k].as_str().unwrap_or("")).to_string();
+        let text = |k: &str| routedock_core::parse::strip(vals[k].as_str().unwrap_or("")).to_string();
         let tls = config::WEB_TLS.get(vals["web_ui_tls"].as_u64().unwrap_or(0) as usize).copied().unwrap_or("off");
         if tls == "files"
             && vals["web_ui"] == json!(true)

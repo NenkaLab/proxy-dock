@@ -448,7 +448,7 @@ PC 전체 네트워크를 VPN·TUN·다른 앱이 잡고 있어도, 블록의 **
 
 - `--background`는 창 없이 트레이로 시작하고, `--foreground`는 창을 열고, `--hidden`은 시작 알림도 없는 `--background`입니다. `--logs`는 로그 페이지로 열며, `--version`은 버전을 보여 줍니다.
 - 각 프로그램(`RouteDock`, `routedock-ctl`, `routedock-ui`, `routedock-update`)의 모든 옵션은 설정 → 정보 → **명령줄**에 있으며, 글자를 골라 복사할 수 있습니다. `--help`를 붙여 실행해도 같은 내용이 나옵니다.
-- 설정은 `%APPDATA%\RouteDock`(Windows), `~/Library/Application Support/RouteDock`(macOS), `~/.config/RouteDock`(Linux)에 있습니다. 환경 변수 `ROUTEDOCK_HOME`으로 폴더를 지정하면 포터블로 쓸 수 있습니다. 2.x(Python 앱)의 설정도 그대로 읽습니다. 4.1.0까지의 이름인 ProxyDock의 설정은 처음 시작할 때 복사합니다.
+- 설정은 `%APPDATA%\RouteDock`(Windows), `~/Library/Application Support/RouteDock`(macOS), `~/.config/RouteDock`(Linux)에 있습니다. 환경 변수 `ROUTEDOCK_HOME`으로 폴더를 지정하면 포터블로 쓸 수 있습니다. 2.x의 설정도 그대로 읽습니다. 4.1.0까지의 이름인 ProxyDock의 설정은 처음 시작할 때 복사합니다.
 - macOS와 Linux는 방화벽 규칙과 "관리자 권한으로 실행"이 없습니다(TUN은 시작 때 암호). 두 OS는 실제 기기에서 아직 충분히 시험되지 않았습니다.
 
 ## 의견과 기여

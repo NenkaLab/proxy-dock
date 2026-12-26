@@ -8,13 +8,13 @@ tray + core (routedock), the window (routedock-ui), the command line (routedock-
 (routedock-update, Windows), bin/<os>-<arch> (sing-box, Hysteria; from bin/ - fetch them
 with tools/fetch_singbox.py first) and licenses/, then into dist/release-rust, each with a .sha256:
 
-  Windows  dist/rust/RouteDock          -> RouteDock-<version>-windows-x64.zip and -setup.exe (Inno Setup 6, the
-           same tools/RouteDock.iss as the Python app: same AppId, so it installs over a Python install)
+  Windows  dist/rust/RouteDock          -> RouteDock-<version>-windows-x64.zip and -setup.exe (Inno Setup 6, 
+           tools/RouteDock.iss; the AppId of 2.x, so it installs over one)
   Linux    dist/rust/RouteDock          -> RouteDock-<version>-linux-<arch>.tar.gz and .AppImage (appimagetool,
            downloaded if missing)
   macOS    dist/rust/RouteDock.app      -> RouteDock-<version>-macos-<arch>.zip and .dmg (hdiutil)
 
-The same names as the Python app's packages. Without --version the version in native/Cargo.toml
+Without --version the version in native/Cargo.toml
 ([workspace.package]) is used.
 
 Afterwards, on a developer's computer (not in CI), native/target and native/ui/target are cleaned with tools/clean_target.py when
@@ -37,7 +37,6 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NATIVE = os.path.join(ROOT, "native")
 DIST = os.path.join(ROOT, "dist", "rust")
-# (apart from the Python builds in dist/release)
 RELEASE = os.path.join(ROOT, "dist", "release-rust")
 SYSTEM = "windows" if sys.platform == "win32" else "macos" if sys.platform == "darwin" else "linux"
 EXE = ".exe" if SYSTEM == "windows" else ""

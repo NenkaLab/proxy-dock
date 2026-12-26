@@ -1,5 +1,4 @@
-//! Self-signed server certificates for HTTPS and Hysteria2 inbounds (Python: `tls.ensure_self_signed` and
-//! `ProxyInstance.server_cert_paths`).
+//! Self-signed server certificates for HTTPS and Hysteria2 inbounds.
 
 use serde_json::{Map, Value};
 use std::io::Write;

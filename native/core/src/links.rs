@@ -1,8 +1,8 @@
-//! Share links -> outbound settings: vless://, vmess://, trojan://, tuic://, ss://, hysteria2:// (hy2://)
-//! (Python: `links.py`). `parse(link)` -> (outbound fields, name); the fields go over the outbound defaults.
+//! Share links -> outbound settings: vless://, vmess://, trojan://, tuic://, ss://, hysteria2:// (hy2://).
+//! `parse(link)` -> (outbound fields, name); the fields go over the outbound defaults.
 
 use crate::i18n::tr;
-use crate::py;
+use crate::parse;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 
@@ -24,12 +24,11 @@ pub const SCHEMES: [&str; 13] = [
 
 type Fields = Map<String, Value>;
 
-/// `links._b64`: URL-safe base64 with the padding added, as UTF-8 text
-fn b64(text: &str) -> Result<String, String> {
-    let text = py::strip(text);
+/// URL-safe base64 with the padding added, as UTF-8 text
+fn b64(text: &str) -> Option<String> {
+    let text = parse::strip(text);
     let padded = format!("{text}{}", "=".repeat((4 - text.chars().count() % 4) % 4));
-    let raw = py::urlsafe_b64decode_msg(&padded)?;
-    py::utf8(&raw)
+    String::from_utf8(parse::base64url_lenient(&padded)?).ok()
 }
 
 fn truthy(v: Option<&String>) -> bool {
@@ -40,7 +39,6 @@ fn bad_address() -> String {
     tr("The link has no valid server address and port")
 }
 
-/// `port.isdigit() and 0 < int(port) < 65536`
 fn port_of(port: &str) -> Option<u16> {
     if port.is_empty() || !port.bytes().all(|c| c.is_ascii_digit()) {
         return None;
@@ -130,7 +128,7 @@ pub fn not_a_link() -> String {
 
 /// A share link -> (outbound fields, name), or a readable error.
 pub fn parse(link: &str) -> Result<(Fields, String), String> {
-    let link = py::strip(link);
+    let link = parse::strip(link);
     let scheme = link.split_once("://").map_or(String::new(), |(s, _)| s.to_lowercase());
     if !SCHEMES.contains(&scheme.as_str()) {
         return Err(not_a_link());
@@ -138,28 +136,28 @@ pub fn parse(link: &str) -> Result<(Fields, String), String> {
     if scheme == "vmess" {
         return vmess(link);
     }
-    let u = py::urlsplit(link)?;
+    let u = parse::urlsplit(link).ok_or_else(bad_address)?;
     let mut q: HashMap<String, String> = HashMap::new();
-    for (k, v) in py::parse_qsl(&u.query) {
+    for (k, v) in parse::query_pairs(&u.query) {
         q.entry(k).or_insert(v);
     }
-    let name = py::strip(&py::unquote(&u.fragment)).to_string();
-    let user = if u.netloc.contains('@') { py::unquote(rsplit_first(&u.netloc, '@')) } else { String::new() };
+    let name = parse::strip(&parse::unquote(&u.fragment)).to_string();
+    let user = if u.netloc.contains('@') { parse::unquote(rsplit_first(&u.netloc, '@')) } else { String::new() };
     let named = |n: &str| if name.is_empty() { n.to_string() } else { name.clone() };
     let obj = |v: Value| v.as_object().unwrap().clone();
 
     if scheme == "ss" {
         let (userinfo, host, port) = if !u.netloc.contains('@') {
             // legacy ss://base64(method:password@host:port)
-            let decoded = b64(&u.netloc)?;
+            let decoded = b64(&u.netloc).ok_or_else(bad_address)?;
             let (userinfo, hp) = decoded.rsplit_once('@').unwrap_or(("", &decoded));
             let (h, p) = host_port(hp)?;
             (userinfo.to_string(), h, p)
         } else {
             let (h, p) = host_port(&u.netloc)?;
             let raw = rsplit_first(&u.netloc, '@');
-            let plain = py::unquote(raw);
-            (if plain.contains(':') { plain } else { b64(raw)? }, h, p)
+            let plain = parse::unquote(raw);
+            (if plain.contains(':') { plain } else { b64(raw).ok_or_else(bad_address)? }, h, p)
         };
         let (method, password) = userinfo.split_once(':').unwrap_or((&userinfo, ""));
         if !crate::checks::SS_METHODS.iter().any(|m| m.0 == method) {
@@ -248,7 +246,7 @@ pub fn parse(link: &str) -> Result<(Fields, String), String> {
             return Err(not_a_link());
         }
         let raw = if u.netloc.contains('@') { rsplit_first(&u.netloc, '@') } else { "" };
-        let plain = py::unquote(raw);
+        let plain = parse::unquote(raw);
         let userinfo = if plain.is_empty() || plain.contains(':') { plain } else { b64(raw).unwrap_or(plain) };
         let (name_, pw) = userinfo.split_once(':').unwrap_or((&userinfo, ""));
         let t = if scheme.starts_with("socks") { "socks5" } else { scheme.as_str() };
@@ -316,14 +314,14 @@ fn vmess(link: &str) -> Result<(Fields, String), String> {
     let unreadable = || tr("The vmess:// link is not readable (expected base64 JSON)");
     let body = link.split_once("://").map_or("", |(_, b)| b);
     let body = body.split('#').next().unwrap_or("");
-    let text = b64(body).map_err(|_| unreadable())?;
-    let d = match py::json_loads(&text) {
-        Some(Value::Object(d)) => d,
+    let text = b64(body).ok_or_else(unreadable)?;
+    let d = match serde_json::from_str(&text) {
+        Ok(Value::Object(d)) => d,
         _ => return Err(unreadable()),
     };
     let get = |k: &str| match d.get(k) {
         None | Some(Value::Null) => String::new(),
-        Some(v) => py::strip(&crate::singbox::compile::py_str(v)).to_string(),
+        Some(v) => parse::strip(&crate::singbox::compile::text_of(v)).to_string(),
     };
     let (host, port) = (get("add"), get("port"));
     let Some(port) = port_of(&port).filter(|_| !host.is_empty()) else { return Err(bad_address()) };
@@ -474,7 +472,7 @@ mod tests {
     }
 }
 
-// the other way: what a client app needs to use a card (Python `ui/proxies.client_url`)
+// the other way: what a client app needs to use a card
 
 fn bracket(host: &str) -> String {
     if host.contains(':') { format!("[{host}]") } else { host.to_string() }
@@ -485,11 +483,11 @@ pub fn ss_link(host: &str, port: i64, method: &str, password: &str, name: &str) 
     use base64::Engine;
     let v2022 = crate::checks::SS_METHODS.iter().any(|m| m.0 == method && m.2);
     let user = if v2022 {
-        format!("{}:{}", py::quote(method, ""), py::quote(password, ""))
+        format!("{}:{}", parse::quote(method, ""), parse::quote(password, ""))
     } else {
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("{method}:{password}"))
     };
-    format!("ss://{user}@{}:{port}#{}", bracket(host), py::quote(name, ""))
+    format!("ss://{user}@{}:{port}#{}", bracket(host), parse::quote(name, ""))
 }
 
 /// `hysteria2.hy2_link`
@@ -497,16 +495,16 @@ pub fn hy2_link(host: &str, port: i64, password: &str, sni: &str, insecure: bool
     let mut q = vec![];
     if !obfs.is_empty() {
         q.push("obfs=salamander".to_string());
-        q.push(format!("obfs-password={}", py::quote(obfs, "")));
+        q.push(format!("obfs-password={}", parse::quote(obfs, "")));
     }
     if !sni.is_empty() {
-        q.push(format!("sni={}", py::quote(sni, "/")));
+        q.push(format!("sni={}", parse::quote(sni, "/")));
     }
     if insecure {
         q.push("insecure=1".to_string());
     }
     let query = if q.is_empty() { String::new() } else { format!("?{}", q.join("&")) };
-    format!("hysteria2://{}@{}:{port}/{query}#{}", py::quote(password, ""), bracket(host), py::quote(name, ""))
+    format!("hysteria2://{}@{}:{port}/{query}#{}", parse::quote(password, ""), bracket(host), parse::quote(name, ""))
 }
 
 /// The share link of a VLESS / VMess / Trojan / TUIC / AnyTLS server card reached at host:port (a self-signed
@@ -514,7 +512,7 @@ pub fn hy2_link(host: &str, port: i64, password: &str, sni: &str, insecure: bool
 fn server_link(t: &str, ib: &Value, host: &str, port: i64, name: &str) -> String {
     use base64::Engine;
     let s = |k: &str| ib.get(k).and_then(Value::as_str).unwrap_or("");
-    let q = |v: &str| py::quote(v, "");
+    let q = |v: &str| parse::quote(v, "");
     let insecure = s("tls_cert").is_empty();
     let at = format!("{}:{port}", bracket(host));
     let tag = q(name);

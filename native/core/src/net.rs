@@ -1,4 +1,4 @@
-//! Address helpers (Python: `common.split_host_port`, `is_ip_literal`, `valid_domain`, `strip_scope`).
+//! Address helpers.
 
 use std::net::IpAddr;
 
@@ -41,7 +41,7 @@ pub fn split_host_port(s: &str, default_port: Option<u16>) -> Result<(String, u1
     if port.is_empty() {
         return default_port.map(|p| (host.to_string(), p)).ok_or(BadAddress);
     }
-    // Python int(): surrounding spaces allowed, sign allowed (then rejected by the range check)
+    // surrounding spaces allowed, sign allowed (then rejected by the range check)
     let p: i64 = port.trim().parse().map_err(|_| BadAddress)?;
     if !(1..65536).contains(&p) {
         return Err(BadAddress);

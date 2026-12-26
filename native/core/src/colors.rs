@@ -1,4 +1,4 @@
-//! Link colours on the canvas (Python `graph.mix_colors / wire_colors / output_color / set_output_color`): a block
+//! Link colours on the canvas: a block
 //! with its own colour uses it, one without follows the links coming in (their one colour, or an even mix in
 //! OKLCh where different ones come in), pass-through lanes hand on what comes into them.
 
@@ -6,7 +6,7 @@ use crate::graph::{self, Obj};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-/// the canvas's default link colour in mixes (Python `DEFAULT_LINK`, NodeGraphQt's pipe colour)
+/// the canvas's default link colour in mixes
 pub const DEFAULT_LINK: &str = "#af5f1e";
 
 fn srgb_to_oklab(hexc: &str) -> (f64, f64, f64) {
@@ -37,7 +37,7 @@ fn oklab_to_srgb((ll, a, b): (f64, f64, f64)) -> String {
     ];
     let enc = |c: f64| {
         let c = c.clamp(0.0, 1.0);
-        // (Python round(): halves to even)
+        // (halves to even)
         let v = 255.0 * if c <= 0.0031308 { 12.92 * c } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
         let r = v.round();
         (if (v - v.trunc() - 0.5).abs() < 1e-12 && r % 2.0 != 0.0 { r - 1.0 } else { r }) as u8
@@ -45,11 +45,9 @@ fn oklab_to_srgb((ll, a, b): (f64, f64, f64)) -> String {
     format!("#{:02x}{:02x}{:02x}", enc(rgb[0]), enc(rgb[1]), enc(rgb[2]))
 }
 
-// colours beyond sRGB
-//
-// A block's colour is "#rrggbb" (sRGB, what the Python app reads) or, for a colour sRGB cannot hold,
-// "oklch(L C H)" (L 0..1, C chroma, H degrees) kept within Display P3. The window draws in sRGB, so such a
-// colour is shown as the nearest sRGB colour of the same lightness and hue.
+// A block's colour is "#rrggbb" (sRGB) or, for a colour sRGB cannot hold, "oklch(L C H)" (L 0..1, C chroma, H degrees)
+// kept within Display P3. The window draws in sRGB, so such a colour is shown as the nearest sRGB colour of the same
+// lightness and hue.
 
 /// OKLab (L, a, b)
 pub type Lab = (f64, f64, f64);
@@ -337,7 +335,7 @@ fn colour(parts: &Parts, own: &str) -> String {
     }
 }
 
-/// Python `wire_colors`: {block id / pass-through lane id / router output key: (colour, parts)}
+/// {block id / pass-through lane id / router output key: (colour, parts)}
 pub fn wire_colors(g: &Obj) -> HashMap<String, Wire> {
     let list = |k: &str| g.get(k).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
     let s = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
@@ -443,7 +441,7 @@ pub fn output_color(g: &Obj, bid: &str, key: &str) -> String {
 /// Give output `key` of router `bid` its own colour ("" = none); false when there is no such output
 pub fn set_output_color(g: &mut Obj, bid: &str, key: &str, color: &str) -> bool {
     let color = graph::valid_color(Some(&json!(color)));
-    // a pass-through's output lane: its colour in "lane_colors" (Rust app only, like lane names)
+    // a pass-through's output lane: its colour in "lane_colors"
     if let Some(("relay", r)) = graph::find(g, bid) {
         if !r["outputs"].as_array().is_some_and(|a| a.iter().any(|o| o["id"] == json!(key))) {
             return false;
@@ -524,14 +522,13 @@ mod tests {
     }
 
     #[test]
-    fn mixes_like_python() {
-        // (values from Python graph.mix_colors)
-        assert_eq!(mix_colors(&["#e5534b".into(), "#4f8ef7".into()]), PY_RED_BLUE);
+    fn mixes() {
+        assert_eq!(mix_colors(&["#e5534b".into(), "#4f8ef7".into()]), RED_BLUE);
         assert_eq!(mix_colors(&["#ff0000".into()]), "#ff0000");
         assert_eq!(mix_colors(&[]), "");
     }
 
-    const PY_RED_BLUE: &str = "#c561c4";
+    const RED_BLUE: &str = "#c561c4";
 
     #[test]
     fn follows_and_mixes() {

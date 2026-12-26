@@ -1,9 +1,8 @@
-//! Protections done from outside sing-box for all sing-box cards together (Python: `singbox/guard.py` and the
-//! ban rules of `common.note_auth_failure`):
+//! Protections done from outside sing-box for all sing-box cards together:
 //! - temporary IP bans after repeated authentication failures, written to a shared local rule-set file that every
 //!   sing-box process rejects (sing-box reloads it on change)
-//! - the per-IP concurrent connection limit, enforced by closing the newest connections over the limit through
-//!   each process's Clash API
+//! - the per-IP concurrent connection limit, enforced by closing the newest connections over the limit through each
+//!   process's Clash API
 
 use crate::net::strip_scope;
 use crate::sync::Locked;
@@ -86,7 +85,7 @@ pub fn current_bans() -> Vec<String> {
     })
 }
 
-/// Contents of the shared rule-set file with the banned client IPs (Python `compile.bans_ruleset`).
+/// Contents of the shared rule-set file with the banned client IPs.
 pub fn bans_ruleset(ips: &[String]) -> Value {
     let mut sorted = ips.to_vec();
     sorted.sort();

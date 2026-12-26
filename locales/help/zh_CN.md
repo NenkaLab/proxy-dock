@@ -448,7 +448,7 @@ Windows 11 使用自绘的标题栏（Windows 10 保留系统标题栏）。点*
 
 - `--background` 在托盘中无窗口启动，`--foreground` 打开窗口，`--hidden` 等于不显示启动通知的 `--background`，`--logs` 打开日志页，`--version` 显示版本。
 - 各程序(`RouteDock`、`routedock-ctl`、`routedock-ui`、`routedock-update`)的全部选项列在 设置 → 关于 → **命令行**，可选择并复制文字。`--help` 会显示相同内容。
-- 设置位于 `%APPDATA%\RouteDock`（Windows）、`~/Library/Application Support/RouteDock`（macOS）或 `~/.config/RouteDock`（Linux）。设置环境变量 `ROUTEDOCK_HOME` 可指定其他文件夹（便携使用）。2.x（Python 应用）的设置会原样读取。4.1.0 及之前名为 ProxyDock，其设置会在首次启动时复制。
+- 设置位于 `%APPDATA%\RouteDock`（Windows）、`~/Library/Application Support/RouteDock`（macOS）或 `~/.config/RouteDock`（Linux）。设置环境变量 `ROUTEDOCK_HOME` 可指定其他文件夹（便携使用）。2.x的设置会原样读取。4.1.0 及之前名为 ProxyDock，其设置会在首次启动时复制。
 - macOS 和 Linux 没有防火墙规则，也没有「以管理员身份运行」（TUN 在启动时会要求输入密码）。这两个系统在真机上的试验还不够充分。
 
 ## 反馈与贡献

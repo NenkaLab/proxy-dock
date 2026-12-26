@@ -867,8 +867,7 @@ impl Vault {
         self.creds_of(Kind::Fido2)
     }
 
-    /// Open the data with a trusted network slot whose conditions the networks now meet (never the admin key).
-    /// the key server bindings of the Tang slots, by slot ID (asked by the controller off its thread)
+    /// By slot ID; the controller asks the servers off its thread.
     pub fn tang_bindings(&self) -> Vec<(String, crate::tang::Binding)> {
         self.slots.iter().filter_map(|s| Some((s.id.clone(), s.binding()?))).collect()
     }
@@ -881,6 +880,7 @@ impl Vault {
         self.open_slots(&Secret::Tang { binding, key }, |s| s.id == id)
     }
 
+    /// With a slot whose conditions the networks now meet; never gives the admin key.
     pub fn open_network(&self, now: &crate::trustnet::Facts) -> Result<Keys, UnlockError> {
         let secret = Secret::Network(Default::default());
         self.open_slots(&secret, |s| s.rules().is_some_and(|r| r.matches(now)))

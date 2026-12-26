@@ -62,9 +62,7 @@ pub fn board(v: &View) -> Board {
         let out = |(key, own, now): &(String, String, String)| Out { key: key.clone(), own: hex(own), now: hex(now) };
         node.out_colors = n.out_colors.iter().map(out).collect();
         node.lines = n.lines.iter().map(|(t, k)| (t.clone(), tone(*k))).collect();
-        // a group's members all leave from its one output
-        // a pass-through wired inside (not a DNS block or a wireless half: those have a detail)
-        // (folded: its wiring only shown)
+        // not a DNS block or a wireless half: those have a detail
         node.folded = n.kind == 3 && n.detail.is_empty() && !n.open;
         node.inner = n.kind == 3 && n.detail.is_empty() && n.open;
         node.wires = n.wires.clone();

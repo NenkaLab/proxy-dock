@@ -1034,7 +1034,7 @@
  "{APP_NAME} {version} is available": "{APP_NAME} {version} est disponible",
  "{APP_NAME} {version} is the latest version": "{APP_NAME} {version} est la dernière version",
  "{bind_host}:{port} is available.": "{bind_host}:{port} est disponible.",
- "{client} authentication failed (user {user!r})": "{client} échec d'authentification (utilisateur {user!r})",
+ "{client} authentication failed (user '{user}')": "{client} échec d'authentification (utilisateur '{user}')",
  "{count} members": "{count} membres",
  "{count} rules": "{count} règles",
  "{count} servers": "{count} serveurs",

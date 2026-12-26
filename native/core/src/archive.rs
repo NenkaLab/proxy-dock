@@ -116,8 +116,7 @@ fn write_archive(path: &Path, files: &[(String, u64, Vec<u8>)]) -> std::io::Resu
     file.sync_all()
 }
 
-/// The days before `today` that have an `events-YYYY-MM-DD.log` in `log_dir` but no `logs-YYYY-MM-DD.tar.xz` in
-/// `out_dir` yet, oldest first: days missed while the app was not running, for the caller to pack.
+/// Oldest first: days missed while the app was not running, for the caller to pack.
 pub fn unpacked_days(log_dir: &Path, out_dir: &Path, today: &str) -> Vec<String> {
     let Some(today) = parse_day(today) else { return Vec::new() };
     let mut days: Vec<String> = dated_files(log_dir, "events-", ".log")

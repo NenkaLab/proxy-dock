@@ -412,8 +412,7 @@ mod system {
         std::thread::sleep(Duration::from_millis(60));
     }
 
-    /// Runs `work` on a thread of its own and shows how far it is until it is done. Closing the window does not stop
-    /// the work (while it can be cancelled, that is what closing does).
+    /// Closing the window does not stop the work, unless it can be cancelled.
     pub fn run<T: Send + 'static>(
         heading: &str,
         progress: f32,

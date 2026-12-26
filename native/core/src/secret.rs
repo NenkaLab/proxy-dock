@@ -1,7 +1,7 @@
-//! Password storage (Python: `config._dpapi`, `_seal`, `_unseal`). On Windows the secret fields are saved as
-//! `<field>_dpapi` = base64 of a DPAPI blob for the current user. Elsewhere they are saved as `<field>_sealed` =
-//! base64 of ChaCha20-Poly1305 with a key the system keeps for the user ([`key`]: the macOS Keychain, the Linux
-//! Secret Service), or a key file only the user can read where there is none.
+//! Password storage. On Windows the secret fields are saved as `<field>_dpapi` = base64 of a DPAPI blob for the current
+//! user. Elsewhere they are saved as `<field>_sealed` = base64 of ChaCha20-Poly1305 with a key the system keeps for the
+//! user ([`key`]: the macOS Keychain, the Linux Secret Service), or a key file only the user can read where there is
+//! none.
 
 use serde_json::{Map, Value};
 
@@ -161,7 +161,7 @@ pub fn seal_fields(d: &Map<String, Value>, fields: &[&str]) -> Result<Map<String
     Ok(out)
 }
 
-/// Python truthiness of a JSON value
+/// neither null, false, zero nor empty
 pub fn truthy(v: &Value) -> bool {
     match v {
         Value::Null => false,

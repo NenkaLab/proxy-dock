@@ -1166,9 +1166,9 @@
  "{APP_NAME} {version} is available": "{APP_NAME} {version} ist verfügbar",
  "{APP_NAME} {version} is the latest version": "{APP_NAME} {version} ist die neueste Version",
  "{bind_host}:{port} is available.": "{bind_host}:{port} ist verfügbar.",
- "{client} authentication failed (user {user!r})": {
-  "easy": "{client} Anmeldung fehlgeschlagen (Benutzer {user!r})",
-  "prof": "{client} Authentifizierung fehlgeschlagen (Benutzer {user!r})"
+ "{client} authentication failed (user '{user}')": {
+  "easy": "{client} Anmeldung fehlgeschlagen (Benutzer '{user}')",
+  "prof": "{client} Authentifizierung fehlgeschlagen (Benutzer '{user}')"
  },
  "{count} members": "{count} Mitglieder",
  "{count} rules": "{count} Regeln",

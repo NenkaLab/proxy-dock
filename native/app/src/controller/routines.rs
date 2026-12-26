@@ -128,8 +128,6 @@ impl Controller {
         })
     }
 
-    /// Looks at the routines (every second, and when something they hang on changed): what is over ends, what
-    /// holds now starts, and the steps that are due are done.
     pub(super) fn routines_look(&mut self) {
         // (nothing is known about the networks yet)
         if self.net_last.is_none() {

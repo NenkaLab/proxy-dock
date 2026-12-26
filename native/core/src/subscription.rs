@@ -1,6 +1,5 @@
-//! Subscriptions (Python: `subscription.py`): a URL that returns a provider's server list - share links, one per
-//! line, usually base64-encoded as a whole, or a Clash YAML file. `update` downloads and reads it into the fields
-//! of the subscription block.
+//! Subscriptions: a URL that returns a provider's server list - share links, one per line, usually base64-encoded as a
+//! whole, or a Clash YAML file.
 
 use crate::i18n::tr;
 use serde_json::{Map, Value, json};
@@ -47,10 +46,9 @@ pub fn usage(header: &str) -> Map<String, Value> {
     m
 }
 
-/// `data.decode("utf-8", errors="replace").strip().lstrip("﻿")`
 fn decoded(data: &[u8]) -> String {
     let t = String::from_utf8_lossy(data);
-    crate::py::strip(&t).trim_start_matches('\u{feff}').to_string()
+    crate::parse::strip(&t).trim_start_matches('\u{feff}').to_string()
 }
 
 /// the share links: the text itself, or the whole list base64-encoded (standard or URL-safe)
@@ -59,13 +57,13 @@ fn text_of(data: &[u8]) -> Result<String, String> {
     if text.contains("://") {
         return Ok(text);
     }
-    let compact: String = text.split(crate::py::is_space).collect();
+    let compact: String = text.split(crate::parse::is_space).collect();
     if compact.is_ascii() {
         let padded = format!("{compact}{}", "=".repeat((4 - compact.len() % 4) % 4));
         let raw = if compact.contains(['-', '_']) {
-            crate::py::urlsafe_b64decode(&padded)
+            crate::parse::base64url_lenient(&padded)
         } else {
-            crate::py::a2b_base64(padded.as_bytes())
+            crate::parse::base64_lenient(padded.as_bytes())
         };
         if let Some(raw) = raw {
             let d = String::from_utf8_lossy(&raw).to_string();
@@ -85,8 +83,8 @@ fn entries(data: &[u8]) -> Result<Entries, String> {
         return crate::clash::proxies(&raw);
     }
     let (mut out, mut skipped) = (vec![], 0);
-    for line in crate::py::splitlines(&text_of(data)?) {
-        let line = crate::py::strip(line);
+    for line in text_of(data)?.split(['\n', '\r']) {
+        let line = crate::parse::strip(line);
         if line.is_empty() || !line.contains("://") {
             continue;
         }
@@ -114,7 +112,7 @@ pub fn parse(data: &[u8]) -> Result<(Vec<Value>, usize), String> {
             skipped += 1;
             continue;
         }
-        let head = crate::py::head(&name, 60);
+        let head = crate::parse::head(&name, 60);
         let base = if head.is_empty() { ob["type"].as_str().unwrap_or("").to_string() } else { head };
         let mut i = 2;
         while names.contains(&name) {
@@ -138,14 +136,14 @@ pub fn fields_of(servers: &[Value], skipped: usize, now: i64) -> (Map<String, Va
             &format!(" · {}", tr("{count} skipped (unsupported or invalid)").replace("{count}", &skipped.to_string()));
     }
     let mut f = Map::new();
-    f.insert("sub_servers".into(), json!(crate::config::py_dumps(&Value::Array(servers.to_vec()))));
+    f.insert("sub_servers".into(), json!(Value::Array(servers.to_vec()).to_string()));
     f.insert("sub_updated".into(), json!(now));
     (f, note)
 }
 
 /// Fetch and read the subscription at `url` as `ua` (a [`USER_AGENTS`] value).
 pub fn update(url: &str, ua: &str) -> Result<(Map<String, Value>, String), String> {
-    let (data, info) = fetch(crate::py::strip(url), ua)?;
+    let (data, info) = fetch(crate::parse::strip(url), ua)?;
     let (servers, skipped) = parse(&data)?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     let (mut f, note) = fields_of(&servers, skipped, now);
@@ -170,9 +168,7 @@ mod tests {
         assert_eq!(servers[1]["name"], "A (2)");
         assert_eq!(skipped, 2, "http:// and the kcp transport");
         let (f, _) = fields_of(&servers, skipped, 5);
-        assert!(
-            f["sub_servers"].as_str().unwrap().starts_with("[{\"name\": \"A\", \"outbound\": {\"type\": \"trojan\", ")
-        );
+        assert!(f["sub_servers"].as_str().unwrap().starts_with("[{\"name\":\"A\",\"outbound\":{\"type\":\"trojan\","));
         assert!(parse(b"nothing here").is_err());
     }
 

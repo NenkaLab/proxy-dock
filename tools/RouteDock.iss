@@ -140,7 +140,7 @@ Name: "startmenuicon"; Description: "{cm:StartMenuIcon}"; GroupDescription: "{cm
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [InstallDelete]
-; files of an older version that the new one no longer ships (the Python app's runtime)
+; files of an older version that the new one no longer ships (2.x's runtime)
 Type: filesandordirs; Name: "{app}\_internal"
 ; the programs and shortcuts under the app's name up to 4.1.0 (the same AppId: setup installs over it)
 Type: files; Name: "{app}\ProxyDock.exe"

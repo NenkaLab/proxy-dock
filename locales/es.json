@@ -1070,7 +1070,7 @@
  "{APP_NAME} {version} is available": "{APP_NAME} {version} está disponible",
  "{APP_NAME} {version} is the latest version": "{APP_NAME} {version} es la versión más reciente",
  "{bind_host}:{port} is available.": "{bind_host}:{port} está disponible.",
- "{client} authentication failed (user {user!r})": "{client} error de autenticación (usuario {user!r})",
+ "{client} authentication failed (user '{user}')": "{client} error de autenticación (usuario '{user}')",
  "{count} members": "{count} miembros",
  "{count} rules": "{count} reglas",
  "{count} servers": "{count} servidores",

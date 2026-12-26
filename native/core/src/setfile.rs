@@ -273,6 +273,10 @@ impl Types {
         let mut out = vec![];
         for (what, fields, defaults) in ours {
             for (k, f) in fields {
+                // up to 4.7 every file had it, always with the same value
+                if (what, k.as_str()) == ("global", "engine") {
+                    continue;
+                }
                 let same = defaults.get(k).is_some_and(|d| {
                     let d = FieldType::of(d);
                     d == FieldType::Any || f.kind == FieldType::Any || d.with(f.kind) != FieldType::Any

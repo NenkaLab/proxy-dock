@@ -448,7 +448,7 @@ Even when a VPN, TUN or another app holds the whole PC's network, setting a bloc
 
 - `--background` starts in the tray with no window, `--foreground` opens the window, `--hidden` is `--background` without the start notice, `--logs` opens the log page and `--version` shows the version.
 - Every option of each program (`RouteDock`, `routedock-ctl`, `routedock-ui`, `routedock-update`) is listed under Settings → About → **Command line**, where the text can be selected and copied. `--help` prints the same.
-- Settings live in `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) or `~/.config/RouteDock` (Linux). Set the environment variable `ROUTEDOCK_HOME` to use another folder (portable use). The settings of 2.x (the Python app) are read as they are. Settings of ProxyDock, the app's name up to 4.1.0, are copied at the first start.
+- Settings live in `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) or `~/.config/RouteDock` (Linux). Set the environment variable `ROUTEDOCK_HOME` to use another folder (portable use). The settings of 2.x are read as they are. Settings of ProxyDock, the app's name up to 4.1.0, are copied at the first start.
 - macOS and Linux have no firewall rule and no "Run as administrator" (TUN asks for the password when it starts). Both have not been tried enough on real machines yet.
 
 ## Feedback and contributing

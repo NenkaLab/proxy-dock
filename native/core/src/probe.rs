@@ -1,8 +1,5 @@
-//! "Check connection" in the editor (Python: `probe.check_outbound`, `probe_site`, `checker_for`, the editor's
-//! `_check_inbound` / `_probe_hint` / `_on_probe_done`, and `platform_utils.check_port`).
-//!
-//! A temporary SOCKS5 card on a free loopback port gets the edited block's outbound (and the card's local
-//! settings); a connection to an HTTPS site through it shows whether the outbound works.
+//! "Check connection" in the editor: a temporary SOCKS5 card on a free loopback port gets the edited block's outbound
+//! (and the card's local settings); a connection to an HTTPS site through it shows whether the outbound works.
 
 use crate::i18n::tr;
 use crate::manager::{Remote, State};
@@ -19,33 +16,15 @@ fn winerror(e: &std::io::Error) -> Option<i32> {
     if cfg!(windows) { e.raw_os_error() } else { None }
 }
 
-/// Python's exception class for an OS error
-fn py_class(e: &std::io::Error) -> &'static str {
-    use std::io::ErrorKind::*;
-    match e.kind() {
-        ConnectionRefused => "ConnectionRefusedError",
-        ConnectionReset => "ConnectionResetError",
-        ConnectionAborted => "ConnectionAbortedError",
-        BrokenPipe => "BrokenPipeError",
-        TimedOut | WouldBlock => "TimeoutError",
-        PermissionDenied => "PermissionError",
-        _ => "OSError",
-    }
-}
-
-/// `str(e)` of a Python OS error: "[WinError 10054] text"
-fn py_text(e: &std::io::Error) -> String {
+/// the system's own words for an error, without std's "(os error 10054)"
+fn system_text(e: &std::io::Error) -> String {
     let full = e.to_string();
     match winerror(e) {
-        Some(code) => {
-            let text = full.strip_suffix(&format!(" (os error {code})")).unwrap_or(&full);
-            format!("[WinError {code}] {text}")
-        }
+        Some(code) => full.strip_suffix(&format!(" (os error {code})")).unwrap_or(&full).to_string(),
         None => full,
     }
 }
 
-/// `common.describe_error`
 pub fn describe_error(e: &std::io::Error) -> String {
     let code = winerror(e);
     if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) || code == Some(10060) {
@@ -64,11 +43,10 @@ pub fn describe_error(e: &std::io::Error) -> String {
     if code == Some(10065) || e.kind() == std::io::ErrorKind::HostUnreachable {
         return tr("Host unreachable") + &suffix;
     }
-    format!("{}{suffix}: {}", py_class(e), py_text(e))
+    system_text(e) + &suffix
 }
 
-/// `platform_utils.check_port`: (available, description). The port is bound exclusively, so a port another
-/// program shares does not look free.
+/// (available, description). The port is bound exclusively, so a port another program shares does not look free.
 pub fn check_port(host: &str, port: u16, udp: bool) -> (bool, String) {
     let bind_host = if host == "localhost" { "127.0.0.1" } else { host };
     let addr = match (crate::net::strip_scope(bind_host), port).to_socket_addrs().map(|mut a| a.next()) {
@@ -109,7 +87,7 @@ pub fn check_port(host: &str, port: u16, udp: bool) -> (bool, String) {
             } else if code == Some(10049) || e.kind() == std::io::ErrorKind::AddrNotAvailable {
                 tr("This PC does not have the address {bind_host}.").replace("{bind_host}", bind_host)
             } else {
-                py_text(&e)
+                describe_error(&e)
             };
             (false, msg)
         }
@@ -148,7 +126,7 @@ fn recvn(s: &mut TcpStream, n: usize) -> Result<Vec<u8>, Fail> {
     Ok(buf)
 }
 
-/// marks "the proxy closed the connection" (Python raises a plain ConnectionError for it)
+/// marks "the proxy closed the connection"
 const CLOSED: &str = "\u{0}closed";
 
 fn ms(since: Instant) -> f64 {
@@ -160,8 +138,7 @@ fn tls_error(e: &std::io::Error) -> Option<&rustls::Error> {
     e.get_ref().and_then(|i| i.downcast_ref::<rustls::Error>())
 }
 
-/// the TLS client settings with the built-in root certificates (made once: building the store takes a few ms,
-/// which would otherwise count as the TLS phase of every test)
+/// Made once: building the store takes a few ms, which would otherwise count as the TLS phase of every test.
 pub(crate) fn roots() -> Arc<rustls::ClientConfig> {
     static CONFIG: std::sync::OnceLock<Arc<rustls::ClientConfig>> = std::sync::OnceLock::new();
     CONFIG
@@ -179,11 +156,10 @@ pub(crate) fn roots() -> Arc<rustls::ClientConfig> {
         .clone()
 }
 
-/// `probe_site`: HTTPS to host:443 through the SOCKS5 proxy on 127.0.0.1:port. Keys: ok, status, connect_ms,
-/// total_ms, error, kind ("" / "socks" / "tls" / "timeout" / "closed" / "net"), note; and for the waterfall the
-/// end of each phase in ms from the start (null when not reached): tcp_ms (the local proxy: its connection and
-/// the SOCKS greeting), connect_ms (the tunnel to the site), tls_ms (TLS handshake), sent_ms (the request sent),
-/// first_byte_ms (the answer's first byte); total_ms is when its head had come whole.
+/// HTTPS to host:443 through the SOCKS5 proxy on 127.0.0.1:port. Keys: ok, status, connect_ms, total_ms, error, kind
+/// ("" / "socks" / "tls" / "timeout" / "closed" / "net"), note; and for the waterfall the end of each phase in ms from
+/// the start (null when not reached): tcp_ms (the local proxy), connect_ms (the tunnel to the site), tls_ms, sent_ms
+/// (the request sent), first_byte_ms; total_ms is when the answer's head had come whole.
 pub fn probe_site(host: &str, port: u16) -> Map<String, Value> {
     probe_once(host, port, "HEAD", PROBE_TIMEOUT)
 }
@@ -341,7 +317,7 @@ fn probe_once(host: &str, port: u16, method: &str, timeout: Duration) -> Map<Str
         let whole = &text[..text.rfind("\r\n").unwrap_or(0)];
         if let Some(server) = whole.split("\r\n").skip(1).take_while(|l| !l.is_empty()).find_map(|l| {
             let (k, v) = l.split_once(':')?;
-            k.trim().eq_ignore_ascii_case("server").then(|| crate::py::head(v.trim(), 60).to_string())
+            k.trim().eq_ignore_ascii_case("server").then(|| crate::parse::head(v.trim(), 60).to_string())
         }) && !server.is_empty()
         {
             res.insert("server".into(), json!(server));
@@ -392,8 +368,8 @@ fn probe_once(host: &str, port: u16, method: &str, timeout: Duration) -> Map<Str
     res
 }
 
-/// `checker_for`: a SOCKS5 card on 127.0.0.1:`port` with the proxy's outbound (its whole chain: Python's lost the
-/// "via" chain and group members here) and the proxy's local settings, every destination allowed, not logged
+/// A SOCKS5 card on 127.0.0.1:`port` with the proxy's outbound (its whole chain) and local settings, every destination
+/// allowed, not logged.
 pub fn checker_for(proxy: &Value, glob: &Map<String, Value>, id: &str, port: u16) -> Value {
     let mut p = crate::config::validate_proxy(&json!({
         "id": id, "name": tr("Check connection"),
@@ -418,8 +394,8 @@ fn free_port() -> u16 {
     crate::util::free_port_tcp_udp([127, 0, 0, 1].into()).unwrap_or(0)
 }
 
-/// `check_outbound`: one of CHECK_SITES over HTTPS through the outbound. The result of probe_site plus site,
-/// detail (the failure the card logged) and reason (its kind: auth / denied / net).
+/// One of CHECK_SITES over HTTPS through the outbound. The result of `probe_site` plus site, detail (the failure the
+/// card logged) and reason (its kind: auth / denied / net).
 pub fn check_outbound(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, check_id: &str) -> Map<String, Value> {
     let mut res = json!({"ok": false, "site": "", "error": "", "detail": ""}).as_object().unwrap().clone();
     let port = free_port();
@@ -501,7 +477,7 @@ pub fn http_via_socks(
     limit: u64,
     mut keep: Option<&mut Vec<u8>>,
 ) -> Result<Got, String> {
-    let u = crate::py::urlsplit(url)?;
+    let u = crate::parse::urlsplit(url).ok_or_else(|| tr("The test address must start with http:// or https://"))?;
     let https = match u.scheme.as_str() {
         "https" => true,
         "http" => false,
@@ -738,7 +714,7 @@ pub fn exit_check(mgr: &Remote, proxy: &Value, glob: &Map<String, Value>, check_
     r.map_err(|e| if detail.is_empty() { e } else { detail })
 }
 
-/// `_check_inbound`: (ok, description) of the edited card's inbound
+/// (ok, description) of the edited card's inbound
 pub fn check_inbound(p: &Value, running: bool) -> (bool, String) {
     let ib = &p["inbound"];
     let host = ib["host"].as_str().unwrap_or("");
@@ -768,7 +744,7 @@ pub fn check_inbound(p: &Value, running: bool) -> (bool, String) {
     )
 }
 
-/// whether a PEM certificate and key load and belong together (Python `tls.server_context`)
+/// whether a PEM certificate and key load and belong together
 fn load_cert_key(cert: &str, key: &str) -> Result<(), String> {
     use rustls::pki_types::pem::PemObject;
     use rustls::pki_types::{CertificateDer, PrivateKeyDer};
@@ -789,7 +765,7 @@ fn load_cert_key(cert: &str, key: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// `_probe_hint`: a hint from the failure kind and the reason the card logged
+/// a hint from the failure kind and the reason the card logged
 pub fn probe_hint(ot: &str, out: &Map<String, Value>) -> String {
     let g = |k: &str| out.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let (kind, reason, detail) = (g("kind"), g("reason"), g("detail").to_lowercase());
@@ -812,7 +788,7 @@ pub fn probe_hint(ot: &str, out: &Map<String, Value>) -> String {
     String::new()
 }
 
-/// `_on_probe_done`: (all well, the text under the button)
+/// (all well, the text under the button)
 pub fn result_text(ot: &str, out: &Map<String, Value>, inbound: Option<(bool, String)>) -> (bool, String) {
     let g = |k: &str| out.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let ms = |k: &str| out.get(k).and_then(Value::as_f64).map_or("-".to_string(), |v| format!("{v:.0} ms"));
@@ -851,7 +827,7 @@ pub fn result_text(ot: &str, out: &Map<String, Value>, inbound: Option<(bool, St
     (out_ok && in_ok, line)
 }
 
-/// Outbound blocks a latency test can measure (every one but Block; Python `latency_targets`)
+/// Outbound blocks a latency test can measure (every one but Block)
 pub fn latency_targets(g: &crate::graph::Obj) -> Vec<String> {
     g.get("outbounds")
         .and_then(Value::as_array)
@@ -879,7 +855,7 @@ pub fn exits_in_use(g: &crate::graph::Obj, cards: &[&Value]) -> Vec<String> {
     latency_targets(g).into_iter().filter(|t| used.contains(t)).collect()
 }
 
-/// A proxy that leaves through outbound block `oid`, for `check_outbound` (Python `probe.outbound_proxy`)
+/// A proxy that leaves through outbound block `oid`, for `check_outbound`
 pub fn outbound_proxy(g: &crate::graph::Obj, oid: &str) -> Value {
     let name = crate::graph::find(g, oid).map_or(Value::String(oid.into()), |(_, n)| n["name"].clone());
     let ob = crate::graph::resolve_outbound(g, oid);
@@ -895,20 +871,19 @@ pub fn outbound_proxy(g: &crate::graph::Obj, oid: &str) -> Value {
 }
 
 /// What a latency result depends on (the block and its chain): a result is shown only while this is unchanged
-/// (Python `latency_key`)
 pub fn latency_key(g: &crate::graph::Obj, oid: &str) -> Value {
     crate::graph::resolve_outbound(g, oid)
 }
 
-// the connection test page (Python `ui/conntest.py`)
+// the connection test page
 
 /// sites tried at the same time, seconds before the test can run again, the temporary bridge card's id
 pub const PROBE_WORKERS: usize = 6;
 pub const PROBE_COOLDOWN: u64 = 15;
 pub const BRIDGE_ID: &str = "__probe__";
 
-/// the built-in test sites: (region, name, host); the region is translated with tr (Python `TEST_SITES`, and
-/// more since: each was checked to answer HTTPS)
+/// the built-in test sites: (region, name, host); the region is translated with tr. Each was checked to answer
+/// HTTPS.
 pub const TEST_SITES: &[(&str, &str, &str)] = &[
     ("Global", "Google", "www.google.com"),
     ("Global", "YouTube", "www.youtube.com"),
@@ -968,7 +943,7 @@ pub const TEST_SITES: &[(&str, &str, &str)] = &[
     ("New Zealand", "NZ Herald", "www.nzherald.co.nz"),
 ];
 
-/// Every site of the test: (region, name, host, added by the user) (Python `ConnTestInterface.sites`)
+/// Every site of the test: (region, name, host, added by the user)
 pub fn test_sites(glob: &Map<String, Value>) -> Vec<(String, String, String, bool)> {
     let mut out: Vec<_> = TEST_SITES.iter().map(|(g, n, h)| (tr(g), n.to_string(), h.to_string(), false)).collect();
     for h in glob.get("test_sites").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
@@ -977,7 +952,7 @@ pub fn test_sites(glob: &Map<String, Value>) -> Vec<(String, String, String, boo
     out
 }
 
-/// The temporary SOCKS5 card on 127.0.0.1:`port` that leads to the card under test (Python `bridge_for`), or why
+/// The temporary SOCKS5 card on 127.0.0.1:`port` that leads to the card under test, or why
 /// that card cannot be tested
 pub fn bridge_for(proxy: &Value, port: u16) -> Result<Value, String> {
     bridge_as(proxy, port, BRIDGE_ID)
@@ -1025,7 +1000,7 @@ pub fn free_local_port() -> u16 {
     free_port()
 }
 
-/// One row's result columns: (result, connect, total, ok) (Python `ConnTestInterface._on_result`). Every method
+/// One row's result columns: (result, connect, total, ok). Every method
 /// (test "all"): "HEAD 405 · GET 200 · OPTIONS 204"; another method than HEAD: "OK · HTTP 200 · GET".
 pub fn site_result(res: &Map<String, Value>) -> (String, String, String, bool) {
     let ms = |k: &str| res.get(k).and_then(Value::as_f64).map_or("-".to_string(), |v| format!("{v:.0} ms"));
@@ -1086,9 +1061,8 @@ fn status_note(status: &str) -> String {
     }
 }
 
-/// A result row's tooltip (Python had none): for an answer, what its HTTP status means and what the site showed
-/// (TLS version, certificate issuer, its Server header); with every method, one line each; when HEAD was refused
-/// and GET asked instead, that; for a failure, the whole message (the column cuts it short)
+/// A result row's tooltip: for an answer, what its HTTP status means and what the site showed; with every method, one
+/// line each; for a failure, the whole message (the column cuts it short).
 pub fn site_tip(res: &Map<String, Value>) -> String {
     let g = |k: &str| res.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     if res.get("ok") != Some(&json!(true)) {

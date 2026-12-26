@@ -68,7 +68,7 @@ Zu laden unter [Releases](https://github.com/NenkaLab/route-dock/releases):
 
 Die Einstellungen liegen in `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) oder
 `~/.config/RouteDock` (Linux); Version 4 liest die Einstellungen von 2.x und 3.x weiter. Den Rest erklärt die Seite **Anleitung**
-in der App. RouteDock ist seit Version 3 in Rust geschrieben; 2.x (die Python-App) liegt im Zweig [`old`](https://github.com/NenkaLab/route-dock/tree/old).
+in der App. RouteDock ist seit Version 3 in Rust geschrieben; 2.x liegt im Zweig [`old`](https://github.com/NenkaLab/route-dock/tree/old).
 
 RouteDock hieß bis 4.1.0 **ProxyDock**. Der erste Start kopiert die Einstellungen von ProxyDock und lässt den alten Ordner stehen.
 

@@ -1,5 +1,4 @@
-# RouteDock in Rust (replacing the Python/PySide6 app step by step; the Python app stays until this one has
-# every feature). Crates:
+# RouteDock. Crates:
 #   core  - settings, block graph, sing-box config, engine processes (no GUI)
 #   app   - routedock.exe (tray + core process, no GUI toolkit), its command line and updater
 # The window, routedock-ui.exe, is a workspace of its own: ui

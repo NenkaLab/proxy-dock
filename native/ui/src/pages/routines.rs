@@ -124,8 +124,7 @@ impl RoutinesPage {
         cx.notify();
     }
 
-    /// Saves the draft: the editor closes once the core has it (a refusal leaves it open).
-    /// Ctrl+S.
+    /// The editor closes once the core has it; a refusal leaves it open.
     pub fn save_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.routines.draft.as_ref().is_some_and(Draft::changed) {
             self.save(window, cx);

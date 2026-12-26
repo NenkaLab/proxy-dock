@@ -923,7 +923,7 @@
  "{APP_NAME} {version} is available": "{APP_NAME} {version} 可用",
  "{APP_NAME} {version} is the latest version": "{APP_NAME} {version} 已是最新版本",
  "{bind_host}:{port} is available.": "{bind_host}:{port} 可以使用。",
- "{client} authentication failed (user {user!r})": "{client} 认证失败 (用户 {user!r})",
+ "{client} authentication failed (user '{user}')": "{client} 认证失败 (用户 '{user}')",
  "{count} members": "{count} 个成员",
  "{count} rules": "{count} 条规则",
  "{count} servers": "{count} 台服务器",

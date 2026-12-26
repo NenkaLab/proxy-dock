@@ -1,6 +1,5 @@
-//! Changing the block graph (Python: the editing half of `ui/window.py` and `graph.add_* / remove / cut_links`).
-//! Each change keeps the graph valid: a link that would loop or that the blocks cannot carry is refused with the
-//! message the user sees, and the graph is left as it was.
+//! Changing the block graph. A link that would loop or that the blocks cannot carry is refused with the message the
+//! user sees, and the graph is left as it was.
 //!
 //! Canvas keys: a block id; "<id>/out" for the output half of a wireless pair; "pc" for the PC block. Lanes are
 //! numbered as the canvas draws them (router outputs: rules then default; pass-through: inputs / outputs).
@@ -61,7 +60,7 @@ fn target_id(g: &Obj, key: &str, lane: usize) -> Option<String> {
     }
 }
 
-/// inbound iid sends traffic to tid (Python `set_target`)
+/// inbound iid sends traffic to tid
 pub fn set_target(g: &mut Obj, iid: &str, tid: Option<&str>) -> Result<(), String> {
     let Some(old) = node_mut(g, "inbounds", iid).map(|n| n["target"].clone()) else { return Ok(()) };
     if old.as_str() == tid {
@@ -93,7 +92,7 @@ pub fn set_target(g: &mut Obj, iid: &str, tid: Option<&str>) -> Result<(), Strin
     Ok(())
 }
 
-/// outbound oid connects to its server through vid (Python `set_via`)
+/// outbound oid connects to its server through vid
 pub fn set_via(g: &mut Obj, oid: &str, vid: Option<&str>) -> Result<(), String> {
     let Some(old) = node_mut(g, "outbounds", oid).map(|n| n["via"].clone()) else { return Ok(()) };
     if old.as_str() == vid {
@@ -133,7 +132,7 @@ pub fn set_via(g: &mut Obj, oid: &str, vid: Option<&str>) -> Result<(), String> 
     Ok(())
 }
 
-/// group gid gets mid as its last member (Python `add_member`)
+/// group gid gets mid as its last member
 pub fn add_member(g: &mut Obj, gid: &str, mid: &str) -> Result<(), String> {
     if kind_of(g, mid) != Some("outbound") || mid == gid || NO_MEMBER.contains(&ob_type(g, mid).as_str()) {
         return cannot(&tr("A group's members can only be outbound blocks (not another group or Block)"));
@@ -150,7 +149,7 @@ fn may_receive_from_router_or_lane(g: &Obj, tid: &str) -> bool {
     matches!(kind_of(g, tid), Some("outbound" | "router")) || graph::lane_index(g).is_input(tid)
 }
 
-/// router rid's output `lane` (rules, then default) sends traffic to tid (Python `set_rule_target`)
+/// router rid's output `lane` (rules, then default) sends traffic to tid
 pub fn set_rule_target(g: &mut Obj, rid: &str, lane: usize, tid: Option<&str>) -> Result<(), String> {
     if tid.is_some_and(|t| !may_receive_from_router_or_lane(g, t)) {
         return cannot(&tr("A router rule can only go to an outbound block, another router or a pass-through"));
@@ -169,7 +168,7 @@ pub fn set_rule_target(g: &mut Obj, rid: &str, lane: usize, tid: Option<&str>) -
     Ok(())
 }
 
-/// pass-through rid's output lane sends traffic on to tid (Python `set_lane_target`)
+/// pass-through rid's output lane sends traffic on to tid
 pub fn set_lane_target(g: &mut Obj, rid: &str, lane: usize, tid: Option<&str>) -> Result<(), String> {
     let Some(r) = node_mut(g, "relays", rid) else { return Ok(()) };
     if r.get("broken").is_some_and(|b| !b.is_null()) {
@@ -316,8 +315,7 @@ pub fn add_to_group(g: &mut Obj, gid: &str, key: &str) -> bool {
     true
 }
 
-/// Blocks `keys` out of the groups they are in; their links stay. A group left without blocks goes. False when
-/// none was in one.
+/// Their links stay. A group left without blocks goes. False when none was in one.
 pub fn take_from_groups(g: &mut Obj, keys: &[&str]) -> bool {
     let from: Vec<(String, &str)> = keys.iter().filter_map(|k| Some((group_of(g, k)?, *k))).collect();
     if from.is_empty() {
@@ -484,7 +482,7 @@ pub fn add_group_port(g: &mut Obj, gid: &str, side: &str, x: f64, y: f64) -> Opt
 
 /// A group port's name (names may repeat, unlike blocks'); false when empty or the same.
 pub fn set_port_name(g: &mut Obj, rid: &str, name: &str) -> bool {
-    let name = crate::py::head(crate::py::strip(name), 40);
+    let name = crate::parse::head(crate::parse::strip(name), 40);
     match node_mut(g, "relays", rid) {
         Some(n) if !name.is_empty() && n["name"] != json!(name) => {
             n["name"] = json!(name);
@@ -510,7 +508,7 @@ pub fn port_of(g: &Obj, rid: &str) -> Option<(String, &'static str)> {
 }
 
 pub fn rename_group(g: &mut Obj, gid: &str, name: &str) -> bool {
-    let name = crate::py::head(crate::py::strip(name), 60);
+    let name = crate::parse::head(crate::parse::strip(name), 60);
     match group_mut(g, gid) {
         Some(x) if !name.is_empty() && x["name"] != json!(name) => {
             x["name"] = json!(name);
@@ -573,7 +571,7 @@ pub fn rename_lane(g: &mut Obj, rid: &str, side: &str, index: usize, name: &str)
     else {
         return false;
     };
-    let name = crate::py::head(crate::py::strip(name), 40);
+    let name = crate::parse::head(crate::parse::strip(name), 40);
     if !g.get("lane_names").is_some_and(Value::is_object) {
         g.insert("lane_names".into(), json!({}));
     }
@@ -623,12 +621,12 @@ pub fn group_of(g: &Obj, key: &str) -> Option<String> {
         .and_then(|x| x["id"].as_str().map(String::from))
 }
 
-/// Delete a block (Python `graph.remove`): links into it are cut; links into a deleted pass-through's lanes are
+/// Delete a block: links into it are cut; links into a deleted pass-through's lanes are
 /// spliced to where those lanes led. A wireless half deletes the whole pair.
 pub fn delete(g: &mut Obj, key: &str) {
     let (nid, out_half) = block_of(key);
     let nid = nid.to_string();
-    // one half of an intact wireless pair: the pair breaks, the other half stays (Python `delete_wireless_half`)
+    // one half of an intact wireless pair: the pair breaks, the other half stays
     if break_wireless(g, &nid, if out_half { "out" } else { "in" }) {
         return;
     }
@@ -729,7 +727,7 @@ fn names(g: &Obj) -> std::collections::HashSet<String> {
         .collect()
 }
 
-/// Python `_unique_name`: base, else "base 2", "base 3", ...
+/// base, else "base 2", "base 3", ...
 pub fn unique_name(g: &Obj, base: &str) -> String {
     let taken = names(g);
     if !taken.contains(base) {
@@ -786,14 +784,10 @@ pub fn add(g: &mut Obj, kind: i32, x: f64, y: f64) -> String {
     }
 }
 
-/// Rename a block from its title on the canvas (Python `rename_node`, `set_wireless_title`). Returns the name the
-/// settings log shows, or None when nothing changes (an empty or the same name, the PC block). A wireless half
-/// keeps its title as typed (titles may repeat); other blocks get a free name ("base 2", ...).
-/// Python `set_wireless_number`: the pair number of wireless pair `rid` (1..9999, not another pair's). Ok(true):
-/// changed; Ok(false): the same; Err: why not.
+/// The pair number (1..9999, not another pair's). Ok(true): changed; Ok(false): the same; Err: why not.
 pub fn set_wireless_number(g: &mut Obj, rid: &str, text: &str) -> Result<bool, String> {
     let rid = block_of(rid).0;
-    let number = crate::py::strip(text)
+    let number = crate::parse::strip(text)
         .trim_start_matches('#')
         .parse::<i64>()
         .ok()
@@ -817,9 +811,11 @@ pub fn set_wireless_number(g: &mut Obj, rid: &str, text: &str) -> Result<bool, S
     Ok(true)
 }
 
+/// Returns the name the settings log shows, or None when nothing changes (an empty or the same name, the PC block). A
+/// wireless half keeps its title as typed (titles may repeat); other blocks get a free name ("base 2", ...).
 pub fn rename(g: &mut Obj, key: &str, name: &str) -> Option<String> {
     let (id, out_half) = block_of(key);
-    let name: String = crate::py::strip(name).chars().take(60).collect();
+    let name: String = crate::parse::strip(name).chars().take(60).collect();
     let (kind, n) = graph::find(g, id).map(|(k, n)| (k, n.clone()))?;
     if name.is_empty() || !matches!(kind, "inbound" | "outbound" | "router" | "relay") {
         return None;
@@ -844,7 +840,7 @@ pub fn rename(g: &mut Obj, key: &str, name: &str) -> Option<String> {
     Some(free)
 }
 
-/// A copy of each block (Python `duplicate_node`), 40 px down and right, with nothing linked to or from it (a
+/// A copy of each block, 40 px down and right, with nothing linked to or from it (a
 /// pass-through keeps its inside wiring; a wireless pair gets a number of its own). A card copy gets the next free
 /// port and does not start by itself. Returns the new ids.
 pub fn duplicate(g: &mut Obj, keys: &[&str]) -> Vec<String> {
@@ -865,7 +861,7 @@ pub fn duplicate(g: &mut Obj, keys: &[&str]) -> Vec<String> {
         let new_id = crate::ids::new_id();
         n["id"] = json!(new_id);
         if kind == "relay" {
-            // fresh lane ids, the inside wiring kept (Python `copy_relay`)
+            // fresh lane ids, the inside wiring kept
             let mut new_out: std::collections::HashMap<String, String> = Default::default();
             for x in n["outputs"].as_array_mut().into_iter().flatten() {
                 let fresh = crate::ids::new_id();
@@ -920,10 +916,7 @@ pub fn duplicate(g: &mut Obj, keys: &[&str]) -> Vec<String> {
     made
 }
 
-// blocks by type, wireless pairs, cutting links, lanes (Python `ui/canvas.add_inbound`, `window.new_*`,
-// `graph.add_wireless / break_wireless / repair_wireless / cut_links / remove_lane`)
-
-/// the name of an inbound type as menus and new blocks show it (Python `INBOUND_TYPES`)
+/// the name of an inbound type as menus and new blocks show it
 pub fn inbound_label(t: &str) -> String {
     match t {
         "socks5" => "SOCKS5".into(),
@@ -947,8 +940,8 @@ pub fn inbound_label(t: &str) -> String {
     }
 }
 
-/// the port a new inbound of type `t` starts from (Python `canvas.DEFAULT_PORTS`; a TUN card has no port: any
-/// free number keeps the port checks quiet)
+/// the port a new inbound of type `t` starts from (a TUN card has no port: any free number keeps the port
+/// checks quiet)
 fn default_port(t: &str) -> i64 {
     match t {
         "socks4" => 1084,
@@ -971,7 +964,7 @@ fn push(g: &mut Obj, list: &str, n: crate::graph::Obj) -> String {
     id
 }
 
-/// A new inbound block of type `t` at x, y, not connected (Python `canvas.add_inbound`): servers open to the LAN
+/// A new inbound block of type `t` at x, y, not connected: servers open to the LAN
 /// (Shadowsocks, Hysteria2, WireGuard, OpenVPN), the others local, on the first free port from the type's usual one.
 pub fn add_inbound(g: &mut Obj, t: &str, x: f64, y: f64) -> String {
     let used: std::collections::HashSet<i64> =
@@ -1011,7 +1004,7 @@ pub fn add_outbound(
         .filter(|s| !s.trim().is_empty())
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|| n["name"].as_str().unwrap_or("").to_string());
-    n.insert("name".into(), json!(unique_name(g, &crate::py::head(&base, 60))));
+    n.insert("name".into(), json!(unique_name(g, &crate::parse::head(&base, 60))));
     push(g, "outbounds", n)
 }
 
@@ -1045,7 +1038,7 @@ pub fn add_dns(g: &mut Obj, x: f64, y: f64) -> String {
     push(g, "relays", n)
 }
 
-/// A new wireless pair: the input half at x, y, the output half to its right (Python `graph.add_wireless`)
+/// A new wireless pair: the input half at x, y, the output half to its right
 pub fn add_wireless(g: &mut Obj, x: f64, y: f64) -> String {
     let n = graph::validate_relay_node(&json!({
         "id": crate::ids::new_id(), "pos": [x, y], "wireless": true, "number": graph::next_wireless_number(g),
@@ -1055,7 +1048,7 @@ pub fn add_wireless(g: &mut Obj, x: f64, y: f64) -> String {
 }
 
 /// One half ("in" / "out") of an intact wireless pair is deleted: every link of the pair is cut and the other
-/// half stays, disabled (Python `graph.break_wireless`). False if `rid` is no intact pair.
+/// half stays, disabled. False if `rid` is no intact pair.
 pub fn break_wireless(g: &mut Obj, rid: &str, half: &str) -> bool {
     let Some((kind, r)) = graph::find(g, rid).map(|(k, n)| (k, n.clone())) else { return false };
     if kind != "relay"
@@ -1093,8 +1086,7 @@ pub fn break_wireless(g: &mut Obj, rid: &str, half: &str) -> bool {
     true
 }
 
-/// Make the missing half of a broken wireless pair again, next to the one left, with no links (Python
-/// `graph.repair_wireless`)
+/// Next to the half that is left, with no links.
 pub fn repair_wireless(g: &mut Obj, rid: &str) -> bool {
     let Some(r) = node_mut(g, "relays", rid) else { return false };
     let broken = r["broken"].as_str().unwrap_or("").to_string();
@@ -1113,7 +1105,7 @@ pub fn repair_wireless(g: &mut Obj, rid: &str) -> bool {
 }
 
 /// Cut every link into and out of the block behind `key` (the block stays; a pass-through keeps its inside
-/// wiring; for a wireless half only that half's links). Python `graph.cut_links`. True if anything changed.
+/// wiring; for a wireless half only that half's links). True if anything changed.
 pub fn cut_links(g: &mut Obj, key: &str) -> bool {
     let (bid, out_half) = block_of(key);
     let bid = bid.to_string();
@@ -1179,7 +1171,7 @@ pub fn add_lane(g: &mut Obj, rid: &str, side: &str) -> bool {
 }
 
 /// Wire input lane `input` of pass-through rid inside the block to output lane `output` (None = to nothing),
-/// as dragged on the block (Python `set_lane_map`). A straight block that gets a crossing wire becomes routed,
+/// as dragged on the block. A straight block that gets a crossing wire becomes routed,
 /// its other lanes kept as they are. Ok(false): nothing changed.
 pub fn set_lane_map(g: &mut Obj, rid: &str, input: usize, output: Option<usize>) -> Result<bool, String> {
     let Some(before) = node_mut(g, "relays", rid).map(|n| n.clone()) else { return Ok(false) };
@@ -1223,8 +1215,7 @@ pub fn set_lane_map(g: &mut Obj, rid: &str, input: usize, output: Option<usize>)
     Ok(true)
 }
 
-/// A pass-through wired straight (lane i to lane i, both sides as many as its inputs) or freely (its wiring kept)
-/// - the editor's "Wiring" from the canvas. False when nothing changed.
+/// Straight: lane i to lane i, both sides as many as its inputs. False when nothing changed.
 pub fn set_relay_routed(g: &mut Obj, rid: &str, routed: bool) -> bool {
     let Some(mut n) = graph::find(g, rid).filter(|(k, _)| *k == "relay").map(|(_, n)| n.clone()) else { return false };
     if n["wireless"] == json!(true) || (n["routed"] == json!(true)) == routed {
@@ -1239,7 +1230,7 @@ pub fn set_relay_routed(g: &mut Obj, rid: &str, routed: bool) -> bool {
     true
 }
 
-/// Remove one lane (an input or output lane id) of a pass-through (Python `graph.remove_lane`): a straight block
+/// Remove one lane (an input or output lane id) of a pass-through: a straight block
 /// loses it on both sides, a routed one only on that side; one lane per side stays. Links into lanes that are
 /// gone are cut.
 pub fn remove_lane(g: &mut Obj, rid: &str, lane: &str) -> bool {
@@ -1279,10 +1270,9 @@ fn item(action: &str, title: String) -> Value {
     json!({"action": action, "title": title})
 }
 
-/// The right-click menu of the canvas block behind `key` (Python `CanvasInterface.context_menu` on a block), in the
-/// sections the window draws: `head` (the block's own entries), one submenu (`sub_title`, `sub`), then "Disconnect
-/// all links" (`cut`) and Duplicate / Delete (`tail`). Each entry's action goes back to the core (`node_action`);
-/// "toggle" is titled Run / Stop by the window (from the card's live state). `rules`: the rule tester can start there.
+/// `head` (the block's own entries), one submenu (`sub_title`, `sub`), then "Disconnect all links" (`cut`) and
+/// Duplicate / Delete (`tail`). Each entry's action goes back to the core (`node_action`); "toggle" is titled Run /
+/// Stop by the window (from the card's live state). `rules`: the rule tester can start there.
 pub fn block_menu(g: &Obj, key: &str) -> Value {
     let mut menu = own_menu(g, key);
     menu["rules"] = json!(crate::rulefacts::askable(g, key));
@@ -1407,7 +1397,7 @@ fn own_menu(g: &Obj, key: &str) -> Value {
     menu(head, sub_title, sub, true, true)
 }
 
-// the list page's "New card" templates (Python `ui/proxies.TEMPLATES`, `window.new_proxy / new_inbound`)
+// the list page's "New card" templates
 
 /// (name, what it is for, inbound, outbound)
 pub fn templates() -> Vec<(String, String, Value, Value)> {
@@ -1470,7 +1460,7 @@ pub fn templates() -> Vec<(String, String, Value, Value)> {
 }
 
 /// Template `i`: an inbound on the first free port from the template's, below the other inbounds; with an
-/// outbound other than Direct, a new outbound block linked to it (Python `new_inbound`). Returns (the inbound's
+/// outbound other than Direct, a new outbound block linked to it. Returns (the inbound's
 /// id, the new outbound's id).
 pub fn add_template(g: &mut Obj, i: usize) -> Option<(String, Option<String>)> {
     let (name, _, ib, ob) = templates().into_iter().nth(i)?;
@@ -1479,7 +1469,7 @@ pub fn add_template(g: &mut Obj, i: usize) -> Option<(String, Option<String>)> {
     let mut ib = ib;
     let port = (ib["port"].as_i64().unwrap_or(1080)..).find(|p| !used.contains(p)).unwrap();
     ib["port"] = json!(port);
-    // below the inbounds there are (Python `next_free_pos`)
+    // below the inbounds there are
     let y = arr(g, "inbounds")
         .iter()
         .filter_map(|n| n["pos"][1].as_f64())
@@ -1576,7 +1566,7 @@ mod tests {
     #[test]
     fn canvas_groups() {
         let mut g = sample();
-        assert!(!g.contains_key("groups"), "no groups: no key (Python's graphs stay the same)");
+        assert!(!g.contains_key("groups"), "no groups: no key");
         assert!(group_blocks(&mut g, &["a"]).is_none(), "one block is not a group");
         let id = group_blocks(&mut g, &["a", "d", "nope"]).unwrap();
         assert_eq!(g["groups"][0]["members"], json!(["a", "d"]));

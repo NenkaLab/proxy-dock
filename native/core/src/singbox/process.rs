@@ -1,4 +1,4 @@
-//! One proxy card run by its own sing-box process (Python: `singbox/process.py`, `SingBoxInstance`).
+//! One proxy card run by its own sing-box process.
 //!
 //! Threads instead of an event loop: one reads sing-box's output (stdout and stderr each), one polls the Clash
 //! API once a second (traffic, open connections, idle TCP timeout, per-IP limit). The owner gets log entries and
@@ -128,28 +128,7 @@ fn shorten_dials(err: &str) -> String {
     format!("{head}{text}{tail}")
 }
 
-/// Python `repr()` of a string
-fn py_repr(s: &str) -> String {
-    let q = if s.contains('\'') && !s.contains('"') { '"' } else { '\'' };
-    let mut out = String::from(q);
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c == q => {
-                out.push('\\');
-                out.push(c);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push(q);
-    out
-}
-
-/// Traffic and connection counters of a card (Python `common.Stats`), kept across restarts by the owner.
+/// Traffic and connection counters of a card, kept across restarts by the owner.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Stats {
     pub tcp_active: u64,
@@ -1379,7 +1358,7 @@ fn read_output(
 const ROUTES_KEPT: usize = 4000;
 
 /// One sing-box log line (level, connection id, message): connection lines, rejects, authentication failures,
-/// failed outbound connections. (Python `SingBoxInstance._handle`.)
+/// failed outbound connections.
 fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
     let mut cid = cid;
     if cid.is_none() && msg.starts_with("endpoint/") && (FROM.is_match(msg) || TO.is_match(msg)) {
@@ -1514,9 +1493,10 @@ fn handle(shared: &Shared, level: &str, cid: Option<String>, msg: &str) {
             match AUTH_USER.captures(&err) {
                 Some(u) => shared.log(
                     Level::Auth,
-                    &tr("{client} authentication failed (user {user!r})")
+                    &tr("{client} authentication failed (user '{user}')")
                         .replace("{client}", &client)
-                        .replace("{user!r}", &py_repr(&u[1])),
+                        // (typed by whoever connects: nothing in it may break the log's line)
+                        .replace("{user}", &u[1].replace(char::is_control, "")),
                 ),
                 None => shared.log(
                     Level::Auth,
@@ -1858,8 +1838,6 @@ mod tests {
             .unwrap();
         assert_eq!((&f[1], &f[2], &f[3]), ("[1.2.3.4,::1]", "bypass:DirectLink", "socks5: request rejected, code=4"));
         assert_eq!(hide_secrets("a password=hunter2 b"), "a password=*** b");
-        assert_eq!(py_repr("bob"), "'bob'");
-        assert_eq!(py_repr("o'k"), "\"o'k\"");
     }
 
     #[test]

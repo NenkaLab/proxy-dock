@@ -1,4 +1,4 @@
-//! RouteDock proxy (`graph::compile()` output) -> sing-box config (Python: `singbox/compile.py`). Pure
+//! RouteDock proxy (`graph::compile()` output) -> sing-box config. Pure
 //! functions, no I/O (certificate and rule-set paths come in).
 
 use crate::config::dns_server_spec;
@@ -35,8 +35,8 @@ pub(crate) const EXTRA_INTERNAL: [&str; 9] = [
 ];
 const TEST_URL: &str = "https://www.gstatic.com/generate_204";
 
-/// Why a config cannot be built. `Missing` and `Unsupported` are what a subscription server may have (that server
-/// is skipped, Python KeyError / ValueError); anything else stops the build.
+/// `Missing` and `Unsupported` are what a subscription server may have (that server is skipped); anything else stops
+/// the build.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BuildError {
     /// a required field is not there
@@ -219,7 +219,7 @@ pub enum Reason {
 }
 
 impl Reason {
-    /// the shape the Python app uses: "banned" / "self" / "allow" / "private" / ["rule", name]
+    /// "banned" / "self" / "allow" / "private" / ["rule", name]
     pub fn to_json(r: &Option<Reason>) -> Value {
         match r {
             None => Value::Null,
@@ -246,34 +246,26 @@ fn st(v: &Value) -> &str {
     v.as_str().unwrap_or("")
 }
 
-/// Python `str(v)` for the values a setting can hold
-pub fn py_str(v: &Value) -> String {
+/// a setting's value as text: a string as it is, null empty
+pub fn text_of(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
-        Value::Bool(b) => {
-            if *b {
-                "True".into()
-            } else {
-                "False".into()
-            }
-        }
-        Value::Null => "None".into(),
-        Value::Number(n) if n.is_f64() => crate::py::float_repr(n.as_f64().unwrap()),
+        Value::Null => String::new(),
         other => other.to_string(),
     }
 }
 
-fn py_int(s: &str) -> R<i64> {
-    crate::py::int(s).ok_or_else(|| BuildError::Unsupported(tr("Not a number: {value}").replace("{value}", s)))
+fn number(s: &str) -> R<i64> {
+    crate::parse::int(s).ok_or_else(|| BuildError::Unsupported(tr("Not a number: {value}").replace("{value}", s)))
 }
 
 fn strip(s: &str) -> String {
-    crate::py::strip(s).to_string()
+    crate::parse::strip(s).to_string()
 }
 
-/// "a, b; c" -> ["a", "b", "c"] (Python `wgconf.split`)
+/// "a, b; c" -> ["a", "b", "c"]
 pub fn split(text: &str) -> Vec<String> {
-    text.replace(';', ",").split(',').map(crate::py::strip).filter(|x| !x.is_empty()).map(String::from).collect()
+    text.replace(';', ",").split(',').map(crate::parse::strip).filter(|x| !x.is_empty()).map(String::from).collect()
 }
 
 fn host_cidr(x: &str) -> R<String> {
@@ -283,7 +275,7 @@ fn host_cidr(x: &str) -> R<String> {
     Ok(format!("{a}/{}", if a.is_ipv4() { 32 } else { 128 }))
 }
 
-/// Python `ipaddress.ip_network(x, strict=False)` / a single address -> "net/prefix"
+/// a range (its host bits cleared) or a single address -> "net/prefix"
 fn cidr(x: &str) -> R<String> {
     let Some((addr, prefix)) = x.split_once('/') else { return host_cidr(x) };
     let bad = || BuildError::Unsupported(tr("Not an IP range: {value}").replace("{value}", x));
@@ -311,7 +303,7 @@ fn obj(pairs: Vec<(&str, Value)>) -> Value {
     Value::Object(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
 }
 
-/// a WireGuard server's devices (Python `config.wg_peers`)
+/// a WireGuard server's devices
 pub fn wg_peers(ib: &Value) -> Vec<Value> {
     let text = ib.get("wg_peers").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or("[]");
     match serde_json::from_str::<Value>(text) {
@@ -645,8 +637,6 @@ fn transport(ob: &Value) -> Option<Value> {
     crate::transport::singbox(ob)
 }
 
-/// One outbound (not following via). WireGuard comes out as a sing-box endpoint.
-/// the exit types sing-box can multiplex
 pub const MUX_TYPES: [&str; 4] = ["shadowsocks", "trojan", "vmess", "vless"];
 
 /// an exit's `multiplex` (None: off)
@@ -785,12 +775,12 @@ fn outbound_only(ob: &Value, tag: &str) -> R<Value> {
                 d.push(("down_mbps", v.clone()));
             }
             let ports_text = ob.get("hy2_ports").filter(|v| truthy(v)).and_then(Value::as_str).unwrap_or("");
-            if !crate::py::strip(ports_text).is_empty()
+            if !crate::parse::strip(ports_text).is_empty()
                 && let Some(ports) = crate::config::hop_ports(ports_text)
             {
                 d.push(("server_ports", json!(ports)));
                 let interval = opt(ob, "hy2_hop_interval").cloned().unwrap_or(json!(30));
-                d.push(("hop_interval", json!(format!("{}s", py_str(&interval)))));
+                d.push(("hop_interval", json!(format!("{}s", text_of(&interval)))));
             }
             Ok(obj(d))
         }
@@ -958,7 +948,7 @@ fn leave_through(d: &mut Value, iface: &Value) {
     }
 }
 
-/// the servers of a subscription block (Python `subscription.servers_of`)
+/// the servers of a subscription block
 pub fn servers_of(ob: &Value) -> Vec<Value> {
     let text = ob.get("sub_servers").filter(|v| truthy(v)).and_then(Value::as_str).unwrap_or("[]");
     match serde_json::from_str::<Value>(text) {
@@ -1017,8 +1007,7 @@ pub fn subscription_outbounds(ob: &Value, tag: &str) -> R<Vec<Value>> {
     Ok(members)
 }
 
-/// Python `max(a, v)`: v only when it is larger (a when equal)
-fn py_max(a: i64, v: &Value) -> Value {
+fn at_least(a: i64, v: &Value) -> Value {
     match v.as_f64() {
         Some(f) if f > a as f64 => v.clone(),
         _ => json!(a),
@@ -1064,15 +1053,15 @@ pub fn group_outbounds(ob: &Value, tag: &str) -> R<Vec<Value>> {
         return Ok(out);
     }
     let failover = ob.get("group_mode") == Some(&json!("failover"));
-    let interval = py_max(10, opt(ob, "group_interval").unwrap_or(&json!(180)));
+    let interval = at_least(10, opt(ob, "group_interval").unwrap_or(&json!(180)));
     let tolerance =
-        if failover { json!(FAILOVER_TOLERANCE) } else { py_max(0, ob.get("group_tolerance").unwrap_or(&json!(50))) };
+        if failover { json!(FAILOVER_TOLERANCE) } else { at_least(0, ob.get("group_tolerance").unwrap_or(&json!(50))) };
     out.push(obj(vec![
         ("type", json!("urltest")),
         ("tag", json!(tag)),
         ("outbounds", json!(heads)),
         ("url", opt(ob, "group_test_url").cloned().unwrap_or(json!(TEST_URL))),
-        ("interval", json!(format!("{}s", py_str(&interval)))),
+        ("interval", json!(format!("{}s", text_of(&interval)))),
         ("tolerance", tolerance),
         ("interrupt_exist_connections", json!(true)),
     ]));
@@ -1083,7 +1072,7 @@ fn strs(v: Option<&Value>) -> Vec<String> {
     v.and_then(Value::as_array).map(|a| a.iter().map(|x| st(x).to_string()).collect()).unwrap_or_default()
 }
 
-/// rule-set tag of a GeoIP / Geosite name (Python `rulesets.tag`)
+/// rule-set tag of a GeoIP / Geosite name
 pub fn ruleset_tag(kind: &str, name: &str) -> String {
     super::rulesets::tag(kind, name)
 }
@@ -1136,9 +1125,9 @@ pub fn match_fields(m: &Value) -> R<Value> {
     let (mut ports, mut ranges) = (vec![], vec![]);
     for x in strs(m.get("port")) {
         if let Some((a, b)) = x.split_once('-') {
-            ranges.push(format!("{}:{}", py_int(a)?, py_int(b)?));
+            ranges.push(format!("{}:{}", number(a)?, number(b)?));
         } else {
-            ports.push(py_int(&x)?);
+            ports.push(number(&x)?);
         }
     }
     if !ports.is_empty() {
@@ -1747,7 +1736,7 @@ pub fn route(
             add(json!({"process_path": exclude_paths, "action": "route", "outbound": TUN_DIRECT}), None);
         }
     }
-    add(json!({"action": "route-options", "udp_timeout": format!("{}s", py_str(get(cfg, "timeout")?))}), None);
+    add(json!({"action": "route-options", "udp_timeout": format!("{}s", text_of(get(cfg, "timeout")?))}), None);
     add(json!({"rule_set": BANS_TAG, "action": "reject"}), Some(Reason::Banned));
     if ib["type"] == json!("dns") {
         // a DNS server card: every query is answered by the DNS section
@@ -1874,9 +1863,8 @@ pub struct BuildEnv<'a> {
     pub rulesets: &'a [(String, String)],
     /// RouteDock's own engines: a TUN card routes them around itself
     pub exclude_paths: &'a [String],
-    /// RouteDock's own on / off switch (None: no such rules, as the Python app's configs): Some(on) adds a first
-    /// rule that refuses everything in Clash mode "kill" and a marker rule for mode "on"; the engine switches the
-    /// mode at run time, without a restart
+    /// RouteDock's own on / off switch (None: no such rules): Some(on) adds a first rule that refuses everything in
+    /// Clash mode "kill" and a marker rule for mode "on"; the engine switches the mode at run time, without a restart
     pub app_switch: Option<bool>,
     /// VPN bypass instance -> where its VM is reached (the card started them)
     pub bypass: &'a [(String, crate::bypass::hub::Endpoint)],
@@ -1968,7 +1956,7 @@ pub fn build(proxy: &Value, cfg: &Value, env: &BuildEnv) -> R<(Value, Vec<Option
         && let Some(rules) = r["rules"].as_array_mut()
     {
         // (sing-box only takes the modes its rules name: "on" needs a rule of its own, which changes nothing)
-        let timeout = format!("{}s", py_str(get(cfg, "timeout")?));
+        let timeout = format!("{}s", text_of(get(cfg, "timeout")?));
         rules.insert(0, json!({"clash_mode": APP_ON, "action": "route-options", "udp_timeout": timeout}));
         rules.insert(0, json!({"clash_mode": APP_OFF, "action": "reject"}));
         reasons.insert(0, None);
@@ -2437,7 +2425,7 @@ mod tests {
         assert_eq!((reasons_off[0].clone(), reasons_off[1].clone()), (Some(Reason::Off), None));
         assert_eq!(rules.len(), reasons_off.len());
         assert_eq!(conf_off["experimental"]["clash_api"]["default_mode"], json!("kill"));
-        assert!(conf["experimental"]["clash_api"].get("default_mode").is_none(), "None: as the Python app");
+        assert!(conf["experimental"]["clash_api"].get("default_mode").is_none(), "None: no such mode");
         // a card whose VM is not running cannot be built
         let env = BuildEnv { bypass: &eps[..1], ..env };
         assert!(build(&proxy, &cfg, &env).is_err());
@@ -2542,7 +2530,7 @@ mod tests {
     }
 
     #[test]
-    fn cidr_like_python() {
+    fn cidrs() {
         assert_eq!(cidr("10.1.2.3/8").unwrap(), "10.0.0.0/8");
         assert_eq!(cidr("2001:DB8::1/32").unwrap(), "2001:db8::/32");
         assert_eq!(cidr("192.168.0.1").unwrap(), "192.168.0.1/32");
@@ -2550,11 +2538,10 @@ mod tests {
     }
 
     #[test]
-    fn python_numbers() {
-        assert_eq!(py_int(" +8_0 ").unwrap(), 80);
-        assert!(py_int("8__0").is_err());
-        assert_eq!(py_str(&json!(30.0)), "30.0");
-        assert_eq!(py_str(&json!(1e16)), "1e+16");
-        assert_eq!(py_str(&json!(30)), "30");
+    fn numbers() {
+        assert_eq!(number(" +80 ").unwrap(), 80);
+        assert!(number("8x").is_err());
+        assert_eq!(text_of(&json!(30.0)), "30.0");
+        assert_eq!(text_of(&json!(30)), "30");
     }
 }

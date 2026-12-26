@@ -1,8 +1,7 @@
-//! Clash / Clash.Meta (mihomo) subscription YAML -> outbound settings (Python: `clash.py`).
+//! Clash / Clash.Meta (mihomo) subscription YAML -> outbound settings.
 //!
-//! Only the "proxies:" list is read. The YAML is read the way PyYAML's `safe_load` reads it (YAML 1.1 plain
-//! scalars: yes / no / on / off are booleans, 0o-less octal, 1:30 sexagesimal, `<<` merge keys, anchors), because
-//! the values go through Python's `str()` in the Python app.
+//! Only the "proxies:" list is read, as YAML 1.1 (plain scalars: yes / no / on / off are booleans,
+//! 0o-less octal, 1:30 sexagesimal, `<<` merge keys, anchors).
 
 use crate::i18n::tr;
 use serde_json::{Map, Value, json};
@@ -11,7 +10,6 @@ use std::sync::LazyLock;
 use yaml_rust2::parser::{Event, MarkedEventReceiver, Parser, Tag};
 use yaml_rust2::scanner::{Marker, TScalarStyle};
 
-/// a PyYAML value
 #[derive(Clone, Debug)]
 pub enum Y {
     Null,
@@ -32,7 +30,6 @@ impl Y {
         }
     }
 
-    /// Python truthiness
     fn truthy(&self) -> bool {
         match self {
             Y::Null => false,
@@ -45,52 +42,32 @@ impl Y {
         }
     }
 
-    /// Python `str()` (lists and maps roughly as Python prints them)
-    fn py_str(&self) -> String {
+    /// a scalar as text; a list or a map is none, where a text is wanted
+    fn text(&self) -> String {
         match self {
-            Y::Null => "None".into(),
-            Y::Bool(b) => if *b { "True" } else { "False" }.into(),
+            Y::Bool(b) => b.to_string(),
             Y::Int(i) => i.to_string(),
-            Y::Float(f) if f.is_nan() => "nan".into(),
-            Y::Float(f) if f.is_infinite() => if *f > 0.0 { "inf" } else { "-inf" }.into(),
-            Y::Float(f) => crate::py::float_repr(*f),
+            Y::Float(f) => format!("{f:?}"),
             Y::Str(s) => s.clone(),
-            Y::Seq(v) => format!("[{}]", v.iter().map(Y::py_repr).collect::<Vec<_>>().join(", ")),
-            Y::Map(m) => format!(
-                "{{{}}}",
-                m.iter().map(|(k, v)| format!("{}: {}", k.py_repr(), v.py_repr())).collect::<Vec<_>>().join(", ")
-            ),
+            Y::Null | Y::Seq(_) | Y::Map(_) => String::new(),
         }
     }
 
-    fn py_repr(&self) -> String {
-        match self {
-            Y::Str(s) => crate::py::repr(s),
-            other => other.py_str(),
-        }
-    }
-
-    /// Python `int(v)` (None if Python raises)
-    fn py_int(&self) -> Option<i128> {
+    fn int(&self) -> Option<i128> {
         match self {
             Y::Bool(b) => Some(*b as i128),
             Y::Int(i) => Some(*i),
             Y::Float(f) if f.is_finite() => Some(f.trunc() as i128),
-            Y::Str(s) => crate::py::int(s).map(i128::from),
+            Y::Str(s) => crate::parse::int(s).map(i128::from),
             _ => None,
         }
     }
 }
 
-/// `_s(v)`: `"" if v is None else str(v).strip()`
 fn s(v: Option<&Y>) -> String {
-    match v {
-        None | Some(Y::Null) => String::new(),
-        Some(v) => crate::py::strip(&v.py_str()).to_string(),
-    }
+    v.map_or_else(String::new, |v| crate::parse::strip(&v.text()).to_string())
 }
 
-/// `_b(v)`
 fn b(v: Option<&Y>) -> bool {
     matches!(v, Some(Y::Bool(true))) || matches!(s(v).to_lowercase().as_str(), "true" | "1" | "yes")
 }
@@ -99,7 +76,7 @@ fn truthy(v: Option<&Y>) -> bool {
     v.is_some_and(Y::truthy)
 }
 
-/// `a or b`
+/// `a` unless it is empty, else `b`
 fn or<'a>(a: Option<&'a Y>, b: Option<&'a Y>) -> Option<&'a Y> {
     if truthy(a) { a } else { b }
 }
@@ -118,7 +95,6 @@ fn sexagesimal(parts: &str) -> f64 {
     parts.split(':').fold(0.0, |acc, p| acc * 60.0 + p.parse::<f64>().unwrap_or(0.0))
 }
 
-/// PyYAML `construct_yaml_int`
 fn to_int(text: &str) -> Y {
     let v = text.replace('_', "");
     let (neg, v) = match v.strip_prefix('-') {
@@ -144,7 +120,6 @@ fn to_int(text: &str) -> Y {
     }
 }
 
-/// PyYAML `construct_yaml_float`
 fn to_float(text: &str) -> Y {
     let v = text.replace('_', "").to_lowercase();
     let (sign, v) = match v.strip_prefix('-') {
@@ -158,13 +133,12 @@ fn to_float(text: &str) -> Y {
     } else if v.contains(':') {
         sexagesimal(&v)
     } else {
-        // Python float() takes "1." and ".5" like Rust
         v.parse().unwrap_or(0.0)
     };
     Y::Float(sign * f)
 }
 
-/// the implicit types of a plain scalar (PyYAML's resolver)
+/// the implicit types of a plain scalar
 fn plain(text: &str) -> Y {
     if matches!(text, "" | "~" | "null" | "Null" | "NULL") {
         Y::Null
@@ -225,7 +199,7 @@ impl Builder {
             Some(Frame::Map(_, pairs, pending, merges)) => match pending.take() {
                 None => *pending = Some((v, is_merge_key)),
                 Some((_, true)) => {
-                    // `<<: *base` or `<<: [*a, *b]`, in the order listed (PyYAML 6.0.4's flatten_mapping)
+                    // `<<: *base` or `<<: [*a, *b]`, in the order listed
                     match v {
                         Y::Map(m) => merges.push(m),
                         Y::Seq(list) => {
@@ -287,18 +261,8 @@ impl MarkedEventReceiver for Builder {
             }
             Event::MappingEnd => {
                 if let Some(Frame::Map(anchor, pairs, _, merges)) = self.stack.pop() {
-                    // merged pairs first, then the own ones; a later equal key wins. PyYAML 6.0.4 drops a merged
-                    // pair whose key string is the same object as an earlier merged one's: CPython shares the
-                    // strings of one character below U+0100 (and ""), so for those the first merged one wins.
-                    let mut all: Vec<(Y, Y)> = vec![];
-                    for (k, v) in merges.into_iter().flatten() {
-                        let shared =
-                            matches!(&k, Y::Str(t) if t.chars().count() <= 1 && t.chars().all(|c| (c as u32) < 0x100));
-                        if shared && all.iter().any(|(a, _)| matches!((a, &k), (Y::Str(x), Y::Str(y)) if x == y)) {
-                            continue;
-                        }
-                        all.push((k, v));
-                    }
+                    // merged pairs first, then the own ones: a later equal key wins
+                    let mut all: Vec<(Y, Y)> = merges.into_iter().flatten().collect();
                     all.extend(pairs);
                     self.push_value(Y::Map(all), anchor, false);
                 }
@@ -308,8 +272,8 @@ impl MarkedEventReceiver for Builder {
     }
 }
 
-/// `yaml.safe_load(text)` (the first document)
-pub fn safe_load(text: &str) -> Result<Y, String> {
+/// The first document. Tags that would make other than plain values are refused.
+pub fn read_yaml(text: &str) -> Result<Y, String> {
     let mut b = Builder::default();
     Parser::new_from_str(text).load(&mut b, false).map_err(|e| e.to_string())?;
     if let Some(e) = b.error {
@@ -324,7 +288,7 @@ pub fn looks_like_clash(text: &str) -> bool {
 }
 
 fn load(text: &str) -> Result<Vec<Y>, String> {
-    let doc = safe_load(text).map_err(|e| {
+    let doc = read_yaml(text).map_err(|e| {
         tr("The Clash subscription is not valid YAML: {e}").replace("{e}", e.lines().next().unwrap_or(""))
     })?;
     match doc.get("proxies") {
@@ -333,7 +297,7 @@ fn load(text: &str) -> Result<Vec<Y>, String> {
     }
 }
 
-/// `_mbps`: '100 Mbps', '1 Gbps', 100 -> Mbps (0 if unknown); None where Python raises
+/// '100 Mbps', '1 Gbps', 100 -> Mbps (0 if unknown); None when it is no number
 fn mbps(v: Option<&Y>) -> Option<i64> {
     static RE: LazyLock<regex_lite::Regex> =
         LazyLock::new(|| regex_lite::Regex::new(r"^\s*([\d.]+)\s*([kmg]?)(?:bps|b)?\s*$").unwrap());
@@ -469,18 +433,18 @@ fn obj(v: Value) -> Fields {
     v.as_object().unwrap().clone()
 }
 
-/// `_one(p)`: None where Python raises ValueError / TypeError (the entry is skipped)
+/// None: the entry has a value that cannot be read, and is skipped
 fn one(p: &Y) -> Option<Fields> {
     let t = s(p.get("type")).to_lowercase();
     let host = s(p.get("server"));
-    let port = p.get("port").and_then(Y::py_int)?;
+    let port = p.get("port").and_then(Y::int)?;
     let port = port.clamp(i64::MIN as i128, i64::MAX as i128) as i64;
     let base = obj(json!({"host": host.trim_matches(['[', ']']), "port": port}));
     let with = |extra: Value| merged(base.clone(), obj(extra));
     let int_or0 = |k: &str| -> Option<i64> {
         match p.get(k).filter(|v| v.truthy()) {
             None => Some(0),
-            Some(v) => v.py_int().map(|i| i.clamp(i64::MIN as i128, i64::MAX as i128) as i64),
+            Some(v) => v.int().map(|i| i.clamp(i64::MIN as i128, i64::MAX as i128) as i64),
         }
     };
     let mut ob = match t.as_str() {
@@ -668,7 +632,7 @@ fn one(p: &Y) -> Option<Fields> {
     if let Some(m) = dict(p.get("smux")).filter(|m| b(m.get("enabled"))) {
         let proto = s(m.get("protocol")).to_lowercase();
         ob.insert("mux".into(), json!(if proto.is_empty() { "h2mux".to_string() } else { proto }));
-        ob.insert("mux_max_conns".into(), json!(m.get("max-connections").and_then(Y::py_int).unwrap_or(0) as i64));
+        ob.insert("mux_max_conns".into(), json!(m.get("max-connections").and_then(Y::int).unwrap_or(0) as i64));
         ob.insert("mux_padding".into(), json!(b(m.get("padding"))));
         if let Some(br) = dict(m.get("brutal-opts")).filter(|x| b(x.get("enabled"))) {
             let mbps = |k: &str| {
@@ -693,7 +657,7 @@ pub fn proxies(text: &str) -> Result<(Vec<(Fields, String)>, usize), String> {
         }
         match one(&p) {
             Some(fields) => {
-                let name = crate::py::head(&s(p.get("name")), 60);
+                let name = crate::parse::head(&s(p.get("name")), 60);
                 let name = if name.is_empty() { fields["type"].as_str().unwrap_or("").to_string() } else { name };
                 out.push((fields, name));
             }
@@ -730,8 +694,8 @@ mod tests {
     }
 
     #[test]
-    fn pyyaml_scalars() {
-        let y = safe_load(
+    fn yaml_scalars() {
+        let y = read_yaml(
             "a: yes\nb: 0o7\nc: 010\nd: 1:30\ne: 1.5\nf: '1'\ng: ~\nh: 1e5\nbase: &b {x: 1}\nm:\n  <<: *b\n  y: 2\n",
         )
         .unwrap();
@@ -752,7 +716,7 @@ mod tests {
         let text = "proxies:\n  - {name: a, type: ss, server: 1.2.3.4, port: 8388, cipher: AES-256-GCM, password: on}\n  - {name: b, type: foo, server: x, port: 1}\n  - {name: c, type: vless, server: h, port: '443', uuid: u, tls: true, reality-opts: {public-key: K}, network: ws, ws-opts: {path: /p, headers: {Host: cdn}}}\n";
         let (list, skipped) = proxies(text).unwrap();
         assert_eq!(skipped, 1);
-        assert_eq!(list[0].0["ss_password"], "True");
+        assert_eq!(list[0].0["ss_password"], "true");
         assert_eq!(list[0].0["ss_method"], "aes-256-gcm");
         assert_eq!(list[1].0["security"], "reality");
         assert_eq!(list[1].0["transport_host"], "cdn");

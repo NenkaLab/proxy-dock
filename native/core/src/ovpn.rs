@@ -45,8 +45,8 @@ pub fn ipv6(ib: &Value) -> bool {
 
 /// The tunnel network of `ovpn_address`: IPv4, /16 to /29 (what an OpenVPN server hands out from). None: not valid.
 pub fn address(ib: &Value) -> Option<&str> {
-    let a = crate::py::strip(s(ib, "ovpn_address"));
-    let ok = a.contains('/') && matches!(crate::py::ip_interface(a), Some((IpAddr::V4(_), 16..=29)));
+    let a = crate::parse::strip(s(ib, "ovpn_address"));
+    let ok = a.contains('/') && matches!(crate::parse::ip_interface(a), Some((IpAddr::V4(_), 16..=29)));
     ok.then_some(a)
 }
 

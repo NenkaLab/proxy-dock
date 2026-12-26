@@ -95,8 +95,7 @@ pub(super) struct LockState {
     may_change: bool,
     /// the last time a window or the panel was used (idle time where the OS does not tell)
     last_use: Option<Instant>,
-    /// each window's commands that wait for a confirmation (one action may be several); one confirmed just now
-    /// passes once
+    /// each window's commands that wait for a confirmation; one confirmed just now passes once
     pending: HashMap<u64, Vec<Value>>,
     /// windows that locked over a change that was not made: they get everything as it is once unlocked
     owed: std::collections::HashSet<u64>,
@@ -178,9 +177,7 @@ impl Controller {
         self.clients.get(&n).is_some_and(|c| c.panel)
     }
 
-    /// At start, before the settings are read: whether they are locked, and the ways that open them without the
-    /// user (debug builds: ROUTEDOCK_DEV_UNLOCK; the OS account when the policy says so). Returns false while the
-    /// settings stay locked.
+    /// Before the settings are read. False while they stay locked.
     pub(super) fn lock_start(&mut self) -> bool {
         let dir = self.lock_dir();
         self.lock.enabled = lock::enabled_in(&dir);
@@ -404,8 +401,8 @@ impl Controller {
         self.lock.last_use = Some(Instant::now());
     }
 
-    /// Whether a window's command may run now. A command that changes settings without a confirmation waits for
-    /// one (the window is asked); anything but a few harmless ones waits while the window is locked.
+    /// A command that changes settings without a confirmation waits for one; anything but a few harmless ones waits
+    /// while the window is locked.
     pub(super) fn lock_gate(&mut self, n: u64, cmd: &str, v: &Value) -> bool {
         if !self.lock.enabled || cmd.starts_with("lock_") {
             return true;
@@ -454,8 +451,8 @@ impl Controller {
         self.lock_refused(n);
     }
 
-    /// A change of window `n` was not made: the window, which may show it already (a deleted block is off its
-    /// canvas at once), gets everything as it is (a locked one is shown nothing: once it is unlocked).
+    /// The window may show the refused change already (a deleted block is off its canvas at once), so it gets
+    /// everything as it is; a locked one gets it once it is unlocked.
     fn lock_refused(&mut self, n: u64) {
         self.send_to(n, &json!({"ev": "lock_refused"}));
         if self.ui_locked() {
@@ -616,8 +613,7 @@ impl Controller {
         s
     }
 
-    /// The data opened by itself (a trusted network): the settings read and the cards started; the window and the
-    /// panel stay locked.
+    /// A trusted network opened the data: the cards start, the window and the panel stay locked.
     pub(super) fn lock_opened_alone(&mut self, keys: Keys, vault: &Vault) {
         self.lock_opened(keys, vault, false);
         self.load();
@@ -627,8 +623,7 @@ impl Controller {
         self.lock_broadcast();
     }
 
-    /// While the data is locked and a trusted network slot is there: the networks looked at every 15 s (sooner
-    /// after a change), off this thread
+    /// Every 15 s, sooner after a change, off this thread.
     fn lock_look_for_network(&mut self) {
         let now = Instant::now();
         if self.lock.net_busy || self.lock.next_net.is_some_and(|t| now < t) {
@@ -999,8 +994,8 @@ impl Controller {
         self.lock_broadcast();
     }
 
-    /// Changes to the lock itself: they need a confirmation like any other setting (the admin's, with the admin
-    /// lock on), and the admin key for what only the admin may do.
+    /// These need a confirmation like any other setting (the admin's, with the admin lock on), and the admin key
+    /// for what only the admin may do.
     fn lock_change(&mut self, n: u64, cmd: &str, v: &Value) {
         if !self.lock.enabled || self.ui_locked() {
             return;

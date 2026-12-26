@@ -448,7 +448,7 @@ Aunque una VPN, TUN u otra aplicación retenga toda la red del PC, poner la **In
 
 - `--background` arranca en la bandeja sin ventana, `--foreground` abre la ventana, `--hidden` es `--background` sin el aviso de inicio, `--logs` abre la página de registro y `--version` muestra la versión.
 - Todas las opciones de cada programa (`RouteDock`, `routedock-ctl`, `routedock-ui`, `routedock-update`) están en Configuración → Acerca de → **Línea de comandos**, donde el texto se puede seleccionar y copiar. `--help` muestra lo mismo.
-- Los ajustes están en `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) o `~/.config/RouteDock` (Linux). Define la variable de entorno `ROUTEDOCK_HOME` para usar otra carpeta (uso portátil). Los ajustes de la 2.x (la aplicación Python) se leen tal cual. Los ajustes de ProxyDock, el nombre de la aplicación hasta la 4.1.0, se copian en el primer inicio.
+- Los ajustes están en `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) o `~/.config/RouteDock` (Linux). Define la variable de entorno `ROUTEDOCK_HOME` para usar otra carpeta (uso portátil). Los ajustes de la 2.x se leen tal cual. Los ajustes de ProxyDock, el nombre de la aplicación hasta la 4.1.0, se copian en el primer inicio.
 - macOS y Linux no tienen regla de cortafuegos ni «Ejecutar como administrador» (TUN pide la contraseña al iniciar). Ambos aún no se han probado lo suficiente en equipos reales.
 
 ## Comentarios y contribuciones

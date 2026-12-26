@@ -30,8 +30,7 @@ pub enum Refused {
     Private,
 }
 
-/// The answer: the rule that took it (None: the card's default way), the exit block, the rules that could not
-/// be checked on the way there
+/// the rule that took it (None: the card's default way), the exit block, the rules that could not be checked
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Outcome {
     pub rule: Option<String>,

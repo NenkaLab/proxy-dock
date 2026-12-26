@@ -1,5 +1,5 @@
-//! The trial's pages. Each page is its own entity with its own state, so a busy page (the live log) re-renders
-//! without touching the others.
+//! Each page is its own entity with its own state, so a busy page (the live log) re-renders without touching the
+//! others.
 
 pub mod canvas;
 pub mod conn;

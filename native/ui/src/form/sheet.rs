@@ -480,8 +480,7 @@ impl EditorSheet {
     }
 }
 
-/// The icon of a list row's button, by the word in its action that says what it does ("wgdev.save.0"); None: one
-/// that is not known here, which keeps its name.
+/// By the word in its action that says what it does ("wgdev.save.0"). None: one not known here, which keeps its name.
 fn action_icon(action: &str) -> Option<&'static str> {
     action.split('.').find_map(|word| {
         Some(match word {
@@ -508,8 +507,7 @@ fn label_and_desc(f: &Field, c: &ColorRoles) -> impl IntoElement + use<> {
         .when(!f.desc.is_empty(), |d| d.child(said(&f.desc, f.tone, 0., c)))
 }
 
-/// the text under a field, in its tone (a probe's result: good, warning, bad)
-/// (in line with the text in a field)
+/// `tone`: a probe's result (good, warning, bad).
 fn supporting(text: &str, tone: Option<i64>, c: &ColorRoles) -> impl IntoElement + use<> {
     said(text, tone, 16., c)
 }

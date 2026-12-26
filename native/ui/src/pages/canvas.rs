@@ -1137,8 +1137,7 @@ fn badge_colors(tone: u8, c: &ColorRoles) -> (Hsla, Hsla) {
     }
 }
 
-/// an info line's colour by its tone, `text` being the block's own text colour
-/// the speed on a block with no traffic
+/// on a block with no traffic
 const IDLE_RATE: f32 = 0.8;
 
 /// How fast traffic passes each block, and the font for it (figures all as wide: it changes each second).

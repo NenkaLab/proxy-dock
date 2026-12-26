@@ -1088,7 +1088,7 @@
  "{APP_NAME} {version} is available": "{APP_NAME} {version} 버전이 나왔습니다",
  "{APP_NAME} {version} is the latest version": "{APP_NAME} {version}이(가) 최신 버전입니다",
  "{bind_host}:{port} is available.": "{bind_host}:{port}를 사용할 수 있습니다.",
- "{client} authentication failed (user {user!r})": "{client} 인증 실패 (아이디 {user!r})",
+ "{client} authentication failed (user '{user}')": "{client} 인증 실패 (아이디 '{user}')",
  "{count} members": "멤버 {count}개",
  "{count} rules": "규칙 {count}개",
  "{count} servers": "서버 {count}개",

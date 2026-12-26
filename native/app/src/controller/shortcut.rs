@@ -6,8 +6,7 @@ use super::*;
 use routedock_core::lock::{self, Keys, Secret, Vault};
 use routedock_core::shortcut::{self, Kind, Shortcut, Shown};
 
-/// The desktop shortcuts' icons: green while the card or switch is on, red while it is off. Told from the core's
-/// thread, done on one of its own (files and the shell).
+/// The desktop shortcuts' icons: green while on, red while off. Set on a thread of its own (files and the shell).
 #[derive(Default)]
 pub(super) struct Icons {
     told: Option<Shown>,
@@ -168,8 +167,7 @@ impl Controller {
         }
     }
 
-    /// The key file given with a shortcut was read (None: it could not be). Right: the action is done and all stays
-    /// locked. Anything else asks as without it: a wrong file, a two-step code, a wait after wrong tries.
+    /// A wrong file, a two-step code or a wait after wrong tries asks as without the key file.
     fn shortcut_with_key(&mut self, what: Shortcut, fresh: bool, secret: Option<Secret>) {
         if self.tray_locked() {
             // (a wrong file is not counted as a try: an old shortcut opened a few times would wipe the settings, and

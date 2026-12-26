@@ -1,5 +1,4 @@
-//! A mark on something a search led to: what it is on is scrolled to the middle of the view and takes the keyboard,
-//! and a tint lights it up and fades. A list item has one with `ListItem::mark`, anything else with `around`.
+//! A mark on something a search led to. A list item has one with `ListItem::mark`, anything else with `around`.
 
 use std::{cell::Cell, rc::Rc, time::Duration};
 

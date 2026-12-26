@@ -1,4 +1,4 @@
-//! The core process's controller (Python: the non-UI half of `ui/window.py`): reads the settings, runs the cards
+//! The core process's controller: reads the settings, runs the cards
 //! through the manager (autostart, auto-restart with back-off), keeps the recent log, and serves the window
 //! process over ipc. Everything happens on one controller thread fed by a channel.
 
@@ -68,12 +68,12 @@ type Job = Box<dyn FnOnce() -> Box<dyn FnOnce(&mut Controller) + Send> + Send>;
 /// editor buttons that need the network (their work runs on another thread)
 const NETWORK_ACTIONS: [&str; 3] = ["sub.update", "sni.detect", "probe"];
 
-/// undo steps kept (Python `UNDO_LIMIT`)
+/// undo steps kept
 const UNDO_LIMIT: usize = 100;
-/// the PC block's live state: never undone (Python `PC_RUNTIME`)
+/// the PC block's live state: never undone
 const PC_RUNTIME: [&str; 3] = ["backup", "applied", "server"];
 
-/// shows a message in the tray when no window is open (Python `on_notify` -> `tray.showMessage`)
+/// shows a message in the tray when no window is open
 pub type Notify = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// What the tray process does for the controller.
@@ -114,15 +114,15 @@ impl Default for Hooks {
     }
 }
 
-/// seconds of throughput the statistics graph shows (Python `stats.POINTS`)
+/// seconds of throughput the statistics graph shows
 pub const STAT_POINTS: usize = 60;
 
-/// the first automatic update check after starting (Python: 10 s)
+/// the first automatic update check after starting
 const UPDATE_FIRST: Duration = Duration::from_secs(10);
 /// how often it is seen whether the next one is due (one that got no answer stays due)
 const UPDATE_POLL: Duration = Duration::from_secs(10 * 60);
 
-/// updates (Python `ui/updater.py`): the newer release found, what the About page says, a download in progress
+/// updates: the newer release found, what the About page says, a download in progress
 #[derive(Default)]
 struct UpdateState {
     release: Option<routedock_core::update::Release>,
@@ -144,10 +144,10 @@ struct UpdateState {
     setup_after_check: bool,
 }
 
-/// outbound blocks measured at the same time (Python: a pool of 4)
+/// outbound blocks measured at the same time
 const LATENCY_WORKERS: usize = 4;
 
-/// the first subscription check after starting, then how often (Python `update_due_subscriptions` timers)
+/// the first subscription check after starting, then how often
 const SUB_FIRST: Duration = Duration::from_secs(20);
 const SUB_EVERY: Duration = Duration::from_secs(15 * 60);
 /// the log and settings backups: looked at this long after the start, then every hour
@@ -168,7 +168,7 @@ fn busy_label(action: &str) -> &'static str {
 /// a hand-picked group for the tray: (id, name, [(member id, name)], the member in use)
 pub type QuickGroup = (String, String, Vec<(String, String)>, String);
 
-/// What the tray menu can change without the window (Python `_tray_quick_actions`)
+/// What the tray menu can change without the window
 #[derive(Clone, Debug, Default)]
 pub struct Quick {
     /// IF blocks in switch mode: (id, name, on)
@@ -251,8 +251,7 @@ impl Handle {
         self.quick.locked().clone()
     }
 
-    /// opens the window on `page` (0: where it starts), or brings the open one to the front and turns it there; also
-    /// with the app locked (the window asks for the lock itself)
+    /// `page`: 0 is where it starts. Works with the app locked too: the window asks for the lock itself.
     pub fn open_window(&self, page: u32) {
         let _ = self.tx.send(Msg::Work(Box::new(move |c: &mut Controller| c.open_window(page))));
     }
@@ -272,8 +271,8 @@ impl Handle {
         let _ = self.tx.send(Msg::Work(Box::new(|c: &mut Controller| c.broadcast(&json!({"ev": "close_window"})))));
     }
 
-    /// A restart that keeps the cards running (`routedock_core::handoff`): the engines that can be are handed over
-    /// and the package for the next copy written. Its path, or None (then the restart stops and starts the cards).
+    /// A restart that keeps the cards running (`routedock_core::handoff`). The path of the package for the next copy;
+    /// None: the restart stops and starts the cards.
     pub fn handoff(&self, timeout: Duration) -> Option<PathBuf> {
         let (t, r) = channel();
         let work = move |c: &mut Controller| {
@@ -297,9 +296,9 @@ impl Handle {
     }
 }
 
-/// This copy's arguments for the next one (a restart, an update): without what only this start was told
-/// (`--restart`, `--adopt <file>`, a settings file to show, a desktop shortcut's action; `--home` is in the
-/// environment by now). `window`: it is open now, and opens again whatever this start was told.
+/// This copy's arguments for the next one, without what was meant for this start alone (`--restart`, `--adopt <file>`,
+/// a settings file, a shortcut's action; `--home` is in the environment by now). `window`: it is open now, so it opens
+/// again whatever this start was told.
 pub fn app_args(mut args: Vec<String>, window: bool) -> Vec<String> {
     use routedock_core::platform::{BACKGROUND, FOREGROUND};
     routedock_core::shortcut::Shortcut::take(&mut args);
@@ -577,8 +576,7 @@ struct Controller {
     update_watch: Option<std::time::Instant>,
     /// the IF switch and group names Settings > Hotkeys was last sent
     hotkey_targets: Vec<String>,
-    /// VPN bypass (Settings > VPN bypass): why it cannot run here (None = it can), the physical network cards,
-    /// a VM being prepared / removed and what it is doing
+    /// why the VPN bypass cannot run here (None = it can), the physical network cards, and what is being done to a VM
     bypass_reason: Option<String>,
     /// which reason (`bypass::Trouble`)
     bypass_code: &'static str,
@@ -637,8 +635,8 @@ struct Controller {
     sched_last: (u32, u32),
     watch_pending: std::collections::HashSet<String>,
     health: HashMap<String, (bool, u32)>,
-    /// statistics: each card's up / down bytes at the last tick, and the last minute per second of each card
-    /// ("" = all of them: up, down) and of each outbound block (up + down)
+    /// each card's up / down bytes at the last tick, and the last minute per second of each card ("" = all: up, down)
+    /// and of each outbound block (up + down)
     stat_last: HashMap<String, (f64, f64)>,
     stat_last_t: Instant,
     stat_hist: HashMap<String, VecDeque<(f64, f64)>>,
@@ -681,8 +679,7 @@ struct Controller {
 /// one undo (or redo) step
 struct Step {
     graph: Value,
-    /// the current profile that comes back with the graph ("" = none): only for a step that switched it (None =
-    /// an ordinary change: the current profile stays)
+    /// the current profile that comes back with the graph ("" = none); None = the step did not switch it
     profile: Option<String>,
     /// a prefab as it was (its id; None: there was none), for a step that changed it
     prefab: Option<(String, Option<routedock_core::prefabs::Prefab>)>,
@@ -740,7 +737,7 @@ impl Controller {
                 let _ = self.event_log.get_or_insert_with(|| log::EventLog::open(&dir)).write(saved);
             }
         }
-        // a settings change is shown to the user too (Python `notify_hook`)
+        // a settings change is shown to the user too
         if e.level == Level::Setting {
             self.notify_user(&e.message);
         }
@@ -750,7 +747,7 @@ impl Controller {
         }
     }
 
-    /// A message for the user (Python `on_notify`): in the open window, else in the tray.
+    /// A message for the user: in the open window, else in the tray.
     fn notify_user(&mut self, message: &str) {
         if self.has_window() {
             self.broadcast(&json!({"ev": "info", "message": message}));
@@ -759,7 +756,6 @@ impl Controller {
         }
     }
 
-    /// "Save the log to a file" on or off (Python `_apply_file_logging`)
     fn apply_file_logging(&mut self, enabled: bool) {
         if enabled && self.file_log.is_none() {
             let dir = self.log_dir();
@@ -786,8 +782,7 @@ impl Controller {
         Value::Object(g)
     }
 
-    /// After a save (Python `_note_change`): if the graph changed, the state before it becomes an undo step (one
-    /// per message, however many changes it makes).
+    /// If the graph changed, the state before it becomes an undo step: one per message, however many changes it makes.
     fn note_change(&mut self) {
         let snap = self.snapshot();
         let mut from = self.switched_from.take();
@@ -832,8 +827,8 @@ impl Controller {
         self.broadcast(&msg);
     }
 
-    /// Undo (or redo) one step (Python `_step`). A step that switched the profile brings back which one the board
-    /// is too: else the next switch would save this board over the other profile's.
+    /// A step that switched the profile also brings back which one the board is: else the next switch would save this
+    /// board over the other profile's.
     fn undo_step(&mut self, redo: bool) {
         if !self.can_save {
             return;
@@ -884,7 +879,7 @@ impl Controller {
         self.send_undo_state();
     }
 
-    /// The settings page: the values to show, the choices and what the app found (Python `SettingsInterface.load`)
+    /// The settings page: the values to show, the choices and what the app found
     fn settings_json(&self) -> Value {
         let g = &self.glob;
         let index = |list: &[&str], v: &Value| list.iter().position(|x| Some(*x) == v.as_str()).unwrap_or(0);
@@ -1148,8 +1143,8 @@ impl Controller {
         });
     }
 
-    /// At startup, with "Keep the VMs running" on: the VMs that are switched on start (they would otherwise wait
-    /// for a card; off, no administrator prompt comes at startup)
+    /// At startup, with "Keep the VMs running" on. Only the VMs that are switched on, so that no administrator prompt
+    /// comes without one.
     fn start_kept_vms(&mut self) {
         use routedock_core::bypass;
         let store = bypass::Store::load();
@@ -1566,9 +1561,8 @@ impl Controller {
         }
     }
 
-    /// The backups that are due (or `force`d: "Back up now"), on a thread of their own: the logs of each day not
-    /// packed yet (up to yesterday), the settings when their interval passed and they changed; then the backups
-    /// older than the kept period go when the user asked for that.
+    /// The backups that are due (`force`: all), on a thread of their own. Logs only up to yesterday: today's file is
+    /// still being written.
     fn run_backups(&mut self, logs: bool, settings: bool, force: bool) {
         if self.backup_busy {
             return;
@@ -1777,14 +1771,14 @@ impl Controller {
         self.send_settings();
     }
 
-    /// "Apply" on the settings page (Python `SettingsInterface.apply` + `Controller.apply_global`)
+    /// "Apply" on the settings page
     fn save_settings(&mut self, v: &Value) {
         let vals = &v["values"];
         let text = |k: &str| vals[k].as_str().unwrap_or("").to_string();
         let domains: Vec<String> = text("allowed_domains")
             .replace(';', ",")
             .split(',')
-            .map(|d| routedock_core::py::strip(d).to_string())
+            .map(|d| routedock_core::parse::strip(d).to_string())
             .filter(|d| !d.is_empty())
             .collect();
         if domains.is_empty() {
@@ -1862,7 +1856,7 @@ impl Controller {
             g.insert("web_ui_secret".into(), json!(routedock_core::util::random_hex(16)));
         }
         for k in ["log_dir", "log_backup_dir", "settings_backup_dir"] {
-            g.insert(k.into(), json!(routedock_core::py::strip(vals[k].as_str().unwrap_or(""))));
+            g.insert(k.into(), json!(routedock_core::parse::strip(vals[k].as_str().unwrap_or(""))));
         }
         g.insert("log_backup_unit".into(), json!(pick(&config::BACKUP_UNITS, "log_backup_unit")));
         g.insert("settings_backup_unit".into(), json!(pick(&config::BACKUP_UNITS, "settings_backup_unit")));
@@ -1890,7 +1884,7 @@ impl Controller {
         let size = config::TEXT_SIZES.get(vals["text_size"].as_u64().unwrap_or(1) as usize).copied().unwrap_or(115);
         g.insert("text_size".into(), json!(size));
         for k in ["ui_font", "mono_font"] {
-            g.insert(k.into(), json!(routedock_core::py::strip(vals[k].as_str().unwrap_or(""))));
+            g.insert(k.into(), json!(routedock_core::parse::strip(vals[k].as_str().unwrap_or(""))));
         }
         let scale = config::UI_SCALES.get(vals["ui_scale"].as_u64().unwrap_or(1) as usize).copied().unwrap_or(100);
         g.insert("ui_scale".into(), json!(scale));
@@ -1924,7 +1918,6 @@ impl Controller {
         }
         self.app_log(Level::Setting, &msg);
         if !pending.is_empty() {
-            // (Python: a warning bar with "Restart now")
             let text = format!(
                 "{}\n{}",
                 tr("Restart required"),
@@ -1979,9 +1972,8 @@ impl Controller {
         });
     }
 
-    /// Measure outbound blocks (the given ones, else every one but Block), 4 at a time (Python `test_latency`).
-    /// Exit watch (Settings): every few minutes the exits that cards use are measured quietly; an exit that fails
-    /// twice in a row is reported (tray and log), and again when it answers.
+    /// Every few minutes the exits that cards use are measured quietly; one is reported only when it fails twice in a
+    /// row, and again when it answers.
     fn watch_exits(&mut self) {
         let running: Vec<&Value> = self
             .proxies
@@ -2021,6 +2013,7 @@ impl Controller {
         self.health.insert(id.to_string(), (now_alive, fails));
     }
 
+    /// The given outbound blocks, else every one but Block.
     fn test_latency(&mut self, keys: &[String]) {
         let targets = routedock_core::probe::latency_targets(&self.graph);
         let mut ids: Vec<String> = keys
@@ -2077,9 +2070,8 @@ impl Controller {
         }
     }
 
-    /// The speed test (pings, latency, download, upload) of `target`: "exit:<id>" (an outbound block, through a
-    /// temporary card like the latency test) or "card:<id>" (a running card, through a bridge to it). One at a
-    /// time; its progress and result go to every window (the network test page's speed tab).
+    /// `target`: "exit:<id>" (an outbound block, through a temporary card) or "card:<id>" (a running card, through a
+    /// bridge to it). One at a time; every window gets its progress and result.
     fn test_speed(&mut self, n: u64, target: String) {
         if self.speed_busy.is_some() {
             self.send_to(n, &json!({"ev": "warn", "message": tr("A speed test is already running")}));
@@ -2131,8 +2123,7 @@ impl Controller {
         });
     }
 
-    /// "Check exit IP and DNS" on an outbound block: the address sites see through it and the DNS servers that
-    /// look names up for it (bash.ws), shown to the window that asked
+    /// The address sites see through an outbound block and the DNS servers that look names up for it (bash.ws).
     fn check_exit(&mut self, n: u64, id: String) {
         if !routedock_core::probe::latency_targets(&self.graph).contains(&id) {
             return;
@@ -2219,7 +2210,6 @@ impl Controller {
             let text = tr("{ok} working, {failed} not responding")
                 .replace("{ok}", &oks.to_string())
                 .replace("{failed}", &(total - oks).to_string());
-            // (Python: a success bar, a warning one when some did not respond)
             let ev = if oks == total { "info" } else { "warn" };
             let msg = json!({"ev": ev, "message": format!("{}
 {text}", tr("Latency test finished"))});
@@ -2228,8 +2218,8 @@ impl Controller {
         self.send_latency();
     }
 
-    /// The badges on outbound blocks (Python `update_latency`): "…" while testing, the time (tone 1 fast, 2 slow,
-    /// 3 very slow) or "✕" (3) for a block that did not respond; a result shows only while its block is unchanged.
+    /// "…" while testing, the time (tone 1 fast, 2 slow, 3 very slow) or "✕" (3). A result shows only while its block
+    /// is unchanged.
     fn latency_json(&self) -> Value {
         let mut badges = Map::new();
         for n in self.graph.get("outbounds").and_then(Value::as_array).into_iter().flatten() {
@@ -2285,7 +2275,7 @@ impl Controller {
         self.broadcast(&msg);
     }
 
-    /// The PC block's state (Python `pc_status`): (off | waiting | applied | error | unsupported, text)
+    /// The PC block's state: (off | waiting | applied | error | unsupported, text)
     fn pc_status(&self) -> (&'static str, String) {
         let pc = &self.graph["pc"];
         if !routedock_core::platform::system_proxy_supported() {
@@ -2306,8 +2296,7 @@ impl Controller {
         ("waiting", tr("Applied while '{name}' is running").replace("{name}", &name_of(p)))
     }
 
-    /// The system proxy follows the PC block (Python `_sync_pc`): set while its card runs, put back otherwise.
-    /// True when it changed (the caller saves).
+    /// Set while the PC block's card runs, put back otherwise. True when it changed (the caller saves).
     fn sync_pc(&mut self) -> bool {
         use routedock_core::platform;
         if !platform::system_proxy_supported() {
@@ -2369,8 +2358,8 @@ impl Controller {
         self.config_path.with_file_name(routedock_core::pcguard::FILE)
     }
 
-    /// While the system proxy is ours: the marker says so (with the PC's own values) and a guard watches this copy,
-    /// to put them back if it ends without doing it (killed, a crash).
+    /// While the system proxy is ours, a marker and a guard watch this copy, to put the PC's own values back if it is
+    /// killed or crashes.
     fn pc_guard_arm(&mut self) {
         use routedock_core::pcguard;
         let pc = &self.graph["pc"];
@@ -2392,7 +2381,7 @@ impl Controller {
         }
     }
 
-    /// the PC's settings from before RouteDock changed them (Python `_pc_restore_backup`)
+    /// the PC's settings from before RouteDock changed them
     fn pc_restore_backup(&mut self) {
         routedock_core::pcguard::disarm(&self.pc_marker());
         let backup = self.graph["pc"]["backup"].clone();
@@ -2411,7 +2400,6 @@ impl Controller {
         use routedock_core::platform;
         let on = v["on"] == json!(true);
         match v["cmd"].as_str().unwrap_or("") {
-            // Python `set_startup` / `set_hidden`
             "startup" | "startup_window" | "startup_hidden" => {
                 let mut how = platform::startup_state();
                 let startup = v["cmd"] == json!("startup");
@@ -2443,7 +2431,7 @@ impl Controller {
                 }
                 self.send_settings();
             }
-            // Python `pc_off`: the PC block disconnected and the system proxy turned off
+            // the PC block disconnected and the system proxy turned off
             "pc_off" | "pc_restore" => {
                 let off = v["cmd"] == json!("pc_off");
                 let mut values = Map::new();
@@ -2470,7 +2458,7 @@ impl Controller {
                 pc["backup"] = Value::Null;
                 self.graph_changed();
             }
-            // Python `set_switch`: an IF block in switch mode, everything to "then" (on) or "else" (off)
+            // an IF block in switch mode, everything to "then" (on) or "else" (off)
             "set_switch" => {
                 let id = v["id"].as_str().unwrap_or("").to_string();
                 let Some(r) = self
@@ -2491,7 +2479,7 @@ impl Controller {
                 self.app_log(Level::Setting, &msg);
                 self.graph_changed();
             }
-            // Python `set_flag`: a card's options that need no restart (its block's chips)
+            // a card's options that need no restart (its block's chips)
             "set_flag" => {
                 let id = v["id"].as_str().unwrap_or("").to_string();
                 let key = v["key"].as_str().unwrap_or("");
@@ -2515,7 +2503,7 @@ impl Controller {
                 }
                 self.graph_changed();
             }
-            // Python `select_member`: a hand-picked group uses another member (its cards restart with it)
+            // a hand-picked group uses another member (its cards restart with it)
             "select_member" => {
                 let (gid, mid) = (v["group"].as_str().unwrap_or("").to_string(), v["member"].clone());
                 let member = graph::find(&self.graph, mid.as_str().unwrap_or(""))
@@ -2543,7 +2531,7 @@ impl Controller {
             // RouteDock's own switch, from the tray menu
             "home_power" => self.home_power(on),
             "hotkey" => self.hotkey_pressed(v["action"].as_str().unwrap_or("")),
-            // Python `firewall`: the rule changes through UAC, in the background
+            // the rule changes through UAC, in the background
             "firewall" => {
                 if self.fw_busy || !platform::supported() {
                     return;
@@ -2577,7 +2565,7 @@ impl Controller {
         }
     }
 
-    /// whether the firewall rule exists, checked in the background (Python `refresh_firewall`)
+    /// whether the firewall rule exists, checked in the background
     fn refresh_firewall(&mut self) {
         if !routedock_core::platform::supported() {
             return;
@@ -2593,7 +2581,7 @@ impl Controller {
         });
     }
 
-    /// the sing-box and Hysteria programs and their versions, asked in the background (Python `probe_cores`)
+    /// the sing-box and Hysteria programs and their versions, asked in the background
     fn refresh_engines(&mut self) {
         let glob = self.glob.clone();
         let tx = self.tx.clone();
@@ -2614,7 +2602,7 @@ impl Controller {
         });
     }
 
-    /// the About page (Python `AboutInterface`)
+    /// the About page
     fn about_json(&self) -> Value {
         json!({
             "version": env!("CARGO_PKG_VERSION"),
@@ -2644,7 +2632,7 @@ impl Controller {
         self.broadcast(&msg);
     }
 
-    /// Look for a newer release (Python `Updater.check`); `manual` from the About page's button
+    /// Look for a newer release; `manual` from the About page's button
     fn check_update(&mut self, manual: bool) {
         if self.update.checking {
             return;
@@ -2718,8 +2706,7 @@ impl Controller {
         }
     }
 
-    /// Download the release file, check it, then the window asks before installing (Python `start_download`)
-    /// the release file to download: the program archive (in place), or the installer after an in-place failure
+    /// The program archive (in place), or the installer after an in-place failure.
     fn update_asset(&self, rel: &routedock_core::update::Release, os: &str, arch: &str, kind: &str) -> Option<String> {
         use routedock_core::update;
         if self.update.no_in_place {
@@ -2729,6 +2716,7 @@ impl Controller {
         }
     }
 
+    /// The window asks before the checked file is installed.
     fn download_update(&mut self) {
         use routedock_core::update;
         let Some(rel) = self.update.release.clone() else { return };
@@ -2786,9 +2774,8 @@ impl Controller {
         }
     }
 
-    /// Install the downloaded update (Python `install`): Windows runs the installer and quits (it closes this
-    /// program, updates it and starts it again); macOS opens the disk image (the user drags the app over the old
-    /// one); Linux puts the new AppImage in place of this one and restarts
+    /// Windows runs the installer and quits (it closes this program, updates it and starts it again); macOS opens the
+    /// disk image, for the user to drag the app over; Linux replaces the AppImage and restarts.
     fn install_update(&mut self, path: &str) {
         let setup = std::path::Path::new(path);
         let app_dir =
@@ -2837,9 +2824,8 @@ impl Controller {
         }
     }
 
-    /// The in-place update of a Windows install (`routedock_core::selfupdate`): the release unpacked, its changed
-    /// files put in place by its own updater while this copy still runs (elevated for Program Files: the prompt comes
-    /// now, and a no changes nothing), then the cards handed over and the new updater restarts the app with them.
+    /// Windows (`routedock_core::selfupdate`): the new version's updater swaps the files while this copy still runs, so
+    /// that a no to the administrator prompt changes nothing; then it takes the cards over and restarts the app.
     fn install_in_place(&mut self, zip: PathBuf, app_dir: PathBuf) {
         use routedock_core::{selfupdate, update};
         // (the release checked, or the version in the archive's name: "RouteDock-<version>-windows-x64.zip")
@@ -2999,8 +2985,7 @@ impl Controller {
         }
     }
 
-    /// An update that did not go through: kept for the window (its dialog offers another way) and told by the tray
-    /// when no window is open.
+    /// Kept for the window (its dialog offers another way); told by the tray when no window is open.
     fn update_failed(&mut self, message: String, action: &str) {
         self.update.installing = false;
         self.notify_user(&message);
@@ -3010,8 +2995,7 @@ impl Controller {
         self.send_update();
     }
 
-    /// A handover that did not happen: the package taken back by this copy and its cards started (they take their
-    /// engines over again).
+    /// This copy takes the package back and starts its cards, which take their engines over again.
     fn take_back(&mut self, package: &std::path::Path) {
         self.handing_off = false;
         let _ = routedock_core::handoff::receive(package);
@@ -3022,8 +3006,7 @@ impl Controller {
         }
     }
 
-    /// What the updater reported (it writes it once this copy is up, so it is looked for every tick for a while),
-    /// and its leftovers cleaned up once it has finished.
+    /// The updater writes its report once this copy is up, so it is looked for every tick for a while.
     fn report_update(&mut self) {
         use routedock_core::selfupdate;
         let path = selfupdate::result_path(&self.config_path);
@@ -3075,8 +3058,8 @@ impl Controller {
         }
     }
 
-    /// The dashboard or the subscription is on but its secret path is gone (it could not be decrypted: the settings
-    /// of another PC). Nothing is served without one, so a new one is made. Returns whether one was.
+    /// The dashboard or the subscription is on but its secret path is gone (settings of another PC cannot be
+    /// decrypted). Nothing is served without one, so a new one is made. True: one was.
     fn renew_lost_addresses(&mut self) -> bool {
         let mut renewed = false;
         for (on, key, bytes, text) in [
@@ -3125,7 +3108,7 @@ impl Controller {
                 let to_file = self.glob["log_to_file"] == json!(true);
                 self.apply_file_logging(to_file);
                 if self.renew_lost_addresses() || l.notes.needs_save {
-                    // plain-text passwords of an older version: saved sealed right away (as the Python app does)
+                    // plain-text passwords of an older version: saved sealed right away
                     self.save();
                 }
                 let failed = routedock_core::profiles::seal_plain(&routedock_core::profiles::dir_of(&self.config_path));
@@ -3138,7 +3121,7 @@ impl Controller {
             }
             Err(config::LoadError::Missing) => {
                 self.can_save = true;
-                // no settings yet: the previous version's (SOCKS5 Proxy), if it was used (Python `migrate_from_old`)
+                // no settings yet: the previous version's (SOCKS5 Proxy), if it was used
                 let old = routedock_core::paths::old_app_dir();
                 if let Some((g, graph_old, n)) = old.as_deref().and_then(config::migrate_from_old) {
                     self.glob = g;
@@ -3154,7 +3137,7 @@ impl Controller {
                 self.save();
             }
             Err(e) => {
-                // (Python `config.load`): the unreadable file is kept next to it, the app starts with defaults
+                // the unreadable file is kept next to it, the app starts with defaults
                 let backup = std::path::PathBuf::from(format!("{}.broken", self.config_path.display()));
                 let e = match &e {
                     config::LoadError::Unreadable(m) => m.clone(),
@@ -3179,7 +3162,7 @@ impl Controller {
                 // a restart: the system proxy stays ours, watched by this copy now
                 self.pc_guard_arm();
             } else if self.pc_marker().exists() || pcguard::still_ours(&server) {
-                // left applied by a crash: the PC's own settings come back first (Python `_pc_restore_backup`)
+                // left applied by a crash: the PC's own settings come back first
                 self.pc_restore_backup();
             } else {
                 // put back by the guard already, or changed by someone since: left as it is
@@ -3280,8 +3263,8 @@ impl Controller {
         self.note_change();
     }
 
-    /// The graph changed (Python `_recompile`): rebuild the cards, apply to running ones that changed (a card
-    /// left with nothing to send to stops), stop deleted ones, save, and show the window the new canvas.
+    /// Running cards that changed take the change (one left with nothing to send to stops), deleted ones stop, and
+    /// the window gets the new canvas.
     fn graph_changed(&mut self) {
         let old: HashMap<String, Value> =
             self.proxies.iter().map(|p| (p["id"].as_str().unwrap_or("").to_string(), p.clone())).collect();
@@ -3351,9 +3334,9 @@ impl Controller {
         self.draft_seen.remove(&client);
     }
 
-    /// What changed on the board since the window's draft was made goes into the draft (saving it would put the board
-    /// back otherwise). Some: whether rows of its lists have other places now. None: there is no draft, or its block
-    /// is gone (its editor closes).
+    /// What changed on the board since the window's draft was made goes into the draft: saving it would put the board
+    /// back otherwise. Some: whether rows of its lists have other places now. None: there is no draft, or its block is
+    /// gone (its editor closes).
     fn draft_catch_up(&mut self, client: u64) -> Option<bool> {
         use routedock_core::merge;
         let (kind, draft) = self.drafts.get(&client).cloned()?;
@@ -3380,7 +3363,7 @@ impl Controller {
         canvas["groups"] = self.groups_json();
         canvas["fills"] = self.graph.get("fills").cloned().unwrap_or(json!({}));
         canvas["notes"] = self.graph.get("notes").cloned().unwrap_or(json!([]));
-        // the list page's PC bar (Python `PcBar`): its state and text
+        // the list page's PC bar: its state and text
         let (state, text) = self.pc_status();
         canvas["pc_status"] = json!([state, text]);
         for n in canvas["nodes"].as_array_mut().into_iter().flatten() {
@@ -3471,9 +3454,8 @@ impl Controller {
         self.broadcast(&speed);
     }
 
-    /// The block editor. open: a draft of the block and its fields; preview: the typed values go into the draft and
-    /// the fields come back (which ones show depends on them); action: a button on the draft; save: the draft is
-    /// checked and saved like a canvas edit.
+    /// `preview`: the typed values go into the draft and the form comes back, as which fields show depends on them.
+    /// `action`: a button on the draft.
     fn editor(&mut self, client: u64, cmd: &str, v: &Value) {
         let reply = |c: &mut Self, msg: Value| {
             if let Some(cl) = c.clients.get_mut(&client) {
@@ -3612,7 +3594,7 @@ impl Controller {
                 && routedock_core::config::AUTH_INBOUND_TYPES.contains(&ib["type"].as_str().unwrap_or(""))
                 && ib["auth_enabled"] != json!(true)
             {
-                // (Python: a warning bar over the window as the editor closes; sent after the "saved" message so it stays)
+                // (after the "saved" message, so that it stays)
                 let text = format!(
                     "{}\n{}",
                     tr("Exposed without authentication"),
@@ -3674,8 +3656,7 @@ impl Controller {
         self.send_to(client, &json!({"ev": "notice", "ok": ok, "title": title, "text": text}));
     }
 
-    /// An editor button that needs the network: the work runs on its own thread and its result goes into the
-    /// window's draft when it is still editing the same block.
+    /// The work runs on its own thread; its result goes into the draft only if the window still edits the same block.
     fn start_work(&mut self, client: u64, action: &str, kind: &'static str, node: &Value) {
         let key = (client, action.to_string());
         if self.busy.contains(&key) {
@@ -3699,7 +3680,7 @@ impl Controller {
         let id = node["id"].as_str().unwrap_or("").to_string();
         match action {
             "sub.update" => {
-                let url = routedock_core::py::strip(node["outbound"]["sub_url"].as_str().unwrap_or("")).to_string();
+                let url = routedock_core::parse::strip(node["outbound"]["sub_url"].as_str().unwrap_or("")).to_string();
                 let ua = node["outbound"]["sub_ua"].as_str().unwrap_or("").to_string();
                 if url.is_empty() {
                     self.notice(
@@ -3730,7 +3711,7 @@ impl Controller {
             }
             "sni.detect" => {
                 let ob = node["outbound"].clone();
-                if routedock_core::py::strip(ob["host"].as_str().unwrap_or("")).is_empty()
+                if routedock_core::parse::strip(ob["host"].as_str().unwrap_or("")).is_empty()
                     || ob["port"].as_i64().unwrap_or(0) == 0
                 {
                     self.notice(
@@ -3804,10 +3785,10 @@ impl Controller {
         }
     }
 
-    /// "Check availability" next to a card's port (Python `_check_port`)
+    /// "Check availability" next to a card's port
     fn check_port(&mut self, client: u64, node: &Value) {
         let ib = &node["inbound"];
-        let host = match routedock_core::py::strip(ib["host"].as_str().unwrap_or("")) {
+        let host = match routedock_core::parse::strip(ib["host"].as_str().unwrap_or("")) {
             "" => "127.0.0.1".to_string(),
             h => h.to_string(),
         };
@@ -3836,8 +3817,7 @@ impl Controller {
         }
     }
 
-    /// Refresh the subscription blocks whose interval has passed, in the background (Python
-    /// `update_due_subscriptions`): changed servers apply to the cards, the same ones only move the update time.
+    /// Changed servers apply to the cards; the same ones only move the update time.
     fn update_due_subscriptions(&mut self) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
         let due: Vec<(String, String, String)> = self
@@ -3918,10 +3898,12 @@ impl Controller {
                 return;
             }
         };
+        use routedock_core::singbox::compile::servers_of;
         let mut same = false;
         for n in self.graph.get_mut("outbounds").and_then(Value::as_array_mut).into_iter().flatten() {
             if n["id"] == json!(id) {
-                same = n["outbound"]["sub_servers"] == fields["sub_servers"];
+                // (read, not as text: up to 4.7 the list was saved with other spaces)
+                same = servers_of(&n["outbound"]) == servers_of(&Value::Object(fields.clone()));
                 for (k, v) in &fields {
                     if !same || routedock_core::subscription::INFO_FIELDS.contains(&k.as_str()) {
                         n["outbound"][k] = v.clone();
@@ -4178,8 +4160,7 @@ impl Controller {
         self.broadcast(&json!({"ev": "profiles", "profiles": p}));
     }
 
-    /// Save the board as a profile, switch to one (the board it leaves saved into its own profile first, the new
-    /// board's autostart cards started), or delete one
+    /// Switching saves the board into its own profile first, and starts the new board's autostart cards.
     pub fn profile_command(&mut self, cmd: &str, name: &str) -> Result<(), String> {
         use routedock_core::profiles;
         let dir = profiles::dir_of(&self.config_path);
@@ -4255,8 +4236,8 @@ impl Controller {
             && empty("routers")
     }
 
-    /// A canvas note: {op: "move" (x, y) | "text" (text) | "delete", id}. Saved; only a deletion redraws the canvas
-    /// (the window already shows a move or what was typed)
+    /// {op: "move" (x, y) | "text" (text) | "delete", id}. Only a deletion redraws the canvas: the window already shows
+    /// the rest.
     fn note(&mut self, v: &Value) {
         let id = v["id"].as_str().unwrap_or("");
         let Some(notes) = self.graph.get_mut("notes").and_then(Value::as_array_mut) else { return };
@@ -4283,9 +4264,8 @@ impl Controller {
         self.save();
     }
 
-    /// A new block from the canvas's menus or toolbar: {"what": "inbound" | "outbound" | "router" | "if" | "relay" |
-    /// "wireless" | "link", "type", "text" (a share link), "x", "y"}; older form {"kind"}. Returns the block to open
-    /// in the editor, if any.
+    /// {"what": "inbound" | "outbound" | "router" | "if" | "relay" | "wireless" | "link", "type", "text" (a share
+    /// link), "x", "y"}; older form {"kind"}. Returns the block to open in the editor, if any.
     fn add_block(&mut self, v: &Value) -> Option<String> {
         let f = |k: &str| v[k].as_f64().unwrap_or(0.0);
         let (x, y) = (f("x"), f("y"));
@@ -4330,7 +4310,6 @@ impl Controller {
                     id
                 }
                 Err(e) => {
-                    // (Python `add_from_link`'s message)
                     let msg = format!(
                         "{}: {e}\n{}",
                         tr("Cannot use the clipboard"),
@@ -4379,7 +4358,7 @@ impl Controller {
             }
             _ => return None,
         };
-        // (a wireless pair is named by its number: Python `graph.wireless_label`)
+        // (a wireless pair is named by its number)
         let name: Option<String> = graph::find(&self.graph, &id).map(|(_, n)| {
             if n["wireless"] == json!(true) {
                 tr("Wireless {name}").replace("{name}", &format!("#{}", n["number"].as_i64().unwrap_or(0)))
@@ -4477,9 +4456,8 @@ impl Controller {
         }
     }
 
-    /// Every link crossing group gid's edge gets a port (Rust app only): links into one inner input share a port,
-    /// named after the block inside; a link that cannot run through a pass-through (an outbound's via, a group
-    /// outbound's member) stays as it is.
+    /// Every link crossing group gid's edge gets a port; links into one inner input share it. A link that cannot run
+    /// through a pass-through (an outbound's via, a group outbound's member) stays as it is.
     fn auto_ports(&mut self, gid: &str) {
         self.rebuild();
         let Some(row) =
@@ -4541,8 +4519,8 @@ impl Controller {
             .map(|(to, srcs)| ("in", to.clone(), srcs, to))
             .chain(outgoing.into_iter().map(|(from, to)| ("out", from.clone(), vec![from], to)))
             .collect();
-        // the input ports take the blocks' place on the left (the blocks move right to make room), so the group's
-        // box does not grow over what feeds it; the output ports go right of the blocks
+        // the input ports take the blocks' place on the left and the blocks move right, so that the group's box does
+        // not grow over what feeds it
         let positions: Vec<(String, f64, f64)> = inner.iter().map(|n| (n.key.clone(), n.x, n.y)).collect();
         let mut shift = 0.0;
         for (side, (key, k), srcs, (to, inp)) in todo {
@@ -4675,8 +4653,6 @@ impl Controller {
         }
     }
 
-    /// what the tray's status panel shows: RouteDock's switch, the cards, the rates and connections, the switch
-    /// blocks and the groups picked by hand
     fn panel_json(&self) -> Value {
         let (mut running, mut errors) = (0, 0);
         for p in &self.proxies {
@@ -4811,7 +4787,7 @@ impl Controller {
                     break;
                 }
             }
-            // one message, one undo step (Python: one turn of the event loop)
+            // one message, one undo step
             self.undo_open = false;
         }
     }
@@ -4952,7 +4928,7 @@ impl Controller {
                     self.logs.retain(|e| e.proxy_id != id);
                 }
             }
-            // the address or link a client app needs for card `id` (Python `proxies.copy_url`)
+            // the address or link a client app needs for card `id`
             "copy_client" => {
                 let url = self
                     .proxy(id)
@@ -5031,7 +5007,6 @@ impl Controller {
             | "rename" | "color" | "fill" | "group" | "ungroup" | "group_delete" | "group_color" | "group_collapse"
             | "group_add" | "group_remove" | "group_port_add" => self.edit(cmd, v),
             "add" => {
-                // (Python opens the editor for a new outbound other than Direct, and for a router / IF)
                 if let Some(open) = self.add_block(v) {
                     self.on_command(n, &json!({"cmd": "edit_open", "id": open}));
                 }
@@ -5155,8 +5130,8 @@ impl Controller {
         }
     }
 
-    /// RouteDock's own switch (the home page): off = every card refuses all connections while keeping its own
-    /// on / off (a kill switch for the whole app), on = back to normal. Kept in home.json for the next start.
+    /// A kill switch for the whole app: off = every card refuses all connections while keeping its own on / off. Kept
+    /// in home.json for the next start.
     fn home_power(&mut self, on: bool) {
         if self.app_on == on {
             return;
@@ -5248,9 +5223,8 @@ impl Controller {
         }
     }
 
-    /// The cards with auto-restart left waiting for their blocks to lead to an exit again: start the ones that do
-    /// and have stopped. Checked when the graph changes, when a card stops and every tick, since a link cut and
-    /// put back quickly is seen while the card's stop is still on its way (it still reads "running" then).
+    /// Cards with auto-restart whose blocks lead to an exit again. Checked every tick too: a link cut and put back
+    /// quickly is seen while the card's stop is still on its way (it still reads "running" then).
     fn start_relinked(&mut self) {
         for id in self.waiting_link.clone() {
             // (a card whose block was removed or whose auto-restart was switched off meanwhile is let go)
@@ -5329,9 +5303,8 @@ impl Controller {
         });
     }
 
-    /// A direct line VM came up (started, or restarted by its watchdog): the cards with auto-restart that wait
-    /// for it start now (not at their next try); after a restart that moved its relay, the cards running through
-    /// it start again to reach it there.
+    /// Cards that wait for this VM start now, not at their next try. After a restart that moved its relay, running
+    /// cards start again to reach it there.
     fn on_vm_event(&mut self, name: &str, ev: routedock_core::bypass::health::VmEvent) {
         use routedock_core::bypass;
         let mut ids: Vec<String> = self.waiting_vm.remove(name).into_iter().flatten().collect();
@@ -5424,13 +5397,12 @@ impl Controller {
             }
             out.insert(id.into(), json!({"up": s.up, "down": s.down, "tcp": s.tcp_active, "udp": s.udp_active, "total": s.total, "failed": s.failed, "blocked": s.blocked}));
         }
-        // "" = every card together (Python `Stats.sum`)
+        // "" = every card together
         out.insert("".into(), json!({"up": sum[0], "down": sum[1], "tcp": counts[0], "udp": counts[1], "total": counts[2], "failed": counts[3], "blocked": counts[4]}));
         Value::Object(out)
     }
 
-    /// Once a second (Python `_tick` / `_exit_rates`): each card's and every exit block's rate since the last tick,
-    /// kept for the last minute. Returns this second's point for the window.
+    /// Once a second. Returns this second's point for the window.
     fn stat_tick(&mut self) -> Value {
         let now = Instant::now();
         let dt = now.duration_since(self.stat_last_t).as_secs_f64().max(1e-3);
@@ -5519,8 +5491,6 @@ impl Controller {
         json!({"cards": cards, "exits": exits})
     }
 
-    /// The network test page: the connection test's sites and whether it runs (Python `ConnTestInterface.sites`),
-    /// and the speed test's choices
     fn conn_sites_json(&self) -> Value {
         let sites: Vec<Value> =
             routedock_core::probe::test_sites(&self.glob).into_iter().map(|(g, n, h, a)| json!([g, n, h, a])).collect();
@@ -5531,8 +5501,6 @@ impl Controller {
                "speed": self.speed_json()})
     }
 
-    /// The speed test's choices: its servers (grouped by region, the user's last), the one chosen, the size each
-    /// way, the connections, the exits it can measure and whether one runs
     fn speed_json(&self) -> Value {
         use routedock_core::speedtest::{self, Kind};
         let (server, bytes, streams) = speedtest::settings(&self.glob);
@@ -5624,7 +5592,7 @@ impl Controller {
         self.broadcast(&msg);
     }
 
-    /// "Add" on the connection test page (Python `ConnTestInterface.add_site` / `set_test_sites`)
+    /// "Add" on the connection test page
     fn add_test_site(&mut self, text: &str) {
         if self.conn_running {
             return;
@@ -5661,9 +5629,8 @@ impl Controller {
         self.send_conn_sites();
     }
 
-    /// "Start test": a temporary SOCKS5 bridge to the running card, then every site over HTTPS through it, 6 at
-    /// a time; each result as it comes (Python `ConnTestInterface._start` / `_on_result` / `_on_done`). Err: why that
-    /// card cannot be tested.
+    /// Every site over HTTPS through a temporary SOCKS5 bridge to the running card, 6 at a time. Err: why that card
+    /// cannot be tested.
     fn conn_test(&mut self, id: &str) -> Result<(), String> {
         if self.conn_running {
             return Ok(());
@@ -5729,8 +5696,7 @@ impl Controller {
                 for w in workers {
                     let _ = w.join();
                 }
-                // then the pings, each site on a connection of its own: after every site, so they neither
-                // delay the later sites nor share the line with them (the waterfall stays the sites' own)
+                // the pings come after every site, so they neither delay the later ones nor share the line with them
                 let mut list = std::mem::take(&mut *answered.locked());
                 list.sort_by_key(|(row, _, _)| std::cmp::Reverse(*row));
                 let queue = Arc::new(Mutex::new(list));
@@ -5840,8 +5806,7 @@ impl Controller {
         self.broadcast(&msg);
     }
 
-    /// The schedules: everything due in the minutes since the last check (at most two hours back: a PC that slept
-    /// longer starts from now)
+    /// Everything due since the last check, at most two hours back: a PC that slept longer starts from now.
     fn run_schedules(&mut self) {
         use routedock_core::schedule::{Action, due};
         let now = routedock_core::log::local_clock();
@@ -6073,8 +6038,7 @@ impl Controller {
         self.send_to(n, &msg);
     }
 
-    /// Every 20 s: which network this PC is on (looked up off this thread; the Routines page shows it); when it
-    /// changed, what the routines say is done
+    /// Every 20 s, looked up off this thread.
     fn watch_network(&mut self) {
         if !self.net_watching {
             self.net_watching = true;
@@ -6097,8 +6061,7 @@ impl Controller {
         });
     }
 
-    /// The system says a network changed (often several times for one change): look again in a second, and not
-    /// more often than every 3 seconds
+    /// The system often tells one change several times: look again in a second, and at most every 3 seconds.
     fn network_changed(&mut self) {
         let soon = (Instant::now() + Duration::from_secs(1)).max(self.net_looked + Duration::from_secs(3));
         if soon < self.next_net {
@@ -6221,7 +6184,7 @@ impl Controller {
         let point = self.stat_tick();
         self.panel_point = point.clone();
         self.send_panels();
-        // the tray icon's tooltip (Python `_tick`)
+        // the tray icon's tooltip
         let running = self
             .proxies
             .iter()
@@ -6290,11 +6253,7 @@ impl Controller {
 }
 
 impl Controller {
-    /// The canvas links a logged connection of card `id` went along (answered to the asking window only):
-    /// the exit from the engine's recent connections, or the card's only exit.
-    /// `routedock-ctl <args>`: (done, what to print). Cards, switches and groups by name (any case) or id.
-    /// A whole Clash / sing-box config as blocks with their top-left corner at x, y: what was made (for a toast),
-    /// or why not
+    /// What was made (for a toast), or why not. x, y: the blocks' top-left corner.
     fn import_config(&mut self, text: &str, name: &str, x: f64, y: f64) -> Result<String, String> {
         let name = if name.is_empty() { tr("Imported") } else { name.to_string() };
         let im =
@@ -6318,6 +6277,7 @@ impl Controller {
         Ok(msg)
     }
 
+    /// (done, what to print). Cards, switches and groups by name (any case) or id.
     fn ctl(&mut self, args: &[String]) -> (bool, String) {
         let a: Vec<&str> = args.iter().map(String::as_str).collect();
         match self.lock_allows_ctl(&a) {
@@ -6482,9 +6442,8 @@ impl Controller {
         }
     }
 
-    /// The rule tester: which way a card (or a router, as if a card were linked to it) would send a site / address
-    /// (port, program, client), as text, and that way's links lit on the canvas. Worked out in the background: names
-    /// are looked up and GeoIP / Geosite data is read (downloaded when it is not here), as the card would.
+    /// Which way a card (or a router, as if a card were linked to it) would send a site or address. Worked out in the
+    /// background: names are looked up and GeoIP / Geosite data may be downloaded, as the card would.
     fn rule_test(&mut self, client: u64, v: &Value) {
         use routedock_core::{rulefacts, ruletest};
         let key = v["card"].as_str().unwrap_or("").to_string();
@@ -6531,6 +6490,8 @@ impl Controller {
         self.send_to(client, &a.to_json());
     }
 
+    /// The canvas links a logged connection went along, answered to the asking window only: from the engine's recent
+    /// connections, or the card's only exit.
     fn route_of(&mut self, client: u64, id: &str, message: &str) {
         let ways: Vec<(String, bool)> = self
             .view
@@ -6552,9 +6513,8 @@ impl Controller {
         self.send_to(client, &json!({"ev": "route", "links": links, "error": error}));
     }
 
-    /// bytes per second going up (toward the exit) and down (back to the card), and connections opened, on each
-    /// canvas link over the last tick: each running card's traffic on each way (exit block, by a router rule or
-    /// not; from its sing-box connections) counted on the links of that way
+    /// bytes per second up (toward the exit) and down (back to the card), and connections opened, on each canvas link
+    /// over the last tick
     fn send_flow(&mut self) {
         let n = self.view.links.len();
         let (mut up, mut down, mut conns) = (vec![0.0f64; n], vec![0.0f64; n], vec![0.0f64; n]);
@@ -6675,8 +6635,6 @@ pub fn ping_line(st: &routedock_core::speedtest::LatencyStats) -> String {
         .replace("{sent}", &st.sent().to_string())
 }
 
-/// the speed test's result, a line each (the log, "Copy result"): the server, idle pings and latency, the
-/// download and the upload with their pings under load
 pub fn speed_text(s: &routedock_core::speedtest::Speed) -> String {
     use routedock_core::log::fmt_size;
     let transfer = |t: &routedock_core::speedtest::Transfer| {

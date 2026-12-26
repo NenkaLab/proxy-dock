@@ -1,4 +1,4 @@
-//! Native engines (Python: `routedock/singbox/`). Each running proxy card is one sing-box process.
+//! Native engines. Each running proxy card is one sing-box process.
 
 pub mod compile;
 pub mod guard;
@@ -93,7 +93,7 @@ pub enum Kind {
     Hysteria,
 }
 
-/// every outbound of a chain, including the chains of a group's members (Python `_chain`)
+/// every outbound of a chain, including the chains of a group's members
 fn chain<'a>(ob: &'a serde_json::Value, out: &mut Vec<&'a serde_json::Value>) {
     let mut cur = Some(ob);
     while let Some(o) = cur.filter(|o| o.is_object()) {
@@ -141,8 +141,7 @@ fn pin_needs_115(glob: &serde_json::Map<String, serde_json::Value>) -> String {
     }
 }
 
-/// The program that runs a card and the sing-box to use, or why the card cannot run (Python `engine_for`; the Rust
-/// app has no built-in engine, so a card the Python app ran on it cannot run here).
+/// The program that runs a card and the sing-box to use, or why the card cannot run.
 pub fn engine_for(
     proxy: &serde_json::Value,
     glob: &serde_json::Map<String, serde_json::Value>,
@@ -165,7 +164,7 @@ pub fn engine_for(
 }
 
 /// The version in `sing-box version` ("sing-box version 1.14.4") or `hysteria version` ("Version:\tv2.14.0")
-/// output (Python `parse_core_version`)
+/// output
 pub fn parse_core_version(text: &str) -> Option<String> {
     let lower = text.to_ascii_lowercase();
     let mut from = 0;
@@ -191,8 +190,7 @@ pub fn parse_core_version(text: &str) -> Option<String> {
     None
 }
 
-/// Run `<exe> version` and read its version number (Python `core_version`; blocks, call it off the UI thread;
-/// [`version::of`] keeps the answer per file and gives up on one that hangs)
+/// Blocks: call it off the UI thread ([`version::of`] keeps the answer per file and gives up on one that hangs).
 pub fn core_version(exe: &Path) -> Option<String> {
     version::of(exe).map(|v| v.to_string())
 }

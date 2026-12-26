@@ -101,8 +101,7 @@ fn listen_for_second_start() {
     });
 }
 
-/// A system notification (Python's tray message): macOS through AppleScript, Linux through notify-send (libnotify;
-/// nothing when it is not installed)
+/// macOS through AppleScript, Linux through notify-send (nothing when it is not installed).
 pub fn notify(text: &str) {
     let text = text.to_string();
     std::thread::spawn(move || {
@@ -165,7 +164,7 @@ fn start_core(note: Option<String>) -> bool {
     true
 }
 
-/// the window at start, and the notice that says what runs (not with --hidden: Python `show_start_notice`)
+/// the window at start, and the notice that says what runs (not with --hidden)
 fn show_at_start(page: Option<u32>, notice: bool) {
     crate::do_started_for();
     if let Some(page) = page {

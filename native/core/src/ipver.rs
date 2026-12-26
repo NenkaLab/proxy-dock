@@ -418,13 +418,13 @@ fn flush(now: bool) {
     }
 }
 
-/// a sing-box source rule-set of these names (written whole, then moved over: sing-box never reads half of it)
-/// the names in a rule-set file `write_set` wrote (none when it cannot be read)
+/// (none when the file cannot be read)
 fn read_set(path: &Path) -> BTreeSet<String> {
     let v: Value = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     v["rules"][0]["domain"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect()
 }
 
+/// Written whole, then moved over: sing-box never reads half of it.
 fn write_set(path: &Path, names: &BTreeSet<String>) {
     let rules = if names.is_empty() { json!([]) } else { json!([{"domain": names}]) };
     let text = json!({"version": 3, "rules": rules}).to_string();

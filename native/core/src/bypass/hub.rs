@@ -209,8 +209,7 @@ impl Hub {
         self.used.get(name).map(|u| u.engine).or_else(|| self.kept.get(name).copied())
     }
 
-    /// Hyper-V failed and the choice is "Automatic": remembered, so that the next start does not try it in vain, and
-    /// QEMU if it can take over.
+    /// Remembered, so that the next start does not try Hyper-V in vain.
     fn instead(&mut self, engine: Engine, e: &Refused) -> Option<Engine> {
         let mut store = Store::load();
         if !e.engine || engine != Engine::HyperV || store.mode != Mode::Auto || !cfg!(windows) {
@@ -454,8 +453,7 @@ impl Hub {
         Ok(r)
     }
 
-    /// Set up (or update) an instance: the image in place, then the switch and the VM. The caller saved the consent.
-    /// "Automatic" tries Hyper-V anew here, whatever became of it before.
+    /// The caller saved the consent. "Automatic" tries Hyper-V anew here, whatever became of it before.
     pub fn prepare(&mut self, inst: &Instance, progress: &dyn Fn(&str)) -> Result<Value, String> {
         if self.in_use(&inst.name) > 0 {
             return Err(tr("Stop the cards that use this direct line first"));

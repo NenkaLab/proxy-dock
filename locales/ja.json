@@ -1055,7 +1055,7 @@
  "{APP_NAME} {version} is available": "{APP_NAME} {version} が利用できます",
  "{APP_NAME} {version} is the latest version": "{APP_NAME} {version} は最新バージョンです",
  "{bind_host}:{port} is available.": "{bind_host}:{port} は使用できます。",
- "{client} authentication failed (user {user!r})": "{client} 認証に失敗 (ユーザー {user!r})",
+ "{client} authentication failed (user '{user}')": "{client} 認証に失敗 (ユーザー '{user}')",
  "{count} members": "メンバー {count} 個",
  "{count} rules": "ルール {count} 件",
  "{count} servers": "サーバー {count} 台",

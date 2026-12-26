@@ -17,14 +17,13 @@ pub fn send(stream: &mut TcpStream, v: &Value) -> std::io::Result<()> {
     stream.write_all(&line)
 }
 
-/// the longest line read (a whole canvas or the first message with its logs fits many times over); a longer one
-/// ends the connection rather than filling the memory
+/// a whole canvas or the first message with its logs fits many times over; a longer line ends the connection rather
+/// than filling the memory
 pub const MAX_LINE: u64 = 64 * 1024 * 1024;
 /// what may come before the hello is checked: its line is short
 pub const HELLO_MAX_LINE: u64 = 64 * 1024;
 
-/// the JSON objects read from a stream, until it closes or a line is longer than its limit (lines that are not
-/// JSON are skipped)
+/// Until the stream closes or a line is longer than its limit; lines that are not JSON are skipped.
 pub fn messages(stream: TcpStream) -> Messages {
     Messages { reader: BufReader::new(stream), max: MAX_LINE }
 }

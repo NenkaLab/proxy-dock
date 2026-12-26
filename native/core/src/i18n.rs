@@ -1,11 +1,9 @@
-//! Translations (Python: `routedock/i18n.py`). Source strings are English and double as lookup keys; each
-//! `locales/<code>.json` maps them to the translation, anything missing stays English. Placeholders are filled
-//! after translating: `tr("Rule {n}").replace("{n}", ...)`.
+//! Translations. Source strings are English and double as lookup keys; each `locales/<code>.json` maps them to the
+//! translation, anything missing stays English. Placeholders are filled after translating:
+//! `tr("Rule {n}").replace("{n}", ...)`.
 //!
 //! A translation is a string, or `{"easy": ..., "prof": ...}` where plain words and the technical terms (inbound,
 //! outbound, router, ...) differ: Settings > Display > "Technical terms" picks `prof` (missing: `easy`).
-//!
-//! The tables are the Python app's own files, built in.
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -95,7 +93,6 @@ pub fn current() -> String {
     STATE.read().unwrap().as_ref().map(|s| s.code.clone()).unwrap_or_else(|| DEFAULT_LANGUAGE.into())
 }
 
-/// Python `_t(text)`
 pub fn tr(text: &str) -> String {
     RECORD.with(|r| {
         if let Some(keys) = r.borrow_mut().as_mut() {
@@ -331,8 +328,7 @@ mod tests {
         assert!(load_table("en").is_empty());
     }
 
-    /// every language has every string the others have, with the same placeholders: a string added in one
-    /// language only would show in English elsewhere
+    /// a string added in one language only would show in English elsewhere
     #[test]
     fn languages_have_the_same_strings() {
         let placeholders = |s: &str| {
