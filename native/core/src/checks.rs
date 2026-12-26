@@ -1,9 +1,8 @@
-//! What has to be fixed before a block is saved or a card starts (Python: `config.check_proxy`,
-//! `config.outbound_errors`, `config.wg_server_errors`, `ui/router.match_errors`). Messages as the Python app.
+//! What has to be fixed before a block is saved or a card starts.
 
 use crate::config::dns_server_spec;
 use crate::i18n::tr;
-use crate::py;
+use crate::parse;
 use serde_json::Value;
 use std::net::IpAddr;
 
@@ -33,13 +32,13 @@ fn t1(text: &str, key: &str, val: &str) -> String {
     tr(text).replace(&format!("{{{key}}}"), val)
 }
 
-/// Python `ss_make_key` for the checks: Err(message) when the password does not make a key
+/// Err(message) when the password does not make a key
 pub fn ss_key_error(method: &str, password: &str) -> Option<String> {
     let (_, key_len, v2022) = SS_METHODS.iter().find(|m| m.0 == method).copied().unwrap_or(("", 32, false));
     if !v2022 {
         return None;
     }
-    let Some(psk) = py::b64decode_strict(py::strip(password)) else {
+    let Some(psk) = parse::base64_strict(parse::strip(password)) else {
         return Some(tr("The 2022 password must be a base64 key (use the 'Generate' button)"));
     };
     (psk.len() != key_len).then(|| {
@@ -51,34 +50,34 @@ pub fn ss_key_error(method: &str, password: &str) -> Option<String> {
 
 /// `wgconf.valid_key`: base64 of 32 bytes
 pub fn valid_wg_key(text: &str) -> bool {
-    py::b64decode_strict(py::strip(text)).is_some_and(|k| k.len() == 32)
+    parse::base64_strict(parse::strip(text)).is_some_and(|k| k.len() == 32)
 }
 
 /// `wgconf.valid_cidrs`: a list of IP ranges ("a, b; c"), each with a prefix
 pub fn valid_cidrs(text: &str) -> bool {
     let items = crate::singbox::compile::split(text);
-    !items.is_empty() && items.iter().all(|x| x.contains('/') && py::ip_interface(x).is_some())
+    !items.is_empty() && items.iter().all(|x| x.contains('/') && parse::ip_interface(x).is_some())
 }
 
-/// `uuid.UUID(text)`: 32 hex digits, with or without dashes, braces, "urn:uuid:"
+/// 32 hex digits, with or without dashes, braces, "urn:uuid:"
 pub fn valid_uuid(text: &str) -> bool {
     let h = text.replace("urn:", "").replace("uuid:", "");
     let h = h.trim_matches(['{', '}']).replace('-', "");
-    h.chars().count() == 32 && py::int16_ok(&h)
+    h.chars().count() == 32 && parse::is_hex(&h)
 }
 
 fn valid_listen_host(h: &str) -> bool {
-    h.eq_ignore_ascii_case("localhost") || py::ip_address(h).is_some()
+    h.eq_ignore_ascii_case("localhost") || parse::ip_address(h).is_some()
 }
 
 fn bind_addrs(host: &str) -> Vec<IpAddr> {
     if host.eq_ignore_ascii_case("localhost") {
         return vec!["127.0.0.1".parse().unwrap(), "::1".parse().unwrap()];
     }
-    py::ip_address(host).into_iter().collect()
+    parse::ip_address(host).into_iter().collect()
 }
 
-/// Python `_binds_overlap`: the two addresses cannot be bound on the same port at once
+/// the two addresses cannot be bound on the same port at once
 fn binds_overlap(h1: &str, h2: &str, udp: bool) -> bool {
     let addrs = |h: &str| {
         let mut out = bind_addrs(h);
@@ -115,28 +114,27 @@ pub fn transports(ib: &Value) -> Vec<&'static str> {
 pub fn server_errors(ib: &Value) -> Vec<String> {
     let it = s(ib, "type");
     let mut errs = vec![];
-    if ["vless", "vmess", "tuic"].contains(&it) && !valid_uuid(py::strip(s(ib, "srv_uuid"))) {
+    if ["vless", "vmess", "tuic"].contains(&it) && !valid_uuid(parse::strip(s(ib, "srv_uuid"))) {
         errs.push(tr("Server: the user UUID is not valid (click 'Generate')"));
     }
     if ["trojan", "tuic", "anytls"].contains(&it) && s(ib, "srv_password").is_empty() {
         errs.push(tr("Server: enter a password (or click 'Generate')"));
     }
     if it == "vless" && s(ib, "srv_security") == "reality" {
-        let sid = py::strip(s(ib, "reality_short_id"));
+        let sid = parse::strip(s(ib, "reality_short_id"));
         if crate::wg::reality_public_of(s(ib, "reality_private_key")).is_empty() {
             errs.push(tr("REALITY: click 'Generate' for the key pair"));
         }
         if sid.len() > 16 || sid.len() % 2 == 1 || !sid.chars().all(|c| c.is_ascii_hexdigit()) {
             errs.push(tr("REALITY: the short ID is 0-16 hex digits, an even number of them"));
         }
-        if py::strip(s(ib, "reality_handshake")).is_empty() {
+        if parse::strip(s(ib, "reality_handshake")).is_empty() {
             errs.push(tr("REALITY: enter the site whose handshake it borrows (e.g. www.microsoft.com:443)"));
         }
     }
     errs
 }
 
-/// OpenVPN server inbound
 fn ovpn_server_errors(ib: &Value) -> Vec<String> {
     let mut errs = vec![];
     if crate::ovpn::pki(ib).is_none() {
@@ -159,13 +157,13 @@ fn ovpn_server_errors(ib: &Value) -> Vec<String> {
     errs
 }
 
-/// WireGuard server inbound (Python `wg_server_errors`)
 pub fn wg_server_errors(ib: &Value) -> Vec<String> {
     let mut errs = vec![];
     if !valid_wg_key(s(ib, "wg_private_key")) {
         errs.push(tr("WireGuard server: generate the server key"));
     }
-    let net = py::ip_interface(py::strip(s(ib, "wg_address"))).filter(|(a, p)| *p < if a.is_ipv4() { 31 } else { 127 });
+    let net =
+        parse::ip_interface(parse::strip(s(ib, "wg_address"))).filter(|(a, p)| *p < if a.is_ipv4() { 31 } else { 127 });
     if net.is_none() {
         errs.push(tr("WireGuard server: the tunnel address must be like 10.66.0.1/24"));
     }
@@ -193,11 +191,11 @@ pub fn wg_server_errors(ib: &Value) -> Vec<String> {
     };
     let mut seen = vec![];
     for x in &peers {
-        let name = x.get("name").map_or_else(|| "?".to_string(), crate::singbox::compile::py_str);
+        let name = x.get("name").map_or_else(|| "?".to_string(), crate::singbox::compile::text_of);
         if !valid_wg_key(x["public_key"].as_str().unwrap_or("")) {
             errs.push(t1("WireGuard server: '{name}' has no valid public key", "name", &name));
         }
-        let addr = x["address"].as_str().and_then(py::ip_interface).map(|(a, _)| a);
+        let addr = x["address"].as_str().and_then(parse::ip_interface).map(|(a, _)| a);
         let ok = addr.is_some_and(|a| in_net(a) && net.is_none_or(|(n, _)| a != n) && !seen.contains(&a));
         if let Some(a) = addr.filter(|_| ok) {
             seen.push(a);
@@ -216,7 +214,7 @@ pub fn wg_server_errors(ib: &Value) -> Vec<String> {
     errs
 }
 
-/// Problems of a resolved outbound (with its via chain and group members), Python `outbound_errors`.
+/// Problems of a resolved outbound (with its via chain and group members).
 pub fn outbound_errors(ob: &Value) -> Vec<String> {
     let mut errs = vec![];
     let t = s(ob, "type");
@@ -271,7 +269,7 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
             }
         }
         _ => {
-            if py::strip(s(ob, "host")).is_empty() || !(1..=65535).contains(&n(ob, "port")) {
+            if parse::strip(s(ob, "host")).is_empty() || !(1..=65535).contains(&n(ob, "port")) {
                 errs.push(tr("Enter the outbound server address and port"));
             }
             if t == "shadowsocks" {
@@ -300,7 +298,7 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
                 if s(ob, "hy2_password").is_empty() {
                     errs.push(tr("Enter the outbound Hysteria2 password"));
                 }
-                if !py::strip(s(ob, "hy2_ports")).is_empty() {
+                if !parse::strip(s(ob, "hy2_ports")).is_empty() {
                     if crate::config::hop_ports(s(ob, "hy2_ports")).is_none() {
                         errs.push(tr("Port hopping: use ports or ranges like 20000-30000 or 443,5000-6000"));
                     }
@@ -329,7 +327,7 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
                     errs.push(tr("VMess alterId must be 0 to 65535"));
                 }
             }
-            if ["vless", "vmess", "tuic"].contains(&t) && !valid_uuid(py::strip(s(ob, "uuid"))) {
+            if ["vless", "vmess", "tuic"].contains(&t) && !valid_uuid(parse::strip(s(ob, "uuid"))) {
                 errs.push(tr("Enter the user UUID (e.g. 0b5b8d9e-...)"));
             }
             if ["trojan", "anytls", "tuic"].contains(&t) && s(ob, "password").is_empty() {
@@ -339,10 +337,10 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
                 errs.push(e.to_string());
             }
             if t == "ssh" {
-                if py::strip(s(ob, "username")).is_empty() {
+                if parse::strip(s(ob, "username")).is_empty() {
                     errs.push(tr("Enter the SSH user"));
                 }
-                if s(ob, "password").is_empty() && py::strip(s(ob, "ssh_private_key")).is_empty() {
+                if s(ob, "password").is_empty() && parse::strip(s(ob, "ssh_private_key")).is_empty() {
                     errs.push(tr("Enter the password or a private key"));
                 }
                 if let Err(e) = crate::singbox::compile::ssh_key(s(ob, "ssh_private_key")) {
@@ -359,18 +357,18 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
                     errs.push(tr("Choose the VLESS security (none, TLS or REALITY)"));
                 }
                 if s(ob, "security") == "reality" {
-                    let pbk = format!("{}==", py::strip(s(ob, "reality_public_key")));
-                    if !pbk.is_ascii() || py::urlsafe_b64decode(&pbk).is_none_or(|k| k.len() != 32) {
+                    let pbk = format!("{}==", parse::strip(s(ob, "reality_public_key")));
+                    if !pbk.is_ascii() || parse::base64url_lenient(&pbk).is_none_or(|k| k.len() != 32) {
                         errs.push(tr("REALITY: enter the server's public key"));
                     }
-                    let sid = py::strip(s(ob, "reality_short_id"));
+                    let sid = parse::strip(s(ob, "reality_short_id"));
                     if sid.chars().count() > 16
                         || sid.chars().count() % 2 == 1
                         || !sid.chars().all(|c| c.is_ascii_hexdigit())
                     {
                         errs.push(tr("REALITY: the short ID is up to 16 hex digits"));
                     }
-                    if py::strip(s(ob, "sni")).is_empty() {
+                    if parse::strip(s(ob, "sni")).is_empty() {
                         errs.push(tr("REALITY: enter the server name (SNI) of the site the server imitates"));
                     }
                     if s(ob, "fingerprint").is_empty() {
@@ -409,15 +407,15 @@ pub fn outbound_errors(ob: &Value) -> Vec<String> {
     errs
 }
 
-/// Python `config.find_cycle`: following outbounds that point at the local inbound of a card of this app, do we
-/// come back to p? (the names on the way)
+/// Following outbounds that point at the local inbound of a card of this app, do we come back to p? (the names on the
+/// way)
 pub fn find_cycle(p: &Value, proxies: &[Value]) -> Option<Vec<String>> {
     let local = |h: &str| -> bool {
         let h = h.trim().to_lowercase();
         let h = h.trim_end_matches('.');
         h == "localhost"
             || h.ends_with(".localhost")
-            || py::ip_address(h.trim_matches(['[', ']'])).is_some_and(|a| a.is_loopback() || a.is_unspecified())
+            || parse::ip_address(h.trim_matches(['[', ']'])).is_some_and(|a| a.is_loopback() || a.is_unspecified())
     };
     let next = |cur: &Value| -> Option<Value> {
         let ob = &cur["outbound"];
@@ -453,11 +451,11 @@ pub fn find_cycle(p: &Value, proxies: &[Value]) -> Option<Vec<String>> {
     }
 }
 
-/// Problems to fix before saving / starting a card (Python `check_proxy`); `others` = the other cards.
+/// Problems to fix before saving / starting a card; `others` = the other cards.
 pub fn check_proxy(p: &Value, others: &[Value]) -> Vec<String> {
     let mut errs = vec![];
     let (ib, ob) = (&p["inbound"], &p["outbound"]);
-    if py::strip(s(p, "name")).is_empty() {
+    if parse::strip(s(p, "name")).is_empty() {
         errs.push(tr("Enter a name"));
     }
     let dns = p["overrides"]["dns_server"].as_str().filter(|d| !d.is_empty()).unwrap_or("");
@@ -507,7 +505,7 @@ pub fn check_proxy(p: &Value, others: &[Value]) -> Vec<String> {
         errs.extend(ovpn_server_errors(ib));
     }
     if it == "forward" {
-        if py::strip(s(ib, "fwd_host")).is_empty() || !(1..=65535).contains(&n(ib, "fwd_port")) {
+        if parse::strip(s(ib, "fwd_host")).is_empty() || !(1..=65535).contains(&n(ib, "fwd_port")) {
             errs.push(tr("Port forward: enter the destination address and port"));
         }
         if !["tcp", "udp", "both"].contains(&s(ib, "fwd_network")) {
@@ -589,7 +587,7 @@ pub fn unlinked_error(p: &Value) -> String {
     }
 }
 
-/// One router rule's conditions (Python `match_errors`).
+/// One router rule's conditions.
 pub fn match_errors(name: &str, m: &Value) -> Vec<String> {
     let list = |k: &str| {
         m[k].as_array()
@@ -602,14 +600,14 @@ pub fn match_errors(name: &str, m: &Value) -> Vec<String> {
     let e = |t: &str, v: &str| tr(t).replace("{name}", name).replace("{value}", v);
     let mut errs = vec![];
     for x in list("ip_cidr").into_iter().chain(list("source_ip_cidr")) {
-        if py::ip_interface(&x).is_none() {
+        if parse::ip_interface(&x).is_none() {
             errs.push(e("Rule '{name}': '{value}' is not an IP or IP range", &x));
         }
     }
     for x in list("port") {
         let (a, b) = x.split_once('-').unwrap_or((&x, ""));
-        let lo = py::int(a);
-        let hi = if b.is_empty() { lo } else { py::int(b) };
+        let lo = parse::int(a);
+        let hi = if b.is_empty() { lo } else { parse::int(b) };
         if !matches!((lo, hi), (Some(lo), Some(hi)) if 1 <= lo && lo <= hi && hi <= 65535) {
             errs.push(e("Rule '{name}': '{value}' is not a port or port range (1-65535)", &x));
         }
@@ -638,7 +636,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn python_parsers() {
+    fn keys_and_addresses() {
         assert!(valid_uuid("0b5b8d9e-1234-4567-89ab-0123456789ab"));
         assert!(valid_uuid("{0B5B8D9E12344567 89ab0123456789ab}".replace(' ', "").as_str()));
         assert!(valid_uuid("urn:uuid:0b5b8d9e-1234-4567-89ab-0123456789ab"));
@@ -647,9 +645,9 @@ mod tests {
         assert!(!valid_wg_key("yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk"));
         assert!(valid_cidrs("10.0.0.2/32; fd00::2/128"));
         assert!(!valid_cidrs("10.0.0.2"));
-        assert_eq!(py::ip_interface("10.1.2.3/255.255.0.0").map(|x| x.1), Some(16));
-        assert_eq!(py::ip_interface("10.1.2.3/0.0.0.255").map(|x| x.1), Some(24));
-        assert!(py::ip_interface("10.1.2.3/+8").is_none());
+        assert_eq!(parse::ip_interface("10.1.2.3/255.255.0.0").map(|x| x.1), Some(16));
+        assert_eq!(parse::ip_interface("10.1.2.3/0.0.0.255").map(|x| x.1), Some(24));
+        assert!(parse::ip_interface("10.1.2.3/+8").is_none());
         assert!(ss_key_error("2022-blake3-aes-128-gcm", "AAAAAAAAAAAAAAAAAAAAAA==").is_none());
         assert!(ss_key_error("2022-blake3-aes-256-gcm", "AAAAAAAAAAAAAAAAAAAAAA==").unwrap().contains("16"));
     }

@@ -6,7 +6,6 @@
 use crate::gamut::Monitor;
 use routedock_core::colors::{self, Gamut, Lab};
 
-/// the colour spaces the picker offers
 pub const SPACES: [&str; 3] = ["RGB", "HSL", "OKLCH"];
 /// OKLCH chroma at the right edge of the square / slider (P3's most vivid colours are below it)
 pub const C_MAX: f64 = 0.37;

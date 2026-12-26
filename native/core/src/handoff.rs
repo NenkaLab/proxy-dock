@@ -379,7 +379,6 @@ impl Process {
         Process { pid, code: None }
     }
 
-    /// still running
     pub fn alive(&self) -> bool {
         #[cfg(windows)]
         unsafe {

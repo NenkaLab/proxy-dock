@@ -128,7 +128,6 @@ impl Prefab {
         Prefab { rev, old, ..self }
     }
 
-    /// One from a file.
     pub fn from_file(id: &str, name: &str, graph: &Obj) -> Option<Prefab> {
         let graph = board(graph.clone());
         group(&graph)?;
@@ -174,8 +173,6 @@ fn keep_secrets(n: &mut Value, old: &Value) {
         }
     }
 }
-
-// --- the file ---
 
 pub fn path_of(config_path: &Path) -> PathBuf {
     config_path.with_file_name("prefabs.json")
@@ -247,8 +244,6 @@ pub fn free_name(list: &[Prefab], name: &str) -> String {
     let mut names = std::iter::once(name.to_string()).chain((2..).map(|i| format!("{name} {i}")));
     names.find(|n| !taken(n)).unwrap()
 }
-
-// --- a copy seen as its original's kind of board ---
 
 /// an original as it is kept: checked, and without the PC's block
 fn board(g: Obj) -> Obj {
@@ -413,8 +408,6 @@ fn same(a: &Obj, b: &Obj) -> bool {
         && sorted(Some(&of(a, "members"))) == sorted(Some(&of(b, "members")))
         && ["color", "ports"].iter().all(|k| of(a, k) == of(b, k))
 }
-
-// --- what can be done ---
 
 /// The prefab group `gid` is a copy of.
 pub fn of_group(g: &Obj, gid: &str) -> Option<String> {

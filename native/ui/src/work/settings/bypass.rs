@@ -15,7 +15,6 @@ pub struct Row {
     desc: &'static str,
     /// one of each VM's
     pub of_vm: bool,
-    /// only on Windows
     pub windows: bool,
 }
 
@@ -32,13 +31,7 @@ pub const ROWS: [Row; 9] = [
         false,
         false,
     ),
-    row(
-        "vm-add",
-        "Add a VM",
-        "Give it a name, then choose its network card and memory below and press Create. Each VM gets its own address.",
-        false,
-        false,
-    ),
+    row("vm-add", "Add a VM", "Each VM gets its own address.", false, false),
     row(
         "vm-on",
         "VM on",
@@ -78,7 +71,6 @@ impl Row {
     }
 }
 
-/// The texts of the row `key`.
 pub fn texts(key: &str) -> (String, String) {
     ROWS.iter().find(|r| r.key == key).map(Row::texts).unwrap_or_default()
 }

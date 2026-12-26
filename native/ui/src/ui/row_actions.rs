@@ -21,7 +21,6 @@ const FIELD: f32 = 12.;
 const GAP: f32 = 12.;
 /// between buttons; icons without a container have it around them already
 const BETWEEN: f32 = 8.;
-/// an icon button
 const ICON: f32 = 40.;
 
 pub enum RowAction {

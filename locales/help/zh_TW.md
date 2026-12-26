@@ -448,7 +448,7 @@ Windows 11 使用自繪的標題列（Windows 10 保留系統標題列）。按*
 
 - `--background` 在系統匣中無視窗啟動，`--foreground` 開啟視窗，`--hidden` 等於不顯示啟動通知的 `--background`，`--logs` 開啟日誌頁，`--version` 顯示版本。
 - 各程式(`RouteDock`、`routedock-ctl`、`routedock-ui`、`routedock-update`)的全部選項列在 設定 → 關於 → **命令列**，可選取並複製文字。`--help` 會顯示相同內容。
-- 設定位於 `%APPDATA%\RouteDock`（Windows）、`~/Library/Application Support/RouteDock`（macOS）或 `~/.config/RouteDock`（Linux）。設定環境變數 `ROUTEDOCK_HOME` 可指定其他資料夾（可攜式使用）。2.x（Python 應用程式）的設定會原樣讀取。4.1.0 及之前名為 ProxyDock，其設定會在首次啟動時複製。
+- 設定位於 `%APPDATA%\RouteDock`（Windows）、`~/Library/Application Support/RouteDock`（macOS）或 `~/.config/RouteDock`（Linux）。設定環境變數 `ROUTEDOCK_HOME` 可指定其他資料夾（可攜式使用）。2.x的設定會原樣讀取。4.1.0 及之前名為 ProxyDock，其設定會在首次啟動時複製。
 - macOS 與 Linux 沒有防火牆規則，也沒有「以系統管理員身分執行」（TUN 在啟動時會要求輸入密碼）。這兩個系統在真機上的試驗還不夠充分。
 
 ## 意見回饋與貢獻

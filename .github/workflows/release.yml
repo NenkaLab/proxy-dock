@@ -2,12 +2,11 @@ name: Release
 
 # Pushing a tag v<version> builds the Rust app (native/) on Windows, Linux and macOS and publishes a GitHub Release
 # with the Windows installer and zip, the Linux AppImage and tar.gz, the macOS .dmg and zip, and SHA-256 checksums
-# (tools/build_rust.py; the same file names as the Python app's). The version is native/Cargo.toml's
+# (tools/build_rust.py). The version is native/Cargo.toml's
 # ([workspace.package]); the tag must match it. "Run workflow" builds without releasing.
 # The Direct line VM images (tools/build_bypass_image.py, Docker: x64 for Windows Hyper-V, arm64 for macOS) go into
 # the same release: the app downloads its own the first time a VM is prepared. (Linux needs none.) So do QEMU, which runs
 # that VM on Windows where Hyper-V does not work, and its source, as the GPL asks (tools/build_qemu.py).
-# (The Python app up to 2.6.0 is on the `old` branch, with its own release workflow.)
 on:
   push:
     tags: ["v*"]
@@ -53,14 +52,6 @@ jobs:
       - name: Metal compiler
         if: runner.os == 'macOS'
         run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
-
-      # (rustup installs the toolchain native/rust-toolchain.toml names; the window, native/ui, is a workspace of its own)
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            native
-            native/ui
-          cache-on-failure: true
 
       - name: Check the tag matches the version
         if: startsWith(github.ref, 'refs/tags/v')
@@ -153,12 +144,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-
-      # the sources (200 MB): fetched again only when their list changes; their hashes are checked every time
-      - uses: actions/cache@v6
-        with:
-          path: dist/qemu/src
-          key: qemu-sources-${{ hashFiles('tools/build_qemu.py') }}
 
       - name: QEMU and its source
         run: python tools/build_qemu.py

@@ -23,7 +23,6 @@ use std::time::{Duration, Instant};
 /// sing-box's SOCKS5 port inside a namespace
 const SOCKS_PORT: u16 = 1080;
 
-/// the namespace of an instance
 pub fn ns_name(name: &str) -> String {
     if name.is_empty() {
         "routedock-shared".into()

@@ -228,9 +228,9 @@
  },
  "Connect from this address of the PC. To always leave through the same network card or VPN, choose it in 'Network interface' instead: its address can change": "Von dieser Adresse des PCs aus verbinden. Um immer über dieselbe Netzwerkkarte oder dasselbe VPN zu gehen, stattdessen „Netzwerkschnittstelle“ wählen: die Adresse kann sich ändern",
  "Connect to": "Verbinden mit",
- "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": {
-  "easy": "Über einen anderen Ausgangsblock mit diesem Server verbinden (z. B. ein Tunnel durch den Firmen-Proxy). Auch auf der Fläche änderbar.",
-  "prof": "Über einen anderen Outbound-Block mit diesem Server verbinden (z. B. ein Tunnel durch den Firmen-Proxy). Auch auf der Fläche änderbar."
+ "Connect to this server through another outbound block (e.g. a tunnel through the company proxy).": {
+  "easy": "Über einen anderen Ausgangsblock mit diesem Server verbinden (z. B. ein Tunnel durch den Firmen-Proxy).",
+  "prof": "Über einen anderen Outbound-Block mit diesem Server verbinden (z. B. ein Tunnel durch den Firmen-Proxy)."
  },
  "Connected · {note}": "Verbunden · {note}",
  "Connected, but the way to an exit is cut - {why}": "Verbunden, aber der Weg zu einem Ausgang ist unterbrochen - {why}",
@@ -246,7 +246,7 @@
  "Connections (TCP+UDP)": "Verbindungen (TCP+UDP)",
  "Connects to {len} sites over HTTPS through '{name}' ({PROBE_WORKERS} at a time, up to {PROBE_TIMEOUT}s per site).": "Verbindet sich über '{name}' per HTTPS mit {len} Websites ({PROBE_WORKERS} gleichzeitig, bis zu {PROBE_TIMEOUT} s pro Website).",
  "Copied": "Kopiert",
- "Copied the visible log to the clipboard.": "Das angezeigte Protokoll wurde in die Zwischenablage kopiert.",
+ "Copied the visible log.": "Das angezeigte Protokoll wurde kopiert.",
  "Copy": "Kopieren",
  "Copy a vless://, vmess://, trojan://, tuic://, ss:// or hysteria2:// link first": "Zuerst einen vless://-, vmess://-, trojan://-, tuic://-, ss://- oder hysteria2://-Link kopieren",
  "Copy address/link for clients": "Adresse/Link für Clients kopieren",
@@ -657,9 +657,9 @@
   "easy": "Ausgangsblock",
   "prof": "Outbound-Block"
  },
- "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": {
-  "easy": "Ausgangsblöcke, die diese Gruppe nutzt, der oberste zuerst. Sie lassen sich auch auf der Arbeitsfläche über den Ausgang „Mitglieder“ der Gruppe verbinden.",
-  "prof": "Outbound-Blöcke, die diese Gruppe nutzt, der oberste zuerst. Sie lassen sich auch auf der Arbeitsfläche über den Ausgang „Mitglieder“ der Gruppe verbinden."
+ "Outbound blocks this group uses, first one on top.": {
+  "easy": "Ausgangsblöcke, die diese Gruppe nutzt, der oberste zuerst.",
+  "prof": "Outbound-Blöcke, die diese Gruppe nutzt, der oberste zuerst."
  },
  "Outbound failed · {value}": {
   "easy": "Ausgang fehlgeschlagen · {value}",
@@ -1056,9 +1056,9 @@
  "Waiting…": "Warten…",
  "When off, successful connections are not logged (errors always are)": "Aus: erfolgreiche Verbindungen werden nicht protokolliert (Fehler immer)",
  "When off, the app keeps running in the tray after X": "Aus: die App läuft nach X im Infobereich weiter",
- "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": {
-  "easy": "Wohin dieser Eingang seinen Verkehr schickt. Ein anderer Eingang leitet über diesen weiter. Auch auf der Fläche änderbar.",
-  "prof": "Wohin dieser Inbound seinen Traffic schickt. Ein anderer Inbound leitet über diesen weiter. Auch auf der Fläche änderbar."
+ "Where this inbound sends its traffic. Choosing another inbound relays into it.": {
+  "easy": "Wohin dieser Eingang seinen Verkehr schickt. Ein anderer Eingang leitet über diesen weiter.",
+  "prof": "Wohin dieser Inbound seinen Traffic schickt. Ein anderer Inbound leitet über diesen weiter."
  },
  "Windows Firewall": "Windows-Firewall",
  "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": {
@@ -1166,9 +1166,9 @@
  "{APP_NAME} {version} is available": "{APP_NAME} {version} ist verfügbar",
  "{APP_NAME} {version} is the latest version": "{APP_NAME} {version} ist die neueste Version",
  "{bind_host}:{port} is available.": "{bind_host}:{port} ist verfügbar.",
- "{client} authentication failed (user {user!r})": {
-  "easy": "{client} Anmeldung fehlgeschlagen (Benutzer {user!r})",
-  "prof": "{client} Authentifizierung fehlgeschlagen (Benutzer {user!r})"
+ "{client} authentication failed (user '{user}')": {
+  "easy": "{client} Anmeldung fehlgeschlagen (Benutzer '{user}')",
+  "prof": "{client} Authentifizierung fehlgeschlagen (Benutzer '{user}')"
  },
  "{count} members": "{count} Mitglieder",
  "{count} rules": "{count} Regeln",
@@ -1295,7 +1295,7 @@
  "Add a VM": "VM hinzufügen",
  "Add the VM first": "Füge zuerst die VM hinzu",
  "Direct line: make a VM in Settings > Direct line, then pick it here.": "Direktleitung: Erstelle unter Einstellungen > Direktleitung eine VM und wähle sie dann hier.",
- "Give it a name, then choose its network card and memory below and press Create. Each VM gets its own address.": "Gib ihr einen Namen, wähle unten Netzwerkkarte und Speicher und drücke „Erstellen“. Jede VM erhält eine eigene Adresse.",
+ "Each VM gets its own address.": "Jede VM erhält eine eigene Adresse.",
  "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": {
   "easy": "Schickt ausgewählte Blöcke direkt über eine Netzwerkkarte hinaus – an einem VPN, einem TUN oder einer anderen App vorbei, die das Netzwerk des ganzen PCs übernimmt, ohne deren Split-Tunneling: Eine kleine virtuelle Maschine, die direkt mit der Karte verbunden ist, überträgt ihren Verkehr. Erstelle hier eine VM (so viele du brauchst) und wähle sie per Name als Netzwerkschnittstelle eines Blocks.",
   "prof": "Schickt ausgewählte Blöcke direkt über eine Netzwerkkarte hinaus – an einem VPN, einem TUN oder einer anderen App vorbei, die das Netzwerk des ganzen PCs übernimmt, ohne deren Split-Tunneling: Eine kleine virtuelle Maschine, die direkt mit der Karte verbunden ist, überträgt ihren Traffic. Erstelle hier eine VM (so viele du brauchst) und wähle sie per Name als Netzwerkschnittstelle eines Blocks."
@@ -1624,7 +1624,7 @@
  "Select all": "Alles auswählen",
  "Wrap long lines": "Lange Zeilen umbrechen",
  "Show its way on the canvas": "Weg auf der Arbeitsfläche zeigen",
- "Copied {n} log lines to the clipboard.": "{n} Protokollzeilen in die Zwischenablage kopiert.",
+ "Copied {n} log lines.": "{n} Protokollzeilen kopiert.",
  "Copy the values": "Werte kopieren",
  "Update": "Aktualisieren",
  "Update speed": "Aktualisierungsrate",
@@ -1634,7 +1634,7 @@
  "Paused": "Angehalten",
  "Clear the graph": "Diagramm leeren",
  "Seconds ago": "Sekunden zuvor",
- "Copied the graph's values to the clipboard.": "Die Werte des Diagramms in die Zwischenablage kopiert.",
+ "Copied the graph's values.": "Die Werte des Diagramms kopiert.",
  "{running} of {total} cards running": "{running} von {total} Karten laufen",
  "Connections": "Verbindungen",
  "Open RouteDock": "RouteDock öffnen",
@@ -2442,7 +2442,7 @@
  "Code": "Code",
  "Only to confirm changes": "Nur zum Bestätigen von Änderungen",
  "Or type this key into the app by hand": "Oder diesen Schlüssel von Hand in die App eingeben",
- "Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...), then type the code it shows": "Mit einer Authenticator-App scannen (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...) und dann den angezeigten Code eingeben",
+ "Scan this with an authenticator app (Google Authenticator...), then type the code it shows": "Mit einer Authenticator-App scannen (Google Authenticator...) und dann den angezeigten Code eingeben",
  "Set up": "Einrichten",
  "That code is not right: check the phone's clock and try the next one": "Der Code stimmt nicht: Uhr des Handys prüfen und den nächsten versuchen",
  "The two-step code cannot be checked: open with the recovery phrase": "Der Zwei-Schritt-Code kann nicht geprüft werden: mit der Wiederherstellungsphrase öffnen",
@@ -2738,7 +2738,7 @@
  "if {what}: …": "wenn {what}: …",
  "only if {what}": "nur wenn {what}",
  "A routine does its steps in order when something starts it: a network, a time, a card, an address that answers, or you.": "Eine Routine führt ihre Schritte der Reihe nach aus, wenn etwas sie startet: ein Netzwerk, eine Uhrzeit, eine Karte, eine Adresse, die antwortet, oder Sie.",
- "No routines yet. Add one: for example, while the office Wi-Fi is connected, load the Work profile, and put the board back when it is gone.": "Noch keine Routinen. Zum Beispiel: Solange das Büro-WLAN verbunden ist, das Profil „Arbeit“ laden und danach alles zurücksetzen.",
+ "No routines yet.": "Noch keine Routinen.",
  "Conditions": "Bedingungen",
  "Group of conditions": "Gruppe von Bedingungen",
  "Several conditions together": "Mehrere Bedingungen zusammen",
@@ -2762,7 +2762,10 @@
  "What was changed by hand in the meantime is left alone.": "Was Sie inzwischen von Hand geändert haben, bleibt.",
  "Doing its steps": "Führt ihre Schritte aus",
  "When": "Wann",
- "Then": {"easy": "Dann", "prof": "Then"},
+ "Then": {
+  "easy": "Dann",
+  "prof": "Then"
+ },
  "Address range": "IP-Adressbereich",
  "Gateway address": "Gateway-Adresse",
  "This is not a RouteDock file": "Das ist keine RouteDock-Datei",

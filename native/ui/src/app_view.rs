@@ -47,8 +47,7 @@ pub struct AppView {
     logs: Entity<LogsPage>,
     settings: Entity<SettingsPage>,
     focus: FocusHandle,
-    /// the message at the bottom (a new `seq` each), and when it goes
-    /// (its number, text, error, shown: false while it leaves)
+    /// its number (a new one each), text, error, shown (false while it leaves)
     snack: Option<(u64, SharedString, bool, bool)>,
     /// the message that comes when that one is gone: its text, whether it is an error, its seconds
     next_snack: Option<(SharedString, bool, f32)>,
@@ -62,8 +61,7 @@ pub struct AppView {
     editor: Option<(Entity<EditorSheet>, gpui::Subscription)>,
     /// what came from the core for the editor, applied when drawing (making the sheet needs the window)
     editor_in: Vec<EditorIn>,
-    /// another page, or something on the canvas, was asked for with unsaved changes in the editor: the question
-    /// about them
+    /// another page, or something on the canvas, was asked for with unsaved changes in the editor
     leaving: Option<Leaving>,
     /// where to go once the editor's changes are saved
     after_save: Option<Goal>,
@@ -290,8 +288,7 @@ impl AppView {
         }
     }
 
-    /// The app lock's news. Locking puts away what was open over the page (an editor stays, unseen, with its
-    /// draft).
+    /// Locking puts away what was open over the page (an editor stays, unseen, with its draft).
     fn lock_event(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
         let page = self.settings.read(cx).lock.clone();
         // (a refusal goes to what asked: the gate, else the settings' own dialog, else it is told at the bottom)
@@ -315,8 +312,6 @@ impl AppView {
         }
     }
 
-    /// The editor's news from the core: a form opens the sheet (or comes to the open one), errors go to it, a
-    /// save closes it.
     fn apply_editor_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for news in std::mem::take(&mut self.editor_in) {
             // (a change on the board is told to an open editor of that block only)
@@ -539,8 +534,7 @@ impl AppView {
         .detach();
     }
 
-    /// What the core tells the window besides the canvas (controller.rs's `ev`s):
-    /// messages at the bottom, text onto the clipboard, a QR code, the blocks' latency badges.
+    /// What the core tells the window besides the canvas (controller.rs's `ev`s).
     fn core_event(&mut self, v: &serde_json::Value, cx: &mut Context<Self>) {
         use routedock_core::i18n::tr;
         let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
@@ -600,8 +594,6 @@ impl AppView {
                     self.snack(tr("Too long for a QR code"), true, 5.0, cx);
                 }
             }
-            // the block editor: its form (on "edit", after adding a block, and after each change), what is wrong
-            // with a save, the save done
             "form" => {
                 self.editor_in.push(EditorIn::Form(crate::form::model::parse(v)));
                 cx.notify();
@@ -1663,8 +1655,6 @@ mod tests {
         view.read_with(cx, |v, _| assert!(!v.asking));
     }
 
-    /// A settings file with the keyboard alone: saved under a password typed twice; opened with its own, refused,
-    /// shown, used.
     #[gpui::test]
     fn a_settings_file_is_saved_and_opened(cx: &mut TestAppContext) {
         use serde_json::json;

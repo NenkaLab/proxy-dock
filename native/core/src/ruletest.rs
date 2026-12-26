@@ -18,7 +18,6 @@ pub struct Query {
 
 /// What has to be found out while a card's rules are followed (`rulefacts::Real`).
 pub trait Facts {
-    /// the addresses of a site's name
     fn addresses(&mut self, host: &str) -> Result<Vec<IpAddr>, String>;
     /// whether the "geoip" / "geosite" category or the "list" `name` has one of `items` (a name, addresses)
     fn in_set(&mut self, kind: &str, name: &str, items: &[String]) -> Result<bool, String>;
@@ -31,8 +30,7 @@ pub enum Refused {
     Private,
 }
 
-/// The answer: the rule that took it (None: the card's default way), the exit block, the rules that could not
-/// be checked on the way there
+/// the rule that took it (None: the card's default way), the exit block, the rules that could not be checked
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Outcome {
     pub rule: Option<String>,

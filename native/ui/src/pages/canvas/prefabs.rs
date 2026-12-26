@@ -51,7 +51,6 @@ pub(super) fn group_entry(key: &str, prefab: Option<&PrefabTag>, page: &WeakEnti
 }
 
 impl CanvasPage {
-    /// The core's list of them.
     pub fn core_prefabs(&mut self, list: &Value) {
         if let Some(list) = list.as_array() {
             let s = |v: &Value| v.as_str().unwrap_or("").to_string();

@@ -1,5 +1,5 @@
-//! Update check against the GitHub releases of RouteDock, and the in-app update: pick the file for this computer,
-//! download it, check it against the release's SHA256SUMS.txt, run the installer (Python `update.py`).
+//! Update check against the GitHub releases of RouteDock, and the in-app update: the file for this computer is checked
+//! against the release's SHA256SUMS.txt before it is run.
 //!
 //! Only a generic User-Agent ("RouteDock/<version>") is sent: no settings, IDs or other data.
 
@@ -13,7 +13,6 @@ use std::time::Duration;
 
 pub const API_URL: &str = "https://api.github.com/repos/NenkaLab/route-dock/releases/latest";
 pub const RELEASES_URL: &str = "https://github.com/NenkaLab/route-dock/releases";
-/// the automatic check: once a day
 pub const CHECK_INTERVAL: i64 = 24 * 3600;
 pub const SUMS_NAME: &str = "SHA256SUMS.txt";
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -46,7 +45,7 @@ fn download_agent() -> ureq::Agent {
 /// the most a download may be when the release does not say its size
 const MAX_DOWNLOAD: u64 = 1024 * 1024 * 1024;
 
-/// GET url -> bytes, at most `limit` (Python `http_get`)
+/// GET url -> bytes, at most `limit`
 fn http_get(url: &str, limit: u64, accept: &str) -> Result<Vec<u8>, String> {
     let r = agent(Some(TIMEOUT)).get(url).header("Accept", accept).call();
     let mut r = r.map_err(|e| tr("Could not reach GitHub: {e}").replace("{e}", &e.to_string()))?;
@@ -116,7 +115,7 @@ pub fn parse_release(data: &Value) -> Result<Option<Release>, String> {
     }))
 }
 
-/// the latest release if it is newer than this version, else None (Python `check`)
+/// the latest release if it is newer than this version, else None
 pub fn check() -> Result<Option<Release>, String> {
     // (debug builds: tests point it at a local server)
     let url = if cfg!(debug_assertions) {
@@ -137,14 +136,14 @@ pub fn release_for_tag(tag: &str) -> Result<Release, String> {
     parse_release(&v)?.ok_or_else(|| tr("GitHub returned an unexpected answer"))
 }
 
-/// the automatic check is due (switched on and the last one a day old) (Python `due`)
+/// the automatic check is due (switched on and the last one a day old)
 pub fn due(glob: &serde_json::Map<String, Value>, now: i64) -> bool {
     let last = glob.get("update_checked").and_then(Value::as_i64).unwrap_or(0);
     glob.get("check_updates") != Some(&Value::Bool(false)) && (now - last >= CHECK_INTERVAL || last > now)
 }
 
-/// An earlier check found a version newer than this one (and the automatic check is on): after a restart it is asked
-/// for again at once, so that the window goes on showing it.
+/// An earlier check found a newer version (and the automatic check is on): after a restart it is asked
+/// for again at once, so that the window goes on showing it
 pub fn found_before(glob: &serde_json::Map<String, Value>) -> bool {
     let found = glob.get("update_found").and_then(Value::as_str).unwrap_or("");
     glob.get("check_updates") != Some(&Value::Bool(false)) && is_newer(found, current_version())
@@ -163,7 +162,7 @@ pub fn platform_key() -> (&'static str, &'static str) {
     (os, arch)
 }
 
-/// How this copy updates itself (Python `current_install`): "installer" for a Windows install made by the setup
+/// How this copy updates itself: "installer" for a Windows install made by the setup
 /// program (its uninstaller sits next to the program), "dmg" for the macOS app bundle, "appimage" for a Linux
 /// AppImage; else None (a zip / tar.gz copy: open the release page)
 pub fn install_kind(exe: &Path) -> Option<&'static str> {
@@ -179,8 +178,7 @@ fn kind_for(os: &str, exe: &Path, appimage: bool) -> Option<&'static str> {
     }
 }
 
-/// Put the downloaded AppImage in place of the running one (Python `replace_appimage`): the running copy keeps
-/// working (it is mounted from the old file, which stays until this process ends)
+/// The running copy keeps working: it is mounted from the old file, which stays until this process ends.
 pub fn replace_appimage(new_file: &Path, target: &Path) -> std::io::Result<()> {
     let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = target.with_file_name(format!(".{name}.new"));
@@ -193,7 +191,7 @@ pub fn replace_appimage(new_file: &Path, target: &Path) -> std::io::Result<()> {
     std::fs::rename(&tmp, target)
 }
 
-/// the release file to install (Python `pick_asset`)
+/// the release file to install
 pub fn pick_asset(rel: &Release, os: &str, arch: &str, kind: &str) -> Option<String> {
     let suffix = match kind {
         "installer" => "-setup.exe",
@@ -221,7 +219,7 @@ pub fn pick_update_asset(rel: &Release, os: &str, arch: &str, kind: &str) -> Opt
     pick_asset(rel, os, arch, kind)
 }
 
-/// SHA256SUMS.txt -> {name: hex} (Python `parse_sums`)
+/// SHA256SUMS.txt -> {name: hex}
 pub fn parse_sums(text: &str) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for line in text.lines() {
@@ -260,7 +258,7 @@ pub enum FetchError {
     Failed(String),
 }
 
-/// Download release file `name` into `folder` and check it against SHA256SUMS.txt (Python `fetch_verified`).
+/// Download release file `name` into `folder` and check it against SHA256SUMS.txt.
 /// `progress(done, total)`; `cancelled()` stops it. A bad or partial file is deleted.
 pub fn fetch_verified(
     rel: &Release,
@@ -336,7 +334,7 @@ pub fn fetch_verified(
     }
 }
 
-/// inside Program Files (an all-users install: setup asks for administrator rights) (Python `under_program_files`)
+/// inside Program Files (an all-users install: setup asks for administrator rights)
 pub fn under_program_files(path: &Path) -> bool {
     let p = path.display().to_string().to_lowercase().trim_end_matches('\\').to_string() + "\\";
     ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"].iter().any(|k| {
@@ -346,7 +344,7 @@ pub fn under_program_files(path: &Path) -> bool {
     })
 }
 
-/// The installer's command line (Python `installer_command`): silent with progress, into the current folder for the
+/// The installer's command line: silent with progress, into the current folder for the
 /// same users, closing the running app, and starting RouteDock again when done (/RELAUNCH=1: it then opens its
 /// window, as it is started without --hidden)
 pub fn installer_command(setup: &Path, app_dir: &Path, language: &str) -> Vec<String> {

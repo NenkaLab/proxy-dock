@@ -73,7 +73,7 @@ static UI_CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
 static TRAY_HWND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 #[cfg(windows)]
-/// A notification from the tray icon (Python `tray.showMessage(APP_NAME, text, Information)`).
+/// A notification from the tray icon.
 fn tray_message(text: &str) {
     use windows_sys::Win32::UI::Shell::{NIF_INFO, NIIF_INFO, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW};
     let hwnd = TRAY_HWND.load(std::sync::atomic::Ordering::Relaxed);
@@ -223,9 +223,7 @@ static PANEL_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::n
 static PANEL_ENDED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 
 #[cfg(windows)]
-/// A left click on the icon: the status panel (a small window by the icon: RouteDock's switch, the rates, the
-/// switch blocks and groups), or away with it when it is open. It closes itself when it loses the focus, which a
-/// click on the icon does first: that click does not open it again.
+/// It closes itself when it loses the focus, which a click on the icon does first: that click does not open it again.
 fn toggle_panel(x: i32, y: i32) {
     use std::sync::atomic::Ordering;
     use windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
@@ -318,8 +316,7 @@ fn close_ui() {
     }
 }
 
-/// Python `restart`: a new copy (told to wait for this one) and this one quits; `ui_only`: only the window opens
-/// again (a new app scale takes effect when it starts)
+/// `ui_only`: only the window opens again (a new app scale takes effect when it starts).
 fn restart(ui_only: bool) {
     if ui_only {
         // (the controller already told the window to close)
@@ -345,8 +342,8 @@ fn restart(ui_only: bool) {
         args.push("--adopt".into());
         args.push(p.display().to_string());
     }
-    // Linux / macOS: this process becomes the new copy once it has shut down (`quit`): the engines stay its
-    // children, their pipes open (`routedock_core::handoff`)
+    // this process becomes the new copy once it has shut down (`quit`): the engines stay its children
+    // (`routedock_core::handoff`)
     #[cfg(unix)]
     {
         let _ = EXEC_AFTER_QUIT.set((exe, args));
@@ -576,7 +573,6 @@ const ID_APP_POWER: u32 = 10;
 const ID_CARD: u32 = 100;
 /// the IF switches' and groups' choices
 const ID_QUICK: u32 = 1000;
-/// as many cards as the Python tray lists
 const MENU_CARDS: usize = 15;
 
 fn state_text(s: &State) -> String {
@@ -600,7 +596,6 @@ fn show_menu(x: i32, y: i32) {
 fn menu_entries() -> (Vec<Entry>, Box<dyn Fn(u32)>) {
     let core = CORE.get().unwrap();
     let cards = core.cards();
-    // (Python: the first item opens or closes the window)
     let open = ui_window().is_some();
     let mut entries = vec![
         if open {
@@ -627,7 +622,7 @@ fn menu_entries() -> (Vec<Entry>, Box<dyn Fn(u32)>) {
         }
         entries.push(Entry::Item { label: tr("Stop all cards"), id: ID_STOP_ALL });
     }
-    // quick controls without the window (Python `_tray_quick_actions`, the startup items)
+    // quick controls without the window
     let quick = core.quick();
     let mut actions: Vec<serde_json::Value> = vec![];
     for (id, name, on) in &quick.switches {
@@ -707,8 +702,7 @@ fn menu_entries() -> (Vec<Entry>, Box<dyn Fn(u32)>) {
 }
 
 #[cfg(windows)]
-/// Only one core process per user (a second one would start the autostart cards again): the mutex that says so,
-/// or None when another one has it.
+/// A second core process would start the autostart cards again. None when another one has the mutex.
 fn first_instance() -> Option<windows_sys::Win32::Foundation::HANDLE> {
     use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError};
     use windows_sys::Win32::System::Threading::CreateMutexW;
@@ -725,7 +719,7 @@ fn first_instance() -> Option<windows_sys::Win32::Foundation::HANDLE> {
 }
 
 #[cfg(windows)]
-/// "Run as administrator" (Python `relaunch_elevated`): an elevated copy through UAC takes over. Ok(true): it
+/// "Run as administrator": an elevated copy through UAC takes over. Ok(true): it
 /// started, this one ends; Err: the prompt was cancelled (this one goes on without the rights).
 fn relaunch_elevated(args: &[String], mutex: windows_sys::Win32::Foundation::HANDLE) -> Result<bool, String> {
     let glob =
@@ -821,7 +815,7 @@ fn run_tray(show_at_start: Option<u32>, notice: bool, note: Option<String>) {
         open_ui(page);
         show_started_with();
     }
-    // (not with --hidden) say what runs (Python `show_start_notice`)
+    // (not with --hidden) say what runs
     if notice {
         let auto = CORE.get().map_or(0, |c| c.cards().iter().filter(|c| c.autostart).count());
         std::thread::spawn(move || {
@@ -905,7 +899,7 @@ fn main() {
             .err()
             .map(|e| tr("Could not take over the running cards: {e}").replace("{e}", &e))
     });
-    // a restart: the old copy is still quitting (Python `become_primary(wait=True)`): wait up to 15 s
+    // a restart: the old copy is still quitting: wait up to 15 s
     let mut mutex = first_instance();
     if mutex.is_none() && args.iter().any(|a| a == "--restart") {
         for _ in 0..150 {
@@ -918,7 +912,7 @@ fn main() {
     }
     let (window, notice) = start_shows(&args);
     let Some(mutex) = mutex else {
-        // already running: show its window instead (Python `_on_second_instance`)
+        // already running: show its window instead
         let what = started_for.map(|s| s.args());
         if what
             .or_else(|| Some(vec![routedock::ctl::OPEN_FILE.to_string(), file_argument(&args)?]))
@@ -940,7 +934,7 @@ fn main() {
         Ok(note) => note,
         Err(e) => return routedock::previous::say(&e),
     };
-    // the previous version's start-at-login entry becomes ours (Python `migrate_autostart`); not for a run on
+    // the previous version's start-at-login entry becomes ours; not for a run on
     // another settings folder (ROUTEDOCK_HOME: tests, portable), which must leave the user's login items alone
     let migrated = std::env::var_os("ROUTEDOCK_HOME").is_none()
         && std::env::current_exe().is_ok_and(|exe| {

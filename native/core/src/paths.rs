@@ -1,4 +1,4 @@
-//! Settings folder and files (Python: `config.app_dir`, `CONFIG_PATH`, ...).
+//! Settings folder and files.
 
 use std::path::PathBuf;
 

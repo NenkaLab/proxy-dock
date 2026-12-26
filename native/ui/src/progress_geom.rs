@@ -220,8 +220,6 @@ pub fn wave(from: f32, to: f32, thick: f32, height: f32, wavelength: f32, phase:
         .collect()
 }
 
-// ---- the loading indicator ----
-
 /// how long each shape has, and how long the whole takes to turn once besides
 const SHAPE_MS: f32 = 650.0;
 const TURN_MS: f32 = 4666.0;

@@ -113,7 +113,6 @@ pub(super) fn entries(key: &str, rules: bool, page: &WeakEntity<CanvasPage>) -> 
 }
 
 impl CanvasPage {
-    /// Whether the mode is on.
     pub(super) fn inspecting(&self) -> bool {
         self.inspect.as_ref().is_some_and(|i| !i.closing)
     }
@@ -227,8 +226,6 @@ impl CanvasPage {
         }
     }
 
-    // ---- picking blocks ----
-
     /// The key of the block (or open group) at `s`.
     pub(super) fn key_at(&self, s: P) -> Option<String> {
         let id = match self.board.hit(self.view.to_world(s), self.view.zoom) {
@@ -338,8 +335,6 @@ impl CanvasPage {
         self.all_blocks().find(|(n, _)| n.key == key).map(|(n, _)| n.title.clone())
     }
 
-    // ---- questions and answers ----
-
     fn ask_link(&mut self) {
         let Some(i) = &mut self.inspect else { return };
         if let [Some(a), Some(b)] = &i.ends {
@@ -435,8 +430,6 @@ impl CanvasPage {
         }
     }
 
-    // ---- where it is ----
-
     /// The dock's upper edge, from the canvas's.
     fn dock_top(&self) -> Option<f32> {
         let at = self.inspect.as_ref().filter(|i| !i.closing)?.at.get()?;
@@ -459,8 +452,6 @@ impl CanvasPage {
             _ => (w, (h - BELOW).max(h / 2.0)),
         }
     }
-
-    // ---- what is drawn ----
 
     /// The menu in the mode: for the block `key`, or for the board.
     pub(super) fn inspect_menu(&self, key: Option<String>, page: WeakEntity<Self>) -> Vec<MenuEntry> {

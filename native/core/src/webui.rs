@@ -42,7 +42,6 @@ const CARD: &str = "card";
 /// what the page asked for: `routedock-ctl` words
 pub type Act = Box<dyn Fn(Vec<String>) + Send + Sync>;
 
-/// the largest request body taken
 const BODY_MAX: usize = 64 * 1024;
 /// the times the page's statistics cover: `<secret>/stats/<one of these>`
 pub const STATS: [&str; 4] = ["live", "hour", "day", "month"];
@@ -55,7 +54,6 @@ const IDLE: u64 = 12 * 3600;
 /// the password hash's PBKDF2 rounds
 const ROUNDS: u32 = 120_000;
 
-/// Who may use the dashboard
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Auth {
     /// sign in before anything but the sign-in form

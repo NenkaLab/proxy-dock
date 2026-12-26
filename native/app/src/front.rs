@@ -1,11 +1,9 @@
-//! Bringing a window to the front. Windows lets only the process the user last used take the foreground; one
-//! started from the tray, the status panel or a second start usually has not, and SetForegroundWindow alone
-//! then only flashes its taskbar button and leaves it behind the window in use. So: the input of the window now
-//! in front is joined for the moment of the call (it may then hand the foreground over), and the window is lifted
-//! to the top of the z-order either way.
+//! Bringing a window to the front. Windows lets only the process the user last used take the foreground; one started
+//! from the tray or a second start usually has not, and SetForegroundWindow then only flashes its taskbar button. So
+//! the input of the window in front is joined for the moment of the call, and the window is lifted to the top of the
+//! z-order either way.
 
-/// Bring `hwnd` (a top-level window, as a number) to the front: restored if minimised, on top, with the focus.
-/// `keep_topmost`: the window is pinned on top (left topmost).
+/// `hwnd`: a top-level window, as a number. `keep_topmost`: it is pinned on top, and stays so.
 #[cfg(windows)]
 pub fn bring_to_front(hwnd: usize, keep_topmost: bool) {
     use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};

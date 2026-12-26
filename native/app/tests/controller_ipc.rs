@@ -801,7 +801,7 @@ fn settings_page_and_latency() {
     assert_eq!(busy["latency"]["badges"]["d"][0], "…");
     assert_eq!(busy["latency"]["badges"]["s"][0], "…");
     assert!(busy["latency"]["badges"].get("x").is_none());
-    // (a warning when some did not respond, as Python's bar)
+    // (a warning when some did not respond)
     let done = expect(&rx, 60, |v| {
         (v["ev"] == "info" || v["ev"] == "warn") && v["message"].as_str().unwrap().contains("not responding")
     })
@@ -1351,7 +1351,7 @@ fn an_update_check_without_an_answer_stays_due() {
 
 #[test]
 fn unreadable_settings_are_kept_aside() {
-    // (Python `config.load`): a broken config.json is copied to config.json.broken and the app starts with defaults
+    // a broken config.json is copied to config.json.broken and the app starts with defaults
     let _serial = serial();
     let home = std::env::temp_dir().join(format!("routedock-broken-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);

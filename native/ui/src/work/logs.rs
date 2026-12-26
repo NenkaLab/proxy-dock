@@ -7,7 +7,6 @@ use std::collections::{BTreeSet, VecDeque};
 use routedock_core::i18n::tr;
 use serde_json::Value;
 
-/// how many lines are kept
 pub const CAP: usize = 5000;
 
 /// What can be picked to see only some levels: its name, and the levels ([]: every one).
@@ -231,8 +230,6 @@ impl Logs {
         self.place(self.cursor)
     }
 
-    // ---- the selection ----
-
     /// Line `i` is pressed: it alone, the range from the last one pressed, or (`toggle`) one more or less.
     pub fn press(&mut self, i: usize, range: bool, toggle: bool) {
         let Some(&seq) = self.shown.get(i) else { return };
@@ -294,9 +291,9 @@ impl Logs {
         if self.shown.is_empty() {
             None
         } else if chosen.is_empty() {
-            Some((text(&mut self.shown.iter().copied()), tr("Copied the visible log to the clipboard.")))
+            Some((text(&mut self.shown.iter().copied()), tr("Copied the visible log.")))
         } else {
-            let said = tr("Copied {n} log lines to the clipboard.").replace("{n}", &chosen.len().to_string());
+            let said = tr("Copied {n} log lines.").replace("{n}", &chosen.len().to_string());
             Some((text(&mut chosen.into_iter()), said))
         }
     }

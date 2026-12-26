@@ -169,7 +169,7 @@ pub fn import(text: &str, name: &str) -> Result<Imported, String> {
         }
         singbox(&v, name)
     } else {
-        let doc = clash::safe_load(t).map_err(|e| tr("Not valid YAML: {e}").replace("{e}", &e))?;
+        let doc = clash::read_yaml(t).map_err(|e| tr("Not valid YAML: {e}").replace("{e}", &e))?;
         if !matches!(doc.get("proxies"), Some(Y::Seq(_))) && !matches!(doc.get("proxy-groups"), Some(Y::Seq(_))) {
             return Err(tr("This is not a Clash config (it has no \"proxies\")"));
         }
@@ -295,8 +295,6 @@ fn clash_cfg(text: &str, doc: &Y, name: &str) -> Result<Build, String> {
     b.card(name, port);
     Ok(b)
 }
-
-// --- sing-box ---
 
 /// a sing-box outbound as a Clash proxy (the server kinds clash.rs knows), None for any other
 fn as_clash(o: &Value) -> Option<Value> {

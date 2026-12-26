@@ -61,7 +61,7 @@
 
 設定儲存在 `%APPDATA%\RouteDock` (Windows)、`~/Library/Application Support/RouteDock` (macOS) 或 `~/.config/RouteDock`
 (Linux)，版本 4 直接讀取 2.x 和 3.x 的設定。其餘內容見程式內的**使用方法**頁面。RouteDock 從版本 3 起以 Rust 撰寫，2.x
-(Python 版) 在 [`old`](https://github.com/NenkaLab/route-dock/tree/old) 分支。
+在 [`old`](https://github.com/NenkaLab/route-dock/tree/old) 分支。
 
 RouteDock 在 4.1.0 及之前名為 **ProxyDock**。首次啟動時會複製 ProxyDock 的設定，舊資料夾保留不動。
 

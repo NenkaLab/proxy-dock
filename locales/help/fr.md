@@ -448,7 +448,7 @@ Même quand un VPN, TUN ou une autre application tient tout le réseau du PC, r�
 
 - `--background` démarre dans la zone de notification sans fenêtre, `--foreground` ouvre la fenêtre, `--hidden` équivaut à `--background` sans l'avis de démarrage, `--logs` ouvre la page du journal et `--version` affiche la version.
 - Toutes les options de chaque programme (`RouteDock`, `routedock-ctl`, `routedock-ui`, `routedock-update`) sont dans Paramètres → À propos → **Ligne de commande**, où le texte peut être sélectionné et copié. `--help` affiche la même chose.
-- Les réglages se trouvent dans `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) ou `~/.config/RouteDock` (Linux). Définissez la variable d'environnement `ROUTEDOCK_HOME` pour utiliser un autre dossier (usage portable). Les réglages de la 2.x (l'application Python) sont lus tels quels. Les réglages de ProxyDock, le nom de l'application jusqu'à la 4.1.0, sont copiés au premier démarrage.
+- Les réglages se trouvent dans `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) ou `~/.config/RouteDock` (Linux). Définissez la variable d'environnement `ROUTEDOCK_HOME` pour utiliser un autre dossier (usage portable). Les réglages de la 2.x sont lus tels quels. Les réglages de ProxyDock, le nom de l'application jusqu'à la 4.1.0, sont copiés au premier démarrage.
 - macOS et Linux n'ont ni règle de pare-feu ni « Exécuter en tant qu'administrateur » (TUN demande le mot de passe au démarrage). Ni l'un ni l'autre n'ont encore été assez essayés sur de vraies machines.
 
 ## Retours et contributions

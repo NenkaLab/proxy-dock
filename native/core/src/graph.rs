@@ -1,20 +1,17 @@
-//! Block graph (Python: `routedock/graph.py`): inbound, outbound, router (and IF) and pass-through blocks plus
-//! the PC block. This part is `validate()` - normalizing a graph read from the settings file: every node gets
-//! its defaults, broken links and loops are cut, wireless pairs get unique numbers.
-//!
-//! See the Python module's docstring for what each kind of block means. The JSON shape is the same.
+//! Block graph: inbound, outbound, router (and IF) and pass-through blocks plus the PC block. `validate()` normalizes a
+//! graph read from the settings file: every node gets its defaults, broken links and loops are cut, wireless pairs get
+//! unique numbers.
 
 use crate::config;
 use crate::i18n::tr;
 use crate::ids::new_id;
 use crate::net::host_port;
-use crate::py;
+use crate::parse;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
 /// end a chain (their servers dial out themselves)
 pub const NO_VIA: [&str; 6] = ["direct", "hysteria2", "hysteria", "block", "subscription", "group"];
-/// cannot be a group member
 pub const NO_MEMBER: [&str; 2] = ["group", "block"];
 /// ("source_ip_cidr": the client's address; "inbound": the cards the rule is for, by id - a card's own sing-box
 /// gets only its rules, see `compile`)
@@ -48,7 +45,7 @@ pub fn empty() -> Obj {
     }
 }
 
-/// a non-empty string (Python `isinstance(v, str) and v`)
+/// a non-empty string
 fn text(v: Option<&Value>) -> Option<String> {
     match v {
         Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
@@ -64,7 +61,7 @@ fn opt(s: Option<String>) -> Value {
     s.map(Value::String).unwrap_or(Value::Null)
 }
 
-/// Python `isinstance(x, (int, float))` (bool counts) -> float
+/// a number (a bool counts) -> float
 fn num(v: &Value) -> Option<f64> {
     match v {
         Value::Number(n) => n.as_f64(),
@@ -73,7 +70,7 @@ fn num(v: &Value) -> Option<f64> {
     }
 }
 
-/// Python `_pos`: a valid [x, y] becomes floats; otherwise the default exactly as given (ints stay ints)
+/// a valid [x, y] becomes floats; otherwise the default exactly as given (ints stay ints)
 fn pos(v: Option<&Value>, default: Value) -> Value {
     if let Some(Value::Array(a)) = v
         && a.len() == 2
@@ -84,7 +81,7 @@ fn pos(v: Option<&Value>, default: Value) -> Value {
     default
 }
 
-/// Python `x + d` for a JSON number (int stays int)
+/// `x + d` for a JSON number (int stays int)
 fn plus(x: &Value, d: i64) -> Value {
     match x.as_i64() {
         Some(i) if !x.is_f64() => json!(i + d),
@@ -94,16 +91,16 @@ fn plus(x: &Value, d: i64) -> Value {
 
 fn name(v: Option<&Value>, default: impl FnOnce() -> String) -> String {
     match v {
-        Some(Value::String(s)) if !py::strip(s).is_empty() => py::head(py::strip(s), 60),
+        Some(Value::String(s)) if !parse::strip(s).is_empty() => parse::head(parse::strip(s), 60),
         _ => default(),
     }
 }
 
-/// '#rrggbb' (lower case), 'oklch(L C H)' for a colour beyond sRGB (normalised, kept within Display P3; the Python
-/// app reads it as no colour) or '' (no colour: the default)
+/// '#rrggbb' (lower case), 'oklch(L C H)' for a colour beyond sRGB (normalised, kept within Display P3) or '' (the
+/// default)
 pub fn valid_color(v: Option<&Value>) -> String {
     match v {
-        Some(Value::String(s)) if s.chars().count() == 7 && s.starts_with('#') && py::int16_ok(&s[1..]) => {
+        Some(Value::String(s)) if s.chars().count() == 7 && s.starts_with('#') && parse::is_hex(&s[1..]) => {
             s.to_lowercase()
         }
         Some(Value::String(s)) if s.starts_with("oklch(") => {
@@ -113,7 +110,7 @@ pub fn valid_color(v: Option<&Value>) -> String {
     }
 }
 
-/// Python `type(v) is int` (not bool) within lo..=hi
+/// an integer (not a bool) within lo..=hi
 fn int_in(v: Option<&Value>, lo: i64, hi: i64) -> Option<i64> {
     match v {
         Some(Value::Number(n)) if n.is_i64() || n.is_u64() => n.as_i64().filter(|x| (lo..=hi).contains(x)),
@@ -214,7 +211,7 @@ pub fn validate_inbound_node(raw: &Value) -> Obj {
     n.insert("target".into(), opt(text(r.get("target"))));
     n.insert("pos".into(), pos(r.get("pos"), json!([0, 0])));
     n.insert("color".into(), json!(valid_color(r.get("color"))));
-    // (key order as Python: inbound before overrides)
+    // (key order: inbound before overrides)
     let order = ["id", "name", "autostart", "auto_restart", "inbound", "overrides", "target", "pos", "color"];
     let mut out: Obj = order.iter().map(|k| (k.to_string(), n[*k].clone())).collect();
     if let Some(s) = crate::schedule::validate(r.get("schedule")) {
@@ -231,7 +228,7 @@ pub fn validate_match(raw: Option<&Value>) -> Obj {
         if let Some(Value::Array(v)) = r.get(k) {
             let mut items: Vec<String> = v
                 .iter()
-                .filter_map(|x| x.as_str().map(|t| py::strip(t).to_string()).filter(|t| !t.is_empty()))
+                .filter_map(|x| x.as_str().map(|t| parse::strip(t).to_string()).filter(|t| !t.is_empty()))
                 .collect();
             if LOWER_KEYS.contains(&k) {
                 items = items.into_iter().map(|x| x.to_lowercase()).collect();
@@ -501,8 +498,6 @@ fn compiled_dns(g: &Obj, r: &Value) -> Value {
     d
 }
 
-// --- lookups over a validated graph ---
-
 fn list<'a>(g: &'a Obj, key: &str) -> &'a [Value] {
     g.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
 }
@@ -646,7 +641,7 @@ fn keep(target: &Value, allowed: &HashSet<String>, own: Option<&str>) -> bool {
     target.as_str().is_some_and(|t| allowed.contains(t) && Some(t) != own)
 }
 
-/// A graph as read from the settings file -> a valid graph (Python `graph.validate`).
+/// A graph as read from the settings file -> a valid graph.
 pub fn validate(raw: &Value) -> Obj {
     let empty_obj = Obj::new();
     let r = raw.as_object().unwrap_or(&empty_obj);
@@ -837,7 +832,6 @@ pub fn validate(raw: &Value) -> Obj {
             .collect();
         n["members"] = Value::Array(members);
     }
-    // the PC block
     let pc_empty = Value::Object(Obj::new());
     let pc = r.get("pc").filter(|v| v.is_object()).unwrap_or(&pc_empty);
     let inbound_ids = ids_of(&g, "inbounds");
@@ -863,31 +857,31 @@ pub fn validate(raw: &Value) -> Obj {
     }
     gpc["applied"] = json!(pc.get("applied") == Some(&Value::Bool(true)));
     gpc["server"] = json!(pc.get("server").and_then(Value::as_str).unwrap_or(""));
-    // canvas groups (Rust app only; Python ignores the key): kept only when there are any
+    // canvas groups: kept only when there are any
     if let Some(groups) = r.get("groups").and_then(Value::as_array) {
         g.insert("groups".into(), Value::Array(groups.clone()));
         clean_groups(&mut g);
     }
-    // block fill colours (Rust app only, like groups): {canvas key: colour}
+    // block fill colours: {canvas key: colour}
     if let Some(fills) = r.get("fills").and_then(Value::as_object) {
         g.insert("fills".into(), Value::Object(fills.clone()));
         clean_fills(&mut g);
     }
-    // pass-through boxes (Rust app only): lane names {lane id: name}, the folded ones [relay id]
+    // pass-through boxes: lane names {lane id: name}, the folded ones [relay id]
     for k in ["lane_names", "relays_folded", "lane_colors"] {
         if let Some(v) = r.get(k) {
             g.insert(k.into(), v.clone());
         }
     }
     clean_relay_ui(&mut g);
-    // how links are drawn (Rust app only): the board's shape, and links' own with the points they bend at
+    // how links are drawn: the board's shape, and links' own with the points they bend at
     for k in ["line_shape", "lines"] {
         if let Some(v) = r.get(k) {
             g.insert(k.into(), v.clone());
         }
     }
     crate::lines::clean(&mut g);
-    // canvas notes (Rust app only): [{id, x, y, text}]
+    // canvas notes: [{id, x, y, text}]
     if let Some(notes) = r.get("notes").and_then(Value::as_array) {
         let kept: Vec<Value> = notes.iter().filter_map(clean_note).collect();
         if !kept.is_empty() {
@@ -922,7 +916,7 @@ pub fn clean_relay_ui(g: &mut Obj) {
         .flatten()
         .filter(|(k, _)| lanes.contains(k.as_str()))
         .filter_map(|(k, v)| {
-            let name = crate::py::head(crate::py::strip(v.as_str()?), 40);
+            let name = crate::parse::head(crate::parse::strip(v.as_str()?), 40);
             (!name.is_empty()).then(|| (k.clone(), json!(name)))
         })
         .collect();
@@ -1040,7 +1034,7 @@ pub fn clean_groups(g: &mut Obj) {
         }
         let mut row = json!({
             "id": id_or_new(x.get("id")),
-            "name": x.get("name").and_then(Value::as_str).map(|s| crate::py::head(crate::py::strip(s), 60)).unwrap_or_default(),
+            "name": x.get("name").and_then(Value::as_str).map(|s| crate::parse::head(crate::parse::strip(s), 60)).unwrap_or_default(),
             "color": valid_color(x.get("color")),
             "members": members,
             "collapsed": x.get("collapsed") == Some(&json!(true)),
@@ -1058,8 +1052,6 @@ pub fn clean_groups(g: &mut Obj) {
         g.insert("groups".into(), Value::Array(out));
     }
 }
-
-// --- compile to runtime proxies ---
 
 /// The graph with every link into a pass-through lane replaced by where the lanes lead (and no relays).
 pub fn without_relays(g: &Obj) -> Obj {
@@ -1325,7 +1317,7 @@ impl Sides {
 
 /// Router rules as a flat list plus the default outbound block. Rules without a target or without any condition
 /// are skipped; a rule that leads to another router takes that router's rules (and its default) under its own
-/// condition. (Python `graph.flatten_router`.)
+/// condition.
 pub fn flatten_router(g: &Obj, rid: &str, prefix: &[Value], seen: &HashSet<String>) -> (Vec<Route>, Option<String>) {
     flatten(g, rid, prefix, seen, &mut None)
 }
@@ -1491,7 +1483,7 @@ fn for_card(conds: &mut [Value], card: &str) -> bool {
     ok
 }
 
-/// Runtime proxies, one per inbound block (Python `graph.compile`): the inbound, the resolved outbound (via
+/// Runtime proxies, one per inbound block: the inbound, the resolved outbound (via
 /// chain, group members), router routes, overrides. "unlinked" = nothing to send to: cannot start ("cut": where its
 /// way ends, if it has a link; `loose_end`).
 pub fn compile(graph: &Obj) -> Vec<Obj> {
@@ -1559,8 +1551,7 @@ pub fn compile(graph: &Obj) -> Vec<Obj> {
     out
 }
 
-/// Settings v2 (one inbound + outbound per proxy) -> graph; identical outbounds become one shared block (Python
-/// `from_proxies` with `add_outbound` / `add_inbound`)
+/// Settings v2 (one inbound + outbound per proxy) -> graph; identical outbounds become one shared block.
 pub fn from_proxies(proxies: &[Value]) -> Obj {
     let mut g = empty();
     let mut shared: Vec<(Value, String)> = vec![];

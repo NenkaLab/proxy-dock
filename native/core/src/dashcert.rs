@@ -196,8 +196,7 @@ pub fn load(glob: &Map<String, Value>, dir: &Path) -> Result<Option<Pem>, String
     }
 }
 
-/// The TLS settings for a certificate: over TCP TLS 1.3 first and 1.2 for older clients (ECDHE and AEAD only,
-/// ring's suites) with `alpn`; for QUIC (`quic`) TLS 1.3 alone, as QUIC needs.
+/// Over TCP TLS 1.3 first and 1.2 for older clients (ECDHE and AEAD only); QUIC needs TLS 1.3 alone.
 pub fn server_config(pem: &Pem, alpn: &[&[u8]], quic: bool) -> Result<Arc<ServerConfig>, String> {
     let chain: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(pem.cert.as_bytes())
         .collect::<Result<_, _>>()

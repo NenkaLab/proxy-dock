@@ -91,7 +91,6 @@ impl Phase {
         }
     }
 
-    /// the state in words
     pub fn text(self) -> String {
         tr(match self {
             Phase::Off => "Not running",
@@ -424,8 +423,6 @@ pub fn to_json(name: &str) -> Value {
     })
 }
 
-// ---- the probe ----
-
 /// what a SOCKS5 CONNECT through the relay got
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reply {
@@ -434,7 +431,6 @@ pub enum Reply {
     /// the VM's SOCKS5 server refused it with this reply code (1 failure, 3 network / 4 host unreachable,
     /// 5 refused, ...)
     Code(u8),
-    /// no answer in time
     Timeout,
     /// the relay or the VM's SOCKS5 server is not there (no connection, closed, wrong account)
     Down(String),
@@ -530,8 +526,6 @@ pub fn diagnose(agent: Option<&Value>, ep: &Endpoint) -> (Phase, Option<Duration
     }
     (Phase::GatewayDown, None)
 }
-
-// ---- the watchdog ----
 
 fn ensure_watchdog() {
     static STARTED: OnceLock<()> = OnceLock::new();

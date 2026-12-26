@@ -462,8 +462,7 @@ impl Controller {
         Ok(tr("Added the snippet '{name}'").replace("{name}", &p.name))
     }
 
-    /// The names of what [`Self::keep_all`] would replace for good. (Not the profile this board is: Undo brings the
-    /// board back, and which profile it is.)
+    /// What [`Self::keep_all`] would replace for good: not the profile this board is, as Undo brings that back.
     fn kept_replaced(&mut self, what: &Payload) -> Vec<String> {
         let mut out = vec![];
         let current = self.current_profile();
@@ -583,8 +582,7 @@ impl Controller {
         Ok(tr("Added the prefab '{name}'").replace("{name}", &name))
     }
 
-    /// The file's blocks, cards and settings in place of these (one undo step for the blocks; the PC block's live
-    /// state and the app switch stay as they are)
+    /// One undo step for the blocks; the PC block's live state and the app switch stay as they are.
     fn replace_settings(&mut self, client: u64, o: Opened) {
         let live: Vec<(String, Value)> = self
             .graph

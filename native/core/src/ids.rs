@@ -1,7 +1,5 @@
-//! Block / lane / rule ids (Python: `graph.new_id()` = 8 hex digits of a uuid4).
-//!
-//! Tests and the comparison with the Python app switch to a sequence (`id000001`, `id000002`, ...) so the ids
-//! made while validating a graph can be compared one by one.
+//! Block / lane / rule ids: 8 hex digits. Tests switch to a sequence (`id000001`, `id000002`, ...) so that ids made
+//! while validating a graph can be compared.
 
 use std::cell::Cell;
 use std::hash::{BuildHasher, Hasher};

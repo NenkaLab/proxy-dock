@@ -20,12 +20,10 @@ const REPORT_DATA: usize = 7;
 const WRITE_FLAG: u8 = 0x80;
 /// an answer is waiting
 const PENDING_FLAG: u8 = 0x40;
-/// waiting for a touch
 const TOUCH_FLAG: u8 = 0x20;
 const SEQ_MASK: u8 = 0x1f;
 /// a frame's CRC over data and CRC together
 const CRC_RESIDUAL: u16 = 0xf0b8;
-/// how long a touch is waited for
 const TOUCH_WAIT: Duration = Duration::from_secs(20);
 
 /// one HID feature report, both ways (without the report ID)

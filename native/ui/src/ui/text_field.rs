@@ -183,7 +183,6 @@ impl TextField {
         self.revealed = true;
     }
 
-    /// It is shown as dots now.
     pub fn masked(&self) -> bool {
         self.secret && !self.revealed
     }

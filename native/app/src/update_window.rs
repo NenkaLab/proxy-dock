@@ -20,10 +20,8 @@ const LINE: f32 = 4.0;
 const AMPLITUDE: f32 = 3.0;
 const WAVELENGTH: f32 = 40.0;
 const GAP: f32 = 4.0;
-/// the bar with its wave
 const BAR_H: f32 = LINE + 2.0 * AMPLITUDE;
 
-/// What the button does.
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub enum Button {
     /// too late to cancel: it is there, but cannot be pressed
@@ -80,7 +78,6 @@ impl Updates {
         self.set(|s| s.button = button);
     }
 
-    /// whether the user cancelled
     pub fn cancelled(&self) -> bool {
         self.set(|s| s.cancelled)
     }
@@ -324,7 +321,6 @@ mod system {
     /// time constants: of the bar, and of the button's colours and corners
     const FOLLOW: f32 = 0.12;
     const QUICK: f32 = 0.05;
-    /// the window comes and goes
     const FADE: f32 = 0.15;
 
     /// size, line height and weight of the texts: headline small, body medium, label medium, label large
@@ -388,7 +384,6 @@ mod system {
         unsafe { PostMessageW(w as HWND, CHANGED, 0, 0) };
     }
 
-    /// The window another process shows.
     fn other_window() -> Option<HWND> {
         let class = wide(CLASS);
         let mut w: HWND = null_mut();
@@ -417,8 +412,7 @@ mod system {
         std::thread::sleep(Duration::from_millis(60));
     }
 
-    /// Runs `work` on a thread of its own and shows how far it is until it is done. Closing the window does not stop
-    /// the work (while it can be cancelled, that is what closing does).
+    /// Closing the window does not stop the work, unless it can be cancelled.
     pub fn run<T: Send + 'static>(
         heading: &str,
         progress: f32,
@@ -578,7 +572,6 @@ mod system {
     }
 
     impl Window {
-        /// The fonts and the icon at the display's scale.
         unsafe fn rescale(&mut self) {
             let name = wide(match routedock_core::i18n::current().as_str() {
                 "ko" => "Malgun Gothic",
@@ -792,7 +785,6 @@ mod system {
                 draw::fill(&mut map, draw::rounded(r, RADIUS + spread), &draw::paint(0, alpha), at);
             }
             draw::fill(&mut map, draw::rounded((SHADOW, SHADOW, w, h), RADIUS), &draw::paint(c.surface, 1.0), at);
-            // the icon
             let (x, y) = (SHADOW + PAD, SHADOW + PAD);
             let look = Transform::from_translate((x * s).round(), (y * s).round());
             let icon = tiny_skia::Paint {
@@ -803,7 +795,6 @@ mod system {
             let px = (ICON * s).round();
             let shape = draw::rounded(((x * s).round(), (y * s).round(), px, px), 28.0 * s);
             draw::fill(&mut map, shape, &icon, Transform::identity());
-            // the texts
             let state = &self.shown;
             let line = DT_SINGLELINE;
             self.text(&mut map, &state.heading, Type::Heading, self.places[HEADING], 0, (c.on_surface, 1.0));

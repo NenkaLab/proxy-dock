@@ -1,5 +1,5 @@
-//! Cards on the real sing-box (bin/<platform>/ of the repository; skipped when it is not there, like the Python
-//! tests). Everything runs on loopback in a temporary run folder.
+//! Cards on the real sing-box (bin/<platform>/ of the repository; skipped when it is not there). Everything runs on
+//! loopback in a temporary run folder.
 
 use routedock_core::log::Level;
 use routedock_core::singbox::process::{Engine, EngineEnv, Hooks, StartError};

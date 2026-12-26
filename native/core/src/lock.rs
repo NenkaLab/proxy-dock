@@ -28,7 +28,6 @@ use zeroize::Zeroizing;
 
 use crate::sync::Locked;
 
-/// the lock's file in the settings folder
 pub const FILE: &str = "lock.json";
 const VERSION: i64 = 1;
 /// the key that marks an encrypted file
@@ -125,9 +124,6 @@ pub(crate) fn argon2id(secret: &[u8], salt: &[u8], (m, t, p): (u32, u32, u32)) -
     Ok(out)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// What the user gives
-
 /// The kinds of slot. Portable ones open the settings on another PC too; the others are tied to this OS account.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -213,9 +209,7 @@ pub enum Secret {
     Pin(Zeroizing<String>),
     Recovery(Zeroizing<String>),
     Os,
-    /// the key file's contents
     KeyFile(Zeroizing<Vec<u8>>),
-    /// Hello's signature
     Hello(Zeroizing<Vec<u8>>),
     /// a new trusted network slot's conditions (opening one goes through [`Vault::open_network`])
     Network(crate::trustnet::Rules),
@@ -224,7 +218,6 @@ pub enum Secret {
         cred: Vec<u8>,
         answer: Zeroizing<Vec<u8>>,
     },
-    /// a YubiKey's answer
     Yubikey(Zeroizing<Vec<u8>>),
     /// a new passkey: its credential and public key
     PasskeyNew {
@@ -320,7 +313,6 @@ pub const KEYFILE_MAX: u64 = 16 * 1024 * 1024;
 /// the smallest (fewer bytes would be guessable)
 pub const KEYFILE_MIN: usize = 16;
 
-/// a key file's contents
 pub fn read_keyfile(path: &Path) -> std::io::Result<Zeroizing<Vec<u8>>> {
     if std::fs::metadata(path)?.len() > KEYFILE_MAX {
         return Err(std::io::Error::other("the key file is larger than 16 MiB"));
@@ -396,9 +388,6 @@ pub fn recovery_valid(phrase: &str) -> bool {
 pub fn recovery_words(prefix: &str) -> Vec<&'static str> {
     bip39::Language::English.words_by_prefix(&prefix.to_lowercase()).iter().take(8).copied().collect()
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The file
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Slot {
@@ -579,10 +568,11 @@ pub enum UnlockError {
     /// wait this many seconds before the next try
     Wait(i64),
     /// wrong; `left` tries before the settings are wiped (None = no limit)
-    Wrong { left: Option<u32> },
+    Wrong {
+        left: Option<u32>,
+    },
     /// too many failures: the settings were wiped
     Wiped,
-    /// no slot of that kind
     NoSlot,
     /// the file cannot be read or written
     File(String),
@@ -873,13 +863,11 @@ impl Vault {
         self.slots.iter().filter(|s| s.kind() == Some(kind)).map(|s| s.cred.clone()).collect()
     }
 
-    /// the FIDO2 credentials the lock knows
     pub fn fido_creds(&self) -> Vec<String> {
         self.creds_of(Kind::Fido2)
     }
 
-    /// Open the data with a trusted network slot whose conditions the networks now meet (never the admin key).
-    /// the key server bindings of the Tang slots, by slot ID (asked by the controller off its thread)
+    /// By slot ID; the controller asks the servers off its thread.
     pub fn tang_bindings(&self) -> Vec<(String, crate::tang::Binding)> {
         self.slots.iter().filter_map(|s| Some((s.id.clone(), s.binding()?))).collect()
     }
@@ -892,6 +880,7 @@ impl Vault {
         self.open_slots(&Secret::Tang { binding, key }, |s| s.id == id)
     }
 
+    /// With a slot whose conditions the networks now meet; never gives the admin key.
     pub fn open_network(&self, now: &crate::trustnet::Facts) -> Result<Keys, UnlockError> {
         let secret = Secret::Network(Default::default());
         self.open_slots(&secret, |s| s.rules().is_some_and(|r| r.matches(now)))
@@ -1038,9 +1027,6 @@ pub fn otp_attempt(dir: &Path, keys: &Keys, code: &str, at: i64, wipe: impl FnOn
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The open keys of this process, and the encrypted files
-
 /// the keys while the settings are open (None while locked or when there is no lock)
 static OPEN: Mutex<Option<Keys>> = Mutex::new(None);
 
@@ -1078,7 +1064,6 @@ pub fn is_open() -> bool {
     OPEN.locked().is_some()
 }
 
-/// whether a file's text is an encrypted one
 pub fn is_sealed(text: &str) -> bool {
     let t = text.trim_start();
     t.starts_with('{') && t.contains(SEALED_TAG) && sealed_data(text).is_some()
@@ -1118,7 +1103,6 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Debug builds only: skip the lock while developing. In release builds none of this (not even the variables'
 // names) is compiled in; `release_has_no_bypass` checks it.
 

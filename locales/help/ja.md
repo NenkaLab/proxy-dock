@@ -448,7 +448,7 @@ PC 全体のネットワークを VPN・TUN・他のアプリが握っていて�
 
 - `--background` はウィンドウなしでトレイに起動、`--foreground` はウィンドウを開く、`--hidden` は起動通知もない `--background` です。`--logs` はログページを開く、`--version` はバージョンを表示します。
 - 各プログラム(`RouteDock`、`routedock-ctl`、`routedock-ui`、`routedock-update`)のすべてのオプションは、設定 → バージョン情報 → **コマンドライン** にあり、選択してコピーできます。`--help` でも同じ内容が表示されます。
-- 設定は `%APPDATA%\RouteDock`（Windows）、`~/Library/Application Support/RouteDock`（macOS）、`~/.config/RouteDock`（Linux）にあります。環境変数 `ROUTEDOCK_HOME` でフォルダを指定すると、ポータブルに使えます。2.x（Python アプリ）の設定もそのまま読みます。4.1.0 までの名前である ProxyDock の設定は、初回起動時にコピーします。
+- 設定は `%APPDATA%\RouteDock`（Windows）、`~/Library/Application Support/RouteDock`（macOS）、`~/.config/RouteDock`（Linux）にあります。環境変数 `ROUTEDOCK_HOME` でフォルダを指定すると、ポータブルに使えます。2.xの設定もそのまま読みます。4.1.0 までの名前である ProxyDock の設定は、初回起動時にコピーします。
 - macOS と Linux には、ファイアウォールのルールと「管理者として実行」がありません（TUN は開始時にパスワードを求めます）。この 2 つの OS は実機での試験がまだ十分ではありません。
 
 ## フィードバックと貢献

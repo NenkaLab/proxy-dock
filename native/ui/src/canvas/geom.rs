@@ -1,7 +1,6 @@
-//! The canvas's geometry, pure: the view (pan and zoom) between world and screen coordinates, zooming at a
-//! point, fitting a box, and the links' lines (a sideways cubic bézier, as slint-node-editor's `path.rs` draws it,
-//! right angles or straight, by way of the points they bend at) with their hit test and the way along them that
-//! traffic takes.
+//! The canvas's geometry, pure: the view (pan and zoom) between world and screen coordinates, and the links' lines (a
+//! sideways cubic bézier, right angles or straight, by way of the points they bend at) with their hit test and the way
+//! along them that traffic takes.
 
 use std::ops::RangeInclusive;
 
@@ -183,7 +182,6 @@ impl Bezier {
         self
     }
 
-    /// Straight from `a` to `b`.
     pub fn line(a: P, b: P) -> Self {
         Self { p0: a, p1: a, p2: b, p3: b }
     }

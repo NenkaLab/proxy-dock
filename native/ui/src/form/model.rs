@@ -39,7 +39,6 @@ pub enum FieldKind {
     Item(Vec<(String, String)>),
     /// read-only text (a public key)
     Info,
-    /// a heading between groups of fields
     Heading,
     /// a small line over the fields after it
     Caption,

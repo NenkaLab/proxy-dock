@@ -30,7 +30,7 @@
     return s < 60 ? s + "s" : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
   }
 
-  // ---- the list ----
+  // the list
   // (nothing moves under a pointer, a finger or the keyboard: what is over stays, paler, and new ones come last)
   const held = () => over || Date.now() - touched < STILL || !!$("#cn-list").querySelector(":focus-visible");
   function take(d) {
@@ -97,7 +97,6 @@
     $("#cn-all").disabled = !open.length;
   }
 
-  // ---- closing ----
   async function close(list) {
     const cards = new Map();
     for (const c of list) if (!c.over) cards.set(c.card, [...(cards.get(c.card) || []), c.id]);
@@ -114,7 +113,6 @@
     timer = setTimeout(ask, 1200);
   }
 
-  // ---- asking ----
   async function ask() {
     const mine = ++turn, here = root;
     clearTimeout(timer);

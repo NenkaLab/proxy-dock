@@ -47,7 +47,7 @@ pub fn exits(g: &Obj) -> Vec<(String, String)> {
 pub fn subscription(spec: &Value) -> Option<(String, String)> {
     let e = &spec["exit"];
     (e["kind"] == json!("subscription")).then(|| {
-        (crate::py::strip(e["url"].as_str().unwrap_or("")).to_string(), e["ua"].as_str().unwrap_or("").to_string())
+        (crate::parse::strip(e["url"].as_str().unwrap_or("")).to_string(), e["ua"].as_str().unwrap_or("").to_string())
     })
 }
 
@@ -56,7 +56,7 @@ type NamedFields = (Map<String, Value>, String);
 
 /// An exit's fields and the name it gets, or why there is none. (None: straight out.)
 fn exit_fields(e: &Value, fetched: Option<&Map<String, Value>>) -> Result<Option<NamedFields>, String> {
-    let s = |k: &str| crate::py::strip(e[k].as_str().unwrap_or("")).to_string();
+    let s = |k: &str| crate::parse::strip(e[k].as_str().unwrap_or("")).to_string();
     match e["kind"].as_str().unwrap_or("") {
         "link" => links::parse(&s("text")).map(Some),
         "subscription" => {
@@ -94,7 +94,7 @@ fn exit_fields(e: &Value, fetched: Option<&Map<String, Value>>) -> Result<Option
 /// "exit": {"kind": "direct" | "link" (text) | "subscription" (url) | "server" (type, host, port, username, password)
 /// | "block" (id)}}; `fetched`: a subscription's servers.
 pub fn make(g: &mut Obj, spec: &Value, fetched: Option<&Map<String, Value>>) -> Result<String, String> {
-    let s = |k: &str| crate::py::strip(spec[k].as_str().unwrap_or("")).to_string();
+    let s = |k: &str| crate::parse::strip(spec[k].as_str().unwrap_or("")).to_string();
     let mut new = g.clone();
     // below everything that takes connections in
     let y = list(g, "inbounds")
@@ -128,7 +128,7 @@ pub fn make(g: &mut Obj, spec: &Value, fetched: Option<&Map<String, Value>>) -> 
     if !(1..=65535).contains(&spec["port"].as_i64().unwrap_or(0)) {
         return Err(tr("Invalid inbound port"));
     }
-    let base = if s("name").is_empty() { edit::inbound_label(INBOUND) } else { crate::py::head(&s("name"), 60) };
+    let base = if s("name").is_empty() { edit::inbound_label(INBOUND) } else { crate::parse::head(&s("name"), 60) };
     let name = edit::unique_name(&new, &base);
     let mut n = Value::Object(graph::validate_inbound_node(
         &json!({"id": crate::ids::new_id(), "name": name, "inbound": ib, "pos": [0.0, y]}),
@@ -165,7 +165,7 @@ pub fn address(p: &Value, lan_ip: &str) -> Value {
 /// Whether what `spec` types in can be used, for the step it is typed in (nothing is made): the exit's name, or what
 /// is wrong. Empty fields are no error yet: None.
 pub fn look(exit: &Value) -> Option<Result<String, String>> {
-    let s = |k: &str| crate::py::strip(exit[k].as_str().unwrap_or("")).to_string();
+    let s = |k: &str| crate::parse::strip(exit[k].as_str().unwrap_or("")).to_string();
     match exit["kind"].as_str().unwrap_or("") {
         "link" => (!s("text").is_empty()).then(|| {
             let (fields, name) = links::parse(&s("text"))?;

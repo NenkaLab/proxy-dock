@@ -13,7 +13,6 @@ pub struct Lines {
     pub plain: UniformListScrollHandle,
     /// (kept up only while they are wrapped)
     pub wrapped: ListState,
-    /// one line's height
     line: Pixels,
     /// how wide they were wrapped
     width: Pixels,
@@ -134,7 +133,6 @@ impl Lines {
         }
     }
 
-    /// How many lines a page is.
     pub fn page(&self) -> usize {
         let view = self.view();
         let whole = if self.wrap {

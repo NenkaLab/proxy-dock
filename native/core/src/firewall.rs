@@ -73,7 +73,6 @@ fn expand(path: &str) -> String {
     }
 }
 
-/// The firewall as it is now.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
     pub blocks: Vec<Block>,
@@ -161,8 +160,8 @@ fn shut(st: &State, id: &str, program: &Path, profiles: u8) -> Option<Shut> {
     (profiles != 0).then(|| Shut { id: id.into(), program: program.into(), profiles, part })
 }
 
-/// The commands for the elevated cmd.exe: the rules that block `programs` go (by name, for that program only), then
-/// each program is let in on private and public networks, as Windows' own prompt does.
+/// For the elevated cmd.exe: the rules that block `programs` go (for that program only), then each is let in on private
+/// and public networks, as Windows' own prompt does.
 pub fn allow_commands(st: &State, programs: &[PathBuf]) -> Result<String, String> {
     let odd = |s: &str| s.chars().any(|c| "\"%^&|<>".contains(c));
     let mut cmds = vec![];

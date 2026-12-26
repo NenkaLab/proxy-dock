@@ -1,7 +1,7 @@
-//! How the canvas's links are drawn (Rust app only, like groups; nothing about the wiring): the graph's "line_shape" for
-//! the whole board ("curve" = no key) and "lines", {link: {"shape", "points"}}: a link's own shape ("" = the board's)
-//! and the points it bends at, from its output to its input. A link is named by what it leaves and what it leads to, so
-//! what is kept for one that is gone goes with it.
+//! How the canvas's links are drawn (nothing about the wiring): the graph's "line_shape" for the whole board ("curve" =
+//! no key) and "lines", {link: {"shape", "points"}}: a link's own shape ("" = the board's) and the points it bends at,
+//! from its output to its input. A link is named by what it leaves and what it leads to, so what is kept for one that
+//! is gone goes with it.
 
 use crate::graph::{self, Obj};
 use serde_json::{Value, json};

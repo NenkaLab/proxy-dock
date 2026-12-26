@@ -1,9 +1,8 @@
-//! OS integration (Python `platform_utils`): start at login (Windows: the HKCU Run value, macOS: a LaunchAgent,
-//! Linux: an XDG autostart entry), the system proxy of the PC block (Windows WinINet) and the Windows Firewall
-//! rule that blocks other PCs (the last two are Windows only, as in the Python app).
+//! OS integration: start at login (Windows: the HKCU Run value, macOS: a LaunchAgent, Linux: an XDG autostart entry),
+//! the system proxy of the PC block and the Windows Firewall rule that blocks other PCs.
 //!
-//! Tests point the registry keys and the login-item folder somewhere else (`set_test_keys`, `set_test_dir`), so
-//! they never change the real settings.
+//! Tests point the registry keys and the login-item folder somewhere else (`set_test_keys`, `set_test_dir`), so they
+//! never change the real settings.
 
 use crate::i18n::tr;
 use serde_json::{Map, Value, json};
@@ -56,7 +55,7 @@ fn inet_key() -> String {
     KEYS.read().unwrap().as_ref().map_or(INET_KEY.into(), |k| k.1.clone())
 }
 
-/// the system proxy and the firewall rule (Windows only, as in the Python app)
+/// the system proxy and the firewall rule (Windows only)
 pub fn supported() -> bool {
     cfg!(windows)
 }
@@ -73,8 +72,8 @@ pub fn set_test_dir(dir: &Path) {
     *TEST_DIR.write().unwrap() = Some(dir.to_path_buf());
 }
 
-/// the login-item file of `name` (this app's, or one of [`OLD_STARTUP_NAMES`]): macOS LaunchAgent plist, Linux autostart
-/// .desktop (Python `MAC_AGENT`, `LINUX_AUTOSTART` and the OLD_ ones)
+/// the login-item file of `name` (this app's, or one of [`OLD_STARTUP_NAMES`]): macOS LaunchAgent plist, Linux
+/// autostart .desktop
 #[cfg(not(windows))]
 fn login_item(name: &str) -> Option<PathBuf> {
     let mac = cfg!(target_os = "macos");
@@ -128,7 +127,6 @@ pub fn start_shows(args: &[String]) -> (bool, bool) {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Startup {
     pub registered: bool,
-    /// it opens the window
     pub window: bool,
     /// it does not say what runs
     pub hidden: bool,
@@ -155,7 +153,7 @@ pub fn login_item_text(exe: &Path, how: Startup, mac: bool) -> String {
              <true/></dict></plist>\n"
         )
     } else {
-        // (Python shlex.quote: quoted when the argument has anything but safe characters)
+        // (quoted when the argument has anything but safe characters)
         let quote = |a: &str| {
             if !a.is_empty() && a.chars().all(|c| c.is_ascii_alphanumeric() || "@%+=:,./-_".contains(c)) {
                 a.to_string()
@@ -170,8 +168,6 @@ pub fn login_item_text(exe: &Path, how: Startup, mac: bool) -> String {
         )
     }
 }
-
-// --- the registry (HKCU) ---
 
 #[cfg(windows)]
 mod reg {
@@ -284,9 +280,7 @@ mod reg {
     }
 }
 
-// --- start at login (Windows: HKCU Run value "RouteDock") ---
-
-/// the command that starts this program at login (Python `_launch_argv`)
+/// the command that starts this program at login
 pub fn launch_command(exe: &Path, how: Startup) -> String {
     format!("\"{}\" {}", exe.display(), how.args().join(" "))
 }
@@ -302,7 +296,7 @@ pub fn startup_command() -> Option<String> {
     login_item(APP_ID).and_then(|p| std::fs::read_to_string(p).ok())
 }
 
-/// Whether and how it starts at login (Python `is_startup_registered` / `is_startup_hidden`)
+/// Whether and how it starts at login
 pub fn startup_state() -> Startup {
     startup_command().map_or(Startup::default(), |c| Startup {
         registered: true,
@@ -322,7 +316,7 @@ pub fn renew_startup(exe: &Path) -> bool {
     startup_command().filter(old).is_some_and(|_| set_startup(exe, startup_state()).is_ok())
 }
 
-/// Register (or remove) start at login for `exe` (Python `update_startup_registry`).
+/// Register (or remove) start at login for `exe`.
 pub fn set_startup(exe: &Path, how: Startup) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -385,8 +379,6 @@ fn take_old_startup(name: &str) -> Option<String> {
     }
 }
 
-// --- RouteDock's files (crate::setfile) ---
-
 /// What they are in the registry: the kind's key and its name in Explorer (tools/RouteDock.iss writes the same)
 #[cfg(windows)]
 fn file_type(kind: crate::setfile::Content) -> (&'static str, &'static str) {
@@ -416,7 +408,6 @@ pub fn register_file_type(exe: &Path) {
     }
 }
 
-/// A kind's icon in the registry
 #[cfg(windows)]
 fn file_icon(kind: crate::setfile::Content, exe: &Path) -> String {
     format!("\"{}\",{}", exe.display(), crate::progicon::icon_number(kind.key()))
@@ -464,9 +455,7 @@ fn register_file_type_in(classes: &str, kind: crate::setfile::Content, exe: &Pat
     Ok(())
 }
 
-// --- the system proxy (the PC block) ---
-
-/// (ProxyServer value, error) for using this inbound as the system proxy (Python `system_proxy_server`)
+/// (ProxyServer value, error) for using this inbound as the system proxy
 pub fn system_proxy_server(inbound: &Value) -> Result<String, String> {
     let t = inbound["type"].as_str().unwrap_or("");
     if cfg!(windows) && !PC_INBOUND_TYPES.contains(&t) {
@@ -488,7 +477,7 @@ pub fn system_proxy_server(inbound: &Value) -> Result<String, String> {
     Ok(if t == "http" || t == "mixed" { hp } else { format!("socks={hp}") })
 }
 
-/// the current WinINet values (missing = null) (Python `get_system_proxy`)
+/// the current WinINet values (missing = null)
 pub fn get_system_proxy() -> Result<Map<String, Value>, String> {
     #[cfg(windows)]
     {
@@ -499,7 +488,7 @@ pub fn get_system_proxy() -> Result<Map<String, Value>, String> {
     get_system_proxy_unix()
 }
 
-/// Write WinINet values (null = delete; only the names given) and tell running apps (Python `set_system_proxy`)
+/// Write WinINet values (null = delete; only the names given) and tell running apps
 pub fn set_system_proxy(values: &Map<String, Value>) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -535,13 +524,12 @@ fn notify_inet_change() {
     }
 }
 
-/// The values to apply: our server, local addresses bypassed (the user's own exceptions kept), no PAC script
-/// (Python `proxy_values_for`)
+/// Local addresses are bypassed (the user's own exceptions kept), and no PAC script is left.
 pub fn proxy_values_for(server: &str, backup: &Value) -> Map<String, Value> {
     let mut bypass: Vec<String> = vec!["localhost".into(), "127.*".into(), "<local>".into()];
     let old = backup["ProxyOverride"].as_str().unwrap_or("");
     for item in old.split(';') {
-        let item = crate::py::strip(item);
+        let item = crate::parse::strip(item);
         if !item.is_empty() && !bypass.iter().any(|b| b == item) {
             let at = bypass.len() - 1;
             bypass.insert(at, item.to_string());
@@ -555,7 +543,7 @@ pub fn proxy_values_for(server: &str, backup: &Value) -> Map<String, Value> {
     m
 }
 
-// --- the system proxy on macOS (networksetup) and Linux (GNOME gsettings, KDE kioslaverc) ---
+// the system proxy on macOS (networksetup) and Linux (GNOME gsettings, KDE kioslaverc)
 //
 // The same four values as WinINet's, so the PC block keeps one backup format: ProxyEnable (0/1), ProxyServer
 // ("host:port" for an HTTP proxy, "socks=host:port" for SOCKS), ProxyOverride (bypass entries joined by ";") and
@@ -674,7 +662,6 @@ pub fn mac_values(web: &str, socks: &str, bypass: &str, auto: &str) -> Map<Strin
     m
 }
 
-/// GNOME: the gsettings commands for `values`
 pub fn gnome_set_commands(values: &Map<String, Value>) -> Vec<Vec<String>> {
     let on = values.get("ProxyEnable").and_then(Value::as_u64) == Some(1);
     let server = values.get("ProxyServer").and_then(Value::as_str).and_then(parse_server);
@@ -923,12 +910,10 @@ fn set_system_proxy_unix(values: &Map<String, Value>) -> Result<(), String> {
     if done { Ok(()) } else { Err(tr("This desktop has no system proxy setting RouteDock can change")) }
 }
 
-// --- Windows Firewall: block connections from other PCs to RouteDock's programs ---
-
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// whether our block rule exists (Python `firewall_rule_exists`)
+/// whether our block rule exists
 pub fn firewall_rule_exists() -> bool {
     rule_exists(FW_RULE)
 }
@@ -974,7 +959,7 @@ pub fn firewall_commands(block: bool, programs: &[PathBuf]) -> Result<String, St
     Ok(cmds.join(" & "))
 }
 
-/// Ask for administrator rights (UAC), add or remove the rule and wait for it (Python `firewall_apply`). The rule
+/// Ask for administrator rights (UAC), add or remove the rule and wait for it. The rule
 /// covers every program that accepts connections: this app and the sing-box / Hysteria programs it runs.
 pub fn firewall_apply(block: bool, programs: &[PathBuf]) -> Result<String, String> {
     run_elevated(&firewall_commands(block, programs)?)
@@ -1090,7 +1075,7 @@ mod tests {
         }
         set_startup(exe, Startup::default()).unwrap();
         assert_eq!(startup_state(), Startup::default());
-        // the previous version's entry moves to RouteDock, keeping a hidden start (Python `migrate_autostart`)
+        // the previous version's entry moves to RouteDock, keeping a hidden start
         for name in OLD_STARTUP_NAMES {
             reg::set_str(&k, name, r#""C:\old\old.exe" --hidden"#).unwrap();
             assert!(migrate_autostart(exe));

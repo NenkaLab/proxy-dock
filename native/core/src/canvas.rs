@@ -1,4 +1,4 @@
-//! The canvas as the window draws it (Python: the node building in `ui/canvas.py`): the block graph turned into
+//! The canvas as the window draws it: the block graph turned into
 //! blocks with input / output lanes and links between lanes, plus, for the live traffic view, which links each
 //! card's traffic to each exit block runs along.
 //!
@@ -45,10 +45,10 @@ pub struct Node {
     pub color: String,
     /// the card this block is (inbound blocks)
     pub card: String,
-    /// the lines under the title (Python `update_states`): text and tone (0 normal, 1 warning, 2 muted, 3 via
+    /// the lines under the title: text and tone (0 normal, 1 warning, 2 muted, 3 via
     /// chain, 4 on); a card's state line is added by the window (it changes without a new canvas)
     pub lines: Vec<(String, i32)>,
-    /// the colour its links leave in ("" = the default): its own, or what comes into it (Python `wire_colors`)
+    /// the colour its links leave in ("" = the default): its own, or what comes into it
     pub swatch: String,
     /// a router / IF: each output's key (rule id / "default"), own colour and the colour its link has
     pub out_colors: Vec<(String, String, String)>,
@@ -65,7 +65,7 @@ pub struct Link {
     pub to: String,
     pub inp: usize,
     pub color: String,
-    /// a mix of several colours (Python draws it dashed)
+    /// a mix of several colours
     pub mixed: bool,
     /// its own shape ("" = the board's) and the points it bends at (`lines`)
     pub shape: String,
@@ -121,9 +121,6 @@ fn node(key: &str, kind: i32, title: &str, detail: String, p: (f64, f64)) -> Nod
         conds: vec![],
     }
 }
-
-// --- the blocks' info lines (Python `ui/canvas.update_states`, `graph.users / used_by / lane_sources`,
-// `ui/proxies.outbound_summary`, `ui/router.match_summary`) ---
 
 const NORMAL: i32 = 0;
 const WARN: i32 = 1;
@@ -219,7 +216,7 @@ fn group_mode(ob: &Obj) -> String {
     }
 }
 
-/// Python `outbound_summary` (not a group)
+/// not for a group
 fn outbound_summary(ob: &Obj) -> String {
     let t = s(ob, "type");
     if t == "block" {
@@ -248,7 +245,7 @@ fn outbound_summary(ob: &Obj) -> String {
     format!("{} · {server}{iface}", crate::graph::outbound_label(t))
 }
 
-/// Python `match_summary`: a rule's conditions in short, e.g. "Program: game.exe + GeoIP country: kr"
+/// a rule's conditions in short, e.g. "Program: game.exe + GeoIP country: kr"
 pub fn match_summary(m: &Value, limit: usize) -> String {
     const FIELDS: [(&str, &str); 9] = [
         ("domain_suffix", "Domain (with subdomains)"),
@@ -391,7 +388,7 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
     let mut v = View::default();
     let idx = crate::graph::lane_index(g);
     let wc = crate::colors::wire_colors(g);
-    // (a mix is shown with the window's default link colour standing for "default", not Python's brown)
+    // (a mix is shown with the window's default link colour standing for "default")
     let wire = |key: &str| {
         let (c, parts) = wc.get(key).cloned().unwrap_or_default();
         if parts.len() > 1 { (crate::colors::mix_with(&parts, DEFAULT_WIRE), parts) } else { (c, parts) }
@@ -471,7 +468,7 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
             z.ins = 0;
             a.in_labels = vec![tr("Input")];
             z.out_labels = vec![tr("Connect to")];
-            // where it goes / where it comes from (Python: the halves' info text)
+            // where it goes / where it comes from
             if broken.is_empty() {
                 let lane = ins.first().map(|l| s(l, "id")).unwrap_or("");
                 let src = lane_sources(g, lane);
@@ -647,10 +644,6 @@ pub fn build(g: &Obj, summary: &dyn Fn(&str) -> String, unlinked: &dyn Fn(&str) 
     v
 }
 
-/// For every card and every exit block its traffic can reach, by its routers' defaults and by a rule: the links
-/// on the way (the first way found, through routers and pass-through lanes as wired), then the exit's own "via"
-/// chain. As the engine flattens routers: a switch sends everything one side, a rule without a condition is
-/// skipped, and traffic that took a rule output anywhere counts as sent by a rule.
 /// The links from card `card` on by the outputs in `trail` at the routers (`graph::route_trail`), up to the exit and
 /// its via chain.
 pub fn along(v: &View, card: &str, trail: &[usize]) -> Vec<usize> {
@@ -690,6 +683,9 @@ pub fn along(v: &View, card: &str, trail: &[usize]) -> Vec<usize> {
     links
 }
 
+/// For every card and exit its traffic can reach: the links on the way (the first found), then the exit's own "via"
+/// chain. As the engine flattens routers: a switch sends everything one side, a rule without a condition is skipped,
+/// and traffic that took a rule output anywhere counts as sent by a rule.
 fn paths(v: &View) -> HashMap<Way, Vec<usize>> {
     let kind: HashMap<&str, i32> = v.nodes.iter().map(|n| (n.key.as_str(), n.kind)).collect();
     let wires: HashMap<&str, &Vec<(usize, usize)>> = v.nodes.iter().map(|n| (n.key.as_str(), &n.wires)).collect();

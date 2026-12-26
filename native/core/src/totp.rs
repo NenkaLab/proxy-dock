@@ -53,7 +53,6 @@ pub fn unbase32(text: &str) -> Option<Zeroizing<Vec<u8>>> {
     (!out.is_empty()).then_some(out)
 }
 
-/// the code for time step `step`
 pub fn code_at(secret: &[u8], step: i64) -> u32 {
     let key = hmac::Key::new(hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, secret);
     let mac = hmac::sign(&key, &step.to_be_bytes());

@@ -393,8 +393,6 @@ impl SpeedPage {
         self.test.servers.iter().find(|s| s.id == self.test.server).map_or(self.test.server.clone(), |s| s.name.clone())
     }
 
-    // ---- drawing ----
-
     fn controls(&self, wide: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let c = *Theme::colors(cx);
         let now = Instant::now();

@@ -1,4 +1,4 @@
-//! Read a server's certificate to fill in the SNI, "Detect from server" in the editor (Python: `certinfo.py`).
+//! Read a server's certificate to fill in the SNI, "Detect from server" in the editor.
 //!
 //! The official Hysteria2 server (and many TLS servers) refuse a handshake whose SNI does not match their
 //! certificate. When an outbound points at an IP, the name to use is in the certificate: connect once without
@@ -202,8 +202,7 @@ pub fn quic_certificate(host: &str, port: u16, sni: Option<&str>) -> Result<Vec<
     }
 }
 
-/// Who issued a certificate, as a person would name it: the issuer's organisation (e.g. "Google Trust Services"),
-/// else its common name; None when the certificate cannot be read
+/// The organisation (e.g. "Google Trust Services"), else the common name; None when the certificate cannot be read.
 pub fn issuer_of(der: &[u8]) -> Option<String> {
     use x509_parser::prelude::*;
     let (_, cert) = X509Certificate::from_der(der).ok()?;
@@ -212,7 +211,7 @@ pub fn issuer_of(der: &[u8]) -> Option<String> {
     issuer.iter_organization().find_map(text).or_else(|| issuer.iter_common_name().find_map(text))
 }
 
-/// DNS names of a certificate: subjectAltName DNS entries first, then the common name (Python `names_of`)
+/// DNS names of a certificate: subjectAltName DNS entries first, then the common name
 pub fn names_of(der: &[u8]) -> Result<Vec<String>, String> {
     use x509_parser::prelude::*;
     let (_, cert) = X509Certificate::from_der(der).map_err(|e| e.to_string())?;
@@ -236,9 +235,9 @@ pub fn names_of(der: &[u8]) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// `_sni(ob)`: the SNI to send (never an IP)
+/// the SNI to send (never an IP)
 fn sni_of(ob: &Value) -> Option<String> {
-    let sni = crate::py::strip(ob["sni"].as_str().unwrap_or(""));
+    let sni = crate::parse::strip(ob["sni"].as_str().unwrap_or(""));
     let name = if sni.is_empty() { ob["host"].as_str().unwrap_or("") } else { sni };
     (!crate::net::is_ip_literal(name)).then(|| name.to_string())
 }
@@ -260,7 +259,7 @@ pub fn detect(ob: &Value) -> Result<Detected, String> {
     Ok(Detected { names, sni, sha256 })
 }
 
-/// the editor's message: (found a name, title, text) (Python `_on_detect_done`)
+/// the editor's message: (found a name, title, text)
 pub fn message(d: &Detected) -> (bool, String, String) {
     let fp = format!(
         "{}\u{2026}",

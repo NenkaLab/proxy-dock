@@ -80,7 +80,6 @@ impl Engine {
     }
 }
 
-/// The user's choice of it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     /// Hyper-V; where it does not work QEMU, once the user has downloaded it
@@ -114,7 +113,6 @@ pub fn instance_of(iface: &str) -> Option<String> {
     iface.strip_prefix(IFACE).and_then(|r| r.strip_prefix(':')).map(|n| n.trim().to_string())
 }
 
-/// the `interface` value for an instance
 pub fn iface_for(name: &str) -> String {
     if name.is_empty() { IFACE.to_string() } else { format!("{IFACE}:{name}") }
 }
@@ -161,7 +159,6 @@ pub fn valid_name(name: &str) -> bool {
         && n.chars().all(|c| c.is_alphanumeric() || c == ' ' || c == '-' || c == '_')
 }
 
-/// the Hyper-V VM of an instance
 pub fn vm_name(name: &str) -> String {
     if name.is_empty() { "ProxyDock Bypass".into() } else { format!("ProxyDock Bypass - {name}") }
 }

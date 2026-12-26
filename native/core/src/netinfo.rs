@@ -1,6 +1,5 @@
-//! The PC's network interfaces (for an outbound's "Network interface") and the programs running now (for
-//! router program rules): Python `platform_utils.default_route_ifaces / running_programs` and
-//! `ui/proxies.network_interfaces`.
+//! The PC's network interfaces (for an outbound's "Network interface") and the programs running now (for router program
+//! rules).
 
 /// One network interface that is up (loopback left out).
 #[derive(Clone, Debug, PartialEq)]
@@ -14,8 +13,8 @@ pub struct Iface {
     pub routed: bool,
 }
 
-/// Python `_is_default_route`: 0.0.0.0/0, or one half of the 0.0.0.0/1 + 128.0.0.0/1 pair VPN apps
-/// install instead (dest and mask as the network-order DWORD Windows uses)
+/// 0.0.0.0/0, or one half of the 0.0.0.0/1 + 128.0.0.0/1 pair VPN apps install instead (dest and mask as the
+/// network-order DWORD Windows uses)
 pub fn is_default_route(dest: u32, mask: u32) -> bool {
     mask == 0 || (mask == 0x80 && (dest == 0 || dest == 0x80))
 }
@@ -41,7 +40,7 @@ fn pick_lan(adapters: &[Adapter]) -> Option<String> {
     adapters.iter().filter(lan).min_by_key(|a| a.metric).map(|a| a.iface.ip.clone())
 }
 
-/// The interfaces that are up, sorted by name (Python `network_interfaces`).
+/// The interfaces that are up, sorted by name.
 pub fn interfaces() -> Vec<Iface> {
     let mut out: Vec<Iface> = imp::adapters().into_iter().map(|a| a.iface).collect();
     out.sort_by_key(|i| i.name.to_lowercase());

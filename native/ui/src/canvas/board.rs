@@ -416,7 +416,6 @@ pub struct Board {
     pub groups: Vec<Group>,
     /// the group whose header was pressed last (drawn selected; its menu)
     pub selected_group: Option<usize>,
-    /// Alt is held
     pub(super) alt: bool,
     /// the open groups' boxes as they were when the blocks being moved were picked up
     pub(super) homes: Option<Vec<Option<Rect>>>,
@@ -448,8 +447,6 @@ impl Default for Board {
 }
 
 impl Board {
-    // ---- building ----
-
     pub fn add(&mut self, kind: Kind, title: &str, detail: &str, at: P, ins: &[&str], outs: &[&str]) -> u32 {
         let id = self.next_id;
         self.next_id += 1;
@@ -524,7 +521,7 @@ impl Board {
         self.nodes.iter().map(Node::rect).chain(points).reduce(|a, b| a.union(&b))
     }
 
-    // ---- hit testing (world coordinates; `zoom` turns the screen tolerances into world ones) ----
+    // hit testing (world coordinates; `zoom` turns the screen tolerances into world ones)
 
     pub fn hit(&self, w: P, zoom: f32) -> Hit {
         let stack = self.stack();
@@ -608,7 +605,7 @@ impl Board {
         n.rect().contains(w).then_some(Hit::Node(n.id))
     }
 
-    // ---- gestures (screen points; the view turns them into world ones) ----
+    // gestures (screen points; the view turns them into world ones)
 
     pub fn press(&mut self, s: P, view: &View, button: Button, mods: Mods) {
         let w = view.to_world(s);
@@ -874,8 +871,6 @@ impl Board {
         }
     }
 
-    // ---- edits ----
-
     fn move_selected(&mut self, dx: f32, dy: f32) {
         for n in self.nodes.iter_mut().filter(|n| self.selected.contains(&n.id)) {
             n.x += dx;
@@ -1003,8 +998,6 @@ impl Board {
         id
     }
 
-    // ---- undo ----
-
     fn snapshot(&self) -> Snapshot {
         Snapshot { nodes: self.nodes.clone(), links: self.links.clone(), shape: self.shape }
     }
@@ -1100,8 +1093,6 @@ impl Board {
         }
         true
     }
-
-    // ---- what to pass on ----
 
     /// The edits made since the last call, oldest first.
     pub fn take_edits(&mut self) -> Vec<Edit> {

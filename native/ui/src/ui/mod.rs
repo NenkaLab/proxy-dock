@@ -97,7 +97,6 @@ pub fn badge(icon: &'static str, size: f32, c: &ColorRoles) -> impl IntoElement 
 }
 
 pub trait StyledExt: Styled + Sized {
-    /// Applies a step of the type scale.
     fn type_style(self, t: TypeStyle) -> Self {
         // (in rems: a window's rem follows the chosen text size, `theme::look::frame`)
         let em = |p: gpui::Pixels| gpui::rems(f32::from(p) / 16.);

@@ -8,7 +8,7 @@
 //! - records: names answered with fixed values (A, AAAA, CNAME, TXT), like a hosts file; "*.name" takes the
 //!   names under it
 //!
-//! Stored as the relay node's "dns" object (Rust app only). A DNS server card (inbound type "dns") answers the
+//! Stored as the relay node's "dns" object. A DNS server card (inbound type "dns") answers the
 //! lookups of other devices with the DNS block it is linked to.
 use crate::i18n::tr;
 use crate::ids::new_id;
@@ -25,7 +25,7 @@ pub const MATCH_KEYS: [&str; 4] = ["domain", "domain_suffix", "domain_keyword", 
 pub const MAX_ITEMS: usize = 200;
 
 fn text(v: Option<&Value>, max: usize) -> String {
-    crate::py::head(crate::py::strip(v.and_then(Value::as_str).unwrap_or("")), max)
+    crate::parse::head(crate::parse::strip(v.and_then(Value::as_str).unwrap_or("")), max)
 }
 
 fn id_of(v: Option<&Value>) -> String {
@@ -45,7 +45,7 @@ fn items(raw: &Value, key: &str) -> Vec<Map<String, Value>> {
 
 /// A record's name as stored: lower case, no final dot.
 pub fn record_name(t: &str) -> String {
-    crate::py::strip(t).trim_end_matches('.').to_lowercase()
+    crate::parse::strip(t).trim_end_matches('.').to_lowercase()
 }
 
 /// The DNS settings of a block as read from the settings file (anything missing or wrong gets its default; what
@@ -76,7 +76,7 @@ pub fn validate(raw: &Value) -> Value {
                     .into_iter()
                     .flatten()
                     .filter_map(Value::as_str)
-                    .map(|t| crate::py::strip(t).to_lowercase())
+                    .map(|t| crate::parse::strip(t).to_lowercase())
                     .filter(|t| !t.is_empty())
                     .collect();
                 if !list.is_empty() {

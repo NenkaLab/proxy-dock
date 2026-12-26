@@ -1,4 +1,4 @@
-//! Runs the proxy cards (Python: `runtime.ProxyManager`). One worker thread takes the commands in order, so a
+//! Runs the proxy cards. One worker thread takes the commands in order, so a
 //! start, a stop and a settings change of the same card never overlap and the caller (UI / tray) never waits on
 //! sing-box. A sing-box that exits on its own comes back through the same queue.
 
@@ -28,11 +28,9 @@ pub enum State {
     Error(String),
 }
 
-/// What the owner of the manager hears. Both are called on the worker thread (log also on sing-box reader
-/// threads): keep them short, hand the work to the UI's own thread.
-/// a card's state changed (its id, the state)
+/// Both are called on the worker thread (log also on sing-box reader threads): keep them short, hand the work to the
+/// UI's own thread.
 pub type OnStatus = Arc<dyn Fn(&str, &State) + Send + Sync>;
-/// a log entry
 pub type OnLog = Arc<dyn Fn(Entry) + Send + Sync>;
 
 #[derive(Clone)]
@@ -158,7 +156,7 @@ struct Running {
 #[derive(Default)]
 struct Shared {
     status: HashMap<String, State>,
-    /// counters of earlier runs of each card (Python keeps one Stats object across restarts)
+    /// counters of earlier runs of each card
     carried: HashMap<String, Stats>,
     running: HashMap<String, Running>,
 }
@@ -430,7 +428,7 @@ fn add(to: &mut Stats, s: &Stats, with_active: bool) {
     }
 }
 
-/// "SOCKS5 127.0.0.1:1080 → Direct" (Python `ProxyInstance.summary`)
+/// "SOCKS5 127.0.0.1:1080 → Direct"
 pub fn summary(proxy: &Value) -> String {
     summary_of(proxy, Kind::SingBox)
 }
@@ -829,8 +827,7 @@ impl Worker {
         }
     }
 
-    /// take a card out of the running set and stop its engine (counters carried over)
-    /// the card's PAC file, when it has one (a port that cannot be opened is logged; the card still runs)
+    /// None: the card has no PAC file, or its port cannot be opened (that is logged; the card still runs).
     fn start_pac(&self, proxy: &Value) -> Option<crate::pac::Server> {
         let ib = &proxy["inbound"];
         let t = ib["type"].as_str().unwrap_or("");
@@ -965,7 +962,7 @@ fn release_bypass(names: &[String]) {
     }
 }
 
-/// a start error as the card shows it (Python `ProxyManager._start`)
+/// a start error as the card shows it
 fn start_message(e: &StartError, proxy: &Value) -> String {
     let ib = &proxy["inbound"];
     let port = ib["port"].as_i64().unwrap_or(0).to_string();

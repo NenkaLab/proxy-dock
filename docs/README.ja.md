@@ -63,7 +63,7 @@
 
 設定は `%APPDATA%\RouteDock` (Windows)、`~/Library/Application Support/RouteDock` (macOS)、`~/.config/RouteDock`
 (Linux) に保存されます。バージョン 4 は 2.x と 3.x の設定をそのまま読み込みます。詳しくはアプリの**使い方**ページを見て
-ください。RouteDock はバージョン 3 から Rust で書かれています。2.x (Python 版) は [`old`](https://github.com/NenkaLab/route-dock/tree/old) ブランチにあります。
+ください。RouteDock はバージョン 3 から Rust で書かれています。2.x は [`old`](https://github.com/NenkaLab/route-dock/tree/old) ブランチにあります。
 
 RouteDock は 4.1.0 まで **ProxyDock** という名前でした。初回起動時に ProxyDock の設定をコピーし、古いフォルダーはそのまま残します。
 

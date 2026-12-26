@@ -14,7 +14,6 @@ const STARTS_A_MINUTE: usize = 10;
 const MOMENT_WAITS: u64 = 15_000;
 
 pub(super) struct Routines {
-    /// the ids of the active ones
     pub active: HashSet<String>,
     /// steps on their way (one routine's once)
     runs: Vec<Run>,
@@ -129,8 +128,6 @@ impl Controller {
         })
     }
 
-    /// Looks at the routines (every second, and when something they hang on changed): what is over ends, what
-    /// holds now starts, and the steps that are due are done.
     pub(super) fn routines_look(&mut self) {
         // (nothing is known about the networks yet)
         if self.net_last.is_none() {
@@ -250,7 +247,6 @@ impl Controller {
         }
     }
 
-    /// Does the steps that are due.
     fn routine_steps(&mut self, list: &[Routine]) {
         let mut runs = std::mem::take(&mut self.routines.runs);
         runs.retain_mut(|run| {
@@ -422,7 +418,6 @@ impl Controller {
     }
 }
 
-/// a switch by its id or its name
 fn is_named(id: &str, name: &str, want: &str) -> bool {
     id == want || name.eq_ignore_ascii_case(want)
 }

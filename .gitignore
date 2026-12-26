@@ -1,19 +1,18 @@
-# Python
+# Python (tools/)
 __pycache__/
 *.py[cod]
 *$py.class
 
-# virtual environments (tools/build.py creates one per OS)
+# virtual environments
 .venv/
 .venv-linux/
 .venv-mac/
 venv/
 env/
 
-# build output (PyInstaller)
+# build output
 build/
 dist/
-# RouteDock.spec is the build configuration and stays in the repo (no generic *.spec ignore rule)
 
 # archived single-file version (local only)
 legacy/
@@ -40,7 +39,7 @@ desktop.ini
 # sing-box binaries (tools/fetch_singbox.py; the installer ships them)
 /bin/
 
-# Rust port (native/) build output
+# Rust build output
 native/target/
 native/bypass-guest/target/
 native/ui/target/

@@ -97,7 +97,7 @@ impl StatsPage {
                 tr("Copy the values"),
                 act(Box::new(|this, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(this.stats.table()));
-                    let message = tr("Copied the graph's values to the clipboard.");
+                    let message = tr("Copied the graph's values.");
                     cx.emit(Tell(json!({"ev": "info", "message": message})));
                 })),
             )

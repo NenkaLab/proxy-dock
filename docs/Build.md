@@ -4,7 +4,7 @@
 
 RouteDock is written in Rust (`native/`): `routedock.exe` is the tray and the proxy core, `routedock-ui.exe` the
 window (GPUI, `native/ui`, a workspace of its own). Windows is the tried system; Linux and macOS build (the tray uses the system's own menu there)
-but are not tried on real machines yet. The Python app it replaced (2.x) is on the
+but are not tried on real machines yet. 2.x is on the
 [`old`](https://github.com/NenkaLab/route-dock/tree/old) branch.
 
 ## Run from source
@@ -35,8 +35,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Comparing the Rust core with the Python app (random settings, links and edits) and the checks done by hand before a
-release: [TESTING.md](../TESTING.md) (Korean).
+The checks done by hand before a release: [TESTING.md](../TESTING.md) (Korean).
 
 ## Build the app
 
@@ -77,8 +76,8 @@ first (builds, tests, rust-analyzer): files in use are left and reported. The ne
 ## Direct line (VM images and checks)
 
 ```powershell
-python toolsuild_bypass_image.py --arch x64 --test
-python toolsuild_bypass_image.py --arch arm64
+python tools\build_bypass_image.py --arch x64 --test
+python tools\build_bypass_image.py --arch arm64
 ```
 
 Needs Docker (arm64 runs emulated on an x64 PC). Builds the small Linux guest that lets a block go straight out

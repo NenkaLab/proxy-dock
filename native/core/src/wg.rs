@@ -1,5 +1,4 @@
-//! WireGuard helpers (Python: `wgconf.keypair / public_of / next_peer_address / client_conf`,
-//! `platform_utils.local_lan_ip`).
+//! WireGuard helpers: keys, devices' addresses and configs.
 
 use base64::Engine;
 use serde_json::Value;
@@ -26,11 +25,10 @@ pub fn reality_keypair() -> (String, String) {
 
 /// the public key of a REALITY private key ("" if it is not a valid key)
 pub fn reality_public_of(private_key: &str) -> String {
-    let raw = B64_URL.decode(crate::py::strip(private_key).trim_end_matches('=')).unwrap_or_default();
+    let raw = B64_URL.decode(crate::parse::strip(private_key).trim_end_matches('=')).unwrap_or_default();
     B64_URL.encode(B64.decode(public_of(&B64.encode(raw))).unwrap_or_default())
 }
 
-/// a random UUID (version 4)
 pub fn uuid4() -> String {
     let mut b = crate::util::random_bytes(16);
     b[6] = (b[6] & 0x0f) | 0x40;
@@ -41,7 +39,7 @@ pub fn uuid4() -> String {
 
 /// the public key of a base64 private key ("" if it is not a valid key)
 pub fn public_of(private_key: &str) -> String {
-    let Some(raw) = crate::py::b64decode_strict(crate::py::strip(private_key)) else { return String::new() };
+    let Some(raw) = crate::parse::base64_strict(crate::parse::strip(private_key)) else { return String::new() };
     let Ok(bytes) = <[u8; 32]>::try_from(raw.as_slice()) else { return String::new() };
     let secret = x25519_dalek::StaticSecret::from(bytes);
     B64.encode(x25519_dalek::PublicKey::from(&secret).as_bytes())
@@ -49,9 +47,9 @@ pub fn public_of(private_key: &str) -> String {
 
 /// the next free device address (/32 or /128) in the server's network, or None
 pub fn next_peer_address(server_address: &str, used: &[String]) -> Option<String> {
-    let (ip, prefix) = crate::py::ip_interface(crate::py::strip(server_address))?;
+    let (ip, prefix) = crate::parse::ip_interface(crate::parse::strip(server_address))?;
     let taken: Vec<IpAddr> =
-        used.iter().filter_map(|x| crate::py::ip_interface(x).map(|(a, _)| a)).chain([ip]).collect();
+        used.iter().filter_map(|x| crate::parse::ip_interface(x).map(|(a, _)| a)).chain([ip]).collect();
     match ip {
         IpAddr::V4(v4) => {
             let host_bits = 32 - prefix;
@@ -101,7 +99,7 @@ pub const UNTYPED: &str = "typed:";
 
 /// where devices reach a VPN server card (None = its network card has no address now)
 pub fn endpoint(setting: &str, lan_ip: &str) -> Option<String> {
-    match crate::py::strip(setting) {
+    match crate::parse::strip(setting) {
         "" | UNTYPED => Some(lan_ip.to_string()),
         e => match e.strip_prefix(CARD) {
             Some(name) => {
@@ -114,7 +112,7 @@ pub fn endpoint(setting: &str, lan_ip: &str) -> Option<String> {
 
 /// the server's own address in the tunnel
 pub fn tunnel_ip(ib: &Value) -> Option<IpAddr> {
-    crate::py::ip_interface(crate::py::strip(ib["wg_address"].as_str().unwrap_or(""))).map(|(ip, _)| ip)
+    crate::parse::ip_interface(crate::parse::strip(ib["wg_address"].as_str().unwrap_or(""))).map(|(ip, _)| ip)
 }
 
 /// The WireGuard config of one device of a RouteDock WireGuard server. Its DNS is the server's own address in the
@@ -136,7 +134,7 @@ pub fn client_conf(ib: &Value, peer: &Value, endpoint_host: &str) -> String {
         "PersistentKeepalive = 25".into(),
     ]
     .join("\n")
-        // (ends with a newline, as Python's does: the .conf file's last line)
+        // (ends with a newline: the .conf file's last line)
         + "\n"
 }
 
@@ -177,11 +175,11 @@ mod tests {
     }
 }
 
-/// Python `wgconf.parse_conf`: a WireGuard .conf (the kind VPN providers hand out) → (outbound fields, notes).
-/// Only the first [Peer] is used; DNS is not (RouteDock is not a system VPN).
+/// A WireGuard .conf (the kind VPN providers hand out) → (outbound fields, notes). Only the first [Peer] is used; DNS
+/// is not (RouteDock is not a system VPN).
 pub fn parse_conf(text: &str) -> Result<(serde_json::Map<String, Value>, Vec<String>), String> {
     use crate::i18n::tr;
-    use crate::py::strip;
+    use crate::parse::strip;
     use serde_json::json;
     use std::collections::HashMap;
     let mut section = String::new();

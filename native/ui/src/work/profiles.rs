@@ -14,7 +14,6 @@ pub enum Step {
 /// What is asked before the core is told.
 #[derive(Debug, PartialEq, Clone)]
 pub enum Ask {
-    /// a name for the board
     Name,
     /// the board is in no profile: another one takes its place
     Replace(String),

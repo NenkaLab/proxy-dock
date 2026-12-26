@@ -26,7 +26,6 @@
   };
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-  // ---- figures, as the app says them ----
   function size(n) {
     for (const u of ["B", "KB", "MB", "GB"]) {
       if (n < 1024) return (u == "B" ? n.toFixed(0) : n.toFixed(1)) + "\u00a0" + u;
@@ -53,7 +52,6 @@
     return out;
   }
 
-  // ---- the lines ----
   function hue(c) {
     const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
     const most = Math.max(r, g, b), d = Math.max(most - Math.min(r, g, b), 1);
@@ -99,7 +97,6 @@
     return all;
   }
 
-  // ---- the graph ----
   const count = () => lines.length ? lines[0].values.length : 0;
   function draw() {
     lines = makeLines();
@@ -213,7 +210,6 @@
     box.scrollTop = y;
   }
 
-  // ---- the figures and the month ----
   function figures() {
     const s = at.mode == 0 ? source() : data.all;
     $("#st-today").textContent = both(s.today);
@@ -244,7 +240,6 @@
     }));
   }
 
-  // ---- the tab ----
   function group(id, label, names, now, pick) {
     const g = el("div", "st-seg");
     g.id = id;

@@ -58,8 +58,6 @@ fn ms(since: Instant) -> f64 {
     since.elapsed().as_secs_f64() * 1000.0
 }
 
-// --- statistics ---
-
 /// The answered pings (ms, in order) and how many got none
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LatencyStats {
@@ -123,12 +121,9 @@ impl Phases {
     }
 }
 
-// --- one connection through the proxy ---
-
 trait Io: Read + Write + Send {}
 impl<T: Read + Write + Send> Io for T {}
 
-/// where a request goes
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target {
     pub https: bool,
@@ -139,7 +134,7 @@ pub struct Target {
 }
 
 pub fn target(url: &str) -> Result<Target, String> {
-    let u = crate::py::urlsplit(url)?;
+    let u = crate::parse::urlsplit(url).ok_or_else(|| tr("The test address must start with http:// or https://"))?;
     let https = match u.scheme.as_str() {
         "https" => true,
         "http" => false,
@@ -314,8 +309,6 @@ fn tls_text(e: &std::io::Error) -> String {
     }
 }
 
-// --- ping and latency ---
-
 /// `n` pings of `method` `url` (any HTTP answer counts), on one connection kept open; a new one when the server
 /// closes it or a ping is lost. With `every`, the pings are that far apart; `stop` ends them early (pings under
 /// load run until the transfer is over). Each answer goes to `each` as it comes.
@@ -400,8 +393,6 @@ pub fn latency_once(port: u16, url: &str, method: &str, timeout: Duration) -> Re
     Ok(ph)
 }
 
-// --- the servers ---
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// speed.cloudflare.com: __down?bytes=N, __up
@@ -414,7 +405,6 @@ pub enum Kind {
     Custom,
 }
 
-/// A speed test server
 #[derive(Clone, Debug, PartialEq)]
 pub struct Server {
     pub id: String,
@@ -489,7 +479,6 @@ const HETZNER: &str = "Hetzner";
 #[rustfmt::skip]
 const SERVERS: &[(&str, &str, &str, &str, &str, Kind, &str)] = &[
     ("cloudflare", "Global", "", "", "Cloudflare", Kind::Cloudflare, "https://speed.cloudflare.com"),
-    // Asia
     ("vultr-sel", "Asia", "Korea", "Seoul", VULTR, Kind::File, "https://sel-kor-ping.vultr.com/vultr.com.100MB.bin"),
     ("vultr-hnd", "Asia", "Japan", "Tokyo", VULTR, Kind::File, "https://hnd-jp-ping.vultr.com/vultr.com.100MB.bin"),
     ("ls-a573", "Asia", "Japan", "Tokyo", "A573", Kind::LibreSpeed, "https://librespeed.a573.net/backend/"),
@@ -499,9 +488,7 @@ const SERVERS: &[(&str, &str, &str, &str, &str, Kind, &str)] = &[
     ("vultr-bom", "Asia", "India", "Mumbai", VULTR, Kind::File, "https://bom-in-ping.vultr.com/vultr.com.100MB.bin"),
     ("vultr-del", "Asia", "India", "Delhi", VULTR, Kind::File, "https://del-in-ping.vultr.com/vultr.com.100MB.bin"),
     ("vultr-blr", "Asia", "India", "Bangalore", VULTR, Kind::File, "https://blr-in-ping.vultr.com/vultr.com.100MB.bin"),
-    // Middle East
     ("vultr-tlv", "Middle East", "Israel", "Tel Aviv", VULTR, Kind::File, "https://tlv-il-ping.vultr.com/vultr.com.100MB.bin"),
-    // Europe
     ("vultr-fra", "Europe", "Germany", "Frankfurt", VULTR, Kind::File, "https://fra-de-ping.vultr.com/vultr.com.100MB.bin"),
     ("ls-clouvider-fra", "Europe", "Germany", "Frankfurt", "Clouvider", Kind::LibreSpeed, "https://fra.speedtest.clouvider.net/backend/"),
     ("hetzner-fsn", "Europe", "Germany", "Falkenstein", HETZNER, Kind::File, "https://fsn1-speed.hetzner.com/100MB.bin"),
@@ -521,7 +508,6 @@ const SERVERS: &[(&str, &str, &str, &str, &str, Kind, &str)] = &[
     ("ls-cesnet", "Europe", "Czechia", "Prague", "CESNET", Kind::LibreSpeed, "https://speedtest.cesnet.cz/backend/"),
     ("ls-garr", "Europe", "Italy", "Rome", "GARR", Kind::LibreSpeed, "https://st-be-rm2.infra.garr.it/"),
     ("ls-sox", "Europe", "Serbia", "Belgrade", "SOX", Kind::LibreSpeed, "https://speedtest1.sox.rs/librespeed/backend/"),
-    // North America
     ("vultr-nj", "North America", "USA", "New Jersey", VULTR, Kind::File, "https://nj-us-ping.vultr.com/vultr.com.100MB.bin"),
     ("ls-clouvider-nyc", "North America", "USA", "New York", "Clouvider", Kind::LibreSpeed, "https://nyc.speedtest.clouvider.net/backend/"),
     ("hetzner-ash", "North America", "USA", "Ashburn", HETZNER, Kind::File, "https://ash-speed.hetzner.com/100MB.bin"),
@@ -541,13 +527,10 @@ const SERVERS: &[(&str, &str, &str, &str, &str, Kind, &str)] = &[
     ("vultr-tor", "North America", "Canada", "Toronto", VULTR, Kind::File, "https://tor-ca-ping.vultr.com/vultr.com.100MB.bin"),
     ("ovh-bhs", "North America", "Canada", "Beauharnois", "OVHcloud", Kind::File, "https://proof.ovh.ca/files/100Mb.dat"),
     ("vultr-mex", "North America", "Mexico", "Mexico City", VULTR, Kind::File, "https://mex-mx-ping.vultr.com/vultr.com.100MB.bin"),
-    // South America
     ("vultr-sao", "South America", "Brazil", "São Paulo", VULTR, Kind::File, "https://sao-br-ping.vultr.com/vultr.com.100MB.bin"),
     ("vultr-scl", "South America", "Chile", "Santiago", VULTR, Kind::File, "https://scl-cl-ping.vultr.com/vultr.com.100MB.bin"),
-    // Oceania
     ("vultr-syd", "Oceania", "Australia", "Sydney", VULTR, Kind::File, "https://syd-au-ping.vultr.com/vultr.com.100MB.bin"),
     ("vultr-mel", "Oceania", "Australia", "Melbourne", VULTR, Kind::File, "https://mel-au-ping.vultr.com/vultr.com.100MB.bin"),
-    // Africa
     ("vultr-jnb", "Africa", "South Africa", "Johannesburg", VULTR, Kind::File, "https://jnb-za-ping.vultr.com/vultr.com.100MB.bin"),
 ];
 
@@ -591,7 +574,7 @@ pub fn custom_server(id: &str, name: &str, download: &str, upload: &str) -> Resu
     }
     let name = match name.trim() {
         "" => target(&download.replace("{bytes}", "0"))?.host,
-        n => crate::py::head(n, 60).to_string(),
+        n => crate::parse::head(n, 60).to_string(),
     };
     Ok(json!({"id": id, "name": name, "download": download, "upload": upload}))
 }
@@ -629,8 +612,6 @@ pub fn nearest(port: u16, list: &[Server]) -> Option<(Server, f64)> {
     }
     best.locked().take()
 }
-
-// --- the transfers ---
 
 /// one download or upload
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1001,8 +982,6 @@ fn send_body(
     Ok((a.first, sent))
 }
 
-// --- the whole test ---
-
 /// The speed test through a temporary card (`card`: a SOCKS5 inbound on loopback, as probe::checker_for or
 /// probe::bridge_as make one): started, measured, stopped
 pub fn speed_through(
@@ -1027,7 +1006,6 @@ pub fn speed_through(
     r.map_err(|e| if detail.is_empty() { e } else { detail })
 }
 
-/// a speed test's result
 #[derive(Clone, Debug, PartialEq)]
 pub struct Speed {
     /// where it downloaded from, and uploaded to when that is another server

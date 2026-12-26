@@ -407,7 +407,7 @@ PC 전체 네트워크를 VPN·TUN·다른 앱이 잡고 있어도, 블록의 **
 
 ## 주의
 
-- 이 트래픽은 실제 IP 주소가 드러나고 VPN의 킬스위치·DNS 보호가 적용되지 않습니다. 회사·학교 VPN이라면 정책 위반일 수 있고, 켜서 생기는 결과는 사용자 책임입니다.
+- 이 트래픽은 실제 IP 주소가 드러나고 VPN의 킬 스위치·DNS 보호가 적용되지 않습니다. 회사·학교 VPN이라면 정책 위반일 수 있고, 켜서 생기는 결과는 사용자 책임입니다.
 - VM은 공유기에 새 기기(고유 MAC과 IP)로 보입니다. 회선당 주소 하나만 주는 제공자는 주소를 주지 않을 수 있습니다. QEMU에서는 네트워크 카드의 MAC을 같이 쓰고 IP만 따로 받습니다(IPv4만).
 
 # 문제 해결
@@ -448,7 +448,7 @@ PC 전체 네트워크를 VPN·TUN·다른 앱이 잡고 있어도, 블록의 **
 
 - `--background`는 창 없이 트레이로 시작하고, `--foreground`는 창을 열고, `--hidden`은 시작 알림도 없는 `--background`입니다. `--logs`는 로그 페이지로 열며, `--version`은 버전을 보여 줍니다.
 - 각 프로그램(`RouteDock`, `routedock-ctl`, `routedock-ui`, `routedock-update`)의 모든 옵션은 설정 → 정보 → **명령줄**에 있으며, 글자를 골라 복사할 수 있습니다. `--help`를 붙여 실행해도 같은 내용이 나옵니다.
-- 설정은 `%APPDATA%\RouteDock`(Windows), `~/Library/Application Support/RouteDock`(macOS), `~/.config/RouteDock`(Linux)에 있습니다. 환경 변수 `ROUTEDOCK_HOME`으로 폴더를 지정하면 포터블로 쓸 수 있습니다. 2.x(Python 앱)의 설정도 그대로 읽습니다. 4.1.0까지의 이름인 ProxyDock의 설정은 처음 시작할 때 복사합니다.
+- 설정은 `%APPDATA%\RouteDock`(Windows), `~/Library/Application Support/RouteDock`(macOS), `~/.config/RouteDock`(Linux)에 있습니다. 환경 변수 `ROUTEDOCK_HOME`으로 폴더를 지정하면 포터블로 쓸 수 있습니다. 2.x의 설정도 그대로 읽습니다. 4.1.0까지의 이름인 ProxyDock의 설정은 처음 시작할 때 복사합니다.
 - macOS와 Linux는 방화벽 규칙과 "관리자 권한으로 실행"이 없습니다(TUN은 시작 때 암호). 두 OS는 실제 기기에서 아직 충분히 시험되지 않았습니다.
 
 ## 의견과 기여

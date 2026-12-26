@@ -124,8 +124,7 @@ impl RoutinesPage {
         cx.notify();
     }
 
-    /// Saves the draft: the editor closes once the core has it (a refusal leaves it open).
-    /// Ctrl+S.
+    /// The editor closes once the core has it; a refusal leaves it open.
     pub fn save_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.routines.draft.as_ref().is_some_and(Draft::changed) {
             self.save(window, cx);
@@ -147,8 +146,6 @@ impl RoutinesPage {
         self.fields.clear();
         cx.notify();
     }
-
-    // ---- questions ----
 
     fn question(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
         if self.menu.is_none() {
@@ -198,8 +195,6 @@ impl RoutinesPage {
             let _ = page.update(cx, |p, cx| p.answer(yes, window, cx));
         }))
     }
-
-    // ---- the list ----
 
     fn open_menu(&mut self, i: usize, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(r) = self.routines.list.get(i) else { return };
@@ -320,7 +315,7 @@ impl RoutinesPage {
             .child(div().flex_1().min_w_0().child(super::page_title(tr("Routines"), cx)))
             .child(add);
         let intro = "A routine does its steps in order when something starts it: a network, a time, a card, an address that answers, or you.";
-        let none = "No routines yet. Add one: for example, while the office Wi-Fi is connected, load the Work profile, and put the board back when it is gone.";
+        let none = "No routines yet.";
         div()
             .flex()
             .flex_col()
@@ -331,8 +326,6 @@ impl RoutinesPage {
             }))
             .map(|d| if rows.is_empty() { d.child(quiet(tr(none))) } else { d.child(list(c.surface_container, rows)) })
     }
-
-    // ---- the editor ----
 
     /// The field of `f`, holding what the draft has.
     fn field(&mut self, f: Field, label: String, cx: &mut Context<Self>) -> Entity<TextField> {

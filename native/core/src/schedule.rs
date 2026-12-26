@@ -88,7 +88,6 @@ pub fn errors(g: &Obj, node: &Value) -> Vec<String> {
     errs
 }
 
-/// a group member by its name
 fn member_id(g: &Obj, group: &Value, name: &str) -> Option<String> {
     group["members"]
         .as_array()?

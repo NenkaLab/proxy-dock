@@ -264,8 +264,6 @@ impl LockSettings {
         cx.notify();
     }
 
-    // ---- the dialogs: open, close, what is typed ----
-
     fn show(&mut self, open: Open, cx: &mut Context<Self>) {
         self.turn += 1;
         // (what is typed first; a dialog without a field starts at its first control)
@@ -502,8 +500,6 @@ impl LockSettings {
         })
         .detach();
     }
-
-    // ---- the page ----
 
     /// What the settings' search finds here (its rows' names in `mark`).
     pub fn finds(&self) -> Vec<Hit> {

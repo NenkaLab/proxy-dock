@@ -77,7 +77,6 @@ impl Board {
         (gap + STUB).max(STUB)
     }
 
-    /// The line of link `l` on the board.
     pub fn line(&self, l: &Link) -> Option<Route> {
         self.route(l, &View::default())
     }

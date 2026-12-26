@@ -18,7 +18,6 @@ pub enum KeyError {
     Unavailable,
     /// no such key is plugged in (or it was not registered here)
     Missing,
-    /// the user cancelled
     Cancelled,
     /// the key was not touched in time
     Timeout,

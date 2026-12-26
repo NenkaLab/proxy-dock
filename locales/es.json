@@ -201,9 +201,9 @@
  },
  "Connect from this address of the PC. To always leave through the same network card or VPN, choose it in 'Network interface' instead: its address can change": "Conecta desde esta dirección del PC. Para salir siempre por la misma tarjeta de red o VPN, elígela en 'Interfaz de red': su dirección puede cambiar",
  "Connect to": "Conectar a",
- "Connect to this server through another outbound block (e.g. a tunnel through the company proxy). Also editable on the canvas.": {
-  "easy": "Conectar a este servidor a través de otro bloque de salida (p. ej. un túnel a través del proxy de la empresa). También se puede cambiar en el lienzo.",
-  "prof": "Conectar a este servidor a través de otro bloque outbound (p. ej. un túnel a través del proxy de la empresa). También se puede cambiar en el lienzo."
+ "Connect to this server through another outbound block (e.g. a tunnel through the company proxy).": {
+  "easy": "Conectar a este servidor a través de otro bloque de salida (p. ej. un túnel a través del proxy de la empresa).",
+  "prof": "Conectar a este servidor a través de otro bloque outbound (p. ej. un túnel a través del proxy de la empresa)."
  },
  "Connected · {note}": "Conectado · {note}",
  "Connected, but the way to an exit is cut - {why}": "Conectado, pero el camino hacia una salida está cortado - {why}",
@@ -219,7 +219,7 @@
  "Connections (TCP+UDP)": "Conexiones (TCP+UDP)",
  "Connects to {len} sites over HTTPS through '{name}' ({PROBE_WORKERS} at a time, up to {PROBE_TIMEOUT}s per site).": "Se conecta a {len} sitios por HTTPS a través de '{name}' ({PROBE_WORKERS} a la vez, hasta {PROBE_TIMEOUT} s por sitio).",
  "Copied": "Copiado",
- "Copied the visible log to the clipboard.": "Se copió el registro visible al portapapeles.",
+ "Copied the visible log.": "Se copió el registro visible.",
  "Copy": "Copiar",
  "Copy a vless://, vmess://, trojan://, tuic://, ss:// or hysteria2:// link first": "Copia primero un enlace vless://, vmess://, trojan://, tuic://, ss:// o hysteria2://",
  "Copy address/link for clients": "Copiar dirección/enlace para clientes",
@@ -588,9 +588,9 @@
   "easy": "Bloque de salida",
   "prof": "Bloque outbound"
  },
- "Outbound blocks this group uses, first one on top. You can also connect them on the canvas from the group's 'members' output.": {
-  "easy": "Bloques de salida que usa este grupo, el de arriba primero. También puedes conectarlos en el lienzo desde la salida «miembros» del grupo.",
-  "prof": "Bloques outbound que usa este grupo, el de arriba primero. También puedes conectarlos en el lienzo desde la salida «miembros» del grupo."
+ "Outbound blocks this group uses, first one on top.": {
+  "easy": "Bloques de salida que usa este grupo, el de arriba primero.",
+  "prof": "Bloques outbound que usa este grupo, el de arriba primero."
  },
  "Outbound failed · {value}": {
   "easy": "Error en la salida · {value}",
@@ -951,9 +951,9 @@
  "Waiting…": "Esperando…",
  "When off, successful connections are not logged (errors always are)": "Desactivado: no se registran las conexiones correctas (los errores siempre)",
  "When off, the app keeps running in the tray after X": "Desactivado: la aplicación sigue en la bandeja tras pulsar X",
- "Where this inbound sends its traffic. Choosing another inbound relays into it. Also editable on the canvas.": {
-  "easy": "Adónde envía su tráfico esta entrada. Elegir otra entrada lo retransmite a ella. También se puede cambiar en el lienzo.",
-  "prof": "Adónde envía su tráfico este inbound. Elegir otro inbound hace relay hacia él. También se puede cambiar en el lienzo."
+ "Where this inbound sends its traffic. Choosing another inbound relays into it.": {
+  "easy": "Adónde envía su tráfico esta entrada. Elegir otra entrada lo retransmite a ella.",
+  "prof": "Adónde envía su tráfico este inbound. Elegir otro inbound hace relay hacia él."
  },
  "Windows Firewall": "Firewall de Windows",
  "Windows can only use an HTTP (or SOCKS4) inbound as the system proxy - add an HTTP inbound for the PC": {
@@ -1070,7 +1070,7 @@
  "{APP_NAME} {version} is available": "{APP_NAME} {version} está disponible",
  "{APP_NAME} {version} is the latest version": "{APP_NAME} {version} es la versión más reciente",
  "{bind_host}:{port} is available.": "{bind_host}:{port} está disponible.",
- "{client} authentication failed (user {user!r})": "{client} error de autenticación (usuario {user!r})",
+ "{client} authentication failed (user '{user}')": "{client} error de autenticación (usuario '{user}')",
  "{count} members": "{count} miembros",
  "{count} rules": "{count} reglas",
  "{count} servers": "{count} servidores",
@@ -1190,7 +1190,7 @@
  "Add a VM": "Añadir una VM",
  "Add the VM first": "Añade primero la VM",
  "Direct line: make a VM in Settings > Direct line, then pick it here.": "Línea directa: crea una VM en Configuración > Línea directa y luego elígela aquí.",
- "Give it a name, then choose its network card and memory below and press Create. Each VM gets its own address.": "Ponle un nombre, elige abajo su tarjeta de red y memoria y pulsa Crear. Cada VM tiene su propia dirección.",
+ "Each VM gets its own address.": "Cada VM tiene su propia dirección.",
  "Sends chosen blocks straight out through a network card, past a VPN, a TUN or any other app that takes over the whole PC's network, without needing its split tunnelling: a small virtual machine connected directly to the card carries their traffic. Make a VM here (as many as you need), then choose it by name as a block's network interface.": {
   "easy": "Envía los bloques elegidos directamente por una tarjeta de red, saltándose una VPN, un TUN o cualquier otra app que tome la red de todo el PC, sin su túnel dividido: una pequeña máquina virtual conectada directamente a la tarjeta lleva su tráfico. Crea aquí una VM (tantas como necesites) y elígela por su nombre como interfaz de red de un bloque.",
   "prof": "Envía los bloques elegidos directamente por una tarjeta de red, saltándose una VPN, un TUN o cualquier otra app que tome la red de todo el PC, sin su split tunneling: una pequeña máquina virtual conectada directamente a la tarjeta lleva su tráfico. Crea aquí una VM (tantas como necesites) y elígela por su nombre como interfaz de red de un bloque."
@@ -1471,7 +1471,7 @@
  "Select all": "Seleccionar todo",
  "Wrap long lines": "Ajustar líneas largas",
  "Show its way on the canvas": "Mostrar su ruta en el lienzo",
- "Copied {n} log lines to the clipboard.": "Se copiaron {n} líneas del registro al portapapeles.",
+ "Copied {n} log lines.": "Se copiaron {n} líneas del registro.",
  "Copy the values": "Copiar los valores",
  "Update": "Actualizar",
  "Update speed": "Velocidad de actualización",
@@ -1481,7 +1481,7 @@
  "Paused": "En pausa",
  "Clear the graph": "Borrar el gráfico",
  "Seconds ago": "Hace (segundos)",
- "Copied the graph's values to the clipboard.": "Se copiaron los valores del gráfico al portapapeles.",
+ "Copied the graph's values.": "Se copiaron los valores del gráfico.",
  "{running} of {total} cards running": "{running} de {total} tarjetas en marcha",
  "Connections": "Conexiones",
  "Open RouteDock": "Abrir RouteDock",
@@ -2286,7 +2286,7 @@
  "Code": "Código",
  "Only to confirm changes": "Solo para confirmar cambios",
  "Or type this key into the app by hand": "O escribe esta clave en la app a mano",
- "Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...), then type the code it shows": "Escanéalo con una app de autenticación (Google Authenticator, Microsoft Authenticator, 1Password, Aegis...) y escribe el código que muestra",
+ "Scan this with an authenticator app (Google Authenticator...), then type the code it shows": "Escanéalo con una app de autenticación (Google Authenticator...) y escribe el código que muestra",
  "Set up": "Configurar",
  "That code is not right: check the phone's clock and try the next one": "Ese código no es correcto: revisa la hora del teléfono y prueba el siguiente",
  "The two-step code cannot be checked: open with the recovery phrase": "No se puede comprobar el código en dos pasos: abre con la frase de recuperación",
@@ -2582,7 +2582,7 @@
  "if {what}: …": "si {what}: …",
  "only if {what}": "solo si {what}",
  "A routine does its steps in order when something starts it: a network, a time, a card, an address that answers, or you.": "Una rutina hace sus pasos en orden cuando algo la inicia: una red, una hora, una tarjeta, una dirección que responde o tú.",
- "No routines yet. Add one: for example, while the office Wi-Fi is connected, load the Work profile, and put the board back when it is gone.": "Aún no hay rutinas. Por ejemplo: mientras esté conectada la Wi-Fi de la oficina, cargar el perfil Trabajo y, al desconectarse, dejar todo como estaba.",
+ "No routines yet.": "Aún no hay rutinas.",
  "Conditions": "Condiciones",
  "Group of conditions": "Grupo de condiciones",
  "Several conditions together": "Varias condiciones juntas",
@@ -2606,7 +2606,10 @@
  "What was changed by hand in the meantime is left alone.": "Lo que hayas cambiado a mano mientras tanto no se toca.",
  "Doing its steps": "Haciendo sus pasos",
  "When": "Cuándo",
- "Then": {"easy": "Entonces", "prof": "Then"},
+ "Then": {
+  "easy": "Entonces",
+  "prof": "Then"
+ },
  "Address range": "Rango de direcciones IP",
  "Gateway address": "Dirección de la puerta de enlace",
  "This is not a RouteDock file": "No es un archivo de RouteDock",

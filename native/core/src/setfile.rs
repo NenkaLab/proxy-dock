@@ -36,7 +36,6 @@ use crate::{config, lock, prefabs::Prefab, util};
 
 /// the newest layout this version reads, and the one it writes
 pub const VERSION: u16 = 1;
-/// the largest file read
 pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// the most a file's content, and its head, may be once inflated
 const MAX_PLAIN: u64 = 256 * 1024 * 1024;
@@ -60,7 +59,6 @@ pub enum Content {
     Profile,
     /// a few blocks
     Snippet,
-    /// a prefab (`crate::prefabs`)
     Prefab,
 }
 
@@ -96,7 +94,6 @@ impl Content {
         matches!(self, Content::Settings | Content::Profile)
     }
 
-    /// A file name for one called `name`.
     pub fn file_name(self, name: &str) -> String {
         let clean = |c: char| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '_' } else { c };
         let name: String = name.chars().take(80).map(clean).collect();
@@ -223,7 +220,6 @@ fn fields_of<'a>(records: impl Iterator<Item = &'a Obj>) -> Fields {
     out
 }
 
-/// a graph's blocks of one kind
 fn blocks<'a>(graph: &'a Obj, list: &str) -> impl Iterator<Item = &'a Obj> {
     graph.get(list).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object)
 }
@@ -277,6 +273,10 @@ impl Types {
         let mut out = vec![];
         for (what, fields, defaults) in ours {
             for (k, f) in fields {
+                // up to 4.7 every file had it, always with the same value
+                if (what, k.as_str()) == ("global", "engine") {
+                    continue;
+                }
                 let same = defaults.get(k).is_some_and(|d| {
                     let d = FieldType::of(d);
                     d == FieldType::Any || f.kind == FieldType::Any || d.with(f.kind) != FieldType::Any
@@ -351,7 +351,6 @@ impl Payload {
             .collect()
     }
 
-    /// blocks under a name
     pub fn blocks(name: &str, graph: &Obj) -> Payload {
         Payload { name: name.into(), ..Payload::settings(&Obj::new(), graph) }
     }

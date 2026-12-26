@@ -156,7 +156,6 @@ pub fn programs() -> Vec<&'static Program> {
 const WIDE: usize = 30;
 
 impl Program {
-    /// What `--help` prints.
     pub fn help(&self) -> String {
         let mut out = format!("{}\n\n{}\n", self.file, tr(self.about));
         for p in self.parts {
@@ -188,7 +187,6 @@ impl Program {
     }
 }
 
-/// Whether an argument asks for the help.
 pub fn is_help(arg: &str) -> bool {
     matches!(arg, "--help" | "-h" | "/?")
 }

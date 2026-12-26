@@ -38,7 +38,6 @@ fn dll() -> PathBuf {
     PathBuf::from(root).join("System32").join("Npcap").join("wpcap.dll")
 }
 
-/// Npcap is on this PC.
 pub fn installed() -> bool {
     dll().is_file()
 }

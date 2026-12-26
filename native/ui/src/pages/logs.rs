@@ -205,8 +205,6 @@ impl LogsPage {
         cx.stop_propagation();
     }
 
-    // ---- drawing ----
-
     fn filters(&self, wide: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let mut cards = vec![tr("All (app + all cards)")];
         cards.extend(self.logs.cards.iter().map(|c| c.1.clone()));

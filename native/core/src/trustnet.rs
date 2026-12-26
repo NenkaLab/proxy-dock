@@ -12,7 +12,6 @@ use std::net::Ipv4Addr;
 /// What the networks this PC is on look like now
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Facts {
-    /// this PC's IPv4 addresses
     pub ips: Vec<Ipv4Addr>,
     /// (gateway address, its MAC as aa:bb:cc:dd:ee:ff; "" = not known)
     pub gateways: Vec<(String, String)>,

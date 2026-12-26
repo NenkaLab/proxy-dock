@@ -1,5 +1,5 @@
-//! Canvas notes and the minimap, apart from drawing: the notes the core keeps with the board ({id, x, y, text},
-//! world px, Rust app only) and how the minimap maps the board onto its little box and back.
+//! Canvas notes and the minimap, apart from drawing: the notes the core keeps with the board ({id, x, y, text}, world
+//! px) and how the minimap maps the board onto its little box and back.
 
 use serde_json::Value;
 

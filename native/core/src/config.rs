@@ -1,8 +1,5 @@
-//! Settings file (Python: `routedock/config.py`): defaults, the lenient type check every field goes through,
-//! global settings validation and reading `config.json` (v3: `{"version", "global", "graph"}`).
-//!
-//! Values are kept as JSON maps for now, in the same shape as the Python app, so both apps read and write the
-//! same file while the port is going on.
+//! Settings file: defaults, the lenient type check every field goes through, global settings validation and reading
+//! `config.json` (v3: `{"version", "global", "graph"}`).
 
 use crate::net::{is_ip_literal, split_host_port, valid_domain};
 use crate::secret::{self, Undecryptable};
@@ -12,7 +9,6 @@ pub const LANGUAGE_CODES: [&str; 8] = ["en", "ko", "ja", "zh_CN", "zh_TW", "de",
 pub const THEMES: [&str; 3] = ["auto", "light", "dark"];
 pub const UI_SCALES: [i64; 5] = [90, 100, 110, 125, 150];
 pub const TEXT_SIZES: [i64; 4] = [100, 115, 130, 150];
-pub const ENGINES: [&str; 2] = ["sing-box", "python"];
 pub const MAX_TEST_SITES: usize = 30;
 pub const OVERRIDABLE: [&str; 8] = [
     "allowed_domains",
@@ -27,8 +23,6 @@ pub const OVERRIDABLE: [&str; 8] = [
 /// more DNS servers asked at the same time as dns_server (the first answer wins)
 pub const MAX_DNS_EXTRA: usize = 4;
 pub const VMESS_CIPHERS: [&str; 5] = ["auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"];
-/// ("dns", a DNS server for other devices, and "mixed", SOCKS5 and HTTP on one port: Rust app only)
-/// (vless, vmess, trojan, tuic, anytls and openvpn: servers for other devices, Rust app only)
 pub const INBOUND_TYPES: [&str; 17] = [
     "socks5",
     "socks4",
@@ -112,7 +106,7 @@ pub fn global_defaults() -> Map<String, Value> {
         "language": "en", "tech_terms": false, "theme": "auto", "theme_color": "", "ui_scale": 100, "text_size": 115, "ui_font": "", "mono_font": "",
         "disable_ligatures": false, "log_font_size": 10, "close_exits": false, "flow_fins": true, "log_to_file": false,
         "log_mask": false,
-        "engine": "sing-box", "run_as_admin": false, "singbox_path": "", "hysteria_path": "", "singbox_latest": false,
+        "run_as_admin": false, "singbox_path": "", "hysteria_path": "", "singbox_latest": false,
         "test_sites": [],
         // the connection test's request: auto (HEAD, then GET if refused), HEAD, GET, OPTIONS or all of them
         "test_method": "auto",
@@ -208,14 +202,13 @@ pub fn outbound_defaults() -> Map<String, Value> {
     }))
 }
 
-/// Python `isinstance(v, int) and not isinstance(v, bool)`: a JSON integer (5, not 5.0)
+/// a JSON integer (5, not 5.0)
 fn is_int(v: &Value) -> bool {
     matches!(v, Value::Number(n) if n.is_i64() || n.is_u64())
 }
 
-/// Every key of `defaults`, taking the value from `raw` only when it has the default's type (bool / int / str /
-/// list of str); list items are trimmed and empty ones dropped. Keys `raw` has beyond the defaults are dropped.
-/// (Python `config._typed`.)
+/// Every key of `defaults`, from `raw` only when it has the default's type (bool / int / str / list of str). List items
+/// are trimmed and empty ones dropped, and so are keys `raw` has beyond the defaults.
 pub fn typed(defaults: &Map<String, Value>, raw: &Value) -> Map<String, Value> {
     let mut out = defaults.clone();
     let Value::Object(raw) = raw else { return out };
@@ -234,7 +227,7 @@ pub fn typed(defaults: &Map<String, Value>, raw: &Value) -> Map<String, Value> {
             Value::Array(a) => Value::Array(
                 a.iter()
                     .filter_map(|x| {
-                        let t = crate::py::strip(x.as_str().unwrap());
+                        let t = crate::parse::strip(x.as_str().unwrap());
                         (!t.is_empty()).then(|| Value::String(t.to_string()))
                     })
                     .collect(),
@@ -250,7 +243,7 @@ const DNS_DEFAULT_PORTS: [(&str, u16); 6] =
     [("udp", 53), ("tcp", 53), ("tls", 853), ("https", 443), ("quic", 853), ("h3", 443)];
 
 /// '1.1.1.1', 'tls://dns.google', 'https://cloudflare-dns.com/dns-query', ... -> sing-box DNS server fields.
-/// Some(empty map) = the PC's DNS, None = not valid. (Python `config.dns_server_spec`.)
+/// Some(empty map) = the PC's DNS, None = not valid.
 pub fn dns_server_spec(text: &str) -> Option<Map<String, Value>> {
     let t = text.trim();
     if t.is_empty() {
@@ -286,7 +279,7 @@ pub fn dns_server_spec(text: &str) -> Option<Map<String, Value>> {
 }
 
 /// Host name for the connection test from what the user typed ('https://Example.com/x' -> 'example.com'), or
-/// None if it is no usable host. (Python `config.test_site_host`.)
+/// None if it is no usable host.
 pub fn test_site_host(text: &str) -> Option<String> {
     let mut t = text.trim().to_lowercase();
     // drop a scheme: [a-z][a-z0-9+.-]*://
@@ -307,7 +300,7 @@ pub fn test_site_host(text: &str) -> Option<String> {
     if t.is_empty() || t.chars().count() > 253 || !t.contains('.') {
         return None;
     }
-    // Python: t.encode("idna") must work (no empty labels, labels up to 63) and [\w.-]+ must match the whole host
+    // as IDNA wants it (no empty labels, labels up to 63), and only letters, digits, '_', '.' and '-'
     if t.split('.').any(|l| l.is_empty() || l.chars().count() > 63) {
         return None;
     }
@@ -323,9 +316,8 @@ fn clamp_int(m: &mut Map<String, Value>, key: &str, lo: i64, hi: i64) {
     }
 }
 
-/// Global settings (Python `config.validate_global`).
-/// The speed test's settings: the user's servers (a list of objects, which `typed` does not keep), the 3.13
-/// download / upload addresses moved over as one of them, the server, size and connections in range
+/// The user's servers are a list of objects, which `typed` does not keep; the 3.13 download / upload addresses move
+/// over as one of them.
 fn speed_settings(g: &mut Map<String, Value>, raw: &Value) {
     use crate::speedtest::{DEFAULT_BYTES, MAX_BYTES, MAX_SERVERS, MIN_BYTES, STREAMS, custom_server};
     let mut list: Vec<Value> = vec![];
@@ -366,12 +358,11 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
     let defaults = global_defaults();
     let mut g = typed(&defaults, raw);
     let s = |g: &Map<String, Value>, k: &str| g[k].as_str().unwrap_or("").to_string();
-    // the theme colour: "" (the app's), "system" (Windows' accent colour) or a colour (Rust app only)
+    // the theme colour: "" (the app's), "system" (Windows' accent colour) or a colour
     let tc = s(&g, "theme_color");
     if !tc.is_empty() && tc != "system" {
         g.insert("theme_color".into(), json!(crate::graph::valid_color(Some(&json!(tc)))));
     }
-    // the routines as routines.rs reads them
     // (a list of objects, which `typed` does not keep)
     if let Some(r) = raw.get("routines").filter(|v| v.is_array()) {
         g.insert("routines".into(), r.clone());
@@ -447,9 +438,6 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
     if g["allowed_domains"].as_array().unwrap().is_empty() {
         g.insert("allowed_domains".into(), json!(["*"]));
     }
-    if !ENGINES.contains(&s(&g, "engine").as_str()) {
-        g.insert("engine".into(), json!("sing-box"));
-    }
     if dns_server_spec(&s(&g, "dns_server")).is_none() {
         g.insert("dns_server".into(), json!(""));
     }
@@ -458,11 +446,11 @@ pub fn validate_global(raw: &Value) -> Map<String, Value> {
     g
 }
 
-/// The extra DNS servers that are valid, each once, at most MAX_DNS_EXTRA (Python `clean_dns_extra`)
+/// The extra DNS servers that are valid, each once, at most MAX_DNS_EXTRA
 pub fn clean_dns_extra(v: &Value) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for x in v.as_array().into_iter().flatten().filter_map(Value::as_str) {
-        let x = crate::py::strip(x).to_string();
+        let x = crate::parse::strip(x).to_string();
         if !x.is_empty() && dns_server_spec(&x).is_some_and(|d| !d.is_empty()) && !out.contains(&x) {
             out.push(x);
         }
@@ -499,7 +487,7 @@ pub fn dns_list_text(main: &str, extra: &Value) -> String {
         .join(", ")
 }
 
-/// The inbound settings of an inbound block (Python: the inbound part of `config.validate_proxy`).
+/// The inbound settings of an inbound block.
 pub fn validate_inbound(raw: &Value) -> Map<String, Value> {
     let defaults = inbound_defaults();
     let mut ib = typed(&defaults, raw);
@@ -525,7 +513,7 @@ pub fn validate_inbound(raw: &Value) -> Map<String, Value> {
     ib
 }
 
-/// The outbound settings of an outbound block (Python: the outbound part of `graph.validate_outbound_node`).
+/// The outbound settings of an outbound block.
 pub fn validate_outbound(raw: &Value) -> Map<String, Value> {
     let defaults = outbound_defaults();
     let mut ob = typed(&defaults, raw);
@@ -538,13 +526,13 @@ pub fn validate_outbound(raw: &Value) -> Map<String, Value> {
     if !(0..=65535).contains(&ob["port"].as_i64().unwrap_or(-1)) {
         ob.insert("port".into(), json!(0));
     }
-    // a Direct exit's IP version (Rust app only; "auto", the default, is left out)
+    // a Direct exit's IP version
     if ob["type"] == json!("direct")
         && let Some(v) = raw.get("ip_version").and_then(Value::as_str).filter(|v| IP_VERSIONS[1..].contains(v))
     {
         ob.insert("ip_version".into(), json!(v));
     }
-    // a Block exit's way of refusing (Rust app only; "reject", the default, is left out) and its settings
+    // a Block exit's way of refusing and its settings
     if ob["type"] == json!("block") {
         if let Some(m) = raw.get("block_method").and_then(Value::as_str).filter(|m| BLOCK_METHODS.contains(m)) {
             ob.insert("block_method".into(), json!(m));
@@ -592,7 +580,7 @@ fn bool_or_false(r: &Map<String, Value>, key: &str) -> bool {
 }
 
 /// One proxy: id, name, flags, inbound / outbound settings and the local overrides of the global proxy
-/// defaults (None = use the global value). (Python `config.validate_proxy`.)
+/// defaults (None = use the global value).
 pub fn validate_proxy(raw: &Value) -> Map<String, Value> {
     let empty = Map::new();
     let r = raw.as_object().unwrap_or(&empty);
@@ -603,7 +591,7 @@ pub fn validate_proxy(raw: &Value) -> Map<String, Value> {
     let name = match r.get("name") {
         Some(Value::String(s)) => {
             let base = if s.is_empty() { crate::i18n::tr("Card") } else { s.clone() };
-            crate::py::head(crate::py::strip(&base), 60)
+            crate::parse::head(crate::parse::strip(&base), 60)
         }
         _ => crate::i18n::tr("Card"),
     };
@@ -635,7 +623,7 @@ pub fn validate_proxy(raw: &Value) -> Map<String, Value> {
     p
 }
 
-/// Effective proxy settings of a proxy: its local override, otherwise the global default (Python `config.resolve`).
+/// Effective proxy settings of a proxy: its local override, otherwise the global default.
 pub fn resolve(proxy: &Value, glob: &Map<String, Value>) -> Map<String, Value> {
     OVERRIDABLE
         .iter()
@@ -646,7 +634,7 @@ pub fn resolve(proxy: &Value, glob: &Map<String, Value>) -> Map<String, Value> {
         .collect()
 }
 
-/// '443,5000-6000' -> ["443:443", "5000:6000"] (sing-box server_ports), or None if invalid (Python `config.hop_ports`).
+/// '443,5000-6000' -> ["443:443", "5000:6000"] (sing-box server_ports), or None if invalid.
 pub fn hop_ports(text: &str) -> Option<Vec<String>> {
     let mut out = vec![];
     for part in text.replace(' ', "").split(',') {
@@ -654,8 +642,8 @@ pub fn hop_ports(text: &str) -> Option<Vec<String>> {
             continue;
         }
         let (a, b) = part.split_once('-').unwrap_or((part, ""));
-        let lo = crate::py::int(a)?;
-        let hi = crate::py::int(if b.is_empty() { a } else { b })?;
+        let lo = crate::parse::int(a)?;
+        let hi = crate::parse::int(if b.is_empty() { a } else { b })?;
         if !(1 <= lo && lo <= hi && hi <= 65535) {
             return None;
         }
@@ -685,9 +673,7 @@ pub enum LoadError {
     Locked,
 }
 
-/// Settings read from `config.json`: validated global settings and the graph with the inbound / outbound settings
-/// of each block decrypted and validated. The rest of each block is kept as written (graph validation comes with
-/// the graph port).
+/// The rest of each block is kept as written (`graph::validate` takes it from there).
 #[derive(Debug)]
 pub struct Loaded {
     pub global: Map<String, Value>,
@@ -711,7 +697,7 @@ pub fn parse(text: &str) -> Result<Loaded, LoadError> {
         secret::unseal_fields(raw.get("global").unwrap_or(&Value::Null), &secret::GLOBAL_SECRET_FIELDS);
     let global = validate_global(&global);
     if raw.get("version").and_then(Value::as_i64).unwrap_or(2) < 3 {
-        // settings v2: one inbound + outbound per proxy (Python `load`)
+        // settings v2: one inbound + outbound per proxy
         let mut notes = LoadNotes { needs_save: true, from_v2: true, ..Default::default() };
         let mut proxies = vec![];
         for item in raw.get("proxies").and_then(Value::as_array).into_iter().flatten().filter(|x| x.is_object()) {
@@ -754,7 +740,7 @@ pub fn parse(text: &str) -> Result<Loaded, LoadError> {
 pub type Migrated = (Map<String, Value>, Map<String, Value>, usize);
 
 /// The previous version's (SOCKS5 Proxy / ProxyLocal) settings in `old_dir` as global settings and a graph: a SOCKS5
-/// card for its proxy, and a Shadowsocks card if it had one turned on (Python `migrate_from_old`). None when there is
+/// card for its proxy, and a Shadowsocks card if it had one turned on. None when there is
 /// nothing to move. The original is kept.
 pub fn migrate_from_old(old_dir: &std::path::Path) -> Option<Migrated> {
     let text = std::fs::read_to_string(old_dir.join("config.json")).ok()?;
@@ -791,7 +777,7 @@ pub fn load_from(path: &std::path::Path) -> Result<Loaded, LoadError> {
         Ok(text) => {
             let loaded = parse(&text)?;
             if loaded.notes.from_v2 {
-                // kept so an older RouteDock can still be used (Python `load`)
+                // kept so an older RouteDock can still be used
                 let _ = std::fs::copy(path, path.with_file_name("config.v2.json"));
             }
             Ok(loaded)
@@ -1026,77 +1012,6 @@ mod tests {
     }
 }
 
-/// Python `json.dump(..., ensure_ascii=False, indent=2)`: serde's pretty printer with Python's float repr
-struct PyFormatter(serde_json::ser::PrettyFormatter<'static>);
-
-impl serde_json::ser::Formatter for PyFormatter {
-    fn write_f64<W: ?Sized + std::io::Write>(&mut self, w: &mut W, value: f64) -> std::io::Result<()> {
-        w.write_all(crate::py::float_repr(value).as_bytes())
-    }
-    fn begin_array<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
-        self.0.begin_array(w)
-    }
-    fn end_array<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
-        self.0.end_array(w)
-    }
-    fn begin_array_value<W: ?Sized + std::io::Write>(&mut self, w: &mut W, first: bool) -> std::io::Result<()> {
-        self.0.begin_array_value(w, first)
-    }
-    fn end_array_value<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
-        self.0.end_array_value(w)
-    }
-    fn begin_object<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
-        self.0.begin_object(w)
-    }
-    fn end_object<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
-        self.0.end_object(w)
-    }
-    fn begin_object_key<W: ?Sized + std::io::Write>(&mut self, w: &mut W, first: bool) -> std::io::Result<()> {
-        self.0.begin_object_key(w, first)
-    }
-    fn begin_object_value<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
-        self.0.begin_object_value(w)
-    }
-    fn end_object_value<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
-        self.0.end_object_value(w)
-    }
-}
-
-/// a value as the Python app writes it
-pub fn py_json(v: &Value) -> String {
-    use serde::Serialize;
-    let mut out = Vec::new();
-    let mut ser = serde_json::Serializer::with_formatter(
-        &mut out,
-        PyFormatter(serde_json::ser::PrettyFormatter::with_indent(b"  ")),
-    );
-    v.serialize(&mut ser).expect("JSON values always serialize");
-    String::from_utf8(out).expect("serde_json writes UTF-8")
-}
-
-/// `json.dumps(v, ensure_ascii=False)`: one line, ", " and ": " between items
-pub fn py_dumps(v: &Value) -> String {
-    struct Line;
-    impl serde_json::ser::Formatter for Line {
-        fn write_f64<W: ?Sized + std::io::Write>(&mut self, w: &mut W, value: f64) -> std::io::Result<()> {
-            w.write_all(crate::py::float_repr(value).as_bytes())
-        }
-        fn begin_array_value<W: ?Sized + std::io::Write>(&mut self, w: &mut W, first: bool) -> std::io::Result<()> {
-            if first { Ok(()) } else { w.write_all(b", ") }
-        }
-        fn begin_object_key<W: ?Sized + std::io::Write>(&mut self, w: &mut W, first: bool) -> std::io::Result<()> {
-            if first { Ok(()) } else { w.write_all(b", ") }
-        }
-        fn begin_object_value<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
-            w.write_all(b": ")
-        }
-    }
-    use serde::Serialize;
-    let mut out = Vec::new();
-    v.serialize(&mut serde_json::Serializer::with_formatter(&mut out, Line)).expect("JSON values always serialize");
-    String::from_utf8(out).expect("serde_json writes UTF-8")
-}
-
 #[derive(Debug)]
 pub enum SaveError {
     /// passwords could not be encrypted (nothing written)
@@ -1141,14 +1056,14 @@ pub fn unseal_graph(graph: &mut Map<String, Value>) -> LoadNotes {
 }
 
 /// The settings file's contents for global settings and a (validated) graph: secrets of every inbound and
-/// outbound block and of the global settings sealed (Python `config.save`).
+/// outbound block and of the global settings sealed.
 pub fn save_text(glob: &Map<String, Value>, graph: &Map<String, Value>) -> Result<String, SaveError> {
     let mut g = graph.clone();
     seal_graph(&mut g)?;
     let glob =
         secret::seal_fields(glob, &secret::GLOBAL_SECRET_FIELDS).map_err(|e| SaveError::Seal(format!("{e:?}")))?;
     let data = json!({"version": 3, "global": glob, "graph": g});
-    let text = py_json(&data);
+    let text = format!("{data:#}");
     // (the app lock: the whole file encrypted with the data key)
     Ok(match crate::lock::open_keys() {
         Some(keys) => crate::lock::seal_text(&keys, LOCK_WHAT, &text),
@@ -1160,7 +1075,7 @@ pub fn save_text(glob: &Map<String, Value>, graph: &Map<String, Value>) -> Resul
 /// key belongs to this user on this computer, and a backup is for another PC too). [`parse`] reads it back like an older
 /// file with plain passwords.
 pub fn backup_text(glob: &Map<String, Value>, graph: &Map<String, Value>) -> String {
-    py_json(&json!({"version": 3, "global": glob, "graph": graph}))
+    format!("{:#}", json!({"version": 3, "global": glob, "graph": graph}))
 }
 
 /// Write the settings file through `<file>.tmp` (replaced in one step, so a crash never leaves half a file).

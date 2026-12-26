@@ -1,5 +1,4 @@
-//! GeoIP / Geosite rule-sets for router rules (Python: `singbox/rulesets.py`; official SagerNet sing-geoip /
-//! sing-geosite builds).
+//! GeoIP / Geosite rule-sets for router rules (official SagerNet sing-geoip / sing-geosite builds).
 //!
 //! RouteDock downloads them itself into one shared folder instead of letting sing-box fetch them: sing-box refuses
 //! to start when a remote rule-set cannot be downloaded on first use, and its download option is deprecated in

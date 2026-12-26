@@ -17,7 +17,6 @@ pub struct Hit {
     pub section: String,
 }
 
-/// the most results shown
 const MOST: usize = 40;
 
 impl Hit {

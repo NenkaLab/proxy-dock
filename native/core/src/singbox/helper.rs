@@ -1,4 +1,4 @@
-//! Administrator helper for TUN cards (Python: `singbox/helper.py`, same protocol).
+//! Administrator helper for TUN cards.
 //!
 //! A TUN device needs administrator rights, but RouteDock itself should not run elevated. When a TUN card starts
 //! and RouteDock is not elevated, it starts `<RouteDock> --tun-helper <port> <token> <config> <dir>` through UAC
