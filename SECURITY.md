@@ -9,7 +9,7 @@ Security fixes go into the latest 4.x release only. Please update to the newest 
 | --- | --- |
 | Latest 4.x | Yes |
 | 3.x and older 4.x | No: update to the latest |
-| 2.x ([`old`](https://github.com/NenkaLab/route-dock/tree/old) branch) | No |
+| 2.x (last: [`v2.6.0`](https://github.com/NenkaLab/route-dock/tree/v2.6.0)) | No |
 
 ## Reporting a vulnerability
 

@@ -69,7 +69,7 @@ Descárgala de [Releases](https://github.com/NenkaLab/route-dock/releases):
 
 Los ajustes se guardan en `%APPDATA%\RouteDock` (Windows), `~/Library/Application Support/RouteDock` (macOS) o
 `~/.config/RouteDock` (Linux); la versión 4 sigue usando los ajustes de la 2.x y la 3.x. La página **Cómo usar** de la aplicación
-explica el resto. RouteDock está escrito en Rust desde la versión 3; la 2.x está en la rama [`old`](https://github.com/NenkaLab/route-dock/tree/old).
+explica el resto. RouteDock está escrito en Rust desde la versión 3; la última 2.x es la etiqueta [`v2.6.0`](https://github.com/NenkaLab/route-dock/tree/v2.6.0).
 
 RouteDock se llamaba **ProxyDock** hasta la 4.1.0. El primer inicio copia los ajustes de ProxyDock y conserva la carpeta anterior.
 

@@ -4,8 +4,8 @@
 
 RouteDock is written in Rust (`native/`): `routedock.exe` is the tray and the proxy core, `routedock-ui.exe` the
 window (GPUI, `native/ui`, a workspace of its own). Windows is the tried system; Linux and macOS build (the tray uses the system's own menu there)
-but are not tried on real machines yet. 2.x is on the
-[`old`](https://github.com/NenkaLab/route-dock/tree/old) branch.
+but are not tried on real machines yet. The last 2.x is the
+[`v2.6.0`](https://github.com/NenkaLab/route-dock/tree/v2.6.0) tag.
 
 ## Run from source
 
