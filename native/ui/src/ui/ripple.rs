@@ -77,7 +77,12 @@ pub fn track<E: InteractiveElement + StatefulInteractiveElement>(el: E, state: E
             cx.notify();
         })
     })
-    .on_mouse_up(MouseButton::Left, move |_, _, cx| b.update(cx, release))
+    // (before anything inside can keep the event to itself, as a switch does in its row)
+    .capture_any_mouse_up(move |e, _, cx| {
+        if e.button == MouseButton::Left {
+            b.update(cx, release)
+        }
+    })
     .on_mouse_up_out(MouseButton::Left, move |_, _, cx| c.update(cx, release))
     .on_click(move |e, _, cx| {
         if matches!(e, ClickEvent::Keyboard(_)) {
@@ -234,4 +239,42 @@ fn layer(state: Entity<Press>, color: Hsla, corners: Corners, unbound: bool) -> 
     .top_0()
     .left_0()
     .size_full()
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Context, Modifiers, Render, div};
+
+    use super::*;
+
+    /// a row with a control in it that keeps its click to itself
+    struct Row {
+        row: Entity<Press>,
+        inner: Entity<Press>,
+    }
+
+    impl Render for Row {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let inner = div().id("inner").size(px(20.)).on_click(|_, _, cx| cx.stop_propagation());
+            track(div().id("row").size(px(100.)).child(track(inner, self.inner.clone())), self.row.clone())
+        }
+    }
+
+    #[gpui::test]
+    fn a_click_kept_by_what_is_inside_lets_go_of_both(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let (view, cx) =
+            cx.add_window_view(|_, cx| Row { row: cx.new(|_| Press::default()), inner: cx.new(|_| Press::default()) });
+        let held =
+            |cx: &mut gpui::VisualTestContext| view.read_with(cx, |v, cx| (v.row.read(cx).held, v.inner.read(cx).held));
+        let at = point(px(10.), px(10.));
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        assert_eq!(held(cx), (true, true));
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        assert_eq!(held(cx), (false, false));
+        // (let go beside them)
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(point(px(300.), px(300.)), MouseButton::Left, Modifiers::default());
+        assert_eq!(held(cx), (false, false));
+    }
 }
