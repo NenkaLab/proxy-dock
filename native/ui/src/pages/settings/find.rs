@@ -75,6 +75,10 @@ impl SettingsPage {
             return;
         }
         self.reading = None;
+        if self.panes.no_search() {
+            // (the bar is with the list)
+            self.panes.turn(false);
+        }
         self.find.shut = false;
         window.focus(&self.find.field.focus_handle(cx), cx);
         cx.notify();
@@ -102,7 +106,7 @@ impl SettingsPage {
         cx.notify();
     }
 
-    fn go(&mut self, hit: &Hit, cx: &mut Context<Self>) {
+    pub(super) fn go(&mut self, hit: &Hit, cx: &mut Context<Self>) {
         self.show(hit.tab, cx);
         self.find.shut = true;
         // (a VM's setting: the first VM's, or where one is added)
@@ -179,16 +183,21 @@ impl SettingsPage {
             .child(bar)
     }
 
+    /// The keyboard is in the bar or in its results.
+    pub(super) fn searching(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.find.field.read(cx).is_focused(window) || self.find.results.contains_focused(window, cx)
+    }
+
     /// The results, over the page under the bar while the keyboard is in either. `docked`: as wide as the bar
-    /// (its width, the page's margin, how much it reaches past on each side), else over all of the page.
+    /// (its width, the page's margin, how much it reaches past on each side, the widest the page gets), else over all of the page.
     pub(super) fn results(
         &mut self,
-        docked: Option<(f32, f32, f32)>,
+        docked: Option<(f32, f32, f32, f32)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        let used = self.searching(window, cx);
         let f = &self.find;
-        let used = f.field.read(cx).is_focused(window) || f.results.contains_focused(window, cx);
         let open = used && !f.shut && !f.field.read(cx).text().trim().is_empty();
         match (open, f.shown) {
             (true, _) => self.find.shown = Some(true),
@@ -251,7 +260,7 @@ impl SettingsPage {
         // (under the bar's focus ring, not over it)
         let layer = div().absolute().inset_0().when(docked.is_none(), |d| d.top(px(BELOW)));
         let layer = match docked {
-            Some((width, margin, grow)) => layer
+            Some((width, margin, grow, most)) => layer
                 .child(motion::scrim(
                     div().absolute().inset_0().occlude().bg(c.scrim.opacity(0.32)),
                     "settings-found-scrim",
@@ -259,7 +268,7 @@ impl SettingsPage {
                 ))
                 .child(
                     div().absolute().top(px(BELOW)).left_0().right_0().px(px(margin)).flex().justify_center().child(
-                        div().w_full().max_w(px(super::MAX_CONTENT)).flex().justify_end().child(motion::appear(
+                        div().w_full().max_w(px(most)).flex().justify_end().child(motion::appear(
                             panel
                                 .w(px(width + 2. * grow))
                                 .mr(px(-grow))

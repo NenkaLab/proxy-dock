@@ -1,10 +1,11 @@
-//! Settings: a tab for each kind, its groups in one or two columns, and a floating bar to apply what was changed or
-//! take it back. What there is and what is changed is `work::settings`; the core keeps and saves it.
+//! Settings: a list of categories beside what is in one of them (`panes`), and a floating bar to apply what was changed
+//! or take it back. What there is and what is changed is `work::settings`; the core keeps and saves it.
 
 mod about;
 mod actions;
 mod bypass;
 mod find;
+mod panes;
 mod remote;
 mod updates;
 pub mod window;
@@ -20,11 +21,10 @@ use serde_json::{Value, json};
 
 use super::{MAX_CONTENT, content_width};
 use crate::{
-    layout::{SizeClass, card_width},
     lock::{form::Send, settings::LockSettings},
     theme::{self, BRAND_SEED, Theme, look::Look, space, system, typescale},
     ui::{
-        Button, ButtonStyle, Dropdown, FilterChip, Icon, IconButton, KeyField, ListItem, StyledExt, Tabs, TextField,
+        Button, ButtonStyle, Dropdown, FilterChip, Icon, IconButton, KeyField, ListItem, StyledExt, TextField,
         color_picker::{ColorEvent, ColorPicker},
         elevation, field,
         list_item::list,
@@ -40,12 +40,14 @@ use crate::{
     },
 };
 
-/// from this width the groups stand in two columns
-const TWO_COLUMNS: f32 = 720.0;
-/// from this width the search is beside the title
-const SEARCH_BESIDE: f32 = 560.0;
-/// the widest one column gets
-const ONE_COLUMN: f32 = 720.0;
+/// a number's box: five figures
+const NUMBER: gpui::Rems = gpui::Rems(6.0);
+
+/// a number with its unit: three figures, and the unit's name with its arrow
+const COUNT: gpui::Rems = gpui::Rems(5.0);
+const UNIT: gpui::Rems = gpui::Rems(8.0);
+/// the least a row has for its name beside those two; with less they go under it
+const NAME: gpui::Rems = gpui::Rems(11.0);
 
 /// Something for the window to tell or show, as the core's news of the same kind ("error", "show_text", "show_qr").
 pub struct Tell(pub Value);
@@ -72,6 +74,7 @@ pub struct SettingsPage {
     /// the update's dialog on its way out
     update_leaving: Option<Stage>,
     scroll: ScrollHandle,
+    panes: panes::Panes,
     about: About,
     /// the how-to or a licence is read, in the settings' place
     reading: Option<about::Reading>,
@@ -94,6 +97,7 @@ impl SettingsPage {
             find: find::State::new(cx),
             update_leaving: None,
             scroll: ScrollHandle::new(),
+            panes: panes::Panes::new(cx),
             about: About::default(),
             reading: None,
         }
@@ -215,6 +219,8 @@ impl SettingsPage {
 
     pub fn show(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.reading = None;
+        self.panes.turn(true);
+        cx.notify();
         if self.tab != tab {
             self.tab = tab;
             if tab == Tab::Display {
@@ -225,7 +231,6 @@ impl SettingsPage {
                 self.send(json!({"cmd": "bypass_refresh"}));
             }
             self.scroll.set_offset(Point::default());
-            cx.notify();
         }
     }
 
@@ -263,6 +268,98 @@ impl SettingsPage {
                 }
             });
         })
+    }
+
+    /// One of several, from a menu at the row's end.
+    fn choice(&self, row: Row, cx: &Context<Self>) -> ListItem {
+        let page = cx.entity().downgrade();
+        let key = row.key;
+        let item = ListItem::new(format!("set-{key}"), row.label).mark(self.find.mark(key)).wrap();
+        let item = if row.desc.is_empty() { item } else { item.supporting(row.desc) };
+        let value = self.settings.value(key);
+        match row.kind {
+            Kind::Target { which, items, now } => item.choice(&items, now, move |i, _, cx| {
+                let _ = page.update(cx, |p, _| p.send(json!({"cmd": "hotkey_set", "which": which, "index": i})));
+            }),
+            Kind::Font(names) => {
+                let name = value.as_str().unwrap_or("");
+                let now = if name.is_empty() { 0 } else { names.iter().position(|f| f == name).unwrap_or(0) };
+                item.choice(&names.clone(), now, move |i, _, cx| {
+                    let name = if *i == 0 { "" } else { names[*i].as_str() };
+                    let _ = page.update(cx, |p, cx| {
+                        p.settings.set(key, json!(name));
+                        p.edited(cx);
+                    });
+                })
+            }
+            Kind::Choice(items) => item.choice(&items, value.as_u64().unwrap_or(0) as usize, move |i, _, cx| {
+                let _ = page.update(cx, |p, cx| {
+                    p.settings.set(key, json!(i));
+                    p.edited(cx);
+                });
+            }),
+            _ => item,
+        }
+    }
+
+    /// The short box of a number, what its row says under its name (`desc`, or what it can be), and whether it is wrong.
+    fn number_box(
+        &mut self,
+        row: &Row,
+        (min, max): (i64, i64),
+        desc: &str,
+        cx: &mut Context<Self>,
+    ) -> (Entity<TextField>, String, bool) {
+        let field = self.field(row, cx);
+        let wrong = self.settings.value(row.key).is_null();
+        let help = if wrong { format!("{min} – {max}") } else { desc.to_string() };
+        field.update(cx, |f, _| {
+            f.set_label(row.label.clone());
+            f.set_in_row(true);
+            f.set_supporting(Some(help.clone().into()).filter(|h: &SharedString| !h.is_empty()), wrong);
+        });
+        (field, help, wrong)
+    }
+
+    /// A number and its unit (`unit`: the row of its choices) in one row: at its end, or under its name where that
+    /// would have too little room.
+    fn amount(&mut self, row: Row, range: (i64, i64), unit: Row, window: &Window, cx: &mut Context<Self>) -> ListItem {
+        let (field, help, wrong) = self.number_box(&row, range, &unit.desc, cx);
+        let Kind::Choice(units) = &unit.kind else { unreachable!("asked for by its kind") };
+        let now = self.settings.value(unit.key).as_u64().unwrap_or(0) as usize;
+        let (key, page) = (unit.key, cx.entity().downgrade());
+        let units =
+            Dropdown::new(format!("set-{key}"), unit.label.clone(), units, now).in_row().on_pick(move |i, _, cx| {
+                let _ = page.update(cx, |p, cx| {
+                    p.settings.set(key, json!(i));
+                    p.edited(cx);
+                });
+            });
+        let both = div()
+            .debug_selector(move || format!("amount-{key}"))
+            .flex_none()
+            .flex()
+            .gap(px(8.))
+            .child(div().flex_none().w(COUNT).child(field))
+            .child(div().flex_none().w(UNIT).child(units));
+        let item = ListItem::new(format!("set-{}", row.key), row.label)
+            .mark(self.find.mark(row.key).or(self.find.mark(key)))
+            .wrap();
+        let item = if help.is_empty() { item } else { item.supporting(help).wrong(wrong) };
+        // (the row's edges, and what is between its name and its end)
+        let around = 2. * 16. + 12. + 8.;
+        let needs = f32::from((NAME + COUNT + UNIT).to_pixels(window.rem_size())) + around;
+        if self.panes.detail_width(window) >= needs { item.trailing(both) } else { item.below(both) }
+    }
+
+    /// A number, in a short box at the row's end.
+    fn number(&mut self, row: Row, min: i64, max: i64, cx: &mut Context<Self>) -> ListItem {
+        let (field, help, wrong) = self.number_box(&row, (min, max), &row.desc, cx);
+        let item = ListItem::new(format!("set-{}", row.key), row.label)
+            .mark(self.find.mark(row.key))
+            .wrap()
+            .trailing(div().flex_none().w(NUMBER).child(field));
+        if help.is_empty() { item } else { item.supporting(help).wrong(wrong) }
     }
 
     /// A hotkey's box, with a button that clears it.
@@ -392,9 +489,24 @@ impl SettingsPage {
         let mut out = super::group(section.title, None, cx);
         // switches, folders and buttons next to each other are one list
         let mut items = Vec::new();
-        for row in section.rows {
+        let mut rows = section.rows.into_iter().peekable();
+        while let Some(row) = rows.next() {
             if matches!(row.kind, Kind::Switch | Kind::Now(_)) {
                 items.push(self.switch(row, cx));
+                continue;
+            }
+            if matches!(row.kind, Kind::Target { .. } | Kind::Font(_) | Kind::Choice(_)) {
+                items.push(self.choice(row, cx));
+                continue;
+            }
+            if let Kind::Number { min, max } = row.kind {
+                // (a number and its unit are two values of one setting)
+                let unit = rows.next_if(|r| r.label == row.label && matches!(r.kind, Kind::Choice(_)));
+                if let Some(unit) = unit {
+                    items.push(self.amount(row, (min, max), unit, window, cx));
+                    continue;
+                }
+                items.push(self.number(row, min, max, cx));
                 continue;
             }
             if let Kind::Do(what) = row.kind {
@@ -424,54 +536,12 @@ impl SettingsPage {
                 Kind::Secret { clear, .. } => self.secret(&row, *clear, cx),
                 Kind::File => self.file(&row, cx),
                 Kind::Hotkey { which, keys, error } => self.hotkey(&row, which, keys, error, cx),
-                Kind::Target { which, items, now } => {
-                    let (which, page) = (*which, cx.entity().downgrade());
-                    Dropdown::new(format!("set-{}", row.key), row.label.clone(), items, *now)
-                        .on_pick(move |i, _, cx| {
-                            let _ = page.update(cx, |p, _| {
-                                p.send(json!({"cmd": "hotkey_set", "which": which, "index": i}));
-                            });
-                        })
-                        .into_any_element()
-                }
-                Kind::Font(items) => {
-                    let name = self.settings.value(row.key).as_str().unwrap_or("");
-                    let now = if name.is_empty() { 0 } else { items.iter().position(|f| f == name).unwrap_or(0) };
-                    let (key, page, names) = (row.key, cx.entity().downgrade(), items.clone());
-                    Dropdown::new(format!("set-{key}"), row.label.clone(), items, now)
-                        .supporting(row.desc.clone())
-                        .on_pick(move |i, _, cx| {
-                            let name = if *i == 0 { "" } else { names[*i].as_str() };
-                            let _ = page.update(cx, |p, cx| {
-                                p.settings.set(key, json!(name));
-                                p.edited(cx);
-                            });
-                        })
-                        .into_any_element()
-                }
-                Kind::Choice(items) => {
-                    let now = self.settings.value(row.key).as_u64().unwrap_or(0) as usize;
-                    let (key, page) = (row.key, cx.entity().downgrade());
-                    Dropdown::new(format!("set-{key}"), row.label.clone(), items, now)
-                        .supporting(row.desc.clone())
-                        .on_pick(move |i, _, cx| {
-                            let _ = page.update(cx, |p, cx| {
-                                p.settings.set(key, json!(i));
-                                p.edited(cx);
-                            });
-                        })
-                        .into_any_element()
-                }
-                kind => {
+                _ => {
                     let field = self.field(&row, cx);
                     let wrong = self.settings.value(row.key).is_null();
-                    let help = match kind {
-                        Kind::Number { min, max } if wrong => format!("{min} – {max}"),
-                        _ => row.desc.clone(),
-                    };
                     field.update(cx, |f, _| {
                         f.set_label(row.label.clone());
-                        f.set_supporting(Some(help.into()).filter(|h: &SharedString| !h.is_empty()), wrong);
+                        f.set_supporting(Some(row.desc.clone().into()).filter(|h: &SharedString| !h.is_empty()), wrong);
                     });
                     field.into_any_element()
                 }
@@ -482,6 +552,24 @@ impl SettingsPage {
             out = out.child(list(c.surface_container, items));
         }
         out.into_any_element()
+    }
+
+    /// What is in the category shown, one group under the other.
+    fn groups(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let groups = match self.tab {
+            Tab::Lock => self.lock.update(cx, |l, cx| l.groups(window, cx)),
+            Tab::Bypass => self.vm_groups(window, cx),
+            Tab::About => self.about_groups(cx),
+            tab => {
+                let sections = self.settings.sections(tab);
+                let mut groups: Vec<_> = sections.into_iter().map(|s| self.group(s, window, cx)).collect();
+                if tab == Tab::Display {
+                    groups.extend(self.window_group(window, cx));
+                }
+                groups
+            }
+        };
+        div().w_full().flex().flex_col().gap(space::XL).children(groups)
     }
 
     /// "Settings have unsaved changes" with revert and apply, floating over the page's foot.
@@ -534,8 +622,6 @@ impl Render for SettingsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let width = content_width(window);
-        let margin = SizeClass::of(f32::from(window.viewport_size().width)).margin();
-        let column = |el: gpui::Div| div().w_full().flex().justify_center().px(px(margin)).child(el);
         if !self.settings.loaded() {
             return div().size_full().flex().flex_col().items_center().justify_center().gap(px(16.)).children([
                 Icon::new("settings").size(px(48.)).color(c.on_surface_variant).into_any_element(),
@@ -547,90 +633,11 @@ impl Render for SettingsPage {
             ]);
         }
         if let Some(page) = self.reading_page(width, window, cx) {
-            return div().size_full().child(page);
+            return self.ways_back(div().size_full().child(page), cx);
         }
 
-        let mut tabs = Tabs::new("settings-tabs", tr("Settings"), self.tab as usize)
-            .on_select(cx.listener(|this, i: &usize, _, cx| this.show(Tab::ALL[*i], cx)));
-        for tab in Tab::ALL {
-            tabs = tabs.item(tab.label());
-        }
-
-        // (each group with how much it holds)
-        let groups: Vec<(usize, AnyElement)> = if self.tab == Tab::Lock {
-            self.lock.update(cx, |l, cx| l.groups(window, cx))
-        } else if self.tab == Tab::Bypass {
-            self.vm_groups(window, cx)
-        } else if self.tab == Tab::About {
-            self.about_groups(cx)
-        } else {
-            let sections = self.settings.sections(self.tab);
-            let mut groups: Vec<_> = sections.into_iter().map(|s| (s.rows.len(), self.group(s, window, cx))).collect();
-            if self.tab == Tab::Display {
-                groups.extend(self.window_group(window, cx).map(|g| (3, g)));
-            }
-            groups
-        };
-        let two = width >= TWO_COLUMNS && groups.len() > 1;
-        // two columns: each group goes on the shorter one
-        let mut columns: [(usize, Vec<AnyElement>); 2] = Default::default();
-        for (rows, group) in groups {
-            let i = usize::from(two && columns[1].0 < columns[0].0);
-            columns[i].0 += rows + 1;
-            columns[i].1.push(group);
-        }
-        let one = if two { card_width(width, 2, f32::from(space::XL)) } else { width.min(ONE_COLUMN) };
-        let groups = div().w_full().max_w(px(MAX_CONTENT)).flex().items_start().gap(space::XL).children(
-            columns
-                .into_iter()
-                .filter(|(_, g)| !g.is_empty())
-                .map(|(_, g)| div().w(px(one)).flex().flex_col().gap(space::XL).children(g)),
-        );
-
-        // the search beside the title, under it on a narrow window
-        let title = super::page_title(tr("Settings"), cx).into_any_element();
-        let beside = width >= SEARCH_BESIDE;
-        // (used, the bar is 12 from the window's edge)
-        let grow = margin - 12.;
-        let search = self.search_bar(grow, cx);
-        let head = div().w_full().max_w(px(MAX_CONTENT)).flex();
-        let (head, docked) = if beside {
-            let bar = (width * 0.45).clamp(360., 720.);
-            let bar_box = div().flex_none().w(px(bar)).child(search);
-            (head.items_center().justify_between().gap(px(16.)).child(title).child(bar_box), Some(bar))
-        } else {
-            (head.flex_col().gap(px(8.)).child(title).child(search), None)
-        };
-        let found = self.results(docked.map(|w| (w, margin, grow)), window, cx);
-
-        div()
-            .relative()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(column(head).pt(px(margin)))
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h(px(0.))
-                    .flex()
-                    .flex_col()
-                    .pt(px(8.))
-                    .child(column(div().w_full().max_w(px(MAX_CONTENT)).child(tabs)))
-                    .child(
-                        div()
-                            .id("settings-scroll")
-                            .flex_1()
-                            .min_h(px(0.))
-                            .overflow_y_scroll()
-                            .track_scroll(&self.scroll)
-                            // (room for the bar under the last row)
-                            .child(column(groups).pt(px(24.)).pb(px(104.))),
-                    )
-                    .child(crate::ui::scrollbar::over("settings-scroll", &self.scroll))
-                    .children(found),
-            )
+        let page = self.panes(window, cx);
+        self.ways_back(page, cx)
             .when_some(self.bar, |d, shown| d.child(self.bar(shown, width < 480., cx)))
             .children(self.picking.as_ref().map(|(p, _)| p.clone()))
     }

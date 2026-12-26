@@ -43,6 +43,34 @@ impl Tab {
             Tab::About => tr("About"),
         }
     }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Tab::Proxy => "dns",
+            Tab::Display => "palette",
+            Tab::System => "power_settings_new",
+            Tab::Remote => "devices",
+            Tab::Bypass => "alt_route",
+            Tab::Logs => "description",
+            Tab::Lock => "lock",
+            Tab::About => "info",
+        }
+    }
+
+    /// Some of what is in it.
+    pub fn holds(self) -> String {
+        let some = match self {
+            Tab::Proxy => [tr("Allowed domains"), tr("DNS"), tr("Watch exits")],
+            Tab::Display => [tr("Language"), tr("Theme"), tr("Fonts")],
+            Tab::System => [tr("Start at login"), tr("Updates"), tr("Hotkeys")],
+            Tab::Remote => [tr("Web dashboard"), tr("HTTPS"), tr("Sign-in")],
+            Tab::Bypass => [tr("Add a VM"), tr("Network card"), tr("Speed limit")],
+            Tab::Logs => [tr("Logs"), tr("Backup"), tr("Automatic backup")],
+            Tab::Lock => [tr("When to lock"), tr("Two-step code"), tr("Admin lock")],
+            Tab::About => [tr("How to use"), tr("Links"), tr("Licenses")],
+        };
+        some.join(" · ")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -277,6 +305,15 @@ impl Settings {
 
     pub fn edited(&self, key: &str) -> bool {
         self.edits.contains_key(key)
+    }
+
+    /// The tabs with a change that is not applied yet.
+    pub fn changed_tabs(&self) -> Vec<Tab> {
+        if !self.changed() {
+            return Vec::new();
+        }
+        let changed = |tab: &Tab| self.sections(*tab).iter().flat_map(|s| &s.rows).any(|r| self.edited(r.key));
+        Tab::ALL.into_iter().filter(changed).collect()
     }
 
     /// The first change that cannot be applied (a number that is not one), and its tab.

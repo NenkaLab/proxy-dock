@@ -1,6 +1,7 @@
 //! The lock settings' dialogs: how each looks, and which fields it has.
 
 use super::*;
+use crate::ui::Dropdown;
 
 impl LockSettings {
     // ---- the dialogs ----

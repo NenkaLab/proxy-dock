@@ -17,6 +17,7 @@ use super::{
     motion,
     ripple::{self, Corners, Ripple, RippleExt},
     row_actions::{self, RowAction},
+    select::{OnPick, RowChoice},
 };
 use crate::theme::{Theme, shape, state, typescale};
 
@@ -50,9 +51,10 @@ impl RenderOnce for List {
         for (i, item) in self.items.iter_mut().enumerate() {
             item.segment = Some((self.color, i == 0, i + 1 == n));
         }
-        let mut stops: Vec<_> = self.items.iter_mut().filter(|i| i.on_click.is_some()).collect();
+        let mut stops: Vec<_> =
+            self.items.iter_mut().filter(|i| i.on_click.is_some() || (i.choice.is_some() && !i.disabled)).collect();
         let ids: Vec<_> = stops.iter().map(|i| i.id.clone()).collect();
-        let chosen = stops.iter().position(|i| i.selected == Some(true));
+        let chosen = stops.iter().position(|i| i.selected == Some(true) || i.start);
         let roving = Roving::new(&ids, chosen, Axis::Column, window, cx).scroll(self.scroll);
         for (i, item) in stops.iter_mut().enumerate() {
             item.stop = Some((roving.handle(i), roving.place(i)));
@@ -79,7 +81,13 @@ pub struct ListItem {
     selected: Option<bool>,
     /// the row is a switch: on or not
     toggled: Option<bool>,
+    /// the row chooses one of several, from a menu at its end
+    choice: Option<RowChoice>,
+    /// of a `list`: the one Tab comes to while none has the keys and none is selected
+    start: bool,
     disabled: bool,
+    /// the supporting text says what is wrong
+    wrong: bool,
     /// the supporting text is shown whole, over as many lines as it takes
     wrap: bool,
     on_click: Option<ClickHandler>,
@@ -105,7 +113,10 @@ impl ListItem {
             waiting: None,
             selected: None,
             toggled: None,
+            choice: None,
+            start: false,
             disabled: false,
+            wrong: false,
             wrap: false,
             on_click: None,
             segment: None,
@@ -156,6 +167,11 @@ impl ListItem {
         self.mark = mark;
         self
     }
+    /// Its supporting text says what is wrong (in the error colour).
+    pub fn wrong(mut self, wrong: bool) -> Self {
+        self.wrong = wrong;
+        self
+    }
     pub fn wrap(mut self) -> Self {
         self.wrap = true;
         self
@@ -173,6 +189,27 @@ impl ListItem {
         }
         self
     }
+    /// The whole row opens a menu of `items` at its end, where the one chosen now (`now`) is shown.
+    pub fn choice<T: Clone + Into<SharedString>>(
+        mut self,
+        items: &[T],
+        now: usize,
+        f: impl Fn(&usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let on_pick: OnPick = std::rc::Rc::new(f);
+        self.choice = Some(RowChoice { items: items.iter().cloned().map(Into::into).collect(), now, on_pick });
+        self
+    }
+    /// Whether a `choice` can be changed now (if not, it still shows what is chosen).
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.disabled = !enabled;
+        self
+    }
+    /// Tab comes to this one first (where the keys were before the list was left).
+    pub fn start(mut self, start: bool) -> Self {
+        self.start = start;
+        self
+    }
     /// One choice of several (a radio item): read as selected or not.
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = Some(selected);
@@ -185,7 +222,7 @@ impl ListItem {
 }
 
 impl RenderOnce for ListItem {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = *Theme::colors(cx);
         let two = self.supporting.is_some();
         let id = self.id.clone();
@@ -207,6 +244,19 @@ impl RenderOnce for ListItem {
             Some((color, ..)) => color,
             None => fg.opacity(0.0),
         };
+        let (mut value, mut menu) = (None, None);
+        if let Some(choice) = self.choice.take() {
+            let parts = choice.parts(&id, quiet, window, cx);
+            (value, menu) = (Some(parts.value), parts.menu);
+            self.trailing = Some(parts.trailing);
+            // (where the row is, for its menu)
+            if !self.disabled {
+                let place =
+                    self.stop.get_or_insert_with(|| (focus::handle(&id, window, cx).tab_stop(true), Place::default()));
+                let place = place.1.clone();
+                self.on_click = Some(Box::new(move |_, window, cx| (parts.open)(&place.get(), window, cx)));
+            }
+        }
         let base = motion::color(&format!("{id}-bg"), base, window, cx);
         let pressed = ripple::state(&id, window, cx);
         // (its corners: a pressable one answers the pointer)
@@ -241,10 +291,14 @@ impl RenderOnce for ListItem {
                 false => d.child(cut(format!("{id}-name"), self.headline).focused(focused).above()),
             }))
             .when_some(self.supporting, |d, s| {
-                d.child(div().type_style(typescale::BODY_MEDIUM).text_color(quiet).map(|d| match self.wrap {
-                    true => d.child(s),
-                    false => d.child(cut(format!("{id}-more"), s).focused(focused)),
-                }))
+                d.child(
+                    div().type_style(typescale::BODY_MEDIUM).text_color(if self.wrong { c.error } else { quiet }).map(
+                        |d| match self.wrap {
+                            true => d.child(s),
+                            false => d.child(cut(format!("{id}-more"), s).focused(focused)),
+                        },
+                    ),
+                )
             })
             .when_some(self.below, |d, b| d.child(div().flex().pt(px(8.)).child(b)));
         let waiting = self.waiting.map(|on| {
@@ -267,6 +321,7 @@ impl RenderOnce for ListItem {
             .relative()
             .role(match (self.selected, self.on_click.is_some()) {
                 _ if self.toggled.is_some() => Role::Switch,
+                _ if value.is_some() => Role::ComboBox,
                 (Some(_), _) => Role::RadioButton,
                 (None, true) => Role::Button,
                 (None, false) => Role::ListItem,
@@ -275,6 +330,7 @@ impl RenderOnce for ListItem {
             .when_some(self.toggled, |d, t| d.aria_toggled(if t { Toggled::True } else { Toggled::False }))
             .when(self.disabled, |d| d.aria_description(routedock_core::i18n::tr("unavailable")))
             .aria_label(label)
+            .when_some(value, |d, v| d.aria_value(v))
             .flex()
             .items_center()
             .gap(px(12.))
@@ -285,7 +341,8 @@ impl RenderOnce for ListItem {
             .when_some(self.leading_element, |d, e| d.child(e))
             .child(body)
             .children(waiting)
-            .when_some(self.trailing, |d, t| d.child(t));
+            .when_some(self.trailing, |d, t| d.child(t))
+            .children(menu);
         if let Some(m) = &self.mark {
             el = el.child(m.tint(move |d| d.rounded_t(top).rounded_b(bottom), cx));
             if self.on_click.is_none() {

@@ -76,6 +76,8 @@ pub struct TextField {
     supporting: Option<SharedString>,
     /// in a search bar: no container or label of its own, its name shown while it is empty
     search: bool,
+    /// at the end of a list row, which shows its name and its supporting text
+    in_row: bool,
     /// read out with it, not shown (what a search found)
     says: Option<SharedString>,
     /// shown as dots, never copied out (a password); an eye button shows what it is
@@ -102,6 +104,7 @@ impl TextField {
             label: label.into(),
             supporting: None,
             search: false,
+            in_row: false,
             says: None,
             secret: false,
             revealed: false,
@@ -124,6 +127,11 @@ impl TextField {
     pub fn search(mut self) -> Self {
         self.search = true;
         self
+    }
+
+    /// At the end of a list row: only the box, on a container that stands out from the row's.
+    pub fn set_in_row(&mut self, in_row: bool) {
+        self.in_row = in_row;
     }
 
     pub fn set_says(&mut self, says: Option<SharedString>) {
@@ -424,11 +432,11 @@ impl Render for TextField {
         let c = *Theme::colors(cx);
         let focused = self.focus.is_focused(window);
         let floating = focused || !self.edit.text.is_empty();
-        let look = Look { active: focused, error: self.error, disabled: false };
+        let look = Look { active: focused, error: self.error, disabled: false, in_row: self.in_row };
         let id = cx.entity_id();
         // (one made before the core told the language has its label in English still)
         let label = SharedString::from(tr(&self.label));
-        let (search, labelled) = (self.search, !self.label.is_empty() && !self.search);
+        let (search, labelled) = (self.search, !self.label.is_empty() && !self.search && !self.in_row);
         if self.secret {
             // (this is new whenever the field was not drawn the frame before)
             let here = window.use_keyed_state(SharedString::from(format!("tf-here-{id}")), cx, |_, _| false);
@@ -499,7 +507,7 @@ impl Render for TextField {
                     .when(!search, |d| d.pt(if labelled { field::value_top() } else { field::middle() }))
                     .child(LineElement { field: cx.entity() }),
             )
-            .when(self.error, |d| {
+            .when(self.error && !self.in_row, |d| {
                 d.child(div().h_full().flex().items_center().child(Icon::new("warning").color(look.label(&c))))
             })
             // the label rests in the middle and moves to the top for what is entered
@@ -517,7 +525,7 @@ impl Render for TextField {
             .gap(px(2.))
             .w_full()
             .child(div().relative().w_full().child(input).children(eye))
-            .when_some(self.supporting.clone(), |d, s| {
+            .when_some(self.supporting.clone().filter(|_| !self.in_row), |d, s| {
                 d.child(
                     div()
                         .px(px(field::PAD))
