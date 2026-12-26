@@ -4,7 +4,7 @@ name: CI
 # compiled in, but its words cannot break a build.) Run it by hand with `gh workflow run CI`.
 on:
   push:
-    branches: [main, gpui-alpha]
+    branches: [main]
     paths-ignore: ["**.md", "docs/**", "licenses/**", "LICENSE"]
   pull_request:
     paths-ignore: ["**.md", "docs/**", "licenses/**", "LICENSE"]
@@ -26,6 +26,8 @@ env:
   CARGO_PROFILE_TEST_DEBUG: line-tables-only
   PYTHONIOENCODING: utf-8
 
+# Only main saves the build caches: every branch reads those, and copies of them per pull request pushed main's out
+# of the 10 GB there is.
 jobs:
   # Format and lints once on Linux first (about 10 minutes): a mistake there stops the run before the long
   # builds start. The other systems' own code (cfg(windows), cfg(target_os = "macos")) is linted in their test jobs.
@@ -51,6 +53,7 @@ jobs:
             native
             native/ui
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Format
         run: (cd native && cargo fmt --check) && (cd native/ui && cargo fmt --check)
@@ -85,26 +88,11 @@ jobs:
         with:
           python-version: "3.14"
 
-      # Linux: the hosted runner has less room than the others, and the builds together filled it (the runner
-      # was shut down mid-build): drop the preinstalled toolchains nothing here uses
-      - name: Free disk space
-        if: runner.os == 'Linux'
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift \
-            /usr/local/share/powershell /usr/local/share/chromium /opt/hostedtoolcache/CodeQL
-          df -h /
-
-      - name: System packages
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config libfontconfig1-dev libfreetype-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev
-
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # this system's own code; Linux was linted in the lint job
       - name: Clippy
@@ -124,10 +112,6 @@ jobs:
       - name: Tests
         working-directory: native
         run: cargo test --workspace
-
-      - name: Disk left
-        if: always() && runner.os == 'Linux'
-        run: df -h /
 
   # the window's tests, on a runner of their own
   test-window:
@@ -162,6 +146,7 @@ jobs:
         with:
           workspaces: native/ui
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy
         if: runner.os != 'Linux'
@@ -208,6 +193,7 @@ jobs:
             native
             native/ui
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Release build
         working-directory: native
