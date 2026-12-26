@@ -1992,14 +1992,26 @@ fn the_rule_test_knows_what_the_card_would() {
         fake_dns("known.test"),
         vec![rule("names", json!({"geosite": ["google"]})), rule("far", json!({"geoip": ["cn"]}))],
     );
+    // (each is downloaded when first asked for, and either may fail)
+    let missing = |o: &ruletest::Outcome, kind: &str, name: &str| {
+        let gone = o.why.is_some() && !dir.join("rulesets").join(singbox::rulesets::tag(kind, name) + ".srs").exists();
+        if gone {
+            eprintln!("{kind} {name} was not downloaded ({:?}): skipped", o.why);
+        }
+        gone
+    };
     let o = ask(&p, "www.google.com");
-    if o.why.is_some() {
-        eprintln!("no network ({:?}): skipped", o.why);
+    if missing(&o, "geosite", "google") {
         return;
     }
-    assert_eq!((o.block.as_deref(), o.by), (Some("names"), Some(("geosite".into(), "google".into()))));
-    assert_eq!(ask(&p, "114.114.114.114").block.as_deref(), Some("far"));
-    assert_eq!(ask(&p, "8.8.8.8").block.as_deref(), Some("d"));
+    assert_eq!((o.block.as_deref(), &o.by), (Some("names"), &Some(("geosite".into(), "google".into()))), "{o:?}");
+    let o = ask(&p, "114.114.114.114");
+    if missing(&o, "geoip", "cn") {
+        return;
+    }
+    assert_eq!(o.block.as_deref(), Some("far"), "{o:?}");
+    let o = ask(&p, "8.8.8.8");
+    assert_eq!(o.block.as_deref(), Some("d"), "{o:?}");
 }
 
 /// a SOCKS5 server that reaches every address, each an echo ("echo: hi"): the internet behind a card's exit
